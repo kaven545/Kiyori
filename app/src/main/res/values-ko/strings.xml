@@ -7735,4 +7735,7 @@
     <string name="chat_history_delete_group_hint">대화까지 삭제하거나 그룹만 해제할 수 있습니다.</string>
     <string name="chat_history_switch_behavior">전환 동작</string>
     <string name="chat_history_current_chat">현재 대화</string>
+    <string name="test_item_builtin_tools">내장 도구 호출</string>
+    <string name="test_tool_roundtrip_verified">도구 호출 및 결과 후속 응답 확인됨</string>
+    <string name="test_tool_unverified">도구 호출 또는 결과 후속 응답이 확인되지 않았습니다. 선택한 도구 모드 지원을 확인하세요</string>
 </resources>

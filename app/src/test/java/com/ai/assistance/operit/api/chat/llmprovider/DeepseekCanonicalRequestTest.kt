@@ -26,6 +26,23 @@ import org.mockito.Mockito
 import org.mockito.kotlin.mock
 
 class DeepseekCanonicalRequestTest {
+    @Test
+    fun closedNativeHistorySurvivesEmptyCurrentToolDefinitions() {
+        val request = JSONObject(provider().requestJson(
+            context,
+            listOf(
+                PromptTurn(PromptTurnKind.USER, "read"),
+                PromptTurn(PromptTurnKind.TOOL_CALL, toolCallXml("read_file", "old-call", "path", "a.txt")),
+                PromptTurn(PromptTurnKind.TOOL_RESULT, toolResultXml("read_file", "done", "old-call")),
+                PromptTurn(PromptTurnKind.USER, "continue without new tools"),
+            ), stream = false, tools = emptyList(),
+        ))
+        assertFalse(request.has("tools"))
+        val messages = request.getJSONArray("messages")
+        assertEquals("tool", messages.getJSONObject(2).getString("role"))
+        assertEquals("old-call", messages.getJSONObject(2).getString("tool_call_id"))
+    }
+
     private val context: Context = mock()
     private lateinit var logMock: MockedStatic<Log>
 

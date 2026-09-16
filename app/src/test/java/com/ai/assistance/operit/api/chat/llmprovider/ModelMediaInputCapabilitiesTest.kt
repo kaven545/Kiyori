@@ -8,6 +8,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ModelMediaInputCapabilitiesTest {
+    @Test fun allFourSwitchCombinationsKeepIndependentCapabilities() {
+        for (mask in 0..15) {
+            val config = config(ApiProviderType.DEEPSEEK, ApiProtocol.OPENAI_RESPONSES, "https://api.deepseek.com/v1/responses").copy(
+                enableDirectImageProcessing = mask and 1 != 0,
+                enableDirectAudioProcessing = mask and 2 != 0,
+                enableDirectVideoProcessing = mask and 4 != 0,
+                enableToolCall = mask and 8 != 0,
+            )
+            val resolved = ModelMediaInputCapabilities.resolve(config)
+            assertEquals(mask and 1 != 0, resolved.image)
+            assertEquals(mask and 2 != 0, resolved.audio)
+            assertFalse(resolved.video)
+            assertEquals(resolved, ModelMediaInputCapabilities.resolve(config.copy(enableToolCall = !config.enableToolCall)))
+        }
+    }
+
     private fun config(provider: ApiProviderType, protocol: ApiProtocol, endpoint: String = "https://example.test/v1") = ModelConfigData(
         id = "test", name = "test", apiProviderType = provider, apiProtocol = protocol, apiEndpoint = endpoint,
         enableDirectImageProcessing = true, enableDirectAudioProcessing = true, enableDirectVideoProcessing = true)
@@ -27,7 +43,7 @@ class ModelMediaInputCapabilitiesTest {
     @Test fun disabledSwitchesRemainDisabled() {
         val config = config(ApiProviderType.GOOGLE, ApiProtocol.PROVIDER_NATIVE).copy(
             enableDirectImageProcessing = false, enableDirectAudioProcessing = false, enableDirectVideoProcessing = false)
-        assertEquals(ModelMediaInputCapabilities(false, false, false), ModelMediaInputCapabilities.resolve(config))
+        assertEquals(ModelMediaInputCapabilities(false, false, false, file = true), ModelMediaInputCapabilities.resolve(config))
     }
 
     @Test fun nativeTextOnlyLlamaDoesNotAdvertiseConfiguredMediaSwitches() {
@@ -49,6 +65,9 @@ class ModelMediaInputCapabilitiesTest {
                 val tool = group.flatMap { it.tools }.single { it.name == "read_file" }
                 val names = tool.parametersStructured!!.map { it.name }
                 assertEquals(image, "direct_image" in names); assertEquals(audio, "direct_audio" in names); assertEquals(video, "direct_video" in names)
+                if (!image) assertFalse(tool.description.contains("direct_image"))
+                if (!audio) assertFalse(tool.description.contains("direct_audio"))
+                if (!video) assertFalse(tool.description.contains("direct_video"))
                 if (mask != 0) assertTrue(tool.description.contains("direct_"))
                 assertFalse("direct_media" in names)
             }

@@ -133,7 +133,7 @@ object AssistantReplayHistoryProjector {
                 val contentWithoutCompleteCalls =
                     ChatMarkupRegex.toolCallPattern.replace(turn.content, "")
                 val hasCompleteTypedToolCall =
-                    allowTypedToolHistory &&
+                    (allowTypedToolHistory || turn.metadata[com.ai.assistance.operit.core.chat.hooks.XML_TOOL_HISTORY_METADATA] == true) &&
                         contentWithoutCompleteCalls != turn.content &&
                         !ChatMarkupRegex.containsToolTag(contentWithoutCompleteCalls)
                 if (hasCompleteTypedToolCall) {

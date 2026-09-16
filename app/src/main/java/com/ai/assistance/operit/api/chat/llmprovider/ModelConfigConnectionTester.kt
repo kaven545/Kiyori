@@ -2,23 +2,23 @@ package com.ai.assistance.operit.api.chat.llmprovider
 
 import android.content.Context
 import com.ai.assistance.operit.data.model.ModelConfigData
-import com.ai.assistance.operit.data.model.ToolParameterSchema
 import com.ai.assistance.operit.data.model.ToolPrompt
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
-import com.ai.assistance.operit.core.chat.hooks.toPromptTurns
 import com.ai.assistance.operit.util.AssetCopyUtils
-import com.ai.assistance.operit.util.ChatMarkupRegex
 import com.ai.assistance.operit.util.ImagePoolManager
 import com.ai.assistance.operit.util.MediaPoolManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class ModelConnectionTestType {
     CHAT,
     TOOL_CALL,
+    XML_TOOL_CALL,
     IMAGE,
     AUDIO,
     VIDEO
@@ -62,7 +62,7 @@ object ModelConfigConnectionTester {
         config: ModelConfigData,
         requestedModelIndex: Int = 0,
         onActiveServiceChanged: (AIService?) -> Unit = {}
-    ): ModelConnectionTestReport {
+    ): ModelConnectionTestReport = withContext(Dispatchers.IO) {
         val actualModelIndex = getValidModelIndex(config.modelName, requestedModelIndex)
         val testedModelName = getModelByIndex(config.modelName, actualModelIndex)
         val configForTest = config.copy(modelName = testedModelName)
@@ -74,12 +74,11 @@ object ModelConfigConnectionTester {
                 modelConfigManager = modelConfigManager,
                 context = context
             )
-        onActiveServiceChanged(service)
-
         try {
+            onActiveServiceChanged(service)
             val parameters = modelConfigManager.getModelParametersForSnapshot(configForTest)
 
-            suspend fun collectResponse(history: List<PromptTurn>): String {
+            suspend fun collectResponse(history: List<PromptTurn>, tools: List<ToolPrompt>? = null): String {
                 val buffer = StringBuilder()
                 service.sendMessage(
                     context,
@@ -87,7 +86,11 @@ object ModelConfigConnectionTester {
                     parameters,
                     stream = false,
                     enableRetry = false,
-                ).collect { chunk -> buffer.append(chunk) }
+                    availableTools = tools,
+                ).collect { chunk ->
+                    check(buffer.length + chunk.length <= 64_000) { "Model probe response exceeded the 64000 character limit" }
+                    buffer.append(chunk)
+                }
                 return buffer.toString()
             }
 
@@ -97,7 +100,11 @@ object ModelConfigConnectionTester {
             ) {
                 val item =
                     try {
-                        ModelConnectionTestItem(type = type, outcome = block())
+                        withModelProbeDeadline(90_000L, service::cancelStreaming) {
+                            ModelConnectionTestItem(type = type, outcome = block())
+                        } ?: run {
+                            ModelConnectionTestItem(type, ModelConnectionTestOutcome.FAILED, "Model capability probe timed out after 90 seconds")
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -111,57 +118,24 @@ object ModelConfigConnectionTester {
             }
 
             runCase(ModelConnectionTestType.CHAT) {
-                collectResponse(listOf(PromptTurn(kind = PromptTurnKind.USER, content = "Hi")))
-                ModelConnectionTestOutcome.PASSED
+                val response = collectResponse(listOf(PromptTurn(kind = PromptTurnKind.USER, content = "Hi")))
+                if (MediaCapabilityProbe.answerText(response).isNotBlank()) ModelConnectionTestOutcome.PASSED else ModelConnectionTestOutcome.UNVERIFIED
             }
 
-            if (configForTest.enableToolCall) {
-                runCase(ModelConnectionTestType.TOOL_CALL) {
-                    val availableTools =
-                        listOf(
-                            ToolPrompt(
-                                name = "echo",
-                                description = "Echoes the provided text.",
-                                parametersStructured =
-                                    listOf(
-                                        ToolParameterSchema(
-                                            name = "text",
-                                            type = "string",
-                                            description = "Text to echo.",
-                                            required = true
-                                        )
-                                    )
-                            )
-                        )
-
-                    suspend fun runToolCallTest(toolName: String) {
-                        val toolTagName = ChatMarkupRegex.generateRandomToolTagName()
-                        val toolResultTagName = ChatMarkupRegex.generateRandomToolResultTagName()
-                        val testHistory = mutableListOf("system" to "You are a helpful assistant.")
-                        testHistory.add(
-                            "assistant" to
-                                "<$toolTagName name=\"$toolName\"><param name=\"text\">ping</param></$toolTagName>"
-                        )
-                        testHistory.add(
-                            "user" to
-                                "<$toolResultTagName name=\"$toolName\" status=\"success\"><content>pong</content></$toolResultTagName>"
-                        )
-                        service.sendMessage(
-                            context,
-                            testHistory.toPromptTurns(),
-                            parameters,
-                            stream = false,
-                            availableTools = availableTools,
-                            enableRetry = false
-                        ).collect { }
-                    }
-                    runToolCallTest("echo")
-                    ModelConnectionTestOutcome.PASSED
+            val toolTestType = if (configForTest.enableToolCall) ModelConnectionTestType.TOOL_CALL
+                else ModelConnectionTestType.XML_TOOL_CALL
+            runCase(toolTestType) {
+                ToolCallCapabilityProbe.run(
+                    nativeTools = configForTest.enableToolCall,
+                    requireNativeCallIdentity = service is OpenAIProvider || service is ClaudeProvider,
+                ) { history, tools ->
+                    collectResponse(history, tools)
                 }
             }
 
             if (configForTest.enableDirectImageProcessing) {
                 runCase(ModelConnectionTestType.IMAGE) {
+                    ModelMediaInputCapabilities.resolve(configForTest).requireDirectInput("image")
                     val imageFile =
                         AssetCopyUtils.copyAssetToCache(context, MediaCapabilityProbe.IMAGE_ASSET_PATH)
                     val imageId = ImagePoolManager.addImage(imageFile.absolutePath)
@@ -193,6 +167,7 @@ object ModelConfigConnectionTester {
 
             if (configForTest.enableDirectAudioProcessing) {
                 runCase(ModelConnectionTestType.AUDIO) {
+                    ModelMediaInputCapabilities.resolve(configForTest).requireDirectInput("audio")
                     val audioFile =
                         AssetCopyUtils.copyAssetToCache(context, MediaCapabilityProbe.AUDIO_ASSET_PATH)
                     val audioId = MediaPoolManager.addMedia(audioFile.absolutePath, "audio/mpeg")
@@ -224,6 +199,7 @@ object ModelConfigConnectionTester {
 
             if (configForTest.enableDirectVideoProcessing) {
                 runCase(ModelConnectionTestType.VIDEO) {
+                    ModelMediaInputCapabilities.resolve(configForTest).requireDirectInput("video")
                     val videoFile =
                         AssetCopyUtils.copyAssetToCache(context, MediaCapabilityProbe.VIDEO_ASSET_PATH)
                     val videoId = MediaPoolManager.addMedia(videoFile.absolutePath, "video/mp4")
@@ -266,11 +242,14 @@ object ModelConfigConnectionTester {
                 )
             }
         } finally {
-            onActiveServiceChanged(null)
-            service.release()
+            try {
+                onActiveServiceChanged(null)
+            } finally {
+                service.release()
+            }
         }
 
-        return ModelConnectionTestReport(
+        ModelConnectionTestReport(
             configId = configForTest.id,
             configName = configForTest.name,
             providerType = configForTest.apiProviderTypeId,

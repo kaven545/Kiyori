@@ -6,6 +6,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FileMediaReadPolicyTest {
+    @Test fun executionSnapshotRejectsDisabledMediaAcrossCoroutineDispatchers() = kotlinx.coroutines.test.runTest {
+        val runtime = com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager.ToolRuntimeContext(
+            mediaInputs = com.ai.assistance.operit.api.chat.llmprovider.ModelMediaInputCapabilities(true, false, false),
+        )
+        com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager.withToolRuntimeContext(runtime) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                for ((kind, path) in listOf("audio" to "/clip.mp3", "video" to "/clip.mp4")) {
+                    val failure = assertThrows(IllegalArgumentException::class.java) {
+                        FileMediaReadPolicy.resolve(tool("direct_$kind" to "true"), path)
+                    }
+                    assertTrue(failure.message!!.contains("No media was attached"))
+                }
+                assertEquals("image", FileMediaReadPolicy.resolve(tool("direct_image" to "true"), "/page.png")!!.kind)
+            }
+        }
+        assertNull(com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager.currentToolRuntimeContext())
+    }
+
     private fun tool(vararg params: Pair<String, String>) = AITool("read_file", params.map { ToolParameter(it.first, it.second) })
 
     @Test fun ordinaryReadNeverPromotesTextOrMediaImplicitly() {

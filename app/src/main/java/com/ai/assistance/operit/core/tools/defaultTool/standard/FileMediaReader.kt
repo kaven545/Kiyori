@@ -16,6 +16,7 @@ internal object FileMediaReader {
     suspend fun fromFile(tool: AITool, path: String, format: FileMediaReadPolicy.Format): ToolResult {
         val file = File(path)
         require(file.isFile && file.length() > 0) { "Media file is missing or empty" }
+        require(file.length() <= FileMediaReadPolicy.MAX_TRANSFER_BYTES) { "Media transfer exceeds 20 MiB; use an explicit smaller clip or image" }
         val id = if (format.kind == "image") ImagePoolManager.addImage(path)
             else MediaPoolManager.addMedia(path, format.mimeType)
         return result(tool, path, format, id, file.length(), "android")

@@ -5,7 +5,22 @@ import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelConfigData
 
 /** 当前配置快照的纯投影；媒体开关与协议编码能力取交集，不另存模型能力。 */
-data class ModelMediaInputCapabilities(val image: Boolean, val audio: Boolean, val video: Boolean) {
+data class ModelMediaInputCapabilities(val image: Boolean, val audio: Boolean, val video: Boolean, val file: Boolean = false) {
+    fun supports(kind: String): Boolean = when (kind) {
+        "image" -> image
+        "audio" -> audio
+        "video" -> video
+        "file" -> file
+        else -> false
+    }
+
+    fun requireDirectInput(kind: String) {
+        require(supports(kind)) {
+            "Direct $kind input is disabled or unsupported by this turn's model/API protocol. " +
+                "No media was attached. Explicitly choose a supported reading method."
+        }
+    }
+
     companion object {
         fun resolve(config: ModelConfigData): ModelMediaInputCapabilities {
             val protocol = config.apiProtocol
@@ -26,6 +41,9 @@ data class ModelMediaInputCapabilities(val image: Boolean, val audio: Boolean, v
                 audio = config.enableDirectAudioProcessing && !anthropic && !(responses && officialOpenAi),
                 video = config.enableDirectVideoProcessing && !anthropic && !responses && !officialOpenAi &&
                     (config.apiProviderType != ApiProviderType.MNN || config.enableDirectImageProcessing || config.enableDirectAudioProcessing),
+                // 这是既有编码器的事实，不增加用户开关，也不把文件能力推断给兼容协议。
+                file = protocol == ApiProtocol.PROVIDER_NATIVE &&
+                    config.apiProviderType in setOf(ApiProviderType.GOOGLE, ApiProviderType.GEMINI_GENERIC),
             )
         }
     }

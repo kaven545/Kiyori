@@ -36,6 +36,21 @@ object MediaLinkParser {
 
     fun removeAttachmentLinks(message: String): String = linkPattern.replace(message, "")
 
+    /** 不可用的旧附件保留显式事实说明，避免一个过期媒体池 ID 永久阻塞后续纯文本轮次。 */
+    fun describeUnavailableAttachments(message: String, capabilities: ModelMediaInputCapabilities): String =
+        linkPattern.replace(message) { match ->
+            val type = match.groupValues[1].lowercase()
+            val id = match.groupValues[2]
+            val supported = capabilities.supports(type)
+            val available = supported && (if (type == "image") ImagePoolManager.getImage(id) != null
+                else MediaPoolManager.getMedia(id) != null)
+            when {
+                !supported -> "[Media not provided: $type input is disabled or unsupported by the current model/API protocol. Its contents have not been read. Choose an explicit supported reading method if needed.]"
+                !available -> "[Media not provided: previous $type content is no longer available. Its contents have not been read in this request. Read or attach it again if needed.]"
+                else -> match.value
+            }
+        }
+
     fun attachmentMarkup(tag: MediaLinkTag): String {
         fun escape(value: String) = value.replace("&", "&amp;").replace("\"", "&quot;")
             .replace("<", "&lt;").replace(">", "&gt;")

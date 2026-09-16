@@ -685,7 +685,7 @@ open class OpenAIProvider(
             }
         }
 
-        // 当工具为空时，将enableToolCall视为false
+        // 当前工具声明与历史编码独立；暂时没有可用工具不能破坏已经闭合的原生历史。
         val effectiveEnableToolCall =
             enableToolCall && availableTools != null && availableTools.isNotEmpty()
 
@@ -708,7 +708,7 @@ open class OpenAIProvider(
         val (messagesArray, tokenCount) = buildMessagesAndCountTokens(
             context,
             chatHistory,
-            effectiveEnableToolCall,
+            enableToolCall,
             toolsJson,
             preserveThinkInHistory || (useResponsesApi && providerType == ApiProviderType.DEEPSEEK)
         )

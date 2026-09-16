@@ -36,15 +36,20 @@ object MediaCapabilityProbe {
             "nine" to "9"
         )
 
-    fun matchesImage(response: String): Boolean = alnumUpper(response) == IMAGE_CODE
+    internal fun answerText(response: String): String = com.ai.assistance.operit.util.ChatUtils.removeThinkingContent(
+        com.ai.assistance.operit.util.ChatUtils.stripProviderReplayMetadata(response, emptySet()),
+    ).trim()
 
-    fun matchesVideo(response: String): Boolean = alnumUpper(response) == VIDEO_CODE
+    fun matchesImage(response: String): Boolean = alnumUpper(answerText(response)) == IMAGE_CODE
+
+    fun matchesVideo(response: String): Boolean = alnumUpper(answerText(response)) == VIDEO_CODE
 
     fun matchesAudio(response: String): Boolean {
-        if (alnumUpper(response) == AUDIO_CODE) {
+        val answer = answerText(response)
+        if (alnumUpper(answer) == AUDIO_CODE) {
             return true
         }
-        return extractStrictDigitWords(response) == AUDIO_CODE
+        return extractStrictDigitWords(answer) == AUDIO_CODE
     }
 
     internal fun alnumUpper(text: String): String {

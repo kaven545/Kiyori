@@ -6,6 +6,70 @@ status: verification_pending
 
 # GPT-5.6 可恢复执行与统一模型能力
 
+## 2026-09-16 多模态与工具链路修复
+
+本轮基线 `main / 1340c1db8bd9ba718c80677f6160bbee42ddae86`，起点工作区干净。
+用户授权实现、指定 DeepSeek Responses 接口测试、最终提交推送；不安装或操作设备。
+
+### 目标与阶段
+
+1. **能力执行一致性**：直接媒体读取在读取和注册前校验本轮能力快照，覆盖 Android、Linux、
+   SAF 与脚本嵌套工具。拒绝返回真实工具失败并闭合调用；不自动换模型、转码或改变读取方式。
+2. **工具协议一致性**：原生 ToolCall 与已有 XML 模式显式编译。关闭原生开关仍可使用 XML
+   工具，保留调用和结果正文，不削弱 Provider 对错误原生历史的校验。
+3. **历史可继续性**：历史媒体失效或当前模型不支持时，用明确不可用说明替换请求投影；
+   原始消息和审计保持不变。当前新输入继续严格检查，不暗示模型已理解未发送的媒体。
+4. **真实模型探测**：验证真实调用、参数、结果回传与最终回答；禁用媒体不发起探测，
+   无调用或错误答案为未验证，协议或请求错误为失败；保持固定快照、取消和清理。
+5. **回归与交付**：覆盖四项开关、XML/原生后续轮、历史附件和错误路径；定向 JVM、
+   文档检查、串行 Debug 构建及授权接口探测；审查后提交推送并核验远端 ref。
+
+### 风险与回滚
+
+- 复用能力投影、工具运行上下文、请求历史与媒体池，不增加配置或数据库 owner。
+- 原生副作用身份、工具账本及 Responses 未知提交状态保持原合同，不重新 POST 掩盖失败。
+- 以本轮提交为回滚单元；设备 UI、长对话现场独立验收，保持 `verification_pending`。
+- 当前状态：`LOCAL_IMPLEMENTATION_COMPLETE / LOCAL_AI_REGRESSION_PASSED / REMOTE_API_PROBES_PASSED / APK_VERIFIED`；设备现场保持待验证，提交与远端 ref 以本轮 Git 记录为准。
+
+### 已落实的链路修复
+
+- 中英文文件工具描述只列当前可用直接参数，能力快照进入工具运行上下文并随脚本传递；
+  Android、Linux、SAF 共享校验，Android 直接媒体读取补齐 20 MiB 上限。
+- 工具结果发出与汇总时分别检查不可用媒体，先投影再计算结构预算；原始输出进入审计，
+  不产生失配工具结果，也不让旧媒体池 ID 阻塞后续请求。
+- XML 模式显式转换角色并标记完整调用，保留调用正文与真实结果，移除不适用的 Provider 私有
+  元数据；原生模式保持严格配对，当前工具定义为空也不关闭历史原生编码。
+- 测试使用真实 echo 调用和随机结果验证码，原生 OpenAI/Anthropic 探针要求调用身份；
+  内置与原生工具分别展示，错误参数、多调用、错误续答均不算通过。思考和元数据不参与答案校验。
+- 测试在 IO 调度器运行，单项 90 秒主动取消底层请求、64,000 字符响应上限、取消和资源释放
+  闭合；不重试未知提交。工具续轮移除固定 300 毫秒等待。显式后端识别失败不回退冒充成功。
+
+### 本轮验证记录
+
+- 2026-09-16，授权 `https://api.deepseek.com/v1/responses / deepseek-flash`，共 8 次单次 POST：
+  非流式原生工具两步、XML 工具两步、图片验证码识别；流式原生调用、结果续答及无新工具定义的
+  后续用户轮。全部完成并返回正确验证码/答案，三次流请求均观察到 `response.completed`。
+  凭据未写入文件、日志或仓库；未发送音视频，不把本次成功扩张为长期网络或 Android 现场验收。
+- 文档检查 `check_documentation.py --repository . --base 1340c1db8bd9ba718c80677f6160bbee42ddae86`：
+  525 文件、0 问题；`check_formal_readiness.py --repository . --require-main` 通过。
+- 七种语言新增的工具模式与探测结果资源通过 XML、唯一 key、非空检查。
+- 全量架构检查存在基线漂移，不能记为通过：`ARCH009/ARCH010` 的 ObjectBox 模型快照期望
+  `96106B7C...`，而起点与当前 `app/objectbox-models/default.json` 均为 `664D8FE7...`；
+  `ARCH041` 少记录 `KiyoriToolbarAction.kt` 对 `KiyoriSemanticTone` / `resolveColors` 的两项
+  既有 import。两个实际文件逐字节与起点一致，本轮不改无关模型或主题快照。新增测试的旧
+  AppLogger 静态模拟已改用 Android Log 模拟，不扩大 `ARCH043` 兼容清单。
+- 最终定向 JVM：95 suites / 597 tests，失败、错误、跳过均为 0。覆盖 `api.chat.llmprovider.*`、
+  `api.chat.enhance.*`、`core.chat.*`、`core.config.*`、`FileMediaReadPolicyTest` 与
+  `ModelNameTagEditorContractTest`；命令使用 `:app:testDebugUnitTest --tests <上述各过滤器>`。
+- `:app:assembleDebug --no-daemon --console=plain` 通过，构建入口及脚本代理/播放器打包校验通过。
+  标准 Debug APK 为 `487173423` bytes，2026-09-16 13:33:46（Asia/Shanghai）生成；SHA-256：
+  `C0824EB3C35849CFA35F141A897467534701ED2BBF854A2F123BC784EE25F4E6`。
+  `com.kiyori / 45 / 0.1.0`、唯一 Launcher、arm64-v8a、V2 单签名及 16 KiB ZIP 对齐通过。
+- 精确交付允许清单为 39 个文件；凭据、临时探测脚本、日志、APK 与运行产物均不进入提交，
+  `terminal` gitlink 与子模块工作区保持原状。
+- 设备需复测四开关、取消测试、媒体读取失败后继续
+  发送、切换模型后旧历史与长对话；不安装、不操作设备，本项 `verification_pending`。
+
 ## 2026-09-14 第二轮全提供商与流式组合深化
 
 状态：`LOCAL_IMPLEMENTATION_COMPLETE / LOCAL_AI_REGRESSION_PASSED / APK_VERIFIED`；

@@ -7998,4 +7998,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_history_delete_group_hint">Elimina también las conversaciones o solo disuelve el grupo.</string>
     <string name="chat_history_switch_behavior">Comportamiento al cambiar</string>
     <string name="chat_history_current_chat">Conversación actual</string>
+    <string name="test_item_builtin_tools">Herramientas integradas</string>
+    <string name="test_tool_roundtrip_verified">Llamada y respuesta al resultado verificadas</string>
+    <string name="test_tool_unverified">No se verificó la llamada o la respuesta al resultado; comprueba el modo de herramientas</string>
 </resources>

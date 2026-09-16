@@ -8693,4 +8693,7 @@
     <string name="chat_history_delete_group_hint">可选择连同对话一起删除，或只解散分组。</string>
     <string name="chat_history_switch_behavior">切换行为</string>
     <string name="chat_history_current_chat">当前对话</string>
+    <string name="test_item_builtin_tools">内置工具调用</string>
+    <string name="test_tool_roundtrip_verified">工具调用与结果续答已验证</string>
+    <string name="test_tool_unverified">未验证工具调用或结果续答；请检查模型是否支持当前工具模式</string>
 </resources>

@@ -1168,9 +1168,12 @@ open class StandardFileSystemTools(protected val context: Context) {
                             ),
                             error = ""
                         )
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
-                        AppLogger.e(TAG, "识图模型调用失败，回退到OCR", e)
-                        // 回退到默认OCR处理
+                        // 显式识别失败必须成为失败结果，不能用 OCR/元数据伪装已完成识别。
+                        return ToolResult(tool.name, false, StringResultData(""),
+                            "Requested media recognition failed: ${e.message}")
                     }
                 }
 
@@ -1289,8 +1292,12 @@ open class StandardFileSystemTools(protected val context: Context) {
                             ),
                             error = ""
                         )
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
-                        AppLogger.e(TAG, "音频识别模型调用失败，回退到媒体信息", e)
+                        // 显式识别失败必须成为失败结果，不能用 OCR/元数据伪装已完成识别。
+                        return ToolResult(tool.name, false, StringResultData(""),
+                            "Requested media recognition failed: ${e.message}")
                     }
                 }
 
@@ -1353,8 +1360,12 @@ open class StandardFileSystemTools(protected val context: Context) {
                             ),
                             error = ""
                         )
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
-                        AppLogger.e(TAG, "视频识别模型调用失败，回退到媒体信息", e)
+                        // 显式识别失败必须成为失败结果，不能用 OCR/元数据伪装已完成识别。
+                        return ToolResult(tool.name, false, StringResultData(""),
+                            "Requested media recognition failed: ${e.message}")
                     }
                 }
 

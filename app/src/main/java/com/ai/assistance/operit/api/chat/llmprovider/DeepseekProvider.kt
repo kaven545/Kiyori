@@ -142,7 +142,7 @@ open class DeepseekProvider(
             }
         }
 
-        // 当工具为空时，将enableToolCall视为false
+        // 工具声明仅限制本轮新调用，历史仍按用户选择的原生协议闭合。
         val effectiveEnableToolCall = enableToolCall && availableTools != null && availableTools.isNotEmpty()
 
         // 如果启用Tool Call且传入了工具列表，添加tools定义
@@ -156,7 +156,7 @@ open class DeepseekProvider(
             }
         }
 
-        val providerReadyHistory = prepareHistoryForProvider(chatHistory, effectiveEnableToolCall)
+        val providerReadyHistory = prepareHistoryForProvider(chatHistory, enableToolCall)
         calculateAndStoreInputTokens(
             providerReadyHistory,
             toolsJson,
@@ -168,7 +168,7 @@ open class DeepseekProvider(
             buildMessagesWithReasoning(
                 context,
                 providerReadyHistory,
-                effectiveEnableToolCall
+                enableToolCall
             )
         jsonObject.put("messages", messagesArray)
 

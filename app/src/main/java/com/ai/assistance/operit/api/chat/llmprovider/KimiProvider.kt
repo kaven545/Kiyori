@@ -119,7 +119,7 @@ open class KimiProvider(
             }
         }
 
-        val providerReadyHistory = prepareHistoryForProvider(chatHistory, effectiveEnableToolCall)
+        val providerReadyHistory = prepareHistoryForProvider(chatHistory, enableToolCall)
         calculateAndStoreInputTokens(
             providerReadyHistory,
             toolsJson,
@@ -129,7 +129,7 @@ open class KimiProvider(
             buildMessagesWithReasoning(
                 context,
                 providerReadyHistory,
-                effectiveEnableToolCall
+                enableToolCall
             )
         jsonObject.put("messages", messagesArray)
 

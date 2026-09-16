@@ -40,6 +40,9 @@ internal object FileMediaReadPolicy {
             it.name in setOf("direct_image", "direct_audio", "direct_video") && it.value.toBoolean()
         }.map { it.name.removePrefix("direct_") }.distinct()
         require(explicitKinds.size == 1) { "Specify exactly one matching direct_image, direct_audio or direct_video" }
+        // 参数隐藏不是执行授权。沿用本轮快照，脚本/代理调用同样不能绕过关闭的能力。
+        com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager.currentToolRuntimeContext()
+            ?.mediaInputs?.requireDirectInput(explicitKinds.single())
         val suppliedMime = mimeType?.substringBefore(';')?.lowercase(Locale.ROOT)
         val extension = path.substringAfterLast('.', "").lowercase(Locale.ROOT)
         // WebM/MP4/Ogg 容器可以只有音轨；有来源 MIME 时优先用它，否则用显式参数消除容器歧义。

@@ -2340,6 +2340,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 packageManager = packageManager,
                 collector = collector,
                 toolExposureMode = ToolExposureMode.resolve(config.apiProviderType),
+                mediaInputs = ModelMediaInputCapabilities.resolve(config),
                 callerName = characterName,
                 callerChatId = chatId,
                 callerCardId = roleCardId
@@ -2437,8 +2438,14 @@ class EnhancedAIService private constructor(private val context: Context) {
     ) {
         val startTime = messageTimingNow()
         val toolNames = results.joinToString(", ") { it.toolName }
+        val modelSnapshot = getModelExecutionSnapshot(
+            context, functionType, chatModelConfigIdOverride, chatModelIndexOverride,
+        )
+        // 并行工具完成期间媒体池可能淘汰早先结果；在结构预算前最后核对，保留完整失败信封。
+        val mediaInputs = ModelMediaInputCapabilities.resolve(modelSnapshot.config)
+        val resultsForModel = results.map { ToolExecutionManager.projectMediaResult(it, mediaInputs) }
         val rawToolResultMessage =
-            toolResultMessageOverride ?: ConversationMarkupManager.buildBoundedToolResultMessage(results)
+            toolResultMessageOverride ?: ConversationMarkupManager.buildBoundedToolResultMessage(resultsForModel)
         // 普通工具结果已在 XML 构建层完成结构化预算；这里仅断言调用方没有绕过该合同，
         // 不能再按字符截断并把不完整的工具协议提交给 Provider。
         check(rawToolResultMessage.length <= ToolExecutionLimits.MAX_FINAL_TOOL_RESULT_MESSAGE_CHARS) {
@@ -2478,7 +2485,10 @@ class EnhancedAIService private constructor(private val context: Context) {
         )
 
         val normalizedChatHistory =
-            conversationService.normalizeConversationHistoryForModel(context.conversationHistory)
+            com.ai.assistance.operit.api.chat.enhance.ConversationInputProjection.toolMode(
+                conversationService.normalizeConversationHistoryForModel(context.conversationHistory),
+                modelSnapshot.config.enableToolCall,
+            )
         context.conversationHistory.clear()
         context.conversationHistory.addAll(normalizedChatHistory)
 
@@ -2499,16 +2509,7 @@ class EnhancedAIService private constructor(private val context: Context) {
             }
         }
 
-        // Add short delay to make state change more visible
-        delay(300)
-
         // Get all model parameters from preferences (with enabled state)
-        val modelSnapshot = getModelExecutionSnapshot(
-            context,
-            functionType,
-            chatModelConfigIdOverride,
-            chatModelIndexOverride
-        )
         val modelParameters = modelSnapshot.modelParameters
 
         // 获取对应功能类型的AIService实例
@@ -3006,7 +3007,8 @@ class EnhancedAIService private constructor(private val context: Context) {
                 memorySpaceIdOverride,
                 dispatchHistoryHooks,
                 dispatchSystemPromptComposeHooks,
-                dispatchToolPromptComposeHooks
+                dispatchToolPromptComposeHooks,
+                mediaInputCapabilities = mediaInputs,
         )
     }
 

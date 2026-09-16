@@ -1631,6 +1631,8 @@ private data class ConnectionTestItem(
             ModelConnectionTestOutcome.PASSED ->
                 context.getString(
                     when (type) {
+                        ModelConnectionTestType.TOOL_CALL,
+                        ModelConnectionTestType.XML_TOOL_CALL -> R.string.test_tool_roundtrip_verified
                         ModelConnectionTestType.IMAGE ->
                             R.string.test_media_image_understood
                         ModelConnectionTestType.AUDIO ->
@@ -1643,6 +1645,8 @@ private data class ConnectionTestItem(
             ModelConnectionTestOutcome.UNVERIFIED ->
                 context.getString(
                     when (type) {
+                        ModelConnectionTestType.TOOL_CALL,
+                        ModelConnectionTestType.XML_TOOL_CALL -> R.string.test_tool_unverified
                         ModelConnectionTestType.IMAGE ->
                             R.string.test_media_image_unverified
                         ModelConnectionTestType.AUDIO ->
@@ -1665,6 +1669,7 @@ private fun ModelConnectionTestType.toLabelResId(): Int {
     return when (this) {
         ModelConnectionTestType.CHAT -> R.string.test_item_chat
         ModelConnectionTestType.TOOL_CALL -> R.string.test_item_toolcall
+        ModelConnectionTestType.XML_TOOL_CALL -> R.string.test_item_builtin_tools
         ModelConnectionTestType.IMAGE -> R.string.test_item_image
         ModelConnectionTestType.AUDIO -> R.string.test_item_audio
         ModelConnectionTestType.VIDEO -> R.string.test_item_video

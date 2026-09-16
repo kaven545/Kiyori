@@ -596,7 +596,11 @@ class ConversationService(
             memorySpaceIdOverride: String? = null,
             dispatchHistoryHooks: (PromptHookContext) -> PromptHookContext = PromptHookRegistry::dispatchPromptHistoryHooks,
             dispatchSystemPromptComposeHooks: (PromptHookContext) -> PromptHookContext = PromptHookRegistry::dispatchSystemPromptComposeHooks,
-            dispatchToolPromptComposeHooks: (PromptHookContext) -> PromptHookContext = PromptHookRegistry::dispatchToolPromptComposeHooks
+            dispatchToolPromptComposeHooks: (PromptHookContext) -> PromptHookContext = PromptHookRegistry::dispatchToolPromptComposeHooks,
+            mediaInputCapabilities: com.ai.assistance.operit.api.chat.llmprovider.ModelMediaInputCapabilities =
+                com.ai.assistance.operit.api.chat.llmprovider.ModelMediaInputCapabilities(
+                    chatModelHasDirectImage, chatModelHasDirectAudio, chatModelHasDirectVideo,
+                ),
     ): List<PromptTurn> {
         val activePromptMetadata = buildActivePromptHookMetadata(context, chatId, roleCardId)
         val beforeContext =
@@ -626,7 +630,11 @@ class ConversationService(
                         ) + activePromptMetadata
                 )
             )
-        val effectiveChatHistory = beforeContext.chatHistory
+        val effectiveChatHistory = ConversationInputProjection.historicalMedia(
+            beforeContext.chatHistory,
+            beforeContext.processedInput ?: processedInput,
+            mediaInputCapabilities,
+        )
         val preparedHistory = mutableListOf<PromptTurn>()
         var resolvedUseEnglish: Boolean? = null
         conversationMutex.withLock {
@@ -789,7 +797,7 @@ class ConversationService(
                     preparedHistory = preparedHistory
                 )
             )
-        return afterContext.preparedHistory
+        return ConversationInputProjection.toolMode(afterContext.preparedHistory, useToolCallApi)
     }
 
     /**

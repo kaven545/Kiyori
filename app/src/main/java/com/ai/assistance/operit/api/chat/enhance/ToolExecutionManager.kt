@@ -63,6 +63,7 @@ object ToolExecutionManager {
         val callerCardId: String? = null,
         val toolExposureMode: ToolExposureMode = ToolExposureMode.FULL,
         val callerChatId: String? = null,
+        val mediaInputs: com.ai.assistance.operit.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
     )
 
     private data class ResolvedToolTarget(
@@ -81,6 +82,17 @@ object ToolExecutionManager {
         result: ToolResult,
         invocation: ToolInvocation,
     ): ToolResult = result.copy(toolName = invocation.tool.name)
+
+    internal fun projectMediaResult(
+        result: ToolResult,
+        mediaInputs: com.ai.assistance.operit.api.chat.llmprovider.ModelMediaInputCapabilities?,
+    ): ToolResult {
+        if (mediaInputs == null) return result
+        val raw = result.result.toString()
+        val projected = com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
+            .describeUnavailableAttachments(raw, mediaInputs)
+        return if (projected == raw) result else result.copy(result = StringResultData(projected))
+    }
 
     internal fun aggregateTerminalToolResult(
         displayToolName: String,
@@ -650,7 +662,8 @@ object ToolExecutionManager {
         toolExposureMode: ToolExposureMode = ToolExposureMode.FULL,
         callerName: String? = null,
         callerChatId: String? = null,
-        callerCardId: String? = null
+        callerCardId: String? = null,
+        mediaInputs: com.ai.assistance.operit.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
     ): List<ToolResult> = coroutineScope {
         val normalizedInvocations = normalizeProviderInvocations(invocations)
         val auditedChatId = callerChatId?.takeIf { chatId -> chatId.isNotBlank() }
@@ -696,6 +709,7 @@ object ToolExecutionManager {
                 callerCardId = callerCardId,
                 toolExposureMode = toolExposureMode,
                 callerChatId = callerChatId,
+                mediaInputs = mediaInputs,
             )
         val providerExecutionRepository =
             if (
@@ -1000,13 +1014,15 @@ object ToolExecutionManager {
 
                 val collectedResults = mutableListOf<ToolResult>()
                 var bufferedResult: ToolResult? = null
-                executeToolSafely(invocation, executor, toolHandler).collect { result ->
+                executeToolSafely(invocation, executor, toolHandler).collect { rawResult ->
+                    // 扩展也可能产出媒体链接。交付前标明不可用内容，不能污染后续请求和持久历史。
+                    val result = projectMediaResult(rawResult, runtimeContext.mediaInputs)
                     collectedResults.add(result)
                     appendToolResultAudit(
                         repository = conversationAuditRepository,
                         chatId = callerChatId,
                         invocation = invocation,
-                        result = result,
+                        result = rawResult,
                         eventType = "TOOL_RESULT_EMITTED",
                         summary = "工具返回了一个语义结果",
                     )

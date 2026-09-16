@@ -536,9 +536,11 @@ object SystemToolPrompts {
                     }
                 }
 
+                val directParameters = filteredParams.filter { it.name.startsWith("direct_") }
+                    .joinToString(" / ") { "${it.name}=true" }
                 val adjustedDescription =
                     if (chatModelHasDirectImage || chatModelHasDirectAudio || chatModelHasDirectVideo) {
-                        "Read file content. For media, prefer the matching exposed direct_image/direct_audio/direct_video=true parameter to perceive the actual media with this model. A path alone is not visual/audio evidence. Do not replace direct input with OCR or metadata. Use exactly one matching parameter; supported in Android, Linux/SSH and attached repositories. PDF/Office: extract text or render pages using document tools, then read page images."
+                        "Read file content. For media, prefer the matching exposed $directParameters parameter to perceive the actual media with this model. A path alone is not visual/audio evidence. Do not replace direct input with OCR or metadata. Use exactly one matching parameter; supported in Android, Linux/SSH and attached repositories. PDF/Office: extract text or render pages using document tools, then read page images."
                     } else if (shouldExposeIntent) {
                         "Read the content of a file. For media files, you can also provide an 'intent' parameter to use a backend recognition model for analysis."
                     } else {
@@ -546,7 +548,7 @@ object SystemToolPrompts {
                     }
 
                 tool.copy(
-                    description = adjustedDescription + buildSafBookmarksSectionEn(safBookmarkNames),
+                    description = adjustedDescription + " Only use declared parameters. Direct inputs: image=$chatModelHasDirectImage, audio=$chatModelHasDirectAudio, video=$chatModelHasDirectVideo. A disabled input cannot be attached; explicitly choose another configured reading method or report the limitation." + buildSafBookmarksSectionEn(safBookmarkNames),
                     parametersStructured = filteredParams
                 )
             }
@@ -613,9 +615,11 @@ object SystemToolPrompts {
                     }
                 }
 
+                val directParameters = filteredParams.filter { it.name.startsWith("direct_") }
+                    .joinToString(" / ") { "${it.name}=true" }
                 val adjustedDescription =
                     if (chatModelHasDirectImage || chatModelHasDirectAudio || chatModelHasDirectVideo) {
-                        "读取文件内容。媒体文件优先传入当前已暴露的对应 direct_image/direct_audio/direct_video=true，让本模型实际感知媒体；仅知道路径不代表看过或听过内容，不得用 OCR/元数据冒充。一次只传一个匹配参数；支持 Android、Linux/SSH 与附加储存仓库。PDF/Office 使用文档工具提取文本或渲染页图后读取图片。"
+                        "读取文件内容。媒体文件优先传入当前已暴露的对应 $directParameters，让本模型实际感知媒体；仅知道路径不代表看过或听过内容，不得用 OCR/元数据冒充。一次只传一个匹配参数；支持 Android、Linux/SSH 与附加储存仓库。PDF/Office 使用文档工具提取文本或渲染页图后读取图片。"
                     } else if (shouldExposeIntent) {
                         "读取文件内容。对于媒体文件，你也可以提供 intent 参数，使用后端识别模型进行分析。"
                     } else {
@@ -623,7 +627,7 @@ object SystemToolPrompts {
                     }
 
                 tool.copy(
-                    description = adjustedDescription + buildSafBookmarksSectionCn(safBookmarkNames),
+                    description = adjustedDescription + " 只使用已声明参数。直接输入能力：图片=$chatModelHasDirectImage，音频=$chatModelHasDirectAudio，视频=$chatModelHasDirectVideo。关闭的输入不可附加；必须明确选择其他已配置读取方式或说明限制。" + buildSafBookmarksSectionCn(safBookmarkNames),
                     parametersStructured = filteredParams
                 )
             }

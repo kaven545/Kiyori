@@ -5,6 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaCapabilityProbeTest {
+    @Test fun comparesVisibleAnswerWithoutThinkingOrProviderMetadata() {
+        assertTrue(MediaCapabilityProbe.matchesImage("<think>read the image</think>7K2Q"))
+        assertTrue(MediaCapabilityProbe.matchesAudio("<think>listen</think>375"))
+        assertTrue(MediaCapabilityProbe.matchesVideo("M4XP<meta provider=\"openai:responses_reasoning\">opaque</meta>"))
+        assertFalse(MediaCapabilityProbe.matchesImage("<think>7K2Q</think>"))
+    }
+
     @Test
     fun imageMatch_requiresOnlyFullCode() {
         assertTrue(MediaCapabilityProbe.matchesImage("7k2q"))

@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.core.chat.hooks
 
+/** 本次请求的显式 XML 工具模式标记，不持久化为新的历史事实。 */
+internal const val XML_TOOL_HISTORY_METADATA = "kiyori.xml_tool_history"
+
 enum class PromptTurnKind {
     SYSTEM,
     USER,

@@ -8605,4 +8605,7 @@
     <string name="chat_history_delete_group_hint">Delete the conversations too, or only disband the group.</string>
     <string name="chat_history_switch_behavior">Switching behavior</string>
     <string name="chat_history_current_chat">Current conversation</string>
+    <string name="test_item_builtin_tools">Built-in tool calls</string>
+    <string name="test_tool_roundtrip_verified">Tool call and result follow-up verified</string>
+    <string name="test_tool_unverified">Tool call or result follow-up not verified; check support for the selected tool mode</string>
 </resources>
