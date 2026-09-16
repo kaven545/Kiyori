@@ -1,5 +1,7 @@
 package com.kiyori.app.shell
 
+import androidx.lifecycle.repeatOnLifecycle
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -211,9 +213,15 @@ internal fun KiyoriAppShell(
     // 使每次进入分类页都要重新遍历整个内部存储。首页停留期间保留实例，返回即命中缓存。
     val fileManagerViewModel = if (state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER ||
         state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME) rememberFileManagerViewModel(LocalContext.current) else null
-    LaunchedEffect(fileManagerViewModel, state.primaryDestination) {
-        if (state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME) {
-            fileManagerViewModel?.imageCatalog?.ensureLoaded()
+    val catalogContext = LocalContext.current
+    val catalogLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(fileManagerViewModel, state.primaryDestination, state.child, catalogLifecycle) {
+        if (state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME && state.child == null) {
+            catalogLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                fileManagerViewModel?.categoryCatalog?.ensureLoaded(
+                    com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerCategoryAccessKey(catalogContext))
+                kotlinx.coroutines.awaitCancellation()
+            }
         }
     }
     val shortcutContext = LocalContext.current
@@ -221,7 +229,7 @@ internal fun KiyoriAppShell(
         val id = state.fileManagerShortcutId ?: return@LaunchedEffect
         val session = fileManagerViewModel ?: return@LaunchedEffect
         com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.openFileManagerShortcut(shortcutContext, id, session)
-        if (latestState.fileManagerShortcutId == id) latestOnStateChange(latestState.copy(fileManagerShortcutId = null, fileManagerImages = false))
+        if (latestState.fileManagerShortcutId == id) latestOnStateChange(latestState.copy(fileManagerShortcutId = null, fileManagerCategory = null))
     }
     // 文件管理首页的 Linux / 工作区 / 回收站入口直接携带目标位置打开，不经过桌面快捷方式的哈希解析。
     LaunchedEffect(state.fileManagerPendingPath, state.fileManagerPendingEnvironment, fileManagerViewModel) {
@@ -244,6 +252,7 @@ internal fun KiyoriAppShell(
 
     BackHandler(
         enabled =
+            state.child != KiyoriShellChild.FILE_MANAGER &&
             shouldEnableKiyoriShellBackHandler(
                 aiHostIsRoot = aiHostIsRoot,
                 isAiDrawerOpen = state.isAiDrawerOpen,
@@ -359,11 +368,11 @@ internal fun KiyoriAppShell(
                     onOpenFileManagerLocation = { path, environment ->
                         onStateChange(state.openFileManager(path, environment))
                     },
-                    onOpenImages = {
-                        fileManagerViewModel?.imageCatalog?.showingLocation = false
-                        onStateChange(state.openFileManager(images = true))
+                    onOpenCategory = { category ->
+                        fileManagerViewModel?.categoryCatalog?.enter(category)
+                        onStateChange(state.openFileManager(category = category))
                     },
-                    imageCount = fileManagerViewModel?.imageCatalog?.index?.files?.size ?: 0,
+                    categoryCounts = fileManagerViewModel?.categoryCatalog?.counts.orEmpty(),
                     onOpenDownloadSettings = {
                         onStateChange(
                             state.openSettings(
@@ -498,7 +507,7 @@ internal fun KiyoriAppShell(
                             onBack = { onStateChange(state.closeChild()) },
                             onOpenSettings = { onStateChange(state.openSettings(origin = KiyoriSettingsOrigin.FILE_MANAGER, initialRoute = KiyoriSettingsRoute.FILE_MANAGER)) },
                             sessionViewModel = fileManagerViewModel,
-                            imagesStart = state.fileManagerImages,
+                            categoryStart = state.fileManagerCategory,
                             onOpenBrowser = {
                                 onStateChange(latestState.minimizeFileManager().openBrowser(returnTarget = KiyoriBrowserReturnTarget.AI_HOME))
                             },

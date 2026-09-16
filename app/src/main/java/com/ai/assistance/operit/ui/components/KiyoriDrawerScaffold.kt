@@ -26,6 +26,7 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
     onClose: () -> Unit,
     footer: @Composable () -> Unit = {},
     scrollableContent: Boolean = true,
+    closeIconTint: androidx.compose.ui.graphics.Color = LocalContentColor.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Row(
@@ -33,7 +34,7 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
+        IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = closeIconTint) }
     }
     Column(
         modifier = Modifier.weight(1f).fillMaxWidth()

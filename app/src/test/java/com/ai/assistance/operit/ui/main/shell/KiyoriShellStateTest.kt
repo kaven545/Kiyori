@@ -82,15 +82,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KiyoriShellStateTest {
+    @Test fun `all category routes survive save settings and minimize with legacy image restoration`() {
+        com.kiyori.capability.files.FileManagerCategory.entries.forEach { category ->
+            val home = KiyoriShellState(primaryDestination = PrimaryDestination.FILE_MANAGEMENT_HOME)
+            val opened = home.openFileManager(category = category)
+            assertEquals(category, restoreKiyoriShellState(opened.toKiyoriShellSaveableValues()).fileManagerCategory)
+            assertEquals(category, opened.minimizeFileManager().openFileManager().fileManagerCategory)
+            assertEquals(category, opened.openSettings(KiyoriSettingsOrigin.FILE_MANAGER).handleBack().state.fileManagerCategory)
+            assertEquals(null, opened.openFileManager("/storage/emulated/0").fileManagerCategory)
+            val legacy = opened.toKiyoriShellSaveableValues().toMutableList().also { it[19] = true }
+            assertEquals(com.kiyori.capability.files.FileManagerCategory.IMAGE,
+                restoreKiyoriShellState(legacy).fileManagerCategory)
+        }
+    }
     @Test fun `image category keeps shared file session route through save and settings return`() {
-        val images = KiyoriShellState(primaryDestination = PrimaryDestination.FILE_MANAGEMENT_HOME).openFileManager(images = true)
-        assertTrue(images.fileManagerImages)
+        val images = KiyoriShellState(primaryDestination = PrimaryDestination.FILE_MANAGEMENT_HOME).openFileManager(category = com.kiyori.capability.files.FileManagerCategory.IMAGE)
+        assertEquals(com.kiyori.capability.files.FileManagerCategory.IMAGE, images.fileManagerCategory)
         assertTrue(images.fileManagerSessionOpen)
         assertEquals(images, restoreKiyoriShellState(images.toKiyoriShellSaveableValues()))
-        assertTrue(images.openFileManager().fileManagerImages)
-        assertFalse(images.openFileManager("/storage/emulated/0", null).fileManagerImages)
-        assertFalse(images.closeChild().fileManagerImages)
-        assertFalse(images.minimizeFileManager().closeMinimizedFileManager().fileManagerImages)
+        assertEquals(images.fileManagerCategory, images.openFileManager().fileManagerCategory)
+        assertEquals(null, images.openFileManager("/storage/emulated/0", null).fileManagerCategory)
+        assertEquals(null, images.closeChild().fileManagerCategory)
+        assertEquals(null, images.minimizeFileManager().closeMinimizedFileManager().fileManagerCategory)
     }
     @Test
     fun `closing file session discards an unresolved shortcut request`() {

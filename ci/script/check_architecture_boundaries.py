@@ -534,9 +534,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 66
+M05A2_PRODUCTION_CONSUMER_COUNT = 67
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 4
-M05A2_CONSUMER_IMPORT_COUNT = 119
+M05A2_CONSUMER_IMPORT_COUNT = 121
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -3154,6 +3154,7 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
                 "KiyoriBrowserExitPresentation"
             ): 1,
             "com.kiyori.capability.settings.navigation.KiyoriSettingsRoute": 1,
+            "com.kiyori.capability.files.FileManagerCategory": 1,
         }
     )
     actual_state_imports = Counter(

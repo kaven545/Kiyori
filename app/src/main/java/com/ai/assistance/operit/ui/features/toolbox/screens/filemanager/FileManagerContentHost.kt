@@ -53,7 +53,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
                 }
             }
             val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
-                type = if (uris.size == 1) workspaceMimeTypeForPath(target.path) else "image/*"
+                type = fileManagerShareMime(paths.map(::workspaceMimeTypeForPath))
                 if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris.single())
                 else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
                 clipData = android.content.ClipData.newRawUri(target.name, uris.first()).apply {
@@ -115,7 +115,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
             Surface(Modifier.fillMaxSize()) {
                 Column {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { imagePreview = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭图片") }
+                        IconButton(onClick = { imagePreview = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭图片", tint = MaterialTheme.colorScheme.onSurface) }
                         Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     WorkspaceImagePreview(fileName = name, previewUri = uri, isSourceLoading = false, errorMessage = null,

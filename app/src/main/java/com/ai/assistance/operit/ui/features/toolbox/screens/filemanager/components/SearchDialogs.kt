@@ -36,8 +36,6 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
 
 import androidx.compose.ui.text.input.KeyboardType
-import com.ai.assistance.operit.ui.components.KiyoriDrawerScaffold
-import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
 import com.ai.assistance.operit.core.tools.FileSearchNameMode
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.formatFileSize
@@ -51,71 +49,80 @@ fun SearchDialog(showDialog: Boolean, searchQuery: String, onQueryChange: (Strin
     onSearch: () -> Unit, onDismiss: () -> Unit,
 ) {
     if (!showDialog) return
-    var advanced by remember { mutableStateOf(form.hasAdvancedFilters) }
-    var submitAfterClose by remember { mutableStateOf(false) }
+    var draftQuery by remember { mutableStateOf(searchQuery) }
+    var draftForm by remember { mutableStateOf(form) }
+    fun changeQuery(value: String) { draftQuery = value }
+    fun changeForm(value: FileManagerSearchForm) { draftForm = value }
+    var advanced by remember { mutableStateOf(draftForm.hasAdvancedFilters) }
+    var submitted by remember { mutableStateOf<Pair<String, FileManagerSearchForm>?>(null) }
     var historyAfterClose by remember { mutableStateOf(false) }
-    val validation = remember(searchQuery, form) { runCatching { form.options(searchQuery) }.exceptionOrNull()?.message }
-    KiyoriModalBottomDrawer(onDismissRequest = { onDismiss(); if (submitAfterClose) onSearch(); if (historyAfterClose) onHistory() }) { dismiss ->
-        KiyoriDrawerScaffold("搜索文件 · $paneLabel", dismiss, footer = {
+    val validation = remember(draftQuery, draftForm) { runCatching { draftForm.options(draftQuery) }.exceptionOrNull()?.message }
+    FileManagerBrowseDrawer("搜索文件 · $paneLabel", location, onDismiss = {
+        onDismiss()
+        submitted?.let { (query, options) -> onQueryChange(query); onFormChange(options); onSearch() }
+        if (historyAfterClose) onHistory()
+    }, footer = { dismiss ->
             validation?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Button(onClick = { submitAfterClose = true; dismiss() }, enabled = validation == null, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("开始搜索")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { draftQuery = ""; draftForm = FileManagerSearchForm() }, modifier = Modifier.weight(1f)) { Text("重置条件") }
+                Button(onClick = { submitted = draftQuery to draftForm; dismiss() }, enabled = validation == null && submitted == null && !historyAfterClose, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("开始搜索")
+                }
             }
-        }) {
-            Text(location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(value = searchQuery, onValueChange = onQueryChange,
-                label = { Text("文件或文件夹名称") }, placeholder = { Text(when (form.nameMode) {
+        }) { dismiss ->
+            FileManagerFormSection("名称与范围", "返回不保存修改；开始搜索后可在结果页查看进度、停止或修改条件。")
+            OutlinedTextField(value = draftQuery, onValueChange = ::changeQuery,
+                label = { Text("文件或文件夹名称") }, placeholder = { Text(when (draftForm.nameMode) {
                     FileSearchNameMode.CONTAINS -> "名称包含，可留空仅按高级条件查找"
                     FileSearchNameMode.GLOB -> "例如 *.pdf、照片?.jpg"
                     FileSearchNameMode.REGEX -> "例如 (?i)report.*\\.txt$"
                 }) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = KiyoriUiShapes.field,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (validation == null) { submitAfterClose = true; dismiss() } }))
-            SearchCheckRow("搜索子目录", form.recursive) { onFormChange(form.copy(recursive = it)) }
-            Text(if (form.recursive) "搜索当前位置及其所有可访问的子目录" else "仅搜索当前位置的直接项目", style = MaterialTheme.typography.bodySmall,
+                keyboardActions = KeyboardActions(onSearch = { if (validation == null && submitted == null && !historyAfterClose) { submitted = draftQuery to draftForm; dismiss() } }))
+            SearchCheckRow("搜索子目录", draftForm.recursive) { changeForm(draftForm.copy(recursive = it)) }
+            Text(if (draftForm.recursive) "搜索当前位置及其所有可访问的子目录" else "仅搜索当前位置的直接项目", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("搜索不受当前列表过滤限制。", style = MaterialTheme.typography.bodySmall)
-            TextButton({ historyAfterClose = true; dismiss() }) { Text("最近搜索与保存结果") }
+            Text("搜索不受当前列表筛选限制。", style = MaterialTheme.typography.bodySmall)
+            TextButton({ historyAfterClose = true; dismiss() }, enabled = submitted == null && !historyAfterClose) { Text("最近搜索与保存结果") }
             OutlinedButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
-                Text("高级功能${if (form.hasAdvancedFilters) " · 已设置" else ""}", Modifier.weight(1f).padding(horizontal = 8.dp))
+                Text("高级条件${if (draftForm.hasAdvancedFilters) " · 已设置" else ""}", Modifier.weight(1f).padding(horizontal = 8.dp))
                 Icon(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
             }
             if (advanced) {
-                Text("按文件大小过滤", style = MaterialTheme.typography.titleSmall)
-                SearchChoice(form.sizePreset.label, FileSearchSizePreset.entries.map { it.label }) { index ->
-                    onFormChange(form.copy(sizePreset = FileSearchSizePreset.entries[index]))
+                FileManagerFormSection("文件大小")
+                SearchChoice(draftForm.sizePreset.label, FileSearchSizePreset.entries.map { it.label }) { index ->
+                    changeForm(draftForm.copy(sizePreset = FileSearchSizePreset.entries[index]))
                 }
-                if (form.sizePreset == FileSearchSizePreset.CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(form.minimumMiB, { onFormChange(form.copy(minimumMiB = it)) }, Modifier.weight(1f),
+                if (draftForm.sizePreset == FileSearchSizePreset.CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(draftForm.minimumMiB, { changeForm(draftForm.copy(minimumMiB = it)) }, Modifier.weight(1f),
                         label = { Text("最小 MiB") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    OutlinedTextField(form.maximumMiB, { onFormChange(form.copy(maximumMiB = it)) }, Modifier.weight(1f),
+                    OutlinedTextField(draftForm.maximumMiB, { changeForm(draftForm.copy(maximumMiB = it)) }, Modifier.weight(1f),
                         label = { Text("最大 MiB") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
-                Text("按修改时间过滤", style = MaterialTheme.typography.titleSmall)
+                FileManagerFormSection("修改时间")
                 val days = listOf(0, 1, 7, 30, 365, -1)
                 val timeLabels = listOf("任意时间", "最近 24 小时", "最近 7 天", "最近 30 天", "最近 365 天", "自定义日期")
-                SearchChoice(timeLabels[days.indexOf(form.modifiedDays).coerceAtLeast(0)], timeLabels) { onFormChange(form.copy(modifiedDays = days[it])) }
-                if (form.modifiedDays < 0) {
-                    OutlinedTextField(form.modifiedFrom, { onFormChange(form.copy(modifiedFrom = it)) }, Modifier.fillMaxWidth(), label = { Text("起始日期（yyyy-MM-dd）") }, singleLine = true)
-                    OutlinedTextField(form.modifiedTo, { onFormChange(form.copy(modifiedTo = it)) }, Modifier.fillMaxWidth(), label = { Text("结束日期（包含当天）") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
+                SearchChoice(timeLabels[days.indexOf(draftForm.modifiedDays).coerceAtLeast(0)], timeLabels) { changeForm(draftForm.copy(modifiedDays = days[it])) }
+                if (draftForm.modifiedDays < 0) {
+                    OutlinedTextField(draftForm.modifiedFrom, { changeForm(draftForm.copy(modifiedFrom = it)) }, Modifier.fillMaxWidth(), label = { Text("起始日期（yyyy-MM-dd）") }, singleLine = true)
+                    OutlinedTextField(draftForm.modifiedTo, { changeForm(draftForm.copy(modifiedTo = it)) }, Modifier.fillMaxWidth(), label = { Text("结束日期（包含当天）") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
                 }
-                OutlinedTextField(form.content, { onFormChange(form.copy(content = it)) }, Modifier.fillMaxWidth(),
+                OutlinedTextField(draftForm.content, { changeForm(draftForm.copy(content = it)) }, Modifier.fillMaxWidth(),
                     label = { Text("文件中包含内容") }, placeholder = { Text("留空不读取文件内容") }, maxLines = 3)
                 Text("内容搜索支持 4 MiB 内的 UTF-8 文本；大小与内容条件仅匹配文件。", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SearchCheckRow("区分大小写", form.caseSensitive) { onFormChange(form.copy(caseSensitive = it)) }
-                SearchCheckRow("正则表达式", form.nameMode == FileSearchNameMode.REGEX) {
-                    onFormChange(form.copy(nameMode = if (it) FileSearchNameMode.REGEX else FileSearchNameMode.CONTAINS))
+                SearchCheckRow("区分大小写", draftForm.caseSensitive) { changeForm(draftForm.copy(caseSensitive = it)) }
+                SearchCheckRow("正则表达式", draftForm.nameMode == FileSearchNameMode.REGEX) {
+                    changeForm(draftForm.copy(nameMode = if (it) FileSearchNameMode.REGEX else FileSearchNameMode.CONTAINS))
                 }
-                if (form.nameMode == FileSearchNameMode.REGEX) Text("正则同时应用于名称和内容；按匹配片段查找。", style = MaterialTheme.typography.bodySmall)
-                else SearchCheckRow("名称使用通配符（*、?）", form.nameMode == FileSearchNameMode.GLOB) {
-                    onFormChange(form.copy(nameMode = if (it) FileSearchNameMode.GLOB else FileSearchNameMode.CONTAINS))
+                if (draftForm.nameMode == FileSearchNameMode.REGEX) Text("正则同时应用于名称和内容；按匹配片段查找。", style = MaterialTheme.typography.bodySmall)
+                else SearchCheckRow("名称使用通配符（*、?）", draftForm.nameMode == FileSearchNameMode.GLOB) {
+                    changeForm(draftForm.copy(nameMode = if (it) FileSearchNameMode.GLOB else FileSearchNameMode.CONTAINS))
                 }
-                SearchCheckRow("包含隐藏文件和文件夹", form.includeHidden) { onFormChange(form.copy(includeHidden = it)) }
-                TextButton(onClick = { onFormChange(FileManagerSearchForm(recursive = form.recursive)) }) { Text("重置高级条件") }
+                SearchCheckRow("包含隐藏文件和文件夹", draftForm.includeHidden) { changeForm(draftForm.copy(includeHidden = it)) }
+                TextButton(onClick = { changeForm(FileManagerSearchForm(recursive = draftForm.recursive)) }) { Text("重置高级条件") }
             }
-        }
     }
 }
 

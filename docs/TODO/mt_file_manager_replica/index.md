@@ -1,5 +1,142 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-17 六类文件页面统一
+
+状态：实现、自动检查与 Debug APK 验证完成；设备 `verification_pending`。以任务起点 `5270ee046dfe54d43953acae2a8c7792fa8ec3cf` 的工作区图片页为标准，
+保留并共同审查已有图片页、抽屉和选择操作改动。用户已授权最终全部提交推送到 `main`。
+
+### 目标、边界与方案
+
+- 目标：依次接通视频、音频、文档、安装包、压缩包，六类共用图片页布局、浏览、选择、操作和返回规则。
+- 非目标：不改快捷访问占位项、不新增存储后端/播放器/安装器、不改变协议、不安装或操作设备。
+- 所有权：Shell 保存分类路由；同一个 FileManagerViewModel 持有一次可取消扫描及六类独立浏览状态。
+  首页统计和页面列表消费同一快照，不每类各扫一遍内部存储。
+- 分类：文档包括 PDF、办公文档、表格、演示和已有文本类型；源码不自动纳入文档；
+  安装包包含 APK/APKS/XAPK/AAB，显示不代表系统可以安装所有容器；压缩格式遵循已有文件分类策略。
+- 界面：统一顶栏、全部/文件夹、路径、搜索/筛选/排序抽屉、四列/列表、长按选择、五项操作栏与工具箱；
+  分类使用对应标题、格式选项、图标和打开动作。图片与视频默认网格，其余默认列表，各类偏好独立保存。
+- 数据完整性：相对完整路径作为身份，跨目录同名不合并；操作重新核对当前分类索引；
+  复制/移动/删除/改名/分享沿用原引擎与会话写锁，压缩包解压沿用检查和确认，不新增任意路径执行入口。
+- 生命周期：隐藏策略或权限变化使旧快照失效；扫描取消和扫描期间写入须能再次加载；
+  分类切换不会串选择、搜索或滚动，设置往返、最小化和打开实际目录维持原返回语义。
+- 错误：扫描失败、空范围和过滤无结果分别显示；安装与外部打开失败沿用可见错误；
+  文件夹操作只选择当前分类后代，不误操作其他类型。
+- 风险与回滚：关注跨目录操作、扫描代际、索引一致性、旧偏好与 Shell 保存状态；
+  保留现有持久键，回滚通过本次交付提交的逆向变更，不覆盖起点用户工作。
+
+### 实施与验收清单
+
+- [x] 提炼公共分类模型、单次扫描和独立会话/偏好，验证类别互斥、隐藏/链接/同名路径。
+- [x] 依次接通视频、音频、文档、安装包、压缩包入口与真实统计，统一交互并核对图片无退化。
+- [x] 闭合打开、实际目录、批量文件操作及压缩包解压，验证写锁、过期对象与导航边界。
+- [x] 运行文件管理器、偏好及 Shell 定向 JVM 测试，文档/正式准备检查，串行构建并核验 Debug APK。
+- [x] 审查精确暂存树、敏感内容、子模块及产物，具备提交推送条件；候选提交形成后执行新鲜克隆，推送后核对远端 SHA。
+- [x] 记录设备触摸、真实权限、大目录性能、播放/系统安装与解压现场验收为 `verification_pending`。
+
+
+### 2026-09-17 本地验证证据与交付边界
+
+- `:app:testDebugUnitTest --no-daemon --console=plain`：26 个测试套件、361 项测试，0 失败、0 错误、0 跳过。
+  本轮定向范围为 `com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.*`、
+  `com.ai.assistance.operit.data.preferences.FileManager*`、`com.kiyori.app.shell.KiyoriFileManager*`、
+  `com.ai.assistance.operit.ui.main.shell.KiyoriShellStateTest`、
+  `com.ai.assistance.operit.ui.main.shell.KiyoriSettingsPagesTest`。
+- `.venv/Scripts/python.exe -B -m unittest ci.test.test_architecture_boundaries`：114 项通过。
+  完整 `check_architecture_boundaries.py --repository . --require-main` 与
+  `check_formal_readiness.py --repository . --require-main` 均 PASS。
+- `check_documentation.py --repository . --write-catalogs` 及带本轮起点 `--base` 的检查：525 个文件、0 问题；
+  `git diff --check` 通过。未修改根 README；产品行为维护在文件管理器架构文档。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，
+  唯一 Launcher、脚本代理和播放器打包检查通过。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`；487,173,423 bytes；
+  SHA-256 `05C25C1122CF0F0F97E31AA011B128C32939E0D8ED473265D2CED9DC71163DF8`；
+  `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 34、compileSdk 37，Android Debug V2 单 signer；
+  `apksigner verify --verbose --print-certs` 与 `zipalign -c -P 16 -v 4` 通过。
+- 审查修正：多选分享按真实 MIME 聚合；文本分类复用有界 UTF-8 读取；文本另存/新建使索引失效；
+  扫描中写入补扫；范围切换不显示旧范围可点击投影；历史任务结果不在重新组合时清空当前选择。
+- 架构：纯分类契约进入既有 `capability/files` owner，Shell 不依赖 Operit UI 实现；精确快照与正反例同步，
+  保持原文件操作、偏好、播放器和浏览器所有者。原图片实现提炼为公共分类实现，不保留第二套页面。
+- 提交范围包含任务起点已有的图片选择/抽屉改动与本轮五类扩展；`terminal` 未修改；
+  工作日志、日记、APK、私密配置和运行产物均不进入候选树。当前任务已授权正常提交推送 `main`，不发布 Release。
+
+现场验收队列：六个首页计数与真实文件对应；全部/文件夹、筛选、排序、滚动、长按多选与零选择返回；
+设置及其子页往返、实际目录返回、最小化恢复；撤销/恢复存储权限、隐藏项、大目录扫描；
+真实视频/音频播放、办公文件外部打开、APK 系统安装和 ZIP 解压/冲突。均为 `verification_pending`。
+本轮未安装 APK、未操作模拟器/设备，未将本地测试当作现场验收或远端 CI 证据。
+
+## 2026-09-17 选择模式与浏览抽屉完善
+
+状态：实现、215项文件管理回归、文档检查和 Debug APK 已验证；设备 `verification_pending`。
+延续 `main / 5270ee046` 上一轮17个未提交文件，不覆盖已有工作，不提交推送或操作设备。
+本轮目标：带文字且稍高的选择底栏；一次返回退出含零选择的选择模式；图片单个/批量重命名及工具箱；
+黑色顶部返回箭头；图片和目录搜索、筛选、排序统一草稿、校验、分组、底部操作和取消语义。
+全部相关“过滤”文案改为“筛选”，保持现有文件操作后端、同名不覆盖和未知结果停止规则。
+
+计划先合并选择状态和适配现有操作，再共用筛选/排序表单并完善搜索，随后运行文件管理行为回归、
+文档检查和串行 Debug APK。风险重点是跨目录同名重命名、零选择返回、关闭抽屉意外应用和双栏来源；
+回滚按本轮差异，不涉及数据迁移。真实手势、视觉和存储操作保持 `verification_pending`。
+
+本轮实现：
+
+- 选择模式和已选集合由 `FileManagerImageCatalog` 单一不可变快照持有；有选择、全不选和逐项取消至零时，
+  Back 都一次退出选择模式，保留当前目录与搜索范围。
+- 底栏五等分按钮的内容区最小62dp，保留6dp底部留白；图标下方显示分享/复制/移动/删除/更多的中性黑色文字。
+  顶部返回箭头恢复中性黑色，深色主题使用对应浅色。
+- 单图重命名冻结真实父目录，多图复用批量模板与检查流程，每张图保留原父目录；同目录同名目标拒绝，
+  已有文件不覆盖，结果未知不重试。重命名终态使图片快照失效。
+- 图片与双栏共用工具箱组件，AI对话、浏览器、取消粘贴、隐藏文件、传输任务、最近任务沿用原状态所有者；
+  图片页无双栏，仅禁用交换窗口。
+- 搜索/筛选/排序统一位置说明、分组、固定底部操作和草稿提交；返回丢弃未应用修改。
+  筛选表单共用输入校验、扩展名规范化和重置逻辑；排序方向按类型说明；确认时冻结参数，避免退出动画期间串改。
+  图片时间文案纠正为文件修改时间，不误称拍摄时间。文件管理相关“过滤”界面文案全部改为“筛选”。
+
+验证（2026-09-17）：
+
+- `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain --tests "com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.*"`：
+  215项通过，0失败/错误/跳过；本轮新增7项覆盖零选择返回、跨目录单个/批量重命名、未知结果停止、
+  路径穿越拒绝、同名目标边界和扩展名规范化的回归。
+- `.venv/Scripts/python.exe -B ci/script/check_documentation.py --repository . --base 5270ee046dfe54d43953acae2a8c7792fa8ec3cf`：
+  525个文件，0个问题；`git diff --check` 通过。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，三个APK打包校验通过。
+  `app/build/outputs/apk/debug/app-debug.apk`，487,173,423 bytes，生成时间 `2026-09-17 02:13:35 +08:00`，
+  SHA-256 `AB7EECCC2E376DFAE4559D626A84A0E6B8ECD5EF241729714280489C6270932D`，`com.kiyori / 45 / 0.1.0`。
+- 工作区共保留23个修改/新增文件（含上一轮），未暂存、未提交、未推送；terminal未改动。
+  未执行设备/模拟器、Lint、Release或远端验收，无候选提交，未执行新鲜克隆检查。
+
+## 2026-09-17 图片返回与选择菜单统一
+
+状态：实现、299 项相关 JVM 回归、文档检查和 Debug APK 已验证；设备 `verification_pending`。
+基线 `main / 5270ee046dfe54d43953acae2a8c7792fa8ec3cf`，工作区起点干净；本轮未提交、未推送。
+目标为图片分类、原目录及弹层逐级返回，选择顶栏不挤动内容，底栏和完整菜单复用文件管理器组件，
+并统一彩色图标、收紧缩略图间距和选择框。范围不含其他分类、设备操作、提交推送或 terminal。
+
+1. 核对 Shell、分类页、目录和模态返回所有者，补充行为回归。
+2. 共用完整三行五列菜单及关闭/收起/设置底行，按能力禁用未适配项；打开方式提供原位置入口。
+3. 顶栏固定同高，底栏复用既有槽位，颜色沿用菜单语义色；同步正式契约。
+4. 运行相关 JVM 回归、文档检查，串行构建 Debug APK 并检查产物。
+
+风险是跨目录选择、定位返回边界、弹层事件优先级与共享菜单兼容性；回滚只涉及本轮代码与文档，
+无持久化迁移。字体栅格、手势与真实文件操作保留 `verification_pending`。
+
+实现：Shell 在文件子页前台时不再参与根 Back 竞争；图片页消费选择、文件夹、搜索、过滤后再退首页。
+定位原目录、传输目标和回收站记录来源入口，先退选择/筛选及子目录，再回图片；原目录顶部箭头与系统返回同序。
+选择顶栏沿用普通顶栏高度，文字为16sp/18sp金黄色按钮与居中标题；底栏复用44dp五等分槽位及菜单彩色徽标。
+更多删除独立简化实现，直接使用完整 `FileContextMenu`；不适配项禁用，单选打开方式可选择内置文件管理器原位置。
+图片、目标选择器的文件夹为橙色，选择与表单控件为蓝色；网格间距及项目内边距为1dp，选择框为18dp。
+
+验证（2026-09-17）：
+
+- `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain`，限定 `filemanager.*`、
+  `com.ai.assistance.operit.ui.main.shell.KiyoriShellStateTest` 和 `KiyoriFileManagerSettingsNavigationTest`：
+  299 项通过，0 失败/错误/跳过；新增6项行为测试，覆盖定位返回边界、多级目录、过滤、隐藏目录和设置→图片→首页。
+  首轮旧源码合同仍断言无参数调用，已同步新接线后通过；未降低行为断言。
+- `.venv/Scripts/python.exe -B ci/script/check_documentation.py --repository . --base 5270ee046dfe54d43953acae2a8c7792fa8ec3cf`：
+  525 个文件，0 个问题；`git diff --check` 通过。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，三个 APK 打包校验通过。
+  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，487,173,423 bytes，生成时间 `2026-09-17 01:35:00 +08:00`，
+  SHA-256 `6107532FDE4920F327C71A9303972EE7E06D7952E6616E85FF37B016C28001F0`，`com.kiyori / 45 / 0.1.0`。
+- 未运行设备/模拟器、Lint、Release、远端检查；无候选提交，未做新鲜克隆验证。
+
 ## 2026-09-16 图片分类体验完善
 
 状态：实现、全量 JVM 回归和 Debug APK 已验证；设备 `verification_pending`。

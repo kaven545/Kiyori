@@ -62,6 +62,9 @@ fun FileContextMenu(
     onPaste: () -> Unit, canPaste: Boolean,
     sourceIsLeft: Boolean = true, recycleBin: Boolean = false, onRestore: () -> Unit = {},
     canSelect: Boolean = true, allArchives: Boolean = false,
+    // 分类视图复用完整菜单几何；未接入的操作必须禁用，不能把索引相对路径交给目录操作。
+    indexedFiles: Boolean = false,
+    indexedLabel: String = "分类",
 ) {
     if (!showMenu) return
     val hasItem = contextMenuFile != null && selectionCount > 0
@@ -84,19 +87,19 @@ fun FileContextMenu(
     val actions = listOf(
         MenuAction(if (recycleBin) "恢复" else "复制", if (recycleBin) Icons.Rounded.Restore else Icons.Outlined.ContentCopy, WebSessionBrowserMenuTone.ADD_BOOKMARK, !writing && hasItem && (localActions || recycleBin), if (recycleBin) onRestore else onCopy),
         MenuAction("移动", Icons.AutoMirrored.Rounded.DriveFileMove, WebSessionBrowserMenuTone.BOOKMARKS, !writing && localActions && hasItem && !recycleBin, onMove),
-        MenuAction("粘贴", Icons.Outlined.ContentPaste, WebSessionBrowserMenuTone.HISTORY, canPaste, onPaste),
+        MenuAction("粘贴", Icons.Outlined.ContentPaste, WebSessionBrowserMenuTone.HISTORY, canPaste && !indexedFiles, onPaste),
         MenuAction(if (recycleBin) "永久删除" else "删除", Icons.Rounded.DeleteOutline, WebSessionBrowserMenuTone.AD_MARKING, !writing && (localActions || recycleBin) && hasItem, onDelete),
-        MenuAction(if (selectionCount > 1) "批量改名" else "重命名", Icons.Rounded.DriveFileRenameOutline, WebSessionBrowserMenuTone.PLUGINS, !writing && localActions && hasItem && !recycleBin, onRename),
-        MenuAction("压缩", Icons.Rounded.FolderZip, WebSessionBrowserMenuTone.USER_AGENT, !writing && localActions && hasItem, onZip),
+        MenuAction(if (selectionCount > 1) "批量改名" else "重命名", Icons.Rounded.DriveFileRenameOutline, WebSessionBrowserMenuTone.PLUGINS, !writing && localActions && hasItem && !recycleBin , onRename),
+        MenuAction("压缩", Icons.Rounded.FolderZip, WebSessionBrowserMenuTone.USER_AGENT, !writing && localActions && hasItem && !indexedFiles, onZip),
         MenuAction("解压", Icons.Rounded.Unarchive, WebSessionBrowserMenuTone.FLOATING_SNIFFER, !writing && localActions && hasItem && allArchives, onExtract),
         MenuAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, !writing && localActions && hasItem, onShare),
         MenuAction("属性", Icons.Rounded.Info, WebSessionBrowserMenuTone.DIAGNOSTICS, !writing && hasItem && (localActions || recycleBin), onProperties),
         MenuAction("工具箱", Icons.Rounded.Build, WebSessionBrowserMenuTone.TOOLBOX, true, onTools),
         MenuAction(if (allSelected) "全不选" else "全选", Icons.Rounded.SelectAll, WebSessionBrowserMenuTone.INCOGNITO, canSelect, if (allSelected) onClearSelection else onSelectAll),
         MenuAction("反选", Icons.Rounded.FlipToBack, WebSessionBrowserMenuTone.READER_MODE, canSelect, onInvertSelection),
-        MenuAction("打开方式", Icons.AutoMirrored.Outlined.OpenInNew, WebSessionBrowserMenuTone.PAGE_SOURCE, singleItem && localActions && contextMenuFile?.isDirectory == false, onOpen),
-        MenuAction("加书签", Icons.Rounded.BookmarkAdd, WebSessionBrowserMenuTone.DOWNLOADS, singleItem && !recycleBin, onBookmark),
-        MenuAction("加工作区", Icons.Rounded.CreateNewFolder, WebSessionBrowserMenuTone.SITE_CONFIG, singleItem && !recycleBin && contextMenuFile?.isDirectory == true, onWorkspace),
+        MenuAction("打开方式", Icons.AutoMirrored.Outlined.OpenInNew, WebSessionBrowserMenuTone.PAGE_SOURCE, singleItem && !writing && localActions && !contextMenuFile.isDirectory, onOpen),
+        MenuAction("加书签", Icons.Rounded.BookmarkAdd, WebSessionBrowserMenuTone.DOWNLOADS, singleItem && !recycleBin && !indexedFiles, onBookmark),
+        MenuAction("加工作区", Icons.Rounded.CreateNewFolder, WebSessionBrowserMenuTone.SITE_CONFIG, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles, onWorkspace),
     )
     // 复用浏览器菜单几何和动画：无展开锚点，手势只滚动内容，不能把菜单上拉为全屏。
     KiyoriBrowserTheme {
@@ -124,9 +127,9 @@ fun FileContextMenu(
                                 end = WEB_SESSION_BROWSER_MENU_END_PADDING_DP.dp, bottom = WEB_SESSION_BROWSER_MENU_BOTTOM_PADDING_DP.dp),
                             verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP.dp)) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                                Text("${if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "${selectionCount.coerceAtLeast(1)} 项" else "未选择项目"}", style = MaterialTheme.typography.labelMedium)
+                                Text("${if (indexedFiles) indexedLabel else if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "${selectionCount.coerceAtLeast(1)} 项" else "未选择项目"}", style = MaterialTheme.typography.labelMedium)
                                 Text(fullPath, maxLines = 1, overflow = TextOverflow.StartEllipsis, style = MaterialTheme.typography.bodySmall)
-                                if (selectionCount > 1 && !recycleBin) Text("打开方式、添加书签和工作区需单选", style = MaterialTheme.typography.labelSmall)
+                                if (selectionCount > 1 && !recycleBin) Text(if (indexedFiles) "打开方式需单选" else "打开方式、添加书签和工作区需单选", style = MaterialTheme.typography.labelSmall)
                                 if (!localActions && !recycleBin) Text("此位置支持浏览与收藏；文件写操作尚未接入", style = MaterialTheme.typography.labelSmall)
                             }
                             actions.chunked(5).forEach { row ->

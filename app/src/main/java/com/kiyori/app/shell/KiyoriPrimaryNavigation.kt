@@ -1,5 +1,7 @@
 package com.kiyori.app.shell
 
+import com.kiyori.capability.files.FileManagerCategory
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -141,8 +143,8 @@ internal fun KiyoriPrimaryRootPage(
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
-    onOpenImages: () -> Unit,
-    imageCount: Int = 0,
+    onOpenCategory: (FileManagerCategory) -> Unit,
+    categoryCounts: Map<FileManagerCategory, Int> = emptyMap(),
     onOpenPlayerSettings: () -> Unit,
     onOpenFileManagerSettings: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
@@ -154,8 +156,8 @@ internal fun KiyoriPrimaryRootPage(
         PrimaryDestination.FILE_MANAGEMENT_HOME -> {
             KiyoriFileManagementPage(
                 onOpenFileManagerLocation = onOpenFileManagerLocation,
-                onOpenImages = onOpenImages,
-                imageCount = imageCount,
+                onOpenCategory = onOpenCategory,
+                categoryCounts = categoryCounts,
                 modifier = modifier,
             )
             return

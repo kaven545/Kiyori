@@ -214,8 +214,8 @@ private fun FileManagerPaneColumn(
                                 Text(if (state.hasFilter) "没有匹配的项目" else if (state.environment == "recycle") "回收站为空" else "此目录为空",
                                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
                                 if (state.hasFilter) {
-                                    TextButton({ onAdjustFilter(pane) }) { Text("调整过滤") }
-                                    TextButton({ onClearFilter(pane) }) { Text("清除过滤") }
+                                    TextButton({ onAdjustFilter(pane) }) { Text("调整筛选") }
+                                    TextButton({ onClearFilter(pane) }) { Text("清除筛选") }
                                 } else if (state.environment == "recycle") {
                                     Text("移至回收站的项目会显示在这里，可恢复或永久删除。", style = MaterialTheme.typography.bodySmall)
                                 }

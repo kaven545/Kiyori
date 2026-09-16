@@ -46,6 +46,7 @@ data class FileManagerSettings(
     val linuxWorkspacePath: String = "/workspace",
     val homeWorkspaceEnvironment: String = "android",
     val folderSorts: List<FileManagerFolderSort> = emptyList(),
+    val categoryViews: Map<String, FileManagerCategoryView> = emptyMap(),
     val imageGrid: Boolean = true,
     val imageFolders: Boolean = false,
     val imageSort: FileManagerSortMode = FileManagerSortMode.MODIFIED,
@@ -63,6 +64,7 @@ internal fun FileManagerSettings.resetBrowsing(): FileManagerSettings {
         sortMode = defaults.sortMode, sortDescending = defaults.sortDescending,
         folderSorts = defaults.folderSorts,
         refreshIntervalSeconds = defaults.refreshIntervalSeconds,
+        categoryViews = defaults.categoryViews,
         imageGrid = defaults.imageGrid, imageFolders = defaults.imageFolders,
         imageSort = defaults.imageSort, imageDescending = defaults.imageDescending,
     )
@@ -145,3 +147,23 @@ fun validFileManagerStartPath(path: String): Boolean = path.startsWith('/') &&
 /** 保持旧记录的确定身份；编辑后显式保存，桌面快捷方式与排序继续指向同一入口。 */
 internal fun fileBookmarkIdentity(bookmark: ApiPreferences.FileBookmark, workspace: Boolean): String =
     bookmark.entryId ?: "${if (workspace) "工作区" else "书签"}:${bookmark.environment.orEmpty()}:${bookmark.path}"
+
+@Serializable
+data class FileManagerCategoryView(
+    val grid: Boolean = false,
+    val folders: Boolean = false,
+    val sort: FileManagerSortMode = FileManagerSortMode.MODIFIED,
+    val descending: Boolean = true,
+)
+
+/** 图片保留原持久键；其他分类的偏好只写入同一份设置，互不覆盖。 */
+fun FileManagerSettings.categoryView(category: com.kiyori.capability.files.FileManagerCategory): FileManagerCategoryView =
+    if (category == com.kiyori.capability.files.FileManagerCategory.IMAGE)
+        FileManagerCategoryView(imageGrid, imageFolders, imageSort, imageDescending)
+    else categoryViews[category.name] ?: FileManagerCategoryView(grid = category.gridByDefault)
+
+fun FileManagerSettings.withCategoryView(category: com.kiyori.capability.files.FileManagerCategory,
+    view: FileManagerCategoryView): FileManagerSettings =
+    if (category == com.kiyori.capability.files.FileManagerCategory.IMAGE)
+        copy(imageGrid = view.grid, imageFolders = view.folders, imageSort = view.sort, imageDescending = view.descending)
+    else copy(categoryViews = categoryViews + (category.name to view))

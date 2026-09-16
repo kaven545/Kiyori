@@ -62,8 +62,7 @@ data class FileManagerFilterDraft(
                 .atStartOfDay(zone).toInstant().toEpochMilli() - if (end) 1 else 0 }
             catch (error: java.time.DateTimeException) { throw IllegalArgumentException("日期格式应为 yyyy-MM-dd") }
         }
-        val extensions = formats.split(',', '，', ';', '；', ' ').filter { it.isNotBlank() }
-            .map { it.trim().removePrefix("*.").removePrefix(".").lowercase(Locale.ROOT) }.toSet()
+        val extensions = fileManagerFilterFormats(formats)
         require(extensions.all { it.isNotEmpty() && it.none { c -> c in "/*?\\:" || c.isWhitespace() } }) { "格式请输入扩展名，例如 pdf、tar.gz" }
         val min = size(minimum); val max = size(maximum)
         require(min == null || max == null || min <= max) { "最小大小不能超过最大大小" }
@@ -76,3 +75,7 @@ data class FileManagerFilterDraft(
         return FileManagerFilter(name, extensions, noExtension, min, max, after, before, type)
     }
 }
+
+/** 表单预设和实际筛选共用扩展名规范化，大小写、点号和分隔符不再产生不同选择状态。 */
+fun fileManagerFilterFormats(formats: String): Set<String> = formats.split(Regex("[,，;；\\s]+"))
+    .filter { it.isNotBlank() }.map { it.trim().removePrefix("*.").removePrefix(".").lowercase(Locale.ROOT) }.toSet()

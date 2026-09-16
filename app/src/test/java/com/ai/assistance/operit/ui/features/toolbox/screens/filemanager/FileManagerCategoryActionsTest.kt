@@ -1,0 +1,268 @@
+package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager
+
+import com.kiyori.capability.files.FileManagerCategory
+
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModelStore
+import com.ai.assistance.operit.R
+import com.ai.assistance.operit.core.tools.*
+import com.ai.assistance.operit.core.tools.defaultTool.standard.FileCopyErrorCode
+import com.ai.assistance.operit.data.model.*
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.*
+import org.junit.Assert.*
+import org.mockito.MockedStatic
+import org.mockito.Mockito
+import org.mockito.kotlin.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class FileManagerCategoryActionsTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val context: Context = mock()
+    private val store = ViewModelStore()
+    private lateinit var log: MockedStatic<Log>
+    private val requests = mutableListOf<AITool>()
+    private val images = listOf("A/same.jpg", "B/same.jpg").map {
+        FileItem(it, false, 4, 12, "/storage/test/$it", displayName = "same.jpg")
+    }
+    private var writes = 0
+    private var conflictSecond = false
+    private var unknownFirst = false
+    @Before fun setup() {
+        Dispatchers.setMain(dispatcher); log = Mockito.mockStatic(Log::class.java)
+        whenever(context.getString(R.string.file_manager_home)).thenReturn("Home")
+    }
+    @After fun cleanup() { store.clear(); dispatcher.scheduler.runCurrent(); Dispatchers.resetMain(); log.close() }
+    private fun model(entries: List<FileItem> = images): FileManagerViewModel = FileManagerViewModel(context, "/storage/test", dispatcher,
+        categoryScanner = { root, _ -> FileManagerCategoryIndex(root, entries) }) { tool ->
+        requests += tool
+        val path = tool.parameters.firstOrNull { it.name == "path" || it.name == "source" }?.value.orEmpty()
+        when (tool.name) {
+            "list_files" -> ToolResult(tool.name, true, DirectoryListingData(path,
+                listOf(DirectoryListingData.FileEntry("same.jpg", false, 4, "rw", "2026-09-16"))))
+            "file_info" -> ToolResult(tool.name, true, FileInspectionData(path, false, 4, 1, 0, 12, true, true, "fingerprint-$path"))
+            "read_file_full" -> ToolResult(tool.name, true, FileContentData(path, "example", 7))
+            else -> {
+                writes++
+                if (unknownFirst && writes == 1) throw java.io.IOException("result lost")
+                val conflict = conflictSecond && writes == 2
+                ToolResult(tool.name, !conflict, FileOperationData("copy", path = path, successful = !conflict,
+                    details = if (conflict) "exists" else "done", errorCode = if (conflict) FileCopyErrorCode.CONFLICT else null), if (conflict) "exists" else null)
+            }
+        }
+    }.also { store.put("manager", it); it.categoryCatalog.refresh(); dispatcher.scheduler.runCurrent(); requests.clear() }
+    private fun AITool.parameter(name: String) = parameters.single { it.name == name }.value
+
+    @Test fun `single indexed rename stays in original parent and uses no replace`() = runTest(dispatcher) {
+        val model = model(); model.navigateToPath("/workspace", "linux"); runCurrent()
+        model.categoryCatalog.select(images)
+        model.beginRenameIndexedFiles(listOf(images[1]))
+        assertEquals("/storage/test/B", model.renameState.request!!.location.path)
+        assertEquals("same.jpg", model.renameState.newName)
+        model.updateRenameName("new.jpg"); model.confirmRename(); model.confirmRename(); runCurrent()
+        val rename = requests.single { it.name == "move_file" }
+        assertEquals("/storage/test/B/same.jpg", rename.parameter("source"))
+        assertEquals("/storage/test/B/new.jpg", rename.parameter("destination"))
+        assertEquals("rename_no_replace", rename.parameter("move_mode"))
+        assertNull(model.renameState.request)
+        assertFalse(model.categoryCatalog.selectionMode)
+    }
+
+    @Test fun `indexed batch rename preserves parents of same named images`() = runTest(dispatcher) {
+        val model = model(); model.beginRenameIndexedFiles(images); runCurrent()
+        assertEquals(0, writes)
+        model.updateActionName("{name}-{n}{ext}"); model.confirmContextAction(); runCurrent()
+        val moves = requests.filter { it.name == "move_file" }
+        assertEquals(listOf("/storage/test/A/same.jpg", "/storage/test/B/same.jpg"), moves.map { it.parameter("source") })
+        assertEquals(listOf("/storage/test/A/same-1.jpg", "/storage/test/B/same-2.jpg"), moves.map { it.parameter("destination") })
+        assertTrue(moves.all { it.parameter("move_mode") == "rename_no_replace" })
+    }
+
+    @Test fun `unknown indexed rename does not resubmit or continue batch`() = runTest(dispatcher) {
+        unknownFirst = true
+        val model = model(); model.beginRenameIndexedFiles(images); runCurrent()
+        model.confirmContextAction(); runCurrent(); model.confirmContextAction(); runCurrent()
+        assertEquals(1, writes)
+        assertTrue(model.actionState!!.unknown)
+        assertEquals(FileManagerTransferOutcome.NOT_STARTED, model.actionState!!.results.last().outcome)
+    }
+
+    @Test fun `indexed rename rejects unindexed source and traversal target`() = runTest(dispatcher) {
+        val model = model(); model.beginRenameIndexedFiles(listOf(FileItem("../other.jpg", false)))
+        assertNull(model.renameState.request)
+        model.beginRenameIndexedFiles(listOf(images[0])); model.updateRenameName("../other.jpg")
+        model.confirmRename(); runCurrent()
+        assertNotNull(model.renameState.error); assertEquals(0, writes)
+    }
+
+    @Test fun `batch rename permits equal target basenames only in different parents`() {
+        assertNull(fileManagerBatchRenameError(images, "new{ext}"))
+        assertNotNull(fileManagerBatchRenameError(listOf(images[0], images[0].copy(name = "A/other.jpg")), "new{ext}"))
+        assertNotNull(fileManagerBatchRenameError(images, "{name}{ext}"))
+        assertEquals("same-1.jpg", fileManagerBatchRenameName(images[0], 0, "{name}-{n}{ext}"))
+    }
+
+    @Test fun `copy across directories preserves both identities and flattens only destination basenames`() = runTest(dispatcher) {
+        val model = model(); model.prepareCategoryTransfer(images, "/storage/test/target", false)
+        assertEquals(0, writes); model.confirmPaste(); runCurrent()
+        val copies = requests.filter { it.name == "copy_file" }
+        assertEquals(listOf("/storage/test/A/same.jpg", "/storage/test/B/same.jpg"), copies.map { it.parameter("source") })
+        assertEquals(listOf("/storage/test/target/same.jpg", "/storage/test/target/same.jpg"), copies.map { it.parameter("destination") })
+        assertEquals(listOf("A/same.jpg", "B/same.jpg"), model.transferState.results.map { it.name })
+    }
+    @Test fun `same basename conflict keeps both using original basename not relative source path`() = runTest(dispatcher) {
+        conflictSecond = true
+        val model = model(); model.prepareCategoryTransfer(images, "/storage/test/target", false); model.confirmPaste(); runCurrent()
+        val conflict = requireNotNull(model.copyConflict)
+        assertEquals("B/same.jpg", conflict.sourceName)
+        model.resolveTransferConflict(conflict.id, FileManagerConflictDecision(FileManagerConflictAction.KEEP_BOTH)); runCurrent()
+        val last = requests.last { it.name == "copy_file" }
+        assertEquals("/storage/test/B/same.jpg", last.parameter("source"))
+        assertEquals("/storage/test/target/same (副本).jpg", last.parameter("destination"))
+        assertEquals(2, model.transferState.results.size)
+    }
+    @Test fun `unknown indexed move stops next file and retains distinct not started result`() = runTest(dispatcher) {
+        unknownFirst = true
+        val model = model(); model.prepareCategoryTransfer(images, "/storage/test/target", true); model.confirmPaste(); runCurrent()
+        assertEquals(1, writes)
+        assertEquals(listOf(FileManagerTransferOutcome.UNKNOWN, FileManagerTransferOutcome.NOT_STARTED), model.transferState.results.map { it.outcome })
+    }
+    @Test fun `delete inspects and submits both distinct paths only after explicit confirmation`() = runTest(dispatcher) {
+        val model = model(); model.beginCategoryAction(images, FileManagerActionKind.DELETE); runCurrent()
+        assertEquals(0, writes)
+        assertEquals(2, model.actionState!!.inspections.size)
+        model.confirmContextAction(); runCurrent()
+        val deletes = requests.filter { it.name == "delete_file" }
+        assertEquals(listOf("/storage/test/A/same.jpg", "/storage/test/B/same.jpg"), deletes.map { it.parameter("path") })
+        assertTrue(deletes.all { it.parameter("delete_mode") == "recycle" && it.parameter("recursive") == "false" })
+        assertEquals(listOf("A/same.jpg", "B/same.jpg"), model.actionState!!.results.map { it.name })
+    }
+    @Test fun `unindexed and traversal entries cannot become operation sources`() = runTest(dispatcher) {
+        val model = model()
+        model.prepareCategoryTransfer(listOf(FileItem("../outside.jpg", false)), "/storage/test/target", false)
+        assertNull(model.pendingCopy)
+        model.beginCategoryAction(listOf(FileItem("missing.jpg", false)), FileManagerActionKind.DELETE)
+        assertNull(model.actionState); assertEquals(0, writes)
+    }
+    @Test fun `opening indexed image uses Android source independent of current Linux pane`() = runTest(dispatcher) {
+        val model = model(); model.navigateToPath("/workspace", "linux"); runCurrent(); model.openIndexedFile(images[1])
+        assertEquals("/storage/test/B/same.jpg", model.pendingOpen!!.path)
+        assertNull(model.pendingOpen!!.environment)
+        assertEquals("same.jpg", model.pendingOpen!!.name)
+    }
+    @Test fun `locating image loads Android parent and selects actual directory entry`() = runTest(dispatcher) {
+        val model = model(); model.navigateToPath("/workspace", "linux"); runCurrent()
+        model.locateIndexedFile("B/same.jpg"); runCurrent()
+        assertEquals("/storage/test/B", model.currentPath)
+        assertNull(model.currentEnvironment)
+        assertEquals("same.jpg", model.selectedFiles.single().name)
+        assertTrue(model.categoryCatalog.showingLocation)
+    }
+
+    @Test fun `located image consumes selection and nested directories before returning to images`() = runTest(dispatcher) {
+        val model = model()
+        model.navigateToPath("/workspace", "linux"); runCurrent()
+        model.locateIndexedFile("B/same.jpg"); runCurrent()
+        assertTrue(model.navigateBack(returnToCategory = true))
+        assertTrue(model.selectedFiles.isEmpty())
+        assertEquals("/storage/test/B", model.currentPath)
+        model.navigateToPath("/storage/test/B/child", null); runCurrent()
+        model.navigateToPath("/storage/test/B/child/deeper", null); runCurrent()
+        assertTrue(model.navigateBack(returnToCategory = true)); runCurrent()
+        assertEquals("/storage/test/B/child", model.currentPath)
+        assertTrue(model.navigateBack(returnToCategory = true)); runCurrent()
+        assertEquals("/storage/test/B", model.currentPath)
+        assertFalse(model.navigateBack(returnToCategory = true))
+        // 不能越过图片入口回到会话之前的 Linux 目录。
+        assertNull(model.currentEnvironment)
+        assertEquals("/storage/test/B", model.currentPath)
+    }
+
+    @Test fun `location filter is dismissed before image entry boundary and ordinary browser still navigates`() = runTest(dispatcher) {
+        val model = model(); model.locateIndexedFile("A", directory = true); runCurrent()
+        model.setDirectoryFilter("same")
+        assertTrue(model.navigateBack(returnToCategory = true))
+        assertFalse(model.activePaneState.hasFilter)
+        assertFalse(model.navigateBack(returnToCategory = true))
+        assertTrue(model.navigateBack()); runCurrent()
+        assertEquals("/storage/test", model.currentPath)
+    }
+
+    @Test fun `destination and recycle entry boundaries return without leaking previous history`() = runTest(dispatcher) {
+        val model = model()
+        for ((path, environment) in listOf("/storage/test/target" to null, "/回收站" to "recycle")) {
+            model.navigateToPath(path, environment); runCurrent()
+            model.showCategoryLocation()
+            assertFalse(model.navigateBack(returnToCategory = true))
+            assertEquals(path, model.currentPath)
+        }
+    }
+
+    @Test fun `every category opens and shares its indexed source without using the active directory`() = runTest(dispatcher) {
+        val cases = mapOf("A/movie.mp4" to FileManagerOpenKind.MEDIA, "B/song.mp3" to FileManagerOpenKind.MEDIA,
+            "C/note.txt" to FileManagerOpenKind.TEXT, "C/book.pdf" to FileManagerOpenKind.SYSTEM,
+            "D/app.apk" to FileManagerOpenKind.SYSTEM)
+        val entries = cases.keys.map { FileItem(it, false, fullPath = "/storage/test/$it", displayName = it.substringAfterLast('/')) }
+        val model = model(entries)
+        entries.forEach { file ->
+            model.categoryCatalog.enter(requireNotNull(FileManagerCategory.from(file)))
+            model.openIndexedFile(file)
+            if (cases[file.name] == FileManagerOpenKind.TEXT) {
+                assertEquals("/storage/test/${file.name}", model.textDocument!!.path)
+                assertNull(model.pendingOpen)
+                model.closeTextDocument()
+            } else {
+                assertEquals("/storage/test/${file.name}", model.pendingOpen!!.path)
+                assertEquals(cases[file.name], model.pendingOpen!!.kind)
+                model.finishOpen(model.pendingOpen!!.id)
+            }
+            model.shareIndexedFiles(listOf(file))
+            assertEquals("/storage/test/${file.name}", model.pendingShare!!.path)
+            model.finishShare()
+        }
+    }
+
+    @Test fun `archive extraction confirms and targets the source parent without replacing existing output`() = runTest(dispatcher) {
+        val file = FileItem("Downloads/nested/data.zip", false, fullPath = "/storage/test/Downloads/nested/data.zip", displayName = "data.zip")
+        val model = model(listOf(file)); model.categoryCatalog.enter(FileManagerCategory.ARCHIVE)
+        model.openIndexedFile(file); runCurrent()
+        assertNull(model.pendingOpen)
+        assertEquals(FileManagerActionKind.EXTRACT, model.actionState!!.kind)
+        assertEquals("/storage/test/Downloads/nested", model.actionState!!.location.path)
+        assertEquals(0, writes)
+        model.confirmContextAction(); runCurrent()
+        val request = requests.single { it.name == "zip_files" }
+        assertEquals("/storage/test/Downloads/nested/data.zip", request.parameter("source"))
+        assertEquals("/storage/test/Downloads/nested/data_extracted", request.parameter("destination"))
+        assertEquals("extract_no_replace", request.parameter("zip_mode"))
+    }
+
+    @Test fun `category operations reject a file from a different category`() = runTest(dispatcher) {
+        val model = model(); model.categoryCatalog.enter(FileManagerCategory.VIDEO)
+        model.shareIndexedFiles(images); model.beginCategoryAction(images, FileManagerActionKind.DELETE)
+        model.prepareCategoryTransfer(images, "/storage/test/dest", false)
+        assertNull(model.pendingShare); assertNull(model.actionState); assertNull(model.pendingCopy)
+        assertEquals(0, writes)
+    }
+
+    @Test fun `indexed document uses bounded text reader and copy save invalidates the catalog`() = runTest(dispatcher) {
+        val file = FileItem("Docs/readme.txt", false, fullPath = "/storage/test/Docs/readme.txt", displayName = "readme.txt")
+        val model = model(listOf(file)); model.categoryCatalog.enter(FileManagerCategory.DOCUMENT)
+        model.openIndexedFile(file); runCurrent()
+        assertNull(model.pendingOpen)
+        assertTrue(model.textDocument!!.readable)
+        assertEquals("example", model.textDocument!!.content)
+        val read = requests.single { it.name == "read_file_full" }
+        assertEquals("/storage/test/Docs/readme.txt", read.parameter("path"))
+        assertEquals("bounded_utf8", read.parameter("read_mode"))
+        model.saveTextCopy("copy.txt"); runCurrent()
+        val write = requests.single { it.name == "create_file" }
+        assertEquals("/storage/test/Docs/copy.txt", write.parameter("path"))
+        assertEquals("no_replace_text", write.parameter("create_mode"))
+        assertEquals("/storage/test/Docs/copy.txt", model.textDocument!!.savedPath)
+    }
+}

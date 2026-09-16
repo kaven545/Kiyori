@@ -414,7 +414,6 @@ path = "app/src/main/java/com/kiyori/capability/files/**"
 owner = "kiyori-files-contracts"
 sync_zone = "C"
 phase = "files"
-planned = true
 allowed_import_roots = [
   "com.kiyori.capability.files",
 ]

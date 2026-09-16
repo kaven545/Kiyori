@@ -451,6 +451,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "package com.kiyori.app.shell\n"
             "import com.kiyori.capability.browser.presentation.KiyoriBrowserExitPresentation\n"
             "import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute\n"
+            "import com.kiyori.capability.files.FileManagerCategory\n"
             "enum class PrimaryDestination { SOFTWARE_HOME }\n"
             "enum class KiyoriBrowserReturnTarget { SOFTWARE_HOME }\n"
             "enum class SoftwareHomePage { HOME }\n"

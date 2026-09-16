@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriFileManagerSettingsNavigationTest {
+    @Test fun `images settings subpages and image root return through file management home`() {
+        val home = KiyoriShellState().selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME)
+        val images = home.openFileManager(category = com.kiyori.capability.files.FileManagerCategory.IMAGE)
+        val permissions = images.openSettings(KiyoriSettingsOrigin.FILE_MANAGER, KiyoriSettingsRoute.FILE_MANAGER)
+            .openSettingsRoute(KiyoriSettingsRoute.PERMISSIONS)
+        val settings = permissions.handleBack().state
+        assertEquals(KiyoriSettingsRoute.FILE_MANAGER, settings.settingsNavigation?.currentRoute)
+        val returnedImages = settings.handleBack().state
+        assertEquals(KiyoriShellChild.FILE_MANAGER, returnedImages.child)
+        assertEquals(com.kiyori.capability.files.FileManagerCategory.IMAGE, returnedImages.fileManagerCategory)
+        val returnedHome = returnedImages.closeChild()
+        assertNull(returnedHome.child)
+        assertNull(returnedHome.fileManagerCategory)
+        assertEquals(PrimaryDestination.FILE_MANAGEMENT_HOME, returnedHome.primaryDestination)
+        assertFalse(returnedHome.showsFileManagerIndicator)
+        assertEquals(PrimaryDestination.SOFTWARE_HOME, returnedHome.handleBack().state.primaryDestination)
+    }
+
     @Test fun `closing file restore indicator from settings does not resurrect its session on back`() {
         val settings = KiyoriShellState().openFileManager()
             .openSettings(KiyoriSettingsOrigin.FILE_MANAGER, KiyoriSettingsRoute.FILE_MANAGER)

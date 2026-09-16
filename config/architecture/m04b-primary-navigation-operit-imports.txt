@@ -8,3 +8,4 @@ com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWS
 com.ai.assistance.operit.ui.main.shell.KiyoriFileManagementPage
 com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
 com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
+com.kiyori.capability.files.FileManagerCategory

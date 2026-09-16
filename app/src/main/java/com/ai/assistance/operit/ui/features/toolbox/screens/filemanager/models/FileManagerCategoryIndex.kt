@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models
 
+import com.kiyori.capability.files.FileManagerCategory
+
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -10,20 +12,26 @@ import java.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** 相对路径是索引身份；displayName 才是目标文件名，不能用 basename 合并不同目录的图片。 */
-data class FileManagerImageIndex(
+/** 相对路径是索引身份；displayName 才是目标文件名，不能用 basename 合并不同目录的文件。 */
+data class FileManagerCategoryIndex(
     val root: String,
     val files: List<FileItem> = emptyList(),
     val unreadableCount: Int = 0,
-)
+) {
+    /** 由扫描线程一次分组；切换分类和首页计数只取派生分组，不反复遍历整盘快照。 */
+    val byCategory: Map<FileManagerCategory, List<FileItem>> by lazy {
+        files.mapNotNull { file -> FileManagerCategory.from(file)?.let { it to file } }
+            .groupBy({ it.first }, { it.second })
+    }
+}
 
-data class FileManagerImageFolder(val path: String, val name: String, val count: Int, val cover: FileItem)
-data class FileManagerImageProjection(val folders: List<FileManagerImageFolder>, val files: List<FileItem>)
+data class FileManagerCategoryFolder(val path: String, val name: String, val count: Int, val cover: FileItem)
+data class FileManagerCategoryProjection(val folders: List<FileManagerCategoryFolder>, val files: List<FileItem>)
 
-fun fileManagerImageProjection(index: FileManagerImageIndex, directory: String?, query: String,
-    sort: FileManagerSortMode, descending: Boolean, filter: FileManagerFilter = FileManagerFilter()): FileManagerImageProjection {
+fun fileManagerCategoryProjection(index: FileManagerCategoryIndex, directory: String?, query: String,
+    sort: FileManagerSortMode, descending: Boolean, filter: FileManagerFilter = FileManagerFilter()): FileManagerCategoryProjection {
     val prefix = directory?.takeIf { it.isNotEmpty() }?.plus('/').orEmpty()
-    val matching = index.files.filter { fileManagerImageMatches(it, directory, query, filter) }
+    val matching = index.files.filter { fileManagerCategoryMatches(it, directory, query, filter) }
     val folders = linkedMapOf<String, MutableList<FileItem>>()
     val direct = mutableListOf<FileItem>()
     matching.forEach { file ->
@@ -37,12 +45,12 @@ fun fileManagerImageProjection(index: FileManagerImageIndex, directory: String?,
         FileManagerSortMode.FORMAT -> compareBy { fileManagerExtension(it.displayName) }
         else -> compareBy { it.displayName.lowercase(java.util.Locale.ROOT) }
     }.let { if (descending) it.reversed() else it }.thenBy { it.name }
-    return FileManagerImageProjection(folders.map { (name, files) ->
-        FileManagerImageFolder(prefix + name, name, files.size, files.maxBy { it.lastModified })
+    return FileManagerCategoryProjection(folders.map { (name, files) ->
+        FileManagerCategoryFolder(prefix + name, name, files.size, files.maxBy { it.lastModified })
     }.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }, direct.sortedWith(comparator))
 }
 
-fun fileManagerImageMatches(file: FileItem, directory: String?, query: String, filter: FileManagerFilter): Boolean =
+fun fileManagerCategoryMatches(file: FileItem, directory: String?, query: String, filter: FileManagerFilter): Boolean =
     (directory.isNullOrEmpty() || file.name.startsWith("$directory/")) &&
         (query.isBlank() || file.name.contains(query.trim(), ignoreCase = true)) && filter.matches(file)
 
@@ -51,7 +59,7 @@ fun fileManagerIndexedNameValid(file: FileItem): Boolean = !file.isDirectory &&
     file.name.split('/').all { fileManagerNameError(it) == null } &&
     file.displayName == file.name.substringAfterLast('/')
 
-suspend fun scanFileManagerImages(root: Path, settings: FileManagerSettings): FileManagerImageIndex {
+suspend fun scanFileManagerCategories(root: Path, settings: FileManagerSettings): FileManagerCategoryIndex {
     val coroutine = currentCoroutineContext()
     // 仅根允许解析 /sdcard 别名；后续 walkFileTree 默认 NOFOLLOW，不能穿过链接进入 Linux 或其他卷。
     val canonicalRoot = root.toRealPath()
@@ -78,7 +86,7 @@ suspend fun scanFileManagerImages(root: Path, settings: FileManagerSettings): Fi
             val relative = canonicalRoot.relativize(file).toString().replace('\\', '/')
             val item = FileItem(relative, false, attrs.size(), attrs.lastModifiedTime().toMillis(),
                 fullPath = root.resolve(canonicalRoot.relativize(file)).toString(), displayName = file.fileName.toString())
-            if (!hidden(relative) && fileManagerFileKind(item) == FileManagerFileKind.IMAGE) files.add(item)
+            if (!hidden(relative) && FileManagerCategory.from(item) != null) files.add(item)
             return FileVisitResult.CONTINUE
         }
         override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
@@ -93,5 +101,5 @@ suspend fun scanFileManagerImages(root: Path, settings: FileManagerSettings): Fi
             return FileVisitResult.CONTINUE
         }
     })
-    return FileManagerImageIndex(root.toString(), files.toList(), unreadable)
+    return FileManagerCategoryIndex(root.toString(), files.toList(), unreadable)
 }

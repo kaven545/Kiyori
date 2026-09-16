@@ -7,6 +7,14 @@ import java.time.ZoneId
 import java.time.LocalDate
 
 class FileManagerFilterTest {
+    @Test fun `preset selection and applied filter normalize the same extension input`() {
+        val input = "*.JPG，.png; JPG\nWEBP\tavif"
+        val expected = setOf("jpg", "png", "webp", "avif")
+        assertEquals(expected, fileManagerFilterFormats(input))
+        assertEquals(expected, FileManagerFilterDraft(formats = input).compile().formats)
+        assertEquals(setOf("tar.gz"), fileManagerFilterFormats("*.TAR.GZ, .tar.gz"))
+    }
+
     @Test fun `confirmed conditions intersect and extensions union case insensitively`() {
         val filter = FileManagerFilterDraft(name = "Report", formats = "PDF, jpg", minimum = "1", maximum = "2", unit = FileManagerSizeUnit.KiB).compile()
         assertTrue(filter.matches(FileItem("report.PDF", false, 1024)))

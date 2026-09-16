@@ -7,11 +7,26 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.getFileIcon
 import com.kiyori.design.theme.*
+
+/** 白色浏览表面与彩色控件分开定义，避免中性浏览器 primary 把选择框和确认按钮染黑。 */
+@Composable
+internal fun FileManagerCategoryTheme(content: @Composable () -> Unit) {
+    KiyoriBrowserTheme {
+        val accent = KiyoriSemanticTone.BLUE.resolveColors()
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+            primary = accent.icon, onPrimary = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF102A43) else Color.White,
+            primaryContainer = accent.container, onPrimaryContainer = accent.icon,
+            secondary = accent.icon, secondaryContainer = accent.container, onSecondaryContainer = accent.icon,
+        ), content = content)
+    }
+}
 
 internal fun FileManagerFileKind.iconTone(): KiyoriSemanticTone = when (this) {
     FileManagerFileKind.PARENT, FileManagerFileKind.DOCUMENT, FileManagerFileKind.TEXT, FileManagerFileKind.FILE -> KiyoriSemanticTone.BLUE

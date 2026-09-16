@@ -105,7 +105,7 @@ fun FileManagerScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     sessionViewModel: FileManagerViewModel? = null,
-    imagesStart: Boolean = false,
+    categoryStart: com.kiyori.capability.files.FileManagerCategory? = null,
     onOpenAiDialogue: () -> Unit,
     onOpenBrowser: (() -> Unit)? = null,
     onOpenBrowserUrl: ((String) -> Unit)? = null,
@@ -113,20 +113,24 @@ fun FileManagerScreen(
     // 与设置页相同的主题必须包住全部弹层，避免兄弟弹层回到外层主题。
     KiyoriSettingsTheme {
         val manager = sessionViewModel ?: rememberFileManagerViewModel(LocalContext.current)
-        if (imagesStart && !manager.imageCatalog.showingLocation) {
-            FileManagerImagesScreen(manager, onBack, onOpenSettings, modifier)
+        if (categoryStart != null && !manager.categoryCatalog.showingLocation) {
+            androidx.compose.runtime.LaunchedEffect(categoryStart) { manager.categoryCatalog.enter(categoryStart) }
+            androidx.compose.runtime.key(categoryStart) {
+                if (manager.categoryCatalog.category == categoryStart)
+                    FileManagerCategoryScreen(manager, onBack, onOpenSettings, modifier, onOpenAiDialogue, onOpenBrowser)
+            }
         } else {
             FileManagerContent(
-                onBack = { if (imagesStart) manager.imageCatalog.showingLocation = false else onBack() },
+                onBack = { if (categoryStart != null) manager.categoryCatalog.showingLocation = false else onBack() },
                 onOpenSettings, modifier, manager, onOpenAiDialogue, onOpenBrowser, onOpenBrowserUrl,
-                returnToImages = imagesStart,
+                returnToCategory = categoryStart != null,
             )
         }
     }
 }
 
 @Composable
-private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier, sessionViewModel: FileManagerViewModel?, onOpenAiDialogue: () -> Unit, onOpenBrowser: (() -> Unit)?, onOpenBrowserUrl: ((String) -> Unit)?, returnToImages: Boolean = false) {
+private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier, sessionViewModel: FileManagerViewModel?, onOpenAiDialogue: () -> Unit, onOpenBrowser: (() -> Unit)?, onOpenBrowserUrl: ((String) -> Unit)?, returnToCategory: Boolean = false) {
     var showToolbox by remember { mutableStateOf(false) }
     var showHiddenDrawer by remember { mutableStateOf(false) }
     var browsePane by remember { mutableStateOf(FileManagerPane.LEFT) }
@@ -213,11 +217,12 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     }
 
     // 页面 Back 只在弹层 owner 之后取得优先级；目录层级耗尽才交还 Shell/Router。
-    BackHandler {
-        if (returnToImages || !viewModel.navigateBack()) {
+    val navigateBack = {
+        if (!viewModel.navigateBack(returnToCategory = returnToCategory)) {
             exitFileManager()
         }
     }
+    BackHandler(onBack = navigateBack)
 
 
     var pendingBookmarkUri by remember { mutableStateOf<Uri?>(null) }
@@ -360,7 +365,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     refreshing = viewModel.activePaneState.refreshing,
                     hasFilter = viewModel.activePaneState.hasFilter,
                     totalCount = viewModel.activePaneState.entries.count { it.name != "." && it.name != ".." && (viewModel.showHiddenFiles || !it.name.startsWith('.')) },
-                    onExitFileManager = exitFileManager,
+                    onExitFileManager = if (returnToCategory) navigateBack else exitFileManager,
                     onPathClick = { pathInput = viewModel.currentPath; showPathDialog = true },
                     onOpenStorageDrawer = { scope.launch { storageDrawerOpen = true } },
                     onShowSearchDialog = viewModel::beginSearchDialog,
@@ -758,30 +763,14 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         { viewModel.showTransferDetails = true }, viewModel::removeTaskRecord,
         { location -> viewModel.navigateToPath(location.path, location.environment) }) }
     if (showHiddenDrawer) com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.FileManagerHiddenDrawer(viewModel) { showHiddenDrawer = false }
-    if (showToolbox) com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxDrawer(
-        onDismiss = { showToolbox = false },
-        actions = listOf(
-            com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxAction("AI对话", androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Chat,
-                com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone.AI_DIALOGUE, !viewModel.isWriting, onClick = onOpenAiDialogue),
-            com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxAction("浏览器", androidx.compose.material.icons.Icons.Rounded.Language,
-                com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone.ADD_BOOKMARK, !viewModel.isWriting && onOpenBrowser != null,
-                onClick = { onOpenBrowser?.invoke() }),
-            com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxAction("取消粘贴", Icons.Rounded.ContentPasteOff, com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone.DIAGNOSTICS,
-                viewModel.clipboardFiles.isNotEmpty() && !viewModel.isWriting, onClick = viewModel::clearClipboard),
-            com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxAction("隐藏文件", Icons.Rounded.Visibility, com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone.ADD_BOOKMARK,
-                onClick = { showHiddenDrawer = true }),
-            com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxAction("交换窗口", Icons.Rounded.SwapHoriz, com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone.TOOLBOX, !viewModel.isWriting, onClick = {
-                viewModel.saveScrollPosition(FileManagerPane.LEFT, FileManagerLocation(viewModel.leftPaneState.path, viewModel.leftPaneState.environment),
-                    FileManagerScrollPosition(leftListState.firstVisibleItemIndex, leftListState.firstVisibleItemScrollOffset))
-                viewModel.saveScrollPosition(FileManagerPane.RIGHT, FileManagerLocation(viewModel.rightPaneState.path, viewModel.rightPaneState.environment),
-                    FileManagerScrollPosition(rightListState.firstVisibleItemIndex, rightListState.firstVisibleItemScrollOffset))
-                viewModel.swapPanes()
-            }),
-            com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxAction(if (viewModel.transferState.running) "传输任务 · 1" else "传输任务", Icons.Rounded.SyncAlt, com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone.NETWORK_LOG,
-                onClick = { taskPage = false }),
-            com.ai.assistance.operit.ui.features.websession.browser.chrome.KiyoriToolboxAction("最近任务", Icons.Rounded.History, com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone.DIAGNOSTICS, onClick = { taskPage = true }),
-        ),
-    )
+    if (showToolbox) FileManagerToolboxDrawer(viewModel, { showToolbox = false }, onOpenAiDialogue, onOpenBrowser,
+        onHiddenFiles = { showHiddenDrawer = true }, onTasks = { taskPage = it }, onSwapPanes = {
+            viewModel.saveScrollPosition(FileManagerPane.LEFT, FileManagerLocation(viewModel.leftPaneState.path, viewModel.leftPaneState.environment),
+                FileManagerScrollPosition(leftListState.firstVisibleItemIndex, leftListState.firstVisibleItemScrollOffset))
+            viewModel.saveScrollPosition(FileManagerPane.RIGHT, FileManagerLocation(viewModel.rightPaneState.path, viewModel.rightPaneState.environment),
+                FileManagerScrollPosition(rightListState.firstVisibleItemIndex, rightListState.firstVisibleItemScrollOffset))
+            viewModel.swapPanes()
+        })
     val contextState = if (viewModel.contextMenuPane == FileManagerPane.LEFT) viewModel.leftPaneState else viewModel.rightPaneState
     val contextItems = viewModel.contextItems()
     val contextPath = viewModel.contextMenuFile?.let { it.recycledOriginalPath ?: fileManagerJoinPath(contextState.path, it.name) } ?: contextState.path

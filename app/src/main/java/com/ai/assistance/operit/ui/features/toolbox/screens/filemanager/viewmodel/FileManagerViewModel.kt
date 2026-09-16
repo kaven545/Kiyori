@@ -70,74 +70,112 @@ class FileManagerViewModel(
     private val settingsStore: FileManagerPreferences? = null,
     private val historyStore: FileManagerHistoryStore? = null,
     private val directorySizeClock: () -> Long = System::nanoTime,
-    private val imageScanner: suspend (String, FileManagerSettings) -> FileManagerImageIndex = { root, settings ->
-        scanFileManagerImages(java.nio.file.Paths.get(root), settings)
+    private val categoryScanner: suspend (String, FileManagerSettings) -> FileManagerCategoryIndex = { root, settings ->
+        scanFileManagerCategories(java.nio.file.Paths.get(root), settings)
     },
     private val executeDirectoryTool: suspend (AITool) -> ToolResult = { tool ->
         AIToolHandler.getInstance(context).executeTool(tool)
     },
 ) : ViewModel() {
 
-    val imageCatalog = FileManagerImageCatalog(initialStoragePath, viewModelScope, directoryDispatcher,
-        { settingsStore?.current ?: FileManagerSettings() }, imageScanner)
+    val categoryCatalog = FileManagerCategoryCatalog(initialStoragePath, viewModelScope, directoryDispatcher,
+        { settingsStore?.current ?: FileManagerSettings() }, categoryScanner)
 
-    private fun indexedImages(items: List<FileItem>): List<FileItem> {
-        val current = imageCatalog.index.files.associateBy { it.name }
+    private fun indexedFiles(items: List<FileItem>): List<FileItem> {
+        val current = categoryCatalog.index.files.associateBy { it.name }
         val targets = items.mapNotNull { current[it.name] }.distinctBy { it.name }
         if (targets.any { !fileManagerIndexedNameValid(it) }) {
-            openError = "所选图片含有文件工具不支持的路径字符，请在原目录检查名称。"
+            openError = "所选文件含有文件工具不支持的路径字符，请在原目录检查名称。"
             return emptyList()
         }
         return targets
     }
 
-    fun openIndexedImage(file: FileItem) {
-        val current = indexedImages(listOf(file)).singleOrNull() ?: return
-        if (pendingOpen != null || isWriting) return
-        pendingOpen = FileManagerOpenRequest(++contentGeneration, fileManagerJoinPath(initialStoragePath, current.name),
-            current.displayName, FileManagerOpenKind.IMAGE, null)
+    fun openIndexedFile(file: FileItem) {
+        val current = indexedFiles(listOf(file)).singleOrNull() ?: return
+        if (pendingOpen != null || textDocument != null || isWriting) return
+        if (fileManagerCategoryCanExtract(current)) {
+            extractIndexedArchive(current)
+            return
+        }
+        openManagedContent(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, fileManagerOpenKind(current), null)
     }
 
-    fun shareIndexedImages(items: List<FileItem>) {
-        if (isWriting || pendingShare != null) return
-        val targets = indexedImages(items)
-        if (targets.isEmpty()) return
-        pendingShare = FileManagerShareRequest(fileManagerJoinPath(initialStoragePath, targets.first().name),
-            if (targets.size == 1) targets.first().displayName else "${targets.size} 张图片", null,
-            targets.drop(1).map { fileManagerJoinPath(initialStoragePath, it.name) })
-    }
-
-    fun beginImageAction(items: List<FileItem>, kind: FileManagerActionKind) {
-        if (isWriting || kind !in setOf(FileManagerActionKind.DELETE, FileManagerActionKind.PROPERTIES)) return
-        val targets = indexedImages(items)
-        if (targets.isEmpty()) return
+    /** 解压复用原引擎，以源文件所在目录为目标基准，不把分类相对路径当文件名。 */
+    fun extractIndexedArchive(file: FileItem) {
+        if (isWriting) return
+        val current = indexedFiles(listOf(file)).singleOrNull() ?: return
+        if (!fileManagerCategoryCanExtract(current)) return
+        val path = fileManagerJoinPath(initialStoragePath, current.name)
         actionReadJob?.cancel()
-        actionState = FileManagerActionState(++actionGeneration, kind, targets.first(), FileManagerLocation(initialStoragePath, null), files = targets)
+        actionState = FileManagerActionState(++actionGeneration, FileManagerActionKind.EXTRACT,
+            current.copy(name = current.displayName), FileManagerLocation(path.substringBeforeLast('/'), null),
+            outputName = current.displayName.substringBeforeLast('.', current.displayName) + "_extracted")
         readActionInspection(false)
     }
 
-    fun prepareImageTransfer(items: List<FileItem>, destination: String, move: Boolean) {
+    fun shareIndexedFiles(items: List<FileItem>) {
+        if (isWriting || pendingShare != null) return
+        val targets = indexedFiles(items)
+        if (targets.isEmpty()) return
+        pendingShare = FileManagerShareRequest(fileManagerJoinPath(initialStoragePath, targets.first().name),
+            if (targets.size == 1) targets.first().displayName else "${targets.size} 项文件", null,
+            targets.drop(1).map { fileManagerJoinPath(initialStoragePath, it.name) })
+    }
+
+    fun beginCategoryAction(items: List<FileItem>, kind: FileManagerActionKind) {
+        if (isWriting || kind !in setOf(FileManagerActionKind.DELETE, FileManagerActionKind.PROPERTIES, FileManagerActionKind.RENAME)) return
+        val targets = indexedFiles(items)
+        if (targets.isEmpty()) return
+        actionReadJob?.cancel()
+        actionState = FileManagerActionState(++actionGeneration, kind, targets.first(), FileManagerLocation(initialStoragePath, null),
+            outputName = if (kind == FileManagerActionKind.RENAME) "{name} ({n}){ext}" else "", files = targets)
+        readActionInspection(false)
+    }
+
+    fun beginRenameIndexedFiles(items: List<FileItem>) {
         if (isWriting) return
-        val targets = indexedImages(items)
+        val targets = indexedFiles(items)
+        if (targets.size > 1) { beginCategoryAction(targets, FileManagerActionKind.RENAME); return }
+        val file = targets.singleOrNull() ?: return
+        // 索引身份包含父目录，单文件改名只把 basename 交给现有同目录改名引擎。
+        val path = fileManagerJoinPath(initialStoragePath, file.name)
+        renameState = FileManagerRenameState(
+            request = FileManagerRenameRequest(path.substringAfterLast('/'), FileManagerLocation(path.substringBeforeLast('/'), null)),
+            newName = path.substringAfterLast('/'),
+        )
+    }
+
+    fun prepareCategoryTransfer(items: List<FileItem>, destination: String, move: Boolean) {
+        if (isWriting) return
+        val targets = indexedFiles(items)
         if (targets.isEmpty()) return
         pendingCopy = FileManagerCopyRequest(targets, FileManagerLocation(initialStoragePath, null),
-            FileManagerLocation(destination, null), moveRequested = move, indexedImages = true)
+            FileManagerLocation(destination, null), moveRequested = move, indexedFiles = true)
     }
 
-    fun locateIndexedImage(relativePath: String, directory: Boolean = false) {
+    fun locateIndexedFile(relativePath: String, directory: Boolean = false) {
         if (isWriting) return
         if (directory) {
-            if (imageCatalog.index.files.none { it.name.startsWith("$relativePath/") }) return
-        } else if (indexedImages(listOf(FileItem(relativePath, false))).isEmpty()) return
+            if (categoryCatalog.index.files.none { it.name.startsWith("$relativePath/") }) return
+        } else if (indexedFiles(listOf(FileItem(relativePath, false))).isEmpty()) return
         val path = fileManagerJoinPath(initialStoragePath, relativePath)
-        imageCatalog.showingLocation = true
         navigateToPath(if (directory) path else path.substringBeforeLast('/'), null)
-        // 定位时保留完整目录；过滤可令用户误以为其他文件消失。
+        showCategoryLocation()
+        // 定位时保留完整目录；筛选可令用户误以为其他文件消失。
         setDirectoryFilter("")
-        if (!directory) imageReveal = Triple(activePane, FileManagerLocation(path.substringBeforeLast('/'), null), path.substringAfterLast('/'))
+        if (!directory) categoryReveal = Triple(activePane, FileManagerLocation(path.substringBeforeLast('/'), null), path.substringAfterLast('/'))
     }
 
-    private var imageReveal: Triple<FileManagerPane, FileManagerLocation, String>? = null
+    private var categoryReveal: Triple<FileManagerPane, FileManagerLocation, String>? = null
+
+    private var categoryLocationEntry: Pair<FileManagerPane, FileManagerLocation>? = null
+
+    /** 记录从分类页进入的位置；在其中继续浏览时先退目录，到达入口再回分类页。 */
+    fun showCategoryLocation() {
+        categoryLocationEntry = activePane to FileManagerLocation(activePaneState.path, activePaneState.environment)
+        categoryCatalog.showingLocation = true
+    }
 
     private fun initialPane(left: Boolean) = FileManagerPaneState(
         (if (left) settingsStore?.current?.leftStartPath else settingsStore?.current?.rightStartPath)
@@ -411,7 +449,7 @@ class FileManagerViewModel(
                         actionState = actionState?.copy(currentName = actionItemLabel(file))
                         val source = actionPath(state, file)
                         val target = if (state.kind == FileManagerActionKind.RESTORE) file.recycledOriginalPath.orEmpty()
-                            else if (state.kind == FileManagerActionKind.RENAME) fileManagerJoinPath(state.location.path, fileManagerBatchRenameName(file, index, state.outputName))
+                            else if (state.kind == FileManagerActionKind.RENAME) fileManagerJoinPath(source.substringBeforeLast('/'), fileManagerBatchRenameName(file, index, state.outputName))
                             else if (state.kind == FileManagerActionKind.DELETE || state.kind == FileManagerActionKind.PURGE) ""
                             else if (state.kind == FileManagerActionKind.EXTRACT && batch.size > 1)
                                 fileManagerJoinPath(state.location.path, file.name + "_extracted") else destination
@@ -466,7 +504,8 @@ class FileManagerViewModel(
                                 "${it.name}：${it.message ?: "结果未确认，请检查来源与回收站"}"
                             })
                         if (completed && state.shareAfter) pendingShare = FileManagerShareRequest(destination, state.outputName, state.location.environment)
-                        imageCatalog.invalidate()
+                        categoryCatalog.exitSelection()
+                        categoryCatalog.invalidate()
                         refreshLocation(state.location)
                         state.files.map { it.name.substringBeforeLast('/', "") }.filter { it.isNotEmpty() }.distinct().forEach {
                             if (fileManagerIsLocal(state.location.environment)) refreshLocation(FileManagerLocation(fileManagerJoinPath(state.location.path, it), null))
@@ -518,14 +557,18 @@ class FileManagerViewModel(
             openError = if (environment?.startsWith("network:") == true) "网络存储当前支持目录浏览，远程内容打开尚未接入。" else "此位置暂未接入内容打开，请先复制到手机存储。"
             return
         }
-        val kind = preferredKind ?: fileManagerOpenKind(current)
+        openManagedContent(path, current.name, preferredKind ?: fileManagerOpenKind(current), environment)
+    }
+
+    /** 目录与分类共用同一个内容生命周期及有界文本读取，不把文本请求交给外部 Intent。 */
+    private fun openManagedContent(path: String, name: String, kind: FileManagerOpenKind, environment: String?) {
         val id = ++contentGeneration
         openError = null
         if (kind != FileManagerOpenKind.TEXT) {
-            pendingOpen = FileManagerOpenRequest(id, path, current.name, kind, environment)
+            pendingOpen = FileManagerOpenRequest(id, path, name, kind, environment)
             return
         }
-        textDocument = FileManagerTextState(id, path, environment, current.name)
+        textDocument = FileManagerTextState(id, path, environment, name)
         contentJob = viewModelScope.launch {
             try {
                 val result = withContext(directoryDispatcher) {
@@ -587,10 +630,12 @@ class FileManagerViewModel(
                     textDocument = if (result.success && operation?.successful == true) document.copy(
                         saving = false, savedContent = document.content, savedPath = destination,
                     ) else document.copy(saving = false, error = result.error ?: "保存失败", unknown = uncertain)
+                    if (result.success || uncertain) categoryCatalog.invalidate()
                     if (result.success) {
                         refreshLocation(FileManagerLocation(parent, document.environment))
                     }
                 } catch (failure: Exception) {
+                    if (!closed) categoryCatalog.invalidate()
                     if (!closed && textDocument?.id == document.id) textDocument = document.copy(
                         saving = false, unknown = true, error = "保存结果未知，请检查目标目录；不会自动再次保存",)
                 }
@@ -1262,8 +1307,8 @@ class FileManagerViewModel(
                                 )
                             }
                             reconcileSelection(pane)
-                            imageReveal?.takeIf { it.first == pane && it.second == FileManagerLocation(path, environment) }?.let { reveal ->
-                                imageReveal = null
+                            categoryReveal?.takeIf { it.first == pane && it.second == FileManagerLocation(path, environment) }?.let { reveal ->
+                                categoryReveal = null
                                 val index = paneState(pane).files.indexOfFirst { it.name == reveal.third }
                                 if (index >= 0) {
                                     setSelectedFiles(pane, listOf(paneState(pane).files[index]))
@@ -1321,7 +1366,7 @@ class FileManagerViewModel(
         environment: String?,
         recordHistory: Boolean,
     ) {
-        if (imageReveal?.first == pane) imageReveal = null
+        if (categoryReveal?.first == pane) categoryReveal = null
         val current = paneState(pane)
         if (current.path == path && current.environment == environment) {
             loadPaneDirectory(pane, path, environment)
@@ -1368,7 +1413,7 @@ class FileManagerViewModel(
         return true
     }
 
-    fun navigateBack(): Boolean {
+    fun navigateBack(returnToCategory: Boolean = false): Boolean {
         if (leftSelectedFiles.isNotEmpty() || rightSelectedFiles.isNotEmpty() ||
             leftSelectedFile != null || rightSelectedFile != null
         ) {
@@ -1384,6 +1429,8 @@ class FileManagerViewModel(
             cancelSearch()
             return true
         }
+        if (returnToCategory && categoryLocationEntry ==
+            (activePane to FileManagerLocation(activePaneState.path, activePaneState.environment))) return false
         return navigateBackDirectory()
     }
 
@@ -1554,7 +1601,10 @@ class FileManagerViewModel(
                 } finally {
                     finishTaskRecord(taskRecord, listOf(FileManagerTransferItemResult(name, outcome, creationError, fileManagerJoinPath(location.path, name))))
                     isCreating = false
-                    if (!closed) refreshLocation(location)
+                    if (!closed) {
+                        categoryCatalog.invalidate()
+                        refreshLocation(location)
+                    }
                 }
             }
         }
@@ -1787,7 +1837,7 @@ class FileManagerViewModel(
                     ensureActive()
                     if (transferState.stopRequested || closed) break
                     transferState = transferState.copy(currentName = file.name)
-                    val originalTargetName = if (request.indexedImages) file.displayName else file.name
+                    val originalTargetName = if (request.indexedFiles) file.displayName else file.name
                     var targetName = originalTargetName
                     var replacement: FileManagerCopyConflict? = null
                     var copyNumber = 0
@@ -1803,7 +1853,7 @@ class FileManagerViewModel(
                         withContext(NonCancellable) {
                             try {
                                 copied = withContext(directoryDispatcher) {
-                                    require((if (request.indexedImages) fileManagerIndexedNameValid(file) else fileManagerNameError(file.name) == null) &&
+                                    require((if (request.indexedFiles) fileManagerIndexedNameValid(file) else fileManagerNameError(file.name) == null) &&
                                         fileManagerNameError(targetName) == null) { "项目名称无效" }
                                     val source = fileManagerJoinPath(request.source.path, file.name)
                                     val sameEnvironment = (request.source.environment ?: "android") == (request.destination.environment ?: "android")
@@ -1957,10 +2007,11 @@ class FileManagerViewModel(
                     if (clipboardFiles.isEmpty()) clearClipboard()
                 }
                 if (!closed) {
-                    imageCatalog.invalidate()
+                    categoryCatalog.exitSelection()
+                    categoryCatalog.invalidate()
                     refreshLocation(request.destination)
                     if (request.moveRequested) refreshLocation(request.source)
-                    if (request.indexedImages && request.moveRequested) batch.map { it.name.substringBeforeLast('/', "") }.distinct().forEach {
+                    if (request.indexedFiles && request.moveRequested) batch.map { it.name.substringBeforeLast('/', "") }.distinct().forEach {
                         refreshLocation(FileManagerLocation(fileManagerJoinPath(request.source.path, it).trimEnd('/'), null))
                     }
                 }
@@ -2041,7 +2092,13 @@ class FileManagerViewModel(
                 } finally {
                     finishTaskRecord(taskRecord, listOf(FileManagerTransferItemResult(request.name, outcome, finalRename.error, fileManagerJoinPath(request.location.path, name))))
                     renameState = finalRename
-                    if (!closed) refreshLocation(request.location)
+                    if (!closed) {
+                        if (outcome == FileManagerTransferOutcome.COMPLETED || outcome == FileManagerTransferOutcome.UNKNOWN) {
+                            categoryCatalog.exitSelection()
+                            categoryCatalog.invalidate()
+                        }
+                        refreshLocation(request.location)
+                    }
                 }
             }
         }

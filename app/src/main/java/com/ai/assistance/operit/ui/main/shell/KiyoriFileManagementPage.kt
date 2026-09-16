@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.kiyori.capability.files.FileManagerCategory
+
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -116,21 +118,22 @@ internal data class KiyoriFileEntryItem(
     val count: String,
     val tone: KiyoriSemanticTone,
     val icon: ImageVector,
+    val category: FileManagerCategory? = null,
 )
 
 internal val kiyoriFileCategoryItems =
     listOf(
-        KiyoriFileEntryItem("图片", "0项", KiyoriSemanticTone.PINK, Icons.Default.Image),
-        KiyoriFileEntryItem("视频", "0项", KiyoriSemanticTone.RED, Icons.Default.PlayCircle),
-        KiyoriFileEntryItem("音频", "0项", KiyoriSemanticTone.PURPLE, Icons.Default.MusicNote),
-        KiyoriFileEntryItem("文档", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Description),
-        KiyoriFileEntryItem("安装包", "0项", KiyoriSemanticTone.GREEN, Icons.Default.Android),
-        KiyoriFileEntryItem("压缩包", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Folder),
+        KiyoriFileEntryItem("图片", "0项", KiyoriSemanticTone.PINK, Icons.Default.Image, FileManagerCategory.IMAGE),
+        KiyoriFileEntryItem("视频", "0项", KiyoriSemanticTone.RED, Icons.Default.PlayCircle, FileManagerCategory.VIDEO),
+        KiyoriFileEntryItem("音频", "0项", KiyoriSemanticTone.PURPLE, Icons.Default.MusicNote, FileManagerCategory.AUDIO),
+        KiyoriFileEntryItem("文档", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Description, FileManagerCategory.DOCUMENT),
+        KiyoriFileEntryItem("安装包", "0项", KiyoriSemanticTone.GREEN, Icons.Default.Android, FileManagerCategory.PACKAGE),
+        KiyoriFileEntryItem("压缩包", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Folder, FileManagerCategory.ARCHIVE),
     )
 
-/** 图片分类已接入真实索引；其余五类仍是占位，等各自的来源接入后再替换计数。 */
-internal fun kiyoriFileCategoryItems(imageCount: Int): List<KiyoriFileEntryItem> =
-    kiyoriFileCategoryItems.map { if (it.title == "图片") it.copy(count = "${imageCount}项") else it }
+/** 六类计数来自同一次内部存储扫描，点击身份不依赖中文文案。 */
+internal fun kiyoriFileCategoryItems(counts: Map<FileManagerCategory, Int>): List<KiyoriFileEntryItem> =
+    kiyoriFileCategoryItems.map { it.copy(count = "${counts[it.category] ?: 0}项") }
 
 internal val kiyoriFileQuickAccessItems =
     listOf(
@@ -243,8 +246,8 @@ private fun kiyoriFileStorageTone(kind: KiyoriFileStorageKind): KiyoriSemanticTo
 @Composable
 internal fun KiyoriFileManagementPage(
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
-    onOpenImages: () -> Unit,
-    imageCount: Int = 0,
+    onOpenCategory: (FileManagerCategory) -> Unit,
+    categoryCounts: Map<FileManagerCategory, Int> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -310,7 +313,7 @@ internal fun KiyoriFileManagementPage(
     ) {
         KiyoriFileManagementTopBar()
         Spacer(modifier = Modifier.height(searchGap))
-        KiyoriFileEntryGrid(kiyoriFileCategoryItems(imageCount), onOpenImages)
+        KiyoriFileEntryGrid(kiyoriFileCategoryItems(categoryCounts), onOpenCategory)
         Spacer(modifier = Modifier.height(sectionGap))
         KiyoriFileSectionHeader("快捷访问")
         Spacer(modifier = Modifier.height(8.dp))
@@ -439,14 +442,14 @@ private fun KiyoriFileSectionHeader(title: String, onSeeAllClick: (() -> Unit)? 
 }
 
 @Composable
-private fun KiyoriFileEntryGrid(items: List<KiyoriFileEntryItem>, onOpenImages: (() -> Unit)? = null) {
+private fun KiyoriFileEntryGrid(items: List<KiyoriFileEntryItem>, onOpenCategory: ((FileManagerCategory) -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.chunked(4).forEach { rowItems ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 rowItems.forEach { item ->
                     KiyoriFileEntryTile(item = item, modifier = Modifier.weight(1f).let {
-                        if (item.title == "图片" && onOpenImages != null) it.clip(KiyoriUiShapes.card)
-                            .clickable(role = Role.Button, onClickLabel = "浏览内部存储图片", onClick = onOpenImages) else it
+                        if (item.category != null && onOpenCategory != null) it.clip(KiyoriUiShapes.card)
+                            .clickable(role = Role.Button, onClickLabel = "浏览内部存储${item.title}", onClick = { onOpenCategory(item.category) }) else it
                     })
                 }
                 repeat(4 - rowItems.size) {

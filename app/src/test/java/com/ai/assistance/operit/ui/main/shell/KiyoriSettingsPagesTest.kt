@@ -1501,8 +1501,13 @@ class KiyoriSettingsPagesTest {
             (kiyoriFileCategoryItems + kiyoriFileQuickAccessItems).all { item -> item.count == "0项" },
         )
         // 图片入口显示真实索引数量；其余分类在各自来源接入前保持占位。
-        assertEquals("128项", kiyoriFileCategoryItems(128).first().count)
-        assertTrue(kiyoriFileCategoryItems(128).drop(1).all { item -> item.count == "0项" })
+        assertEquals("128项", kiyoriFileCategoryItems(mapOf(com.kiyori.capability.files.FileManagerCategory.IMAGE to 128)).first().count)
+        assertTrue(kiyoriFileCategoryItems(mapOf(com.kiyori.capability.files.FileManagerCategory.IMAGE to 128)).drop(1).all { item -> item.count == "0项" })
+        val categories = com.kiyori.capability.files.FileManagerCategory.entries
+        val counts = categories.associateWith { it.ordinal + 1 }
+        val rows = kiyoriFileCategoryItems(counts)
+        assertEquals(categories.toList(), rows.map { it.category })
+        assertEquals(listOf("1项", "2项", "3项", "4项", "5项", "6项"), rows.map { it.count })
     }
 
     @Test

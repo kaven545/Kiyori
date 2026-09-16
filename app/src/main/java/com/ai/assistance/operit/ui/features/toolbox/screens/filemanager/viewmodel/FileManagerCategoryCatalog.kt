@@ -1,0 +1,154 @@
+package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel
+
+import com.kiyori.capability.files.FileManagerCategory
+
+import androidx.compose.runtime.*
+import com.ai.assistance.operit.data.preferences.FileManagerSettings
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
+import java.nio.file.Paths
+import kotlinx.coroutines.*
+
+/** 从文件系统派生的会话快照，不另建数据库或文件操作后端。生命周期归 FileManagerViewModel。 */
+class FileManagerCategoryCatalog(
+    private val root: String,
+    private val scope: CoroutineScope,
+    private val dispatcher: CoroutineDispatcher,
+    private val settings: () -> FileManagerSettings,
+    private val scan: suspend (String, FileManagerSettings) -> FileManagerCategoryIndex = { path, preferences ->
+        scanFileManagerCategories(Paths.get(path), preferences)
+    },
+) {
+    var allIndex by mutableStateOf(FileManagerCategoryIndex(root)); private set
+    var category by mutableStateOf(FileManagerCategory.IMAGE); private set
+    val index by derivedStateOf { allIndex.copy(files = allIndex.byCategory[category].orEmpty()) }
+    val counts by derivedStateOf { allIndex.byCategory.mapValues { it.value.size } }
+    fun enter(category: FileManagerCategory) { this.category = category; showingLocation = false }
+    private class Session {
+        var selection by mutableStateOf(Selection())
+        var directory by mutableStateOf("")
+        var query by mutableStateOf("")
+        var filterDraft by mutableStateOf(FileManagerFilterDraft())
+        var filter by mutableStateOf(FileManagerFilter())
+    }
+    private val sessions = FileManagerCategory.entries.associateWith { Session() }
+    private val session get() = sessions.getValue(category)
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var loaded by mutableStateOf(false); private set
+    // 模式和集合一次发布；零选择仍是选择模式，Back 必须退出模式而不是离开图片页。
+    private data class Selection(val active: Boolean = false, val names: Set<String> = emptySet())
+    private var selection: Selection
+        get() = session.selection
+        set(value) { session.selection = value }
+    val selected: Set<String> get() = selection.names
+    val selectionMode: Boolean get() = selection.active
+    fun exitSelection() { selection = Selection() }
+    var directory: String
+        get() = session.directory
+        set(value) { session.directory = value }
+    var query: String
+        get() = session.query
+        set(value) { session.query = value }
+    var showingLocation by mutableStateOf(false)
+    val filterDraft get() = session.filterDraft
+    val filter get() = session.filter
+    val hasFilter: Boolean get() = filter.active
+    fun applyFilter(draft: FileManagerFilterDraft) {
+        val compiled = draft.compile()
+        session.filterDraft = draft; session.filter = compiled; exitSelection()
+    }
+    fun matchingFiles(directory: String? = null): List<FileItem> = index.files.filter {
+        fileManagerCategoryMatches(it, directory, query, filter)
+    }
+
+    /** 页面返回与顶栏返回共用此顺序；全部图片模式不能被不可见的目录层级截住。 */
+    fun navigateBack(folders: Boolean): Boolean {
+        when {
+            selectionMode -> exitSelection()
+            folders && directory.isNotEmpty() -> directory = directory.substringBeforeLast('/', "")
+            query.isNotEmpty() -> query = ""
+            hasFilter -> applyFilter(FileManagerFilterDraft())
+            else -> return false
+        }
+        return true
+    }
+    private var requestedPolicy: Triple<Boolean, Boolean, Set<com.ai.assistance.operit.data.preferences.FileManagerHiddenEntry>>? = null
+    private var accessKey: String? = null
+    private var dirty = true
+
+    /** 浏览页在可见期间置位；只有可见时才立即重扫，后台失效等到下一次进入分类或首页统计。 */
+    var active by mutableStateOf(false); private set
+    fun attach(permissionKey: String = "") { active = true; ensureLoaded(permissionKey) }
+    fun detach() { active = false }
+
+    /** 页面切换只订阅同一快照；仅影响扫描范围的设置和权限变化令它失效。 */
+    fun ensureLoaded(permissionKey: String = "") {
+        val preferences = settings()
+        val policy = Triple(preferences.showHiddenFiles, preferences.showManuallyHiddenFiles, preferences.manuallyHiddenFiles)
+        if (requestedPolicy != policy || accessKey != permissionKey) {
+            requestedPolicy = policy; accessKey = permissionKey
+            // 权限/隐藏策略缩小后不能继续展示旧范围的内容。
+            allIndex = FileManagerCategoryIndex(root); loaded = false; sessions.values.forEach { it.selection = Selection() }; dirty = true
+            if (loading) cancel()
+        }
+        if (dirty && !loading) refresh()
+    }
+
+    /** 写操作结束后快照必然过期；可见时立即重扫，否则留到下次 [ensureLoaded] 再付出整盘代价。 */
+    fun invalidate() {
+        dirty = true
+        if (active && !loading) refresh()
+    }
+    private val scrollPositions = linkedMapOf<String, FileManagerScrollPosition>()
+    fun scrollPosition(key: String) = scrollPositions["${category.name}|$key"] ?: FileManagerScrollPosition()
+    fun saveScroll(key: String, position: FileManagerScrollPosition) {
+        scrollPositions["${category.name}|$key"] = position
+        if (scrollPositions.size > 64) scrollPositions.remove(scrollPositions.keys.first())
+    }
+    private var generation = 0L
+    private var job: Job? = null
+
+    fun refresh() {
+        job?.cancel()
+        val ticket = ++generation
+        loading = true; error = null
+        val preferences = settings()
+        requestedPolicy = Triple(preferences.showHiddenFiles, preferences.showManuallyHiddenFiles, preferences.manuallyHiddenFiles)
+        dirty = false
+        job = scope.launch {
+            try {
+                val result = withContext(dispatcher) { scan(root, preferences).also { it.byCategory } }
+                ensureActive()
+                if (ticket != generation) return@launch
+                allIndex = result; loaded = true
+                sessions.forEach { (kind, state) ->
+                    val files = result.byCategory[kind].orEmpty()
+                    while (state.directory.isNotEmpty() && files.none { it.name.startsWith("${state.directory}/") }) {
+                        state.directory = state.directory.substringBeforeLast('/', "")
+                    }
+                    state.selection = state.selection.copy(names = state.selection.names.intersect(files.mapTo(hashSetOf()) { it.name }))
+                }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (failure: Exception) {
+                if (ticket == generation) error = failure.message ?: "分类索引失败，请检查权限后重试"
+            } finally {
+                if (ticket == generation) {
+                    loading = false
+                    // 扫描期间发生写入时，此结果已过期；结束后补扫，不能丢失失效标记。
+                    if (dirty && active) refresh()
+                }
+            }
+        }
+    }
+    /** 中断的扫描没有产出；必须重新标记为待扫描，否则缓存判定会把空快照当成已完成结果。 */
+    fun cancel() { generation++; job?.cancel(); job = null; loading = false; dirty = true }
+    fun toggle(name: String) { selection = Selection(true, if (name in selected) selected - name else selected + name) }
+    fun select(files: List<FileItem>) { selection = Selection(true, files.mapTo(linkedSetOf()) { it.name }) }
+    fun addAll(files: List<FileItem>) { selection = Selection(true, selected + files.map { it.name }) }
+    fun invert(files: List<FileItem>) {
+        val names = files.mapTo(linkedSetOf()) { it.name }
+        selection = Selection(true, (selected - names) + (names - selected))
+    }
+    fun clearSelection() { selection = selection.copy(names = emptySet()) }
+    fun selectedFiles(): List<FileItem> = if (selected.isEmpty()) emptyList() else index.files.filter { it.name in selected }
+}
