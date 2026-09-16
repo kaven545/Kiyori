@@ -72,7 +72,28 @@ fun fileManagerTransferError(request: FileManagerCopyRequest): String? {
     return null
 }
 
-data class FileManagerCopyConflict(val sourceName: String, val destinationName: String, val directory: Boolean)
+enum class FileManagerConflictAction { REPLACE, SKIP, KEEP_BOTH }
+
+data class FileManagerConflictDecision(
+    val action: FileManagerConflictAction,
+    val applyToFollowing: Boolean = false,
+    val newName: String? = null,
+)
+
+data class FileManagerCopyConflict(
+    val sourceName: String, val destinationName: String, val directory: Boolean,
+    val id: Long = 0,
+    val index: Int = 1,
+    val total: Int = 1,
+    val source: com.ai.assistance.operit.core.tools.FileInspectionData? = null,
+    val existing: com.ai.assistance.operit.core.tools.FileInspectionData? = null,
+    val loading: Boolean = true,
+    val error: String? = null,
+    val sameLocation: Boolean = false,
+) {
+    val canReplace: Boolean get() = !loading && error == null && !sameLocation && source != null && existing != null &&
+        source.fingerprint.isNotBlank() && existing.fingerprint.isNotBlank() && source.directory == directory && source.directory == existing.directory
+}
 
 /** 保留扩展名、点文件语义；数字是建议，提交时仍必须原子检查冲突。 */
 fun fileManagerCopyName(name: String, directory: Boolean, number: Int = 1): String {

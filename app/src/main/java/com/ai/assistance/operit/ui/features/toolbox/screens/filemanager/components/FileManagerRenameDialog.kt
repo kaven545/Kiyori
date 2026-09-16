@@ -7,6 +7,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerRenameState
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerNameError
 
@@ -17,16 +22,21 @@ fun FileManagerRenameDialog(state: FileManagerRenameState, onChange: (String) ->
     val validation = fileManagerNameError(state.newName)
     AlertDialog(
         onDismissRequest = { if (!state.running) onDismiss() },
+        properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = false),
         title = { Text("重命名项目") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${request.location.environment ?: "手机"} · ${request.location.path}", style = MaterialTheme.typography.bodySmall)
-                Text("原名称：${request.name}")
+                FileManagerLocationCard("所在目录", request.location)
+                SelectionContainer { Text("原名称：${request.name}") }
                 OutlinedTextField(value = state.newName, onValueChange = onChange,
                     label = { Text("新名称（保留需要的扩展名）") }, singleLine = true,
                     enabled = !state.running && !state.unknown,
                     isError = state.error != null || validation != null,
                     supportingText = { Text(state.error ?: validation ?: "已有同名项目不会被替换") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (!state.running && !state.unknown && validation == null && state.newName != request.name) onConfirm()
+                    }),
                     modifier = Modifier.fillMaxWidth())
                 if (state.running) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

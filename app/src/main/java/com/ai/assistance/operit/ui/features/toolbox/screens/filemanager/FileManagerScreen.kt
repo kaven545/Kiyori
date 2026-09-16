@@ -555,8 +555,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     FileManagerCopyConflictDialog(
         conflict = viewModel.copyConflict,
         destination = viewModel.transferState.destination,
-        directory = viewModel.copyConflict?.directory == true,
-        onResolve = viewModel::resolveCopyConflict,
+        onResolve = viewModel::resolveTransferConflict,
         move = viewModel.transferState.move,
         onStop = viewModel::stopTransferAfterCurrent,
     )
@@ -700,6 +699,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         isCreating = viewModel.isCreating,
         unknown = viewModel.creationUnknown,
         error = viewModel.creationError,
+        location = viewModel.creationLocation,
     )
     if (showNetworkDialog) com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.FileManagerNetworkDialog(
         editingNetwork, networkGroups, onDismiss = { showNetworkDialog = false },

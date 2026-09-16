@@ -166,8 +166,8 @@ fun SearchResultsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("搜索结果 · ${searchResults.size}", style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    Text("搜索结果 · ${searchResults.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.cancel)
@@ -176,29 +176,29 @@ fun SearchResultsDialog(
                 }
             },
             text = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall)
-                limitations.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (summary.isNotEmpty()) item { Text(summary, style = MaterialTheme.typography.bodySmall) }
+                items(limitations) { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 if (isSearching) {
+                    item {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
                         Spacer(Modifier.height(16.dp))
                         Text("正在搜索，关闭可取消")
                     }
+                    }
                 } else if (error != null) {
-                    Text(error, color = MaterialTheme.colorScheme.error)
+                    item { Text(error, color = MaterialTheme.colorScheme.error) }
                 } else if (searchResults.isEmpty()) {
+                    item {
                     Box(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(if (limitations.isEmpty()) "未找到匹配项目，请尝试其他条件或位置" else "本次已检查范围内没有匹配项目，请查看上方限制并调整条件")
                     }
+                    }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
                         items(searchResults, key = { it.fullPath ?: it.name }) { file ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth()
@@ -235,11 +235,13 @@ fun SearchResultsDialog(
                                 }
                             }
                         }
-                    }
                 }
                 }
             },
-            dismissButton = { if (!isSearching) Row { TextButton(onClick = onEditSearch) { Text("修改条件") }; TextButton(onClick = onRepeatSearch) { Text("重新搜索") } } },
+            dismissButton = { if (!isSearching) Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onEditSearch) { Text("修改条件") }
+                TextButton(onClick = onRepeatSearch) { Text("重新搜索") }
+            } },
             confirmButton = {
                 TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (isSearching) "取消搜索" else "关闭")

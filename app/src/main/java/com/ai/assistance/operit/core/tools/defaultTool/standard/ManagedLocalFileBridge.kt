@@ -59,8 +59,9 @@ internal class ManagedLocalFileBridge(private val context: Context, private val 
                 }
             }.filterNot { it.name == "environment" } + ToolParameter("environment", "android"))
             val response = when (tool.name) {
-                "copy_file" -> executeNoReplaceCopyTool(mapped)
-                "move_file" -> if (value("move_mode") == "move_no_replace") executeVerifiedMoveTool(mapped)
+                "copy_file" -> if (value("copy_mode") == "replace_confirmed") executeConfirmedReplaceTool(mapped) else executeNoReplaceCopyTool(mapped)
+                "move_file" -> if (value("move_mode") == "replace_confirmed") executeConfirmedReplaceTool(mapped)
+                    else if (value("move_mode") == "move_no_replace") executeVerifiedMoveTool(mapped)
                     else if (value("move_mode") == "restore_recycled") executeManagedFileTool(mapped, context = context) else executeNoReplaceRenameTool(mapped)
                 "create_file" -> executeNoReplaceCreateTool(mapped, false)
                 "make_directory" -> executeNoReplaceCreateTool(mapped, true)

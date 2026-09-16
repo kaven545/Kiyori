@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.data.preferences.FileManagerHiddenEntry
 import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
@@ -67,7 +70,8 @@ internal fun FileManagerHiddenDrawer(model: FileManagerViewModel, onDismiss: () 
         }
         editing?.let { original ->
             AlertDialog(onDismissRequest = { editing = null }, title = { Text("编辑隐藏路径") },
-                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                properties = DialogProperties(dismissOnClickOutside = false),
+                text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("只修改隐藏清单。文件已移动时，可更新为它的新路径。", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(path, { path = it; error = null }, Modifier.fillMaxWidth(), label = { Text("完整路径") },
                         isError = error != null, supportingText = { error?.let { Text(it) } }, minLines = 2, maxLines = 5)

@@ -87,7 +87,7 @@ fun FileManagerActionDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = !state.running),
+        properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = !write || finished),
         icon = { Icon(when {
             state.completed -> Icons.Rounded.CheckCircleOutline
             finished -> Icons.Rounded.Info
@@ -131,7 +131,7 @@ fun FileManagerActionDialog(
                             TextButton(onClick = { onInspect(false) }) { Text("重新检查") }
                     }
                     if (state.unknown) Text("请核对来源、目标或回收站中的实际内容，再决定下一步。此批次不会自动重试。", style = MaterialTheme.typography.bodySmall)
-                    if (finished && state.kind == FileManagerActionKind.DELETE)
+                    if (finished && state.kind == FileManagerActionKind.DELETE && !linuxDelete && completedCount > 0)
                         OutlinedButton(onClick = onOpenRecycleBin, modifier = Modifier.fillMaxWidth()) { Text("查看回收站") }
                 }
             }
@@ -207,7 +207,7 @@ fun FileManagerActionDialog(
                 enabled = canWrite && !state.loading && !state.running && !state.unknown && !hasResults && state.inspections.size == state.files.size && state.error == null && nameError == null,
                 colors = if (purge) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()) {
                 Text(if (state.running) "正在执行" else when (state.kind) {
-                    FileManagerActionKind.DELETE -> if (linuxDelete) "永久删除 Linux 项目" else "移至回收站"
+                    FileManagerActionKind.DELETE -> if (linuxDelete) "永久删除" else "移至回收站"
                     FileManagerActionKind.PURGE -> "永久删除"
                     FileManagerActionKind.RESTORE -> "恢复"
                     FileManagerActionKind.RENAME -> "开始重命名"

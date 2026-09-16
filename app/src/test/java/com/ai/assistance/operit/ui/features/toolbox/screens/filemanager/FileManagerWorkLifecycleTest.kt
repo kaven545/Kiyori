@@ -31,6 +31,7 @@ class FileManagerWorkLifecycleTest {
     private lateinit var log: MockedStatic<Log>
     private val requests = mutableListOf<AITool>()
     private val responses = mutableListOf<CompletableDeferred<ToolResult>>()
+    private val inspections = mutableListOf<AITool>()
 
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
@@ -46,10 +47,14 @@ class FileManagerWorkLifecycleTest {
         log.close()
     }
 
-    private fun model(ignoreCancellation: Boolean = false, listedNames: List<String> = emptyList()): FileManagerViewModel =
+    private fun model(ignoreCancellation: Boolean = false, listedNames: List<String> = emptyList(),
+        inspect: (suspend (AITool) -> ToolResult)? = null): FileManagerViewModel =
         FileManagerViewModel(context, "/storage/test", dispatcher) { tool ->
             if (tool.name == "list_files") {
                 ToolResult(tool.name, true, DirectoryListingData("/", listedNames.map { DirectoryListingData.FileEntry(it, false, 0, "rw", "") }))
+            } else if (tool.name == "file_info") {
+                inspections += tool
+                inspect?.invoke(tool) ?: inspection(tool)
             } else {
                 requests += tool
                 val response = CompletableDeferred<ToolResult>()
@@ -59,6 +64,11 @@ class FileManagerWorkLifecycleTest {
         }.also { store.put("manager", it); scheduler.runCurrent() }
 
     private fun success(name: String) = ToolResult(name, true, FileOperationData(name, path = "/", successful = true, details = "ok"))
+    private fun inspection(tool: AITool, directory: Boolean = false): ToolResult {
+        val path = tool.parameters.single { it.name == "path" }.value
+        return ToolResult(tool.name, true, com.ai.assistance.operit.core.tools.FileInspectionData(path,
+            directory, 0, if (directory) 0 else 1, if (directory) 1 else 0, 1000, true, true, "snapshot:$path"))
+    }
     private fun found(path: String) = ToolResult("find_files", true, FindFilesResultData("/", "*", listOf(path)))
 
     @Test fun `invalid names never submit filesystem work and valid unicode is preserved`() = runTest(dispatcher) {
@@ -323,7 +333,7 @@ class FileManagerWorkLifecycleTest {
         }
     }
 
-    @Test fun `cross system move source cleanup failure remains partial and retains cut clipboard`() = runTest(dispatcher) {
+    @Test fun `cross system move source cleanup failure remains partial and prevents clipboard retry`() = runTest(dispatcher) {
         val model = model()
         model.setClipboard(listOf(FileItem("item", false)), true)
         model.navigateToPath("/workspace", "linux")
@@ -340,7 +350,7 @@ class FileManagerWorkLifecycleTest {
         assertFalse(model.transferState.running)
         assertEquals(FileManagerTransferOutcome.COPIED_SOURCE_RETAINED, model.transferState.results.single().outcome)
         assertEquals("/storage/test/.kiyori-delete-recovery", model.transferState.results.single().stagingPath)
-        assertEquals("item", model.clipboardFiles.single().name)
+        assertTrue(model.clipboardFiles.isEmpty())
         assertEquals(1, requests.size)
     }
 
@@ -486,6 +496,7 @@ class FileManagerWorkLifecycleTest {
         scheduler.runCurrent()
         assertTrue(requests.isEmpty())
         assertNotNull(model.copyConflict)
+        assertFalse(requireNotNull(model.copyConflict).canReplace)
         model.resolveCopyConflict("a copy.txt")
         scheduler.runCurrent()
         assertEquals("/storage/test/a copy.txt", requests.single().parameters.single { it.name == "destination" }.value)
@@ -513,6 +524,139 @@ class FileManagerWorkLifecycleTest {
         assertEquals(".gitignore (副本)", fileManagerCopyName(".gitignore", false))
         assertEquals("archive.tar (副本 2).gz", fileManagerCopyName("archive.tar.gz", false, 2))
         assertEquals("folder.ext (副本)", fileManagerCopyName("folder.ext", true))
+    }
+
+    private fun beginConflictingBatch(model: FileManagerViewModel, names: List<FileItem> = listOf(FileItem("a.txt", false)), move: Boolean = false) {
+        model.setClipboard(names, move)
+        model.navigateToPath("/target", "linux")
+        scheduler.runCurrent()
+        model.pasteFiles()
+        scheduler.runCurrent()
+        responses.last().complete(conflict())
+        scheduler.runCurrent()
+    }
+
+    @Test fun `replace waits for both snapshots and sends frozen fingerprints in both modes`() = runTest(dispatcher) {
+        for (move in listOf(false, true)) {
+            val model = model()
+            beginConflictingBatch(model, move = move)
+            val current = requireNotNull(model.copyConflict)
+            assertTrue(current.canReplace)
+            assertEquals("/storage/test/a.txt", current.source?.path)
+            assertEquals("/target/a.txt", current.existing?.path)
+            assertEquals("linux", inspections.last().parameters.single { it.name == "environment" }.value)
+            model.resolveTransferConflict(current.id, FileManagerConflictDecision(FileManagerConflictAction.REPLACE))
+            model.resolveTransferConflict(current.id, FileManagerConflictDecision(FileManagerConflictAction.KEEP_BOTH))
+            scheduler.runCurrent()
+            val params = requests.last().parameters.associate { it.name to it.value }
+            assertEquals("replace_confirmed", params[if (move) "move_mode" else "copy_mode"])
+            assertEquals("snapshot:/storage/test/a.txt", params["source_fingerprint"])
+            assertEquals("snapshot:/target/a.txt", params["destination_fingerprint"])
+            responses.last().complete(success(if (move) "move_file" else "copy_file"))
+            scheduler.runCurrent()
+            assertEquals(FileManagerTransferOutcome.COMPLETED, model.transferState.results.single().outcome)
+        }
+    }
+
+    @Test fun `keep both increments names through collisions and applies only within current batch`() = runTest(dispatcher) {
+        val model = model()
+        beginConflictingBatch(model, listOf(FileItem("a.txt", false), FileItem("b.txt", false)))
+        val id = requireNotNull(model.copyConflict).id
+        model.resolveTransferConflict(id, FileManagerConflictDecision(FileManagerConflictAction.KEEP_BOTH, true))
+        scheduler.runCurrent()
+        assertEquals("/target/a (副本).txt", requests.last().parameters.single { it.name == "destination" }.value)
+        responses.last().complete(conflict())
+        scheduler.runCurrent()
+        assertNull(model.copyConflict)
+        assertEquals("/target/a (副本 2).txt", requests.last().parameters.single { it.name == "destination" }.value)
+        responses.last().complete(success("copy_file"))
+        scheduler.runCurrent()
+        responses.last().complete(conflict())
+        scheduler.runCurrent()
+        assertNull(model.copyConflict)
+        assertEquals("/target/b (副本).txt", requests.last().parameters.single { it.name == "destination" }.value)
+        responses.last().complete(success("copy_file"))
+        scheduler.runCurrent()
+        model.pasteFiles()
+        scheduler.runCurrent()
+        responses.last().complete(conflict())
+        scheduler.runCurrent()
+        assertNotNull(model.copyConflict)
+        model.stopTransferAfterCurrent()
+        scheduler.runCurrent()
+    }
+
+    @Test fun `automatic replacement rechecks each target and never carries file approval into directories`() = runTest(dispatcher) {
+        val model = model(inspect = { tool -> inspection(tool, tool.parameters.single { it.name == "path" }.value.endsWith("folder")) })
+        beginConflictingBatch(model, listOf(FileItem("a.txt", false), FileItem("b.txt", false), FileItem("folder", true)))
+        model.resolveTransferConflict(requireNotNull(model.copyConflict).id, FileManagerConflictDecision(FileManagerConflictAction.REPLACE, true))
+        scheduler.runCurrent()
+        responses.last().complete(success("copy_file"))
+        scheduler.runCurrent()
+        responses.last().complete(conflict())
+        scheduler.runCurrent()
+        assertNull(model.copyConflict)
+        assertEquals("snapshot:/target/b.txt", requests.last().parameters.single { it.name == "destination_fingerprint" }.value)
+        responses.last().complete(success("copy_file"))
+        scheduler.runCurrent()
+        responses.last().complete(conflict())
+        scheduler.runCurrent()
+        assertTrue(requireNotNull(model.copyConflict).directory)
+        assertTrue(requireNotNull(model.copyConflict).canReplace)
+        model.stopTransferAfterCurrent()
+        scheduler.runCurrent()
+    }
+
+    @Test fun `inspection error and type mismatch never enable replacement but still allow skip`() = runTest(dispatcher) {
+        for (failed in listOf(false, true)) {
+            val model = model(inspect = { tool ->
+                if (failed) ToolResult("file_info", false, StringResultData(""), "cannot read")
+                else inspection(tool, tool.parameters.single { it.name == "path" }.value.startsWith("/target"))
+            })
+            beginConflictingBatch(model)
+            val current = requireNotNull(model.copyConflict)
+            assertFalse(current.canReplace)
+            val writes = requests.size
+            model.resolveTransferConflict(current.id, FileManagerConflictDecision(FileManagerConflictAction.REPLACE))
+            scheduler.runCurrent()
+            assertEquals(writes, requests.size)
+            model.resolveTransferConflict(current.id, FileManagerConflictDecision(FileManagerConflictAction.SKIP))
+            scheduler.runCurrent()
+            assertEquals(FileManagerTransferOutcome.SKIPPED, model.transferState.results.single().outcome)
+        }
+    }
+
+    @Test fun `stale conflict callback cannot skip the next item`() = runTest(dispatcher) {
+        val model = model()
+        beginConflictingBatch(model, listOf(FileItem("a.txt", false), FileItem("b.txt", false)))
+        val old = requireNotNull(model.copyConflict).id
+        model.resolveTransferConflict(old, FileManagerConflictDecision(FileManagerConflictAction.SKIP))
+        scheduler.runCurrent()
+        responses.last().complete(conflict())
+        scheduler.runCurrent()
+        val current = requireNotNull(model.copyConflict).id
+        model.resolveTransferConflict(old, FileManagerConflictDecision(FileManagerConflictAction.SKIP))
+        scheduler.runCurrent()
+        assertEquals(current, model.copyConflict?.id)
+        model.stopTransferAfterCurrent()
+        scheduler.runCurrent()
+        assertEquals(FileManagerTransferOutcome.NOT_STARTED, model.transferState.results.last().outcome)
+    }
+
+    @Test fun `metadata still loading can be stopped without a write or stale dialog`() = runTest(dispatcher) {
+        val waiting = CompletableDeferred<ToolResult>()
+        val model = model(inspect = { waiting.await() })
+        beginConflictingBatch(model)
+        assertTrue(requireNotNull(model.copyConflict).loading)
+        assertFalse(requireNotNull(model.copyConflict).canReplace)
+        model.stopTransferAfterCurrent()
+        scheduler.runCurrent()
+        assertFalse(model.transferState.running)
+        assertNull(model.copyConflict)
+        assertEquals(1, requests.size)
+        waiting.complete(ToolResult("file_info", false, StringResultData(""), "late"))
+        scheduler.runCurrent()
+        assertNull(model.copyConflict)
     }
 
 

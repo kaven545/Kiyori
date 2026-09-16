@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
 import com.ai.assistance.operit.data.preferences.validFileManagerStartPath
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -111,6 +112,7 @@ fun FileManagerStorageEditDialog(entry: FileManagerStorageEntry, busy: Boolean, 
     val valid = name.trim().isNotEmpty() && name.length <= 80 && name.none { it.isISOControl() } &&
         (!canEditPath || validFileManagerStartPath(path.trim()))
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(if (canEditPath) "编辑${entry.category}" else "重命名入口") },
+        properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = false),
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称") }, singleLine = true, enabled = !busy,
                 supportingText = { Text("最多 80 个字符") })
@@ -118,6 +120,7 @@ fun FileManagerStorageEditDialog(entry: FileManagerStorageEntry, busy: Boolean, 
                 isError = !validFileManagerStartPath(path.trim()), supportingText = { Text("沿用此入口的存储环境；不移动文件") })
             else Text("只修改侧栏中的名称，不重命名文件夹或改变存储授权。", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         } }, confirmButton = { TextButton(enabled = valid && !busy, onClick = { onSave(name.trim(), path.trim()) }) { Text(if (busy) "保存中…" else "保存") } },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") } })
 }

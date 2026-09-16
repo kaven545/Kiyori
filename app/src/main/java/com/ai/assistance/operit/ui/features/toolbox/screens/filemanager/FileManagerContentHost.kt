@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.WrapText
@@ -157,20 +159,22 @@ private fun FileManagerTextEditor(
         }
         if (showSave) AlertDialog(
             onDismissRequest = { if (!document.saving) showSave = false },
+            properties = DialogProperties(dismissOnBackPress = !document.saving, dismissOnClickOutside = false),
             title = { Text("另存文本副本") },
-            text = { Column {
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("保存在原目录；同名文件不会被覆盖。")
-                OutlinedTextField(copyName, { copyName = it }, singleLine = true, label = { Text("副本名称") }, enabled = !document.saving,
-                    isError = fileManagerNameError(copyName) != null)
+                OutlinedTextField(copyName, { copyName = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("副本名称") }, enabled = !document.saving && !document.unknown,
+                    isError = fileManagerNameError(copyName) != null,
+                    supportingText = { fileManagerNameError(copyName)?.let { Text(it) } })
                 document.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (document.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
             } },
             confirmButton = { TextButton(onClick = { onSaveCopy(copyName) }, enabled = canSave && !document.unknown && fileManagerNameError(copyName) == null) { Text("保存副本") } },
-            dismissButton = { TextButton(onClick = { showSave = false }, enabled = !document.saving) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { showSave = false }, enabled = !document.saving) { Text(if (document.unknown) "关闭并检查目录" else "取消") } },
         )
-        if (confirmClose) AlertDialog(onDismissRequest = { confirmClose = false }, title = { Text("保留未保存的修改？") },
+        if (confirmClose) AlertDialog(onDismissRequest = { confirmClose = false }, title = { Text("关闭前有未保存的修改") },
             text = { Text("可以返回编辑器另存副本，或放弃本次修改。原文件不会改变。") },
             confirmButton = { TextButton(onClick = { confirmClose = false }) { Text("继续编辑") } },
-            dismissButton = { TextButton(onClick = onClose) { Text("放弃修改") } })
+            dismissButton = { TextButton(onClick = onClose, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("放弃修改并关闭") } })
     }
 }

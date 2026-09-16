@@ -186,7 +186,8 @@ class FileManagerViewModel(
     var copyConflict by mutableStateOf<FileManagerCopyConflict?>(null)
         private set
     var showTransferDetails by mutableStateOf(false)
-    private var conflictDecision: CompletableDeferred<String?>? = null
+    private var conflictDecision: CompletableDeferred<FileManagerConflictDecision?>? = null
+    private var conflictVersion = 0L
     private var closed = false
     var renameState by mutableStateOf(FileManagerRenameState())
         private set
@@ -649,7 +650,8 @@ class FileManagerViewModel(
     var creationUnknown by mutableStateOf(false)
         private set
     var creationError by mutableStateOf<String?>(null)
-    private var creationLocation: FileManagerLocation? = null
+    var creationLocation by mutableStateOf<FileManagerLocation?>(null)
+        private set
     var showCompressDialog by mutableStateOf(false)
     var compressFileName by mutableStateOf("")
 
@@ -1676,7 +1678,17 @@ class FileManagerViewModel(
 
     fun resolveCopyConflict(newName: String?) {
         if (newName != null && fileManagerNameError(newName) != null) return
-        conflictDecision?.complete(newName)
+        val conflict = copyConflict ?: return
+        resolveTransferConflict(conflict.id, FileManagerConflictDecision(
+            if (newName == null) FileManagerConflictAction.SKIP else FileManagerConflictAction.KEEP_BOTH, newName = newName))
+    }
+
+    fun resolveTransferConflict(id: Long, decision: FileManagerConflictDecision) {
+        val conflict = copyConflict ?: return
+        if (conflict.id != id || transferState.stopRequested ||
+            (decision.action == FileManagerConflictAction.REPLACE && !conflict.canReplace) ||
+            (decision.newName != null && fileManagerNameError(decision.newName) != null)) return
+        conflictDecision?.complete(decision)
     }
 
     private fun startCopy(request: FileManagerCopyRequest) {
@@ -1689,6 +1701,7 @@ class FileManagerViewModel(
             source = request.source, destination = request.destination, move = request.moveRequested)
         showTransferDetails = true
         viewModelScope.launch {
+            val following = mutableMapOf<Boolean, FileManagerConflictDecision>()
             val taskRecord = withContext(NonCancellable) { beginTaskRecord(if (request.moveRequested) "移动" else "复制", request.source, request.destination, batch.size) }
             try {
                 for (file in batch) {
@@ -1696,12 +1709,16 @@ class FileManagerViewModel(
                     if (transferState.stopRequested || closed) break
                     transferState = transferState.copy(currentName = file.name)
                     var targetName = file.name
+                    var replacement: FileManagerCopyConflict? = null
+                    var copyNumber = 0
+                    var keepingBoth = false
                     var itemFinished = false
                     while (!itemFinished && !transferState.stopRequested && !closed) {
                         val target = fileManagerJoinPath(request.destination.path, targetName)
                         var copied: ToolResult? = null
                         var rejected: String? = null
                         var submitted = false
+                        var sameItem = false
                         // 当前工具调用不可被 UI stop 或 ViewModel 清理截断结果发布，否则可能把已写入误报为未执行。
                         withContext(NonCancellable) {
                             try {
@@ -1718,6 +1735,7 @@ class FileManagerViewModel(
                                     }
                                     require(!request.moveRequested || !sameEnvironment || sourceNormalized != targetNormalized) { "来源与目标相同，无需移动" }
                                     if (sameEnvironment && sourceNormalized == targetNormalized) {
+                                        sameItem = true
                                         return@withContext ToolResult("copy_file", false,
                                             FileOperationData("copy", path = source, successful = false, details = "目标已存在",
                                                 errorCode = FileCopyErrorCode.CONFLICT), "目标已存在")
@@ -1725,10 +1743,13 @@ class FileManagerViewModel(
                                     val parameters = listOf(
                                         ToolParameter("source", source), ToolParameter("destination", target),
                                         ToolParameter("recursive", file.isDirectory.toString()),
-                                        ToolParameter(if (request.moveRequested) "move_mode" else "copy_mode", if (request.moveRequested) "move_no_replace" else "no_replace"),
+                                        ToolParameter(if (request.moveRequested) "move_mode" else "copy_mode", if (replacement != null) "replace_confirmed" else if (request.moveRequested) "move_no_replace" else "no_replace"),
                                         ToolParameter("source_environment", request.source.environment ?: "android"),
                                         ToolParameter("dest_environment", request.destination.environment ?: "android"),
-                                    )
+                                    ) + (replacement?.let { listOf(
+                                        ToolParameter("source_fingerprint", requireNotNull(it.source).fingerprint),
+                                        ToolParameter("destination_fingerprint", requireNotNull(it.existing).fingerprint),
+                                    ) } ?: emptyList())
                                     submitted = true
                                     executeDirectoryTool(AITool(if (request.moveRequested) "move_file" else "copy_file", parameters))
                                 }
@@ -1767,21 +1788,73 @@ class FileManagerViewModel(
                             if (transferState.results.lastOrNull()?.let { it.outcome == FileManagerTransferOutcome.UNKNOWN || it.stagingPath != null } == true) stopTransferAfterCurrent()
                             continue
                         }
-                        // 只有明确且无残留的冲突才能再次提交；用户选择保留两份，仍走同一原子不覆盖入口。
+                        // 自动编号只重试明确且无残留的冲突，绝不重试未知提交结果。
                         if (transferState.stopRequested || closed) break
-                        val decision = CompletableDeferred<String?>()
+                        if (keepingBoth && copyNumber >= 10_000) {
+                            appendTransferResult(FileManagerTransferItemResult(file.name, FileManagerTransferOutcome.FAILED,
+                                "同名副本过多，请整理目标目录后再操作", target))
+                            itemFinished = true
+                            continue
+                        }
+                        if (keepingBoth && copyNumber < 10_000) {
+                            targetName = fileManagerCopyName(file.name, file.isDirectory, ++copyNumber)
+                            continue
+                        }
+                        keepingBoth = false
+                        replacement = null
+                        val decision = CompletableDeferred<FileManagerConflictDecision?>()
                         conflictDecision = decision
-                        copyConflict = FileManagerCopyConflict(file.name, targetName, file.isDirectory)
-                        val newName = try { decision.await() } finally {
+                        val conflict = FileManagerCopyConflict(file.name, targetName, file.isDirectory,
+                            id = ++conflictVersion, index = transferState.results.size + 1, total = batch.size,
+                            sameLocation = sameItem)
+                        copyConflict = conflict
+                        // 检查允许取消；等待大目录统计时仍可跳过、保留两份或停止。
+                        val inspectionJob = launch {
+                            try {
+                                suspend fun inspect(path: String, environment: String?): com.ai.assistance.operit.core.tools.FileInspectionData {
+                                    ensureActive()
+                                    val response = withContext(directoryDispatcher) { executeDirectoryTool(AITool("file_info",
+                                        withEnvParams(listOf(ToolParameter("path", path), ToolParameter("info_mode", "manager")), environment))) }
+                                    ensureActive()
+                                    check(response.success) { response.error ?: "无法读取项目属性" }
+                                    return response.result as? com.ai.assistance.operit.core.tools.FileInspectionData ?: error("未取得可靠的项目属性")
+                                }
+                                val sourceInfo = inspect(fileManagerJoinPath(request.source.path, file.name), request.source.environment)
+                                if (copyConflict?.id == conflict.id) copyConflict = conflict.copy(source = sourceInfo)
+                                val targetInfo = inspect(target, request.destination.environment)
+                                if (copyConflict?.id == conflict.id) {
+                                    copyConflict = conflict.copy(source = sourceInfo, existing = targetInfo, loading = false)
+                                    following[file.isDirectory]?.takeIf {
+                                        it.action == FileManagerConflictAction.REPLACE && copyConflict?.canReplace == true
+                                    }?.let { decision.complete(it) }
+                                }
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                if (copyConflict?.id == conflict.id) copyConflict = copyConflict?.copy(loading = false,
+                                    error = error.message ?: "属性读取失败，请跳过或保留两份")
+                            }
+                        }
+                        following[file.isDirectory]?.takeIf { it.action != FileManagerConflictAction.REPLACE }?.let { decision.complete(it) }
+                        var confirmed: FileManagerCopyConflict? = null
+                        val choice = try { decision.await().also { confirmed = copyConflict } } finally {
+                            inspectionJob.cancel()
                             copyConflict = null
                             conflictDecision = null
                         }
-                        if (transferState.stopRequested || closed) break
-                        if (newName == null) {
-                            appendTransferResult(FileManagerTransferItemResult(file.name, FileManagerTransferOutcome.SKIPPED,
-                                "已跳过同名项目", target))
-                            itemFinished = true
-                        } else targetName = newName
+                        if (transferState.stopRequested || closed || choice == null) break
+                        if (choice.applyToFollowing) following[file.isDirectory] = choice.copy(newName = null)
+                        when (choice.action) {
+                            FileManagerConflictAction.SKIP -> {
+                                appendTransferResult(FileManagerTransferItemResult(file.name, FileManagerTransferOutcome.SKIPPED,
+                                    "已跳过同名项目", target))
+                                itemFinished = true
+                            }
+                            FileManagerConflictAction.REPLACE -> replacement = requireNotNull(confirmed).also { check(it.canReplace) }
+                            FileManagerConflictAction.KEEP_BOTH -> {
+                                keepingBoth = true
+                                targetName = choice.newName ?: fileManagerCopyName(file.name, file.isDirectory, ++copyNumber)
+                            }
+                        }
                     }
                 }
             } finally {
@@ -1798,7 +1871,7 @@ class FileManagerViewModel(
                 transferState = finishedTransfer
                 if (request.moveRequested && clipboardVersion == clipboardAtStart && isCutOperation &&
                     clipboardSourcePath == request.source.path && clipboardSourceEnvironment == request.source.environment) {
-                    val consumed = transferState.results.filter { it.outcome in setOf(FileManagerTransferOutcome.COMPLETED, FileManagerTransferOutcome.UNKNOWN) }.map { it.name }.toSet()
+                    val consumed = transferState.results.filter { it.outcome in setOf(FileManagerTransferOutcome.COMPLETED, FileManagerTransferOutcome.UNKNOWN, FileManagerTransferOutcome.COPIED_SOURCE_RETAINED) }.map { it.name }.toSet()
                     clipboardFiles.removeAll { it.name in consumed }
                     if (clipboardFiles.isEmpty()) clearClipboard()
                 }

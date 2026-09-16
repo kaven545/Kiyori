@@ -7,6 +7,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.window.DialogProperties
+import com.ai.assistance.operit.core.tools.FileInspectionData
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.formatFileSize
+import java.text.DateFormat
+import java.util.Date
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,8 +57,9 @@ fun FileManagerCopyConfirmation(request: FileManagerCopyRequest?, onConfirm: () 
                 FileManagerLocationCard("目标", request.destination)
                 Text(request.files.take(5).joinToString("\n") { it.name } +
                     if (request.files.size > 5) "\n另有 ${request.files.size - 5} 项" else "")
-                Text(if (request.moveRequested) "同卷移动成功后原位置不再保留。同名会暂停询问，跨文件系统会失败并保留源项目。" else "保留源项目。同名项目会暂停询问，不自动替换或合并。",
+                Text(if (request.moveRequested) "移动成功后源项目不再保留。跨存储位置会先复制并校验，再删除来源；未完全完成的项目会单独列出。" else "复制后保留源项目。",
                     style = MaterialTheme.typography.bodySmall)
+                Text("遇到同名项目时询问：替换、跳过或保留两份。未经选择，不会覆盖目标内容。", style = MaterialTheme.typography.bodySmall)
                 requestError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -64,36 +72,74 @@ fun FileManagerCopyConfirmation(request: FileManagerCopyRequest?, onConfirm: () 
 fun FileManagerCopyConflictDialog(
     conflict: FileManagerCopyConflict?,
     destination: FileManagerLocation?,
-    directory: Boolean,
-    onResolve: (String?) -> Unit,
+    onResolve: (Long, FileManagerConflictDecision) -> Unit,
     onStop: () -> Unit,
     move: Boolean = false,
 ) {
     if (conflict == null) return
-    var newName by rememberSaveable(conflict) { mutableStateOf(fileManagerCopyName(conflict.destinationName, directory)) }
-    val nameError = fileManagerNameError(newName)
+    var applyToFollowing by rememberSaveable(conflict.id) { mutableStateOf(false) }
+    var submitted by remember(conflict.id) { mutableStateOf(false) }
+    val verb = if (move) "移动" else "复制"
+    fun choose(action: FileManagerConflictAction) {
+        if (submitted) return
+        submitted = true
+        onResolve(conflict.id, FileManagerConflictDecision(action, applyToFollowing))
+    }
     AlertDialog(
-        // Back/点击外部停止剩余批次，不默认为覆盖或跳过。
+        // Back 明确停止未执行项；外部触摸不意外终止整个批次。
         onDismissRequest = onStop,
-        title = { Text("目标已有同名项目") },
+        properties = DialogProperties(dismissOnClickOutside = false),
+        icon = { Icon(Icons.Rounded.FileCopy, null) },
+        title = { Text("${if (conflict.directory) "文件夹" else "文件"}已存在") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(conflict.destinationName)
-                destination?.let { Text(locationLabel(it), style = MaterialTheme.typography.bodySmall) }
-                Text("可以跳过此项，或为目标项目指定名称。已有项目保持不变。")
-                OutlinedTextField(value = newName, onValueChange = { newName = it },
-                    label = { Text("目标名称") }, singleLine = true, isError = nameError != null,
-                    supportingText = { nameError?.let { Text(it) } }, modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = onStop) { Text("停止后续项目") }
+                Text("第 ${conflict.index} / ${conflict.total} 项", style = MaterialTheme.typography.labelMedium)
+                SelectionContainer { Text(conflict.destinationName, style = MaterialTheme.typography.titleMedium) }
+                destination?.let { FileManagerLocationCard("目标目录", it) }
+                ConflictMetadata("待写入项", conflict.source, conflict.loading)
+                ConflictMetadata("已存在项", conflict.existing, conflict.loading)
+                if (conflict.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                val explanation = when {
+                    conflict.sameLocation -> "来源和目标是同一项目。请选择跳过或保留两份。"
+                    conflict.error != null -> "${conflict.error}。无法安全替换，仍可跳过或保留两份。"
+                    conflict.source != null && conflict.existing != null && conflict.source.directory != conflict.existing.directory -> "同名项目类型不同，不能相互替换。请选择跳过或保留两份。"
+                    conflict.directory -> "替换将移除目标文件夹原有全部内容，以来源文件夹完整替代，不合并。"
+                    else -> "替换会覆盖目标的现有内容。保留两份会自动添加“副本”及可用编号。"
+                }
+                Text(explanation, style = MaterialTheme.typography.bodySmall,
+                    color = if (conflict.directory || conflict.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { choose(FileManagerConflictAction.REPLACE) },
+                    enabled = conflict.canReplace && !submitted, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("${verb}并替换${if (conflict.directory) "整个文件夹" else ""}")
+                }
+                OutlinedButton(onClick = { choose(FileManagerConflictAction.SKIP) }, enabled = !submitted,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("跳过此项") }
+                Button(onClick = { choose(FileManagerConflictAction.KEEP_BOTH) }, enabled = !submitted,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("${verb}但保留两份") }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = applyToFollowing, enabled = !submitted,
+                    role = Role.Checkbox, onValueChange = { applyToFollowing = it }), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = applyToFollowing, onCheckedChange = null)
+                    Text("为后续${if (conflict.directory) "文件夹" else "文件"}冲突执行相同操作", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                Text("仅对本次任务生效；类型不同或无法确认的项目仍会询问。", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = {
-            Button(onClick = { onResolve(newName) }, enabled = nameError == null && newName != conflict.destinationName) {
-                Text(if (move) "改名后移动" else "保留两份")
-            }
-        },
-        dismissButton = { TextButton(onClick = { onResolve(null) }) { Text("跳过此项") } },
+        confirmButton = { TextButton(onClick = onStop) { Text("停止本次任务") } },
     )
+}
+
+@Composable
+private fun ConflictMetadata(label: String, info: FileInspectionData?, loading: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (info == null) { if (loading) "正在读取…" else "属性不可用" } else {
+            val time = if (info.modified > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(info.modified)) else "修改时间未知"
+            "$time · ${formatFileSize(info.bytes)} · ${if (info.directory) "文件夹" else "文件"}"
+        }, style = MaterialTheme.typography.bodySmall)
+        if (info?.directory == true) Text("${info.files} 个文件 · ${info.directories - 1} 个子文件夹", style = MaterialTheme.typography.bodySmall)
+        info?.let { SelectionContainer { Text(it.path, style = MaterialTheme.typography.bodySmall) } }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,7 +194,7 @@ fun FileManagerTransferDetails(
                     }
                 }
             }
-            if (!state.running && state.results.any { it.outcome == FileManagerTransferOutcome.COMPLETED })
+            if (!state.running && state.results.any { it.outcome in setOf(FileManagerTransferOutcome.COMPLETED, FileManagerTransferOutcome.COPIED_SOURCE_RETAINED) })
                 OutlinedButton(onClick = onOpenDestination, modifier = Modifier.fillMaxWidth()) { Text("查看目标目录") }
             TextButton(onClick = dismissDrawer) { Text(if (state.running) "继续浏览" else "关闭") }
         }
