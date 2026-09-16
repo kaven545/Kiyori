@@ -16,14 +16,16 @@ internal object NativeNoReplaceCommit {
         // JNI Modified UTF-8 不能保真 emoji 路径，显式传递文件系统 UTF-8 字节。
         val error = renameNoReplace(sourceText.toByteArray(Charsets.UTF_8), destinationText.toByteArray(Charsets.UTF_8))
         if (error == 0) return
+        // 只有 EXDEV 证明此次 rename 未生效且需要跨挂载点算法；不得从通用失败或文案推断。
+        if (error == OsConstants.EXDEV) throw CrossDeviceMoveException()
         val code = when (error) {
             OsConstants.EEXIST, OsConstants.ENOTEMPTY -> FileCopyErrorCode.CONFLICT
-            OsConstants.ENOSYS, OsConstants.EINVAL, OsConstants.EOPNOTSUPP, OsConstants.EXDEV -> FileCopyErrorCode.UNSUPPORTED
+            OsConstants.ENOSYS, OsConstants.EINVAL, OsConstants.EOPNOTSUPP -> FileCopyErrorCode.UNSUPPORTED
             else -> FileCopyErrorCode.FAILED
         }
         val message = when (code) {
             FileCopyErrorCode.CONFLICT -> "目标已存在"
-            FileCopyErrorCode.UNSUPPORTED -> if (error == OsConstants.EXDEV) "跨文件系统移动尚未支持，源项目保留；可先复制并核验" else "当前文件系统不支持原子不覆盖提交"
+            FileCopyErrorCode.UNSUPPORTED -> "当前文件系统不支持原子不覆盖提交"
             else -> "文件提交失败（errno=$error），源项目保留"
         }
         throw LocalCopyException(code, message)

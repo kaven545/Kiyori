@@ -165,6 +165,9 @@ Root 自动请求、安装优先级、远端缩略图、云备份与回收自动
 采用既有挂载映射加原安全引擎适配，避免重建 Linux 文件系统或改用会覆盖文件的普通复制接口。
 来源与目标始终携带环境；同样的 `/workspace` 字符串不构成跨环境同一位置。
 本地 provider、rootfs、路径和链接检查在实际访问前执行，SSH 不静默映射到本地。
+Android/Linux 双向移动以不覆盖 rename 的实际 `EXDEV` 识别跨挂载点，不查询 Android 禁止访问的
+FileStore；也不通过同一物理卷、路径前缀或环境名称推断 rename 可达性。跨挂载点分支沿用已校验复制与
+来源隔离删除，其他错误直接返回。该入口已补 Android 平台 API 拒绝回归，设备实测另行验收。
 详细运行时与错误边界见[平台与存储](../contracts/platform_storage.md#linux-文件适配与路径设置)。
 
 | 操作 | Android | 本地 Linux | 跨两端 |

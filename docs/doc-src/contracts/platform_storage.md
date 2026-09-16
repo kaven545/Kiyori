@@ -77,6 +77,12 @@ Android 标准文件工具的递归复制统一调用 `copyLocalDirectory`：枚
 严格检查 `manager` 继续拒绝链接和特殊文件，不能用展示统计替代写入前检查。
 Linux 默认删除使用 `checked` 永久删除，并在 UI 明确告知；Android 回收契约保持。
 
+移动不调用 `Files.getFileStore`：Android libcore 会拒绝该 API，物理设备号也不能可靠表达 FUSE/绑定挂载的
+rename 边界。先执行原子不覆盖移动，成功即结束；只将 native `EXDEV` 映射成专用异常后进入
+“目标卷暂存复制与校验 → 原子发布 → 来源指纹复核 → 来源卷隔离删除”。冲突、权限、原子提交不支持及
+未知异常均直接停止，不靠错误文案判断跨卷，不执行覆盖式 rename。目标发布后的来源清理失败保留
+`copied_source_retained` 终态与实际隔离路径；不自动重复提交。
+
 `FileManagerPreferences` 持有双默认工作区与首页工作区环境。旧 `defaultWorkspacePath`、
 `default-workspace` 身份保留为 Android 配置，新增 `linuxWorkspacePath` 与 `linux-workspace`。
 两者不允许删除或更名；自建工作区仍由 ApiPreferences 持有。首页二选一仅改变入口投影，

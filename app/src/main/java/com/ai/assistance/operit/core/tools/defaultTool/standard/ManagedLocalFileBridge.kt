@@ -82,13 +82,15 @@ internal class ManagedLocalFileBridge(private val context: Context, private val 
 }
 
 /** 跨卷是明确的移动算法：校验复制，核对源指纹，再隔离删源；失败保留已发布副本并报告。 */
-internal fun verifiedMoveLocal(source: Path, destination: Path, commit: (Path, Path) -> Unit,
-    sameFileStore: (Path, Path) -> Boolean = { from, to -> Files.getFileStore(from) == Files.getFileStore(to.parent) },
-): LocalCopyReceipt {
+internal fun verifiedMoveLocal(source: Path, destination: Path, commit: (Path, Path) -> Unit): LocalCopyReceipt {
     val before = inspectManagedTree(source)
-    if (sameFileStore(source, destination)) {
+    try {
+        // Android libcore 的 getFileStore 直接抛 SecurityException；st_dev 也不能区分绑定挂载。
+        // 以不覆盖 rename 的实际结果决定算法：成功即完成，仅明确未提交的 EXDEV 进入复制与删源。
         moveLocalNoReplace(source, destination, true, commit)
         return LocalCopyReceipt()
+    } catch (_: CrossDeviceMoveException) {
+        // 这是跨挂载点移动的既定分支；权限、冲突、不支持和未知结果不得进入此分支。
     }
     val copied = copyLocalNoReplace(source, destination, true, commit)
     if (copied.stagingPath != null) throw LocalCopyException(FileCopyErrorCode.SOURCE_RETAINED,

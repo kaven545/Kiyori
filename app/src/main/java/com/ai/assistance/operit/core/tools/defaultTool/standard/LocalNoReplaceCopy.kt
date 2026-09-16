@@ -24,12 +24,17 @@ object FileCopyErrorCode {
     const val FAILED = "copy_failed"
 }
 
-internal class LocalCopyException(
+internal open class LocalCopyException(
     val code: String,
     message: String,
     val stagingPath: String? = null,
     cause: Throwable? = null,
 ) : IOException(message, cause)
+
+/** 只由 renameat2 的 EXDEV 产生：调用明确未移动来源，也未发布目标。 */
+internal class CrossDeviceMoveException : LocalCopyException(
+    FileCopyErrorCode.UNSUPPORTED, "跨挂载点原子移动未执行，源项目保留",
+)
 
 internal data class LocalCopyReceipt(val cleanupWarning: String? = null, val stagingPath: String? = null)
 

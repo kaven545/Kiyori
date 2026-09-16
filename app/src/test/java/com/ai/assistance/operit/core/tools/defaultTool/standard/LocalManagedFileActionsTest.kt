@@ -18,6 +18,7 @@ internal fun withAndroidManagedAttributes(block: () -> Unit) {
         }
     var walking = false
     org.mockito.Mockito.mockStatic(Files::class.java) { invocation ->
+        if (invocation.method.name == "getFileStore") throw SecurityException("getFileStore")
         if (invocation.method.name == "walkFileTree" && invocation.arguments.size == 4 && !walking) {
             val visitor = invocation.getArgument<FileVisitor<Path>>(3)
             // Windows 目录流可直接提供缓存属性，绕过 Files.readAttributes；两种读取路径须一致。

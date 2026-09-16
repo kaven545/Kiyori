@@ -1,5 +1,47 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-16 跨系统移动现场回归修复
+
+状态：根因修复、本地回归与最终 Debug 构建通过；设备 `verification_pending`。
+基线 `main / 761f9088e91fb4b300f8f6d191fd28e0332c86cc`，工作区干净。
+用户反馈 Android/Linux 双向复制可用，但双向移动失败。范围为同一文件引擎的移动和相关交互错误路径，
+不改工作区配置、终端 provider、设备或运行环境；保留目标不覆盖与删源前校验。
+
+根因证据：Android libcore 的 `LinuxFileSystemProvider.getFileStore` 直接抛
+`SecurityException("getFileStore")`。上一轮移动算法调用该 API 判断同卷，而复制无需调用；
+原测试注入 `sameFileStore` 布尔值，未覆盖生产默认路径。
+官方源码：[AOSP LinuxFileSystemProvider](https://android.googlesource.com/platform/libcore/+/refs/heads/main/ojluni/src/main/java/sun/nio/fs/LinuxFileSystemProvider.java)，
+2026-09-16 读取，48–53 行。
+
+计划与验收：
+
+1. 先以真实 NIO 读写和 Android FileStore 拒绝行为复现旧入口失败。
+2. 删除 FileStore 猜测；由原子不覆盖移动的精确 `EXDEV` 结果进入跨挂载点算法。
+   冲突、权限、未知失败不复制、不删源，原子提交不支持也不换成覆盖式 rename。
+3. 覆盖双向文件/嵌套目录、同卷、同路径/子目录、竞争冲突、来源变化和清理失败。
+4. 更新契约，定向测试后串行 Debug 构建并核验实际 APK；真实设备保持 `verification_pending`。
+
+风险与回滚：跨系统移动非单一事务，目标发布后的来源清理失败必须保留部分完成和恢复路径；
+本轮无数据迁移，回滚到基线源码不改变磁盘文件。此前测试通过记录保留历史含义，不能替代本次现场问题复验。
+
+实现和验证（2026-09-16，Asia/Shanghai）：
+
+- 先运行新增 Android 平台模拟用例，旧生产默认入口确定失败：`SecurityException("getFileStore")`，
+  1 项执行、1 项失败。AOSP 当前版本及 `android-8.0.0_r1` 均核对到同样的平台拒绝实现。
+- 删除唯一生产 FileStore 查询和 `sameFileStore` 测试替代分支；native 仅 `EXDEV` 产生
+  `CrossDeviceMoveException`。复制发布、来源指纹、隔离删除和其他错误分类保持原保护。
+- 第一组移动/删除/回收/任务状态回归 84 项通过；扩展 Local 文件引擎、Linux 桥接和文件管理器
+  回归 288 项通过，均为 0 失败、错误或跳过。覆盖 Android FileStore 拒绝、双向文件/嵌套空目录、
+  同卷一次提交、同路径和子目录拒绝、竞争目标不覆盖、来源变化与隔离失败，以及 UI 部分完成和剪切板保留。
+- 正式开发准备与文档检查通过；不修改 terminal，不操作设备。沿用本任务提交推送授权，
+  候选树、Debug APK 与远端 ref 在最终交付时核对。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（4m），唯一 Launcher、脚本代理与播放器
+  打包检查通过。APK `app/build/outputs/apk/debug/app-debug.apk`，2026-09-16 16:45:40 +08:00，
+  487173423 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；V2 单签名、16 KiB ZIP 对齐通过。
+  SHA-256：`034868AF2D942B3D6C08441F0DC5B73C3E73ED7DA67A6B3E723A856FEDBFBDC2`。
+- 文档 525 份、0 问题；`git diff --check` 通过。未运行 Lint、Release、安装与设备操作；
+  待用户以此 APK 验证真实 Android→Linux、Linux→Android 文件及目录移动，并核对成功后来源消失和目标内容。
+
 ## 2026-09-16 Linux 互通、双工作区与路径设置
 
 状态：实现、定向回归与最终 Debug 构建通过；设备 `verification_pending`。

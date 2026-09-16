@@ -323,6 +323,27 @@ class FileManagerWorkLifecycleTest {
         }
     }
 
+    @Test fun `cross system move source cleanup failure remains partial and retains cut clipboard`() = runTest(dispatcher) {
+        val model = model()
+        model.setClipboard(listOf(FileItem("item", false)), true)
+        model.navigateToPath("/workspace", "linux")
+        scheduler.runCurrent()
+        model.pasteFiles()
+        scheduler.runCurrent()
+        assertEquals("move_file", requests.single().name)
+        responses.single().complete(ToolResult("move_file", false,
+            FileOperationData("move", path = "/storage/test/item", successful = false,
+                details = "目标已完成，来源保留", errorCode = FileCopyErrorCode.SOURCE_RETAINED,
+                destination = "/workspace/item", stagingPath = "/storage/test/.kiyori-delete-recovery"),
+            "目标已完成，来源保留"))
+        scheduler.runCurrent()
+        assertFalse(model.transferState.running)
+        assertEquals(FileManagerTransferOutcome.COPIED_SOURCE_RETAINED, model.transferState.results.single().outcome)
+        assertEquals("/storage/test/.kiyori-delete-recovery", model.transferState.results.single().stagingPath)
+        assertEquals("item", model.clipboardFiles.single().name)
+        assertEquals(1, requests.size)
+    }
+
     @Test fun `confirmation freezes batch source destination and mode before navigation changes`() = runTest(dispatcher) {
         val model = model()
         model.setClipboard(listOf(FileItem("a.txt", false)), false)
