@@ -82,6 +82,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KiyoriShellStateTest {
+    @Test fun `image category keeps shared file session route through save and settings return`() {
+        val images = KiyoriShellState(primaryDestination = PrimaryDestination.FILE_MANAGEMENT_HOME).openFileManager(images = true)
+        assertTrue(images.fileManagerImages)
+        assertTrue(images.fileManagerSessionOpen)
+        assertEquals(images, restoreKiyoriShellState(images.toKiyoriShellSaveableValues()))
+        assertTrue(images.openFileManager().fileManagerImages)
+        assertFalse(images.openFileManager("/storage/emulated/0", null).fileManagerImages)
+        assertFalse(images.closeChild().fileManagerImages)
+        assertFalse(images.minimizeFileManager().closeMinimizedFileManager().fileManagerImages)
+    }
     @Test
     fun `closing file session discards an unresolved shortcut request`() {
         val opened = KiyoriShellState().openFileManager().copy(fileManagerShortcutId = "pending")

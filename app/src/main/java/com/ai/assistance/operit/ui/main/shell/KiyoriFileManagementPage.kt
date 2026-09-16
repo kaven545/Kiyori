@@ -120,7 +120,7 @@ internal data class KiyoriFileEntryItem(
 
 internal val kiyoriFileCategoryItems =
     listOf(
-        KiyoriFileEntryItem("图片", "0项", KiyoriSemanticTone.PINK, Icons.Default.Image),
+        KiyoriFileEntryItem("图片", "内部存储", KiyoriSemanticTone.PINK, Icons.Default.Image),
         KiyoriFileEntryItem("视频", "0项", KiyoriSemanticTone.RED, Icons.Default.PlayCircle),
         KiyoriFileEntryItem("音频", "0项", KiyoriSemanticTone.PURPLE, Icons.Default.MusicNote),
         KiyoriFileEntryItem("文档", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Description),
@@ -239,6 +239,7 @@ private fun kiyoriFileStorageTone(kind: KiyoriFileStorageKind): KiyoriSemanticTo
 @Composable
 internal fun KiyoriFileManagementPage(
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
+    onOpenImages: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -304,7 +305,7 @@ internal fun KiyoriFileManagementPage(
     ) {
         KiyoriFileManagementTopBar()
         Spacer(modifier = Modifier.height(searchGap))
-        KiyoriFileEntryGrid(kiyoriFileCategoryItems)
+        KiyoriFileEntryGrid(kiyoriFileCategoryItems, onOpenImages)
         Spacer(modifier = Modifier.height(sectionGap))
         KiyoriFileSectionHeader("快捷访问")
         Spacer(modifier = Modifier.height(8.dp))
@@ -433,12 +434,15 @@ private fun KiyoriFileSectionHeader(title: String, onSeeAllClick: (() -> Unit)? 
 }
 
 @Composable
-private fun KiyoriFileEntryGrid(items: List<KiyoriFileEntryItem>) {
+private fun KiyoriFileEntryGrid(items: List<KiyoriFileEntryItem>, onOpenImages: (() -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.chunked(4).forEach { rowItems ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 rowItems.forEach { item ->
-                    KiyoriFileEntryTile(item = item, modifier = Modifier.weight(1f))
+                    KiyoriFileEntryTile(item = item, modifier = Modifier.weight(1f).let {
+                        if (item.title == "图片" && onOpenImages != null) it.clip(KiyoriUiShapes.card)
+                            .clickable(role = Role.Button, onClickLabel = "浏览内部存储图片", onClick = onOpenImages) else it
+                    })
                 }
                 repeat(4 - rowItems.size) {
                     Spacer(modifier = Modifier.weight(1f))

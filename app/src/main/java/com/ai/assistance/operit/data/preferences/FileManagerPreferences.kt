@@ -46,6 +46,10 @@ data class FileManagerSettings(
     val linuxWorkspacePath: String = "/workspace",
     val homeWorkspaceEnvironment: String = "android",
     val folderSorts: List<FileManagerFolderSort> = emptyList(),
+    val imageGrid: Boolean = true,
+    val imageFolders: Boolean = false,
+    val imageSort: FileManagerSortMode = FileManagerSortMode.MODIFIED,
+    val imageDescending: Boolean = true,
 )
 
 /** 只重置浏览偏好；通过 copy 保留入口身份、别名及今后增加的非浏览字段。 */
@@ -59,6 +63,8 @@ internal fun FileManagerSettings.resetBrowsing(): FileManagerSettings {
         sortMode = defaults.sortMode, sortDescending = defaults.sortDescending,
         folderSorts = defaults.folderSorts,
         refreshIntervalSeconds = defaults.refreshIntervalSeconds,
+        imageGrid = defaults.imageGrid, imageFolders = defaults.imageFolders,
+        imageSort = defaults.imageSort, imageDescending = defaults.imageDescending,
     )
 }
 

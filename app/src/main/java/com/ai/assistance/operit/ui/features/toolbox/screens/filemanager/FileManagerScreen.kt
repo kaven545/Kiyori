@@ -105,16 +105,28 @@ fun FileManagerScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     sessionViewModel: FileManagerViewModel? = null,
+    imagesStart: Boolean = false,
     onOpenAiDialogue: () -> Unit,
     onOpenBrowser: (() -> Unit)? = null,
     onOpenBrowserUrl: ((String) -> Unit)? = null,
 ) {
     // 与设置页相同的主题必须包住全部弹层，避免兄弟弹层回到外层主题。
-    KiyoriSettingsTheme { FileManagerContent(onBack, onOpenSettings, modifier, sessionViewModel, onOpenAiDialogue, onOpenBrowser, onOpenBrowserUrl) }
+    KiyoriSettingsTheme {
+        val manager = sessionViewModel ?: rememberFileManagerViewModel(LocalContext.current)
+        if (imagesStart && !manager.imageCatalog.showingLocation) {
+            FileManagerImagesScreen(manager, onBack, onOpenSettings, modifier)
+        } else {
+            FileManagerContent(
+                onBack = { if (imagesStart) manager.imageCatalog.showingLocation = false else onBack() },
+                onOpenSettings, modifier, manager, onOpenAiDialogue, onOpenBrowser, onOpenBrowserUrl,
+                returnToImages = imagesStart,
+            )
+        }
+    }
 }
 
 @Composable
-private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier, sessionViewModel: FileManagerViewModel?, onOpenAiDialogue: () -> Unit, onOpenBrowser: (() -> Unit)?, onOpenBrowserUrl: ((String) -> Unit)?) {
+private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier, sessionViewModel: FileManagerViewModel?, onOpenAiDialogue: () -> Unit, onOpenBrowser: (() -> Unit)?, onOpenBrowserUrl: ((String) -> Unit)?, returnToImages: Boolean = false) {
     var showToolbox by remember { mutableStateOf(false) }
     var showHiddenDrawer by remember { mutableStateOf(false) }
     var browsePane by remember { mutableStateOf(FileManagerPane.LEFT) }
@@ -202,7 +214,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
 
     // 页面 Back 只在弹层 owner 之后取得优先级；目录层级耗尽才交还 Shell/Router。
     BackHandler {
-        if (!viewModel.navigateBack()) {
+        if (returnToImages || !viewModel.navigateBack()) {
             exitFileManager()
         }
     }

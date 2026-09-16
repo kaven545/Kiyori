@@ -140,7 +140,8 @@ fun FileManagerActionDialog(
                 items(state.files, key = { it.name }) { file ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(file.displayName, style = MaterialTheme.typography.titleSmall)
-                        if (!write || state.kind == FileManagerActionKind.RESTORE) SelectionContainer {
+                        if (!write || state.kind == FileManagerActionKind.RESTORE ||
+                            file.recycledOriginalPath == null && file.name != file.displayName) SelectionContainer {
                             Text(file.recycledOriginalPath ?: fileManagerJoinPath(state.location.path, file.name), style = MaterialTheme.typography.bodySmall)
                         }
                         state.inspections[file.name]?.let { info ->

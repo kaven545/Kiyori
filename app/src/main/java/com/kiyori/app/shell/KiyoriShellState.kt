@@ -66,6 +66,7 @@ data class KiyoriShellState(
     val fileManagerShortcutId: String? = null,
     val fileManagerPendingPath: String? = null,
     val fileManagerPendingEnvironment: String? = null,
+    val fileManagerImages: Boolean = false,
     val fileManagerParentSettings: KiyoriSettingsNavigationState? = null,
     val isAiDrawerOpen: Boolean = false,
     val isBookmarkDrawerOpen: Boolean = false,
@@ -208,13 +209,14 @@ data class KiyoriShellState(
      * (e.g. the file management home page's Linux, workspace or recycle bin rows). Omit both to
      * just resume browsing wherever the session already was.
      */
-    fun openFileManager(path: String? = null, environment: String? = null): KiyoriShellState =
+    fun openFileManager(path: String? = null, environment: String? = null, images: Boolean = false): KiyoriShellState =
         copy(
             child = KiyoriShellChild.FILE_MANAGER,
             fileManagerSessionOpen = true,
             fileManagerMinimized = false,
             fileManagerPendingPath = path,
             fileManagerPendingEnvironment = environment,
+            fileManagerImages = if (images || path != null) images else fileManagerImages,
             isAiDrawerOpen = false,
             isBookmarkDrawerOpen = false,
             isHistoryDrawerOpen = false,
@@ -223,6 +225,7 @@ data class KiyoriShellState(
 
     fun closeChild(): KiyoriShellState =
         copy(child = null,
+            fileManagerImages = if (child == KiyoriShellChild.FILE_MANAGER) false else fileManagerImages,
             fileManagerSessionOpen = if (child == KiyoriShellChild.FILE_MANAGER) false else fileManagerSessionOpen,
             fileManagerShortcutId = if (child == KiyoriShellChild.FILE_MANAGER) null else fileManagerShortcutId,
             fileManagerPendingPath = if (child == KiyoriShellChild.FILE_MANAGER) null else fileManagerPendingPath,
@@ -234,7 +237,7 @@ data class KiyoriShellState(
 
     fun closeMinimizedFileManager(): KiyoriShellState =
         copy(fileManagerSessionOpen = false, fileManagerMinimized = false, fileManagerShortcutId = null,
-            fileManagerPendingPath = null, fileManagerPendingEnvironment = null)
+            fileManagerPendingPath = null, fileManagerPendingEnvironment = null, fileManagerImages = false)
 
 
     fun openSettings(
@@ -499,6 +502,7 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         fileManagerParentSettings?.origin?.name.orEmpty(),
         fileManagerParentSettings?.routes?.joinToString(ROUTE_SEPARATOR) { it.name }.orEmpty(),
         fileManagerParentSettings?.presentation?.name.orEmpty(),
+        fileManagerImages,
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
@@ -511,6 +515,7 @@ internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
                 ?.let(KiyoriShellChild::valueOf),
         fileManagerSessionOpen = values.getOrNull(13) as? Boolean ?: (values[2] == KiyoriShellChild.FILE_MANAGER.name),
         fileManagerMinimized = values.getOrNull(14) as? Boolean ?: false,
+        fileManagerImages = values.getOrNull(19) as? Boolean ?: false,
         fileManagerParentSettings = (values.getOrNull(15) as? String)?.takeIf { it.isNotBlank() }?.let { id ->
             KiyoriSettingsNavigationState(id, KiyoriSettingsOrigin.valueOf(values[16] as String),
                 (values[17] as String).split(ROUTE_SEPARATOR).map(KiyoriSettingsRoute::valueOf),

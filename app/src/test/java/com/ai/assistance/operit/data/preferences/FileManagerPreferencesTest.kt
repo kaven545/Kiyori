@@ -18,6 +18,17 @@ import org.mockito.kotlin.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileManagerPreferencesTest {
+    @Test fun `image view preferences persist without changing pane defaults`() {
+        val disk = preferences()
+        val store = FileManagerPreferences(disk)
+        store.update { it.copy(imageGrid = false, imageFolders = true, imageSort = FileManagerSortMode.SIZE, imageDescending = false) }
+        val restored = FileManagerPreferences(disk).current
+        assertFalse(restored.imageGrid); assertTrue(restored.imageFolders)
+        assertEquals(FileManagerSortMode.SIZE, restored.imageSort); assertFalse(restored.imageDescending)
+        assertEquals(FileManagerSortMode.NAME, restored.sortMode)
+        assertTrue(restored.resetBrowsing().imageGrid)
+        assertFalse(restored.resetBrowsing().imageFolders)
+    }
     @Test fun `manual hiding persists separately and matches path boundaries and environments`() {
         val disk = preferences()
         val entry = FileManagerHiddenEntry("/storage/notes", null)

@@ -213,7 +213,7 @@ internal fun KiyoriAppShell(
         val id = state.fileManagerShortcutId ?: return@LaunchedEffect
         val session = fileManagerViewModel ?: return@LaunchedEffect
         com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.openFileManagerShortcut(shortcutContext, id, session)
-        if (latestState.fileManagerShortcutId == id) latestOnStateChange(latestState.copy(fileManagerShortcutId = null))
+        if (latestState.fileManagerShortcutId == id) latestOnStateChange(latestState.copy(fileManagerShortcutId = null, fileManagerImages = false))
     }
     // 文件管理首页的 Linux / 工作区 / 回收站入口直接携带目标位置打开，不经过桌面快捷方式的哈希解析。
     LaunchedEffect(state.fileManagerPendingPath, state.fileManagerPendingEnvironment, fileManagerViewModel) {
@@ -351,6 +351,10 @@ internal fun KiyoriAppShell(
                     onOpenFileManagerLocation = { path, environment ->
                         onStateChange(state.openFileManager(path, environment))
                     },
+                    onOpenImages = {
+                        fileManagerViewModel?.imageCatalog?.showingLocation = false
+                        onStateChange(state.openFileManager(images = true))
+                    },
                     onOpenDownloadSettings = {
                         onStateChange(
                             state.openSettings(
@@ -485,6 +489,7 @@ internal fun KiyoriAppShell(
                             onBack = { onStateChange(state.closeChild()) },
                             onOpenSettings = { onStateChange(state.openSettings(origin = KiyoriSettingsOrigin.FILE_MANAGER, initialRoute = KiyoriSettingsRoute.FILE_MANAGER)) },
                             sessionViewModel = fileManagerViewModel,
+                            imagesStart = state.fileManagerImages,
                             onOpenBrowser = {
                                 onStateChange(latestState.minimizeFileManager().openBrowser(returnTarget = KiyoriBrowserReturnTarget.AI_HOME))
                             },
