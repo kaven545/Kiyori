@@ -4,7 +4,6 @@ import android.content.Context
 import com.ai.assistance.operit.data.model.ConversationAuditCompletenessStatus
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
 import com.ai.assistance.operit.data.model.ConversationAuditEventPayloadEntity
-import com.kiyori.platform.storage.KiyoriPaths
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -63,7 +62,7 @@ class ConversationAuditExporter(context: Context) {
                         sealReason = "EXPORT_SNAPSHOT",
                         diagnosticsOnly = format == ConversationAuditExportFormat.AI_DIAGNOSTICS_MARKDOWN,
                     )
-                val exportDir = KiyoriPaths.conversationAuditExportsDir()
+                val exportDir = com.kiyori.platform.storage.KiyoriExportPreferences.directory(applicationContext, "conversation-audit")
                 val timestamp =
                     SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT)
                         .format(Date(snapshot.exportedAt))

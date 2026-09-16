@@ -33,6 +33,8 @@ data class FileManagerCopyRequest(
 
 fun fileManagerIsLocal(environment: String?): Boolean = environment.isNullOrBlank() || environment == "android"
 
+fun fileManagerSupportsManagedFiles(environment: String?): Boolean = fileManagerIsLocal(environment) || environment == "linux"
+
 fun fileManagerLocationLabel(location: FileManagerLocation): String =
     "${when {
         fileManagerIsLocal(location.environment) -> "手机存储"
@@ -44,8 +46,8 @@ fun fileManagerLocationLabel(location: FileManagerLocation): String =
 
 /** UI 与提交入口共用能力判断，不能把浏览能力误当作安全写入能力。 */
 fun fileManagerTransferError(request: FileManagerCopyRequest): String? {
-    if (!fileManagerIsLocal(request.source.environment) || !fileManagerIsLocal(request.destination.environment))
-        return "此操作目前仅支持手机存储；请选择手机中的目标目录。"
+    if (!fileManagerSupportsManagedFiles(request.source.environment) || !fileManagerSupportsManagedFiles(request.destination.environment))
+        return "此操作支持 Android 与本地 Linux；网络和授权存储尚未接入安全操作。"
     if (!request.source.path.startsWith('/') || !request.destination.path.startsWith('/') ||
         '\u0000' in request.source.path || '\u0000' in request.destination.path) return "来源和目标必须是完整目录路径。"
     // 文件工具路径属于 Android，不能用运行测试的 Windows Path 去解释绝对路径或反斜杠。
@@ -60,8 +62,9 @@ fun fileManagerTransferError(request: FileManagerCopyRequest): String? {
     }
     val source = normalize(request.source.path)
     val destination = normalize(request.destination.path)
-    if (request.moveRequested && source == destination) return "项目已在此目录，无需移动。请选择其他目录。"
-    if (request.files.any { file ->
+    val sameEnvironment = (request.source.environment ?: "android") == (request.destination.environment ?: "android")
+    if (sameEnvironment && request.moveRequested && source == destination) return "项目已在此目录，无需移动。请选择其他目录。"
+    if (sameEnvironment && request.files.any { file ->
         val child = normalize(fileManagerJoinPath(source, file.name))
         file.isDirectory && (destination == child || destination.startsWith("$child/"))
     })

@@ -42,7 +42,7 @@ class KiyoriPublicStore(private val appContext: Context) {
         writer: (OutputStream) -> Unit,
     ): KiyoriPublicWriteResult {
         require(mimeType.isNotBlank()) { "MIME type is required" }
-        val projection = KiyoriPaths.publicProjection(location)
+        val projection = KiyoriExportPreferences.projection(appContext, location)
         val baseName = sanitizeFileName(requestedFileName)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             writeWithMediaStore(projection, baseName, mimeType, writer)

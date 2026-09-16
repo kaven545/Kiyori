@@ -278,4 +278,17 @@ class FileManagerActionLifecycleTest {
         assertEquals(2, model.selectionForPane(FileManagerPane.RIGHT).size)
         assertEquals(2, model.clipboardFiles.size)
     }
+    @Test fun `linux delete explicitly uses checked permanent deletion in its own environment`() = runTest(dispatcher) {
+        val model = model()
+        model.navigateToPath("/workspace", "linux"); scheduler.runCurrent()
+        model.contextMenuFile = model.files.first { it.name == "note.txt" }
+        model.beginContextAction(FileManagerActionKind.DELETE); scheduler.runCurrent()
+        assertNotNull(model.actionState?.inspection)
+        model.confirmContextAction(); scheduler.runCurrent()
+        val request = requests.single { it.name == "delete_file" }
+        assertTrue(request.parameters.any { it.name == "delete_mode" && it.value == "checked" })
+        assertTrue(request.parameters.any { it.name == "environment" && it.value == "linux" })
+        assertTrue(request.parameters.any { it.name == "path" && it.value == "/workspace/note.txt" })
+    }
+
 }

@@ -145,6 +145,17 @@ open class StandardFileSystemTools(protected val context: Context) {
         return terminalManager.getFileSystemProvider()
     }
 
+    private val managedLocalBridge by lazy {
+        ManagedLocalFileBridge(context) {
+            check(getLinuxFileSystem() is LocalFileSystemProvider) { "当前 Linux 指向 SSH；本地文件操作不会映射远端路径，请切回本地 Linux" }
+        }
+    }
+
+    protected suspend fun executeLocalManagerTool(tool: AITool, backend: String = "android"): ToolResult =
+        managedLocalBridge.execute(tool, backend)
+
+    fun resolveManagedContentPath(path: String, environment: String): String = managedLocalBridge.resolve(path, environment)
+
     // Linux文件系统工具实例
     protected val linuxTools: LinuxFileSystemTools by lazy {
         LinuxFileSystemTools(context)
@@ -1417,7 +1428,7 @@ open class StandardFileSystemTools(protected val context: Context) {
      * function does not enforce a size limit.
      */
     open suspend fun readFileFull(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "read_mode" } && !FileMediaReadPolicy.requested(tool)) return executeBoundedTextRead(tool)
+        if (tool.parameters.any { it.name == "read_mode" } && !FileMediaReadPolicy.requested(tool)) return executeLocalManagerTool(tool)
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
         val textOnly = tool.parameters.find { it.name == "text_only" }?.value?.toBoolean() ?: false
@@ -2084,7 +2095,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** Delete a file or directory */
     open suspend fun deleteFile(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "delete_mode" }) return executeManagedFileTool(tool, "android", context)
+        if (tool.parameters.any { it.name == "delete_mode" }) return executeLocalManagerTool(tool)
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
         val recursive =
@@ -2280,8 +2291,8 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** Move or rename a file or directory */
     open suspend fun moveFile(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "move_mode" && it.value == "restore_recycled" }) return executeManagedFileTool(tool, "android")
-        if (tool.parameters.any { it.name == "move_mode" }) return executeNoReplaceRenameTool(tool)
+        if (tool.parameters.any { it.name == "move_mode" && it.value == "restore_recycled" }) return executeLocalManagerTool(tool)
+        if (tool.parameters.any { it.name == "move_mode" }) return executeLocalManagerTool(tool)
         val sourcePath = tool.parameters.find { it.name == "source" }?.value ?: ""
         val destPath = tool.parameters.find { it.name == "destination" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
@@ -2758,7 +2769,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** Copy a file or directory */
     open suspend fun copyFile(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "copy_mode" }) return executeNoReplaceCopyTool(tool)
+        if (tool.parameters.any { it.name == "copy_mode" }) return executeLocalManagerTool(tool)
         val sourcePath = tool.parameters.find { it.name == "source" }?.value ?: ""
         val destPath = tool.parameters.find { it.name == "destination" }?.value ?: ""
         val sourceEnvironment = tool.parameters.find { it.name == "source_environment" }?.value
@@ -2973,7 +2984,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** Create a directory */
     open suspend fun makeDirectory(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "create_mode" }) return com.ai.assistance.operit.core.tools.defaultTool.standard.executeNoReplaceCreateTool(tool, directory = true, backendEnvironment = "android")
+        if (tool.parameters.any { it.name == "create_mode" }) return executeLocalManagerTool(tool)
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
         val createParents =
@@ -3386,7 +3397,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** Get file information */
     open suspend fun fileInfo(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "info_mode" }) return executeManagedFileTool(tool, "android")
+        if (tool.parameters.any { it.name == "info_mode" }) return executeLocalManagerTool(tool)
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
 
@@ -3524,7 +3535,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** Zip files or directories */
     open suspend fun zipFiles(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "zip_mode" }) return executeManagedFileTool(tool, "android")
+        if (tool.parameters.any { it.name == "zip_mode" }) return executeLocalManagerTool(tool)
         val sourcePath = tool.parameters.find { it.name == "source" }?.value ?: ""
         val zipPath = tool.parameters.find { it.name == "destination" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
@@ -3836,7 +3847,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** Create a file by delegating to apply_file with type=create */
     open suspend fun createFile(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "create_mode" }) return executeNoReplaceCreateTool(tool, directory = false)
+        if (tool.parameters.any { it.name == "create_mode" }) return executeLocalManagerTool(tool)
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
         val newContent = tool.parameters.find { it.name == "new" }?.value ?: ""

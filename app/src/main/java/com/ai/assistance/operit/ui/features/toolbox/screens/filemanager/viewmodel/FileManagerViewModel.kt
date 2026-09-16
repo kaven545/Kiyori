@@ -99,8 +99,8 @@ class FileManagerViewModel(
         get() = paneState(activePane).environment
     val isRecycleBin: Boolean get() = currentEnvironment == "recycle"
     val canCreateHere: Boolean get() = !isWriting && !isLoading && error == null && !isRecycleBin
-    val canPasteHere: Boolean get() = canCreateHere && fileManagerIsLocal(currentEnvironment) &&
-        fileManagerIsLocal(clipboardSourceEnvironment) && clipboardFiles.isNotEmpty()
+    val canPasteHere: Boolean get() = canCreateHere && fileManagerSupportsManagedFiles(currentEnvironment) &&
+        fileManagerSupportsManagedFiles(clipboardSourceEnvironment) && clipboardFiles.isNotEmpty()
 
     fun openRecycleBin() = navigateToPath("/回收站", "recycle")
 
@@ -213,7 +213,7 @@ class FileManagerViewModel(
     fun beginSelectionTransfer(move: Boolean) = beginTransfer(selectedFiles.toList(), move)
 
     private fun beginTransfer(items: List<FileItem>, move: Boolean) {
-        if (isWriting || isLoading || error != null || !fileManagerIsLocal(currentEnvironment)) return
+        if (isWriting || isLoading || error != null || !fileManagerSupportsManagedFiles(currentEnvironment)) return
         val current = items.mapNotNull { item -> files.firstOrNull { it.name == item.name && it.name != ".." } }
         if (current.isEmpty()) return
         val other = paneState(if (activePane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT)
@@ -246,7 +246,7 @@ class FileManagerViewModel(
         val pane = paneState(contextMenuPane)
         if (pane.isLoading || pane.error != null || pane.files.none { it.name == file.name }) return
         if (pane.environment == "recycle" && kind !in setOf(FileManagerActionKind.RESTORE, FileManagerActionKind.PURGE, FileManagerActionKind.PROPERTIES)) return
-        if (pane.environment != "recycle" && (!fileManagerIsLocal(pane.environment) || kind in setOf(FileManagerActionKind.RESTORE, FileManagerActionKind.PURGE))) return
+        if (pane.environment != "recycle" && (!fileManagerSupportsManagedFiles(pane.environment) || kind in setOf(FileManagerActionKind.RESTORE, FileManagerActionKind.PURGE))) return
         actionReadJob?.cancel()
         actionState = FileManagerActionState(++actionGeneration, kind, file, FileManagerLocation(pane.path, pane.environment),
             outputName = when (kind) {
@@ -309,9 +309,9 @@ class FileManagerViewModel(
     fun shareContextItem() {
         val file = contextMenuFile ?: return
         val pane = paneState(contextMenuPane)
-        if (!pane.environment.isNullOrBlank() && pane.environment != "android") { openError = "此位置暂不支持系统分享"; return }
+        if (!fileManagerSupportsManagedFiles(pane.environment)) { openError = "此位置暂不支持系统分享"; return }
         if (file.isDirectory || contextItems().size > 1) { beginContextAction(FileManagerActionKind.ZIP, shareAfter = true); return }
-        pendingShare = FileManagerShareRequest(fileManagerJoinPath(pane.path, file.name), file.name)
+        pendingShare = FileManagerShareRequest(fileManagerJoinPath(pane.path, file.name), file.name, pane.environment)
         showBottomActionMenu = false
     }
     fun confirmContextAction() {
@@ -351,7 +351,7 @@ class FileManagerViewModel(
                         val parameters = when (state.kind) {
                             FileManagerActionKind.DELETE, FileManagerActionKind.PURGE -> listOf(
                                 ToolParameter("path", source), ToolParameter("recursive", file.isDirectory.toString()),
-                                ToolParameter("delete_mode", if (state.kind == FileManagerActionKind.PURGE) "purge_recycled" else "recycle"),
+                                ToolParameter("delete_mode", if (state.kind == FileManagerActionKind.PURGE) "purge_recycled" else if (state.location.environment == "linux") "checked" else "recycle"),
                                 ToolParameter("fingerprint", requireNotNull(state.inspections[file.name]).fingerprint),
                             )
                             FileManagerActionKind.RESTORE -> listOf(ToolParameter("source", source), ToolParameter("destination", target), ToolParameter("move_mode", "restore_recycled"),
@@ -398,7 +398,7 @@ class FileManagerViewModel(
                             error = if (completed) null else results.firstOrNull { it.outcome == FileManagerTransferOutcome.FAILED || it.outcome == FileManagerTransferOutcome.UNKNOWN }?.let {
                                 "${it.name}：${it.message ?: "结果未确认，请检查来源与回收站"}"
                             })
-                        if (completed && state.shareAfter) pendingShare = FileManagerShareRequest(destination, state.outputName)
+                        if (completed && state.shareAfter) pendingShare = FileManagerShareRequest(destination, state.outputName, state.location.environment)
                         refreshLocation(state.location)
                         if (state.kind == FileManagerActionKind.DELETE) refreshLocation(FileManagerLocation("/回收站", "recycle"))
                         if (state.kind == FileManagerActionKind.RESTORE) state.files.mapNotNull { it.recycledOriginalPath?.substringBeforeLast('/') }.distinct().forEach { parent ->
@@ -443,15 +443,15 @@ class FileManagerViewModel(
         if (current.isDirectory) { navigateToDirectory(current); return }
         val path = fileManagerJoinPath(currentPath, current.name)
         val environment = currentEnvironment
-        if (!environment.isNullOrBlank() && !environment.equals("android", true)) {
-            openError = if (environment.startsWith("network:")) "网络存储当前支持目录浏览，远程内容打开尚未接入。" else "此位置暂未接入内容打开，请先复制到手机存储。"
+        if (!fileManagerSupportsManagedFiles(environment)) {
+            openError = if (environment?.startsWith("network:") == true) "网络存储当前支持目录浏览，远程内容打开尚未接入。" else "此位置暂未接入内容打开，请先复制到手机存储。"
             return
         }
         val kind = preferredKind ?: fileManagerOpenKind(current)
         val id = ++contentGeneration
         openError = null
         if (kind != FileManagerOpenKind.TEXT) {
-            pendingOpen = FileManagerOpenRequest(id, path, current.name, kind)
+            pendingOpen = FileManagerOpenRequest(id, path, current.name, kind, environment)
             return
         }
         textDocument = FileManagerTextState(id, path, environment, current.name)
@@ -574,11 +574,11 @@ class FileManagerViewModel(
                     (!revalidate || directorySizeClock() - cached.recordedAt < 30_000_000_000L)) cached
                 else {
                     val invalidationVersion = directorySizeInvalidationVersion
-                    val bytes = if (!fileManagerIsLocal(initial.environment) && initial.environment != "recycle") null else try {
+                    val bytes = if (!fileManagerSupportsManagedFiles(initial.environment) && initial.environment != "recycle") null else try {
                         // 比自动目录刷新周期短，避免每次自动刷新都在超时前取消同一大目录的统计。
                         val result = withTimeoutOrNull(2_000L) { withContext(directoryDispatcher) {
                             executeDirectoryTool(AITool("file_info", withEnvParams(listOf(ToolParameter("path", location.path),
-                                ToolParameter("info_mode", "manager")), if (initial.environment == "recycle") "android" else initial.environment)))
+                                ToolParameter("info_mode", "manager_size")), if (initial.environment == "recycle") "android" else initial.environment)))
                         } }
                         (result?.result as? com.ai.assistance.operit.core.tools.FileInspectionData)
                             ?.takeIf { result.success && it.directory && it.path == location.path && it.bytes >= 0 }?.bytes
@@ -802,7 +802,8 @@ class FileManagerViewModel(
         environment: String? = currentEnvironment,
     ): List<ToolParameter> {
         if (environment.isNullOrBlank()) return base
-        return base + ToolParameter("environment", environment)
+        return base + ToolParameter("environment", environment) +
+            if (environment == "linux") listOf(ToolParameter("local_linux_only", "true")) else emptyList()
     }
 
     fun saveScrollPosition(
@@ -1756,7 +1757,7 @@ class FileManagerViewModel(
                             if (!itemFinished && (response?.success == true || rejected != null ||
                                     operation?.errorCode != FileCopyErrorCode.CONFLICT || operation.stagingPath != null)) {
                                 appendTransferResult(FileManagerTransferItemResult(file.name,
-                                    if (response?.success == true) FileManagerTransferOutcome.COMPLETED else FileManagerTransferOutcome.FAILED,
+                                    if (response?.success == true) FileManagerTransferOutcome.COMPLETED else if (operation?.errorCode == FileCopyErrorCode.SOURCE_RETAINED) FileManagerTransferOutcome.COPIED_SOURCE_RETAINED else FileManagerTransferOutcome.FAILED,
                                     rejected ?: if (response?.success == true) operation?.details else response?.error ?: "操作失败，请检查来源与目标",
                                     target, operation?.stagingPath))
                                 itemFinished = true

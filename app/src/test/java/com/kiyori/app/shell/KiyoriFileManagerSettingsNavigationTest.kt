@@ -43,4 +43,14 @@ class KiyoriFileManagerSettingsNavigationTest {
         assertEquals(KiyoriSettingsRoute.HOME, returned.settingsNavigation?.currentRoute)
         assertNull(returned.child)
     }
+    @Test fun `storage paths entry restores origin through output and file settings`() {
+        val paths = KiyoriShellState().openSettingsSurfaceRoute(KiyoriSettingsRoute.MORE_FEATURES)
+            .openSettingsRoute(KiyoriSettingsRoute.STORAGE_PATHS)
+        for (route in listOf(KiyoriSettingsRoute.FILE_MANAGER, KiyoriSettingsRoute.DOWNLOAD, KiyoriSettingsRoute.ARTIFACT_STORAGE)) {
+            assertEquals(KiyoriSettingsRoute.STORAGE_PATHS, paths.openSettingsRoute(route).closeSettingsRoute().settingsNavigation?.currentRoute)
+        }
+        assertEquals(KiyoriSettingsRoute.MORE_FEATURES, paths.closeSettingsRoute().settingsNavigation?.currentRoute)
+        assertEquals(KiyoriSettingsRoute.HOME, paths.closeSettingsRoute().closeSettingsRoute().settingsNavigation?.currentRoute)
+    }
+
 }

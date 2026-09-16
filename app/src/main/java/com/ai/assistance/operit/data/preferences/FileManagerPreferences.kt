@@ -43,6 +43,8 @@ data class FileManagerSettings(
     val drawerRemoved: Set<String> = emptySet(),
     val drawerNames: Map<String, String> = emptyMap(),
     val defaultWorkspacePath: String = "",
+    val linuxWorkspacePath: String = "/workspace",
+    val homeWorkspaceEnvironment: String = "android",
     val folderSorts: List<FileManagerFolderSort> = emptyList(),
 )
 
@@ -77,6 +79,8 @@ class FileManagerPreferences internal constructor(private val preferences: Share
         require(updated.itemSize.isFinite() && updated.itemSize in 0.5f..1.3f)
         require(updated.filenameLines in 1..6)
         require(updated.refreshIntervalSeconds in listOf(0, 3, 10, 30))
+        require(updated.homeWorkspaceEnvironment in setOf("android", "linux"))
+        require(validFileManagerStartPath(updated.linuxWorkspacePath))
         listOf(updated.leftStartPath, updated.rightStartPath, updated.defaultWorkspacePath).forEach {
             require(it.isEmpty() || validFileManagerStartPath(it)) { "请输入绝对目录路径，不使用 . 或 .." }
         }

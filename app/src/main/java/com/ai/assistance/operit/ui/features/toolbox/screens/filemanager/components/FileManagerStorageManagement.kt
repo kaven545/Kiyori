@@ -62,25 +62,27 @@ internal fun FileManagerModalStorageDrawer(
 val FileManagerStorageEntry.storageId: String get() = when {
     network != null -> "network:${network.id}"
     bookmarkUri != null -> "saf:$bookmarkUri"
-    category == "工作区" && fileBookmark == null -> "default-workspace"
+    category == "工作区" && fileBookmark == null -> if (environment == "linux") "linux-workspace" else "default-workspace"
     fileBookmark != null -> com.ai.assistance.operit.data.preferences.fileBookmarkIdentity(fileBookmark, category == "工作区")
     else -> "$category:${environment.orEmpty()}:$path"
 }
+
+val FileManagerStorageEntry.isDefaultWorkspace: Boolean get() = category == "工作区" && fileBookmark == null
 
 val FileManagerStorageEntry.isFixedLocal: Boolean get() = category == "本地" &&
     bookmarkUri == null && fileBookmark == null && environment.isNullOrBlank()
 
 fun projectFileManagerStorageEntries(entries: List<FileManagerStorageEntry>, settings: FileManagerSettings): List<FileManagerStorageEntry> {
     val order = settings.drawerOrder.withIndex().associate { it.value to it.index }
-    return entries.filter { it.isFixedLocal || it.storageId !in settings.drawerHidden && it.storageId !in settings.drawerRemoved }
+    return entries.filter { it.isFixedLocal || it.storageId !in settings.drawerHidden && (it.isDefaultWorkspace || it.storageId !in settings.drawerRemoved) }
         .sortedBy { if (it.isFixedLocal) -1 else order[it.storageId] ?: Int.MAX_VALUE }
-        .map { entry -> entry.copy(title = settings.drawerNames[entry.storageId] ?: entry.title,
-            path = if (entry.storageId == "default-workspace") settings.defaultWorkspacePath.ifBlank { entry.path } else entry.path) }
+        .map { entry -> entry.copy(title = if (entry.isDefaultWorkspace) entry.title else settings.drawerNames[entry.storageId] ?: entry.title,
+            path = when (entry.storageId) { "default-workspace" -> settings.defaultWorkspacePath.ifBlank { entry.path }; "linux-workspace" -> settings.linuxWorkspacePath; else -> entry.path }) }
 }
 
 @Composable
 fun FileManagerStorageMenu(entry: FileManagerStorageEntry, onDismiss: () -> Unit, onAction: (String) -> Unit) {
-    val actions = if (entry.category == "本地") listOf("重命名", "删除", "隐藏", "排序")
+    val actions = if (entry.isDefaultWorkspace) listOf("设置路径", "排序", "创建快捷方式") else if (entry.category == "本地") listOf("重命名", "删除", "隐藏", "排序")
         else listOf("编辑", "删除", "排序", "创建快捷方式")
     AlertDialog(onDismissRequest = onDismiss, title = {
         Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis)

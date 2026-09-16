@@ -19,6 +19,7 @@ import java.security.MessageDigest
 object FileCopyErrorCode {
     const val CONFLICT = "destination_exists"
     const val UNSUPPORTED = "no_replace_unsupported"
+    const val SOURCE_RETAINED = "copied_source_retained"
     const val SOURCE_CHANGED = "source_changed"
     const val FAILED = "copy_failed"
 }

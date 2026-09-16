@@ -53,7 +53,13 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            if (!fs.exists(path)) {
+            // 文件管理器的 Linux 是本地工作区；捕获同一个 provider，避免检查与枚举之间切换后端。
+            val provider = fs
+            check(tool.parameters.none { it.name == "local_linux_only" && it.value == "true" } ||
+                provider is com.ai.assistance.operit.terminal.provider.filesystem.LocalFileSystemProvider) {
+                "当前 Linux 指向 SSH，请切回本地 Linux；文件管理器不会混用远端与本地路径"
+            }
+            if (!provider.exists(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -62,7 +68,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            if (!fs.isDirectory(path)) {
+            if (!provider.isDirectory(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -71,7 +77,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            val fileInfoList = fs.listDirectory(path)
+            val fileInfoList = provider.listDirectory(path)
             if (fileInfoList == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -112,7 +118,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
     /** 读取Linux文件的完整内容 */
     override suspend fun readFileFull(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "read_mode" } && !FileMediaReadPolicy.requested(tool)) return executeBoundedTextRead(tool, "linux")
+        if (tool.parameters.any { it.name == "read_mode" } && !FileMediaReadPolicy.requested(tool)) return executeLocalManagerTool(tool, "linux")
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val textOnly = tool.parameters.find { it.name == "text_only" }?.value?.toBoolean() ?: false
         PathValidator.validateLinuxPath(path, tool.name)?.let { return it }
@@ -666,7 +672,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
     /** 删除Linux文件或目录 */
     override suspend fun deleteFile(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "delete_mode" }) return executeManagedFileTool(tool, "linux")
+        if (tool.parameters.any { it.name == "delete_mode" }) return executeLocalManagerTool(tool, "linux")
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val recursive = tool.parameters.find { it.name == "recursive" }?.value?.toBoolean() ?: false
         PathValidator.validateLinuxPath(path, tool.name)?.let { return it }
@@ -752,7 +758,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
     /** 移动/重命名Linux文件 */
     override suspend fun moveFile(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "move_mode" }) return executeNoReplaceRenameTool(tool, "linux")
+        if (tool.parameters.any { it.name == "move_mode" }) return executeLocalManagerTool(tool, "linux")
         val sourcePath = tool.parameters.find { it.name == "source" }?.value ?: ""
         val destPath = tool.parameters.find { it.name == "destination" }?.value ?: ""
         PathValidator.validateLinuxPath(sourcePath, tool.name, "source")?.let { return it }
@@ -839,7 +845,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
     /** 复制Linux文件或目录 */
     override suspend fun copyFile(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "copy_mode" }) return executeNoReplaceCopyTool(tool, "linux")
+        if (tool.parameters.any { it.name == "copy_mode" }) return executeLocalManagerTool(tool, "linux")
         val sourcePath = tool.parameters.find { it.name == "source" }?.value ?: ""
         val destPath = tool.parameters.find { it.name == "destination" }?.value ?: ""
         val recursive = tool.parameters.find { it.name == "recursive" }?.value?.toBoolean() ?: true
@@ -912,7 +918,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
     /** 创建Linux目录 */
     override suspend fun makeDirectory(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "create_mode" }) return com.ai.assistance.operit.core.tools.defaultTool.standard.executeNoReplaceCreateTool(tool, directory = true, backendEnvironment = "linux")
+        if (tool.parameters.any { it.name == "create_mode" }) return executeLocalManagerTool(tool, "linux")
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val createParents = tool.parameters.find { it.name == "create_parents" }?.value?.toBoolean() ?: false
         PathValidator.validateLinuxPath(path, tool.name)?.let { return it }
@@ -1064,7 +1070,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
     /** 获取Linux文件信息 */
     override suspend fun fileInfo(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "info_mode" }) return executeManagedFileTool(tool, "linux")
+        if (tool.parameters.any { it.name == "info_mode" }) return executeLocalManagerTool(tool, "linux")
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         PathValidator.validateLinuxPath(path, tool.name)?.let { return it }
 

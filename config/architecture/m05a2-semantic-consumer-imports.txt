@@ -1,5 +1,7 @@
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSemanticIconBadge.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSemanticIconBadge.kt	com.kiyori.design.theme.resolveColors
+app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriToolbarAction.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriToolbarAction.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/about/screens/AboutScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/CharacterSelectorPanel.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/CharacterSelectorPanel.kt	com.kiyori.design.theme.resolveColors

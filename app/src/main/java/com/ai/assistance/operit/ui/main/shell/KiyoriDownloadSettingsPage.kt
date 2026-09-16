@@ -271,7 +271,7 @@ internal fun KiyoriDownloadSettingsPage(
                     val checked = downloadSettingToggleValue(entry, settings)
                     KiyoriSettingsRow(
                         title = entry.title,
-                        description = entry.description,
+                        description = if (entry.action == KiyoriDownloadSettingsAction.SELECT_DOWNLOAD_DIRECTORY) downloadDirectoryDescription(context, settings) else entry.description,
                         kind = entry.kind,
                         value = downloadSettingValue(entry, settings),
                         checked = checked,
@@ -543,6 +543,16 @@ internal fun downloadEngineLabel(engine: BrowserDownloadEngine): String =
         BrowserDownloadEngine.INTERNAL -> "Kiyori 内置下载器"
         BrowserDownloadEngine.SYSTEM -> "Android 系统下载器"
     }
+
+internal fun downloadDirectoryDescription(context: android.content.Context, settings: BrowserDownloadSettings): String = when {
+    settings.defaultEngine == BrowserDownloadEngine.SYSTEM ->
+        "Android 系统下载：${android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath}/Kiyori/browser/downloads；内置目录选项不影响系统下载"
+    settings.customDirectoryUri.isNotBlank() ->
+        "${settings.customDirectoryName}\n系统授权位置：${settings.customDirectoryUri}\n授权失效会明确报错，请重新选择；M3U8 离线包保留在应用目录"
+    settings.autoTransferToPublicDirectory ->
+        "${android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath}/Kiyori/browser/downloads\n普通文件完成后转存，M3U8 离线包保留在应用目录"
+    else -> "${context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.absolutePath ?: "应用存储不可用"}/browser\n应用专属目录，清除应用数据或卸载时删除"
+}
 
 internal fun downloadDirectoryLabel(settings: BrowserDownloadSettings): String =
     when {

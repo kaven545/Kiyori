@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VpnKey
@@ -17,6 +18,7 @@ internal const val KIYORI_MORE_FEATURES_SETTINGS_PAGE_TITLE = "更多功能"
 
 internal enum class KiyoriMoreFeaturesSettingsAction {
     OPEN_PERMISSIONS,
+    OPEN_STORAGE_PATHS,
     OPEN_ONBOARDING_REVIEW,
     OPEN_NETWORK_PROXY,
     OPEN_OPEN_SOURCE,
@@ -51,6 +53,13 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                         icon = Icons.Default.Security,
                         iconTone = KiyoriSemanticTone.GREEN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS,
+                    ),
+                    KiyoriMoreFeaturesSettingsEntrySpec(
+                        title = "存储与路径",
+                        description = "管理工作区、下载、主动导出和 AI 工具生成文件的位置",
+                        icon = Icons.Default.Folder,
+                        iconTone = KiyoriSemanticTone.PURPLE,
+                        action = KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS,
                     ),
                 ),
         ),
@@ -116,6 +125,7 @@ internal val kiyoriMoreFeaturesSettingsGroups =
 internal fun KiyoriMoreFeaturesSettingsPage(
     onBack: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenStoragePaths: () -> Unit,
     onOpenOnboardingReview: () -> Unit,
     onOpenNetworkProxy: () -> Unit,
     onOpenOpenSource: () -> Unit,
@@ -147,6 +157,8 @@ internal fun KiyoriMoreFeaturesSettingsPage(
                             when (entry.action) {
                                 KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS ->
                                     onOpenPermissions()
+                                KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS ->
+                                    onOpenStoragePaths()
                                 KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW ->
                                     onOpenOnboardingReview()
                                 KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY ->

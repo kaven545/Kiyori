@@ -23,7 +23,7 @@ data class FileManagerActionState(
     val stopRequested: Boolean = false,
     val currentName: String? = null,
 )
-data class FileManagerShareRequest(val path: String, val name: String)
+data class FileManagerShareRequest(val path: String, val name: String, val environment: String? = null)
 
 /** 目标选择的快照与窗格布局无关；只有界面决定是否展示另一位置快捷入口。 */
 data class FileManagerTransferDraft(

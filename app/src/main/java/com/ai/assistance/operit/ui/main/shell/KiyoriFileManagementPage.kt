@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
@@ -153,10 +157,11 @@ internal data class KiyoriFileStorageRowItem(
 internal fun kiyoriFileStorageRowItems(
     internalStoragePath: String,
     workspacePath: String,
+    workspaceEnvironment: String = "android",
 ): List<KiyoriFileStorageRowItem> {
     val internalEntry = FileManagerStorageEntry("内部存储", internalStoragePath)
     val linuxEntry = FileManagerStorageEntry("Linux", "/", environment = "linux")
-    val workspaceEntry = FileManagerStorageEntry("工作区", workspacePath, category = "工作区")
+    val workspaceEntry = FileManagerStorageEntry(if (workspaceEnvironment == "linux") "Linux工作区" else "Android工作区", workspacePath, environment = workspaceEnvironment.takeIf { it == "linux" }, category = "工作区")
     return listOf(
         KiyoriFileStorageRowItem(
             KiyoriFileStorageKind.INTERNAL, internalEntry.title, internalEntry.path,
@@ -178,7 +183,8 @@ internal fun kiyoriFileStorageRowItems(
 }
 
 internal fun kiyoriFileStorageRowVisible(item: KiyoriFileStorageRowItem, settings: FileManagerSettings): Boolean =
-    item.fixed || (item.storageId !in settings.drawerHidden && item.storageId !in settings.drawerRemoved &&
+    item.fixed || (item.storageId !in settings.drawerHidden &&
+        (item.kind == KiyoriFileStorageKind.WORKSPACE || item.storageId !in settings.drawerRemoved) &&
         (item.kind != KiyoriFileStorageKind.WORKSPACE || settings.showWorkspaces))
 
 /** 与侧栏使用相同的隐藏、移除和分类偏好，避免首页显示已被移除的入口。 */
@@ -248,9 +254,9 @@ internal fun KiyoriFileManagementPage(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                 .resolve("Kiyori/workspace").absolutePath
         }
-    val workspacePath = kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, fallbackWorkspacePath)
-    val storageRows = remember(internalStoragePath, workspacePath) {
-        kiyoriFileStorageRowItems(internalStoragePath, workspacePath)
+    val workspacePath = if (settings.homeWorkspaceEnvironment == "linux") settings.linuxWorkspacePath else kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, fallbackWorkspacePath)
+    val storageRows = remember(internalStoragePath, workspacePath, settings.homeWorkspaceEnvironment) {
+        kiyoriFileStorageRowItems(internalStoragePath, workspacePath, settings.homeWorkspaceEnvironment)
     }
     val visibleStorageRows = kiyoriVisibleFileStorageRowItems(storageRows, settings)
     val typography = MaterialTheme.typography
@@ -263,9 +269,28 @@ internal fun KiyoriFileManagementPage(
         visibleGap to (visibleGap - headerInset).coerceAtLeast(0.dp)
     }
 
+    val scope = rememberCoroutineScope()
+    var workspaceError by remember { mutableStateOf<String?>(null) }
+    var preparingWorkspace by remember { mutableStateOf(false) }
     fun openStorageRow(item: KiyoriFileStorageRowItem) {
-        // 每个位置都是显式导航；不走“恢复会话”回调，避免内部存储打开上次的 Linux/回收站。
-        onOpenFileManagerLocation(item.path, item.environment)
+        if (preparingWorkspace) return
+        if (item.kind != KiyoriFileStorageKind.WORKSPACE) {
+            onOpenFileManagerLocation(item.path, item.environment)
+        } else {
+            preparingWorkspace = true
+            scope.launch {
+                try {
+                    com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.prepareFileManagerWorkspace(context, item.path, item.environment)
+                    onOpenFileManagerLocation(item.path, item.environment)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
+                } catch (failure: Exception) { workspaceError = failure.message ?: "工作区无法访问"
+                } finally { preparingWorkspace = false }
+            }
+        }
+    }
+    workspaceError?.let { message ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { workspaceError = null }, title = { Text("无法打开工作区") },
+            text = { Text(message) }, confirmButton = { androidx.compose.material3.TextButton(onClick = { workspaceError = null }) { Text("知道了") } })
     }
 
     Column(
@@ -306,6 +331,7 @@ internal fun KiyoriFileManagementPage(
             settings = settings,
             capacity = capacity,
             onRefreshCapacity = { capacityRefresh++ },
+            onSelectWorkspace = { environment -> preferences.update { it.copy(homeWorkspaceEnvironment = environment) } },
             onToggleVisible = { item, visible ->
                 preferences.update { it.withKiyoriStorageVisibility(item, visible) }
             },
@@ -505,6 +531,7 @@ private fun KiyoriFileStorageRow(
 /** 四个内置位置共用首页的模型和开关状态；此页面不持有另一份位置列表或文件会话。 */
 @Composable
 private fun KiyoriFileStorageLocationsPage(
+    onSelectWorkspace: (String) -> Unit,
     entries: List<KiyoriFileStorageRowItem>,
     settings: FileManagerSettings,
     capacity: KiyoriDeviceStorageCapacityState,
@@ -566,6 +593,13 @@ private fun KiyoriFileStorageLocationsPage(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     KiyoriFileStorageCapacityCard(capacity, onRefreshCapacity)
+                    Text("首页工作区", style = MaterialTheme.typography.titleSmall)
+                    listOf("android" to "Android工作区", "linux" to "Linux工作区").forEach { (environment, label) ->
+                        Row(Modifier.fillMaxWidth().clickable { onSelectWorkspace(environment) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = settings.homeWorkspaceEnvironment == environment, onClick = { onSelectWorkspace(environment) })
+                            Text(label)
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("浏览位置", style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).semantics { heading() })

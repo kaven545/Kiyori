@@ -21,6 +21,7 @@ internal const val KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE = "文件管理器"
 /** 状态使用稳定枚举，调整显示文案不会改变操作分派或丢失恢复中的面板。 */
 internal enum class FileSettingsPanel(val title: String) {
     LEFT_PATH("左列启动目录"), RIGHT_PATH("右列启动目录"),
+    ANDROID_WORKSPACE("Android工作区"), LINUX_WORKSPACE("Linux工作区"),
     DENSITY("显示密度"), FILENAME_LINES("文件名行数"),
     SORT_MODE("初始排序依据"), SORT_DIRECTION("初始排序方向"), REFRESH("自动刷新间隔"),
     HIDDEN_ENTRIES("手动隐藏清单"), HIDDEN_LOCATIONS("隐藏的本地入口"),
@@ -89,6 +90,13 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
     KiyoriSettingsTheme {
         Box(modifier.fillMaxSize()) {
             KiyoriCollapsingSettingsPage(title = KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE, onBack = onBack) {
+                item(key = "workspaces") {
+                    KiyoriSettingsGroupSection("默认工作区", "两个入口始终保留，不能删除；修改路径不移动文件，也不改变 AI 对话绑定或工具产物设置。") {
+                        FileSettingsRow("Android工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, value = "编辑") { open(FileSettingsPanel.ANDROID_WORKSPACE) }
+                        KiyoriSettingsDivider()
+                        FileSettingsRow("Linux工作区", settings.linuxWorkspacePath, value = "编辑") { open(FileSettingsPanel.LINUX_WORKSPACE) }
+                    }
+                }
                 item(key = "startup") {
                     KiyoriSettingsGroupSection("启动位置", "用于下次新建文件会话；从设置返回时继续浏览原位置。") {
                         FileSettingsRow("左列启动目录", settings.leftStartPath.ifBlank { "默认打开手机内部存储" }, value = "编辑") { open(FileSettingsPanel.LEFT_PATH) }
@@ -167,11 +175,16 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
         }
         panel?.let { current ->
             when (current) {
-                FileSettingsPanel.LEFT_PATH, FileSettingsPanel.RIGHT_PATH -> FileSettingsPathDialog(
+                FileSettingsPanel.LEFT_PATH, FileSettingsPanel.RIGHT_PATH, FileSettingsPanel.ANDROID_WORKSPACE, FileSettingsPanel.LINUX_WORKSPACE -> FileSettingsPathDialog(
                     panel = current, settings = settings, onDismiss = { panel = null },
                     onSave = { path ->
-                        preferences.update { if (current == FileSettingsPanel.LEFT_PATH) it.copy(leftStartPath = path) else it.copy(rightStartPath = path) }
-                        complete("启动目录已保存，下次新建文件会话生效")
+                        preferences.update { when (current) {
+                            FileSettingsPanel.LEFT_PATH -> it.copy(leftStartPath = path)
+                            FileSettingsPanel.RIGHT_PATH -> it.copy(rightStartPath = path)
+                            FileSettingsPanel.ANDROID_WORKSPACE -> it.copy(defaultWorkspacePath = path)
+                            else -> it.copy(linuxWorkspacePath = path.ifBlank { "/workspace" })
+                        } }
+                        complete("路径已保存；启动目录仅对新会话生效，已有文件不移动")
                     },
                 )
                 FileSettingsPanel.DENSITY, FileSettingsPanel.FILENAME_LINES, FileSettingsPanel.SORT_MODE,
@@ -253,19 +266,26 @@ private fun fileSettingsSelection(panel: FileSettingsPanel, settings: FileManage
 
 @Composable
 private fun FileSettingsPathDialog(panel: FileSettingsPanel, settings: FileManagerSettings, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var value by remember(panel) { mutableStateOf(if (panel == FileSettingsPanel.LEFT_PATH) settings.leftStartPath else settings.rightStartPath) }
+    var value by rememberSaveable(panel) { mutableStateOf(when (panel) { FileSettingsPanel.LEFT_PATH -> settings.leftStartPath; FileSettingsPanel.RIGHT_PATH -> settings.rightStartPath; FileSettingsPanel.ANDROID_WORKSPACE -> settings.defaultWorkspacePath; else -> settings.linuxWorkspacePath }) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(panel.title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("留空使用手机内部存储。只在下次新建文件会话时生效，不会移动文件。", style = MaterialTheme.typography.bodySmall)
+            val workspace = panel in setOf(FileSettingsPanel.ANDROID_WORKSPACE, FileSettingsPanel.LINUX_WORKSPACE)
+            Text(if (workspace) "留空恢复默认工作区路径；保存后入口立即更新，不会迁移文件，也不改变已打开的位置。" else
+                "留空使用手机内部存储。只在下次新建文件会话时生效，不会移动文件。", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(value, { value = it; error = null }, Modifier.fillMaxWidth(), singleLine = false,
-                label = { Text("绝对目录路径") }, placeholder = { Text("例如 /storage/emulated/0/Download") },
+                label = { Text("绝对目录路径") }, placeholder = { Text(if (panel == FileSettingsPanel.LINUX_WORKSPACE) "/workspace" else "/storage/emulated/0/Download") },
                 isError = error != null, supportingText = { Text(error ?: "不使用 .、.. 或控制字符") })
         }
     }, confirmButton = { TextButton(onClick = {
-        val clean = value.trim().trimEnd('/').ifEmpty { "" }
+        val input = value.trim()
+        val clean = if (input == "/") "/" else input.trimEnd('/')
         if (clean.isNotEmpty() && !validFileManagerStartPath(clean)) error = "请输入以 / 开头的有效路径"
-        else onSave(clean)
+        else try {
+            if (panel == FileSettingsPanel.LINUX_WORKSPACE && clean.isNotEmpty())
+                com.kiyori.platform.storage.ArtifactPathRules.linuxRoot(clean)
+            onSave(clean)
+        } catch (failure: Exception) { error = failure.message ?: "保存失败" }
     }) { Text("保存") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 

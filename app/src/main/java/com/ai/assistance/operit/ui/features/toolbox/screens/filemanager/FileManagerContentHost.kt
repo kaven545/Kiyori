@@ -42,7 +42,8 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
         val target = share ?: return@LaunchedEffect
         try {
             val uri = withContext(Dispatchers.IO) {
-                val file = File(target.path)
+                val file = File(com.ai.assistance.operit.core.tools.defaultTool.standard.StandardFileSystemTools(context)
+                    .resolveManagedContentPath(target.path, target.environment ?: "android"))
                 check(file.isFile && file.canRead())
                 FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             }
@@ -55,14 +56,15 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
             context.startActivity(Intent.createChooser(send, "分享 ${target.name}"))
             viewModel.finishShare()
         } catch (cancelled: CancellationException) { throw cancelled
-        } catch (failure: Exception) { viewModel.finishShare("无法分享，请检查文件、权限及可用应用") }
+        } catch (failure: Exception) { viewModel.finishShare(failure.message ?: "无法分享，请检查文件、权限及可用应用") }
     }
     var imagePreview by remember { mutableStateOf<Pair<String, Uri>?>(null) }
     LaunchedEffect(request?.id) {
         val target = request ?: return@LaunchedEffect
         try {
             val uri = withContext(Dispatchers.IO) {
-                val file = File(target.path)
+                val file = File(com.ai.assistance.operit.core.tools.defaultTool.standard.StandardFileSystemTools(context)
+                    .resolveManagedContentPath(target.path, target.environment ?: "android"))
                 check(file.isFile && file.canRead()) { "文件不存在或没有读取权限" }
                 // 应用内直接交给共享浏览器，保留 file 基址以加载同目录 CSS/图片；不经外部 Intent。
                 if (target.kind == FileManagerOpenKind.BROWSER) Uri.fromFile(file)
@@ -92,7 +94,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (failure: Exception) {
             viewModel.finishOpen(target.id, if (failure is android.content.ActivityNotFoundException)
-                "没有可打开此类型的应用" else "无法打开文件，请检查文件和读取权限")
+                "没有可打开此类型的应用" else failure.message ?: "无法打开文件，请检查文件和读取权限")
         }
     }
     viewModel.openError?.let { error ->

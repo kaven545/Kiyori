@@ -1665,7 +1665,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
     /** Create a directory */
     override suspend fun makeDirectory(tool: AITool): ToolResult {
-        if (tool.parameters.any { it.name == "create_mode" }) return com.ai.assistance.operit.core.tools.defaultTool.standard.executeNoReplaceCreateTool(tool, directory = true, backendEnvironment = "android")
+        if (tool.parameters.any { it.name == "create_mode" }) return super.makeDirectory(tool)
         val environment = tool.parameters.find { it.name == "environment" }?.value
         if (environment == "linux") {
             return super.makeDirectory(tool)

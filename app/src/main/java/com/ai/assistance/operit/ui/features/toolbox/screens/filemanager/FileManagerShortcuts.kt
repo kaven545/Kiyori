@@ -15,7 +15,6 @@ import kotlinx.serialization.json.*
 import java.security.MessageDigest
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
 import com.ai.assistance.operit.util.AppLogger
-import com.kiyori.platform.storage.KiyoriPaths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,15 +23,24 @@ const val FILE_MANAGER_SHORTCUT_ROUTE = "kiyori.file_manager.shortcut"
 private fun shortcutId(entry: FileManagerStorageEntry) = MessageDigest.getInstance("SHA-256")
     .digest(entry.storageId.toByteArray()).joinToString("") { "%02x".format(it) }
 
+/** 只有主动打开内置工作区才准备目录；保存路径或读取设置本身不创建文件、不启动 Linux。 */
+internal suspend fun prepareFileManagerWorkspace(context: Context, path: String, environment: String?) =
+    withContext(Dispatchers.IO) {
+        val actual = com.ai.assistance.operit.core.tools.defaultTool.standard.StandardFileSystemTools(context)
+            .resolveManagedContentPath(path, environment ?: "android")
+        val directory = java.io.File(actual).toPath()
+        java.nio.file.Files.createDirectories(directory)
+        check(java.nio.file.Files.isDirectory(directory)) { "工作区路径不是目录" }
+    }
+
 /** Shell 只交接已有会话；解析、目录准备和失败提示归文件管理器适配层。 */
 internal suspend fun openFileManagerShortcut(context: Context, id: String, session: FileManagerViewModel) {
     try {
         check(!session.isWriting) { "文件任务进行中，请结束后再次打开快捷方式" }
         val entry = resolveFileManagerShortcut(context, id)
         check(entry != null) { "此入口已移除，请在文件管理器中重新创建快捷方式" }
-        if (entry.category == "工作区" && entry.fileBookmark == null &&
-            FileManagerPreferences.getInstance(context).current.defaultWorkspacePath.isBlank()) {
-            withContext(Dispatchers.IO) { KiyoriPaths.workspaceDir() }
+        if (entry.isDefaultWorkspace) {
+            prepareFileManagerWorkspace(context, entry.path, entry.environment)
         }
         // 读取偏好和准备目录会挂起；返回后再次检查，不能切走期间开始的写入任务。
         check(!session.isWriting) { "文件任务进行中，请结束后再次打开快捷方式" }

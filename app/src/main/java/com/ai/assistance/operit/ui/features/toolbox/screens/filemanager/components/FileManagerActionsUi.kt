@@ -58,12 +58,13 @@ fun FileManagerActionDialog(
     onStop: () -> Unit, onOpenRecycleBin: () -> Unit, onCopyText: (String) -> Unit,
 ) {
     if (state == null) return
-    val purge = state.kind == FileManagerActionKind.PURGE
+    val linuxDelete = state.kind == FileManagerActionKind.DELETE && state.location.environment == "linux"
+    val purge = state.kind == FileManagerActionKind.PURGE || linuxDelete
     val write = state.kind !in setOf(FileManagerActionKind.PROPERTIES, FileManagerActionKind.TOOLS)
     val hasResults = state.results.isNotEmpty()
     val finished = hasResults && !state.running
     val title = when (state.kind) {
-        FileManagerActionKind.DELETE -> "移至回收站"
+        FileManagerActionKind.DELETE -> if (linuxDelete) "永久删除 Linux 项目" else "移至回收站"
         FileManagerActionKind.RESTORE -> "恢复到原位置"
         FileManagerActionKind.PURGE -> "永久删除"
         FileManagerActionKind.RENAME -> if (state.files.size > 1) "批量重命名" else "重命名"
@@ -114,7 +115,7 @@ fun FileManagerActionDialog(
                     }
                     if (!finished) {
                         val explanation = when (state.kind) {
-                            FileManagerActionKind.DELETE -> "项目将从原位置移走，可从左侧存储抽屉的回收站恢复。回收内容仍占用空间。共享存储回收内容需手动清理，不会随卸载自动删除；应用内部及旧专属目录的回收内容会随清除应用数据丢失。"
+                            FileManagerActionKind.DELETE -> if (linuxDelete) "所选 Linux 项目及全部内容将永久删除，无法从 Android 回收站恢复。请确认路径与数量。" else "项目将从原位置移走，可从左侧存储抽屉的回收站恢复。回收内容仍占用空间。共享存储回收内容需手动清理，不会随卸载自动删除；应用内部及旧专属目录的回收内容会随清除应用数据丢失。"
                             FileManagerActionKind.PURGE -> "所选回收项目及其全部内容将被永久删除，无法恢复。"
                             FileManagerActionKind.RESTORE -> "恢复到各项目的原位置。已有同名项目不会被覆盖；原父目录不存在时会保留回收内容并说明原因。"
                             else -> null
@@ -206,7 +207,7 @@ fun FileManagerActionDialog(
                 enabled = canWrite && !state.loading && !state.running && !state.unknown && !hasResults && state.inspections.size == state.files.size && state.error == null && nameError == null,
                 colors = if (purge) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()) {
                 Text(if (state.running) "正在执行" else when (state.kind) {
-                    FileManagerActionKind.DELETE -> "移至回收站"
+                    FileManagerActionKind.DELETE -> if (linuxDelete) "永久删除 Linux 项目" else "移至回收站"
                     FileManagerActionKind.PURGE -> "永久删除"
                     FileManagerActionKind.RESTORE -> "恢复"
                     FileManagerActionKind.RENAME -> "开始重命名"

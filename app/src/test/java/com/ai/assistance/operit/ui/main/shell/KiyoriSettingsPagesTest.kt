@@ -456,12 +456,13 @@ class KiyoriSettingsPagesTest {
             kiyoriMoreFeaturesSettingsGroups
                 .flatMap(KiyoriMoreFeaturesSettingsGroupSpec::entries)
         assertEquals(
-            listOf("权限管理", "网络代理", "开源协议", "用户协议", "隐私政策", "重新查看首次引导"),
+            listOf("权限管理", "存储与路径", "网络代理", "开源协议", "用户协议", "隐私政策", "重新查看首次引导"),
             entries.map(KiyoriMoreFeaturesSettingsEntrySpec::title),
         )
         assertEquals(
             listOf(
                 KiyoriSemanticTone.GREEN,
+                KiyoriSemanticTone.PURPLE,
                 KiyoriSemanticTone.CYAN,
                 KiyoriSemanticTone.ORANGE,
                 KiyoriSemanticTone.BLUE,
@@ -1511,7 +1512,7 @@ class KiyoriSettingsPagesTest {
             ),
             rows.map(KiyoriFileStorageRowItem::kind),
         )
-        assertEquals(listOf("内部存储", "Linux", "工作区", "回收站"), rows.map(KiyoriFileStorageRowItem::title))
+        assertEquals(listOf("内部存储", "Linux", "Android工作区", "回收站"), rows.map(KiyoriFileStorageRowItem::title))
         assertEquals(listOf(true, false, false, true), rows.map(KiyoriFileStorageRowItem::fixed))
         assertEquals(rows.size, rows.map(KiyoriFileStorageRowItem::storageId).toSet().size)
     }
@@ -1616,6 +1617,7 @@ class KiyoriSettingsPagesTest {
         assertEquals(
             listOf(
                 KiyoriSettingsRoute.PERMISSIONS,
+                KiyoriSettingsRoute.STORAGE_PATHS,
                 KiyoriSettingsRoute.NETWORK_PROXY,
                 KiyoriSettingsRoute.OPEN_SOURCE_LICENSES,
                 KiyoriSettingsRoute.USER_AGREEMENT,
@@ -1628,6 +1630,8 @@ class KiyoriSettingsPagesTest {
                     when (entry.action) {
                         KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS ->
                             KiyoriSettingsRoute.PERMISSIONS
+                        KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS ->
+                            KiyoriSettingsRoute.STORAGE_PATHS
                         KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY ->
                             KiyoriSettingsRoute.NETWORK_PROXY
                         KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE ->

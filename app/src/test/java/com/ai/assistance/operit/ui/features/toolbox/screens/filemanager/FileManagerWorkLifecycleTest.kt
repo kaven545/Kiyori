@@ -293,6 +293,36 @@ class FileManagerWorkLifecycleTest {
         FileOperationData("copy", path = "/source", successful = false, details = "exists",
             errorCode = FileCopyErrorCode.CONFLICT, stagingPath = stagingPath), "exists")
 
+    @Test fun `cross system copy and move retain both environment identities for files and directories`() = runTest(dispatcher) {
+        val model = model()
+        for ((sourceEnvironment, destinationEnvironment) in listOf("android" to "linux", "linux" to "android")) {
+            for (move in listOf(false, true)) for (directory in listOf(false, true)) {
+                model.navigateToPath("/workspace", sourceEnvironment)
+                scheduler.runCurrent()
+                model.setClipboard(listOf(FileItem("中文项目", directory)), move)
+                model.navigateToPath("/workspace", destinationEnvironment)
+                scheduler.runCurrent()
+                assertTrue(model.canPasteHere)
+                val before = requests.size
+                model.pasteFiles()
+                scheduler.runCurrent()
+                assertEquals(before + 1, requests.size)
+                val request = requests.last()
+                val params = request.parameters.associate { it.name to it.value }
+                assertEquals(if (move) "move_file" else "copy_file", request.name)
+                assertEquals(sourceEnvironment, params["source_environment"])
+                assertEquals(destinationEnvironment, params["dest_environment"])
+                assertEquals("/workspace/中文项目", params["source"])
+                assertEquals("/workspace/中文项目", params["destination"])
+                assertEquals(directory.toString(), params["recursive"])
+                assertEquals(if (move) "move_no_replace" else "no_replace", params[if (move) "move_mode" else "copy_mode"])
+                responses.last().complete(success(request.name))
+                scheduler.runCurrent()
+                assertEquals(FileManagerTransferOutcome.COMPLETED, model.transferState.results.single().outcome)
+            }
+        }
+    }
+
     @Test fun `confirmation freezes batch source destination and mode before navigation changes`() = runTest(dispatcher) {
         val model = model()
         model.setClipboard(listOf(FileItem("a.txt", false)), false)

@@ -15,7 +15,7 @@ fun fileManagerOpenKind(file: FileItem): FileManagerOpenKind {
     }
 }
 
-data class FileManagerOpenRequest(val id: Long, val path: String, val name: String, val kind: FileManagerOpenKind)
+data class FileManagerOpenRequest(val id: Long, val path: String, val name: String, val kind: FileManagerOpenKind, val environment: String? = null)
 
 data class FileManagerTextState(
     val id: Long,

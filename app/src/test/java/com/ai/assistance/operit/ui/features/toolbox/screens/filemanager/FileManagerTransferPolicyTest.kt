@@ -18,8 +18,13 @@ class FileManagerTransferPolicyTest {
         assertNull(fileManagerTransferError(request("/storage/folder-other")))
         assertNull(fileManagerTransferError(request("/storage/another")))
     }
+    @Test fun `linux and android names do not imply same location`() {
+        assertNull(fileManagerTransferError(request("/storage", "linux", move = true)))
+        assertNull(fileManagerTransferError(request("/storage/folder/child", "linux")))
+        assertEquals("Linux · /storage", fileManagerLocationLabel(FileManagerLocation("/storage", "linux")))
+    }
     @Test fun `browse only environments never become transfer targets`() {
-        listOf("linux", "recycle", "network:id", "repo:uri").forEach {
+        listOf("recycle", "network:id", "repo:uri").forEach {
             assertNotNull(fileManagerTransferError(request("/storage", it)))
         }
         assertNull(fileManagerTransferError(request("/storage", "android")))

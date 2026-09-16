@@ -716,7 +716,7 @@ suspend fun exportAndroidApp(
 
                 // 7. 设置签名信息并执行签名
                 reportProgress(0.6f, context.getString(R.string.export_signing_apk))
-                val outputDir = OperitPaths.exportsDir()
+                val outputDir = com.kiyori.platform.storage.KiyoriExportPreferences.directory(context)
                 val files = WorkspaceExportFile(outputDir, "WebApp", "apk")
                 exportFiles = files
                 val androidOutputFile = files.temporary
@@ -777,7 +777,7 @@ suspend fun exportWindowsApp(
             reportProgress(0.1f, context.getString(R.string.export_prepare_windows_template))
             currentCoroutineContext().ensureActive()
 
-            val outputDir = OperitPaths.exportsDir()
+            val outputDir = com.kiyori.platform.storage.KiyoriExportPreferences.directory(context)
 
             // 创建临时工作目录
             val tempDir =

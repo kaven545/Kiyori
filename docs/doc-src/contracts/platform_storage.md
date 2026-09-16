@@ -35,10 +35,10 @@ Debugger 命令入口统一使用 `/system/bin/sh -c` 解释完整命令，不�
 文本编辑复用现有 `CodeEditor`，草稿、读取代际及保存状态属于 `FileManagerViewModel`。
 HTML 默认点击仍按源码文本处理；用户可在“打开方式”明确选择“内置浏览器”，通过 Shell 最小化
 文件会话并打开同一 Browser Runtime。该入口只读取应用有权访问的 Android 普通文件，保留原始
-file 基址以访问同目录资源；Linux/网络内容仍需先复制到手机，不新增下载或文件副本所有者。
+file 基址以访问同目录资源；本地 Linux 通过既有挂载映射交付同一内容入口；网络与 SSH 不映射成本机文件，不新增副本所有者。
 `read_file_full` 的显式 `read_mode=bounded_utf8` 限制为应用身份可读的 Android 普通路径，
 最多读取 1 MiB 加一字节判断超限，严格 UTF-8 解码，拒绝直接链接、二进制和观察到的读取中变化；
-Linux/SAF 明确拒绝此模式。未传模式的旧工具调用保持兼容。
+本地 Linux 适配后复用此模式；SAF 与 SSH 明确拒绝。未传模式的旧工具调用保持兼容。
 文本另存使用 `create_file` 的 `create_mode=no_replace_text`，只接受同一大小上限的 UTF-8 内容，
 写入目标父目录的 `.kiyori-text-*` 暂存并刷盘，再复用原子不覆盖提交；原文件不写入。
 同名、清理失败与未知结果必须可见，不自动重试。该增量不承诺断电事务、进程恢复或原地编辑保存。
@@ -46,15 +46,15 @@ Linux/SAF 明确拒绝此模式。未传模式的旧工具调用保持兼容。
 Android 标准文件工具的递归复制统一调用 `copyLocalDirectory`：枚举失败、子目录失败和类型冲突
 向上传播，拒绝源等于目标、目标位于源树内以及直接遇到的符号链接。既有同名普通文件替换语义
 暂时保留；这不构成跨进程原子不覆盖保证，也不覆盖 Linux/SAF/特权 Shell 的其他实现。
-文件管理器复制显式使用 `copy_mode=no_replace`，Android 应用可访问路径通过同卷暂存、内容校验和
+文件管理器复制显式使用 `copy_mode=no_replace`，Android 与本地 Linux 应用可访问路径通过同卷暂存、内容校验和
 `renameat2(RENAME_NOREPLACE)` 提交；其余后端拒绝不支持模式，不进入旧覆盖分支。传输会话捕获
 确认时的批次与位置，提供跳过/改名保留冲突决策、完成当前项后停止及逐项结果；未知结果不自动重试。
 同目录重命名通过 `move_mode=rename_no_replace` 复用原子提交，失败不会执行复制后删源；名称与位置
-固定、未知结果禁止原弹窗重复提交。跨目录移动使用 `move_mode=move_no_replace`，仅同文件系统内原子不覆盖移动，
-`EXDEV` 明确失败，不做复制后删源。双栏传输统一捕获来源、目标和批次，未知移动项不继续保留在待执行剪切列表。
+固定、未知结果禁止原弹窗重复提交。跨目录移动使用 `move_mode=move_no_replace`，同文件系统内原子不覆盖移动；
+跨卷明确执行复制校验、源指纹复核与隔离删源。删源失败返回 `copied_source_retained`，保留目标及恢复位置。双栏传输统一捕获来源、目标和批次，未知移动项不继续保留在待执行剪切列表。
 `delete_mode=checked` 按确认的元数据树指纹复核，原子隔离至同目录暂存后再核对并删除；部分失败保留确切隔离位置，
 不自动删除或覆盖原路径后来出现的项目。`zip_mode=no_replace` 校验源树、保留根项目和空目录、同卷暂存刷盘后原子提交。
-`info_mode=manager/manager_sha256` 返回有界树统计或普通文件 SHA-256；上述新模式仅支持应用可访问的 Android 路径，
+`info_mode=manager/manager_sha256` 返回有界树统计或普通文件 SHA-256；上述新模式支持应用可访问的 Android 与本地 Linux 普通路径，
 不支持的后端明确失败。树检查拒绝链接/特殊文件，最多 100000 项和 128 层；元数据指纹不是内容快照或恶意并发事务保证。
 普通书签复用 `ApiPreferences` 的独立 DataStore 键，与 SAF 授权分离；分享复用 FileProvider 只读 URI 与系统选择器。
 覆盖替换与任务持久恢复尚未开放，回收站支持恢复及永久删除，完整限制与错误码见
@@ -66,6 +66,26 @@ Android 标准文件工具的递归复制统一调用 `copyLocalDirectory`：枚
 - scanner、确定性 builder、content-addressed artifacts、审计和 active record 共同持有制品安装事务；页面不能另建安装状态源。
 - `KiyoriBackupPaths` 是无状态投影，`OperitPaths / OperitBackupDirs` 保持 JVM 兼容门面，不重复计算路径。
 - 不自动读取、合并或删除 `Download/Operit`；旧公共 ToolPkg 数据只在用户选择 SAF 输入并通过包专属验证后导入。
+
+### Linux 文件适配与路径设置
+
+`ManagedLocalFileBridge` 将严格工具的来源与目标分别解析后委派原引擎；唯一 Linux 挂载事实来自
+`PRootMountMapping`。映射前确认实际 provider 为本地且 rootfs 已安装，SSH 不映射到手机同名路径。
+路径拒绝上级跳转、虚拟系统目录和隐式符号链接；结果的主要路径与环境还原为调用方视图，
+隔离/暂存位置保留真实可恢复路径。打开与分享沿用 FileProvider、CodeEditor 和 PlayerSession。
+`info_mode=manager_size` 只计算展示大小，不跟随链接，不生成可用于删除确认的指纹；
+严格检查 `manager` 继续拒绝链接和特殊文件，不能用展示统计替代写入前检查。
+Linux 默认删除使用 `checked` 永久删除，并在 UI 明确告知；Android 回收契约保持。
+
+`FileManagerPreferences` 持有双默认工作区与首页工作区环境。旧 `defaultWorkspacePath`、
+`default-workspace` 身份保留为 Android 配置，新增 `linuxWorkspacePath` 与 `linux-workspace`。
+两者不允许删除或更名；自建工作区仍由 ApiPreferences 持有。首页二选一仅改变入口投影，
+当前文件会话和 AI 对话绑定不变。只有用户主动打开内置工作区时才创建缺失目录。
+
+设置的“更多功能”新增“存储与路径”聚合入口：复用文件管理、下载、播放器与 AI 产物各自所有者。
+`KiyoriExportPreferences` 只持有主动导出根，限定公共 Download 专用子目录以兼容 MediaStore；
+`KiyoriPublicStore`、审计导出和工作区打包消费该设置，保存失败恢复旧值。
+图片、下载、AI 产物、依赖缓存与私有运行时不被导出设置改写，不迁移旧文件。
 
 ### 代码搜索的路径空间
 

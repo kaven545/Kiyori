@@ -66,4 +66,17 @@ class FileManagerStorageManagementTest {
         val ordered = projectFileManagerStorageEntries(listOf(root, internal, linux, saf), FileManagerSettings(drawerOrder = listOf(saf.storageId)))
         assertEquals(listOf(root, internal, saf, linux), ordered)
     }
+    @Test fun `builtin workspaces have permanent distinct identities and retain old android path`() {
+        val android = FileManagerStorageEntry("Android工作区", "/original", category = "工作区")
+        val linux = FileManagerStorageEntry("Linux工作区", "/workspace", "linux", category = "工作区")
+        val settings = FileManagerSettings(defaultWorkspacePath = "/custom", linuxWorkspacePath = "/projects",
+            drawerRemoved = setOf(android.storageId, linux.storageId), drawerNames = mapOf(android.storageId to "old name"))
+        val entries = projectFileManagerStorageEntries(listOf(android, linux), settings)
+        assertEquals(listOf("Android工作区", "Linux工作区"), entries.map { it.title })
+        assertEquals(listOf("/custom", "/projects"), entries.map { it.path })
+        assertEquals("default-workspace", entries[0].storageId)
+        assertEquals("linux-workspace", entries[1].storageId)
+        assertTrue(entries.all { it.isDefaultWorkspace })
+    }
+
 }

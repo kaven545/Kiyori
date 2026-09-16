@@ -7,7 +7,7 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.ui.graphics.luminance
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerJoinPath
-import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerIsLocal
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerSupportsManagedFiles
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -304,7 +304,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         scope.launch { storageDrawerOpen = false }
                         if (entry.category == "工作区" && entry.fileBookmark == null) scope.launch {
                             try {
-                                if (settings.defaultWorkspacePath.isBlank()) withContext(Dispatchers.IO) { com.ai.assistance.operit.util.OperitPaths.workspaceDir() }
+                                prepareFileManagerWorkspace(context, entry.path, entry.environment)
                                 viewModel.navigateToPath(entry.path, entry.environment)
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (failure: Exception) {
@@ -429,9 +429,10 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     managedEntry?.let { entry -> FileManagerStorageMenu(entry, onDismiss = { managedEntry = null }) { action ->
         managedEntry = null
         when (action) {
+            "设置路径" -> onOpenSettings()
             "编辑", "重命名" -> if (entry.network != null) { editingNetwork = entry.network; showNetworkDialog = true }
                 else { entryEditError = null; editedEntry = entry }
-            "删除" -> pendingStorageRemoval = entry
+            "删除" -> if (!(entry.category == "工作区" && entry.fileBookmark == null)) pendingStorageRemoval = entry
             "隐藏" -> settingsOwner.update { it.copy(drawerHidden = it.drawerHidden + entry.storageId,
                 drawerNames = it.drawerNames + (entry.storageId to entry.title)) }
             "排序" -> { sortedCategory = entry.category; sortedNetworkGroup = entry.network?.group }
@@ -788,8 +789,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         onClearSelection = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.clearActiveSelection() },
         onSelectAll = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.selectAll() },
         onPaste = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.requestPaste() },
-        canPaste = viewModel.clipboardFiles.isNotEmpty() && !viewModel.isWriting && fileManagerIsLocal(contextState.environment) &&
-            fileManagerIsLocal(viewModel.clipboardSourceEnvironment) && !contextState.isLoading && contextState.error == null,
+        canPaste = viewModel.clipboardFiles.isNotEmpty() && !viewModel.isWriting && fileManagerSupportsManagedFiles(contextState.environment) &&
+            fileManagerSupportsManagedFiles(viewModel.clipboardSourceEnvironment) && !contextState.isLoading && contextState.error == null,
         environmentLabel = contextState.environment ?: "手机",
         onCopy = { viewModel.beginContextTransfer(false) },
         onMove = { viewModel.beginContextTransfer(true) },
@@ -798,7 +799,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         onZip = { viewModel.beginContextAction(FileManagerActionKind.ZIP) },
         onProperties = { viewModel.beginContextAction(FileManagerActionKind.PROPERTIES) },
         onShare = viewModel::shareContextItem,
-        localActions = contextState.environment.isNullOrBlank() || contextState.environment == "android",
+        localActions = fileManagerSupportsManagedFiles(contextState.environment),
         allSelected = contextState.files.any { it.name != ".." } && contextState.files.filter { it.name != ".." }.all { file -> viewModel.selectionForPane(viewModel.contextMenuPane).any { it.name == file.name } },
         onExtract = { viewModel.beginContextAction(FileManagerActionKind.EXTRACT) },
         onInvertSelection = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.invertSelection() },

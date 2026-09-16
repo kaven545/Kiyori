@@ -10,6 +10,16 @@ class KiyoriFileStorageTest {
     private val linux = rows.single { it.kind == KiyoriFileStorageKind.LINUX }
     private val workspace = rows.single { it.kind == KiyoriFileStorageKind.WORKSPACE }
 
+    @Test fun `old removal cannot delete either fixed workspace but explicit visibility still applies`() {
+        for (environment in listOf("android", "linux")) {
+            val entry = kiyoriFileStorageRowItems("/storage/emulated/0", "/workspace", environment)
+                .single { it.kind == KiyoriFileStorageKind.WORKSPACE }
+            val removed = FileManagerSettings(drawerRemoved = setOf(entry.storageId))
+            assertTrue(kiyoriFileStorageRowVisible(entry, removed))
+            assertFalse(kiyoriFileStorageRowVisible(entry, removed.copy(drawerHidden = setOf(entry.storageId))))
+        }
+    }
+
     @Test
     fun `all four targets carry the exact path and environment including internal storage`() {
         assertEquals(listOf("/storage/emulated/0", "/", "/custom/workspace", "/回收站"), rows.map { it.path })
@@ -98,4 +108,15 @@ class KiyoriFileStorageTest {
             assertThrows(IllegalArgumentException::class.java) { KiyoriDeviceStorageCapacity(total, available) }
         }
     }
+    @Test fun `workspace selection changes environment path and identity without adding a fifth row`() {
+        val selected = kiyoriFileStorageRowItems("/storage/emulated/0", "/projects", "linux")
+        assertEquals(4, selected.size)
+        val workspace = selected.single { it.kind == KiyoriFileStorageKind.WORKSPACE }
+        assertEquals("Linux工作区", workspace.title)
+        assertEquals("linux", workspace.environment)
+        assertEquals("/projects", workspace.path)
+        assertEquals("linux-workspace", workspace.storageId)
+        assertEquals(rows.filter { it.kind != KiyoriFileStorageKind.WORKSPACE }, selected.filter { it.kind != KiyoriFileStorageKind.WORKSPACE })
+    }
+
 }

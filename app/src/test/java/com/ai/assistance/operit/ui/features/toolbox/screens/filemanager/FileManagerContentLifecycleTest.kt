@@ -128,11 +128,25 @@ class FileManagerContentLifecycleTest {
     }
     @Test fun `virtual locations reject content opening without dispatching a local file`() = runTest(dispatcher) {
         val model = model()
-        model.navigateToPath("/", "linux"); scheduler.runCurrent()
+        model.navigateToPath("/", "network:test"); scheduler.runCurrent()
         openText(model)
         assertNull(model.textDocument)
         assertNull(model.pendingOpen)
         assertNotNull(model.openError)
         assertFalse(calls.any { it.name == "read_file_full" })
     }
+    @Test fun `linux text and media retain guest environment through open and save`() = runTest(dispatcher) {
+        val model = model()
+        model.navigateToPath("/workspace", "linux"); scheduler.runCurrent()
+        openText(model)
+        assertEquals("linux", model.textDocument!!.environment)
+        assertTrue(calls.last { it.name == "read_file_full" }.parameters.any { it.name == "environment" && it.value == "linux" })
+        model.updateTextDocument("edited"); model.saveTextCopy("copy.txt"); scheduler.runCurrent()
+        assertTrue(calls.last { it.name == "create_file" }.parameters.any { it.name == "environment" && it.value == "linux" })
+        model.closeTextDocument()
+        model.openEntry(model.files.first { it.name == "movie.mp4" })
+        assertEquals("linux", model.pendingOpen!!.environment)
+        assertEquals("/workspace/movie.mp4", model.pendingOpen!!.path)
+    }
+
 }

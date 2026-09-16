@@ -2215,6 +2215,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "KiyoriSettingsUi.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriFileManagerSettingsPage.kt",
+                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriStoragePathsPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriSettingsWorkspacePage.kt",
             },

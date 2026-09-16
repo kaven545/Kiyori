@@ -211,6 +211,26 @@ internal suspend fun executeManagedFileTool(tool: AITool, backendEnvironment: St
         require(source.isAbsolute && source.fileName != null) { "请选择具体项目" }
         when (tool.name) {
             "file_info" -> {
+                if (parameter("info_mode") == "manager_size") {
+                    // 展示统计不作为删除确认指纹：不跟随链接，避免 Linux 项目链接环和挂载别名重复统计。
+                    var bytes = 0L
+                    var files = 0
+                    var directories = 0
+                    Files.walkFileTree(source, emptySet(), 129, object : SimpleFileVisitor<Path>() {
+                        override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                            active(); require(++directories + files <= 100_000) { "目录项目过多" }; return FileVisitResult.CONTINUE
+                        }
+                        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                            active(); require(!attrs.isDirectory) { "目录层级过深" }
+                            require(++files + directories <= 100_000) { "目录项目过多" }
+                            if (attrs.isRegularFile) bytes = Math.addExact(bytes, attrs.size())
+                            return FileVisitResult.CONTINUE
+                        }
+                    })
+                    val attrs = Files.readAttributes(source, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                    return ToolResult(tool.name, true, FileInspectionData(path, attrs.isDirectory, bytes, files, directories,
+                        attrs.lastModifiedTime().toMillis(), Files.isReadable(source), Files.isWritable(source), ""))
+                }
                 require(parameter("info_mode") in setOf("manager", "manager_sha256"))
                 val tree = inspectManagedTree(source, active)
                 val root = tree.entries.first { it.relative.isEmpty() }.attributes

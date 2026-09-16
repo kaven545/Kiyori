@@ -1,5 +1,5 @@
 # Format: LF-normalized SHA-256<TAB>repository-relative critical contract file.
-96106B7CA0AE6AB7FF37372F491ACE0A15A2AA45F93EE00602260EBB573BC1B7	app/objectbox-models/default.json
+664D8FE7AE2C13516AC73783E4B8F7D7AB88D2E23C59C2F14EC9DBEDC169B3AC	app/objectbox-models/default.json
 261C3EB58FC1B22018F5CC9F84BC4EFEF2C2F2B93764A1C6CF22A5287E4E9C81	app/objectbox-models/default.json.bak
 F64642B0573B89022FB7E96086383668D59AF1415082CB1CC69255C1DED127D4	app/src/main/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeFailure.aidl
 A64B5533A11483C5218A1B96A7BF9DEF785E59B9408858FC4F14255F4CA8EBD0	app/src/main/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeInformation.aidl

@@ -564,6 +564,7 @@ internal fun KiyoriAppShell(
                             )
                         KiyoriSettingsRoute.MORE_FEATURES ->
                             KiyoriMoreFeaturesSettingsPage(
+                                onOpenStoragePaths = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.STORAGE_PATHS)) },
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 onOpenPermissions = {
                                     onStateChange(
@@ -646,6 +647,15 @@ internal fun KiyoriAppShell(
                                 },
                                 onOpenBrowserWorkspace = onOpenBrowserWorkspace,
                                 modifier = Modifier.fillMaxSize(),
+                            )
+                        KiyoriSettingsRoute.STORAGE_PATHS ->
+                            com.ai.assistance.operit.ui.main.shell.KiyoriStoragePathsPage(
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
+                                onNavigate = { onStateChange(state.openSettingsRoute(it)) },
+                            )
+                        KiyoriSettingsRoute.ARTIFACT_STORAGE ->
+                            com.ai.assistance.operit.ui.features.settings.screens.ArtifactStorageSettingsScreen(
+                                onBackPressed = { onStateChange(state.closeSettingsRoute()) },
                             )
                         KiyoriSettingsRoute.FILE_MANAGER ->
                             KiyoriFileManagerSettingsPage(
