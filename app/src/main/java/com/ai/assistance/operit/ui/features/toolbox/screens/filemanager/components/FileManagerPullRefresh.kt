@@ -3,7 +3,7 @@ package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.compone
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +19,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 
 /** 只消费列表未消费的竖向距离，横向选择仍由文件行处理；惯性到顶不会触发。 */
 @Composable
-internal fun FileManagerPullRefresh(listState: LazyListState, refreshing: Boolean, enabled: Boolean,
+internal fun FileManagerPullRefresh(listState: ScrollableState, refreshing: Boolean, enabled: Boolean,
     onRefresh: () -> Unit, content: @Composable () -> Unit,
 ) {
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }

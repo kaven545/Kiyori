@@ -98,9 +98,13 @@ class FileManagerViewModel(
             current.displayName, FileManagerOpenKind.IMAGE, null)
     }
 
-    fun shareIndexedImage(file: FileItem) {
-        val current = indexedImages(listOf(file)).singleOrNull() ?: return
-        if (!isWriting) pendingShare = FileManagerShareRequest(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, null)
+    fun shareIndexedImages(items: List<FileItem>) {
+        if (isWriting || pendingShare != null) return
+        val targets = indexedImages(items)
+        if (targets.isEmpty()) return
+        pendingShare = FileManagerShareRequest(fileManagerJoinPath(initialStoragePath, targets.first().name),
+            if (targets.size == 1) targets.first().displayName else "${targets.size} 张图片", null,
+            targets.drop(1).map { fileManagerJoinPath(initialStoragePath, it.name) })
     }
 
     fun beginImageAction(items: List<FileItem>, kind: FileManagerActionKind) {
@@ -462,6 +466,7 @@ class FileManagerViewModel(
                                 "${it.name}：${it.message ?: "结果未确认，请检查来源与回收站"}"
                             })
                         if (completed && state.shareAfter) pendingShare = FileManagerShareRequest(destination, state.outputName, state.location.environment)
+                        imageCatalog.invalidate()
                         refreshLocation(state.location)
                         state.files.map { it.name.substringBeforeLast('/', "") }.filter { it.isNotEmpty() }.distinct().forEach {
                             if (fileManagerIsLocal(state.location.environment)) refreshLocation(FileManagerLocation(fileManagerJoinPath(state.location.path, it), null))
@@ -1952,6 +1957,7 @@ class FileManagerViewModel(
                     if (clipboardFiles.isEmpty()) clearClipboard()
                 }
                 if (!closed) {
+                    imageCatalog.invalidate()
                     refreshLocation(request.destination)
                     if (request.moveRequested) refreshLocation(request.source)
                     if (request.indexedImages && request.moveRequested) batch.map { it.name.substringBeforeLast('/', "") }.distinct().forEach {

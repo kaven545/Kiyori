@@ -79,6 +79,73 @@ class FileManagerImageIndexTest {
         assertEquals(setOf("new.jpg"), catalog.selected)
         assertFalse(catalog.loading)
     }
+    @Test fun `visible catalog reuses one snapshot and only rescans after invalidation`() = runTest {
+        var scans = 0
+        val catalog = FileManagerImageCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->
+            scans++; FileManagerImageIndex(root, listOf(image("a.jpg")))
+        }
+        catalog.attach(); runCurrent()
+        assertEquals(1, scans)
+        catalog.detach(); catalog.attach(); runCurrent()
+        assertEquals(1, scans)
+        catalog.detach(); catalog.invalidate(); runCurrent()
+        assertEquals(1, scans)
+        catalog.attach(); runCurrent()
+        assertEquals(2, scans)
+        catalog.invalidate(); runCurrent()
+        assertEquals(3, scans)
+    }
+    @Test fun `hidden policy change discards the old range and reindexes once`() = runTest {
+        var scans = 0
+        var hidden = false
+        val catalog = FileManagerImageCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler),
+            { FileManagerSettings(showHiddenFiles = hidden) }) { root, preferences ->
+            scans++; FileManagerImageIndex(root, if (preferences.showHiddenFiles) listOf(image("a.jpg"), image(".h/b.jpg")) else listOf(image("a.jpg")))
+        }
+        catalog.attach(); runCurrent()
+        assertEquals(listOf("a.jpg"), catalog.index.files.map { it.name })
+        hidden = true; catalog.attach(); runCurrent()
+        assertEquals(2, scans)
+        assertEquals(listOf("a.jpg", ".h/b.jpg"), catalog.index.files.map { it.name })
+        catalog.attach(); runCurrent()
+        assertEquals(2, scans)
+    }
+    @Test fun `interrupted scan is retried instead of counting as a finished empty snapshot`() = runTest {
+        var scans = 0
+        val gate = CompletableDeferred<Unit>()
+        val catalog = FileManagerImageCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->
+            if (++scans == 1) gate.await()
+            FileManagerImageIndex(root, listOf(image("a.jpg")))
+        }
+        catalog.attach(); runCurrent()
+        assertEquals(1, scans); assertFalse(catalog.loaded)
+        catalog.cancel()
+        assertFalse(catalog.loading)
+        catalog.ensureLoaded(); runCurrent()
+        assertEquals(2, scans); assertTrue(catalog.loaded)
+        assertEquals("a.jpg", catalog.index.files.single().name)
+    }
+    @Test fun `selection helpers and filter stay inside the current matching scope`() = runTest {
+        val files = listOf(image("A/a.jpg"), image("A/b.png"), image("B/c.jpg"))
+        val catalog = FileManagerImageCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->
+            FileManagerImageIndex(root, files)
+        }
+        catalog.attach(); runCurrent()
+        catalog.addAll(catalog.matchingFiles("A"))
+        assertEquals(setOf("A/a.jpg", "A/b.png"), catalog.selected)
+        catalog.addAll(catalog.matchingFiles("A"))
+        assertEquals(2, catalog.selected.size)
+        catalog.invert(catalog.matchingFiles("A"))
+        assertTrue(catalog.selected.isEmpty())
+        assertFalse(catalog.hasFilter)
+        catalog.applyFilter(FileManagerFilterDraft(formats = "jpg"))
+        assertTrue(catalog.hasFilter)
+        assertEquals(listOf("A/a.jpg", "B/c.jpg"), catalog.matchingFiles().map { it.name })
+        catalog.query = "b/"
+        assertEquals(listOf("B/c.jpg"), catalog.matchingFiles().map { it.name })
+        assertEquals(listOf("B/c.jpg"), fileManagerImageProjection(catalog.index, null, catalog.query,
+            FileManagerSortMode.NAME, false, catalog.filter).files.map { it.name })
+    }
     @Test fun `scan failure is visible and keeps last successful snapshot`() = runTest {
         var fail = false
         val catalog = FileManagerImageCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->

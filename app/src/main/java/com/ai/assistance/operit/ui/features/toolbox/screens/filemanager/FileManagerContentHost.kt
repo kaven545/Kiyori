@@ -43,16 +43,22 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
     LaunchedEffect(share) {
         val target = share ?: return@LaunchedEffect
         try {
-            val uri = withContext(Dispatchers.IO) {
-                val file = File(com.ai.assistance.operit.core.tools.defaultTool.standard.StandardFileSystemTools(context)
-                    .resolveManagedContentPath(target.path, target.environment ?: "android"))
-                check(file.isFile && file.canRead())
-                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val paths = listOf(target.path) + target.additionalPaths
+            val uris = withContext(Dispatchers.IO) {
+                val tools = com.ai.assistance.operit.core.tools.defaultTool.standard.StandardFileSystemTools(context)
+                paths.map { path ->
+                    val file = File(tools.resolveManagedContentPath(path, target.environment ?: "android"))
+                    check(file.isFile && file.canRead()) { "文件不存在或没有读取权限：${file.name}" }
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                }
             }
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = workspaceMimeTypeForPath(target.path)
-                putExtra(Intent.EXTRA_STREAM, uri)
-                clipData = android.content.ClipData.newRawUri(target.name, uri)
+            val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+                type = if (uris.size == 1) workspaceMimeTypeForPath(target.path) else "image/*"
+                if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris.single())
+                else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                clipData = android.content.ClipData.newRawUri(target.name, uris.first()).apply {
+                    uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+                }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(send, "分享 ${target.name}"))

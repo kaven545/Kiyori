@@ -120,13 +120,17 @@ internal data class KiyoriFileEntryItem(
 
 internal val kiyoriFileCategoryItems =
     listOf(
-        KiyoriFileEntryItem("图片", "内部存储", KiyoriSemanticTone.PINK, Icons.Default.Image),
+        KiyoriFileEntryItem("图片", "0项", KiyoriSemanticTone.PINK, Icons.Default.Image),
         KiyoriFileEntryItem("视频", "0项", KiyoriSemanticTone.RED, Icons.Default.PlayCircle),
         KiyoriFileEntryItem("音频", "0项", KiyoriSemanticTone.PURPLE, Icons.Default.MusicNote),
         KiyoriFileEntryItem("文档", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Description),
         KiyoriFileEntryItem("安装包", "0项", KiyoriSemanticTone.GREEN, Icons.Default.Android),
         KiyoriFileEntryItem("压缩包", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Folder),
     )
+
+/** 图片分类已接入真实索引；其余五类仍是占位，等各自的来源接入后再替换计数。 */
+internal fun kiyoriFileCategoryItems(imageCount: Int): List<KiyoriFileEntryItem> =
+    kiyoriFileCategoryItems.map { if (it.title == "图片") it.copy(count = "${imageCount}项") else it }
 
 internal val kiyoriFileQuickAccessItems =
     listOf(
@@ -240,6 +244,7 @@ private fun kiyoriFileStorageTone(kind: KiyoriFileStorageKind): KiyoriSemanticTo
 internal fun KiyoriFileManagementPage(
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
     onOpenImages: () -> Unit,
+    imageCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -305,7 +310,7 @@ internal fun KiyoriFileManagementPage(
     ) {
         KiyoriFileManagementTopBar()
         Spacer(modifier = Modifier.height(searchGap))
-        KiyoriFileEntryGrid(kiyoriFileCategoryItems, onOpenImages)
+        KiyoriFileEntryGrid(kiyoriFileCategoryItems(imageCount), onOpenImages)
         Spacer(modifier = Modifier.height(sectionGap))
         KiyoriFileSectionHeader("快捷访问")
         Spacer(modifier = Modifier.height(8.dp))

@@ -116,6 +116,33 @@ class FileManagerSourceContractTest {
         assertTrue(source("components/SearchDialogs.kt").contains("KiyoriModalBottomDrawer"))
     }
 
+    @Test fun `image category browses one cached snapshot with file manager chrome`() {
+        val screen = source("FileManagerImagesScreen.kt")
+        // 快照归 ViewModel：页面只声明可见期，离开不再取消或重扫。
+        assertTrue(screen.contains("catalog.attach()"))
+        assertTrue(screen.contains("finally { catalog.detach() }"))
+        assertFalse(screen.contains("catalog.cancel()"))
+        // 扫描只通过下拉指示器表达，不再有线性进度条、刷新菜单项或部分目录不可读提示。
+        assertTrue(screen.contains("FileManagerPullRefresh(gridState, catalog.loading, true, catalog::refresh)"))
+        assertFalse(screen.contains("LinearProgressIndicator"))
+        assertFalse(screen.contains("DropdownMenu"))
+        assertFalse(screen.contains("unreadableCount"))
+        assertFalse(screen.contains("{ Text(\"上一级\") }"))
+        assertTrue(screen.contains("FileManagerImageSelectionTopBar"))
+        assertTrue(screen.contains("FileManagerImageSelectionBar"))
+        assertTrue(screen.contains("FileManagerImageActionMenu"))
+        assertTrue(screen.contains("FileManagerImagePathBar"))
+        val chrome = source("components/FileManagerImageChrome.kt")
+        val browseBar = chrome.substringAfter("fun FileManagerImageBrowseTopBar(").substringBefore("fun FileManagerImageSelectionTopBar(")
+        assertEquals(4, "KiyoriToolbarAction(".toRegex(RegexOption.LITERAL).findAll(browseBar).count())
+        assertFalse(chrome.contains("PrimaryTabRow"))
+        assertTrue(chrome.contains("indication = null"))
+        assertTrue(chrome.contains("actions.chunked(5)"))
+        val catalog = source("viewmodel/FileManagerImageCatalog.kt")
+        assertTrue(catalog.contains("if (active && !loading) refresh()"))
+        assertTrue(catalog.contains("loading = false; dirty = true"))
+    }
+
     @Test fun `new entry and search UI delegate to their state owners`() {
         val screen = source("FileManagerScreen.kt")
         assertTrue(screen.contains("onNew = viewModel::beginCreateEntry"))

@@ -142,6 +142,7 @@ internal fun KiyoriPrimaryRootPage(
     onOpenDownloadSettings: () -> Unit,
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
     onOpenImages: () -> Unit,
+    imageCount: Int = 0,
     onOpenPlayerSettings: () -> Unit,
     onOpenFileManagerSettings: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
@@ -154,6 +155,7 @@ internal fun KiyoriPrimaryRootPage(
             KiyoriFileManagementPage(
                 onOpenFileManagerLocation = onOpenFileManagerLocation,
                 onOpenImages = onOpenImages,
+                imageCount = imageCount,
                 modifier = modifier,
             )
             return

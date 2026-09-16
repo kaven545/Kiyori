@@ -207,7 +207,15 @@ internal fun KiyoriAppShell(
     LaunchedEffect(state.fileManagerSessionOpen) {
         if (!state.fileManagerSessionOpen) fileManagerUiState.removeState("file-manager")
     }
-    val fileManagerViewModel = if (state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER) rememberFileManagerViewModel(LocalContext.current) else null
+    // 文件管理首页与会话共用同一个 ViewModel：会话关闭就销毁它会连同图片索引一起丢弃，
+    // 使每次进入分类页都要重新遍历整个内部存储。首页停留期间保留实例，返回即命中缓存。
+    val fileManagerViewModel = if (state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER ||
+        state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME) rememberFileManagerViewModel(LocalContext.current) else null
+    LaunchedEffect(fileManagerViewModel, state.primaryDestination) {
+        if (state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME) {
+            fileManagerViewModel?.imageCatalog?.ensureLoaded()
+        }
+    }
     val shortcutContext = LocalContext.current
     LaunchedEffect(state.fileManagerShortcutId, fileManagerViewModel) {
         val id = state.fileManagerShortcutId ?: return@LaunchedEffect
@@ -355,6 +363,7 @@ internal fun KiyoriAppShell(
                         fileManagerViewModel?.imageCatalog?.showingLocation = false
                         onStateChange(state.openFileManager(images = true))
                     },
+                    imageCount = fileManagerViewModel?.imageCatalog?.index?.files?.size ?: 0,
                     onOpenDownloadSettings = {
                         onStateChange(
                             state.openSettings(

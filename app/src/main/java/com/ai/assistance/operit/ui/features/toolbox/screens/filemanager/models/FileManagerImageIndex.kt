@@ -21,10 +21,9 @@ data class FileManagerImageFolder(val path: String, val name: String, val count:
 data class FileManagerImageProjection(val folders: List<FileManagerImageFolder>, val files: List<FileItem>)
 
 fun fileManagerImageProjection(index: FileManagerImageIndex, directory: String?, query: String,
-    sort: FileManagerSortMode, descending: Boolean): FileManagerImageProjection {
+    sort: FileManagerSortMode, descending: Boolean, filter: FileManagerFilter = FileManagerFilter()): FileManagerImageProjection {
     val prefix = directory?.takeIf { it.isNotEmpty() }?.plus('/').orEmpty()
-    val matching = index.files.filter { (directory == null || it.name.startsWith(prefix)) &&
-        (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) }
+    val matching = index.files.filter { fileManagerImageMatches(it, directory, query, filter) }
     val folders = linkedMapOf<String, MutableList<FileItem>>()
     val direct = mutableListOf<FileItem>()
     matching.forEach { file ->
@@ -35,12 +34,17 @@ fun fileManagerImageProjection(index: FileManagerImageIndex, directory: String?,
     val comparator = when (sort) {
         FileManagerSortMode.SIZE -> compareBy<FileItem> { it.size }
         FileManagerSortMode.MODIFIED -> compareBy { it.lastModified }
+        FileManagerSortMode.FORMAT -> compareBy { fileManagerExtension(it.displayName) }
         else -> compareBy { it.displayName.lowercase(java.util.Locale.ROOT) }
     }.let { if (descending) it.reversed() else it }.thenBy { it.name }
     return FileManagerImageProjection(folders.map { (name, files) ->
         FileManagerImageFolder(prefix + name, name, files.size, files.maxBy { it.lastModified })
     }.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }, direct.sortedWith(comparator))
 }
+
+fun fileManagerImageMatches(file: FileItem, directory: String?, query: String, filter: FileManagerFilter): Boolean =
+    (directory.isNullOrEmpty() || file.name.startsWith("$directory/")) &&
+        (query.isBlank() || file.name.contains(query.trim(), ignoreCase = true)) && filter.matches(file)
 
 /** 只接受根内规范相对身份，拒绝路径逃逸；真实读写仍由安全文件引擎检查链接和指纹。 */
 fun fileManagerIndexedNameValid(file: FileItem): Boolean = !file.isDirectory &&

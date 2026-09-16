@@ -1498,9 +1498,11 @@ class KiyoriSettingsPagesTest {
             kiyoriFileQuickAccessItems.map(KiyoriFileEntryItem::title),
         )
         assertTrue(
-            (kiyoriFileCategoryItems.drop(1) + kiyoriFileQuickAccessItems).all { item -> item.count == "0项" },
+            (kiyoriFileCategoryItems + kiyoriFileQuickAccessItems).all { item -> item.count == "0项" },
         )
-        assertEquals("内部存储", kiyoriFileCategoryItems.first().count)
+        // 图片入口显示真实索引数量；其余分类在各自来源接入前保持占位。
+        assertEquals("128项", kiyoriFileCategoryItems(128).first().count)
+        assertTrue(kiyoriFileCategoryItems(128).drop(1).all { item -> item.count == "0项" })
     }
 
     @Test
