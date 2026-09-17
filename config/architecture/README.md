@@ -4,6 +4,14 @@
 
 ## 文件职责
 
+2026-09-18 文档工作台：审阅 Shell 单一模态 Host、文件管理正文状态移交和原主题复用后，
+更新 Shell 归一化哈希、增加 `DocumentWorkbenchHost` 的精确桥接 import，并将该文件登记为
+`KiyoriSettingsTheme` 的实际消费者。没有扩大包根或任意 import 允许范围。正文、草稿和
+AI 修订归唯一 `DocumentWorkspace`，办公执行仍归 ToolPkg；见[文档契约](../../docs/doc-src/architecture/document_workbench.md)。
+根 Composable 同时增加来源保持的办公 route 往返：使用原 Router 的新 route instance，返回
+原 Shell 状态并恢复文档工作台；独立于仅在抽屉打开时有效的选择回调。相应根哈希与精确 import
+同步，普通 AI 抽屉、设置和浏览器返回逻辑不变。
+
 2026-09-18 性能轮次经源码审查，将 Application 的后台职责偏好读取改为应用协程挂起读取，
 同步更新 `m03-application-normalized-sha256.txt`；原启用条件、服务所有者与失败日志保留。
 线程边界及验收见[运行性能专项](../../docs/TODO/runtime_performance_refinement/index.md)。

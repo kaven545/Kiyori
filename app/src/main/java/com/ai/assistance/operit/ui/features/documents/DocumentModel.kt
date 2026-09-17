@@ -1,0 +1,90 @@
+package com.ai.assistance.operit.ui.features.documents
+
+import java.nio.ByteBuffer
+import java.util.Locale
+
+internal const val DOCUMENT_EDIT_LIMIT = 1024 * 1024
+internal const val DOCUMENT_READ_LIMIT = 16 * 1024 * 1024
+internal const val DOCUMENT_FILE_LIMIT = 64 * 1024 * 1024
+internal const val DOCUMENT_AI_LIMIT = 24000
+
+internal enum class DocumentKind(val label: String, val editable: Boolean = false) {
+    TEXT("文本", true), CODE("代码", true), MARKDOWN("Markdown", true), EPUB("电子书"),
+    PDF("PDF"), DOCX("Word 结构阅读"), XLSX("工作表结构阅读"), PPTX("幻灯片结构阅读");
+
+    companion object {
+        fun detect(name: String): DocumentKind? = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+            "md", "markdown", "mdown" -> MARKDOWN
+            "txt", "log", "csv", "tsv" -> TEXT
+            "epub" -> EPUB
+            "pdf" -> PDF
+            "docx" -> DOCX
+            "xlsx" -> XLSX
+            "pptx" -> PPTX
+            "py", "js", "ts", "tsx", "jsx", "json", "jsonl", "yaml", "yml", "xml", "html", "htm",
+            "css", "scss", "kt", "kts", "java", "c", "cpp", "h", "hpp", "rs", "go", "sh", "bash",
+            "ps1", "sql", "toml", "ini", "cfg", "conf", "properties", "gradle", "dart", "mjs", "cjs", "svg" -> CODE
+            else -> if (name.lowercase(Locale.ROOT) in setOf("readme", "license", "makefile", "dockerfile", ".gitignore", ".env")) CODE else null
+        }
+    }
+}
+
+internal data class DocumentSection(val title: String, val text: String)
+internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null)
+internal data class DocumentRevision(val identity: String, val revision: Long, val original: String, val replacement: String) {
+    fun applyTo(identity: String, revision: Long, current: String): String {
+        require(this.identity == identity && this.revision == revision && original == current) {
+            "文档已发生变化，请重新生成建议；旧建议不能覆盖当前内容"
+        }
+        validateEditableText(replacement)
+        return replacement
+    }
+}
+
+internal fun validateEditableText(text: String) {
+    require(text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT) {
+        "编辑内容超过 1 MiB；可继续阅读，但不能截断保存"
+    }
+    require('\u0000' !in text) { "文本包含二进制内容" }
+}
+
+internal fun decodeDocumentText(bytes: ByteArray): String {
+    require(bytes.size <= DOCUMENT_READ_LIMIT) { "文本超过 16 MiB 阅读上限" }
+    val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
+    require('\u0000' !in text) { "不是 UTF-8 文本；请先转换编码" }
+    return text
+}
+
+/** 阅读分段保持全部字符；任何超长单行也不能制造一个无限大的 Compose Text。 */
+internal fun documentTextSections(text: String, markdown: Boolean = false): List<DocumentSection> {
+    if (text.isEmpty()) return listOf(DocumentSection("正文", ""))
+    val result = mutableListOf<DocumentSection>()
+    var start = 0
+    val heading = if (markdown) Regex("^#{1,6} +(.+)$") else Regex("^第[零一二三四五六七八九十百千万两0-9]+[章节卷回部篇].{0,80}$")
+    var title = "正文"
+    var offset = 0
+    while (offset < text.length) {
+        val newline = text.indexOf('\n', offset)
+        val nextOffset = if (newline < 0) text.length else newline + 1
+        val line = text.substring(offset, if (newline < 0) text.length else newline)
+        val nextTitle = heading.find(line.trim())?.let { if (markdown) it.groupValues[1] else it.value }
+        if (offset > start && (nextTitle != null || offset - start >= 12000)) {
+            appendBoundedSections(result, title, text.substring(start, offset))
+            start = offset
+            title = nextTitle ?: "续读 ${result.size + 1}"
+        } else if (offset == start && nextTitle != null) title = nextTitle
+        offset = nextOffset
+    }
+    if (start < text.length) appendBoundedSections(result, title, text.substring(start))
+    return result
+}
+
+private fun appendBoundedSections(target: MutableList<DocumentSection>, title: String, text: String) {
+    var start = 0
+    while (start < text.length) {
+        var end = (start + 24000).coerceAtMost(text.length)
+        if (end < text.length && text[end - 1].isHighSurrogate()) end--
+        target += DocumentSection(if (start == 0) title else "$title · 续", text.substring(start, end))
+        start = end
+    }
+}

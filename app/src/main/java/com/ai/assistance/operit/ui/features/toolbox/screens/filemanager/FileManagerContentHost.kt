@@ -24,8 +24,6 @@ import androidx.core.content.FileProvider
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceImagePreview
 import com.ai.assistance.operit.core.player.*
 import com.ai.assistance.operit.ui.features.player.PlayerActivity
-import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.CodeEditor
-import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.LanguageDetector
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.workspaceMimeTypeForPath
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
@@ -34,7 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** 内容页面只消费文件管理会话；媒体交给唯一 PlayerSession，文本复用现有 NativeCodeEditor。 */
+/** 内容页面只消费文件管理会话；媒体交给唯一 PlayerSession，文档交给共享 DocumentWorkspace。 */
 @Composable
 internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrowserUrl: ((String) -> Unit)? = null) {
     val context = LocalContext.current
@@ -69,6 +67,13 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
     var imagePreview by remember { mutableStateOf<Pair<String, Uri>?>(null) }
     LaunchedEffect(request?.id) {
         val target = request ?: return@LaunchedEffect
+        if (target.kind == FileManagerOpenKind.TEXT || target.kind == FileManagerOpenKind.DOCUMENT) {
+            com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(context)
+                .open(target.path, target.name, target.environment, forceText = target.kind == FileManagerOpenKind.TEXT &&
+                    com.ai.assistance.operit.ui.features.documents.DocumentKind.detect(target.name) == null)
+            viewModel.finishOpen(target.id)
+            return@LaunchedEffect
+        }
         try {
             val uri = withContext(Dispatchers.IO) {
                 val file = File(com.ai.assistance.operit.core.tools.defaultTool.standard.StandardFileSystemTools(context)
@@ -96,7 +101,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
                     setDataAndType(uri, workspaceMimeTypeForPath(target.path))
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }, "打开方式"))
-                FileManagerOpenKind.TEXT -> error("文本由文件管理会话加载")
+                FileManagerOpenKind.TEXT, FileManagerOpenKind.DOCUMENT -> error("文档由共享工作台加载")
             }
             viewModel.finishOpen(target.id)
         } catch (cancelled: CancellationException) { throw cancelled
@@ -123,64 +128,5 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
                 }
             }
         }
-    }
-    viewModel.textDocument?.let { document ->
-        FileManagerTextEditor(document, !viewModel.isWriting, viewModel::updateTextDocument, viewModel::saveTextCopy, viewModel::closeTextDocument)
-    }
-}
-
-@Composable
-private fun FileManagerTextEditor(
-    document: FileManagerTextState, canSave: Boolean, onChange: (String) -> Unit, onSaveCopy: (String) -> Unit, onClose: () -> Unit,
-) {
-    var confirmClose by remember(document.id) { mutableStateOf(false) }
-    var showSave by remember(document.id) { mutableStateOf(false) }
-    var copyName by remember(document.id) { mutableStateOf(document.name.substringBeforeLast('.', document.name) + "_edited" +
-        document.name.substringAfterLast('.', "").takeIf(String::isNotEmpty)?.let { ".$it" }.orEmpty()) }
-    var softWrap by remember { mutableStateOf(true) }
-    val close = { if (!document.saving) { if (document.dirty) confirmClose = true else onClose() } }
-    LaunchedEffect(document.savedPath) { if (document.savedPath != null) showSave = false }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false)) {
-        BackHandler(onBack = close)
-        Surface(Modifier.fillMaxSize().imePadding()) {
-            Column {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = close, enabled = !document.saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件列表") }
-                    Text(document.name + if (document.dirty) " · 未保存" else "", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    IconToggleButton(checked = softWrap, onCheckedChange = { softWrap = it }) { Icon(Icons.AutoMirrored.Rounded.WrapText, "自动换行") }
-                    TextButton(onClick = { showSave = true }, enabled = document.readable && canSave && !document.unknown) { Text("另存副本") }
-                }
-                Text("UTF-8 · 原文件保留", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                document.savedPath?.let { Text("已保存：$it", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall) }
-                document.error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
-                if (!canSave && !document.saving) Text("等待当前文件操作完成后可保存副本", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-                if (document.loading || document.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (document.readable) Box(Modifier.weight(1f)) {
-                    CodeEditor(code = document.content, language = LanguageDetector.detectLanguage(document.name), onCodeChange = onChange,
-                        readOnly = document.saving, softWrap = softWrap, enableCompletion = false)
-                }
-            }
-        }
-        if (showSave) AlertDialog(
-            onDismissRequest = { if (!document.saving) showSave = false },
-            properties = DialogProperties(dismissOnBackPress = !document.saving, dismissOnClickOutside = false),
-            title = { Text("另存文本副本") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("保存在原目录；同名文件不会被覆盖。")
-                OutlinedTextField(copyName, { copyName = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("副本名称") }, enabled = !document.saving && !document.unknown,
-                    isError = fileManagerNameError(copyName) != null,
-                    supportingText = { fileManagerNameError(copyName)?.let { Text(it) } })
-                document.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (document.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            } },
-            confirmButton = { TextButton(onClick = { onSaveCopy(copyName) }, enabled = canSave && !document.unknown && fileManagerNameError(copyName) == null) { Text("保存副本") } },
-            dismissButton = { TextButton(onClick = { showSave = false }, enabled = !document.saving) { Text(if (document.unknown) "关闭并检查目录" else "取消") } },
-        )
-        if (confirmClose) AlertDialog(onDismissRequest = { confirmClose = false }, title = { Text("关闭前有未保存的修改") },
-            text = { Text("可以返回编辑器另存副本，或放弃本次修改。原文件不会改变。") },
-            confirmButton = { TextButton(onClick = { confirmClose = false }) { Text("继续编辑") } },
-            dismissButton = { TextButton(onClick = onClose, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("放弃修改并关闭") } })
     }
 }

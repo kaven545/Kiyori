@@ -70,55 +70,16 @@ class FileManagerContentLifecycleTest {
         model.finishOpen(request.id)
         assertNull(model.pendingOpen)
     }
-    @Test fun `text uses bounded read and closing cancels late publication`() = runTest(dispatcher) {
-        val model = model()
-        readGate = CompletableDeferred()
-        openText(model)
-        assertTrue(model.textDocument!!.loading)
-        model.closeTextDocument()
-        readGate!!.complete(Unit)
-        scheduler.runCurrent()
-        assertNull(model.textDocument)
-        assertTrue(calls.any { it.parameters.any { p -> p.name == "read_mode" && p.value == "bounded_utf8" } })
-    }
-    @Test fun `save copy freezes original location and prevents duplicate submission`() = runTest(dispatcher) {
+    @Test fun `text delegates immutable source to document workspace without a second read`() = runTest(dispatcher) {
         val model = model(); openText(model)
-        model.updateTextDocument("edited")
-        saveGate = CompletableDeferred()
-        model.saveTextCopy("copy.txt"); model.saveTextCopy("other.txt")
-        scheduler.runCurrent()
-        assertTrue(model.isWriting)
-        model.navigateToPath("/other")
-        model.closeTextDocument()
-        assertNotNull(model.textDocument)
-        saveGate!!.complete(Unit); scheduler.runCurrent()
-        val writes = calls.filter { it.name == "create_file" }
-        assertEquals(1, writes.size)
-        assertEquals("/storage/test/copy.txt", writes.single().parameters.first { it.name == "path" }.value)
-        assertEquals("no_replace_text", writes.single().parameters.first { it.name == "create_mode" }.value)
-        assertFalse(model.textDocument!!.dirty)
-        assertFalse(model.isWriting)
-    }
-    @Test fun `original name and traversal never write`() = runTest(dispatcher) {
-        val model = model(); openText(model)
-        model.saveTextCopy("note.txt"); model.saveTextCopy("../bad.txt"); scheduler.runCurrent()
-        assertFalse(calls.any { it.name == "create_file" })
-        assertNotNull(model.textDocument!!.error)
-    }
-    @Test fun `unknown save retains draft and blocks retry`() = runTest(dispatcher) {
-        val model = model(); openText(model); model.updateTextDocument("draft")
-        failSave = true
-        model.saveTextCopy("copy.txt"); scheduler.runCurrent()
-        assertTrue(model.textDocument!!.unknown)
-        assertEquals("draft", model.textDocument!!.content)
-        model.saveTextCopy("copy2.txt"); scheduler.runCurrent()
-        assertEquals(1, calls.count { it.name == "create_file" })
-    }
-    @Test fun `failed read cannot save an empty replacement`() = runTest(dispatcher) {
-        val model = model(); failRead = true; openText(model)
-        model.updateTextDocument("fake"); model.saveTextCopy("copy.txt"); scheduler.runCurrent()
-        assertFalse(model.textDocument!!.readable)
-        assertFalse(calls.any { it.name == "create_file" })
+        val request = model.pendingOpen!!
+        assertEquals(FileManagerOpenKind.TEXT, request.kind)
+        assertEquals("/storage/test/note.txt", request.path)
+        assertFalse(calls.any { it.name == "read_file_full" || it.name == "create_file" })
+        model.finishOpen(request.id + 1)
+        assertSame(request, model.pendingOpen)
+        model.finishOpen(request.id)
+        assertNull(model.pendingOpen)
     }
     @Test fun `content routing handles uppercase media TypeScript CSV and extensionless text`() {
         fun kind(name: String) = fileManagerOpenKind(FileItem(name, false))
@@ -130,23 +91,18 @@ class FileManagerContentLifecycleTest {
         val model = model()
         model.navigateToPath("/", "network:test"); scheduler.runCurrent()
         openText(model)
-        assertNull(model.textDocument)
         assertNull(model.pendingOpen)
         assertNotNull(model.openError)
         assertFalse(calls.any { it.name == "read_file_full" })
     }
-    @Test fun `linux text and media retain guest environment through open and save`() = runTest(dispatcher) {
+    @Test fun `linux document delegation retains guest environment and source`() = runTest(dispatcher) {
         val model = model()
-        model.navigateToPath("/workspace", "linux"); scheduler.runCurrent()
-        openText(model)
-        assertEquals("linux", model.textDocument!!.environment)
-        assertTrue(calls.last { it.name == "read_file_full" }.parameters.any { it.name == "environment" && it.value == "linux" })
-        model.updateTextDocument("edited"); model.saveTextCopy("copy.txt"); scheduler.runCurrent()
-        assertTrue(calls.last { it.name == "create_file" }.parameters.any { it.name == "environment" && it.value == "linux" })
-        model.closeTextDocument()
+        model.navigateToPath("/workspace", "linux"); scheduler.runCurrent(); openText(model)
+        assertEquals("linux", model.pendingOpen!!.environment)
+        assertEquals("/workspace/note.txt", model.pendingOpen!!.path)
+        model.finishOpen(model.pendingOpen!!.id)
         model.openEntry(model.files.first { it.name == "movie.mp4" })
         assertEquals("linux", model.pendingOpen!!.environment)
         assertEquals("/workspace/movie.mp4", model.pendingOpen!!.path)
     }
-
 }

@@ -204,22 +204,16 @@ class FileManagerCategoryActionsTest {
 
     @Test fun `every category opens and shares its indexed source without using the active directory`() = runTest(dispatcher) {
         val cases = mapOf("A/movie.mp4" to FileManagerOpenKind.MEDIA, "B/song.mp3" to FileManagerOpenKind.MEDIA,
-            "C/note.txt" to FileManagerOpenKind.TEXT, "C/book.pdf" to FileManagerOpenKind.SYSTEM,
+            "C/note.txt" to FileManagerOpenKind.TEXT, "C/book.pdf" to FileManagerOpenKind.DOCUMENT,
             "D/app.apk" to FileManagerOpenKind.SYSTEM)
         val entries = cases.keys.map { FileItem(it, false, fullPath = "/storage/test/$it", displayName = it.substringAfterLast('/')) }
         val model = model(entries)
         entries.forEach { file ->
             model.categoryCatalog.enter(requireNotNull(FileManagerCategory.from(file)))
             model.openIndexedFile(file)
-            if (cases[file.name] == FileManagerOpenKind.TEXT) {
-                assertEquals("/storage/test/${file.name}", model.textDocument!!.path)
-                assertNull(model.pendingOpen)
-                model.closeTextDocument()
-            } else {
-                assertEquals("/storage/test/${file.name}", model.pendingOpen!!.path)
-                assertEquals(cases[file.name], model.pendingOpen!!.kind)
-                model.finishOpen(model.pendingOpen!!.id)
-            }
+            assertEquals("/storage/test/${file.name}", model.pendingOpen!!.path)
+            assertEquals(cases[file.name], model.pendingOpen!!.kind)
+            model.finishOpen(model.pendingOpen!!.id)
             model.shareIndexedFiles(listOf(file))
             assertEquals("/storage/test/${file.name}", model.pendingShare!!.path)
             model.finishShare()
@@ -249,20 +243,12 @@ class FileManagerCategoryActionsTest {
         assertEquals(0, writes)
     }
 
-    @Test fun `indexed document uses bounded text reader and copy save invalidates the catalog`() = runTest(dispatcher) {
+    @Test fun `indexed document delegates source rather than active pane to workbench`() = runTest(dispatcher) {
         val file = FileItem("Docs/readme.txt", false, fullPath = "/storage/test/Docs/readme.txt", displayName = "readme.txt")
         val model = model(listOf(file)); model.categoryCatalog.enter(FileManagerCategory.DOCUMENT)
         model.openIndexedFile(file); runCurrent()
-        assertNull(model.pendingOpen)
-        assertTrue(model.textDocument!!.readable)
-        assertEquals("example", model.textDocument!!.content)
-        val read = requests.single { it.name == "read_file_full" }
-        assertEquals("/storage/test/Docs/readme.txt", read.parameter("path"))
-        assertEquals("bounded_utf8", read.parameter("read_mode"))
-        model.saveTextCopy("copy.txt"); runCurrent()
-        val write = requests.single { it.name == "create_file" }
-        assertEquals("/storage/test/Docs/copy.txt", write.parameter("path"))
-        assertEquals("no_replace_text", write.parameter("create_mode"))
-        assertEquals("/storage/test/Docs/copy.txt", model.textDocument!!.savedPath)
+        assertEquals("/storage/test/Docs/readme.txt", model.pendingOpen!!.path)
+        assertEquals(FileManagerOpenKind.TEXT, model.pendingOpen!!.kind)
+        assertFalse(requests.any { it.name == "read_file_full" || it.name == "create_file" })
     }
 }

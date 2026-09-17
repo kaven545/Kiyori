@@ -1,5 +1,7 @@
 package com.kiyori.app
 
+import com.ai.assistance.operit.ui.features.documents.DocumentWorkspace
+
 import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -309,6 +311,8 @@ fun KiyoriApp(
 
     // 跟踪是否是返回操作
     var isNavigatingBack by remember { mutableStateOf(false) }
+    // 办公控制台由原 Router 执行；返回时恢复工作台进入前的 Shell 来源，不借用抽屉点击门禁。
+    var documentOfficeReturn by remember { mutableStateOf<Pair<String, KiyoriShellState>?>(null) }
 
     var lastHandledShortcutRequestId by remember { mutableLongStateOf(0L) }
     var lastHandledRouteRequestId by remember { mutableLongStateOf(0L) }
@@ -568,6 +572,14 @@ fun KiyoriApp(
     }
 
     fun performGoBack() {
+        val documentReturn = documentOfficeReturn
+        if (documentReturn?.first == routerState.currentEntry.instanceId && routerState.canPop) {
+            routerState.pop()
+            updateShellState(documentReturn.second)
+            documentOfficeReturn = null
+            DocumentWorkspace.getInstance(context).show()
+            return
+        }
         if (routerState.canPop) {
             isNavigatingBack = true
             val nextShellState =
@@ -843,6 +855,12 @@ fun KiyoriApp(
                 networkType = networkType,
                 browserWindowCount = browserWindowCount,
                 onAiDrawerEntrySelected = ::selectAiDrawerEntry,
+                onOpenDocumentOffice = { entry ->
+                    val route = routerState.navigate(routeId = entry.routeId, args = entry.routeArgs,
+                        routeSpec = navigationModel.routesById[entry.routeId]?.copy(reuseOnTop = false))
+                    documentOfficeReturn = route.instanceId to shellState
+                    updateShellState(shellState.showSoftwareHomePage(SoftwareHomePage.AI_HOME))
+                },
                 onOpenAiHome = { openAiHome(AiHomeQuickAction.FOCUS_INPUT) },
                 onAiQuickAction = { action -> openAiHome(action) },
                 onAiHomeSettled = PendingAiHomeActionHandler::markAiHomeReady,

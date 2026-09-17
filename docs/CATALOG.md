@@ -275,6 +275,12 @@
 | --- | --- |
 | [index.md](TODO/dependabot_security_remediation/index.md) | Dependabot 安全告警修复 |
 
+## docs/TODO/document_workbench
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/document_workbench/index.md) | 统一文档工作台 |
+
 ## docs/TODO/documentation_system_refinement
 
 | 文档 | 用途或标题 |
@@ -811,6 +817,7 @@
 | [browser_extension_development.md](doc-src/architecture/browser_extension_development.md) | AI 浏览器扩展与脚本开发 |
 | [browser_plugin_platform.md](doc-src/architecture/browser_plugin_platform.md) | 浏览器插件平台与插件中心架构 |
 | [chat_runtime_foreground_service_plan.md](doc-src/architecture/chat_runtime_foreground_service_plan.md) | 双 Session 聊天 Runtime 上移到前台服务方案 |
+| [document_workbench.md](doc-src/architecture/document_workbench.md) | 文档工作台架构 |
 | [kiyori_file_manager.md](doc-src/architecture/kiyori_file_manager.md) | Kiyori 内置文件管理器设计 |
 | [kiyori_iconography.md](doc-src/architecture/kiyori_iconography.md) | Kiyori 图标用途与配色规范 |
 | [kiyori_material_surfaces.md](doc-src/architecture/kiyori_material_surfaces.md) | Kiyori Material 3 材质与表面规范 |
@@ -917,6 +924,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](user-guide/README.md) | Kiyori 使用指南 |
+| [document_workbench.md](user-guide/document_workbench.md) | 文档工作台 |
 | [extensions.md](user-guide/extensions.md) | 扩展与工具使用 |
 | [files_and_workspaces.md](user-guide/files_and_workspaces.md) | 文件、工作区与 AI 产物 |
 | [getting_started.md](user-guide/getting_started.md) | 首次使用 |

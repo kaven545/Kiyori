@@ -19,3 +19,4 @@ com.ai.assistance.operit.R
 com.ai.assistance.operit.ui.main.AiHomeQuickAction
 com.ai.assistance.operit.ui.main.PendingAiHomeActionHandler
 com.ai.assistance.operit.util.NetworkUtils
+com.ai.assistance.operit.ui.features.documents.DocumentWorkspace

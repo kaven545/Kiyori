@@ -4,6 +4,7 @@ com.ai.assistance.operit.ui.features.about.screens.KiyoriOpenSourceLicensesPage
 com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocument
 com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocumentScreen
 com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocumentsScreen
+com.ai.assistance.operit.ui.features.documents.DocumentWorkbenchHost
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerScreen
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.KiyoriFileManagerMinimizedIndicator
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.rememberFileManagerViewModel

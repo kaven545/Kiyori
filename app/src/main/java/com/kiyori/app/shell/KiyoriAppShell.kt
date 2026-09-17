@@ -65,6 +65,7 @@ import com.ai.assistance.operit.ui.main.shell.KiyoriMoreFeaturesSettingsPage
 import com.ai.assistance.operit.ui.main.shell.KiyoriNetworkProxySettingsPage
 import com.ai.assistance.operit.ui.main.shell.KiyoriPlayerSettingsPage
 import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
+import com.ai.assistance.operit.ui.features.documents.DocumentWorkbenchHost
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import com.kiyori.design.theme.KiyoriBrowserTheme
@@ -105,6 +106,7 @@ internal fun KiyoriAppShell(
     networkType: String,
     browserWindowCount: Int,
     onAiDrawerEntrySelected: (NavigationEntrySpec) -> Unit,
+    onOpenDocumentOffice: (NavigationEntrySpec) -> Unit,
     onOpenAiHome: () -> Unit,
     onAiQuickAction: (AiHomeQuickAction) -> Unit,
     onAiHomeSettled: () -> Unit,
@@ -837,6 +839,10 @@ internal fun KiyoriAppShell(
             onEntrySelected = onAiDrawerEntrySelected,
             modifier = Modifier.fillMaxSize().zIndex(40f),
         )
+        DocumentWorkbenchHost(onOpenOffice = onOpenDocumentOffice, onFilesChanged = {
+            fileManagerViewModel?.categoryCatalog?.invalidate()
+            fileManagerViewModel?.refreshVisibleDirectories()
+        })
     }
 }
 

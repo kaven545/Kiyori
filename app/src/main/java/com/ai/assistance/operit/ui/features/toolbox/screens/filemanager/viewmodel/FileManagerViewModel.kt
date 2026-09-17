@@ -94,7 +94,7 @@ class FileManagerViewModel(
 
     fun openIndexedFile(file: FileItem) {
         val current = indexedFiles(listOf(file)).singleOrNull() ?: return
-        if (pendingOpen != null || textDocument != null || isWriting) return
+        if (pendingOpen != null || isWriting) return
         if (fileManagerCategoryCanExtract(current)) {
             extractIndexedArchive(current)
             return
@@ -295,7 +295,7 @@ class FileManagerViewModel(
     private var closed = false
     var renameState by mutableStateOf(FileManagerRenameState())
         private set
-    val isWriting: Boolean get() = transferState.running || renameState.running || isCreating || textDocument?.saving == true || actionState?.running == true
+    val isWriting: Boolean get() = transferState.running || renameState.running || isCreating || actionState?.running == true
 
     var actionState by mutableStateOf<FileManagerActionState?>(null)
         private set
@@ -527,10 +527,7 @@ class FileManagerViewModel(
         private set
     var openError by mutableStateOf<String?>(null)
         private set
-    var textDocument by mutableStateOf<FileManagerTextState?>(null)
-        private set
     private var contentGeneration = 0L
-    private var contentJob: Job? = null
 
     fun dismissOpenError() { openError = null }
 
@@ -551,7 +548,7 @@ class FileManagerViewModel(
             beginContextAction(FileManagerActionKind.RESTORE)
             return
         }
-        if (isLoading || error != null || textDocument != null || pendingOpen != null) return
+        if (isLoading || error != null || pendingOpen != null) return
         val current = files.firstOrNull { it.name == file.name } ?: return
         if (current.isDirectory) { navigateToDirectory(current); return }
         val path = fileManagerJoinPath(currentPath, current.name)
@@ -563,89 +560,11 @@ class FileManagerViewModel(
         openManagedContent(path, current.name, preferredKind ?: fileManagerOpenKind(current), environment)
     }
 
-    /** 目录与分类共用同一个内容生命周期及有界文本读取，不把文本请求交给外部 Intent。 */
+    /** 文档只传递来源给唯一工作台；不在文件管理会话复制编辑缓冲区。 */
     private fun openManagedContent(path: String, name: String, kind: FileManagerOpenKind, environment: String?) {
-        val id = ++contentGeneration
         openError = null
-        if (kind != FileManagerOpenKind.TEXT) {
-            pendingOpen = FileManagerOpenRequest(id, path, name, kind, environment)
-            return
-        }
-        textDocument = FileManagerTextState(id, path, environment, name)
-        contentJob = viewModelScope.launch {
-            try {
-                val result = withContext(directoryDispatcher) {
-                    executeDirectoryTool(AITool("read_file_full", listOf(
-                        ToolParameter("path", path), ToolParameter("read_mode", "bounded_utf8"),
-                        ToolParameter("environment", environment ?: "android"),
-                    )))
-                }
-                if (textDocument?.id != id || closed) return@launch
-                val data = result.result as? com.ai.assistance.operit.core.tools.FileContentData
-                check(result.success && data != null) { result.error ?: "未能读取文本" }
-                textDocument = textDocument?.copy(content = data.content, savedContent = data.content, loading = false, readable = true)
-            } catch (cancelled: CancellationException) { throw cancelled
-            } catch (failure: Exception) {
-                if (textDocument?.id == id && !closed) textDocument = textDocument?.copy(loading = false, error = failure.message ?: "读取失败")
-            }
-        }
+        pendingOpen = FileManagerOpenRequest(++contentGeneration, path, name, kind, environment)
     }
-
-    fun updateTextDocument(content: String) {
-        val document = textDocument ?: return
-        if (!document.readable || document.loading || document.saving) return
-        textDocument = document.copy(content = content)
-    }
-
-    fun closeTextDocument() {
-        if (textDocument?.saving == true) return
-        contentJob?.cancel()
-        textDocument = null
-        contentGeneration++
-    }
-
-    fun saveTextCopy(name: String) {
-        val document = textDocument ?: return
-        if (!document.readable || document.loading || isWriting || document.unknown) return
-        val nameError = fileManagerNameError(name)
-        if (nameError != null) { textDocument = document.copy(error = nameError); return }
-        val parent = fileManagerParentPath(document.path) ?: "/"
-        val destination = fileManagerJoinPath(parent, name)
-        if (destination == document.path) {
-            textDocument = document.copy(error = "另存副本需要使用其他名称，原文件保持不变")
-            return
-        }
-        textDocument = document.copy(saving = true, error = null)
-        viewModelScope.launch {
-            // 写入提交后即使界面被清理也保留工具终态；未知结果不能自动重放。
-            withContext(NonCancellable) {
-                try {
-                    val result = withContext(directoryDispatcher) {
-                        executeDirectoryTool(AITool("create_file", listOf(
-                            ToolParameter("path", destination), ToolParameter("new", document.content),
-                            ToolParameter("create_mode", "no_replace_text"),
-                            ToolParameter("environment", document.environment ?: "android"),
-                        )))
-                    }
-                    if (closed || textDocument?.id != document.id) return@withContext
-                    val operation = result.result as? FileOperationData
-                    val uncertain = operation == null || operation.stagingPath != null
-                    textDocument = if (result.success && operation?.successful == true) document.copy(
-                        saving = false, savedContent = document.content, savedPath = destination,
-                    ) else document.copy(saving = false, error = result.error ?: "保存失败", unknown = uncertain)
-                    if (result.success || uncertain) categoryCatalog.invalidate()
-                    if (result.success) {
-                        refreshLocation(FileManagerLocation(parent, document.environment))
-                    }
-                } catch (failure: Exception) {
-                    if (!closed) categoryCatalog.invalidate()
-                    if (!closed && textDocument?.id == document.id) textDocument = document.copy(
-                        saving = false, unknown = true, error = "保存结果未知，请检查目标目录；不会自动再次保存",)
-                }
-            }
-        }
-    }
-
 
     // 剪贴板状态
     var clipboardFiles = mutableStateListOf<FileItem>()

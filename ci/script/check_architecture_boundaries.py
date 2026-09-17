@@ -418,6 +418,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "browser/WebSessionBrowserScreen.kt",
     },
     "KiyoriSettingsTheme": {
+        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
         "ConversationDetailsScreen.kt",

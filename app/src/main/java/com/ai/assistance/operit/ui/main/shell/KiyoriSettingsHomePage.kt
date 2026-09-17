@@ -84,6 +84,7 @@ internal enum class KiyoriSettingsHomeAction {
     OPEN_DOWNLOAD_SETTINGS,
     OPEN_PLAYER_SETTINGS,
     OPEN_FILE_MANAGER_SETTINGS,
+    OPEN_DOCUMENT_WORKBENCH,
     OPEN_APPEARANCE_SETTINGS,
     OPEN_DATA_SETTINGS,
     OPEN_MORE_FEATURES,
@@ -180,9 +181,10 @@ internal val kiyoriSettingsHomeGroups =
                 KiyoriSettingsHomeIconPalette.MUSIC_PLAYER,
             ),
             KiyoriSettingsHomeEntry(
-                "文档阅读器",
+                "文档工作台",
                 Icons.AutoMirrored.Outlined.MenuBook,
                 KiyoriSettingsHomeIconPalette.DOCUMENT_READER,
+                KiyoriSettingsHomeAction.OPEN_DOCUMENT_WORKBENCH,
             ),
         ),
         listOf(
@@ -487,6 +489,7 @@ private fun KiyoriSettingsHomeRow(
     onOpenMoreFeatures: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val documentContext = LocalContext.current
     val iconColors = entry.iconPalette.resolveSettingsHomeIconColors()
     val isInteractive = entry.action != KiyoriSettingsHomeAction.NONE
     Row(
@@ -504,6 +507,8 @@ private fun KiyoriSettingsHomeRow(
                         KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS -> onOpenDownloadSettings()
                         KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS -> onOpenPlayerSettings()
                         KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS -> onOpenFileManagerSettings()
+                        KiyoriSettingsHomeAction.OPEN_DOCUMENT_WORKBENCH ->
+                            com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(documentContext).show()
                         KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS ->
                             onOpenAppearanceSettings()
                         KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS -> onOpenDataSettings()
