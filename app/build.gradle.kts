@@ -1297,6 +1297,7 @@ dependencies {
     // Base Android dependencies
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.documentfile)
     implementation(libs.material)
     implementation(libs.lifecycle.runtime.ktx)
 
