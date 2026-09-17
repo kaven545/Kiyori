@@ -26,10 +26,13 @@ D:\10_Project\Kiyori
 
 ## 备份目录结构
 
+> 本节是重构实施期的 runbook 记录。该重构已完成，其回滚备份根已于 2026-09-17 退役并删除，
+> 磁盘上不再存在；下方结构保留原文，作为再次执行同类重构时的目录模板，不是当前可访问的资源。
+
 正式实施时使用：
 
 ```text
-D:\10_Project\Kiyori-backups\
+<仓库外备份根>\
 └── 2026-07-31-pre-refactor-<baseline-short-sha>\
     ├── manifests\
     │   ├── git-state.txt

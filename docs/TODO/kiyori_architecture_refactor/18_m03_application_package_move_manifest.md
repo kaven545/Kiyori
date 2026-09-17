@@ -260,7 +260,7 @@ E4345BF5CF33FA33AFA0A7F3B69DC9E2092EE0406C1354985EA9D7BA683F96D1
   - native entries：53
   - APK Signature Scheme v2：true
   - 16 KB zipalign：Verification successful
-- 恢复点：
-  `D:\10_Project\Kiyori-backups\2026-08-01-m03-completed-176f803e`
+- 恢复点：`2026-08-01-m03-completed-176f803e`（M-03 完成时的工作树 patch 与新增文件归档，
+  已于 2026-09-17 随备份根一并删除；其内容已全部进入 `origin/main` 历史）
 - Git：未提交、未推送；`origin/main` 未改变。
 - device/ADB：未授权，`verification_pending`。

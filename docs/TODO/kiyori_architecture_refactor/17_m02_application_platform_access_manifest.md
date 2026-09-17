@@ -73,9 +73,9 @@ Open questions: 无实质歧义
 - 工作树与索引：clean
 - terminal gitlink：`8d5c2c224317c0176c14520facbb202a8be5993f`
 - `tools/hotbuild/OperitNightlyRelease`：仍未初始化
-- bundle：
-  `D:\10_Project\Kiyori-backups\2026-07-31-pre-refactor-62464b05\Kiyori-final-176f803e.bundle`
-- bundle：58 refs、complete history、`git bundle verify` 通过
+- bundle：`Kiyori-final-176f803e.bundle`（M-02 当时的仓库外回滚点，已于 2026-09-17 随备份根一并删除）
+- bundle：58 refs、complete history、`git bundle verify` 通过（2026-08-01 观察）
+- 该 bundle 的 `refs/heads/main` `176f803e` 已确认是当前 `origin/main` 的祖先，历史由仓库本身持有
 - 基线 APK：
   `app/build/outputs/apk/debug/app-debug.apk`
 - 基线 APK：467750448 bytes，SHA-256
