@@ -280,6 +280,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [02_lint_baseline_history.md](TODO/documentation_system_refinement/02_lint_baseline_history.md) | Android Lint 基线历史 |
+| [03_readme_bilingual_sync.md](TODO/documentation_system_refinement/03_readme_bilingual_sync.md) | 3. README 双语漂移核对与同步 |
 | [index.md](TODO/documentation_system_refinement/index.md) | 文档体系整理与开发入口优化 |
 
 ## docs/TODO/ffmpeg_runtime_completion

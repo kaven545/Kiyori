@@ -155,10 +155,10 @@ See [platform, storage, and terminal contracts](docs/doc-src/contracts/platform_
 ### File management and project workspaces
 
 The file manager provides two-pane browsing, search, selection, copying, moving, a recycle bin, ZIP operations,
-bookmarks, local previews, independent confirmed filters and sorting, per-pane pull-to-refresh, and window swapping from the toolbox.
-Each pane retains its directory and selection. Returning from Settings or
-minimizing within the app preserves the current session. Available operations differ between Android storage,
-Ubuntu, SAF, and network directories.
+bookmarks, and local previews. Each pane retains its own directory and selection; returning from Settings or
+minimizing within the app preserves the current session. Display preferences and history are managed in the
+corresponding settings. Available operations differ between Android storage, Ubuntu, SAF, and network
+directories, so confirm the actual capabilities before relying on them.
 
 Binding an AI conversation to a directory lets its file tools use that workspace. Project rules retain the
 `AGENT.md` / `AGENTS.md` and `.operit/config.json` contracts. Configure the default output directory under
@@ -187,6 +187,12 @@ See the [network and media guide](docs/user-guide/network_and_media.md) and [med
 
 Extensions allow capabilities to be combined for a task without putting every feature directly into the Android application.
 
+The **office document suite** creates and edits Word, Excel, PowerPoint, and PDF files. The AI can read paginated
+preview images directly, revise formulas, images, and charts in a paper by anchor, or append native elements to an
+existing deck and adjust styles, grouping, and basic animation transitions. See the
+[office suite guide](docs/user-guide/extensions.md#办公文档套件) for how to enable it, its environment requirements,
+and its acceptance boundaries.
+
 | Type | Purpose and documentation |
 | --- | --- |
 | **Scripts** | Provide tools through JavaScript and host APIs; TypeScript can be used for development. See [script development](docs/SCRIPT_DEV_GUIDE.md). |
@@ -198,6 +204,10 @@ Extensions allow capabilities to be combined for a task without putting every fe
 Bundled tools cover search, academic retrieval, code, files, media, system operations, and remote connections. See the [production package list](tools/example_packages/packages_whitelist.txt) and [extension examples](examples/README.md). Bundled does not mean enabled by default or that every external service has already been configured.
 
 In Extensions → Scripts, scroll the category strip horizontally to select All or a category, and combine it with search to find tools. The Environment Variables drawer uses the same category strip.
+
+An extension's environment-variable form saves only the fields changed in that edit. On a save conflict or failure
+the input is preserved: retry or reopen the dialog according to the reported error. Fields that already saved
+successfully are not rolled back by closing the dialog.
 
 For example, OpenAI Search, Brave Search, and academic tools use their own configuration. The Bilibili toolkit provides read-only retrieval, content export, and media processing. Configure packages that require environment variables before explicitly enabling them.
 
@@ -298,6 +308,7 @@ On-device inference does not make the whole application offline. Browsing, web s
 - **Speech:** Recognition and synthesis use their own service profiles. A working chat model does not prove that speech is configured.
 - **Search:** Standalone tools such as OpenAI Search read their own package configuration rather than inheriting the chat model's endpoint and key.
 - **Extensions:** Review declared environment variables, permissions, and startup requirements before enabling scripts, ToolPkg, or MCP.
+- **Windows PC:** Export the desktop agent and import a connection profile from the Windows toolkit's "Connect Windows" page, so the AI can read, write, edit, copy, or move desktop files and run tasks. LAN and FRP are both supported; see the [PC Agent guide](examples/windows_control/resources/pc_agent/kiyori-pc-agent/README.md).
 - **Network:** Manage application routing under **Settings → More Features → Network Proxy**. Direct bypasses the embedded proxy; a system VPN can still affect traffic.
 
 After configuration, run a small query or operation and inspect the actual output. Diagnose authentication, rate-limit, protocol, and network problems from their reported errors. Repeated submissions may incur additional charges or execute state-changing actions again.
@@ -409,7 +420,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Are Chrome extensions and all Playwright APIs supported? | Kiyori provides its own extension format, userscripts, and an implemented subset of browser APIs. |
 | Why does installation fail or not replace Operit? | Check Android version, ARM64 support, space, and signing. Kiyori has a separate application ID; migrate through an explicit backup import. |
 | Why is a feature pending after a successful build? | Automated checks cannot prove touch interactions, decoding, system permissions, or external services work on a device. |
-| What should a bug report include? | Version or commit, device, minimal steps, expected and actual behavior, and redacted diagnostics. See [contributing](docs/doc-src/dev-core/CONTRIBUTING.md). |
+| What should a bug report include? | Version or commit, device, minimal steps, expected and actual behavior, and redacted diagnostics. See [reporting requirements](docs/doc-src/dev-core/CONTRIBUTING.md#提交-issue). |
 
 ## Documentation and contributing
 
@@ -428,6 +439,18 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Locate all documentation and tools | [Documentation center](docs/README.md) · [Catalog](docs/CATALOG.md) · [Tool index](tools/README.md) |
 
 Chinese is the primary documentation language. This English README provides the corresponding overview and usage/build entry points; most linked detailed guides are maintained in Chinese. See the [Chinese README](README.md) for the primary product entry.
+
+### Documentation maintenance conventions
+
+This README keeps only the stable entry points for users and new contributors. Terminology, state owners, and
+invariants are authoritative in [`CONTEXT.md`](CONTEXT.md); maintenance process, verification, and delivery rules
+are authoritative in [`AGENTS.md`](AGENTS.md); detailed architecture, protocols, and phase evidence live in
+[`docs/doc-src/`](docs/doc-src/), [`docs/user-guide/`](docs/user-guide/), and [`docs/TODO/`](docs/TODO/).
+
+Read the [documentation guide](docs/doc-src/documentation_guide.md) before changing documentation. In particular,
+do not record one-off troubleshooting notes, transient build numbers, or unaccepted features as current facts in
+this README. When user-visible behavior changes, update the authoritative document first, then keep a short
+summary and link here.
 
 ### Contribute
 
