@@ -20,7 +20,7 @@ ISSUE_BLOCK = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 NORMALIZED_VERSION_CATALOG_PATH = 'file="../gradle/libs.versions.toml"'
-EXPECTED_SHA256 = "cb2ead863ecfbe118e2a2043363b3d840b083c78568ac396734a2fbb0e2d2495"
+EXPECTED_SHA256 = "20e1a7e399b2fddbe1b8dfb657e3ebfc164b729e1ad3ecbfa2d93340f78ef5d9"
 
 
 def normalize(text: str) -> str:

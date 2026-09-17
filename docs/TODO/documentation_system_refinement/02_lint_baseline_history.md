@@ -3,6 +3,52 @@
 本文保留已记录的基线演进，2026-09-12 从 CI 入口迁入并补充本轮交集证据。
 版本、数量与摘要只描述各次观察，不是当前报告。现行维护入口见 [CI 指南](../../../ci/README.md#android-lint-基线)。
 
+## 2026-09-17 未使用字符串清理与翻译补齐
+
+在 `main@0a7ff5dd4` 基础上删除 1690 个无消费者的字符串资源、补齐 861 条缺失翻译、
+把浏览器阅读页的三处 `Context.getString` 改为 `stringResource` 之后，使用 AGP 9.3.1 /
+Gradle 9.7.1 重新生成 `app/build/lint-baseline-current.xml`。完整快照合计 3079 条，
+多数仍是历史问题，不可表述为全仓零诊断。阅读进度参数由 `stringResource` 按资源 Locale 格式化。
+
+上一段在分析期间切换工作区，产生了不可信的快照及 3009 条交集。本轮将两份受影响文件恢复到
+已提交输入、移出旧 Lint 缓存，再冻结源码重建；分析前后 4535 个文件的 SHA-256 无变化。
+`updateLintBaseline` 为 `BUILD SUCCESSFUL in 13m 28s`。
+
+结构化交集为 `retained=2997 / stale=2092 / current-only=82`，baseline 条目由 5089 降至 2997。
+
+| 删除的失效诊断 | 数量 | 变化来源 |
+| --- | --- | --- |
+| UnusedResources | 1661 | 删除无消费者的字符串资源 |
+| TypographyEllipsis | 374 | 被删字符串中包含三个点省略号 |
+| PluralsCandidate | 24 | 同上，随资源删除消失 |
+| MissingTranslation | 6 | 6 个既未使用又缺翻译的键随删除消失 |
+| LocalContextGetResourceValueCall | 6 | 旧诊断签名未再匹配；阅读页 3 处新增错误另由源码修复 |
+| GradleDependency / SimilarGradleDependency | 16 / 2 | 依赖升级及当前版本提示变化，旧诊断签名失效 |
+| NewerVersionAvailable | 2 | 当前版本提示变化，旧诊断签名失效 |
+| AutoboxingStateCreation | 1 | 旧签名未再匹配；不归因为字符串删除 |
+
+上一段交接记录的清理前报告为 176 个 error 不在 baseline 内，其中 173 个为
+MissingTranslation、3 个为阅读页 LocalContextGetResourceValueCall；该历史结果不冒充本轮重跑。
+本轮 `--prune-against` 只删除失效记录，82 条 current-only 保持可见、不进入 baseline，
+其中没有 MissingTranslation 或 LocalContextGetResourceValueCall。正式 `:app:lintDebug`
+为 `BUILD SUCCESSFUL in 24s`：0 errors、80 warnings、2 hints；baseline 过滤了
+905 errors、1969 warnings、123 hints。历史错误仍是债务，本轮通过不能表述为无历史错误。
+
+归一化 SHA-256 由 `cb2ead86…0e2d2495` 更新为
+`20e1a7e399b2fddbe1b8dfb657e3ebfc164b729e1ad3ecbfa2d93340f78ef5d9`，
+`ci/script/normalize_lint_baseline.py` 的 `EXPECTED_SHA256` 已同步。
+
+资源差异独立解析核对为 1690 个键、11773 个元素删除、861 条翻译新增、0 条保留文本改写。
+扫描 3377 个源码/工具文件并核对资源别名引用；六处 Python 同名 token 经审阅分别属于构建变量、
+提示文本和 python-pptx API，不是 Android 资源消费者。861 条新增翻译及上一段覆盖的 1008 对
+文案均通过占位符、换行和中文残留检查；该结构校验不能替代各语言母语审校或设备展示验收。
+翻译沿用上一段人工编写结果，未运行依赖本机缺失配置的 `fill_missing_translations.py`。
+`tools/localization/check_strings.py` 仍报告 700 条历史缺失、0 个重复项。
+
+上一段记录的 `resources.arsc` 压缩体积为 8.42 → 7.19 MiB，仅约减少 1.23 MiB。
+本轮主要收益是减少失效资源与 Lint 债务；模型、rootfs、ToolPkg 和 native 库才是 APK 主体，
+不能把字符串清理描述为显著减包。干净构建的最终包体数据见本专项接续验收记录。
+
 ## 2026-09-12 全仓质量整理
 
 在 `main@b8a0caa1f425da613fd579f957deac3555164ff1` 基础上完成源码、翻译与资源修复后，
