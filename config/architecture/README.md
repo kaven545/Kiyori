@@ -58,6 +58,24 @@ AI 抽屉精确 import 表同时新增共用标题组件和三个原值不变的
 精确消费者；文件悬浮球使用既有语义紫色，语义消费者由 61 增至 62、import 由 109 增至 111。
 主题所有者、会话所有者和越层规则保持原约束，正反例继续验证消费者漂移。
 
+## 2026-09-17 target SDK 36 与 manifest 死配置清理
+
+`app` 的 `targetSdk` 由 `34` 提升到 `36`，并删除 `<application>` 上的
+`android:requestLegacyExternalStorage="true"`。该属性只对 `targetSdk ≤ 29` 生效，
+在 `targetSdk 34` 时已经是不产生任何运行时效果的死配置，删除不改变存储行为。
+
+m03 阶段的 Manifest 语义哈希相应更新：
+
+| 项 | 旧值 | 新值 |
+| --- | --- | --- |
+| `manifest-structure-hashes.txt` m03 | `CCFB6CBC…FD13CB50` | `3E69B8AF…FFCCE4D2` |
+
+`manifest-components.txt` 与 `debug-manifest-structure-hashes.txt` 不变：本轮没有增删组件、
+action、authority、scheme、process 或权限，只删除了一个 application 级属性。
+
+行为变更的逐项核对、受影响的前台服务与未验收边界见
+[target SDK 36 迁移](../../docs/TODO/android_toolchain_16kb_native/03_target_sdk_36_migration.md)。
+
 ## 2026-09-16 文件互通与路径设置审查
 
 审阅本地 Linux 适配复用 PRootMountMapping、严格文件引擎与原内容入口，没有创建第二文件系统。
