@@ -5,67 +5,102 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import kotlin.math.sqrt
+import kotlin.math.roundToInt
 
 @Composable
 internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int) -> Unit, modifier: Modifier = Modifier) {
     // Workspace 是页码唯一所有者，书签与翻页必须驱动同一状态。
     val index = initialPage.coerceAtLeast(0)
     var count by remember(file) { mutableIntStateOf(0) }
-    var bitmap by remember(file) { mutableStateOf<Bitmap?>(null) }
-    var error by remember(file) { mutableStateOf<String?>(null) }
-    var loading by remember(file) { mutableStateOf(true) }
-    var scale by remember(file, index) { mutableFloatStateOf(1f) }
-    var x by remember(file, index) { mutableFloatStateOf(0f) }
-    var y by remember(file, index) { mutableFloatStateOf(0f) }
+    // 取消旧页时，它的 finally 只能修改旧页状态，不能提前移除新页的加载指示。
+    var bitmap by remember(file, index) { mutableStateOf<Bitmap?>(null) }
+    var error by remember(file, index) { mutableStateOf<String?>(null) }
+    var loading by remember(file, index) { mutableStateOf(true) }
+    var transform by remember(file, index) { mutableStateOf(DocumentPageTransform()) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    val renderLane = remember(file) { Mutex() }
+    val viewport = bitmap?.takeIf { viewportSize.width > 0 && viewportSize.height > 0 }?.let {
+        DocumentPageViewport(viewportSize.width.toFloat(), viewportSize.height.toFloat(), it.width.toFloat(), it.height.toFloat())
+    }
+    LaunchedEffect(viewport) { if (viewport != null) transform = viewport.constrain(transform) }
     LaunchedEffect(file, index) {
         loading = true; error = null; bitmap = null
+        var unpublished: Bitmap? = null
         try {
             val result = withContext(Dispatchers.IO) {
-                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-                    PdfRenderer(descriptor).use { renderer ->
-                        require(renderer.pageCount > 0) { "PDF 没有页面" }
-                        renderer.openPage(index.coerceIn(0, renderer.pageCount - 1)).use { page ->
-                            // 同时限制长边和像素总量，极端长页不能导致位图分配失控。
-                            val factor = minOf(2048f / maxOf(page.width, page.height).coerceAtLeast(1),
-                                sqrt(3_000_000f / (page.width.toFloat() * page.height).coerceAtLeast(1f)))
-                            val image = Bitmap.createBitmap((page.width * factor).toInt().coerceAtLeast(1), (page.height * factor).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                            image.eraseColor(android.graphics.Color.WHITE)
-                            try { page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
-                            catch (failure: Exception) { image.recycle(); throw failure }
-                            renderer.pageCount to image
+                renderLane.withLock {
+                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                        PdfRenderer(descriptor).use { renderer ->
+                            require(renderer.pageCount > 0) { "PDF 没有页面" }
+                            renderer.openPage(index.coerceIn(0, renderer.pageCount - 1)).use { page ->
+                                // 同时限制长边和像素总量，极端长页不能导致位图分配失控。
+                                val factor = minOf(2048f / maxOf(page.width, page.height).coerceAtLeast(1),
+                                    sqrt(3_000_000f / (page.width.toFloat() * page.height).coerceAtLeast(1f)))
+                                val image = Bitmap.createBitmap((page.width * factor).toInt().coerceAtLeast(1), (page.height * factor).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                                unpublished = image
+                                image.eraseColor(android.graphics.Color.WHITE)
+                                page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                renderer.pageCount to image
+                            }
                         }
                     }
                 }
             }
             count = result.first; bitmap = result.second
+            unpublished = null
             val actualPage = index.coerceIn(0, count - 1)
             if (actualPage != initialPage) onPageChanged(actualPage)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = "PDF 无法显示：${failure.message ?: failure.javaClass.simpleName}" }
-        finally { loading = false }
+        finally {
+            // withContext 会在 IO 已返回位图、主线程尚未接收时响应取消；该资源尚无 UI 所有者。
+            // 已发布的位图交给 Compose/GC，不能在仍可能绘制的帧内主动 recycle。
+            unpublished?.recycle()
+            loading = false
+        }
     }
     Column(modifier) {
-        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(index) {
-            detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(1f, 5f); x = (x + pan.x).coerceIn(-size.width * scale, size.width * scale); y = (y + pan.y).coerceIn(-size.height * scale, size.height * scale) }
-        }, contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { viewportSize = it }
+            .pointerInput(file, index, viewport) {
+                detectTransformGestures { centroid, pan, zoom, _ ->
+                    if (viewport != null) transform = viewport.gesture(transform, centroid.x, centroid.y, pan.x, pan.y, zoom)
+                }
+            }.pointerInput(file, index, viewport) {
+                detectTapGestures(onDoubleTap = { point ->
+                    if (viewport != null) transform = if (transform.scale > 1f) DocumentPageTransform()
+                        else viewport.gesture(transform, point.x, point.y, 0f, 0f, 2.5f)
+                })
+            }, contentAlignment = Alignment.Center) {
             if (loading) CircularProgressIndicator()
             error?.let { Text(it, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) }
-            bitmap?.let { Image(it.asImageBitmap(), "第 ${index + 1} 页", Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = x, translationY = y), contentScale = ContentScale.Fit) }
+            bitmap?.let { Image(it.asImageBitmap(), "第 ${index + 1} 页，可双指缩放或双击放大", Modifier.fillMaxSize().graphicsLayer(
+                scaleX = transform.scale, scaleY = transform.scale, translationX = transform.x, translationY = transform.y), contentScale = ContentScale.Fit) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { viewport?.let { transform = it.gesture(transform, it.width / 2, it.height / 2, 0f, 0f, .8f) } }, enabled = !loading && viewport != null && transform.scale > 1f) { Text("缩小") }
+            TextButton(onClick = { transform = DocumentPageTransform() }, enabled = !loading && viewport != null) { Text(if (transform.scale == 1f) "适合页面" else "${(transform.scale * 100).roundToInt()}% · 适页") }
+            TextButton(onClick = { viewport?.let { transform = it.gesture(transform, it.width / 2, it.height / 2, 0f, 0f, 1.25f) } }, enabled = !loading && viewport != null && transform.scale < 5f) { Text("放大") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { onPageChanged(index - 1) }, enabled = !loading && index > 0) { Text("上一页") }
