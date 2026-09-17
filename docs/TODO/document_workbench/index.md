@@ -4,10 +4,13 @@ status: verification_pending
 
 # 统一文档工作台
 
+后续用户要求的专业化、全流程交互及发布准备由 [第二轮计划](02_professional_workbench.md) 持续跟踪。
+下文首版完成信号只描述首版，不代表第二轮目标或完整 WPS/VS Code 能力已经达成。
+
 ## 任务契约
 
-2026-09-18，用户授权自主研究、规划、实现、验证及提交推送。基线为 `main` /
-`6691fe752fca06546de9e1c52fa939a8ec973d82`，工作区干净，terminal gitlink 不变。
+2026-09-18，用户授权自主研究、规划、实现、验证及提交推送。第二轮续接基线为 `main` /
+`a260896b0861f9e63dbf4b25bf885ef83350a1e1`，terminal gitlink 不变；本轮工作区变更必须在收尾前单独审计。
 产品名称采用“文档工作台”，统一文本、代码、阅读、办公内容与 AI 交互。
 本专项是该产品的实施状态入口；现有办公引擎仍由[办公套件](../office_document_suite/index.md)持有。
 
@@ -33,7 +36,7 @@ status: verification_pending
 | D1 | 共享会话、文本/Markdown、文件与设置接线 | 本地验证通过 | 会话、另存、关闭、恢复测试及 Debug 构建通过；设备待验收 |
 | D2 | EPUB/PDF/办公阅读与阅读位置 | 本地验证通过 | ZIP 格式夹具、恶意输入及文字边界测试通过；PDF 触控/复杂排版待验收 |
 | D3 | AI 修订审阅与现有办公套件衔接 | 本地验证通过 | 版本冲突、取消、无重试、工具输出拒绝通过；真实模型/办公路由待验收 |
-| D4 | 集成审查、文档、构建与交付 | 本地验证通过 | 88 项 JVM、架构、正式准备及 APK 校验通过；候选提交与远端结果以交付回执为准 |
+| D4 | 集成审查、文档、构建与交付 | 第二轮本地验证通过 | 51 项文档定向测试、重编译、文档/架构/正式准备、Debug APK 与提交推送通过；设备/原生引擎仍待验收 |
 
 每阶段完成后先核对差异与相应验证，再进入下一阶段；最终构建串行运行。
 设备触控、输入法、SAF provider、复杂 Office/WPS 排版和真实模型请求保持 `verification_pending`。
@@ -80,7 +83,7 @@ status: verification_pending
 
 ## 当前证据
 
-2026-09-18，首版能力矩阵内实现与本地验证完成。源码复用既有 CodeEditor、文件保存工具、
+2026-09-18，首版能力矩阵内实现与本地验证完成；第二轮在此基础上补充专业工作台 UI、编辑事务和引擎研究。源码复用既有 CodeEditor、文件保存工具、
 CHAT 功能模型与办公套件；移除了 FileManager 的重复文本缓冲区。未升级依赖、未修改 terminal，
 未安装 APK、未操作模拟器或真实设备。
 
@@ -95,7 +98,7 @@ CHAT 功能模型与办公套件；移除了 FileManager 的重复文本缓冲�
 | APK 身份与签名 | `com.kiyori`，`45 / 0.1.0`，minSdk 26，targetSdk 36；v2 验签通过 |
 | APK 页面对齐 | `zipalign -c -P 16 4` 通过 |
 
-产物为 `app/build/outputs/apk/debug/app-debug.apk`，483,342,670 字节，
+首轮产物为 `app/build/outputs/apk/debug/app-debug.apk`，483,342,670 字节，
 观察时间 `2026-09-18 03:07:26 Asia/Shanghai`。APK 与 `work/` 验证日志不纳入提交。
 SHA-256：`A41D79BBD9E9F701009591CC72E1F48F050CF1270E7C2BCC477B676AFA63CD97`。
 提交 SHA、新鲜克隆及远端 ref 必须在候选提交形成后核对，最终结果以本轮交付回执为准，
@@ -104,6 +107,27 @@ SHA-256：`A41D79BBD9E9F701009591CC72E1F48F050CF1270E7C2BCC477B676AFA63CD97`。
 最终反向审查补充了：草稿日志失败禁止外部写入；未知保存结果禁止重复提交；草稿清理期间
 禁止新会话，避免异步删除新恢复记录；初始化期间不覆盖读取中的偏好；XLSX 共享字符串展开
 采用独立正文预算，防止小压缩包通过重复引用放大。以上重要错误路径已纳入 JVM 回归。
+
+## 第二轮续接证据
+
+第二轮已实现并正在收尾验证：`DocumentHomeScreen`、`DocumentEditorScreen`、`DocumentAiPanel`、
+`DocumentSettingsScreen` 分层界面；查找替换、行号定位、选区修订、导出身份票据、撤销重做、
+最近/收藏/书签、草稿恢复、浅深色系统栏与响应式目录/AI 面板。办公原生引擎边界和 LibreOfficeKit
+研究记录在 [原生办公引擎集成边界](../../doc-src/architecture/document_engine_integration.md)，
+研究结论不等于已打包或设备验收。
+
+已通过的第二轮定向 suite 为 `DocumentEditingPolicyTest` 5、`DocumentModelTest` 11、
+`DocumentWorkspaceTest` 21、`DocumentWorkbenchSourceContractTest` 2、`LocalTextDocumentTest` 8、
+`MemoryDocumentReaderTest` 4，共 51 项；后续代码修订后必须重新运行。PDF 翻页现在在渲染开始前
+发布逻辑页码，Markdown 投影处理标题、代码围栏、列表和引用且不执行 HTML/脚本/外链资源。
+真实设备、SAF provider、真实模型、复杂 Office/WPS 排版、原生引擎构建与许可证验收仍为
+`verification_pending`。
+
+最终第二轮 Debug 产物为 `app/build/outputs/apk/debug/app-debug.apk`，488,654,723 字节，
+观察时间 `2026-09-18 04:26:55 Asia/Shanghai`；SHA-256 为
+`187DF0A848165C95DDB096484946CC6E7836DE2439D143A9D07BDF3BFE2C1F6D`。`aapt dump badging`
+确认 `com.kiyori / 45 / 0.1.0`，`apksigner verify --verbose` 的 V2 签名通过，
+`zipalign -c -P 16 4` 通过。该 Debug 证据不替代 Release 签名、设备 UI、原生办公引擎和许可证验收。
 
 ## 现场验收与后续优先级
 

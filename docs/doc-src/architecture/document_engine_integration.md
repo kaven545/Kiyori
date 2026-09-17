@@ -1,0 +1,89 @@
+# 原生办公引擎集成边界
+
+本文记录“真正达到原生 WPS 水平”的技术与交付边界。当前文档工作台的结构文字阅读不满足
+本文的完成条件。实现必须先通过引擎选型、许可证、构建、线程、格式回读和真机验收。
+
+## 参照截图转成可验证能力
+
+用户提供的 WPS 截图展示了四种不同的文档表面：
+
+- Writer 页面需要纸张、页边距、分页、页眉页脚、页码、文字/段落样式、表格、图片与底部情境工具栏。
+- Calc 需要行列坐标、虚拟网格、单元格选择、工作表切换、公式与格式编辑、查找替换和填充。
+- Impress 需要页面比例、真实对象布局、幻灯片导航、图表/图片/文字框、备注和放映。
+- PDF 阅读需要分页、缩放、搜索、选择、批注和转换入口。
+
+这些截图是产品验收参考，不是需要复制的品牌图标、云服务、推广横幅或 AI 供应商文案。
+Kiyori 必须使用自己的设置主题、状态栏、权限和存储合同。
+
+## 研究结论
+
+2026-09-18 在线核对 LibreOffice 核心源码 `libreoffice-26.2.6.3`、LibreOfficeKit 文档、
+F-Droid 当前 `org.documentfoundation.libreoffice` 元数据，并下载对应 ARM64 构建作静态检查。
+
+LibreOfficeKit 的 Android API 已覆盖：
+
+- `Office.documentLoad`、文档类型与 part/slide 切换；
+- `getPartPageRectangles`、`setClientZoom`、`paintTile` 的分页瓦片渲染；
+- `postKeyEvent`、`postMouseEvent`、文字/图形选区；
+- `postUnoCommand`、`getCommandValues`、状态/选择/瓦片失效回调；
+- `getTextSelection` 和 `saveAs`。
+
+这条路线比在 Compose 中重新实现 OOXML 布局和公式引擎可靠，能够让 Writer、Calc、Impress
+继续由同一文档核心计算布局和对象关系。它仍然需要 Kiyori 自己实现 Android 表面、输入法、
+选择柄、工具栏、手势、生命周期和保存事务；LOK API 本身不是完整产品 UI。
+
+## 不可绕过的集成约束
+
+1. **不能复制下载 APK 或私有二进制。** F-Droid APK 只用于研究。发布构建必须由固定源码、
+   Android NDK/SDK、外部源代码和明确的构建脚本生成，并保存对应 source offer、NOTICE 和许可证。
+2. **许可证先行。** LibreOffice 核心与随包组件的许可、修改后的源代码提供方式、品牌/商标文字、
+   第三方字体和 NSS/SQLite 组件必须由发布前清单逐项审阅。仓库现有 GPL 产品代码不能把
+   MPL/LGPL/GPL 依赖混成一个未审计的 `liboffice.so`。
+3. **资源完整。** LOK 初始化需要 `liblo-native-code.so`、`libc++_shared.so`、NSS 依赖、
+   `share/` 配置、字体、registry/filter 数据和 bootstrap 资源。资源必须进入独立生成目录，
+   不从用户可写路径加载，不覆盖 Kiyori 其他运行时。
+4. **唯一线程所有者。** LOK 文档调用不能在 Compose 主线程执行。每个文档会话拥有一个受控
+   `OfficeThread`，串行化 load、paint、input、UNO、save 和 destroy；回调以 document generation
+   发布，旧文档销毁后不能触碰新文档。
+5. **瓦片而非整页位图。** 页面依照 viewport 计算 tile，限制 tile 像素、缓存数量和总内存；
+   只在 UI 线程上传当前 generation 的 Bitmap。保存、切页和窗口旋转都要取消或丢弃旧瓦片。
+6. **保存是另存事务。** LOK `saveAs` 写入工作台私有临时输出，校验目标格式、文件存在、大小、
+   可重新打开和基本页面/part 数后，再用已有 no-replace 文件工具交付；未知结果禁止自动重放。
+7. **格式能力不能互相冒充。** Writer/Calc/Impress 的原生引擎视图和当前简化结构阅读是两个明确
+   模式。引擎未准备好时显示安装/启用说明，不自动改用文本列表称为 WPS 视图。
+
+## P4a–P4c 实施门槛
+
+### P4a：源码与构建
+
+- 固定 LibreOffice commit、NDK、API、ABI 和裁剪模块；建立可重复的 Gradle/CMake 生成任务。
+- 核对 `liblo-native-code.so` 和所有依赖的 ELF `PT_LOAD` 至少 16 KiB 对齐、符号加载和 APK 资源。
+- 将许可证、NOTICE、source offer、版本、补丁和构建 hash 纳入架构控制面；失败时不打包残缺引擎。
+
+### P4b：Kiyori 原生宿主
+
+- Kotlin `DocumentOfficeEngine` 只负责会话、代际、临时目录和 Compose 状态；JNI/C++ bridge 只负责
+  LOK 类型转换、回调和资源释放，不持有导航或 AI 状态。
+- Writer、Calc、Impress 共用 tiled surface 与 input bridge；不同文档只由 LOK 类型和 part 模型决定。
+- 工具栏命令由能力探测驱动：按钮没有对应 `.uno:` 命令或 `getCommandValues` 不支持时隐藏/禁用，
+  不显示无效按钮。所有命令结果和错误在面板可见。
+
+### P4c：兼容样本与发布验收
+
+- DOCX/XLSX/PPTX 各准备包含中文字体、分页、表格、图片、公式、合并、图表、备注和未知对象的样本。
+- 原文件、引擎导出文件、重新打开后的页面/part/对象/公式结果逐项对比；未知对象不能静默丢失。
+- 至少在一台 ARM64 Android 8+ 设备验证冷启动、OOM、输入法、旋转、Back、长文档、取消、保存失败、
+  进程死亡恢复和返回文件工作台。
+
+## 当前状态
+
+P4a 研究已完成一部分：源码、API、资源规模、MPL-2.0 和 ARM64 APK 静态证据已保存到忽略的
+`work/document-engine-research/`，没有安装或运行第三方 APK。P4a 构建接线、P4b JNI 宿主、P4c
+真实样本和设备验收尚未完成，因此不能把当前文档工作台或 Office ToolPkg 宣称为原生 WPS。
+
+## 依据
+
+- [LibreOfficeKit README](https://github.com/LibreOffice/core/blob/libreoffice-26.2.6.3/libreofficekit/README.md)
+- [LibreOffice Android Bootstrap](https://github.com/LibreOffice/core/tree/libreoffice-26.2.6.3/android/Bootstrap)
+- [LibreOfficeKit Java Document API](https://github.com/LibreOffice/core/blob/libreoffice-26.2.6.3/android/Bootstrap/src/org/libreoffice/kit/Document.java)
+- [F-Droid LibreOffice metadata](https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/org.documentfoundation.libreoffice.yml)

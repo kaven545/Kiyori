@@ -1,7 +1,8 @@
 # 文档工作台架构
 
-本文定义 Kiyori 内置文档工具的首版能力、状态所有权与扩展边界。实施证据与未验收项见
+本文定义 Kiyori 内置文档工具的状态所有权与扩展边界。首版能力及第二轮专业化状态见
 [专项](../../TODO/document_workbench/index.md)。办公执行引擎继续遵循[扩展契约](../contracts/extensions_workspace.md)。
+原生 Office 引擎集成的独立技术和许可证门槛见[办公引擎集成边界](document_engine_integration.md)。
 
 ## 产品决策
 

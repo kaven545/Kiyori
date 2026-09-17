@@ -31,11 +31,13 @@ internal data class WorkspaceDocument(
     val readingOffset: Int = 0,
 ) {
     val dirty get() = text != savedText
+    // 未知写入结果也是必须保留的事务；撤销回原文并不能证明目标没有被写入。
+    val needsRecovery get() = dirty || saveUnknown
     val editable get() = kind.editable && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT
     val currentText get() = if (kind.editable) text else content.sections.getOrNull(section)?.text.orEmpty()
 }
 
-internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0)
+internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false)
 
 /** 全应用唯一文档会话。UI 只投影该状态；文件管理器不再保有第二份可写文本。 */
 internal class DocumentWorkspace internal constructor(
@@ -58,6 +60,7 @@ internal class DocumentWorkspace internal constructor(
     private var storageHealthy = true
     private var draftWriteSucceeded = false
     private var writing = false
+    @Volatile private var stateRevision = 0L
     private val undo = ArrayDeque<String>()
     private val redo = ArrayDeque<String>()
     var visible by mutableStateOf(false); private set
@@ -71,9 +74,13 @@ internal class DocumentWorkspace internal constructor(
     var recent by mutableStateOf<List<RecentDocument>>(emptyList()); private set
     var fontSize by mutableStateOf(18f); private set
     var softWrap by mutableStateOf(true); private set
+    var editorPreferences by mutableStateOf(DocumentEditorPreferences()); private set
+    var bookmarks by mutableStateOf<List<DocumentBookmark>>(emptyList()); private set
     var recoveryAvailable by mutableStateOf(false); private set
     var writeGeneration by mutableStateOf(0L); private set
     val canCancelRead: Boolean get() = busy && !writing && loadJob?.isActive == true
+    val canUndo: Boolean get() = !busy && undo.isNotEmpty()
+    val canRedo: Boolean get() = !busy && redo.isNotEmpty()
 
     fun show() {
         visible = true
@@ -91,9 +98,17 @@ internal class DocumentWorkspace internal constructor(
                 } }
                 fontSize = state.optInt("fontSize", 18).coerceIn(14, 30).toFloat()
                 softWrap = state.optBoolean("softWrap", true)
+                editorPreferences = DocumentEditorPreferences(
+                    state.optInt("editorFontSize", 15).coerceIn(12, 28), state.optBoolean("lineNumbers", true),
+                    state.optBoolean("symbolBar", true), state.optDouble("lineSpacing", 1.65).toFloat().takeIf { it.isFinite() }?.coerceIn(1.2f, 2.2f) ?: 1.65f,
+                    state.optInt("readingWidth", 720).coerceIn(480, 1000))
                 val rows = state.optJSONArray("recent") ?: JSONArray()
                 recent = (0 until minOf(rows.length(), 20)).map { index -> rows.getJSONObject(index).let {
-                    RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0))
+                    RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0), it.optBoolean("favorite", false))
+                } }
+                val savedBookmarks = state.optJSONArray("bookmarks") ?: JSONArray()
+                bookmarks = (0 until minOf(savedBookmarks.length(), 100)).map { savedBookmarks.getJSONObject(it).let { row ->
+                    DocumentBookmark(row.getString("source"), row.optString("environment").takeIf(String::isNotBlank), row.optInt("section").coerceAtLeast(0), row.optInt("offset").coerceAtLeast(0), row.optString("title").take(120))
                 } }
                 recoveryAvailable = withContext(ioDispatcher) { File(root, "draft.json").isFile }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -102,17 +117,18 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun dismissError() { error = null; message = null }
+    fun dismissMessage() { message = null }
     fun hide() {
         if (busy) return
         cancelAi()
-        if (document?.dirty != true) { visible = false; return }
+        if (document?.needsRecovery != true) { visible = false; return }
         busy = true
         persistDraft(immediate = true)
         scope.launch { draftJob?.join(); if (draftWriteSucceeded) visible = false; busy = false }
     }
     fun clearDocument(discard: Boolean, hideAfter: Boolean = false) {
         if (busy) return
-        if (!discard && document?.dirty == true) { error = "请先保存或明确放弃修改"; return }
+        if (!discard && document?.needsRecovery == true) { error = "请先保存或明确放弃修改；保存结果待确认时请先检查目标文件"; return }
         busy = true
         generation++; loadJob?.cancel(); cancelAi()
         val previousDraft = draftJob
@@ -133,20 +149,23 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
-    fun newDocument(name: String) {
-        if (busy || document?.dirty == true) return
+    fun newDocument(name: String, initialText: String = "") {
+        if (busy || document?.needsRecovery == true) return
         show(); busy = true
         scope.launch {
             try {
                 initializationJob?.join()
                 check(!recoveryAvailable) { "请先恢复并处理现有草稿" }
                 val kind = requireNotNull(DocumentKind.detect(name)); require(kind.editable)
+                require(name.isNotBlank() && name.none { it == '/' || it == '\\' || it.code < 32 }) { "文件名无效" }
+                validateEditableText(initialText)
                 val snapshot = withContext(ioDispatcher) { root.mkdirs(); File.createTempFile("source-", ".snapshot", root) }
                 val old = document?.snapshot
                 document = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
-                    kind, snapshot, DocumentContent(listOf(DocumentSection("正文", "")), ""))
+                    kind, snapshot, DocumentContent(documentTextSections(initialText, kind == DocumentKind.MARKDOWN), ""), text = initialText)
                 undo.clear(); redo.clear()
                 answer = null; proposal = null; message = "新文档使用导出副本选择保存位置"
+                if (initialText.isNotEmpty()) persistDraft(immediate = true)
                 if (old != null) withContext(ioDispatcher) { old.delete() }
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = failure.message ?: "无法新建文档" }
             finally { busy = false }
@@ -157,7 +176,7 @@ internal class DocumentWorkspace internal constructor(
         show()
         if (busy) { error = "请等待当前文档操作完成"; return }
         if (document?.source == source && document?.environment == environment) return
-        if (document?.dirty == true) { error = "当前文档有未保存修改，请先保存或关闭当前文档"; return }
+        if (document?.needsRecovery == true) { error = "当前文档有未保存修改或保存结果待确认，请先处理或明确关闭当前文档"; return }
         val ticket = ++generation
         loadJob?.cancel(); cancelAi(); error = null; message = null; busy = true
         loadJob = scope.launch {
@@ -273,7 +292,8 @@ internal class DocumentWorkspace internal constructor(
 
     fun selectPdfPage(index: Int) {
         val current = document ?: return
-        if (current.kind != DocumentKind.PDF || current.section == index) return
+        if (current.kind != DocumentKind.PDF || index < 0 || current.section == index) return
+        cancelAi(); answer = null; proposal = null
         document = current.copy(section = index, content = current.content.copy(sections = emptyList()))
         rememberRecent(document!!)
     }
@@ -315,22 +335,80 @@ internal class DocumentWorkspace internal constructor(
 
     fun setReadingPreferences(size: Float = fontSize, wrap: Boolean = softWrap) {
         if (initializationJob?.isActive == true) return
+        if (!size.isFinite()) return
         fontSize = size.coerceIn(14f, 30f); softWrap = wrap; persistState()
+    }
+
+    fun updateEditorPreferences(value: DocumentEditorPreferences) {
+        if (initializationJob?.isActive == true || !value.lineSpacing.isFinite()) return
+        editorPreferences = value.copy(fontSize = value.fontSize.coerceIn(12, 28), lineSpacing = value.lineSpacing.coerceIn(1.2f, 2.2f), readingWidth = value.readingWidth.coerceIn(480, 1000))
+        persistState()
+    }
+
+    fun toggleFavorite(row: RecentDocument) {
+        recent = recent.map { if (it.source == row.source && it.environment == row.environment) it.copy(favorite = !it.favorite) else it }
+        persistState()
+    }
+
+    fun removeRecent(row: RecentDocument) {
+        recent = recent.filterNot { it.source == row.source && it.environment == row.environment }; persistState()
+    }
+
+    fun clearRecent() { recent = recent.filter { it.favorite }; persistState() }
+
+    fun addBookmark() {
+        val current = document ?: return
+        if (current.source.startsWith("draft:")) { error = "请先把新文档导出并重新打开，再添加阅读书签"; return }
+        val title = if (current.kind == DocumentKind.PDF) "第 ${current.section + 1} 页" else current.content.sections.getOrNull(current.section)?.title ?: current.name
+        val bookmark = DocumentBookmark(current.source, current.environment, current.section, current.readingOffset, title.take(120))
+        bookmarks = (listOf(bookmark) + bookmarks.filterNot { it.source == bookmark.source && it.environment == bookmark.environment && it.section == bookmark.section && it.offset == bookmark.offset }).take(100)
+        persistState(); message = "已添加书签"
+    }
+
+    fun removeBookmark(bookmark: DocumentBookmark) { bookmarks = bookmarks - bookmark; persistState() }
+
+    fun jumpToBookmark(bookmark: DocumentBookmark) {
+        val current = document ?: return
+        if (current.source != bookmark.source || current.environment != bookmark.environment) return
+        if (current.kind == DocumentKind.PDF) selectPdfPage(bookmark.section)
+        else {
+            selectSection(bookmark.section)
+            document?.let { document = it.copy(readingOffset = bookmark.offset) }
+        }
+    }
+
+    fun replaceMatches(expectedRevision: Long, options: DocumentSearch, replacement: String, match: DocumentMatch? = null) {
+        val current = document ?: return
+        if (busy || !current.editable) return
+        try {
+            require(current.revision == expectedRevision) { "文档已改变，请重新查找" }
+            val results = findDocumentMatches(current.text, options)
+            require(!results.truncated || match != null) { "匹配超过 5000 项，请缩小范围后再全部替换" }
+            val selected = if (match == null) results.matches else listOf(match.also { require(it in results.matches) { "查找结果已失效" } })
+            if (selected.isEmpty()) return
+            update(replaceDocumentMatches(current.text, selected, replacement))
+            message = "已替换 ${selected.size} 处，可撤销"
+        } catch (failure: IllegalArgumentException) { error = failure.message }
     }
 
     private fun rememberRecent(current: WorkspaceDocument) {
         if (current.source.startsWith("draft:")) return
-        recent = (listOf(RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset)) +
-            recent.filterNot { it.source == current.source && it.environment == current.environment }).take(20)
+        val favorite = recent.firstOrNull { it.source == current.source && it.environment == current.environment }?.favorite == true
+        val updated = listOf(RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset, favorite)) +
+            recent.filterNot { it.source == current.source && it.environment == current.environment }
+        recent = (updated.filter { it.favorite }.take(20) + updated.filterNot { it.favorite }.take((20 - updated.count { it.favorite }).coerceAtLeast(0)))
         persistState()
     }
 
     private fun persistState() {
         if (!storageHealthy) return
+        val ticket = ++stateRevision
         val json = JSONObject().put("fontSize", fontSize.toInt()).put("softWrap", softWrap).put("recent", JSONArray().apply {
-            recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset)) }
-        }).toString()
-        scope.launch { try { withContext(ioDispatcher) { storageLock.withLock { writeAtomic("state.json", json) } } }
+            recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("favorite", it.favorite)) }
+        }).put("editorFontSize", editorPreferences.fontSize).put("lineNumbers", editorPreferences.lineNumbers).put("symbolBar", editorPreferences.symbolBar)
+            .put("lineSpacing", editorPreferences.lineSpacing.toDouble()).put("readingWidth", editorPreferences.readingWidth)
+            .put("bookmarks", JSONArray().apply { bookmarks.forEach { put(JSONObject().put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("title", it.title)) } }).toString()
+        scope.launch { try { withContext(ioDispatcher) { storageLock.withLock { if (ticket == stateRevision) writeAtomic("state.json", json) } } }
             catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "阅读偏好保存失败" } }
     }
 
@@ -356,7 +434,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun restoreDraft() {
-        if (busy || document?.dirty == true) return
+        if (busy || document?.needsRecovery == true) return
         busy = true
         scope.launch {
             try {
@@ -412,9 +490,13 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
-    fun exportCopy(uri: Uri) {
+    fun exportCopy(uri: Uri, ticket: DocumentExportTicket? = null) {
         val current = document ?: return
         if (busy || !current.editable || current.saveUnknown) return
+        if (ticket != null && (ticket.identity != current.id || ticket.revision != current.revision)) {
+            error = "选择保存位置期间文档已改变，未写入文件；请重新导出。选择器创建的空文件可在目标位置移除。"
+            return
+        }
         busy = true; writing = true
         scope.launch {
             try {
@@ -430,11 +512,13 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
-    fun askAi(instruction: String, revise: Boolean, text: String) {
+    fun askAi(instruction: String, revise: Boolean, text: String, range: DocumentMatch? = null) {
         val current = document ?: return
         if (aiBusy || busy || instruction.isBlank()) return
         if (text.length > DOCUMENT_AI_LIMIT) { error = "所选内容超过 $DOCUMENT_AI_LIMIT 字符，请缩小范围"; return }
-        if (revise && (!current.editable || text != current.text)) { error = "修订仅支持当前完整的可编辑文本"; return }
+        val selected = range ?: DocumentMatch(0, current.text.length)
+        if (revise && (!current.editable || selected.start < 0 || selected.end !in selected.start..current.text.length ||
+            text != current.text.substring(selected.start, selected.end))) { error = "修订范围已变化，请重新选择内容"; return }
         if (current.kind.editable && text !in current.text) { error = "阅读内容已变化，请等待当前修订解析后再发送"; return }
         val ticket = generation
         val aiTicket = ++aiGeneration
@@ -457,7 +541,7 @@ internal class DocumentWorkspace internal constructor(
                     check(output.isNotBlank()) { "模型返回空修订，未替换文档" }
                 }
                 if (ticket == generation && aiTicket == aiGeneration && document?.id == current.id) {
-                    if (revise) proposal = DocumentRevision(current.id, current.revision, current.text, output) else answer = output
+                    if (revise) proposal = DocumentRevision(current.id, current.revision, text, output, selected.start, selected.end) else answer = output
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { if (ticket == generation && aiTicket == aiGeneration) error = "AI 请求未完成：${failure.message ?: failure.javaClass.simpleName}；不会自动重试" }

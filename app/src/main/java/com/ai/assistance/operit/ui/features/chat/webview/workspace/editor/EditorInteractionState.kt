@@ -6,4 +6,6 @@ data class EditorInteractionState(
     val cursorLine: Int = 1,
     val cursorColumn: Int = 1,
     val selectionCharacters: Int = 0,
+    val selectionStart: Int = 0,
+    val selectionEnd: Int = 0,
 )

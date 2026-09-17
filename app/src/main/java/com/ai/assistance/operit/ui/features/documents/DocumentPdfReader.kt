@@ -23,7 +23,8 @@ import kotlin.math.sqrt
 
 @Composable
 internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int) -> Unit, modifier: Modifier = Modifier) {
-    var index by remember(file) { mutableIntStateOf(initialPage.coerceAtLeast(0)) }
+    // Workspace 是页码唯一所有者，书签与翻页必须驱动同一状态。
+    val index = initialPage.coerceAtLeast(0)
     var count by remember(file) { mutableIntStateOf(0) }
     var bitmap by remember(file) { mutableStateOf<Bitmap?>(null) }
     var error by remember(file) { mutableStateOf<String?>(null) }
@@ -52,8 +53,8 @@ internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int
                 }
             }
             count = result.first; bitmap = result.second
-            index = index.coerceIn(0, count - 1)
-            onPageChanged(index)
+            val actualPage = index.coerceIn(0, count - 1)
+            if (actualPage != initialPage) onPageChanged(actualPage)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = "PDF 无法显示：${failure.message ?: failure.javaClass.simpleName}" }
         finally { loading = false }
@@ -67,9 +68,9 @@ internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int
             bitmap?.let { Image(it.asImageBitmap(), "第 ${index + 1} 页", Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = x, translationY = y), contentScale = ContentScale.Fit) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { index-- }, enabled = !loading && index > 0) { Text("上一页") }
+            TextButton(onClick = { onPageChanged(index - 1) }, enabled = !loading && index > 0) { Text("上一页") }
             Text("${if (count > 0) index + 1 else 0} / $count")
-            TextButton(onClick = { index++ }, enabled = !loading && index < count - 1) { Text("下一页") }
+            TextButton(onClick = { onPageChanged(index + 1) }, enabled = !loading && index < count - 1) { Text("下一页") }
         }
     }
 }

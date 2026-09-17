@@ -65,8 +65,12 @@ fun CodeEditor(
     symbolBarHeight: Dp = 48.dp,
     editorRef: ((NativeCodeEditor?) -> Unit)? = null,
     onInteractionStateChanged: ((EditorInteractionState) -> Unit)? = null,
+    fontSizeSp: Int? = null,
+    onUndo: (() -> Unit)? = null,
+    onRedo: (() -> Unit)? = null,
 ) {
-    val theme = getThemeForLanguage(language, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val baseTheme = getThemeForLanguage(language, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val theme = if (fontSizeSp != null) baseTheme.copy(fontSize = fontSizeSp.coerceIn(12, 28).sp) else baseTheme
     val latestCode = rememberUpdatedState(code)
     val latestOnCodeChange = rememberUpdatedState(onCodeChange)
     val latestEditorRef = rememberUpdatedState(editorRef)
@@ -130,6 +134,7 @@ fun CodeEditor(
                         view.setEditorTheme(theme)
                         view.setLanguage(language)
                         view.setReadOnly(readOnly)
+                        view.setHistoryActions(onUndo, onRedo)
                         view.setShowLineNumbers(showLineNumbers)
                         view.setSoftWrap(softWrap)
                         view.setCompletionEnabled(enableCompletion)
@@ -358,6 +363,10 @@ class NativeCodeEditor @JvmOverloads constructor(
             return
         }
         canvasEditorView.undo()
+    }
+
+    fun setHistoryActions(onUndo: (() -> Unit)?, onRedo: (() -> Unit)?) {
+        if (!isReleased) canvasEditorView.setHistoryActions(onUndo, onRedo)
     }
 
     fun redo() {

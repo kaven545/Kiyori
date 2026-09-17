@@ -279,6 +279,7 @@
 
 | 文档 | 用途或标题 |
 | --- | --- |
+| [02_professional_workbench.md](TODO/document_workbench/02_professional_workbench.md) | 文档工作台专业化与发布准备 |
 | [index.md](TODO/document_workbench/index.md) | 统一文档工作台 |
 
 ## docs/TODO/documentation_system_refinement
@@ -817,6 +818,7 @@
 | [browser_extension_development.md](doc-src/architecture/browser_extension_development.md) | AI 浏览器扩展与脚本开发 |
 | [browser_plugin_platform.md](doc-src/architecture/browser_plugin_platform.md) | 浏览器插件平台与插件中心架构 |
 | [chat_runtime_foreground_service_plan.md](doc-src/architecture/chat_runtime_foreground_service_plan.md) | 双 Session 聊天 Runtime 上移到前台服务方案 |
+| [document_engine_integration.md](doc-src/architecture/document_engine_integration.md) | 原生办公引擎集成边界 |
 | [document_workbench.md](doc-src/architecture/document_workbench.md) | 文档工作台架构 |
 | [kiyori_file_manager.md](doc-src/architecture/kiyori_file_manager.md) | Kiyori 内置文件管理器设计 |
 | [kiyori_iconography.md](doc-src/architecture/kiyori_iconography.md) | Kiyori 图标用途与配色规范 |

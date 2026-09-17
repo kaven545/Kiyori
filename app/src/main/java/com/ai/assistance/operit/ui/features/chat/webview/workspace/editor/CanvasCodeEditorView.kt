@@ -456,13 +456,23 @@ class CanvasCodeEditorView @JvmOverloads constructor(
 
     fun getTextContent(): String = document.textString()
 
+    private var externalUndo: (() -> Unit)? = null
+    private var externalRedo: (() -> Unit)? = null
+
+    fun setHistoryActions(onUndo: (() -> Unit)?, onRedo: (() -> Unit)?) {
+        externalUndo = onUndo
+        externalRedo = onRedo
+    }
+
     fun undo() {
+        externalUndo?.let { it(); return }
         if (document.undo()) {
             onDocumentMutated()
         }
     }
 
     fun redo() {
+        externalRedo?.let { it(); return }
         if (document.redo()) {
             onDocumentMutated()
         }
@@ -1045,6 +1055,8 @@ class CanvasCodeEditorView @JvmOverloads constructor(
                 cursorLine = line + 1,
                 cursorColumn = cursor - lineStart + 1,
                 selectionCharacters = abs(document.selectionEnd - document.selectionStart),
+                selectionStart = min(document.selectionStart, document.selectionEnd),
+                selectionEnd = max(document.selectionStart, document.selectionEnd),
             )
         )
     }

@@ -31,13 +31,14 @@ internal enum class DocumentKind(val label: String, val editable: Boolean = fals
 
 internal data class DocumentSection(val title: String, val text: String)
 internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null)
-internal data class DocumentRevision(val identity: String, val revision: Long, val original: String, val replacement: String) {
+internal data class DocumentRevision(val identity: String, val revision: Long, val original: String, val replacement: String,
+    val start: Int = 0, val end: Int = original.length) {
     fun applyTo(identity: String, revision: Long, current: String): String {
-        require(this.identity == identity && this.revision == revision && original == current) {
+        require(this.identity == identity && this.revision == revision && start >= 0 && end in start..current.length &&
+            current.substring(start, end) == original) {
             "文档已发生变化，请重新生成建议；旧建议不能覆盖当前内容"
         }
-        validateEditableText(replacement)
-        return replacement
+        return replaceDocumentMatches(current, listOf(DocumentMatch(start, end)), replacement)
     }
 }
 

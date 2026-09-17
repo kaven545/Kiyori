@@ -69,6 +69,56 @@ class DocumentWorkspaceTest {
 
     private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
 
+    @Test fun `template content remains dirty and recoverable`() = runTest(dispatcher) {
+        val workspace = workspace(); workspace.newDocument("note.md", "# Note"); scheduler.runCurrent()
+        assertTrue(workspace.document!!.dirty)
+        workspace.hide(); scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent(); restored.restoreDraft(); scheduler.runCurrent()
+        assertEquals("# Note", restored.document!!.text)
+    }
+
+    @Test fun `favorites bookmarks and editor preferences survive reopening`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.toggleFavorite(workspace.recent.single()); workspace.addBookmark()
+        workspace.updateEditorPreferences(DocumentEditorPreferences(22, false, false, 1.8f, 640))
+        scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent()
+        assertTrue(restored.recent.single().favorite)
+        assertEquals(1, restored.bookmarks.size)
+        assertEquals(22, restored.editorPreferences.fontSize)
+        assertFalse(restored.editorPreferences.lineNumbers)
+        restored.clearRecent(); scheduler.runCurrent()
+        assertEquals(1, restored.recent.size)
+    }
+
+    @Test fun `replace transaction rejects stale results and can undo all changes`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.update("cat cat"); val revision = workspace.document!!.revision
+        workspace.replaceMatches(revision, DocumentSearch("cat"), "dog")
+        assertEquals("dog dog", workspace.document!!.text)
+        workspace.replaceMatches(revision, DocumentSearch("dog"), "wrong")
+        assertEquals("dog dog", workspace.document!!.text)
+        workspace.undoEdit(); assertEquals("cat cat", workspace.document!!.text)
+    }
+
+    @Test fun `AI selection revision only replaces captured selected content`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("before old after")
+        workspace.askAi("revise", true, "old", DocumentMatch(7, 10)); scheduler.runCurrent()
+        workspace.applyProposal()
+        assertEquals("before AI replacement after", workspace.document!!.text)
+        workspace.undoEdit(); assertEquals("before old after", workspace.document!!.text)
+    }
+
+    @Test fun `stale export ticket rejects provider write before changing save state`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val ticket = DocumentExportTicket(workspace.document!!.id, workspace.document!!.revision)
+        workspace.update("new revision")
+        workspace.exportCopy(mock(), ticket); scheduler.runCurrent()
+        assertFalse(workspace.document!!.saveUnknown)
+        assertTrue(workspace.error!!.contains("文档已改变"))
+        verify(context, never()).contentResolver
+    }
+
     @Test fun `discard completes before a new document can own the recovery file`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace); workspace.update("old draft")
         workspace.clearDocument(discard = true, hideAfter = true)
@@ -122,6 +172,9 @@ class DocumentWorkspaceTest {
         workspace.saveCopy("second.txt"); scheduler.runCurrent()
         assertEquals(1, calls.size)
         assertEquals("draft", workspace.document!!.text)
+        workspace.clearDocument(discard = false); scheduler.runCurrent()
+        assertNotNull(workspace.document)
+        assertNotNull(workspace.error)
     }
 
     @Test fun `original name and traversal do not submit tools`() = runTest(dispatcher) {
