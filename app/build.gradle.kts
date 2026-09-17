@@ -453,7 +453,7 @@ android {
     defaultConfig {
         applicationId = "com.kiyori"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 45
         versionName = "0.1.0"
 

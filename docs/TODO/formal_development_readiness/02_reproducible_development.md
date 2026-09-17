@@ -19,7 +19,7 @@ git submodule update --init --recursive terminal
 
 - JDK 21 是运行 Gradle 的本地与 CI 基线；Java/Kotlin 字节码目标保持 JVM 17
 - Gradle Wrapper 为 9.7.1，Android Gradle Plugin 为 9.3.1，Kotlin 编译器插件为 2.4.10
-- Android compile SDK 为 37，target SDK 为 34，CI Build Tools 为 36.0.0，CMake 为 3.22.1
+- Android compile SDK 为 37，target SDK 为 36，CI Build Tools 为 36.0.0，CMake 为 3.22.1
 - 所有 Android native 模块通过 `gradle.properties` 固定使用 NDK 28.2.13676358；该版本属于 NDK r28，源码构建的 ELF 默认支持 16 KB segment 对齐
 - JNI API 敏感的 llama.cpp 与 MNN 分别锁定到精确 commit
   `885c5bbe8e04dc78db25beb911a2715312ad7b54` 与

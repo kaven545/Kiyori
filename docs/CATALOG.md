@@ -206,6 +206,7 @@
 | --- | --- |
 | [01_toolchain_alignment.md](TODO/android_toolchain_16kb_native/01_toolchain_alignment.md) | 1. 工具链对齐 |
 | [02_native_16kb_dependencies.md](TODO/android_toolchain_16kb_native/02_native_16kb_dependencies.md) | 2. 16 KB native 依赖审计与处理 |
+| [03_target_sdk_36_migration.md](TODO/android_toolchain_16kb_native/03_target_sdk_36_migration.md) | 3. target SDK 36 迁移 |
 | [index.md](TODO/android_toolchain_16kb_native/index.md) | Android 工具链与 16 KB native 对齐 |
 
 ## docs/TODO/api_key_onboarding

@@ -1315,6 +1315,20 @@ class AIForegroundService : Service() {
         return if (isExternalHttpEnabledNow()) START_STICKY else START_NOT_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 起 dataSync 前台服务有累计运行配额。系统调用本回调后，
+        // 应用必须立刻退出前台状态，否则会被判定为 ANR。这里不能复用 stopSelfIfIdle：
+        // 它在仍有唤醒词、外部 HTTP 或后台保活职责时会提前返回，那样就会真的 ANR。
+        // 因此无条件释放前台状态并停服，把超时如实写入日志；配额恢复后由各自的
+        // 触发方（唤醒词监听、外部 HTTP 控制、后台保活）重新拉起服务。
+        AppLogger.w(
+            TAG,
+            "Foreground service timed out by the system: startId=$startId, fgsType=$fgsType",
+        )
+        stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
         val stoppedPort = externalHttpCurrentPort ?: externalHttpStateFlow.value.port
         runCatching {

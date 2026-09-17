@@ -549,6 +549,18 @@ class FloatingChatService : Service(), FloatingWindowCallback {
         startService(restartServiceIntent)
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15 起 dataSync 前台服务有累计运行配额。系统调用本回调后，
+        // 应用必须立刻退出前台状态，否则会被判定为 ANR。这里不做续命或降级，
+        // 把系统超时如实写入日志，并复用 onClose 这个唯一的窗口拆除与停服路径。
+        AppLogger.w(
+                TAG,
+                "Foreground service timed out by the system: startId=$startId, fgsType=$fgsType"
+        )
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        onClose()
+    }
+
     override fun onLowMemory() {
         super.onLowMemory()
         AppLogger.d(TAG, "onLowMemory: 系统内存不足")

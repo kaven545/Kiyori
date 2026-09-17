@@ -10,7 +10,7 @@
 | JDK（运行 Gradle） | Temurin 21 | 当前 CI 与本机实际运行版本 |
 | JVM target | 17 | 保持现有 Java/Kotlin 字节码兼容边界 |
 | compile SDK | 37 | 当前应用配置与 CI 安装平台 |
-| target SDK | 34 | 当前应用配置，非本轮产品策略变更 |
+| target SDK | 36（2026-09-17 起；本专项验收时为 34） | 当前应用配置，非本专项的产品策略变更 |
 | Build Tools | 36.0.0 | AGP 9.3.1 默认版本与 CI 固定版本 |
 | NDK | 28.2.13676358 | r28 默认启用 16 KB ELF 对齐 |
 | CMake | 3.22.1 | 现有 native 模块配置 |
@@ -51,3 +51,4 @@
 | 日期 | 项目 | 变化 | 证据 |
 | --- | --- | --- | --- |
 | 2026-09-17 | Gradle wrapper | 9.5.0 → 9.7.1，`distributionSha256Sum` 同步为 `acd53f1e…d20a` | `assembleDebug` 通过；校验和与 Gradle 官方 `gradle-9.7.1-bin.zip.sha256` 逐字节一致 |
+| 2026-09-17 | target SDK | 34 → 36 | 行为变更逐项核对与验收边界见 [target SDK 36 迁移](03_target_sdk_36_migration.md) |
