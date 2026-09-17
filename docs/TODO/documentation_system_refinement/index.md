@@ -1,9 +1,39 @@
 ---
 status: completed
-updated: 2026-09-17
+updated: 2026-09-18
 ---
 
 # 文档体系整理与开发入口优化
+
+## 2026-09-17 优化轮次接续验收
+
+- 目标与范围：接续 `main@0a7ff5dd4` 的 11 个本地提交及资源、翻译、阅读模式工作区改动，重建可信 Lint 快照，完成本地验收并分批推送 `origin/main`。
+- 非目标：不重复依赖升级、备份处置或大规模重命名，不操作设备，不修改环境侧已知问题。
+- 阶段：先审阅并冻结源码生成完整 Lint 快照；再仅剪除失效 baseline、同步摘要和证据；随后完成干净 Debug 构建、文档与 Python 检查；最后审计候选提交、fresh clone 与远端 ref。
+- 风险与恢复：上一段 Lint 运行期间切换工作区，污染了快照与交集数字；本轮保留原文件的本地副本，重建期间不切换或修改源码，新增问题不纳入 baseline。
+- 验收：以本轮起点 `e10c0e5a6` 检查候选树；本地构建、Lint、文档、正式准备和架构检查分别记录，targetSdk 36 真机行为和人工翻译质量保持 `verification_pending`。
+- 当前状态：实现、资源审阅、本地构建与 Lint 验收完成；最终数字见 [Lint baseline 历史](02_lint_baseline_history.md)，不复用已污染快照的结论。提交后的候选树与远端 ref 分别检查，不用工作区通过替代交付检查。
+
+### 本轮已验证事实与边界
+
+- 本地校验：69 项指定 Python 测试、353 项全量 CI Python 测试、3 项 baseline 归一化回归通过；正式准备与架构检查 `phase=m03` 通过。
+- 文档：527 篇、0 问题；以 `e10c0e5a6` 验证 README 本轮说明，完成中英文 1280/390 px 离线预览；外部徽章和外链未验收。
+- Lint：可信快照交集从 5089 减至 2997；正式 `lintDebug` 为 0 errors、80 warnings、2 hints，未吸收 current-only 诊断，详见 [基线历史](02_lint_baseline_history.md)。
+- 资源：删除 1690 个无消费者字符串键、11773 个元素，新增 861 条翻译；格式校验通过，历史缺失仍有 700 条，母语审校与设备展示待验证。
+- 增量构建：本地 KiyoriAndroid 环境 profile 的 `BuildDebug` 成功，APK 为 508540593 bytes；此值不是最终干净构建体积。
+- 本地环境故障：首次 `CleanBuildDebug` 在 22 秒后失败，原因是 profile 把活动日志放进项目 `build/logs`，Windows 文件占用阻止 Gradle `clean`。已备份环境脚本和失败日志，将该 profile 的日志移到环境根 `Work/Logs/KiyoriAndroid`，同步其 README；PowerShell 解析与 profile Audit 通过，原命令重跑成功。环境目录不属于本仓库 Git。
+- 历史纠错：交接记录明确前段 `b1948cb79` 至 `ed4b853d7` 的架构检查曾失败，`0a7ff5dd4` 才补齐已审阅的 Manifest 语义哈希；不把这段历史写成始终通过。
+- 非本轮验收：Android 15/16 真机行为见 [target SDK 36 迁移](../android_toolchain_16kb_native/03_target_sdk_36_migration.md)；远端 Actions、Release、真实服务及用户验收保持原状态。环境侧 WinINet ProxyOverride 与 Python 注册表已知问题未修改。
+
+### 2026-09-18 干净构建与制品
+
+- 本地 profile `CleanBuildDebug`：`BUILD SUCCESSFUL in 11m 34s`，361 tasks（192 executed、129 from cache、40 up-to-date）。本次 clean 后重建仍按既有 Gradle 构建缓存合同复用可复现输出；不是禁用缓存构建。
+- 产物：`app/build/outputs/apk/debug/app-debug.apk`，生成时间 `2026-09-18 00:03:53 +08:00`，478927906 bytes（456.74 MiB）。SHA-256 为 `328f3002006fcb4b1d4084afaf3e822d271e75cd606f2eb666610669c182313f`。
+- 身份与结构：`com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 36`；APK 5654 个成员、0 个重名；55 个 ELF 均为 AArch64，全部 `PT_LOAD` 最小对齐不低于 16 KiB。
+- 独立验证：`aapt dump badging`、`apksigner verify --verbose --print-certs` 和 `zipalign -c -P 16 -v 4` 通过；Debug 签名不代表 Release 验收。
+- 包体：`resources.arsc` 最终为 7586824 bytes（7.24 MiB），最大单项仍是 112.36 MiB 的语音 encoder 模型；字符串清理无法显著减少整个 APK。上一段 7.19 MiB 是补齐翻译前的历史观察。
+- 构建仍报告 Kotlin/native 与 Gradle 弃用警告，未用 suppress 或依赖升级掩盖；构建成功不能解释为零警告或 Gradle 10 兼容。
+- 最终候选提交按 `e10c0e5a6` 检查 Markdown、本地化与仓库卫生，并执行 `check_fresh_clone.py`；推送后核对本地 HEAD、`origin/main` 和远端 `refs/heads/main`，命令结果保留在本轮交付记录中。
 
 ## 2026-09-17 README 双语漂移核对与同步
 
