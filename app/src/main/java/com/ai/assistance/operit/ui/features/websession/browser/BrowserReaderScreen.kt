@@ -126,6 +126,9 @@ internal fun BrowserReaderScreen(
     var speechError by remember { mutableStateOf<String?>(null) }
     var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
     var speechReady by remember { mutableStateOf(false) }
+    val speechUnavailableMessage =
+        stringResource(R.string.web_session_reader_speak_unavailable)
+    val speechFailedMessage = stringResource(R.string.web_session_reader_speak_failed)
 
     // 提取结果只在仍然是同一个 WebView 与同一份文档时才落地；离页后的晚到回调被丢弃。
     DisposableEffect(webView, documentKey, extractionAttempt) {
@@ -167,7 +170,7 @@ internal fun BrowserReaderScreen(
         val current = article
         if (engine == null || current == null || current.isEmpty) return
         if (!speechReady) {
-            speechError = context.getString(R.string.web_session_reader_speak_unavailable)
+            speechError = speechUnavailableMessage
             return
         }
         speechError = null
@@ -180,7 +183,7 @@ internal fun BrowserReaderScreen(
         }
         if (failed) {
             speaking = false
-            speechError = context.getString(R.string.web_session_reader_speak_failed)
+            speechError = speechFailedMessage
         } else {
             speaking = true
         }
@@ -241,6 +244,10 @@ internal fun BrowserReaderScreen(
                 targetValue = readProgress,
                 label = "reader-progress",
             )
+            val readingProgressDescription = stringResource(
+                R.string.web_session_reader_progress,
+                (animatedProgress * 100).toInt(),
+            )
 
             BrowserReaderTopBar(
                 siteLabel = article?.siteLabel?.ifBlank { siteLabel } ?: siteLabel,
@@ -261,10 +268,7 @@ internal fun BrowserReaderScreen(
                     .height(2.dp)
                     .background(READER_DIVIDER)
                     .semantics {
-                        contentDescription = context.getString(
-                            R.string.web_session_reader_progress,
-                            (animatedProgress * 100).toInt(),
-                        )
+                        contentDescription = readingProgressDescription
                     },
             ) {
                 Box(
