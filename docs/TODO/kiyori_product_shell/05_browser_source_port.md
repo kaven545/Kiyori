@@ -1,6 +1,6 @@
 ---
 status: first_slice_verification_pending
-source_repository: https://github.com/Kiyori-CN/kiyori-android
+source_repository: kiyori-android（已退役）
 source_commit: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 ---
 
@@ -8,7 +8,7 @@ source_commit: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 
 ## 目标
 
-以旧 `kiyori-android` 浏览器为页面、状态和交互来源，把浏览器能力迁入当前 Kiyori 产品壳，并用 Operit 原版视觉体系统一表达。迁移不是把旧工程作为依赖，也不是只复制界面截图。
+以旧 `kiyori-android` 浏览器为页面、状态和交互来源，把浏览器能力迁入当前 Kiyori 产品壳，并用 Operit 原版视觉体系统一表达。迁移不是把旧工程作为依赖，也不是只复制界面截图。该参考仓库已于 2026-09-17 退役，源码取用方式见 [UI 设计来源层级](../../doc-src/decisions/0003_ui_design_source_hierarchy.md#参考来源存档)。
 
 ## 首轮源库存
 

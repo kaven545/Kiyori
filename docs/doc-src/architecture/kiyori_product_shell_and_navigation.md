@@ -72,7 +72,7 @@ Kiyori 不建立与 AI 页面割裂的第二套视觉系统。来源层级固定
 
 1. 当前已接受的 Kiyori 产品合同决定功能行为、页面归属和导航语义。
 2. [AAswordman/Operit@ef00abc5](https://github.com/AAswordman/Operit/tree/ef00abc5099187b4665957e9697cb743c81fa154) 决定视觉语言，包括主题 token 的使用方式、排版、形状、图标处理、动效、弹窗、设置行、液态玻璃与水波玻璃组件；默认 token 值由 [专业浏览器灰白默认主题](../decisions/0007_professional_browser_theme.md) 决定。
-3. [Kiyori-CN/kiyori-android@24a2dfa9](https://github.com/Kiyori-CN/kiyori-android/tree/24a2dfa91f0a4166dc58e5c4732d11861173f766) 决定 Kiyori 自有页面的结构、功能布局和浏览器交互基线。
+3. `kiyori-android@24a2dfa9` 决定 Kiyori 自有页面的结构、功能布局和浏览器交互基线；该仓库已退役，取用方式见 [UI 设计来源层级](../decisions/0003_ui_design_source_hierarchy.md#参考来源存档)。
 
 当旧 Kiyori 页面存在硬编码颜色、圆角或其他独立样式时，保留其信息结构，使用 Operit 视觉组件重新表达。两份参考仓库都不是本项目的运行依赖。
 
@@ -592,7 +592,7 @@ AI 操作采用四级风险模型：R0 只读、R1 低影响、R2 高影响、R3
 
 ## 参考实现
 
-旧项目 [kiyori-android@24a2dfa9](https://github.com/Kiyori-CN/kiyori-android/tree/24a2dfa91f0a4166dc58e5c4732d11861173f766) 仅作页面设计与行为参考：
+旧项目 `kiyori-android@24a2dfa9`（已退役，取用方式见 [UI 设计来源层级](../decisions/0003_ui_design_source_hierarchy.md#参考来源存档)）仅作页面设计与行为参考：
 
 - `app/src/main/java/com/android/kiyori/app/ui/HomeScreen.kt`
 - `app/src/main/java/com/android/kiyori/app/ui/HomeMainPager.kt`

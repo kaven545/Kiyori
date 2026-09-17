@@ -21,7 +21,23 @@ Kiyori 同时拥有两类设计来源：当前 Operit AI 原版界面提供成�
 当前参考基线：
 
 - Operit：[ef00abc5099187b4665957e9697cb743c81fa154](https://github.com/AAswordman/Operit/tree/ef00abc5099187b4665957e9697cb743c81fa154)
-- kiyori-android：[24a2dfa91f0a4166dc58e5c4732d11861173f766](https://github.com/Kiyori-CN/kiyori-android/tree/24a2dfa91f0a4166dc58e5c4732d11861173f766)
+- kiyori-android：`24a2dfa91f0a4166dc58e5c4732d11861173f766`（仓库已退役，取用方式见下节）
+
+## 参考来源存档
+
+`Kiyori-CN/kiyori-android` 于 2026-09-17 退役：GitHub 远端仓库与本地工作副本均已删除，
+原先按提交号构造的 GitHub 链接不再可达。该仓库的全部历史已打包为 git bundle 保存在开发机，
+`24a2dfa9` 及其全部源文件仍可完整取回：
+
+```powershell
+git clone "D:\01_Environment\Legacy\Android\kiyori-android-retired-20260917\kiyori-android-full.bundle" <目标目录>
+```
+
+归档目录内的 `README.md` 记录了打包时的校验结果与只取单个文件的方式。
+
+本节是全部文档中唯一记录该归档机器路径的位置。其余文档引用这一来源时只写
+`kiyori-android@24a2dfa9` 并链接回本决策，不再重复本机绝对路径，也不再写出失效的 GitHub 链接。
+Operit 参考仓库仍在上游，不受影响。
 
 ## 影响
 

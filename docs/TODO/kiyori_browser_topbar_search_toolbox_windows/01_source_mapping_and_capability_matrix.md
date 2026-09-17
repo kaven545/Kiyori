@@ -2,7 +2,7 @@
 
 ## 参考实现证据
 
-参考仓库固定为 `D:/10_Project/kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766`。
+参考仓库固定为 `kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766`；该仓库已退役，取用方式见 [UI 设计来源层级](../../doc-src/decisions/0003_ui_design_source_hierarchy.md#参考来源存档)。
 
 | 主题 | 参考文件与符号 | 已确认行为 |
 | --- | --- | --- |

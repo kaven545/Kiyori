@@ -1,13 +1,13 @@
 ---
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
-reference: D:/10_Project/kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766
+reference: kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766（已退役）
 status: verification_pending
 ---
 
 # 浏览器顶栏、全屏搜索、浏览器菜单与窗口重构
 
-本轮以旧 Kiyori `24a2dfa91f0a4166dc58e5c4732d11861173f766` 为页面结构和视觉密度参考，以当前 Kiyori 的 `StandardBrowserSessionTools`、`WebSessionBrowserHost`、App Shell 和 AI `browser_*` 调用链为运行时事实来源。参考仓库不修改，也不作为运行时依赖。
+本轮以旧 Kiyori `24a2dfa91f0a4166dc58e5c4732d11861173f766` 为页面结构和视觉密度参考，以当前 Kiyori 的 `StandardBrowserSessionTools`、`WebSessionBrowserHost`、App Shell 和 AI `browser_*` 调用链为运行时事实来源。参考仓库不修改，也不作为运行时依赖；该仓库已退役，取用方式见 [UI 设计来源层级](../../doc-src/decisions/0003_ui_design_source_hierarchy.md#参考来源存档)。
 
 ## 基线与授权
 

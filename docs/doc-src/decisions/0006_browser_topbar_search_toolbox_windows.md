@@ -1,13 +1,13 @@
 ---
 status: accepted
-reference: D:/10_Project/kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766
+reference: kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766（已退役）
 ---
 
 # 浏览器顶栏、全屏搜索、浏览器菜单与窗口重构决策
 
 ## 决策摘要
 
-本轮继续使用旧 Kiyori 固定提交作为页面结构参考，使用 Kiyori 当前 WebSession runtime 作为能力边界。Browser Home、overlay 和 AI `browser_*` 工具始终共用一套 `StandardBrowserSessionTools`，不因 UI 重构复制 WebView、Cookie 或 session registry。
+本轮继续使用旧 Kiyori 固定提交作为页面结构参考（该仓库已退役，取用方式见 [UI 设计来源层级](0003_ui_design_source_hierarchy.md#参考来源存档)），使用 Kiyori 当前 WebSession runtime 作为能力边界。Browser Home、overlay 和 AI `browser_*` 工具始终共用一套 `StandardBrowserSessionTools`，不因 UI 重构复制 WebView、Cookie 或 session registry。
 
 ## AI 协同展示与退出
 

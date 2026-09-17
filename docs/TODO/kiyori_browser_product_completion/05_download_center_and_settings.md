@@ -353,7 +353,7 @@ playlist 的本地 URI 指向同目录 companion files。单独复制 playlist �
 
 ### 范围与参考
 
-- `D:\03_Default\图片\Kiyori\1.jpg` 至 `7.jpg` 是本切片的视觉权威；`D:\10_Project\kiyori-android` 只提供 Compose 结构与已实现交互参考，`D:\10_Project\hikerView` 用于核对真实下载业务语义和不同任务类型的操作矩阵
+- `D:\03_Default\图片\Kiyori\1.jpg` 至 `7.jpg` 是本切片的视觉权威；`kiyori-android` 只提供 Compose 结构与已实现交互参考，`D:\10_Project\hikerView` 用于核对真实下载业务语义和不同任务类型的操作矩阵
 - 保留 `WebSessionBrowserBottomDrawer` 的位置、部分展开/完全展开状态、拖动阈值、遮罩和弹簧动画；本切片只替换下载抽屉内容，不建立新的抽屉宿主
 - 当前界面按未发布方案迭代处理：旧三筛选紧凑抽屉彻底替换为“已下载 / 下载中”双页签；旧全屏 `KiyoriDownloadCenterPage`、`DOWNLOAD_CENTER` Shell 路由、旧任务卡和三筛选投影全部删除，负一屏与浏览器菜单打开同一共享下拉抽屉
 - `BrowserDownloadManager` 继续是唯一 Kiyori 任务 owner，`BrowserDownloadSettingsStore` 继续拥有下载器、并发、线程、目标目录、确认、提示、M3U8、HTTP 协议与 APK 清理设置；Android `DownloadManager` 任务不镜像进 Kiyori 列表

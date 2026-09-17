@@ -187,7 +187,7 @@
 
 [DONE]
 
-严格参考 `D:\10_Project\kiyori-android@24a2dfa9` 的 `SettingsBrowserScreen.kt`、`SettingsScreen.kt`、`BrowserPreferencesRepository.kt` 和运行时消费者，恢复旧版五张卡片的 `5/5/2/5/6` 顺序、固定浅色页面、行高、文字、右箭头和方形勾选框。设置首页“网页浏览器”和浏览器菜单第四行设置按钮打开同一个 `KiyoriShellChild.BROWSER_SETTINGS`。
+严格参考 `kiyori-android@24a2dfa9` 的 `SettingsBrowserScreen.kt`、`SettingsScreen.kt`、`BrowserPreferencesRepository.kt` 和运行时消费者，恢复旧版五张卡片的 `5/5/2/5/6` 顺序、固定浅色页面、行高、文字、右箭头和方形勾选框。设置首页“网页浏览器”和浏览器菜单第四行设置按钮打开同一个 `KiyoriShellChild.BROWSER_SETTINGS`。
 
 ### 真实消费者矩阵
 

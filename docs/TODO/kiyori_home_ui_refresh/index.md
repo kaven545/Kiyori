@@ -1,7 +1,7 @@
 ---
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
-reference: D:/10_Project/kiyori-android
+reference: kiyori-android（已退役）
 status: verification_pending
 ---
 

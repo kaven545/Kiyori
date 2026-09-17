@@ -1484,7 +1484,7 @@ allowlist 审计 staged tree。
 
 ### 17.2 固定旧版参考
 
-- `D:\10_Project\kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766`
+- `kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766`（已退役，取用方式见 [UI 设计来源层级](../../doc-src/decisions/0003_ui_design_source_hierarchy.md#参考来源存档)）
 - `BrowserWindowRepository.kt`：普通窗口持久化、无痕只在内存、窗口列表与浏览历史分离。
 - `BrowserWebViewController.kt`：使用临时 WebView 捕获 popup 目标并回到当前控制器导航。
 

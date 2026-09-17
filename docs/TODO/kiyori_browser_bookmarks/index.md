@@ -1,13 +1,13 @@
 ---
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
-reference: D:/10_Project/kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766
+reference: kiyori-android@24a2dfa91f0a4166dc58e5c4732d11861173f766（已退役）
 status: verification_pending
 ---
 
 # 浏览器书签菜单与书签抽屉
 
-本轮在现有 Browser Runtime 内完成加书签弹窗、书签文件夹树和书签管理子抽屉。页面结构深度参考旧 Kiyori 固定提交、`hikerView` 的书签模型与用户提供的六张图片；状态所有权、主题和抽屉行为以当前 Kiyori 为准。
+本轮在现有 Browser Runtime 内完成加书签弹窗、书签文件夹树和书签管理子抽屉。页面结构深度参考旧 Kiyori 固定提交、`hikerView` 的书签模型与用户提供的六张图片；状态所有权、主题和抽屉行为以当前 Kiyori 为准。该参考仓库已退役，取用方式见 [UI 设计来源层级](../../doc-src/decisions/0003_ui_design_source_hierarchy.md#参考来源存档)。
 
 ## 基线
 
