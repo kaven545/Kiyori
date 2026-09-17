@@ -36,7 +36,6 @@
     <string name="library_category_other">Other</string>
     <string name="library_delete_confirm">Delete this item and its relationships? This cannot be undone.</string>
     <string name="library_saving">Saving…</string>
-    <string name="library_source_hint">Where did this information come from, and when does it apply?</string>
     <string name="library_cloud_notice">Cloud embeddings send indexed text and semantic queries to your configured service. Rebuild after changing the endpoint or model.</string>
     <string name="library_auto_save">Automatically organize chat memories</string>
     <string name="library_auto_hint">Controls future automatic processing. Manual saves and existing memories remain available. In-flight work is not undone.</string>
@@ -58,7 +57,6 @@
     <string name="library_add">Add content</string>
     <string name="library_source_unknown">No source provided</string>
     <string name="library_importing">Importing document</string>
-    <string name="library_importing_hint">Reading and saving the content. Please wait.</string>
     <string name="library_search_ready">Find what you need</string>
     <string name="library_search_ready_hint">Tap the search icon or the keyboard search key.</string>
     <string name="library_load_error">Could not complete the action</string>
@@ -118,7 +116,6 @@
     <string name="library_diary_status_active">In progress</string>
     <string name="library_diary_status_closed">Completed</string>
     <string name="library_diary_entries">%1$d entries</string>
-    <string name="library_diary_append">Continue</string>
     <string name="library_diary_append_hint">Note the progress, decision or evidence</string>
     <string name="library_diary_append_action">Add entry</string>
     <string name="library_diary_close">Close diary</string>

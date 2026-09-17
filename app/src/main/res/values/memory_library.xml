@@ -36,7 +36,6 @@
     <string name="library_category_other">其他</string>
     <string name="library_delete_confirm">删除后无法恢复，确定删除此条目及其关联吗？</string>
     <string name="library_saving">正在保存…</string>
-    <string name="library_source_hint">记录信息来自哪里，以及什么条件下成立</string>
     <string name="library_cloud_notice">开启云端嵌入后，索引和语义查询会将文本发送到你配置的服务。向量是派生数据，切换端点或模型后需要重新构建。</string>
     <string name="library_auto_save">自动整理对话记忆</string>
     <string name="library_auto_hint">控制后续自动整理。关闭后仍可手动保存，已有记忆仍可查询；正在执行的整理不会被撤销。</string>
@@ -58,7 +57,6 @@
     <string name="library_add">添加内容</string>
     <string name="library_source_unknown">来源未填写</string>
     <string name="library_importing">正在导入资料</string>
-    <string name="library_importing_hint">正在读取并保存内容，请稍候。</string>
     <string name="library_search_ready">查找需要的内容</string>
     <string name="library_search_ready_hint">点击搜索图标或键盘搜索键开始查找。</string>
     <string name="library_load_error">暂时无法完成操作</string>
@@ -118,7 +116,6 @@
     <string name="library_diary_status_active">进行中</string>
     <string name="library_diary_status_closed">已完结</string>
     <string name="library_diary_entries">%1$d 条记录</string>
-    <string name="library_diary_append">续写</string>
     <string name="library_diary_append_hint">记下这次的进展、决策或证据</string>
     <string name="library_diary_append_action">追加记录</string>
     <string name="library_diary_close">结束日记</string>
