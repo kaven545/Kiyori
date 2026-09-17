@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/LibreOffice/core.git",
+  "tag": "libreoffice-26.2.6.3",
+  "commit": "8221e31b3ac356a1623c672912a3d2b492f7e3d1",
+  "ndk_revision": "29.0.14206865",
+  "sdk_platform": 35,
+  "android_api": 26,
+  "abi": "arm64-v8a",
+  "distro": "LibreOfficeAndroidAarch64",
+  "host_tools": ["git", "make", "autoconf", "aclocal", "gcc", "g++", "bison", "flex", "gperf", "nasm", "pkg-config", "javac", "ant", "zip", "unzip", "xsltproc", "xmllint"],
+  "host_pkg_config": ["fontconfig", "libxslt", "nss", "krb5"],
+  "source_inputs": ["autogen.sh", "configure.ac", "download.lst", "android/source/Makefile", "android/source/build.gradle", "android/Bootstrap/Makefile.shared", "android/Bootstrap/version.map", "COPYING", "COPYING.MPL", "COPYING.LGPL"],
+  "license_outputs": ["instdir/LICENSE", "instdir/NOTICE"],
+  "native_outputs": ["liblo-native-code.so", "libc++_shared.so", "libfreebl3.so", "libnspr4.so", "libnss3.so", "libnssckbi.so", "libnssdbm3.so", "libnssutil3.so", "libplc4.so", "libplds4.so", "libsmime3.so", "libsoftokn3.so", "libsqlite3.so", "libssl3.so"],
+  "minimum_elf_load_alignment": 16384,
+  "packaging_status": "not_integrated"
+}

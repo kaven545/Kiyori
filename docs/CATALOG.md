@@ -1062,6 +1062,12 @@
 | --- | --- |
 | [README.md](../tools/mihomo_runtime/README.md) | Mihomo 固定源码构建 |
 
+## tools/office_native_build
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../tools/office_native_build/README.md) | LibreOffice Android 构建输入 |
+
 ## 根目录
 
 | 文档 | 用途或标题 |

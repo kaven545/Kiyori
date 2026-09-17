@@ -135,3 +135,23 @@ SHA-256 `ECC327ED4529B296DDA4781131283B981CD889D8F41E42AAFDD4225E6AEBE726`，
 Writer/Calc/Impress 实际页面和格式往返。fake backend 不代表 native 或设备证据，P4b 整体仍在进行中。
 已发现开发机有 WSL Ubuntu 和足够构建空间；Windows NDK 不可直接在 WSL 使用，下一步核对 Linux
 NDK/SDK 与宿主依赖，再建立固定源码构建入口。原生/设备/Release 保持 `verification_pending`。
+
+## P4a 固定源码与构建预检
+
+2026-09-18，宿主合同已提交推送为 `4255b5985da901e918eddcd3c09f67eb9a52c0e9`。继续调查后发现
+WSL 已有可执行的 Linux NDK `29.0.14206865`、SDK 35 和 Build Tools 35，可复用且无需重复安装。
+独立目录的完整 LibreOffice checkout 已核对为 `8221e31b3ac356a1623c672912a3d2b492f7e3d1`。
+
+实际 `autogen.sh` 探测在 `CONF-FOR-BUILD` 因缺少 `fontconfig >= 2.12.0` 失败。新增
+`tools/office_native_build/prepare.py` 与 source lock 汇总验证 commit、脏源码、许可证输入、NDK/SDK、
+宿主命令/库，并在预检失败时禁止配置。实际预检还发现 flex、ant、xmllint、libxslt、nss、krb5 缺失。
+上游 `COPYING.*` 与生成的 `instdir/LICENSE/NOTICE` 已明确区分；不将预期库清单当作构建成功证据。
+
+宿主依赖安装已完成 apt 模拟：指定 10 个构建包，含依赖新增 29 个，不升级、不删除现有包。
+根据当前安装授权边界已提交明确的授权问题，答复前不安装；源码锁定、预检、测试与文档继续进行。
+原生核心尚未编译，P4a/后续 JNI、资源打包、真实格式与设备验收均保持开放。
+
+本轮预检测试：`KIYORI_OFFICE_TEST_WSL=Ubuntu-26.04` 下
+`python -B -m unittest ci.test.test_office_native_build` 共 11 项通过，包含只读真实 WSL 参数传递；
+未设置该变量时 WSL 集成项跳过，其余 10 项可离线运行。实际缺依赖预检以退出码 1 明确失败，
+没有把预期失败写成环境准备完成。文档目录更新后为 535 个 Markdown、0 问题。

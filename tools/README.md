@@ -20,6 +20,7 @@
 | `mihomo_parent_launcher/` | parent-death launcher C++ 源码 | 由 Gradle 编译，输出进入 app/build |
 | `mihomo_runtime/` | [固定核心源码、splice 修复与回归](mihomo_runtime/README.md) | Gradle 获取校验过的模块并构建；回归只连接本机测试服务 |
 | `native_ripgrep/` | 固定 Cargo lock 与 Rust JNI 源码 | 由 Gradle 构建 arm64 运行库 |
+| `office_native_build/` | [LibreOffice 源码与工具链预检](office_native_build/README.md) | 默认只读；显式 `--configure` 在独立源码目录配置，不安装依赖或打包 |
 | `player_native_build/` | 播放器闭包 manifest、pkg-config 与 Meson 辅助 | 由播放器依赖准备与 native 构建脚本消费 |
 | `search_packages/` | `live_verify.mjs` | 真实搜索服务验证，不作为默认离线测试 |
 | `shell_identity_launcher/` | shell launcher 源码与手动构建/推送脚本 | 正常 APK 由 Gradle 生成；push 脚本会操作设备 |

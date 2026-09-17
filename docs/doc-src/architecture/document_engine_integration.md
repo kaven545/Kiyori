@@ -69,6 +69,8 @@ LibreOfficeKit 的 Android API 已覆盖：
 
 ### P4a：源码与构建
 
+- 输入入口为 [office_native_build](../../../tools/office_native_build/README.md)，固定 commit、NDK r29、
+  API 26 和上游 SDK 35；默认只读预检，显式配置仍需所有输入通过。该入口尚不代表 native 构建完成。
 - 固定 LibreOffice commit、NDK、API、ABI 和裁剪模块；建立可重复的 Gradle/CMake 生成任务。
 - 核对 `liblo-native-code.so` 和所有依赖的 ELF `PT_LOAD` 至少 16 KiB 对齐、符号加载和 APK 资源。
 - 将许可证、NOTICE、source offer、版本、补丁和构建 hash 纳入架构控制面；失败时不打包残缺引擎。
