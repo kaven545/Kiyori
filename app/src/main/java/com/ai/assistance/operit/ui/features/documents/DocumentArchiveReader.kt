@@ -72,7 +72,7 @@ internal class DocumentArchiveReader(file: File, private val textLimit: Int = DO
     private fun elements(root: Element, name: String) = root.getAllElements().filter { it.tagName().substringAfter(':') == name }
 
     private fun resolve(base: String, relative: String): String {
-        val uri = URI(base).resolve(relative).normalize()
+        val uri = URI(null, null, base, null).resolve(relative).normalize()
         require(!uri.isAbsolute && uri.authority == null && uri.query == null && uri.fragment == null) { "不支持外部文档引用" }
         val path = uri.path
         require(!path.startsWith('/') && path.split('/').none { it == ".." } && '\\' !in path) { "文档引用超出包范围" }
@@ -98,22 +98,45 @@ internal class DocumentArchiveReader(file: File, private val textLimit: Int = DO
         val root = elements(xml("META-INF/container.xml"), "rootfile").firstOrNull()
         val packagePath = resolve("", requireNotNull(root).attr("full-path"))
         val book = xml(packagePath)
-        val manifest = elements(book, "item").associateBy { it.attr("id") }
+        val manifestItems = elements(book, "item")
+        val manifest = manifestItems.associateBy { it.attr("id") }
+        require(manifest.size == manifestItems.size && manifest.keys.none { it.isBlank() }) { "EPUB 清单标识重复或为空" }
+        val navigation = DocumentEpubNavigation.read(book, packagePath, ::read)
+        val requestedAnchors = navigation.mapNotNull { it.target }.groupBy { it.path }
+        val targets = mutableMapOf<DocumentEpubReference, Pair<Int, Int>>()
+        var sectionCount = 0
         val sections = elements(book, "itemref").flatMapIndexed { index, ref ->
             val item = requireNotNull(manifest[ref.attr("idref")]) { "EPUB 章节引用缺失" }
             require(item.attr("media-type") in setOf("application/xhtml+xml", "text/html")) { "EPUB 章节类型不支持" }
-            val html = Jsoup.parse(read(resolve(packagePath, item.attr("href"))))
+            val path = resolve(packagePath, item.attr("href"))
+            require(DocumentEpubReference(path, null) !in targets) { "EPUB 阅读顺序包含重复章节" }
+            val html = Jsoup.parse(read(path))
             html.select("script,style,noscript,iframe,object,svg").remove()
             html.select("br").forEach { it.before("\n") }
             html.select("p,div,h1,h2,h3,h4,h5,h6,li").forEach { it.after("\n") }
             val title = (html.selectFirst("h1,h2,h3")?.text()?.take(120)?.takeIf { it.isNotBlank() } ?: "第 ${index + 1} 节") +
                 if (ref.attr("linear") == "no") " · 补充内容" else ""
-            sections(html.body().wholeText()).mapIndexed { part, section ->
+            val projection = DocumentEpubNavigation.project(html.body(), requestedAnchors[path].orEmpty().mapNotNull { it.fragment }.toSet())
+            val chapterSections = sections(projection.text).mapIndexed { part, section ->
                 section.copy(title = if (part == 0) title else "$title · ${part + 1}")
             }
+            targets[DocumentEpubReference(path, null)] = sectionCount to 0
+            val starts = IntArray(chapterSections.size)
+            for (part in 1 until starts.size) starts[part] = starts[part - 1] + chapterSections[part - 1].text.length
+            projection.anchors.forEach { (anchor, offset) ->
+                val found = starts.binarySearch(offset)
+                val part = (if (found >= 0) found else -found - 2).coerceAtLeast(0)
+                targets[DocumentEpubReference(path, anchor)] = sectionCount + part to (offset - starts[part])
+            }
+            sectionCount += chapterSections.size
+            chapterSections
         }
         require(sections.isNotEmpty()) { "EPUB 没有可读章节" }
-        return DocumentContent(sections, notice = "按书籍章节顺序阅读文字；此视图不呈现图片、交互内容与原书样式。")
+        val outline = navigation.map { item ->
+            val target = item.target?.let { requireNotNull(targets[it]) { "EPUB 目录指向不存在的章节或锚点" } }
+            DocumentOutlineEntry(item.title, target?.first, target?.second ?: 0, item.depth)
+        }
+        return DocumentContent(sections, notice = "按书籍章节顺序阅读文字；此视图不呈现图片、交互内容与原书样式。", outline = outline)
     }
 
     private fun relationships(path: String, base: String): Map<String, String> =

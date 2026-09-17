@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,8 +77,11 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
         else if (document.kind.editable) {
             var offset = 0
             val target = sections.indexOfFirst { item -> val contains = match.start < offset + item.text.length; offset += item.text.length; contains }
-            if (target >= 0) workspace.selectSection(target)
-        }
+            if (target >= 0) {
+                if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(target)
+                else workspace.navigateToText(target, match.start - sections.take(target).sumOf { it.text.length })
+            }
+        } else workspace.navigateToText(sectionIndex, match.start)
     }
     BackHandler(enabled = panel.isNotEmpty() || find) { if (panel.isNotEmpty()) panel = "" else find = false }
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -85,7 +91,9 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
         LaunchedEffect(panel, wide) { if (panel == "outline" && !wide) drawer.open() else drawer.close() }
         ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = drawer.isOpen, drawerContent = {
             ModalDrawerSheet(Modifier.widthIn(max = 340.dp)) {
-                DocumentOutline(workspace, sections, sectionIndex, onSelect = { workspace.selectSection(it); edit = false; panel = "" },
+                DocumentOutline(workspace, sections, sectionIndex, onSelect = { index, offset ->
+                    if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(index) else workspace.navigateToText(index, offset)
+                    edit = false; panel = "" },
                     onDismiss = { panel = ""; scope.launch { drawer.close() } })
             }
         }) {
@@ -145,7 +153,9 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 HorizontalDivider()
                 Row(Modifier.weight(1f)) {
                     if (wide && panel == "outline") Surface(Modifier.width(280.dp).fillMaxHeight(), tonalElevation = 1.dp) {
-                        DocumentOutline(workspace, sections, sectionIndex, onSelect = { workspace.selectSection(it); edit = false }, onDismiss = { panel = "" })
+                        DocumentOutline(workspace, sections, sectionIndex, onSelect = { index, offset ->
+                            if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(index) else workspace.navigateToText(index, offset)
+                            edit = false }, onDismiss = { panel = "" })
                     }
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                         when {
@@ -170,12 +180,23 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                                             if (document.kind == DocumentKind.MARKDOWN) DocumentMarkdownText(section?.text.orEmpty(), workspace.fontSize)
                                             else {
                                                 val text = section?.text.orEmpty()
+                                                val requester = remember { BringIntoViewRequester() }
+                                                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                                                val target = document.readingTarget
+                                                LaunchedEffect(target, layout) {
+                                                    val measured = layout ?: return@LaunchedEffect
+                                                    if (target != null && target.section == sectionIndex && measured.layoutInput.text.text == text) {
+                                                        requester.bringIntoView(measured.getCursorRect(target.offset.coerceIn(0, text.length)))
+                                                        workspace.finishReadingNavigation(document.id, target)
+                                                    }
+                                                }
                                                 val highlight = MaterialTheme.colorScheme.tertiaryContainer
                                                 val styled = remember(text, search, find, highlight) { buildAnnotatedString {
                                                     append(text)
                                                     if (find) findDocumentMatches(text, search).matches.forEach { addStyle(SpanStyle(background = highlight), it.start, it.end) }
                                                 } }
-                                                Text(styled, fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)
+                                                Text(styled, modifier = Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it },
+                                                    fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)
                                             }
                                             Spacer(Modifier.height(24.dp))
                                         }
@@ -221,7 +242,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
 }
 
 @Composable
-private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<DocumentSection>, selected: Int, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<DocumentSection>, selected: Int, onSelect: (Int, Int) -> Unit, onDismiss: () -> Unit) {
     val current = workspace.document ?: return
     val bookmarks = workspace.bookmarks.filter { it.source == current.source && it.environment == current.environment }
     Column {
@@ -236,7 +257,15 @@ private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<Documen
             } }
             if (bookmarks.isNotEmpty()) item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
             if (sections.isEmpty()) item { Text("此文档使用页面导航，可添加书签快速返回。", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
-            itemsIndexed(sections) { index, section -> NavigationDrawerItem(label = { Text(section.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, selected = selected == index, onClick = { onSelect(index) }, badge = { Text("${index + 1}") }) }
+            if (current.content.outline.isNotEmpty()) {
+                itemsIndexed(current.content.outline) { _, entry ->
+                    val indent = (entry.depth.coerceAtMost(5) * 12).dp
+                    if (entry.section == null) Text(entry.title, Modifier.padding(start = 16.dp + indent, top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
+                    else NavigationDrawerItem(label = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.padding(start = indent), selected = selected == entry.section && current.content.outline.count { it.section == selected } == 1,
+                        onClick = { onSelect(entry.section, entry.offset) })
+                }
+            } else itemsIndexed(sections) { index, section -> NavigationDrawerItem(label = { Text(section.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, selected = selected == index, onClick = { onSelect(index, 0) }, badge = { Text("${index + 1}") }) }
         }
     }
 }

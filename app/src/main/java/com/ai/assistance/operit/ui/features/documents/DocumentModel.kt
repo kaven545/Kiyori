@@ -30,7 +30,9 @@ internal enum class DocumentKind(val label: String, val editable: Boolean = fals
 }
 
 internal data class DocumentSection(val title: String, val text: String)
-internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null)
+internal data class DocumentOutlineEntry(val title: String, val section: Int?, val offset: Int = 0, val depth: Int = 0)
+internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null,
+    val outline: List<DocumentOutlineEntry> = emptyList())
 internal data class DocumentRevision(val identity: String, val revision: Long, val original: String, val replacement: String,
     val start: Int = 0, val end: Int = original.length) {
     fun applyTo(identity: String, revision: Long, current: String): String {

@@ -29,6 +29,7 @@ internal data class WorkspaceDocument(
     val savedText: String = content.text.orEmpty(), val revision: Long = 0, val section: Int = 0,
     val saveUnknown: Boolean = false,
     val readingOffset: Int = 0,
+    val readingTarget: DocumentReadingTarget? = null,
 ) {
     val dirty get() = text != savedText
     // 未知写入结果也是必须保留的事务；撤销回原文并不能证明目标没有被写入。
@@ -38,6 +39,7 @@ internal data class WorkspaceDocument(
 }
 
 internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false)
+internal data class DocumentReadingTarget(val sequence: Long, val section: Int, val offset: Int)
 
 /** 全应用唯一文档会话。UI 只投影该状态；文件管理器不再保有第二份可写文本。 */
 internal class DocumentWorkspace internal constructor(
@@ -51,6 +53,7 @@ internal class DocumentWorkspace internal constructor(
     private val storageLock = Mutex()
     private val root get() = File(context.noBackupFilesDir, "document_workbench")
     private var generation = 0L
+    private var readingTargetSequence = 0L
     private var loadJob: Job? = null
     private var aiJob: Job? = null
     private var aiGeneration = 0L
@@ -335,15 +338,31 @@ internal class DocumentWorkspace internal constructor(
         if (busy || !current.editable || current.text == text) return
         try { validateEditableText(text) } catch (failure: Exception) { error = failure.message; return }
         undo.addLast(current.text); trimHistory(undo); redo.clear()
-        document = current.copy(text = text, revision = current.revision + 1)
+        document = current.copy(text = text, revision = current.revision + 1, readingTarget = null)
         persistDraft()
     }
 
     fun selectSection(index: Int) {
         val current = document ?: return
         if (index !in current.content.sections.indices) return
-        document = current.copy(section = index, readingOffset = 0)
+        document = current.copy(section = index, readingOffset = 0, readingTarget = null)
         rememberRecent(document!!)
+    }
+
+    fun navigateToText(section: Int, offset: Int) {
+        val current = document ?: return
+        val text = current.content.sections.getOrNull(section)?.text ?: return
+        if (offset !in 0..text.length) return
+        // 同一章节连续点击同一锚点也要获得新序号；旧布局的异步完成不能清除新定位。
+        document = current.copy(section = section, readingOffset = 0,
+            readingTarget = DocumentReadingTarget(++readingTargetSequence, section, offset))
+        rememberRecent(document!!)
+    }
+
+    fun finishReadingNavigation(id: String, target: DocumentReadingTarget) {
+        val current = document ?: return
+        if (current.id != id || current.readingTarget != target) return
+        document = current.copy(readingTarget = null)
     }
 
     private fun trimHistory(history: ArrayDeque<String>) {
@@ -356,7 +375,7 @@ internal class DocumentWorkspace internal constructor(
         val current = document ?: return
         if (busy || from.isEmpty()) return
         to.addLast(current.text); trimHistory(to)
-        document = current.copy(text = from.removeLast(), revision = current.revision + 1)
+        document = current.copy(text = from.removeLast(), revision = current.revision + 1, readingTarget = null)
         persistDraft()
     }
 

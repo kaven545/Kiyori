@@ -37,7 +37,7 @@ Android/Linux 工作区偏好、AI 对话绑定或用户原文件。办公套件
 | TXT / LOG / CSV / TSV | 文字分段、搜索、字号、进度 | 限额内文本 | 当前段或完整缓冲区 | UTF-8 副本 |
 | PY / JS / JSON / YAML 等 | 代码/文字 | CodeEditor | 当前段或完整缓冲区 | UTF-8 副本；不执行代码 |
 | Markdown | 安全基础阅读，标题与代码块视觉 | 源码编辑 | 当前段或完整缓冲区 | Markdown 文本副本 |
-| EPUB | spine 顺序的文字章节，补充内容标识 | 无原包编辑 | 当前章节 | 不回写 EPUB |
+| EPUB | spine 顺序的文字章节，EPUB 3 nav / EPUB 2 NCX 分层目录与锚点定位，补充内容标识 | 无原包编辑 | 当前章节 | 不回写 EPUB |
 | PDF | 原页面、翻页、缩放 | 无正文编辑 | 显式提取当前页文字 | 高级处理由办公套件负责 |
 | DOCX | 段落结构文字 | 无原包直接编辑 | 当前段 | 高级编辑由办公套件负责 |
 | XLSX | 工作表、单元格地址、存储值、公式提示 | 无原包直接编辑 | 当前段 | 不计算公式，不回写工作簿 |
@@ -125,6 +125,14 @@ AI 面板显示发送范围与字符数；打开面板不请求模型。首版�
 - XML 包结构拒绝 DOCTYPE/ENTITY；Jsoup 仅解析字符串，不获取外部资源。
 - EPUB 按 container → package → manifest → spine，PPTX 按 presentation relationships，
   XLSX 按 workbook relationships；不能按文件名碰巧排序。
+- EPUB 3 目录由 manifest 的 nav 属性定位，按 EPUB 命名空间下的 `type=toc` 读取；不混入
+  landmarks/page-list。EPUB 2 按 spine 的 toc 引用读取 NCX，并保留文档层级顺序。
+  目录上限 4096 项、33 层（根层记为 0），路径限制 4096 字符，拒绝外部引用、查询参数和包外路径。
+  NCX 公共 DOCTYPE 只作为 Jsoup 的惰性语法节点接受，不加载 DTD，实体声明仍拒绝。
+- `DocumentOutlineEntry` 只存分段索引与 UTF-16 偏移。锚点投影保持既有 `wholeText` 与分段算法，
+  不改变已有进度/书签索引；只收集目录实际引用的锚点，重复或缺失目标明确报错。
+  目录与查找定位通过 Workspace 的带序号 `DocumentReadingTarget` 交给文字布局滚动；完成回调
+  必须同时匹配文档身份和请求序号，不能消耗新一轮跳转。它不持久化第二份阅读进度。
 - PDF 一次渲染一页；长边 2048、像素量 300 万双重上限，页面与 renderer 按调用释放。
 - PDF 页内 AI 提取限制源文件 16 MiB 和输出字符数，不自动 OCR 或遍历整本 PDF。
 

@@ -69,6 +69,39 @@ class DocumentWorkspaceTest {
 
     private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
 
+    @Test fun `reading navigation is bounded and late completion cannot consume a newer target`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.navigateToText(0, 3)
+        val first = workspace.document!!.readingTarget!!
+        workspace.navigateToText(0, 5)
+        val second = workspace.document!!.readingTarget!!
+        workspace.finishReadingNavigation(id, first)
+        assertEquals(second, workspace.document!!.readingTarget)
+        workspace.navigateToText(99, 0); workspace.navigateToText(0, 999); workspace.navigateToText(0, -1)
+        assertEquals(second, workspace.document!!.readingTarget)
+        workspace.finishReadingNavigation("old-document", second)
+        assertEquals(second, workspace.document!!.readingTarget)
+        workspace.finishReadingNavigation(id, second)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.navigateToText(0, 1); workspace.selectSection(0)
+        assertNull(workspace.document!!.readingTarget)
+    }
+
+    @Test fun `editing and undo invalidate a pending reading target`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.navigateToText(0, 5)
+        val target = workspace.document!!.readingTarget!!
+        workspace.update("changed")
+        assertNull(workspace.document!!.readingTarget)
+        workspace.finishReadingNavigation(workspace.document!!.id, target)
+        assertEquals("changed", workspace.document!!.text)
+        workspace.navigateToText(0, 0)
+        workspace.undoEdit()
+        assertEquals("original", workspace.document!!.text)
+        assertNull(workspace.document!!.readingTarget)
+    }
+
     @Test fun `template content remains dirty and recoverable`() = runTest(dispatcher) {
         val workspace = workspace(); workspace.newDocument("note.md", "# Note"); scheduler.runCurrent()
         assertTrue(workspace.document!!.dirty)
