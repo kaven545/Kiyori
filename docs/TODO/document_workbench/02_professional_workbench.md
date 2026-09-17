@@ -155,3 +155,26 @@ WSL 已有可执行的 Linux NDK `29.0.14206865`、SDK 35 和 Build Tools 35，�
 `python -B -m unittest ci.test.test_office_native_build` 共 11 项通过，包含只读真实 WSL 参数传递；
 未设置该变量时 WSL 集成项跳过，其余 10 项可离线运行。实际缺依赖预检以退出码 1 明确失败，
 没有把预期失败写成环境准备完成。文档目录更新后为 535 个 Markdown、0 问题。
+
+## P4b LOK 绘制与命令协议
+
+2026-09-18，从干净的 `3716de14a38fa76b9d979874c15753f0234eca2e` 继续。安装授权尚未答复，
+本轮独立完成宿主协议对齐，不执行软件安装或设备操作。
+
+- 固定 LOK `Document.java`/`LibreOfficeKitEnums.h` 明确区分 twips 与位图像素、RGBA 与 BGRA；
+  瓦片请求已改为显式单位，并校验坐标端点溢出和缓冲区长度。
+- 增加同一文档内的 renderRevision；加载时、绘制中和排队期间的失效回调均参与校验，旧文档回调被丢弃。
+  changed 命令在释放办公通道前推进修订。该修订只标识渲染失效，不冒充文件已修改或已保存事实。
+- descriptor 显式标识 Writer/Calc/Impress/Draw；未知纸张页数保留 null，工作表数量不伪装成页数。
+- UNO 参数采用结构化类型与 JSON 编码，限制数量和输入/输出预算。核对固定源码
+  `comphelper/source/misc/sequenceashashmap.cxx` 后确认 long 是 32 位，double 必须通过 any 包装。
+- 新增跨线程回调测试稳定复现即时 launch 持有状态锁导致打开失败；改为锁内登记 LAZY、锁外启动，
+  同时保留父 scope 取消与代际隔离语义。没有通过延长超时或吞掉回调来掩盖问题。
+
+本轮仍不包含真实 JNI callback 解析、缓存/视口、颜色转换、格式往返或设备证据。原生构建依赖的
+授权问题继续保持待答复，整体 P4 与 Goal 不关闭。
+
+本轮最终验证：`DocumentOffice*Test` 共 37 项（Engine 29、Command 8），零失败；架构边界检查通过。
+同一次串行 Gradle 调用完成 Debug 构建，耗时 5m 53s。APK 为 488884898 字节，SHA-256
+`684BFA1D345CBBB7FA701C34DD07A2BFA5ABC78F9D18C2316AAD63586FC98BE0`，
+签名与 `zipalign -c -P 16 4` 验证通过，身份仍为 `com.kiyori / 45 / 0.1.0`。

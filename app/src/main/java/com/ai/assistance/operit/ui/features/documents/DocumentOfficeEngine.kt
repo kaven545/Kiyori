@@ -3,6 +3,7 @@ package com.ai.assistance.operit.ui.features.documents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -35,24 +36,22 @@ internal class DocumentOfficeEngine(
     private val _state = MutableStateFlow(DocumentOfficeEngineState())
     val state: StateFlow<DocumentOfficeEngineState> = _state.asStateFlow()
 
+    // 先登记惰性任务，退出状态锁后才启动。即时 dispatcher 下也不能持锁等待 native 的跨线程回调。
     fun open(source: DocumentOfficeSource): Job = synchronized(stateLock) {
         require(source.path.isAbsolutePath()) { "办公引擎只接受绝对路径副本" }
         val generation = beginGeneration(DocumentOfficeEngineStatus.LOADING, source)
         operationJob?.cancel()
-        scope.launch {
+        scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val descriptor = onOfficeLane {
                     checkCurrent(generation, DocumentOfficeEngineStatus.LOADING)
                     backend.close()
-                    backend.open(source).let { it.copy(commands = it.commands.toSet()) }
+                    backend.open(source) { invalidate(generation) }
+                        .let { it.copy(commands = it.commands.toSet()) }
                 }
-                updateCurrent(generation) {
-                        DocumentOfficeEngineState(
-                            status = DocumentOfficeEngineStatus.READY,
-                            generation = generation,
-                            source = source,
-                            descriptor = descriptor,
-                        )
+                updateCurrent(generation) { current ->
+                    // load/initializeForRendering 内也可能回调；不能把这些失效修订重置为零。
+                    current.copy(status = DocumentOfficeEngineStatus.READY, descriptor = descriptor)
                 }
             } catch (cancelled: CancellationException) {
                 failCurrent(generation, "办公文档打开已取消")
@@ -73,19 +72,24 @@ internal class DocumentOfficeEngine(
                 if (failure is CancellationException) failCurrent(generation, "办公文档打开已取消")
             }
         }
-    }
+    }.also { it.start() }
 
     suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile? {
         val current = _state.value
         require(current.status == DocumentOfficeEngineStatus.READY) { "办公引擎尚未就绪" }
         require(request.generation == current.generation) { "瓦片属于已关闭的文档代际" }
+        require(request.renderRevision == current.renderRevision) { "瓦片内容已失效" }
         request.validate()
         require(request.part < requireNotNull(current.descriptor).partCount) { "瓦片 part 越界" }
         val rendered = onOfficeLane {
             checkCurrent(request.generation, DocumentOfficeEngineStatus.READY)
+            check(request.renderRevision == _state.value.renderRevision) { "排队瓦片内容已失效" }
             backend.renderTile(request).also { require(it.request == request) { "后端返回了其他瓦片" } }
         }
-        return rendered.takeIf { isCurrent(request.generation) }
+        return rendered.takeIf {
+            val latest = _state.value
+            latest.generation == request.generation && latest.renderRevision == request.renderRevision
+        }
     }
 
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult? {
@@ -96,9 +100,13 @@ internal class DocumentOfficeEngine(
             "办公引擎不支持命令：${command.name}"
         }
         val frozenCommand = command.copy(arguments = command.arguments.toMap())
+        frozenCommand.toUnoArgumentsJson()
         val result = onOfficeLane {
             checkCurrent(command.generation, DocumentOfficeEngineStatus.READY)
-            backend.execute(frozenCommand)
+            backend.execute(frozenCommand).also {
+                // 在释放串行通道前推进修订，避免排队瓦片先于调用方收到命令结果而使用旧内容。
+                if (it.changed) invalidate(command.generation)
+            }
         }
         return result.takeIf { isCurrent(command.generation) }
     }
@@ -157,7 +165,7 @@ internal class DocumentOfficeEngine(
     fun close(): Job = synchronized(stateLock) {
         val generation = beginGeneration(DocumentOfficeEngineStatus.CLOSING, _state.value.source)
         operationJob?.cancel()
-        scope.launch {
+        scope.launch(start = CoroutineStart.LAZY) {
             try {
                 onOfficeLane {
                     checkCurrent(generation, DocumentOfficeEngineStatus.CLOSING)
@@ -178,7 +186,7 @@ internal class DocumentOfficeEngine(
                 if (failure is CancellationException) failCurrent(generation, "办公引擎关闭已取消")
             }
         }
-    }
+    }.also { it.start() }
 
     private fun beginGeneration(status: DocumentOfficeEngineStatus, source: DocumentOfficeSource?): Long {
         val generation = ++nextGeneration
@@ -187,6 +195,14 @@ internal class DocumentOfficeEngine(
     }
 
     private fun isCurrent(generation: Long): Boolean = _state.value.generation == generation
+
+    private fun invalidate(generation: Long) = updateCurrent(generation) {
+        when (it.status) {
+            DocumentOfficeEngineStatus.LOADING, DocumentOfficeEngineStatus.READY, DocumentOfficeEngineStatus.SAVING ->
+                it.copy(renderRevision = it.renderRevision + 1)
+            else -> it
+        }
+    }
 
     private fun checkCurrent(generation: Long, status: DocumentOfficeEngineStatus) {
         val current = _state.value
@@ -213,7 +229,8 @@ internal class DocumentOfficeEngine(
 }
 
 internal interface DocumentOfficeEngineBackend {
-    suspend fun open(source: DocumentOfficeSource): DocumentOfficeDescriptor
+    /** 回调可来自 native 线程，不得等待 OfficeThread；bridge 将当前文档瓦片失效汇聚到此入口。 */
+    suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit): DocumentOfficeDescriptor
     suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult
     suspend fun save(request: DocumentOfficeSaveRequest): DocumentOfficeSaveResult
@@ -236,51 +253,63 @@ internal data class DocumentOfficeEngineState(
     val descriptor: DocumentOfficeDescriptor? = null,
     val error: String? = null,
     val saveResult: DocumentOfficeSaveResult? = null,
+    val renderRevision: Long = 0L,
 )
 
+internal enum class DocumentOfficeType { WRITER, CALC, IMPRESS, DRAW }
+
 internal data class DocumentOfficeDescriptor(
+    val type: DocumentOfficeType,
     val partCount: Int,
-    val pageCount: Int,
+    // Calc 普通网格没有已计算的纸张页数；不能用 sheet 数或一个虚构页数代替。
+    val pageCount: Int?,
     val commands: Set<String>,
 ) {
     init {
         require(partCount >= 1) { "办公文档至少包含一个 part" }
-        require(pageCount >= 1) { "办公文档至少包含一页或一个可见区域" }
+        require(pageCount == null || pageCount >= 1) { "已知页数必须为正数" }
     }
 }
 
 internal data class DocumentOfficeTileRequest(
     val generation: Long,
+    val renderRevision: Long,
     val part: Int,
-    val left: Int,
-    val top: Int,
-    val width: Int,
-    val height: Int,
-    val zoomPercent: Int,
+    val leftTwips: Int,
+    val topTwips: Int,
+    val widthTwips: Int,
+    val heightTwips: Int,
+    val pixelWidth: Int,
+    val pixelHeight: Int,
 ) {
     fun validate() {
+        require(generation >= 0 && renderRevision >= 0) { "文档与渲染代际不能为负数" }
         require(part >= 0) { "瓦片 part 不能为负数" }
-        require(left >= 0 && top >= 0) { "瓦片坐标不能为负数" }
-        require(width in 1..DocumentOfficeEngineLimits.maxTileDimension)
-        require(height in 1..DocumentOfficeEngineLimits.maxTileDimension)
-        require(width.toLong() * height <= DocumentOfficeEngineLimits.maxTilePixels) {
+        require(leftTwips >= 0 && topTwips >= 0) { "瓦片坐标不能为负数" }
+        require(widthTwips > 0 && heightTwips > 0) { "文档绘制区域必须为正数" }
+        require(leftTwips.toLong() + widthTwips <= Int.MAX_VALUE && topTwips.toLong() + heightTwips <= Int.MAX_VALUE) {
+            "文档绘制区域超出 LOK 坐标范围"
+        }
+        require(pixelWidth in 1..DocumentOfficeEngineLimits.maxTileDimension)
+        require(pixelHeight in 1..DocumentOfficeEngineLimits.maxTileDimension)
+        require(pixelWidth.toLong() * pixelHeight <= DocumentOfficeEngineLimits.maxTilePixels) {
             "瓦片超过像素预算"
         }
-        require(zoomPercent in 25..400) { "缩放必须在 25% 到 400% 之间" }
     }
 }
 
 internal data class DocumentOfficeTile(
     val request: DocumentOfficeTileRequest,
-    val argb8888: ByteArray,
+    val pixels: ByteArray,
+    val pixelFormat: DocumentOfficePixelFormat,
 ) {
     init {
         request.validate()
-        require(argb8888.size.toLong() == request.width.toLong() * request.height * 4L) { "瓦片像素缓冲区大小不匹配" }
+        require(pixels.size.toLong() == request.pixelWidth.toLong() * request.pixelHeight * 4L) { "瓦片像素缓冲区大小不匹配" }
     }
 }
 
-internal data class DocumentOfficeCommand(val generation: Long, val name: String, val arguments: Map<String, String> = emptyMap())
+internal enum class DocumentOfficePixelFormat { RGBA8888, BGRA8888 }
 
 internal data class DocumentOfficeCommandResult(val changed: Boolean, val message: String? = null)
 

@@ -3,6 +3,7 @@ package com.ai.assistance.operit.ui.features.documents
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -17,6 +18,8 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentOfficeEngineTest {
@@ -30,7 +33,7 @@ class DocumentOfficeEngineTest {
 
     private fun source(name: String = "first") = DocumentOfficeSource("/private/$name.docx", DocumentKind.DOCX, name, 0)
     private fun open() { engine.open(source()); scheduler.runCurrent() }
-    private fun tile() = DocumentOfficeTileRequest(engine.state.value.generation, 0, 0, 0, 2, 2, 100)
+    private fun tile() = DocumentOfficeTileRequest(engine.state.value.generation, engine.state.value.renderRevision, 0, 0, 0, 30, 30, 2, 2)
     private fun command(name: String = ".uno:Bold") = DocumentOfficeCommand(engine.state.value.generation, name)
     private fun save() = DocumentOfficeSaveRequest(engine.state.value.generation, "/private/output.docx", "docx")
 
@@ -90,17 +93,18 @@ class DocumentOfficeEngineTest {
         open()
         rejects { engine.renderTile(tile().copy(generation = 0)) }
         rejects { engine.renderTile(tile().copy(part = 2)) }
-        rejects { engine.renderTile(tile().copy(width = 2049)) }
-        rejects { engine.renderTile(tile().copy(height = Int.MAX_VALUE)) }
-        rejects { engine.renderTile(tile().copy(left = -1)) }
-        rejects { engine.renderTile(tile().copy(zoomPercent = 401)) }
+        rejects { engine.renderTile(tile().copy(pixelWidth = 2049)) }
+        rejects { engine.renderTile(tile().copy(pixelHeight = Int.MAX_VALUE)) }
+        rejects { engine.renderTile(tile().copy(leftTwips = -1)) }
+        rejects { engine.renderTile(tile().copy(leftTwips = Int.MAX_VALUE)) }
+        rejects { engine.renderTile(tile().copy(widthTwips = 0)) }
         assertFalse(backend.calls.contains("tile"))
     }
 
     @Test fun `tile buffer checks budget before integer multiplication and exact byte length`() = runTest(dispatcher) {
-        rejects { DocumentOfficeTile(tile(), ByteArray(15)) }
-        rejects { DocumentOfficeTile(tile().copy(width = 65536, height = 65536), ByteArray(0)) }
-        assertEquals(16, DocumentOfficeTile(tile(), ByteArray(16)).argb8888.size)
+        rejects { DocumentOfficeTile(tile(), ByteArray(15), DocumentOfficePixelFormat.RGBA8888) }
+        rejects { DocumentOfficeTile(tile().copy(pixelWidth = 65536, pixelHeight = 65536), ByteArray(0), DocumentOfficePixelFormat.RGBA8888) }
+        assertEquals(16, DocumentOfficeTile(tile(), ByteArray(16), DocumentOfficePixelFormat.BGRA8888).pixels.size)
     }
 
     @Test fun `backend cannot return a tile for a different request`() = runTest(dispatcher) {
@@ -259,6 +263,98 @@ class DocumentOfficeEngineTest {
         assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
     }
 
+    @Test fun `invalidation during render discards stale pixels in the same document`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.tileGate = gate
+        val request = tile()
+        val rendering = async { engine.renderTile(request) }; scheduler.runCurrent()
+        backend.invalidations.single().invoke()
+        gate.complete(Unit); scheduler.runCurrent()
+        assertNull(rendering.await())
+        assertEquals(request.generation, engine.state.value.generation)
+        assertTrue(engine.state.value.renderRevision > request.renderRevision)
+        rejects { engine.renderTile(request) }
+    }
+
+    @Test fun `queued old tile cannot render after a content change`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.tileGate = gate
+        val request = tile()
+        val first = async { engine.renderTile(request) }; scheduler.runCurrent()
+        val queued = launch { rejects { engine.renderTile(request) } }; scheduler.runCurrent()
+        backend.invalidations.single().invoke()
+        gate.complete(Unit); scheduler.runCurrent()
+        first.await(); queued.join()
+        assertEquals(1, backend.calls.count { it == "tile" })
+    }
+
+    @Test fun `late old invalidation cannot change replacement document or closed state`() {
+        open()
+        val oldCallback = backend.invalidations.single()
+        engine.open(source("second")); scheduler.runCurrent()
+        val current = engine.state.value
+        oldCallback()
+        assertEquals(current, engine.state.value)
+        val newCallback = backend.invalidations.last()
+        engine.close(); scheduler.runCurrent()
+        val closed = engine.state.value
+        newCallback()
+        assertEquals(closed, engine.state.value)
+    }
+
+    @Test fun `invalidation during load survives ready publication`() {
+        backend.invalidateOnLoad = true
+        open()
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertEquals(1L, engine.state.value.renderRevision)
+    }
+
+    @Test fun `changed command invalidates tiles before returning and unchanged command does not`() = runTest(dispatcher) {
+        open()
+        val request = tile()
+        engine.execute(command())
+        rejects { engine.renderTile(request) }
+        val revision = engine.state.value.renderRevision
+        backend.commandChanged = false
+        engine.execute(command())
+        assertEquals(revision, engine.state.value.renderRevision)
+    }
+
+    @Test fun `oversized UNO arguments are rejected before backend`() = runTest(dispatcher) {
+        open()
+        rejects { engine.execute(command().copy(arguments = mapOf("Text" to DocumentOfficeArgument.Text("x".repeat(16385))))) }
+        assertFalse(backend.calls.contains("command"))
+    }
+
+    @Test fun `eager launch releases state lock before a native worker callback`() = runBlocking {
+        // 刻意即时执行 launch，模拟调用调度器不发生线程切换的最坏情况。
+        val directScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val callbackWorker = Executors.newSingleThreadExecutor()
+        backend.invalidationExecutor = callbackWorker
+        val host = DocumentOfficeEngine(backend, directScope, Dispatchers.Unconfined)
+        try {
+            host.open(source()).join()
+            assertEquals(DocumentOfficeEngineStatus.READY, host.state.value.status)
+            assertEquals(1L, host.state.value.renderRevision)
+            host.close().join()
+        } finally {
+            directScope.cancel()
+            callbackWorker.shutdownNow()
+        }
+    }
+
+    @Test fun `queued UNO arguments are frozen before caller mutates its map`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.tileGate = gate
+        val rendering = async { engine.renderTile(tile()) }; scheduler.runCurrent()
+        val arguments = mutableMapOf<String, DocumentOfficeArgument>("Enabled" to DocumentOfficeArgument.Flag(true))
+        val executing = async { engine.execute(command().copy(arguments = arguments)) }; scheduler.runCurrent()
+        arguments["Enabled"] = DocumentOfficeArgument.Flag(false)
+        gate.complete(Unit); scheduler.runCurrent()
+        rendering.await(); executing.await()
+        assertEquals(DocumentOfficeArgument.Flag(true), backend.executedCommands.single().arguments["Enabled"])
+    }
+
     private class FakeBackend : DocumentOfficeEngineBackend {
         val calls = mutableListOf<String>()
         val threads = mutableListOf<Thread>()
@@ -268,6 +364,11 @@ class DocumentOfficeEngineTest {
         var failSave = false
         var failClose = false
         var wrongTile = false
+        var invalidateOnLoad = false
+        var commandChanged = true
+        var invalidationExecutor: ExecutorService? = null
+        val invalidations = mutableListOf<() -> Unit>()
+        val executedCommands = mutableListOf<DocumentOfficeCommand>()
         var saveResult = DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS)
         var active = 0
         var maxActive = 0
@@ -276,15 +377,22 @@ class DocumentOfficeEngineTest {
             active++; maxActive = maxOf(maxActive, active)
             return try { block() } finally { active-- }
         }
-        override suspend fun open(source: DocumentOfficeSource) = call("open:${source.identity}") {
+        override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = call("open:${source.identity}") {
+            invalidations += onTilesInvalidated
+            if (invalidateOnLoad) onTilesInvalidated()
+            invalidationExecutor?.submit { onTilesInvalidated() }?.get(5, TimeUnit.SECONDS)
             openGate?.await()
-            DocumentOfficeDescriptor(2, 3, setOf(".uno:Bold"))
+            DocumentOfficeDescriptor(DocumentOfficeType.WRITER, 2, 3, setOf(".uno:Bold"))
         }
         override suspend fun renderTile(request: DocumentOfficeTileRequest) = call("tile") {
             tileGate?.await()
-            DocumentOfficeTile(if (wrongTile) request.copy(left = 1) else request, ByteArray(request.width * request.height * 4))
+            DocumentOfficeTile(if (wrongTile) request.copy(leftTwips = 1) else request,
+                ByteArray(request.pixelWidth * request.pixelHeight * 4), DocumentOfficePixelFormat.RGBA8888)
         }
-        override suspend fun execute(command: DocumentOfficeCommand) = call("command") { DocumentOfficeCommandResult(true) }
+        override suspend fun execute(command: DocumentOfficeCommand) = call("command") {
+            executedCommands += command
+            DocumentOfficeCommandResult(commandChanged)
+        }
         override suspend fun save(request: DocumentOfficeSaveRequest) = call("save") {
             saveGate?.await()
             if (failSave) throw java.io.IOException("lost response")

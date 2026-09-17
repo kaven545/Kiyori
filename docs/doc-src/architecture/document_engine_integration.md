@@ -97,13 +97,24 @@ LibreOfficeKit 的 Android API 已覆盖：
 
 - 宿主必须显式注入专用 `OfficeThread` dispatcher。互斥通道串行执行后端操作，不能用通用 IO 池
   替代 LOK 的线程亲和性。调用方必须在取消宿主 scope、释放 dispatcher 之前等待 `close()` 完成。
+  生命周期任务在状态锁内登记为 LAZY，释放锁后才启动，避免即时 dispatcher 与 native 跨线程回调互等。
 - 打开/关闭递增 generation；拿到通道后再次验证 generation 和操作状态。旧操作即使晚到也不发布
   到新文档。已进入后端的操作持有通道直到真实返回，再允许销毁或打开下一份文档；协程取消不证明
   native 已停止。后端如果永久卡住会阻塞通道，进程隔离和失效恢复仍是后续原生集成验收项。
-- 瓦片限制单边 2048、总像素 2048×2048；part 必须在已打开文档范围内。请求和返回必须匹配，
-  ARGB 缓冲区按 Long 计算并验证精确长度。这里尚未实现视口调度、缓存、颜色转换和 LOK 失效回调。
+- 瓦片明确分开 `left/top/width/heightTwips` 与 `pixelWidth/pixelHeight`，前者是 LOK 文档单位，
+  后者是位图尺寸。像素限制单边 2048、总数 2048×2048；twips 端点以 Long 校验后限制在 LOK Int 范围。
+  part 必须在当前文档范围内，返回请求必须匹配。像素格式显式区分 RGBA/BGRA，不把 native 字节直接
+  当作 Android ARGB；缓冲区验证精确长度，颜色转换、视口调度和缓存仍待接入。
+- generation 标识文档生命周期，`renderRevision` 标识同文档内的图像失效。后端每次打开获得绑定代际
+  的失效回调，加载时回调也保留；回调不等待 OfficeThread。瓦片入队、获得通道和返回时均核对修订。
+  已修改的命令在释放通道前推进修订。当前按整份文档失效处理，区域缓存优化需在实际视口集成时完成。
+- descriptor 明确区分 Writer、Calc、Impress、Draw；未知纸张页数使用 null，不能把 Calc sheet 数
+  当作打印页数。布局几何、part 名称和实际页框仍由后续 LOK bridge 提供。
 - 命令只接受当前 descriptor 公布的能力，参数在排队前复制；切换文档后丢弃旧命令结果。
-  能力发现、UNO 参数类型、撤销状态、光标/选区等回调需由真实 bridge 接入后完成。
+  `DocumentOfficeArgument` 编码 UNO `type/value`，保留 string、boolean、short、long、float、double，
+  其中 UNO long 对应 32 位 Int；固定源码不直接处理顶层 double，使用 `any` 包装交给反射解析。
+  拒绝非有限浮点、无效命令/参数名及超限输入，最终 JSON 限制为 64 KiB。
+  能力发现、撤销状态、光标/选区和真实命令完成回调需由 bridge 接入后完成。
 - 保存先原子进入 SAVING，禁止重复保存和编辑。排队中取消可回到 READY；进入后端后异常或取消
   保留 UNKNOWN 并进入 FAILED，不允许直接重试。后端明确失败也保持可见，只有成功返回 READY。
   目标必须是绝对路径且不能直接等于输入路径；完整路径隔离、no-replace、格式验证、重新打开校验
