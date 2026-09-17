@@ -13,7 +13,7 @@ last_reviewed: 2026-08-14
 ## 当前实现与草稿边界
 
 2026-09-06 的当前实现使用 npm lockfile、项目 `.venv`、九个 Android 模块，以及
-`buildSrc` 自定义任务；宿主工具保留在 `tools/<职责>`。下文 pnpm/pixi、`ci/tools`、
+`buildSrc` 自定义任务；宿主工具保留在 `tools/<职责>`。下文 pixi、`ci/tools`、
 `tools_built-in`、新 feature 模块和 QA/Release 变体均是草稿目标，不是已存在入口。
 尚未实施的目录不通过 `.gitkeep` 预建。本轮已落地部分见
 [仓库规范化记录](../kiyori_architecture_refactor/23_repository_structure_and_build_logic.md)，
@@ -28,7 +28,7 @@ last_reviewed: 2026-08-14
 ## 步骤
 
 1. [基线与构建契约](./01_baseline_and_contracts.md)：记录现状，确定清单格式、工具版本和用户接口不变量
-2. [pnpm workspace 与锁文件](./02_js_workspace_and_lockfile.md)：统一仓库自有 JavaScript 包的依赖输入
+2. [JavaScript workspace 与锁文件](./02_js_workspace_and_lockfile.md)：已结案，确定 npm 为唯一包管理器
 3. [外部制品清单](./03_external_artifact_manifest.md)：登记 AAR、JAR、JNI、models 和 subpack 的来源与所有者
 4. [Gradle 输入规范化](./04_gradle_input_normalization.md)：移除宽泛依赖扫描与不明确的 `.so` 选择规则
 5. [工具目录迁移](./05_tooling_directory_migration.md)：将脚本、宿主工具和应用内置工具迁入职责明确的目录
@@ -53,7 +53,7 @@ last_reviewed: 2026-08-14
 ### 环境与依赖准备
 
 2. `environment_prepare`：准备固定工具链并输出环境报告
-3. `dependency_prepare`：执行 pnpm 冻结安装并确认 Gradle 输入
+3. `dependency_prepare`：执行 npm 冻结安装（`npm ci`）并确认 Gradle 输入
 4. `asset_prepare`：生成 web-chat、toolpkg、bridge assets 和清单
 5. `artifact_verify`：校验 AAR、JAR、JNI、models 与 subpack
 

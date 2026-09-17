@@ -34,7 +34,6 @@ TOOLPKG_PATTERNS = (
     "package.json",
     "package-lock.json",
     "npm-shrinkwrap.json",
-    "pnpm-workspace.yaml",
     "tools/example_packages/packages_whitelist.txt",
     "tools/example_packages/sync_example_packages.py",
 )

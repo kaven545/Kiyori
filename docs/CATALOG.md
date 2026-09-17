@@ -703,7 +703,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [01_baseline_and_contracts.md](TODO/refactor_building_sys/01_baseline_and_contracts.md) | 步骤 1：基线与构建契约 |
-| [02_js_workspace_and_lockfile.md](TODO/refactor_building_sys/02_js_workspace_and_lockfile.md) | 步骤 2：pnpm workspace 与锁文件 |
+| [02_js_workspace_and_lockfile.md](TODO/refactor_building_sys/02_js_workspace_and_lockfile.md) | 步骤 2：JavaScript workspace 与锁文件 |
 | [03_external_artifact_manifest.md](TODO/refactor_building_sys/03_external_artifact_manifest.md) | 步骤 3：外部制品清单 |
 | [04_gradle_input_normalization.md](TODO/refactor_building_sys/04_gradle_input_normalization.md) | 步骤 4：Gradle 输入规范化 |
 | [05_tooling_directory_migration.md](TODO/refactor_building_sys/05_tooling_directory_migration.md) | 步骤 5：工具目录迁移 |

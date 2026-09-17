@@ -24,7 +24,7 @@ last_reviewed: 2026-07-14
 
 ## 预期的新实现情况
 
-- pixi 固定 Node.js、pnpm、JDK、Python 和可稳定管理的宿主工具
+- pixi 固定 Node.js、npm、JDK、Python 和可稳定管理的宿主工具
 - `ci/script/` 提供环境报告、冻结安装、JS assets 生产和制品校验入口
 - Android 构建启动前必须通过 JS assets 清单与外部制品清单校验
 - 脚本不修改 shell profile、注册表或系统级环境变量

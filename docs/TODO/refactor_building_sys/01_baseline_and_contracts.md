@@ -11,12 +11,12 @@ last_reviewed: 2026-07-14
 
 # 步骤 1：基线与构建契约
 
-[返回总计划](./index.md) · [下一步：pnpm workspace 与锁文件](./02_js_workspace_and_lockfile.md)
+[返回总计划](./index.md) · [下一步：JavaScript workspace 与锁文件](./02_js_workspace_and_lockfile.md)
 
 ## 旧实现情况
 
 - `versionCode` 和 `versionName` 固定在 `app/build.gradle.kts`
-- Node.js、pnpm、JDK、Android SDK、NDK 和 Gradle 没有统一的版本清单
+- Node.js、npm、JDK、Android SDK、NDK 和 Gradle 没有统一的版本清单
 - JS assets、外部制品、流水线阶段和最终 APK 没有共同的机器可读清单格式
 - 当前 APK 的 applicationId、签名、ABI、assets 和 native 库缺少可比较的基线记录
 - 用户可见能力与内部构建入口之间没有书面不变量

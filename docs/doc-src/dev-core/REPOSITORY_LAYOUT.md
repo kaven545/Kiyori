@@ -169,8 +169,7 @@ React、Vite 和 TypeScript 前端。源码位于 `web-chat/`，生成的 `web-c
 | `build.gradle.kts` | 根插件声明与明确的聚合任务 |
 | `gradle.properties` | 共享 Gradle/Android 属性，不保存本机凭据 |
 | `gradle/libs.versions.toml` | Android 与构建测试使用的依赖坐标/版本 |
-| `package.json`、`package-lock.json` | 私有 Node 开发工具及当前 npm 锁定树 |
-| `pnpm-workspace.yaml` | 预留的安装脚本许可配置；不表示已完成 pnpm workspace/lockfile 迁移 |
+| `package.json`、`package-lock.json` | 私有 Node 开发工具及唯一的 npm 锁定树；npm 是仓库自有 JavaScript 包的唯一包管理器 |
 | `.editorconfig`、`.gitattributes` | 编辑器编码/空白与 Git 换行、二进制处理 |
 | `.gitignore` | 本机配置、缓存、生成物与受保护输入的跟踪边界 |
 | `.gitmodules` | 固定 Git 子模块路径与来源 |
