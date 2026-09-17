@@ -4,7 +4,7 @@
 
 | 项目 | 版本 | 依据 |
 | --- | --- | --- |
-| Gradle | 9.5.0 | AGP 9.3.1 兼容矩阵 |
+| Gradle | 9.7.1（2026-09-17 起；本专项验收时为 9.5.0） | AGP 9.3.1 兼容矩阵 |
 | Android Gradle Plugin | 9.3.1 | 当前稳定工具链与 SDK XML v4 支持 |
 | Kotlin | 2.4.10 | Compose、Serialization、Parcelize 与运行时统一版本 |
 | JDK（运行 Gradle） | Temurin 21 | 当前 CI 与本机实际运行版本 |
@@ -21,7 +21,7 @@
 - app 的 Kapt 使用 AGP 同版 `com.android.legacy-kapt`；未启用 built-in Kotlin 或新 DSL 的退出开关
 - Compose、Serialization、Parcelize 与相关 Kotlin runtime 统一为 2.4.10；Java/Kotlin 字节码目标仍为 JVM 17
 - 夜间版与克隆版 APK 文件名改用公开 Android Components Variant API，source set 改用 AGP 9 DSL
-- 根工程 Android 构建与 CI 固定 Gradle 9.5.0、AGP 9.3.1、compile SDK 37 与 Build Tools 36.0.0
+- 根工程 Android 构建与 CI 固定 Gradle 9.5.0、AGP 9.3.1、compile SDK 37 与 Build Tools 36.0.0（本专项验收时的取值；wrapper 已于 2026-09-17 升至 9.7.1，见下文「后续版本变化」）
 - 所有源码 native 模块继续显式使用 NDK 28.2.13676358；CMake 保持 3.22.1
 - AGP 9.3.1 的 SDK metadata 解析器已消除旧 AGP 读取 SDK XML v4 时的 `CXX5304`
 - 未修改市场下载或发布渠道；Lint baseline 只删除 200 条失效记录，没有吸收当前问题或新增 suppress
@@ -41,5 +41,13 @@
 - Build Tools 37 涉及新的工具链策略，不因版本提示机械升级
 - Flutter 模板不与根工程强行共用版本；Ubuntu 26.04 工具链补充已按 Flutter `3.47.2` stable
   对齐独立的 Gradle `9.3.1`、AGP `9.1.0` 和 Kotlin `2.4.0` 合同，并由模板脚本校验 Gradle SHA-256。
-  根工程仍保持本表的 Gradle `9.5.0` / AGP `9.3.1` / Kotlin `2.4.10` 基线。
+  根工程的 AGP `9.3.1` / Kotlin `2.4.10` 基线不变，Gradle wrapper 见下文「后续版本变化」。
 - CMake 3.22.1 已满足当前工程；除非 native 模块提出明确需求，不为追逐版本号单独升级
+
+## 后续版本变化
+
+本节只登记本专项验收之后发生的工具链版本变化，上文「验证结果」保持当时的原始记录不改写。
+
+| 日期 | 项目 | 变化 | 证据 |
+| --- | --- | --- | --- |
+| 2026-09-17 | Gradle wrapper | 9.5.0 → 9.7.1，`distributionSha256Sum` 同步为 `acd53f1e…d20a` | `assembleDebug` 通过；校验和与 Gradle 官方 `gradle-9.7.1-bin.zip.sha256` 逐字节一致 |

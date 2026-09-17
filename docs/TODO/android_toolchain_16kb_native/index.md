@@ -12,7 +12,7 @@ status: verification_pending
 
 ## 已确认基线
 
-- AGP `9.3.1`、Gradle `9.5.0` 与 Kotlin `2.4.10` 已完成 AGP 9 内置 Kotlin/Kapt 迁移
+- AGP `9.3.1`、Gradle `9.5.0` 与 Kotlin `2.4.10` 已完成 AGP 9 内置 Kotlin/Kapt 迁移（Gradle wrapper 已于 2026-09-17 升至 `9.7.1`，见 [工具链对齐](01_toolchain_alignment.md#后续版本变化)）
 - Gradle 运行时使用 JDK 21；Java/Kotlin 字节码目标继续为 JVM 17
 - compile SDK `37`、target SDK `34`、CI Build Tools `36.0.0`、CMake `3.22.1`
 - 所有源码 native 模块统一 NDK `28.2.13676358`
