@@ -52,11 +52,11 @@ class DocumentWorkspaceTest {
 
     @After fun cleanup() { scope.cancel(); scheduler.runCurrent(); atomic.close(); Dispatchers.resetMain(); root.deleteRecursively() }
 
-    private fun workspace() = DocumentWorkspace(context, dispatcher, loadOverride = { source, name, environment, _ ->
+    private fun workspace(kind: DocumentKind = DocumentKind.TEXT, section: Int = 0) = DocumentWorkspace(context, dispatcher, loadOverride = { source, name, environment, _ ->
         readGate?.await()
         if (failRead) throw java.io.IOException("read failed")
-        WorkspaceDocument(source, name ?: "note.txt", source, environment, DocumentKind.TEXT,
-            File(root, "snapshot-${source.hashCode()}").apply { writeText("original") }, DocumentContent(listOf(DocumentSection("正文", "original")), "original"))
+        WorkspaceDocument(source, name ?: "note.txt", source, environment, kind,
+            File(root, "snapshot-${source.hashCode()}").apply { writeText("original") }, DocumentContent(listOf(DocumentSection("正文", "original")), "original"), section = section)
     }, executeTool = { tool ->
         calls += tool; saveGate?.await()
         if (failSave) throw java.io.IOException("result lost")
@@ -85,7 +85,70 @@ class DocumentWorkspaceTest {
         workspace.finishReadingNavigation(id, second)
         assertNull(workspace.document!!.readingTarget)
         workspace.navigateToText(0, 1); workspace.selectSection(0)
+        assertEquals(DocumentReadingCoordinate.PIXEL, workspace.document!!.readingTarget!!.coordinate)
+        assertEquals(0, workspace.document!!.readingTarget!!.offset)
+    }
+
+    @Test fun `same chapter bookmark requests pixel navigation and commits actual clamped position`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val current = workspace.document!!
+        workspace.saveReadingOffset(current.id, 0, 250)
+        workspace.addBookmark()
+        val bookmark = workspace.bookmarks.single()
+        workspace.saveReadingOffset(current.id, 0, 800)
+        workspace.jumpToBookmark(bookmark)
+        val target = workspace.document!!.readingTarget!!
+        assertEquals(DocumentReadingCoordinate.PIXEL, target.coordinate)
+        assertEquals(250, target.offset)
+        assertEquals(800, workspace.recent.single().offset)
+        workspace.saveReadingOffset(current.id, 0, 800)
+        assertEquals(250, workspace.document!!.readingOffset)
+        workspace.finishReadingNavigation(current.id, target, 180)
+        assertEquals(180, workspace.document!!.readingOffset)
+        assertEquals(180, workspace.recent.single().offset)
         assertNull(workspace.document!!.readingTarget)
+    }
+
+    @Test fun `invalid bookmark and obsolete navigation completion preserve the current request`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val current = workspace.document!!
+        val bookmark = DocumentBookmark(current.source, current.environment, 0, 20, "Bookmark")
+        workspace.jumpToBookmark(bookmark)
+        val old = workspace.document!!.readingTarget!!
+        workspace.jumpToBookmark(bookmark.copy(offset = 80))
+        val latest = workspace.document!!.readingTarget!!
+        workspace.finishReadingNavigation(current.id, old, 20)
+        assertEquals(latest, workspace.document!!.readingTarget)
+        workspace.jumpToBookmark(bookmark.copy(section = 99))
+        assertEquals(latest, workspace.document!!.readingTarget)
+        assertNotNull(workspace.error)
+        workspace.jumpToBookmark(bookmark.copy(offset = -1))
+        assertEquals(latest, workspace.document!!.readingTarget)
+    }
+
+    @Test fun `PDF extracted text is never a chapter navigation source`() = runTest(dispatcher) {
+        val workspace = workspace(DocumentKind.PDF, section = 4); open(workspace)
+        val current = workspace.document!!
+        workspace.selectSection(0); workspace.navigateToText(0, 0)
+        assertEquals(4, workspace.document!!.section)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.jumpToBookmark(DocumentBookmark(current.source, current.environment, 2, 0, "Page 3"))
+        assertEquals(2, workspace.document!!.section)
+        assertTrue(workspace.document!!.content.sections.isEmpty())
+    }
+
+    @Test fun `interrupted navigation releases progress recording without committing an unmeasured offset`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.saveReadingOffset(id, 0, 100)
+        workspace.navigateToText(0, 2)
+        val target = workspace.document!!.readingTarget!!
+        workspace.saveReadingOffset(id, 0, 200)
+        assertEquals(100, workspace.recent.single().offset)
+        workspace.finishReadingNavigation(id, target)
+        assertEquals(100, workspace.recent.single().offset)
+        workspace.saveReadingOffset(id, 0, 250)
+        assertEquals(250, workspace.recent.single().offset)
     }
 
     @Test fun `editing and undo invalidate a pending reading target`() = runTest(dispatcher) {

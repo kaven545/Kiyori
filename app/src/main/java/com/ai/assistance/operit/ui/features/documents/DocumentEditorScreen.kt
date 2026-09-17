@@ -37,6 +37,7 @@ import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.Native
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -86,7 +87,14 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
     BackHandler(enabled = panel.isNotEmpty() || find) { if (panel.isNotEmpty()) panel = "" else find = false }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val wide = maxWidth >= 900.dp
-        val drawer = rememberDrawerState(DrawerValue.Closed)
+        val onDrawerClosed by rememberUpdatedState {
+            if (!wide && panel == "outline") panel = ""
+        }
+        val drawer = rememberDrawerState(DrawerValue.Closed, confirmStateChange = {
+            // Scrim 和手势关闭也要收回呈现意图；宽屏布局切换关闭抽屉时保留侧栏。
+            if (it == DrawerValue.Closed) onDrawerClosed()
+            true
+        })
         val scope = rememberCoroutineScope()
         LaunchedEffect(panel, wide) { if (panel == "outline" && !wide) drawer.open() else drawer.close() }
         ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = drawer.isOpen, drawerContent = {
@@ -94,6 +102,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 DocumentOutline(workspace, sections, sectionIndex, onSelect = { index, offset ->
                     if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(index) else workspace.navigateToText(index, offset)
                     edit = false; panel = "" },
+                    onBookmark = { workspace.jumpToBookmark(it); edit = false },
                     onDismiss = { panel = ""; scope.launch { drawer.close() } })
             }
         }) {
@@ -155,7 +164,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     if (wide && panel == "outline") Surface(Modifier.width(280.dp).fillMaxHeight(), tonalElevation = 1.dp) {
                         DocumentOutline(workspace, sections, sectionIndex, onSelect = { index, offset ->
                             if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(index) else workspace.navigateToText(index, offset)
-                            edit = false }, onDismiss = { panel = "" })
+                            edit = false }, onBookmark = { workspace.jumpToBookmark(it); edit = false }, onDismiss = { panel = "" })
                     }
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                         when {
@@ -170,6 +179,18 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                             }
                             else -> key(document.id, sectionIndex) {
                                 val scroll = rememberScrollState(document.readingOffset)
+                                val scrollTarget = document.readingTarget
+                                LaunchedEffect(scrollTarget, scroll) {
+                                    if (scrollTarget?.coordinate == DocumentReadingCoordinate.PIXEL && scrollTarget.section == sectionIndex) {
+                                        // 新章节先等测量得到真实滚动范围，再恢复书签；同章节也显式驱动现有 ScrollState。
+                                        try {
+                                            snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
+                                            scroll.scrollTo(scrollTarget.offset)
+                                        } finally {
+                                            workspace.finishReadingNavigation(document.id, scrollTarget, scroll.value.takeIf { scroll.maxValue != Int.MAX_VALUE })
+                                        }
+                                    }
+                                }
                                 LaunchedEffect(scroll) { snapshotFlow { scroll.value }.distinctUntilChanged().debounce(500).collect { workspace.saveReadingOffset(document.id, sectionIndex, it) } }
                                 DisposableEffect(scroll) { onDispose { workspace.saveReadingOffset(document.id, sectionIndex, scroll.value) } }
                                 SelectionContainer(Modifier.fillMaxSize()) {
@@ -183,11 +204,15 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                                                 val requester = remember { BringIntoViewRequester() }
                                                 var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
                                                 val target = document.readingTarget
-                                                LaunchedEffect(target, layout) {
-                                                    val measured = layout ?: return@LaunchedEffect
-                                                    if (target != null && target.section == sectionIndex && measured.layoutInput.text.text == text) {
-                                                        requester.bringIntoView(measured.getCursorRect(target.offset.coerceIn(0, text.length)))
-                                                        workspace.finishReadingNavigation(document.id, target)
+                                                LaunchedEffect(target) {
+                                                    if (target?.coordinate == DocumentReadingCoordinate.CHARACTER && target.section == sectionIndex) {
+                                                        try {
+                                                            val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == text } ?: return@LaunchedEffect
+                                                            requester.bringIntoView(measured.getCursorRect(target.offset.coerceIn(0, text.length)))
+                                                        } finally {
+                                                            // 手动拖动也会取消自动滚动；必须结束旧意图，恢复正常进度记录。
+                                                            workspace.finishReadingNavigation(document.id, target, scroll.value.takeIf { scroll.maxValue != Int.MAX_VALUE })
+                                                        }
                                                     }
                                                 }
                                                 val highlight = MaterialTheme.colorScheme.tertiaryContainer
@@ -242,8 +267,11 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
 }
 
 @Composable
-private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<DocumentSection>, selected: Int, onSelect: (Int, Int) -> Unit, onDismiss: () -> Unit) {
+private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<DocumentSection>, selected: Int,
+    onSelect: (Int, Int) -> Unit, onBookmark: (DocumentBookmark) -> Unit, onDismiss: () -> Unit) {
     val current = workspace.document ?: return
+    // PDF 提取的文字只供 AI 使用，不是目录，也不能把文字分段索引当成页码。
+    val outlineSections = if (current.kind == DocumentKind.PDF) emptyList() else sections
     val bookmarks = workspace.bookmarks.filter { it.source == current.source && it.environment == current.environment }
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,11 +280,11 @@ private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<Documen
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
             itemsIndexed(bookmarks) { _, bookmark -> Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { workspace.jumpToBookmark(bookmark); onDismiss() }, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(18.dp)); Text(bookmark.title, Modifier.padding(start = 8.dp), maxLines = 2) }
+                TextButton(onClick = { onBookmark(bookmark); onDismiss() }, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(18.dp)); Text(bookmark.title, Modifier.padding(start = 8.dp), maxLines = 2) }
                 DocumentIconButton("移除书签", Icons.Outlined.Close) { workspace.removeBookmark(bookmark) }
             } }
             if (bookmarks.isNotEmpty()) item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-            if (sections.isEmpty()) item { Text("此文档使用页面导航，可添加书签快速返回。", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
+            if (outlineSections.isEmpty()) item { Text("此文档使用页面导航，可添加书签快速返回。", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
             if (current.content.outline.isNotEmpty()) {
                 itemsIndexed(current.content.outline) { _, entry ->
                     val indent = (entry.depth.coerceAtMost(5) * 12).dp
@@ -265,7 +293,7 @@ private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<Documen
                         modifier = Modifier.padding(start = indent), selected = selected == entry.section && current.content.outline.count { it.section == selected } == 1,
                         onClick = { onSelect(entry.section, entry.offset) })
                 }
-            } else itemsIndexed(sections) { index, section -> NavigationDrawerItem(label = { Text(section.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, selected = selected == index, onClick = { onSelect(index, 0) }, badge = { Text("${index + 1}") }) }
+            } else itemsIndexed(outlineSections) { index, section -> NavigationDrawerItem(label = { Text(section.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, selected = selected == index, onClick = { onSelect(index, 0) }, badge = { Text("${index + 1}") }) }
         }
     }
 }

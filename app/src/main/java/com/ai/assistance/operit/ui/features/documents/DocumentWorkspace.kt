@@ -39,7 +39,9 @@ internal data class WorkspaceDocument(
 }
 
 internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false)
-internal data class DocumentReadingTarget(val sequence: Long, val section: Int, val offset: Int)
+internal enum class DocumentReadingCoordinate { CHARACTER, PIXEL }
+internal data class DocumentReadingTarget(val sequence: Long, val section: Int, val offset: Int,
+    val coordinate: DocumentReadingCoordinate = DocumentReadingCoordinate.CHARACTER)
 
 /** 全应用唯一文档会话。UI 只投影该状态；文件管理器不再保有第二份可写文本。 */
 internal class DocumentWorkspace internal constructor(
@@ -343,26 +345,32 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun selectSection(index: Int) {
-        val current = document ?: return
-        if (index !in current.content.sections.indices) return
-        document = current.copy(section = index, readingOffset = 0, readingTarget = null)
-        rememberRecent(document!!)
+        navigateToReadingOffset(index, 0)
+    }
+
+    private fun navigateToReadingOffset(section: Int, offset: Int): Boolean {
+        val current = document ?: return false
+        if (current.kind == DocumentKind.PDF || section !in current.content.sections.indices || offset < 0) return false
+        document = current.copy(section = section, readingOffset = offset,
+            readingTarget = DocumentReadingTarget(++readingTargetSequence, section, offset, DocumentReadingCoordinate.PIXEL))
+        return true
     }
 
     fun navigateToText(section: Int, offset: Int) {
         val current = document ?: return
+        if (current.kind == DocumentKind.PDF) return
         val text = current.content.sections.getOrNull(section)?.text ?: return
         if (offset !in 0..text.length) return
         // 同一章节连续点击同一锚点也要获得新序号；旧布局的异步完成不能清除新定位。
         document = current.copy(section = section, readingOffset = 0,
             readingTarget = DocumentReadingTarget(++readingTargetSequence, section, offset))
-        rememberRecent(document!!)
     }
 
-    fun finishReadingNavigation(id: String, target: DocumentReadingTarget) {
+    fun finishReadingNavigation(id: String, target: DocumentReadingTarget, actualOffset: Int? = null) {
         val current = document ?: return
         if (current.id != id || current.readingTarget != target) return
-        document = current.copy(readingTarget = null)
+        document = current.copy(readingTarget = null, readingOffset = actualOffset?.coerceAtLeast(0) ?: current.readingOffset)
+        if (actualOffset != null) rememberRecent(document!!)
     }
 
     private fun trimHistory(history: ArrayDeque<String>) {
@@ -381,7 +389,7 @@ internal class DocumentWorkspace internal constructor(
 
     fun saveReadingOffset(id: String, section: Int, offset: Int) {
         val current = document ?: return
-        if (current.id != id || current.section != section || current.readingOffset == offset) return
+        if (current.id != id || current.section != section || current.readingTarget != null || current.readingOffset == offset) return
         document = current.copy(readingOffset = offset.coerceAtLeast(0))
         rememberRecent(document!!)
     }
@@ -473,10 +481,7 @@ internal class DocumentWorkspace internal constructor(
         val current = document ?: return
         if (current.source != bookmark.source || current.environment != bookmark.environment) return
         if (current.kind == DocumentKind.PDF) selectPdfPage(bookmark.section)
-        else {
-            selectSection(bookmark.section)
-            document?.let { document = it.copy(readingOffset = bookmark.offset) }
-        }
+        else if (!navigateToReadingOffset(bookmark.section, bookmark.offset)) error = "书签位置不再适用于当前文档"
     }
 
     fun replaceMatches(expectedRevision: Long, options: DocumentSearch, replacement: String, match: DocumentMatch? = null) {
