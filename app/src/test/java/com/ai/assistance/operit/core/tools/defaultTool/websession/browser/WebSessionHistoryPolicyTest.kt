@@ -172,6 +172,20 @@ class WebSessionHistoryPolicyTest {
         )
     }
 
+    @Test fun `large history search preserves ordering and cooperatively cancels`() {
+        val entries = (1..20_000).map { entry("https://example.com/$it", "Page $it", it.toLong(), WebSessionHistoryCategory.WEB) }
+        val result = filterWebSessionHistoryEntries(entries, WebSessionHistoryFilter.ALL, "Page 19")
+        assertEquals(19999L, result.first().visitedAt)
+        assertEquals(19L, result.last().visitedAt)
+        var checks = 0
+        org.junit.Assert.assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            filterWebSessionHistoryEntries(entries, WebSessionHistoryFilter.ALL, "") {
+                if (++checks == 2) throw kotlinx.coroutines.CancellationException("query changed")
+            }
+        }
+        assertEquals(2, checks)
+    }
+
     private fun entry(
         url: String,
         title: String,

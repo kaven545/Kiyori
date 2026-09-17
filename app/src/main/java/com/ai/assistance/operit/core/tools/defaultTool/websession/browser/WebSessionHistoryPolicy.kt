@@ -79,10 +79,13 @@ internal fun filterWebSessionHistoryEntries(
     entries: List<WebSessionHistoryEntry>,
     filter: WebSessionHistoryFilter,
     query: String,
+    checkActive: () -> Unit = {},
 ): List<WebSessionHistoryEntry> {
     val normalizedQuery = query.trim()
+    var inspected = 0
     return entries
         .asSequence()
+        .onEach { if (++inspected % 256 == 0) checkActive() }
         .filter { entry -> filter.category == null || entry.category == filter.category }
         .filter { entry ->
             normalizedQuery.isBlank() ||
@@ -90,7 +93,10 @@ internal fun filterWebSessionHistoryEntries(
                 entry.url.contains(normalizedQuery, ignoreCase = true) ||
                 entry.sourcePageUrl.contains(normalizedQuery, ignoreCase = true)
         }
-        .sortedByDescending(WebSessionHistoryEntry::visitedAt)
+        .sortedWith { left, right ->
+            if (++inspected % 1024 == 0) checkActive()
+            right.visitedAt.compareTo(left.visitedAt)
+        }
         .toList()
 }
 

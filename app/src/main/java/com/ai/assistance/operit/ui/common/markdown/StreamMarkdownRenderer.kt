@@ -190,12 +190,27 @@ private fun appendHtmlBreakNode(
  * This function is recursive and converts the entire node tree.
  */
 internal fun MarkdownNode.toStableNode(): MarkdownNodeStable {
+    val previous = stableSnapshot
+    var updatedChildren: MutableList<MarkdownNodeStable>? = null
+    // 子节点可在父文本等长时变化，逐个校验身份；未变子树不重新分配列表或稳定节点。
+    children.forEachIndexed { index, child ->
+        val stableChild = child.toStableNode()
+        if (updatedChildren == null && previous?.children?.getOrNull(index) !== stableChild) {
+            updatedChildren = ArrayList<MarkdownNodeStable>(children.size).also { list ->
+                if (previous != null) list.addAll(previous.children.take(index))
+            }
+        }
+        updatedChildren?.add(stableChild)
+    }
+    if (previous != null && stableContentRevision == content.revision &&
+        updatedChildren == null && previous.children.size == children.size) return previous
+    val stableChildren = updatedChildren ?: previous?.children?.take(children.size).orEmpty()
     return MarkdownNodeStable(
         type = this.type,
         content = this.content.toString(),
-        children = this.children.map { it.toStableNode() },
+        children = stableChildren,
         stableId = this.stableId,
-    )
+    ).also { stableSnapshot = it; stableContentRevision = content.revision }
 }
 
 private fun areRenderNodesSynchronized(

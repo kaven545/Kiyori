@@ -15,6 +15,9 @@ class SmartString(initialContent: String = "") {
     private val builder = StringBuilder(initialContent)
     private var cachedString: String? = if (initialContent.isEmpty()) "" else initialContent
     private var lastLength = initialContent.length
+    /** 等长替换、清空后重写也必须使渲染缓存失效，不能仅比较 length。 */
+    var revision: Long = 0L
+        private set
     
     /**
      * 追加字符串内容
@@ -24,6 +27,7 @@ class SmartString(initialContent: String = "") {
     operator fun plus(content: String): SmartString {
         if (content.isNotEmpty()) {
             builder.append(content)
+            revision++
             cachedString = null // 标记缓存失效
         }
         return this
@@ -36,6 +40,7 @@ class SmartString(initialContent: String = "") {
      */
     operator fun plus(char: Char): SmartString {
         builder.append(char)
+        revision++
         cachedString = null // 标记缓存失效
         return this
     }
@@ -78,6 +83,7 @@ class SmartString(initialContent: String = "") {
      * 清空内容
      */
     fun clear() {
+        if (builder.isNotEmpty()) revision++
         builder.clear()
         cachedString = ""
         lastLength = 0
@@ -89,6 +95,7 @@ class SmartString(initialContent: String = "") {
             "truncate length $length is outside 0..${builder.length}"
         }
         if (length != builder.length) {
+            revision++
             builder.setLength(length)
             cachedString = if (length == 0) "" else null
             lastLength = length
@@ -98,6 +105,7 @@ class SmartString(initialContent: String = "") {
 
     /** Replaces accumulated content while preserving this buffer instance. */
     fun replace(content: String): SmartString {
+        revision++
         builder.clear()
         builder.append(content)
         cachedString = content

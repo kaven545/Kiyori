@@ -4,6 +4,10 @@
 
 ## 文件职责
 
+2026-09-18 性能轮次经源码审查，将 Application 的后台职责偏好读取改为应用协程挂起读取，
+同步更新 `m03-application-normalized-sha256.txt`；原启用条件、服务所有者与失败日志保留。
+线程边界及验收见[运行性能专项](../../docs/TODO/runtime_performance_refinement/index.md)。
+
 | 文件 | 保护的契约 |
 | --- | --- |
 | `package-ownership.toml` | 将 `app/src/main/java` 下每个 Kotlin/Java 文件归属到唯一所有者，记录同步区域与包依赖方向 |

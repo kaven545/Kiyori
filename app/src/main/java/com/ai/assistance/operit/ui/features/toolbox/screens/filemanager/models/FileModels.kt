@@ -68,6 +68,11 @@ data class FileManagerPaneState(
     val refreshing: Boolean = false,
     val presentationVersion: Long = 0,
     val directoryRevision: Long = 0,
+    val folderCount: Int = 0,
+    val fileCount: Int = 0,
+    val totalCount: Int = 0,
+    /** 与 files 同批发布的派生索引，可见项扫描/单项操作不再遍历整个目录。 */
+    val filesByName: Map<String, FileItem> = emptyMap(),
 ) {
     val filterQuery: String get() = filter.name
     val scrollKey: String get() = if (filter == FileManagerFilter(name = filter.name)) filter.name else filter.toString()

@@ -720,6 +720,12 @@
 | [14_documentation_and_cleanup.md](TODO/refactor_building_sys/14_documentation_and_cleanup.md) | 步骤 14：文档同步与旧路径清理 |
 | [index.md](TODO/refactor_building_sys/index.md) | Kiyori 构建系统重构总计划 |
 
+## docs/TODO/runtime_performance_refinement
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/runtime_performance_refinement/index.md) | 全页面运行性能优化 |
+
 ## docs/TODO/search_script_standardization
 
 | 文档 | 用途或标题 |
@@ -814,6 +820,7 @@
 | [model_capability_and_resumable_execution.md](doc-src/architecture/model_capability_and_resumable_execution.md) | 统一模型能力与可恢复执行架构 |
 | [openai_hosted_web_search.md](doc-src/architecture/openai_hosted_web_search.md) | OpenAI 搜索架构 |
 | [repository_architecture.md](doc-src/architecture/repository_architecture.md) | Kiyori 仓库与源码架构 |
+| [runtime_performance.md](doc-src/architecture/runtime_performance.md) | 运行性能与展示快照 |
 | [tool_stream_reconcile_plan.md](doc-src/architecture/tool_stream_reconcile_plan.md) | Tool Stream Reconcile 方案说明 |
 
 ## docs/doc-src/contracts

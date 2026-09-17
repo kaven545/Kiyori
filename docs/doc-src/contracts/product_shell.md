@@ -42,6 +42,7 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 - AI 助手设置持有模型、路由、提示词、角色、用户偏好、上下文、工具授权、对话策略及外部 HTTP 对话。扩展、Skill、MCP、ToolPkg 和工作流仍为独立 AI 目的地。
 - AI 设置从相同来源族再次进入可恢复子栈；AI 抽屉与 Kiyori 设置跨来源进入时打开 AI 设置根，保证返回语义与来源一致。
 - 设置详情顶栏状态绑定 screen key；已退出页面不得继续决定新页面第一帧标题。文件管理、权限、用户协议与隐私政策均复用既有页面所有者。
+- 设置折叠标题在独立组合作用域读取滚动进度，列表容器不订阅每像素偏移；标题几何与页面滚动所有者保持一致。
 
 ## 首次启动
 
@@ -55,6 +56,7 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 - 通知仅走集中式 `RequestMultiplePermissions`；独立启动通知协调器已删除。精确闹钟不是首启要求，现有工作流使用 WorkManager，普通闹钟使用 `ACTION_SET_ALARM`。
 - 显示正式内容前由 `ChatHistoryManager` 验证当前聊天记录；缺失或失效时创建真实空对话，有效聊天按 `startWithNewChat` 偏好处理。
 - 软件首页首帧只观察轻量浏览器窗口投影。浏览器、历史、广告和下载运行时按实际使用启动；动态 ToolPkg 路由等待两个 frame 信号和同一 PackageManager 初始化后发布。
+- 首帧后的常驻 AI 服务职责检查在应用 IO 协程中挂起读取偏好，不阻塞主线程；仍仅在唤醒词常听或外部 HTTP 服务启用时请求既有前台服务，失败继续记录。
 - `PluginLoadingState` 是 MCP 启动进度唯一所有者。只在可见 AI 领域投影进度；隐藏 UI 不取消初始化，退出根组合后撤销显示权限。
 
 ## 主题与系统栏

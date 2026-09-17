@@ -150,5 +150,9 @@ class FileManagerCategoryCatalog(
         selection = Selection(true, (selected - names) + (names - selected))
     }
     fun clearSelection() { selection = selection.copy(names = emptySet()) }
-    fun selectedFiles(): List<FileItem> = if (selected.isEmpty()) emptyList() else index.files.filter { it.name in selected }
+    private val selectedFileSnapshot by derivedStateOf {
+        val names = selected
+        if (names.isEmpty()) emptyList() else index.files.filter { it.name in names }
+    }
+    fun selectedFiles(): List<FileItem> = selectedFileSnapshot
 }

@@ -478,6 +478,62 @@ class FileManagerDirectoryLifecycleTest {
         assertFalse(model.files.any { it.name == "stale" })
     }
 
+    @Test fun `large directory filtering and sorting reuse snapshot and latest request wins`() = runTest(mainDispatcher) {
+        val directory = ControlledDirectory()
+        val model = createModel(directory)
+        scheduler.runCurrent()
+        val large = ToolResult("list_files", true, DirectoryListingData(INITIAL_PATH,
+            (1..10_000).map { entry("file$it", size = it.toLong()) }))
+        directory.requests[0].response.complete(large)
+        directory.requests[1].response.complete(listing())
+        scheduler.runCurrent()
+        model.setDirectoryFilter("file1")
+        assertTrue(model.isLoading)
+        model.setDirectoryFilter("file9999")
+        scheduler.runCurrent()
+        assertFalse(model.isLoading)
+        assertEquals(listOf("..", "file9999"), model.files.map { it.name })
+        model.setDirectoryFilter("")
+        model.applySort(FileManagerPane.LEFT, FileManagerSortMode.SIZE, true, folderOnly = true)
+        scheduler.runCurrent()
+        assertEquals("file10000", model.files[1].name)
+        assertEquals(2, directory.requests.size)
+        assertEquals(10_000, model.activePaneState.fileCount)
+    }
+
+    @Test fun `sorting while initial directory is pending applies to arriving snapshot without another read`() = runTest(mainDispatcher) {
+        val directory = ControlledDirectory()
+        val model = createModel(directory)
+        scheduler.runCurrent()
+        model.applySort(FileManagerPane.LEFT, FileManagerSortMode.SIZE, true, folderOnly = true)
+        directory.requests[0].response.complete(ToolResult("list_files", true,
+            DirectoryListingData(INITIAL_PATH, listOf(entry("a", size = 1), entry("z", size = 10)))))
+        directory.requests[1].response.complete(listing())
+        scheduler.runCurrent()
+        assertEquals(listOf("..", "z", "a"), model.files.map { it.name })
+        assertFalse(model.isLoading)
+        assertEquals(2, directory.requests.size)
+    }
+
+    @Test fun `home category owner does not enumerate hidden panes until browser opens`() = runTest(mainDispatcher) {
+        val directory = ControlledDirectory()
+        val model = FileManagerViewModel(context, INITIAL_PATH, directoryDispatcher,
+            loadDirectoriesOnStart = false, executeDirectoryTool = directory::execute)
+        store.put("file-manager", model)
+        scheduler.runCurrent()
+        assertTrue(directory.requests.isEmpty())
+        model.navigateToPath("/target")
+        scheduler.runCurrent()
+        assertEquals(1, directory.requests.size)
+        model.ensureDirectoriesLoaded()
+        model.ensureDirectoriesLoaded()
+        scheduler.runCurrent()
+        assertEquals(2, directory.requests.size)
+        directory.requests.forEach { it.response.complete(listing()) }
+        scheduler.runCurrent()
+        assertEquals("/target", model.leftPaneState.path)
+    }
+
     private fun createModel(directory: ControlledDirectory): FileManagerViewModel =
         FileManagerViewModel(context, INITIAL_PATH, directoryDispatcher,
             directorySizeClock = { scheduler.currentTime * 1_000_000 }, executeDirectoryTool = directory::execute).also {

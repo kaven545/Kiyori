@@ -69,6 +69,7 @@
 | [插件运行时、Kiyori 存储与 AI 首页输入修复](plugin_runtime_storage_and_home_input/index.md) | `plugin_runtime_storage_and_home_input` |
 | [Pull Request 技术预审重构](pr_check_redesign/index.md) | `pr_check_redesign` |
 | [Kiyori 构建系统重构总计划](refactor_building_sys/index.md) | `refactor_building_sys` |
+| [全页面运行性能优化](runtime_performance_refinement/index.md) | `runtime_performance_refinement` |
 | [Search 内置脚本规范化与四家官方 API 完善](search_script_standardization/index.md) | `search_script_standardization` |
 | [ToolPkg AssemblyScript WASM 模块接入](toolpkg_assemblyscript_wasm/index.md) | `toolpkg_assemblyscript_wasm` |
 | [ToolPkg 引擎超时与生命周期修复](toolpkg_engine_timeout/index.md) | `toolpkg_engine_timeout` |

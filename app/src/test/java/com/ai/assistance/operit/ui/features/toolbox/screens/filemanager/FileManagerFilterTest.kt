@@ -50,8 +50,9 @@ class FileManagerFilterTest {
     }
     @Test fun `filter retains navigation entry and format sorting retains directory priority`() {
         val files = listOf(FileItem("b.pdf", false), FileItem("folder", true), FileItem("a.jpg", false))
-        assertEquals(listOf("..", "b.pdf"), fileManagerVisibleEntries(files, "", true, true,
-            FileManagerFilterDraft(formats = "pdf").compile()).map { it.name })
+        assertEquals(listOf("..", "b.pdf"), projectFileManagerDirectory(
+            FileManagerPaneState("/root", null, entries = files, filter = FileManagerFilterDraft(formats = "pdf").compile()),
+            true, false, emptySet()).files.map { it.name })
         assertEquals(listOf("folder", "a.jpg", "b.pdf"), files.sortedWith(fileManagerComparator(FileManagerSortMode.FORMAT, false)).map { it.name })
     }
 }

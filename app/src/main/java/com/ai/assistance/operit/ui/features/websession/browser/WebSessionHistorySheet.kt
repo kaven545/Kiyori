@@ -47,6 +47,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import com.ai.assistance.operit.util.ReferentialKey
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +102,13 @@ private data class HistoryDeleteRequest(
     val entryKeys: Set<WebSessionHistoryEntryKey>,
 )
 
+private data class HistoryPresentation(
+    val entries: List<WebSessionHistoryEntry>,
+    val keys: Set<WebSessionHistoryEntryKey>,
+    val allKeys: Set<WebSessionHistoryEntryKey>,
+    val counts: Map<WebSessionHistoryCategory, Int>,
+)
+
 @Composable
 internal fun WebSessionHistorySheet(
     entries: List<WebSessionHistoryEntry>,
@@ -122,19 +135,27 @@ internal fun WebSessionHistorySheet(
     var deleteRequest by remember { mutableStateOf<HistoryDeleteRequest?>(null) }
     var batchMode by rememberSaveable { mutableStateOf(false) }
     var selectedEntryKeys by remember { mutableStateOf(emptySet<WebSessionHistoryEntryKey>()) }
-    val filteredEntries =
-        remember(entries, selectedFilter, query) {
-            filterWebSessionHistoryEntries(entries, selectedFilter, query)
-        }
-    val filteredEntryKeys = remember(filteredEntries) { filteredEntries.mapTo(mutableSetOf()) { it.entryKey() } }
-    val allFilteredEntriesSelected =
-        filteredEntryKeys.isNotEmpty() && filteredEntryKeys.all(selectedEntryKeys::contains)
-    val selectedCategoryCount =
-        remember(entries, selectedFilter) {
-            entries.count { entry ->
-                selectedFilter.category == null || entry.category == selectedFilter.category
+    // 搜索范围改变立即撤下旧结果，后台排序被取消后不能把旧条目重新变成可操作目标。
+    val presentation by key(ReferentialKey(entries), selectedFilter, query) {
+        produceState<HistoryPresentation?>(null) {
+            value = withContext(Dispatchers.Default) {
+                val filtered = filterWebSessionHistoryEntries(entries, selectedFilter, query) { ensureActive() }
+                val counts = mutableMapOf<WebSessionHistoryCategory, Int>()
+                val allKeys = HashSet<WebSessionHistoryEntryKey>(entries.size)
+                entries.forEachIndexed { index, entry ->
+                    if (index % 256 == 0) ensureActive()
+                    counts[entry.category] = (counts[entry.category] ?: 0) + 1
+                    allKeys.add(entry.entryKey())
+                }
+                HistoryPresentation(filtered, filtered.mapTo(hashSetOf()) { it.entryKey() }, allKeys, counts)
             }
         }
+    }
+    val filteredEntries = presentation?.entries.orEmpty()
+    val filteredEntryKeys = presentation?.keys.orEmpty()
+    val allFilteredEntriesSelected =
+        filteredEntryKeys.isNotEmpty() && filteredEntryKeys.all(selectedEntryKeys::contains)
+    val selectedCategoryCount = if (selectedFilter.category == null) entries.size else presentation?.counts?.get(selectedFilter.category) ?: 0
     val bookmarkFolderOptions =
         remember(bookmarkFolders) {
             buildWebSessionBookmarkFolderTree(
@@ -164,13 +185,13 @@ internal fun WebSessionHistorySheet(
         leaveBatchMode()
     }
 
-    LaunchedEffect(entries) {
-        val availableKeys = entries.mapTo(mutableSetOf()) { entry -> entry.entryKey() }
+    LaunchedEffect(presentation) {
+        val availableKeys = presentation?.allKeys ?: return@LaunchedEffect
         selectedEntryKeys = selectedEntryKeys.intersect(availableKeys)
         actionEntry = actionEntry?.takeIf { entry -> entry.entryKey() in availableKeys }
     }
-    LaunchedEffect(batchMode, filteredEntryKeys) {
-        if (batchMode) {
+    LaunchedEffect(batchMode, presentation != null, filteredEntryKeys) {
+        if (batchMode && presentation != null) {
             // Batch controls describe the current search/filter result. Removing hidden selections
             // keeps the visible count, select-all state, and destructive confirmation consistent.
             selectedEntryKeys = selectedEntryKeys.intersect(filteredEntryKeys)
@@ -231,13 +252,13 @@ internal fun WebSessionHistorySheet(
                     Spacer(modifier = Modifier.width(6.dp))
                     WebSessionHeaderOutlinedActionButton(
                         title = stringResource(R.string.web_session_history_delete),
-                        enabled = selectedEntryKeys.isNotEmpty(),
+                        enabled = presentation != null && selectedEntryKeys.any(filteredEntryKeys::contains),
                         tone = KiyoriSemanticTone.RED,
                         onClick = {
                             deleteRequest =
                                 HistoryDeleteRequest(
                                     entryTitle = null,
-                                    entryKeys = selectedEntryKeys,
+                                    entryKeys = selectedEntryKeys.intersect(filteredEntryKeys),
                                 )
                         },
                     )
@@ -270,17 +291,18 @@ internal fun WebSessionHistorySheet(
             WebSessionHistoryFilter.entries.forEach { filter ->
                 HistoryFilterChip(
                     label = historyFilterLabel(filter),
-                    count =
-                        entries.count { entry ->
-                            filter.category == null || entry.category == filter.category
-                        },
+                    count = if (filter.category == null) entries.size else presentation?.counts?.get(filter.category) ?: 0,
                     selected = selectedFilter == filter,
                     onClick = { selectedFilter = filter },
                 )
             }
         }
 
-        if (filteredEntries.isEmpty()) {
+        if (presentation == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator()
+            }
+        } else if (filteredEntries.isEmpty()) {
             Box(
                 modifier =
                     Modifier

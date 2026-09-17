@@ -53,6 +53,7 @@ import com.ai.assistance.operit.util.PathMapper
 import com.ai.assistance.operit.util.HttpMultiPartDownloader
 import com.ai.assistance.operit.util.FFmpegUtil
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -959,6 +960,11 @@ open class StandardFileSystemTools(protected val context: Context) {
             )
         }
 
+        // 标准工具本身保证磁盘读取离开 Main，所有文件选择/AI 调用者都共享这一线程边界。
+        return withContext(Dispatchers.IO) { listAndroidDirectory(tool, path) }
+    }
+
+    private suspend fun listAndroidDirectory(tool: AITool, path: String): ToolResult {
         return try {
             val directory = File(path)
 
@@ -986,7 +992,9 @@ open class StandardFileSystemTools(protected val context: Context) {
             val dateFormat = SimpleDateFormat("MMM dd HH:mm", Locale.US)
 
             for (file in files) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (file.name != "." && file.name != "..") {
+                    val modified = file.lastModified()
                     entries.add(
                         DirectoryListingData.FileEntry(
                             name = file.name,
@@ -995,8 +1003,9 @@ open class StandardFileSystemTools(protected val context: Context) {
                             permissions = getFilePermissions(file),
                             lastModified =
                             dateFormat.format(
-                                Date(file.lastModified())
-                            )
+                                Date(modified)
+                            ),
+                            lastModifiedEpochMillis = modified,
                         )
                     )
                 }
@@ -1011,6 +1020,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error listing directory", e)
             return ToolResult(
                 toolName = tool.name,

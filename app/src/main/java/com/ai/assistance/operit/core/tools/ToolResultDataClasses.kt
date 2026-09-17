@@ -453,7 +453,9 @@ data class DirectoryListingData(
             val isDirectory: Boolean,
             val size: Long,
             val permissions: String,
-            val lastModified: String
+            val lastModified: String,
+            /** 同进程 UI 复用已读取的时间，保持既有序列化与工具展示协议不变。 */
+            @kotlinx.serialization.Transient val lastModifiedEpochMillis: Long? = null,
     )
 
     override fun toString(): String {

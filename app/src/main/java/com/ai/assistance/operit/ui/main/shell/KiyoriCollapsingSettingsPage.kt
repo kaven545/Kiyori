@@ -28,7 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,7 +143,7 @@ private fun KiyoriCollapsingSettingsPageContent(
         KIYORI_SETTINGS_HEADER_COLLAPSE_DISTANCE_DP.dp.toPx()
     }
     val listState = rememberLazyListState()
-    val collapseProgress by
+    val collapseProgress =
         remember(listState, collapseDistancePx, collapseOnScroll) {
             derivedStateOf {
                 if (collapseOnScroll) {
@@ -158,7 +157,6 @@ private fun KiyoriCollapsingSettingsPageContent(
                 }
             }
         }
-    val headerFrame = calculateKiyoriSettingsHeaderFrame(collapseProgress)
     val expandedHeaderFrame = calculateKiyoriSettingsHeaderFrame(if (collapseOnScroll) 0f else 1f)
 
     Box(
@@ -186,7 +184,7 @@ private fun KiyoriCollapsingSettingsPageContent(
             }
         }
 
-        KiyoriCollapsingSettingsHeader(
+        KiyoriScrollingSettingsHeader(
             title = title,
             onBack = onBack,
             navigationIcon = navigationIcon,
@@ -194,10 +192,29 @@ private fun KiyoriCollapsingSettingsPageContent(
             headerAction = headerAction,
             headerActionWidth = headerActionWidth,
             statusBarHeight = statusBarHeight,
-            frame = headerFrame,
+            progress = collapseProgress,
             modifier = Modifier.zIndex(1f),
         )
     }
+}
+
+/** 高频滚动状态只在标题作用域读取，避免设置列表及 content DSL 每像素重新组合。 */
+@Composable
+private fun KiyoriScrollingSettingsHeader(
+    title: String,
+    onBack: () -> Unit,
+    navigationIcon: KiyoriSettingsNavigationIcon,
+    navigationIconVisible: Boolean,
+    headerAction: (@Composable () -> Unit)?,
+    headerActionWidth: Dp,
+    statusBarHeight: Dp,
+    progress: androidx.compose.runtime.State<Float>,
+    modifier: Modifier,
+) {
+    KiyoriCollapsingSettingsHeader(title = title, onBack = onBack,
+        navigationIcon = navigationIcon, navigationIconVisible = navigationIconVisible,
+        headerAction = headerAction, headerActionWidth = headerActionWidth,
+        statusBarHeight = statusBarHeight, frame = calculateKiyoriSettingsHeaderFrame(progress.value), modifier = modifier)
 }
 
 @Composable

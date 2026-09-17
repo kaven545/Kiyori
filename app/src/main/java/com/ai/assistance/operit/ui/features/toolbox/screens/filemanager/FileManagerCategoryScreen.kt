@@ -38,6 +38,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ai.assistance.operit.data.preferences.categoryView
+import com.ai.assistance.operit.util.ReferentialKey
 import com.ai.assistance.operit.data.preferences.withCategoryView
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.*
@@ -93,10 +94,10 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
     val snapshot = catalog.index
     val query = catalog.query
     // 范围变更时不显示旧范围的文件；同范围排序可以保留内容，避免选中屏幕上已过期的对象。
-    val projectionState = key(category, directory, query, catalog.filter, snapshot) {
+    val projectionState = key(category, directory, query, catalog.filter, ReferentialKey(snapshot)) {
         produceState<FileManagerCategoryProjection?>(null, view.sort, view.descending) {
             value = withContext(Dispatchers.Default) { fileManagerCategoryProjection(snapshot, directory, query,
-                view.sort, view.descending, catalog.filter) }
+                view.sort, view.descending, catalog.filter) { ensureActive() } }
         }
     }
     val projection by projectionState

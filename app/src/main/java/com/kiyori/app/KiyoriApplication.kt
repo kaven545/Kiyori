@@ -304,8 +304,8 @@ class KiyoriApplication :
         launchCleanOnExitCleanup()
         KiyoriLogger.d(TAG, "【启动计时】cleanOnExit 清理任务已提交（异步IO） - ${System.currentTimeMillis() - startTime}ms")
 
-        startGlobalAIForegroundServiceIfNeeded()
-        KiyoriLogger.d(TAG, "【启动计时】AIForegroundService 持久后台职责检查完成 - ${System.currentTimeMillis() - startTime}ms")
+        applicationScope.launch { startGlobalAIForegroundServiceIfNeeded() }
+        KiyoriLogger.d(TAG, "【启动计时】AIForegroundService 持久后台职责检查已提交 - ${System.currentTimeMillis() - startTime}ms")
 
         memoryAutoSaveScheduler = MemoryAutoSaveScheduler(applicationContext, applicationScope)
             .also { it.start() }
@@ -510,14 +510,11 @@ class KiyoriApplication :
     private fun cleanDirectory(tempDir: File, preserveRootNoMedia: Boolean): Int =
         com.kiyori.platform.storage.TemporaryDirectoryCleaner.clean(tempDir, preserveRootNoMedia)
 
-    private fun startGlobalAIForegroundServiceIfNeeded() {
+    private suspend fun startGlobalAIForegroundServiceIfNeeded() {
         try {
-            val alwaysListeningEnabled = runBlocking {
-                WakeWordPreferences(applicationContext).alwaysListeningEnabledFlow.first()
-            }
-            val externalHttpEnabled = runBlocking {
-                ExternalHttpApiPreferences.getInstance(applicationContext).enabledFlow.first()
-            }
+            // DataStore 冷读在应用 IO 作用域挂起，不能在首屏后继续阻塞 Main。
+            val alwaysListeningEnabled = WakeWordPreferences(applicationContext).alwaysListeningEnabledFlow.first()
+            val externalHttpEnabled = ExternalHttpApiPreferences.getInstance(applicationContext).enabledFlow.first()
             if ((!alwaysListeningEnabled && !externalHttpEnabled) || AIForegroundService.isRunning.get()) {
                 return
             }
@@ -530,6 +527,7 @@ class KiyoriApplication :
                 startService(intent)
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             KiyoriLogger.e(TAG, "按持久后台职责状态启动 AIForegroundService 失败: ${e.message}", e)
         }
     }

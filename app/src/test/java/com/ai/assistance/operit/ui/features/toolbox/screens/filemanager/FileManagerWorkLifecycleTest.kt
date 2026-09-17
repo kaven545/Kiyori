@@ -221,6 +221,25 @@ class FileManagerWorkLifecycleTest {
         assertEquals(before, model.leftPaneState)
         assertFalse(model.isSearching)
     }
+    @Test fun `copy progress publishes immutable snapshots while the next item is pending`() = runTest(dispatcher) {
+        val model = model()
+        model.setClipboard(listOf(FileItem("one", false), FileItem("two", false)), isCut = false)
+        model.navigateToPath("/destination")
+        scheduler.runCurrent()
+        model.pasteFiles()
+        scheduler.runCurrent()
+        responses[0].complete(success("copy_file"))
+        scheduler.runCurrent()
+        val first = model.transferState.results
+        assertEquals(listOf("one"), first.map { it.name })
+        assertTrue(model.transferState.running)
+        responses[1].complete(success("copy_file"))
+        scheduler.runCurrent()
+        assertEquals(listOf("one"), first.map { it.name })
+        assertEquals(listOf("one", "two"), model.transferState.results.map { it.name })
+        assertFalse(model.transferState.running)
+    }
+
     @Test fun `failed copy never deletes source and records failure independently of directory state`() = runTest(dispatcher) {
         val model = model()
         model.setClipboard(listOf(FileItem("report", false)), isCut = false)

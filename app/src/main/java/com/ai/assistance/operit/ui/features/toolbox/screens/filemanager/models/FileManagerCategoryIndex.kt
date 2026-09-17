@@ -20,23 +20,39 @@ data class FileManagerCategoryIndex(
 ) {
     /** 由扫描线程一次分组；切换分类和首页计数只取派生分组，不反复遍历整盘快照。 */
     val byCategory: Map<FileManagerCategory, List<FileItem>> by lazy {
-        files.mapNotNull { file -> FileManagerCategory.from(file)?.let { it to file } }
-            .groupBy({ it.first }, { it.second })
+        val groups = linkedMapOf<FileManagerCategory, MutableList<FileItem>>()
+        for (file in files) FileManagerCategory.from(file)?.let { groups.getOrPut(it) { ArrayList() }.add(file) }
+        groups
     }
 }
 
 data class FileManagerCategoryFolder(val path: String, val name: String, val count: Int, val cover: FileItem)
 data class FileManagerCategoryProjection(val folders: List<FileManagerCategoryFolder>, val files: List<FileItem>)
 
+private class CategoryFolderAccumulator(var count: Int, var cover: FileItem)
+
 fun fileManagerCategoryProjection(index: FileManagerCategoryIndex, directory: String?, query: String,
-    sort: FileManagerSortMode, descending: Boolean, filter: FileManagerFilter = FileManagerFilter()): FileManagerCategoryProjection {
+    sort: FileManagerSortMode, descending: Boolean, filter: FileManagerFilter = FileManagerFilter(),
+    checkActive: () -> Unit = {},
+): FileManagerCategoryProjection {
     val prefix = directory?.takeIf { it.isNotEmpty() }?.plus('/').orEmpty()
-    val matching = index.files.filter { fileManagerCategoryMatches(it, directory, query, filter) }
-    val folders = linkedMapOf<String, MutableList<FileItem>>()
+    // 文件夹只需要计数和最新封面，不保留每个子孙文件的第二份引用列表。
+    val folders = linkedMapOf<String, CategoryFolderAccumulator>()
     val direct = mutableListOf<FileItem>()
-    matching.forEach { file ->
+    val normalizedQuery = query.trim()
+    index.files.forEachIndexed { index, file ->
+        if (index % 256 == 0) checkActive()
+        if (!fileManagerCategoryMatches(file, directory, normalizedQuery, filter)) return@forEachIndexed
         val rest = file.name.removePrefix(prefix)
-        if (directory != null && '/' in rest) folders.getOrPut(rest.substringBefore('/')) { mutableListOf() }.add(file)
+        if (directory != null && '/' in rest) {
+            val name = rest.substringBefore('/')
+            val previous = folders[name]
+            if (previous == null) folders[name] = CategoryFolderAccumulator(1, file)
+            else {
+                previous.count++
+                if (file.lastModified > previous.cover.lastModified) previous.cover = file
+            }
+        }
         else direct.add(file)
     }
     val comparator = when (sort) {
@@ -45,9 +61,13 @@ fun fileManagerCategoryProjection(index: FileManagerCategoryIndex, directory: St
         FileManagerSortMode.FORMAT -> compareBy { fileManagerExtension(it.displayName) }
         else -> compareBy { it.displayName.lowercase(java.util.Locale.ROOT) }
     }.let { if (descending) it.reversed() else it }.thenBy { it.name }
-    return FileManagerCategoryProjection(folders.map { (name, files) ->
-        FileManagerCategoryFolder(prefix + name, name, files.size, files.maxBy { it.lastModified })
-    }.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }, direct.sortedWith(comparator))
+    var comparisons = 0
+    return FileManagerCategoryProjection(folders.map { (name, folder) ->
+        FileManagerCategoryFolder(prefix + name, name, folder.count, folder.cover)
+    }.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }, direct.sortedWith { left, right ->
+        if (++comparisons % 1024 == 0) checkActive()
+        comparator.compare(left, right)
+    })
 }
 
 fun fileManagerCategoryMatches(file: FileItem, directory: String?, query: String, filter: FileManagerFilter): Boolean =

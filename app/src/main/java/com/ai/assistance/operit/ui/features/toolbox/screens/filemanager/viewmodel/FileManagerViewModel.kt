@@ -70,6 +70,7 @@ class FileManagerViewModel(
     private val settingsStore: FileManagerPreferences? = null,
     private val historyStore: FileManagerHistoryStore? = null,
     private val directorySizeClock: () -> Long = System::nanoTime,
+    private val loadDirectoriesOnStart: Boolean = true,
     private val categoryScanner: suspend (String, FileManagerSettings) -> FileManagerCategoryIndex = { root, settings ->
         scanFileManagerCategories(java.nio.file.Paths.get(root), settings)
     },
@@ -182,8 +183,9 @@ class FileManagerViewModel(
             ?.takeIf { it.isNotBlank() } ?: initialStoragePath, null,
         sortMode = settingsStore?.current?.sortMode ?: FileManagerSortMode.NAME,
         sortDescending = settingsStore?.current?.sortDescending ?: false)
-    private var leftPane by mutableStateOf(initialPane(true))
-    private var rightPane by mutableStateOf(initialPane(false))
+    // 投影在后台完成；发布时只比较快照身份，不能在 Main 再深比较数万条 List。
+    private var leftPane by mutableStateOf(initialPane(true), androidx.compose.runtime.referentialEqualityPolicy())
+    private var rightPane by mutableStateOf(initialPane(false), androidx.compose.runtime.referentialEqualityPolicy())
 
     var activePane by mutableStateOf(FileManagerPane.LEFT)
         private set
@@ -442,7 +444,8 @@ class FileManagerViewModel(
                     FileManagerActionKind.ZIP -> "压缩"; FileManagerActionKind.EXTRACT -> "解压"
                     else -> state.kind.name
                 }, state.location, if (state.kind in setOf(FileManagerActionKind.ZIP, FileManagerActionKind.EXTRACT)) state.location else null, state.files.size)
-                val results = mutableListOf<FileManagerTransferItemResult>()
+                // SnapshotStateList 的 toList 是不可变持久快照；逐项发布不复制已完成的整批结果。
+                val results = mutableStateListOf<FileManagerTransferItemResult>()
                 try {
                     for ((index, file) in batch.withIndex()) {
                         if (closed || actionState?.stopRequested == true) break
@@ -671,6 +674,15 @@ class FileManagerViewModel(
     private val scrollPositions = mutableMapOf<Triple<FileManagerPane, FileManagerLocation, String>, FileManagerScrollPosition>()
     private val directoryJobs = mutableMapOf<FileManagerPane, Job>()
     private val directoryRequestVersions = mutableMapOf<FileManagerPane, Long>()
+    private val directoryReadsPending = mutableSetOf<FileManagerPane>()
+    private val startedPanes = mutableSetOf<FileManagerPane>()
+
+    /** 首页分类计数不需要读取隐藏的两个目录；实际打开浏览器时再启动各栏一次。 */
+    fun ensureDirectoriesLoaded() {
+        FileManagerPane.entries.forEach { if (it !in startedPanes) loadPaneDirectory(it) }
+    }
+    private val projectionJobs = mutableMapOf<FileManagerPane, Job>()
+    private val projectionVersions = mutableMapOf<FileManagerPane, Long>()
     private data class DirectorySizeSnapshot(val recordedAt: Long, val bytes: Long?, val needsValidation: Boolean = false)
     private val directorySizes = linkedMapOf<FileManagerLocation, DirectorySizeSnapshot>()
     private val directorySizeMutex = Mutex()
@@ -681,7 +693,23 @@ class FileManagerViewModel(
         val initial = paneState(pane)
         if (closed || initial.isLoading || initial.refreshing || isWriting) return
         val version = directoryRequestVersions[pane]
-        for (file in initial.files.filter { it.isDirectory && it.name != ".." && it.name in names }) {
+        val requestedNames = names.toHashSet()
+        val updates = mutableMapOf<String, DirectorySizeSnapshot>()
+        var lastPublishedAt = directorySizeClock()
+        suspend fun publishSizeUpdates() {
+            if (updates.isEmpty()) return
+            val current = paneState(pane)
+            val entries = withContext(directoryDispatcher) { current.entries.map { file ->
+                ensureActive()
+                updates[file.name]?.let { file.copy(directoryContentSize = it.bytes, directorySizeUnavailable = it.bytes == null) } ?: file
+            } }
+            if (closed || directoryRequestVersions[pane] != version || paneState(pane).entries !== current.entries) return
+            updatePane(pane) { it.copy(entries = entries) }
+            projectPane(pane, freezeInteraction = false)
+            updates.clear()
+            lastPublishedAt = directorySizeClock()
+        }
+        for (file in requestedNames.mapNotNull { initial.filesByName[it] }.filter { it.isDirectory }) {
             val location = FileManagerLocation(file.fullPath ?: "${initial.path.trimEnd('/')}/${file.name}", initial.environment)
             val snapshot = directorySizeMutex.withLock {
                 if (closed || isWriting || directoryRequestVersions[pane] != version) return@withLock null
@@ -710,18 +738,21 @@ class FileManagerViewModel(
             } ?: return
             val current = paneState(pane)
             if (closed || directoryRequestVersions[pane] != version || current.path != initial.path || current.environment != initial.environment) return
-            updatePane(pane) { state -> state.copy(entries = state.entries.map {
-                if (it.name == file.name) it.copy(directoryContentSize = snapshot.bytes, directorySizeUnavailable = snapshot.bytes == null) else it
-            }) }
-            projectPane(pane)
+            if (file.directoryContentSize != snapshot.bytes || file.directorySizeUnavailable != (snapshot.bytes == null)) {
+                updates[file.name] = snapshot
+            }
+            // 快速缓存命中合并发布；慢扫描完成即展示，不能等所有可见目录都超时后才显示首项。
+            if (directorySizeClock() - lastPublishedAt >= 100_000_000L) publishSizeUpdates()
         }
+        publishSizeUpdates()
     }
 
-    private fun withDirectorySizes(entries: List<FileItem>, path: String, environment: String?): List<FileItem> =
+    private fun withDirectorySizes(entries: List<FileItem>, path: String, environment: String?,
+        sizes: Map<FileManagerLocation, DirectorySizeSnapshot>): List<FileItem> =
         entries.map { file ->
             if (!file.isDirectory) file else {
                 val location = FileManagerLocation(file.fullPath ?: "${path.trimEnd('/')}/${file.name}", environment)
-                directorySizes[location]?.let { snapshot ->
+                sizes[location]?.let { snapshot ->
                     file.copy(directoryContentSize = snapshot.bytes, directorySizeUnavailable = snapshot.bytes == null)
                 } ?: file
             }
@@ -960,7 +991,7 @@ class FileManagerViewModel(
     /** 长按菜单的单项选择不继承滑动范围锚点，也不取消已经选择的项目。 */
     fun addSingleSelection(file: FileItem) {
         if (isLoading || error != null || file.name == "..") return
-        val currentItem = files.firstOrNull { it.name == file.name } ?: return
+        val currentItem = activePaneState.filesByName[file.name] ?: return
         setSelectionAnchor(activePane, null)
         val selected = selectedFilesFor(activePane)
         if (selected.none { it.name == currentItem.name }) setSelectedFiles(activePane, selected + currentItem)
@@ -979,9 +1010,9 @@ class FileManagerViewModel(
     }
 
     fun toggleSelection(file: FileItem) {
-        if (isLoading || error != null || file.name == ".." || files.none { it.name == file.name }) return
+        if (isLoading || error != null || file.name == "..") return
         val pane = activePane
-        val currentItem = files.first { it.name == file.name }
+        val currentItem = paneState(pane).filesByName[file.name] ?: return
         val current = selectedFilesFor(pane)
         val updated = if (current.any { selected -> selected.name == file.name }) {
             current.filterNot { selected -> selected.name == file.name }
@@ -1018,7 +1049,7 @@ class FileManagerViewModel(
             val current = selectedFilesFor(pane)
             setSelectedFiles(
                 pane,
-                current + range.filterNot { candidate -> current.any { selected -> selected.name == candidate.name } },
+                mergeFileManagerSelection(current, range),
             )
             // 重复滑动起点只保持选中；到达另一项才完成区间并释放起点。
             if (targetIndex != anchorIndex) setSelectionAnchor(pane, null)
@@ -1045,19 +1076,52 @@ class FileManagerViewModel(
     fun canNavigateUp(pane: FileManagerPane): Boolean =
         paneState(pane).let { fileManagerCanNavigateUp(FileManagerLocation(it.path, it.environment)) }
 
-    private fun reconcileSelection(pane: FileManagerPane) {
-        val available = paneState(pane).files.filter { it.name != ".." }.associateBy { it.name }
+    private fun reconcileSelection(pane: FileManagerPane, available: Map<String, FileItem>) {
+        if (selectedFilesFor(pane).isEmpty() && selectedFileFor(pane) == null && selectionAnchorFor(pane) == null) return
         // 不保留旧 FileItem 元数据，也不能让已隐藏/删除的项目参与下一次批量操作。
         setSelectedFiles(pane, selectedFilesFor(pane).mapNotNull { available[it.name] })
         setSelectedFile(pane, selectedFileFor(pane)?.let { available[it.name] })
         if (selectionAnchorFor(pane) !in available) setSelectionAnchor(pane, null)
     }
 
-    private fun projectPane(pane: FileManagerPane) {
-        updatePane(pane) { state -> state.copy(files = fileManagerVisibleEntries(
-            manuallyVisibleEntries(state.entries, state.path, state.environment), "", showHiddenFiles, canNavigateUp(pane), state.filter,
-        )) }
-        reconcileSelection(pane)
+    private fun projectPane(pane: FileManagerPane, freezeInteraction: Boolean = true) {
+        projectionJobs.remove(pane)?.cancel()
+        val ticket = (projectionVersions[pane] ?: 0L) + 1L
+        projectionVersions[pane] = ticket
+        val request = directoryRequestVersions[pane]
+        val state = paneState(pane)
+        val hidden = showHiddenFiles
+        val manuallyHidden = showManuallyHiddenFiles
+        val hiddenEntries = manuallyHiddenFiles
+        fun publish(projection: FileManagerDirectoryProjection) {
+            val current = paneState(pane)
+            if (closed || projectionVersions[pane] != ticket || directoryRequestVersions[pane] != request ||
+                current.path != state.path || current.environment != state.environment) return
+            updatePane(pane) { it.copy(entries = projection.entries, files = projection.files, filesByName = projection.byName,
+                folderCount = projection.folderCount, fileCount = projection.fileCount, totalCount = projection.totalCount,
+                isLoading = pane in directoryReadsPending && it.isLoading) }
+            reconcileSelection(pane, projection.byName)
+            categoryReveal?.takeIf { it.first == pane && it.second == FileManagerLocation(state.path, state.environment) }?.let { reveal ->
+                val index = projection.files.indexOfFirst { it.name == reveal.third }
+                if (index >= 0) {
+                    categoryReveal = null
+                    setSelectedFiles(pane, listOf(projection.files[index]))
+                    saveScrollPosition(pane, reveal.second, FileManagerScrollPosition(index, 0))
+                }
+            }
+        }
+        if (state.entries.size <= FILE_MANAGER_INLINE_PROJECTION_LIMIT) {
+            publish(projectFileManagerDirectory(state, hidden, manuallyHidden, hiddenEntries))
+        } else {
+            // 大目录计算期间保留旧画面，但冻结基于过期投影的操作。取消和双代际同时保护 A-B-A 导航。
+            if (freezeInteraction) updatePane(pane) { it.copy(isLoading = true) }
+            projectionJobs[pane] = viewModelScope.launch {
+                val projection = withContext(directoryDispatcher) {
+                    projectFileManagerDirectory(state, hidden, manuallyHidden, hiddenEntries) { ensureActive() }
+                }
+                publish(projection)
+            }
+        }
     }
 
     fun setDirectoryFilter(query: String) {
@@ -1097,7 +1161,7 @@ class FileManagerViewModel(
             val descending = local?.descending ?: settings.sortDescending
             if (state.sortMode != mode || state.sortDescending != descending) {
                 updatePane(pane) { it.copy(sortMode = mode, sortDescending = descending) }
-                loadPaneDirectory(pane, background = true)
+                projectPane(pane)
             } else if (hiddenChanged) projectPane(pane)
         }
     }
@@ -1127,10 +1191,6 @@ class FileManagerViewModel(
     }
 
     fun removeHiddenEntry(entry: FileManagerHiddenEntry) = changeSettings { it.copy(manuallyHiddenFiles = it.manuallyHiddenFiles - entry) }
-
-    private fun manuallyVisibleEntries(entries: List<FileItem>, path: String, environment: String?): List<FileItem> =
-        if (showManuallyHiddenFiles || environment == "recycle" || manuallyHiddenFiles.isEmpty()) entries
-        else entries.filter { file -> manuallyHiddenFiles.none { it.contains(file.fullPath ?: "${path.trimEnd('/')}/${file.name}", environment) } }
 
     fun cycleSortMode() = selectSortMode(FileManagerSortMode.entries[(sortMode.ordinal + 1) % FileManagerSortMode.entries.size])
 
@@ -1162,7 +1222,7 @@ class FileManagerViewModel(
         if (settingsStore != null) changeSettings { it.withSort(location.path, location.environment, mode, descending, folderOnly) }
         else {
             updatePane(pane) { it.copy(sortMode = mode, sortDescending = descending) }
-            loadPaneDirectory(pane, background = true)
+            projectPane(pane)
         }
     }
 
@@ -1180,6 +1240,8 @@ class FileManagerViewModel(
         FileManagerPane.entries.forEach { pane ->
             directoryRequestVersions[pane] = (directoryRequestVersions[pane] ?: 0) + 1
             directoryJobs.remove(pane)?.cancel()
+            projectionJobs.remove(pane)?.cancel()
+            directoryReadsPending.remove(pane)
         }
         val oldLeft = leftPane
         leftPane = rightPane.copy(refreshing = false, presentationVersion = oldLeft.presentationVersion + 1)
@@ -1231,15 +1293,16 @@ class FileManagerViewModel(
         background: Boolean = false,
         manualRefresh: Boolean = false,
     ) {
+        projectionJobs.remove(pane)?.cancel()
         directoryJobs.remove(pane)?.cancel()
+        startedPanes.add(pane)
         val requestVersion = (directoryRequestVersions[pane] ?: 0L) + 1L
         directoryRequestVersions[pane] = requestVersion
+        directoryReadsPending.add(pane)
         settingsStore?.current?.let { settings ->
             val local = settings.folderSort(path, environment)
             updatePane(pane) { it.copy(sortMode = local?.mode ?: settings.sortMode, sortDescending = local?.descending ?: settings.sortDescending) }
         }
-        val requestedSortMode = paneState(pane).sortMode
-        val requestedDescending = paneState(pane).sortDescending
         updatePane(pane) { it.copy(refreshing = manualRefresh) }
         if (!background) updatePane(pane) { state -> state.copy(isLoading = true, error = null) }
         directoryJobs[pane] = viewModelScope.launch {
@@ -1262,12 +1325,12 @@ class FileManagerViewModel(
                     // 文件 stat、条目转换及排序全部留在后台，Main 只接收完成后的列表快照。
                     val visibleFiles =
                         if (environment == "recycle") {
-                            readRecycleEntries().sortedWith(fileManagerComparator(requestedSortMode, requestedDescending))
+                            readRecycleEntries()
                         } else if (result?.success == true) {
                             val directoryListing = result.result as DirectoryListingData
                             val fileList = directoryListing.entries.map { entry ->
                                 ensureActive()
-                                val localTimestamp = if (environment == null) {
+                                val localTimestamp = entry.lastModifiedEpochMillis ?: if (environment == null) {
                                     File(path, entry.name).lastModified()
                                 } else {
                                     0L
@@ -1283,38 +1346,30 @@ class FileManagerViewModel(
                                     lastModifiedLabel = entry.lastModified,
                                 )
                             }
-                            fileList.sortedWith(fileManagerComparator(requestedSortMode, requestedDescending))
+                            fileList
                         } else {
                             null
                         }
                     ensureActive()
+                    val sizes = withContext(Dispatchers.Main) { directorySizes.toMap() }
+                    val sizedFiles = visibleFiles?.let { withDirectorySizes(it, path, environment, sizes) }
                     withContext(Dispatchers.Main) publish@{
                         val state = paneState(pane)
                         if (directoryRequestVersions[pane] != requestVersion ||
                             state.path != path || state.environment != environment
                         ) return@publish
-                        if (visibleFiles != null) {
+                        directoryReadsPending.remove(pane)
+                        if (sizedFiles != null) {
                             // 新目录快照必须带回已知大小，否则每次自动刷新都会短暂显示“大小 —”。
-                            val sizedFiles = withDirectorySizes(visibleFiles, path, environment)
                             updatePane(pane) { current ->
                                 current.copy(
                                     entries = sizedFiles,
                                     directoryRevision = current.directoryRevision + 1,
-                                    files = fileManagerVisibleEntries(manuallyVisibleEntries(sizedFiles, path, environment), "", showHiddenFiles, canNavigateUp(pane), current.filter),
-                                    isLoading = false,
                                     refreshing = false,
                                     error = postLoadError,
                                 )
                             }
-                            reconcileSelection(pane)
-                            categoryReveal?.takeIf { it.first == pane && it.second == FileManagerLocation(path, environment) }?.let { reveal ->
-                                categoryReveal = null
-                                val index = paneState(pane).files.indexOfFirst { it.name == reveal.third }
-                                if (index >= 0) {
-                                    setSelectedFiles(pane, listOf(paneState(pane).files[index]))
-                                    saveScrollPosition(pane, reveal.second, FileManagerScrollPosition(index, 0))
-                                }
-                            }
+                            projectPane(pane, freezeInteraction = state.isLoading)
                         } else {
                             clearPaneSelection(pane)
                             updatePane(pane) { current ->
@@ -1332,6 +1387,7 @@ class FileManagerViewModel(
                     AppLogger.e("FileManagerViewModel", "Error loading directory", e)
                     withContext(Dispatchers.Main) {
                         if (directoryRequestVersions[pane] == requestVersion && paneState(pane).path == path && paneState(pane).environment == environment) {
+                            directoryReadsPending.remove(pane)
                             clearPaneSelection(pane)
                         }
                         updatePane(pane) { current ->
@@ -1380,6 +1436,7 @@ class FileManagerViewModel(
                 environment = environment,
                 files = emptyList(),
                 entries = emptyList(),
+                folderCount = 0, fileCount = 0, totalCount = 0, filesByName = emptyMap(),
                 filter = FileManagerFilter(), filterDraft = FileManagerFilterDraft(),
                 backStack = if (recordHistory) it.backStack + location else it.backStack,
                 forwardStack = if (recordHistory) emptyList() else it.forwardStack,
@@ -1458,6 +1515,7 @@ class FileManagerViewModel(
                 environment = previous.environment,
                 files = emptyList(),
                 entries = emptyList(),
+                folderCount = 0, fileCount = 0, totalCount = 0, filesByName = emptyMap(),
                 filter = FileManagerFilter(), filterDraft = FileManagerFilterDraft(),
                 backStack = it.backStack.dropLast(1),
                 forwardStack = it.forwardStack + current,
@@ -1481,6 +1539,7 @@ class FileManagerViewModel(
                 environment = next.environment,
                 files = emptyList(),
                 entries = emptyList(),
+                folderCount = 0, fileCount = 0, totalCount = 0, filesByName = emptyMap(),
                 filter = FileManagerFilter(), filterDraft = FileManagerFilterDraft(),
                 backStack = it.backStack + current,
                 forwardStack = it.forwardStack.dropLast(1),
@@ -1664,20 +1723,31 @@ class FileManagerViewModel(
                 if (version != searchVersion || closed) return@launch
                 check(result.success) { result.error ?: "搜索失败" }
                 val data = result.result
-                val files = when (data) {
-                    is FileSearchData -> {
-                        searchSummary += " · 扫描 ${data.scanned} 项 · 跳过 ${data.skipped} 项"
-                        searchLimitations = data.limitations
-                        data.entries.distinctBy { it.path }.map {
-                            FileItem(it.path.substringAfterLast('/'), it.directory, size = it.size, lastModified = it.modified, fullPath = it.path)
-                        }
-                    }
-                    is FindFilesResultData -> data.files.distinct().filter { path ->
-                        options.includeHidden || path.removePrefix(location.path).split('/').none { it.startsWith('.') && it.isNotEmpty() }
-                    }.map { FileItem(it.substringAfterLast('/'), isDirectory = false, fullPath = it) }
-                    else -> error("搜索结果格式无效")
+                if (data is FileSearchData) {
+                    searchSummary += " · 扫描 ${data.scanned} 项 · 跳过 ${data.skipped} 项"
+                    searchLimitations = data.limitations
                 }
-                val displayedFiles = manuallyVisibleEntries(files, location.path, location.environment)
+                val hiddenMatcher = FileManagerHiddenPathMatcher(
+                    if (showManuallyHiddenFiles || location.environment == "recycle") emptySet() else manuallyHiddenFiles, location.environment)
+                val displayedFiles = withContext(directoryDispatcher) {
+                    val files = when (data) {
+                        is FileSearchData -> {
+                            data.entries.distinctBy { it.path }.map {
+                                ensureActive()
+                                FileItem(it.path.substringAfterLast('/'), it.directory, size = it.size, lastModified = it.modified, fullPath = it.path)
+                            }
+                        }
+                        is FindFilesResultData -> data.files.distinct().filter { path ->
+                            options.includeHidden || path.removePrefix(location.path).split('/').none { it.startsWith('.') && it.isNotEmpty() }
+                        }.map { FileItem(it.substringAfterLast('/'), isDirectory = false, fullPath = it) }
+                        else -> error("搜索结果格式无效")
+                    }
+                    files.filter { file ->
+                        ensureActive()
+                        !hiddenMatcher.contains(file.fullPath ?: "${location.path.trimEnd('/')}/${file.name}")
+                    }
+                }
+                if (version != searchVersion || closed) return@launch
                 searchResults.addAll(displayedFiles)
                 record = record.copy(results = displayedFiles, total = displayedFiles.size, status = if (searchLimitations.isEmpty()) "完成" else "部分结果",
                     summary = searchSummary, limitations = searchLimitations)
@@ -1828,6 +1898,11 @@ class FileManagerViewModel(
         val clipboardAtStart = request.clipboardVersion
         transferState = FileManagerTransferState(total = batch.size, running = true,
             source = request.source, destination = request.destination, move = request.moveRequested)
+        val results = mutableStateListOf<FileManagerTransferItemResult>()
+        fun appendTransferResult(result: FileManagerTransferItemResult) {
+            results.add(result)
+            transferState = transferState.copy(results = results.toList())
+        }
         showTransferDetails = true
         viewModelScope.launch {
             val following = mutableMapOf<Boolean, FileManagerConflictDecision>()
@@ -2019,10 +2094,6 @@ class FileManagerViewModel(
         }
     }
 
-    private fun appendTransferResult(result: FileManagerTransferItemResult) {
-        transferState = transferState.copy(results = transferState.results + result)
-    }
-
     fun beginRenameContextItem() {
         if (isWriting) return
         if (contextItems().size > 1) { beginContextAction(FileManagerActionKind.RENAME); return }
@@ -2134,7 +2205,6 @@ class FileManagerViewModel(
         settingsStore?.let { preferences ->
             viewModelScope.launch { preferences.state.collect { if (!closed) applySettings(it) } }
         }
-        loadPaneDirectory(FileManagerPane.LEFT)
-        loadPaneDirectory(FileManagerPane.RIGHT)
+        if (loadDirectoriesOnStart) ensureDirectoriesLoaded()
     }
 }

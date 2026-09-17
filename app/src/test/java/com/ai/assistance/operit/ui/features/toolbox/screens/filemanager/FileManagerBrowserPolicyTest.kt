@@ -30,8 +30,12 @@ class FileManagerBrowserPolicyTest {
 
     @Test fun `filter excludes backend dot entries and preserves legitimate whitespace`() {
         val entries = listOf(".", "..", ".hidden", "Report.TXT", " report ").map { FileItem(it, false) }
-        assertEquals(listOf("Report.TXT", " report "), fileManagerVisibleEntries(entries, "report", false, false).map { it.name })
-        assertEquals(listOf("..", " report "), fileManagerVisibleEntries(entries, " report ", true, true).map { it.name })
+        assertEquals(listOf(" report ", "Report.TXT"), projectFileManagerDirectory(
+            FileManagerPaneState("/", null, entries = entries, filter = FileManagerFilter(name = "report")),
+            false, false, emptySet()).files.map { it.name })
+        assertEquals(listOf("..", " report "), projectFileManagerDirectory(
+            FileManagerPaneState("/root", null, entries = entries, filter = FileManagerFilter(name = " report ")),
+            true, false, emptySet()).files.map { it.name })
     }
 
     @Test fun `internal storage keeps stepping up through every ancestor to the filesystem root`() {

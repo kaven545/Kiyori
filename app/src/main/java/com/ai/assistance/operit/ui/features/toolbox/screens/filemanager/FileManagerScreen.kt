@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.ui.graphics.luminance
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerJoinPath
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerAllSelected
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerSupportsManagedFiles
 import android.content.Context
 import android.content.Intent
@@ -141,6 +142,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.surface.luminance() > 0.5f)
     val context = LocalContext.current
     val viewModel = sessionViewModel ?: rememberFileManagerViewModel(context)
+    LaunchedEffect(viewModel) { viewModel.ensureDirectoriesLoaded() }
     val settingsOwner = remember(context) { com.ai.assistance.operit.data.preferences.FileManagerPreferences.getInstance(context) }
     val settings by settingsOwner.state.collectAsState()
     var managedEntry by remember { mutableStateOf<FileManagerStorageEntry?>(null) }
@@ -285,9 +287,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         }
     }
     val storageEntries = remember(rawStorageEntries, settings) { projectFileManagerStorageEntries(rawStorageEntries, settings) }
-    val activeFiles = viewModel.files
-    val folderCount = activeFiles.count { file -> file.isDirectory && file.name != ".." }
-    val fileCount = activeFiles.count { file -> !file.isDirectory }
+    val folderCount = viewModel.activePaneState.folderCount
+    val fileCount = viewModel.activePaneState.fileCount
     val storageLabel = rememberStorageLabel(viewModel)
     val selectedCount = viewModel.selectedFiles.size
 
@@ -364,7 +365,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     isSearching = viewModel.isSearching,
                     refreshing = viewModel.activePaneState.refreshing,
                     hasFilter = viewModel.activePaneState.hasFilter,
-                    totalCount = viewModel.activePaneState.entries.count { it.name != "." && it.name != ".." && (viewModel.showHiddenFiles || !it.name.startsWith('.')) },
+                    totalCount = viewModel.activePaneState.totalCount,
                     onExitFileManager = if (returnToCategory) navigateBack else exitFileManager,
                     onPathClick = { pathInput = viewModel.currentPath; showPathDialog = true },
                     onOpenStorageDrawer = { scope.launch { storageDrawerOpen = true } },
@@ -801,7 +802,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         onProperties = { viewModel.beginContextAction(FileManagerActionKind.PROPERTIES) },
         onShare = viewModel::shareContextItem,
         localActions = fileManagerSupportsManagedFiles(contextState.environment),
-        allSelected = contextState.files.any { it.name != ".." } && contextState.files.filter { it.name != ".." }.all { file -> viewModel.selectionForPane(viewModel.contextMenuPane).any { it.name == file.name } },
+        allSelected = fileManagerAllSelected(contextState.files, viewModel.selectionForPane(viewModel.contextMenuPane)),
         onExtract = { viewModel.beginContextAction(FileManagerActionKind.EXTRACT) },
         onInvertSelection = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.invertSelection() },
         onWorkspace = {
@@ -846,7 +847,7 @@ internal fun rememberFileManagerViewModel(context: Context): FileManagerViewMode
     val viewModel = remember(store, applicationContext) {
         ViewModelProvider(
             store,
-            viewModelFactory { initializer { FileManagerViewModel(applicationContext, settingsStore = com.ai.assistance.operit.data.preferences.FileManagerPreferences.getInstance(applicationContext),
+            viewModelFactory { initializer { FileManagerViewModel(applicationContext, loadDirectoriesOnStart = false, settingsStore = com.ai.assistance.operit.data.preferences.FileManagerPreferences.getInstance(applicationContext),
                 historyStore = com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerHistoryStore.getInstance(applicationContext)) } },
         )[FileManagerViewModel::class.java]
     }

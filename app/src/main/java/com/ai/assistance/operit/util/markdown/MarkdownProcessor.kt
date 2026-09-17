@@ -66,6 +66,9 @@ class MarkdownNode(
 ) {
     val content: SmartString = SmartString(initialContent)
     val children: SnapshotStateList<MarkdownNode> = mutableStateListOf()
+    // 缓存随解析节点释放，不进入全局缓存，也不持有 Composable/Context。
+    internal var stableSnapshot: MarkdownNodeStable? = null
+    internal var stableContentRevision: Long = -1L
 }
 
 @Stable

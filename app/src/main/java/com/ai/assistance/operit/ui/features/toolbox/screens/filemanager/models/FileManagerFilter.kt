@@ -23,7 +23,7 @@ data class FileManagerFilter(
             if (file.isDirectory) return false
             val extension = fileManagerExtension(file.displayName)
             if (!(noExtension && extension.isEmpty()) && formats.none { format ->
-                extension == format || (file.displayName.length > format.length + 1 && file.displayName.lowercase(Locale.ROOT).endsWith(".$format"))
+                extension == format || (file.displayName.length > format.length + 1 && file.displayName.endsWith(".$format", ignoreCase = true))
             }) return false
         }
         if (minimum != null || maximum != null) {
