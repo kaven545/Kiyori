@@ -765,7 +765,8 @@ fun ToolPkgComposeDslToolScreen(
     routeInstanceId: String,
     containerPackageName: String,
     uiModuleId: String,
-    fallbackTitle: String
+    fallbackTitle: String,
+    routeArgs: Map<String, Any?> = emptyMap()
 ) {
     val context = LocalContext.current
     val isCurrentScreen = LocalIsCurrentScreen.current
@@ -987,6 +988,8 @@ fun ToolPkgComposeDslToolScreen(
                 "__operit_route_instance_id" to routeInstanceId,
                 "executionContextKey" to executionContextKey,
                 "__operit_compose_execution_context_key" to executionContextKey,
+                // 路由参数是一次性、只读的宿主输入；脚本不得借此改变 Router 或文件所有权。
+                "routeArgs" to routeArgs,
                 "__operit_package_lang" to currentLanguage
             )
         val currentScreenPath = scriptScreenPath?.trim().orEmpty()

@@ -17,6 +17,19 @@ Kiyori 必须使用自己的设置主题、状态栏、权限和存储合同。
 
 ## 研究结论
 
+### 文档工作台到现有办公 ToolPkg 的交接
+
+在原生引擎接入前，工作台仍可把当前已打开的办公文件交给既有 `office_suite` 控制台处理。交接由
+`DocumentWorkspace.prepareOfficeHandoff` 独占：它复制 Workspace 的只读快照到应用私有的
+`document_workbench/office-handoff/<随机 token>/`，只在没有 `needsRecovery` 时允许执行，并把
+`document_handoff_token`、`document_handoff_path`、`document_handoff_name`、`document_handoff_kind`、
+`document_handoff_identity`、`document_handoff_revision`、`document_handoff_source`、
+`document_handoff_environment` 与 `document_handoff_read_only=true` 作为 Router `routeArgs` 传入。
+
+`ComposeDslContext.routeArgs` 是只读脚本输入；办公控制台只自动填入处理副本并显示原文保护提示。
+控制台的结果仍需另存，交接副本不回写 Workspace 的正文或原始 URI。该路径解决“必须重新选文件”的
+入口缺陷，但不改变现有 ToolPkg 依赖 Ubuntu/LibreOffice 的能力边界，也不等于原生 WPS 编辑。
+
 2026-09-18 在线核对 LibreOffice 核心源码 `libreoffice-26.2.6.3`、LibreOfficeKit 文档、
 F-Droid 当前 `org.documentfoundation.libreoffice` 元数据，并下载对应 ARM64 构建作静态检查。
 

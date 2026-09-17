@@ -6,8 +6,12 @@ function bytes(value = 0) {
 }
 /** 顶栏由宿主持有；页面只呈现任务，复用主题控件与宿主文件选择器。 */
 function Screen(ctx) {
+    const routeArgs = (ctx.routeArgs ?? {});
+    const handoffPath = typeof routeArgs.document_handoff_path === "string" ? routeArgs.document_handoff_path.trim() : "";
+    const handoffName = typeof routeArgs.document_handoff_name === "string" ? routeArgs.document_handoff_name.trim() : "";
+    const handoffToken = typeof routeArgs.document_handoff_token === "string" ? routeArgs.document_handoff_token.trim() : "";
     const [tab, setTab] = ctx.useState("tab", "files");
-    const [path, setPath] = ctx.useState("path", "");
+    const [path, setPath] = ctx.useState("path", handoffPath);
     const [env, setEnv] = ctx.useState("env", "android");
     const [action, setAction] = ctx.useState("action", "read");
     const [pages, setPages] = ctx.useState("pages", "");
@@ -22,7 +26,7 @@ function Screen(ctx) {
     const [plan, setPlan] = ctx.useState("cleanupPlan", null);
     const [planTier, setPlanTier] = ctx.useState("planTier", null);
     const [environment, setEnvironment] = ctx.useState("environment", null);
-    const [picked, setPicked] = ctx.useState("pickedCopies", []);
+    const [picked, setPicked] = ctx.useState("pickedCopies", handoffPath ? [{ path: handoffPath, name: handoffName || handoffPath.split("/").pop() || "file" }] : []);
     const [confirmCopies, setConfirmCopies] = ctx.useState("confirmCopies", false);
     const lock = ctx.useRef("officeActionLock", false);
     const english = (getLang() ?? "").toLowerCase().startsWith("en");
@@ -206,6 +210,7 @@ function Screen(ctx) {
             ...(env === "android" ? [secondary(t("选择文件", "Choose file"), chooseFile)] : []),
             ctx.UI.TextField({ value: path, onValueChange: value => { setPath(value); setResult(null); }, label: t("完整路径", "Full path"), singleLine: true, enabled: !busy, fillMaxWidth: true,
                 placeholder: env === "android" ? "/storage/emulated/0/Download/report.docx" : "/root/report.docx", isError: !!path.trim() && !validPath }),
+            ...(handoffToken && handoffPath ? [hint(t(`来自文档工作台的处理副本（${handoffName || "当前文档"}），原文不会被覆盖；处理结果请另存后回到工作台。`, `Processing copy from Document Workbench (${handoffName || "current document"}); the original is never overwritten. Save results separately, then return to the workbench.`))] : []),
             hint(picked.some(p => p.path === path) ? t("已选导入副本，原始文件保留。可在存储管理中移除此副本。", "Using an imported copy; original preserved. Remove this copy in Storage.") : env === "android" ? t("从手机读取文件，再复制到 Ubuntu 处理。", "Read from phone storage, then copy into Ubuntu.") : t("填写 Ubuntu 内的路径，不是手机端 rootfs 挂载路径。", "Enter a path inside Ubuntu, not its phone-side rootfs mount."))
         ]));
         nodes.push(card(t("处理方式", "Operation"), [

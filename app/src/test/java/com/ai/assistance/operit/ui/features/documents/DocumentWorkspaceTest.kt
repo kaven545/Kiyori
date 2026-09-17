@@ -77,6 +77,24 @@ class DocumentWorkspaceTest {
         assertEquals("# Note", restored.document!!.text)
     }
 
+    @Test fun `office handoff copies the workspace snapshot and carries identity revision`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        var handoff: DocumentOfficeHandoff? = null
+        workspace.prepareOfficeHandoff { handoff = it }
+        scheduler.runCurrent()
+
+        val result = requireNotNull(handoff)
+        assertEquals("/storage/note.txt", result.source)
+        assertEquals("linux", result.environment)
+        assertEquals(workspace.document!!.id, result.identity)
+        assertEquals(workspace.document!!.revision, result.revision)
+        assertEquals("original", File(result.path).readText())
+        assertEquals(result.token, result.routeArgs()["document_handoff_token"])
+        assertEquals(result.path, result.routeArgs()["document_handoff_path"])
+        assertEquals(true, result.routeArgs()["document_handoff_read_only"])
+        assertFalse(workspace.busy)
+    }
+
     @Test fun `favorites bookmarks and editor preferences survive reopening`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
         workspace.toggleFavorite(workspace.recent.single()); workspace.addBookmark()

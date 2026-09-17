@@ -36,13 +36,29 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
     val officeRoute = navigation?.routes?.firstOrNull { it.toolPkgUiModuleId == "office_console" &&
         it.ownerPackageName in setOf("office_suite", "com.kiyori.office_suite") }
     val officeEntry = navigation?.navigationEntries?.firstOrNull { it.routeId == officeRoute?.routeId }
+    val openOffice: (() -> Unit)? = officeEntry?.let { entry ->
+        {
+            val current = workspace.document
+            if (current == null) {
+                workspace.hide()
+                onOpenOffice(entry)
+            } else {
+                workspace.prepareOfficeHandoff { handoff ->
+                    if (handoff != null) {
+                        workspace.hide()
+                        onOpenOffice(entry.copy(routeArgs = entry.routeArgs + handoff.routeArgs()))
+                    }
+                }
+            }
+        }
+    }
     if (!workspace.visible) return
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false,
         dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
         KiyoriSettingsTheme {
             DocumentWindowStyle()
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                DocumentWorkbench(workspace, officeEntry?.let { entry -> { workspace.hide(); onOpenOffice(entry) } })
+                DocumentWorkbench(workspace, openOffice)
             }
         }
     }

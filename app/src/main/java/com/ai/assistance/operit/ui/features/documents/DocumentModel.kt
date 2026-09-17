@@ -42,6 +42,35 @@ internal data class DocumentRevision(val identity: String, val revision: Long, v
     }
 }
 
+/**
+ * 一次性把当前文档交给办公 ToolPkg 的只读处理副本。
+ *
+ * ToolPkg 只消费 path；原始 URI、正文与修订仍由 DocumentWorkspace 持有。token、identity
+ * 和 revision 让日志与后续回传能够判断这是不是同一次交接，避免把办公输出误认为原文已回写。
+ */
+internal data class DocumentOfficeHandoff(
+    val token: String,
+    val path: String,
+    val name: String,
+    val kind: DocumentKind,
+    val identity: String,
+    val revision: Long,
+    val source: String,
+    val environment: String?
+) {
+    fun routeArgs(): Map<String, Any?> = mapOf(
+        "document_handoff_token" to token,
+        "document_handoff_path" to path,
+        "document_handoff_name" to name,
+        "document_handoff_kind" to kind.name,
+        "document_handoff_identity" to identity,
+        "document_handoff_revision" to revision,
+        "document_handoff_source" to source,
+        "document_handoff_environment" to environment.orEmpty(),
+        "document_handoff_read_only" to true,
+    )
+}
+
 internal fun validateEditableText(text: String) {
     require(text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT) {
         "编辑内容超过 1 MiB；可继续阅读，但不能截断保存"

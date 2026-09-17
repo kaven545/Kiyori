@@ -196,6 +196,10 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                     toolPkgId: String(options.toolPkgId || options.__operit_ui_toolpkg_id || ''),
                     uiModuleId: String(options.uiModuleId || options.__operit_ui_module_id || ''),
                     routeInstanceId: String(options.routeInstanceId || options.__operit_route_instance_id || ''),
+                    routeArgs:
+                        options.routeArgs && typeof options.routeArgs === 'object' && !Array.isArray(options.routeArgs)
+                            ? cloneObject(options.routeArgs)
+                            : {},
                     executionContextKey: String(
                         options.executionContextKey || options.__operit_compose_execution_context_key || ''
                     ),
@@ -659,6 +663,7 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                         }
                         return undefined;
                     },
+                    routeArgs: runtime.routeArgs,
                     setEnv: function(key, value) {
                         invokeNative('setEnv', [
                             String(key || ''),

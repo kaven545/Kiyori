@@ -112,6 +112,7 @@ object AppRouteCatalog {
             containerPackageName = containerPackageName,
             uiModuleId = uiModuleId,
             title = spec.title ?: uiModuleId,
+            routeArgs = entry.args,
             keepAlive = spec.keepAlive
         )
     }

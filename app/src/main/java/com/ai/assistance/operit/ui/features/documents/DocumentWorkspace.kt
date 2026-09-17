@@ -149,6 +149,89 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
+    /**
+     * 为办公处理创建一次性副本；不把 content URI 或正文所有权交给 ToolPkg。
+     *
+     * 复制在 IO dispatcher 完成，调用方只有在回调收到非空 handoff 后才允许导航。这样
+     * 文件选择器、办公运行时和工作台不会并行读取同一份正在变化的事实，也不会在主线程
+     * 阻塞大文档。旧交接副本按时间清理，当前 token 保留给紧接着打开的办公页面。
+     */
+    fun prepareOfficeHandoff(onReady: (DocumentOfficeHandoff?) -> Unit) {
+        val current = document
+        if (busy || current == null) {
+            if (current == null) error = "请先打开要处理的文档"
+            return
+        }
+        if (current.needsRecovery) {
+            error = "当前文档有未保存修改或保存结果待确认，请先处理后再进入办公套件"
+            return
+        }
+        busy = true
+        val requestGeneration = generation
+        scope.launch {
+            var handoff: DocumentOfficeHandoff? = null
+            try {
+                initializationJob?.join()
+                val sourceSnapshot = current.snapshot
+                check(sourceSnapshot.isFile && !java.nio.file.Files.isSymbolicLink(sourceSnapshot.toPath())) {
+                    "当前文档快照不可用，请重新打开"
+                }
+                check(sourceSnapshot.length() <= DOCUMENT_FILE_LIMIT) { "办公处理副本超过 64 MiB 上限" }
+                handoff = withContext(ioDispatcher) {
+                    storageLock.withLock {
+                        check(requestGeneration == generation && document?.id == current.id) {
+                            "文档已切换，未创建办公处理副本"
+                        }
+                        val handoffRoot = File(root, "office-handoff")
+                        if (!handoffRoot.isDirectory && !handoffRoot.mkdirs()) {
+                            error("无法建立办公处理目录")
+                        }
+                        val now = System.currentTimeMillis()
+                        handoffRoot.listFiles()?.filter { file ->
+                            file.isDirectory && now - file.lastModified() > 24 * 60 * 60 * 1000L
+                        }?.forEach { stale -> stale.deleteRecursively() }
+                        val token = UUID.randomUUID().toString()
+                        val directory = File(handoffRoot, token)
+                        check(directory.mkdirs()) { "无法建立办公交接目录" }
+                        val safeName = current.name
+                            .replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
+                            .trim()
+                            .ifBlank { "document.${current.kind.name.lowercase()}" }
+                            .take(160)
+                        val output = File(directory, safeName)
+                        sourceSnapshot.inputStream().use { input ->
+                            output.outputStream().use { stream ->
+                                input.copyTo(stream, 32 * 1024)
+                                stream.flush()
+                                stream.fd.sync()
+                            }
+                        }
+                        check(output.isFile && output.length() == sourceSnapshot.length()) {
+                            "办公处理副本校验失败"
+                        }
+                        DocumentOfficeHandoff(
+                            token = token,
+                            path = output.absolutePath,
+                            name = current.name,
+                            kind = current.kind,
+                            identity = current.id,
+                            revision = current.revision,
+                            source = current.source,
+                            environment = current.environment,
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "无法准备办公处理副本"
+            } finally {
+                busy = false
+                onReady(handoff)
+            }
+        }
+    }
+
     fun newDocument(name: String, initialText: String = "") {
         if (busy || document?.needsRecovery == true) return
         show(); busy = true

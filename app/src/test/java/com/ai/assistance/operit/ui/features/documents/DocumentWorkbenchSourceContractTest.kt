@@ -28,4 +28,16 @@ class DocumentWorkbenchSourceContractTest {
         val directory = File(root, "com/ai/assistance/operit/ui/features/documents")
         assertTrue(directory.listFiles()!!.filter { it.extension == "kt" }.all { !it.readText().contains("WebView(") })
     }
+
+    @Test fun `office handoff is routed as immutable compose input`() {
+        val workspace = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentWorkspace.kt").readText()
+        val model = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentModel.kt").readText()
+        val compose = File(root, "com/ai/assistance/operit/ui/common/composedsl/ToolPkgComposeDslScreen.kt").readText()
+        val bridge = File(root, "com/ai/assistance/operit/core/tools/javascript/JsComposeDslBridge.kt").readText()
+        assertTrue(workspace.contains("prepareOfficeHandoff"))
+        assertTrue(workspace.contains("office-handoff"))
+        assertTrue(model.contains("document_handoff_read_only"))
+        assertTrue(compose.contains("\"routeArgs\" to routeArgs"))
+        assertTrue(bridge.contains("routeArgs: runtime.routeArgs"))
+    }
 }

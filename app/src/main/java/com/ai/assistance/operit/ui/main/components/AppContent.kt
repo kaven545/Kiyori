@@ -441,7 +441,8 @@ fun AppContent(
                                             routeInstanceId = currentScreenKey,
                                             containerPackageName = screenSnapshot.containerPackageName,
                                             uiModuleId = screenSnapshot.uiModuleId,
-                                            fallbackTitle = screenSnapshot.title
+                                            fallbackTitle = screenSnapshot.title,
+                                            routeArgs = screenSnapshot.routeArgs
                                         )
                                     is Screen.ToolPkgPluginConfig ->
                                         ToolPkgComposeDslToolScreen(
@@ -449,7 +450,8 @@ fun AppContent(
                                             routeInstanceId = currentScreenKey,
                                             containerPackageName = screenSnapshot.containerPackageName,
                                             uiModuleId = screenSnapshot.uiModuleId,
-                                            fallbackTitle = screenSnapshot.title
+                                            fallbackTitle = screenSnapshot.title,
+                                            routeArgs = screenSnapshot.routeArgs
                                         )
                                     else ->
                                         screenSnapshot.Content(

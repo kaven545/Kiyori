@@ -1383,6 +1383,7 @@ sealed class Screen(
         val containerPackageName: String,
         val uiModuleId: String,
         val title: String,
+        val routeArgs: Map<String, Any?> = emptyMap(),
         override val keepAlive: Boolean = false
     ) : Screen() {
         override fun stableScreenKey(): String? =
@@ -1403,7 +1404,8 @@ sealed class Screen(
                 routeInstanceId = "screen:$containerPackageName:$uiModuleId",
                 containerPackageName = containerPackageName,
                 uiModuleId = uiModuleId,
-                fallbackTitle = title
+                fallbackTitle = title,
+                routeArgs = routeArgs
             )
         }
 
@@ -1415,6 +1417,7 @@ sealed class Screen(
         val containerPackageName: String,
         val uiModuleId: String,
         val title: String,
+        val routeArgs: Map<String, Any?> = emptyMap(),
         override val keepAlive: Boolean = false
     ) : Screen(navItem = NavItem.Packages) {
         override fun stableScreenKey(): String? =
@@ -1435,7 +1438,8 @@ sealed class Screen(
                 routeInstanceId = "legacy:$containerPackageName:$uiModuleId",
                 containerPackageName = containerPackageName,
                 uiModuleId = uiModuleId,
-                fallbackTitle = title
+                fallbackTitle = title,
+                routeArgs = routeArgs
             )
         }
 

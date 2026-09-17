@@ -8,14 +8,23 @@ type Data = { content?: string; work_dir?: string; task_id?: string; work_root?:
   tiers?: Record<string, { complete: boolean }>; [key: string]: unknown };
 type Result = { success: boolean; command?: string; message?: string; remedy?: string; data?: Data; warnings?: Array<{ code: string; message: string }>;
   artifacts?: Array<{ path: string; env: string }>; truncated?: boolean; full_output_path?: string | null };
+type OfficeHandoffArgs = {
+  document_handoff_token?: unknown;
+  document_handoff_path?: unknown;
+  document_handoff_name?: unknown;
+};
 function bytes(value = 0): string {
   return value < 1024 ? `${value} B` : value < 1048576 ? `${(value / 1024).toFixed(1)} KB` : value < 1073741824 ? `${(value / 1048576).toFixed(1)} MB` : `${(value / 1073741824).toFixed(2)} GB`;
 }
 
 /** 顶栏由宿主持有；页面只呈现任务，复用主题控件与宿主文件选择器。 */
 export default function Screen(ctx: ComposeDslContext): ComposeNode {
+  const routeArgs = (ctx.routeArgs ?? {}) as OfficeHandoffArgs;
+  const handoffPath = typeof routeArgs.document_handoff_path === "string" ? routeArgs.document_handoff_path.trim() : "";
+  const handoffName = typeof routeArgs.document_handoff_name === "string" ? routeArgs.document_handoff_name.trim() : "";
+  const handoffToken = typeof routeArgs.document_handoff_token === "string" ? routeArgs.document_handoff_token.trim() : "";
   const [tab, setTab] = ctx.useState<Page>("tab", "files");
-  const [path, setPath] = ctx.useState("path", "");
+  const [path, setPath] = ctx.useState("path", handoffPath);
   const [env, setEnv] = ctx.useState<Location>("env", "android");
   const [action, setAction] = ctx.useState<Action>("action", "read");
   const [pages, setPages] = ctx.useState("pages", "");
@@ -30,7 +39,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const [plan, setPlan] = ctx.useState<Plan | null>("cleanupPlan", null);
   const [planTier, setPlanTier] = ctx.useState<number | null>("planTier", null);
   const [environment, setEnvironment] = ctx.useState<Data | null>("environment", null);
-  const [picked, setPicked] = ctx.useState<Array<{ path: string; name: string }>>("pickedCopies", []);
+  const [picked, setPicked] = ctx.useState<Array<{ path: string; name: string }>>("pickedCopies", handoffPath ? [{ path: handoffPath, name: handoffName || handoffPath.split("/").pop() || "file" }] : []);
   const [confirmCopies, setConfirmCopies] = ctx.useState("confirmCopies", false);
   const lock = ctx.useRef("officeActionLock", false);
   const english = (getLang() ?? "").toLowerCase().startsWith("en");
@@ -135,6 +144,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       ...(env === "android" ? [secondary(t("选择文件", "Choose file"), chooseFile)] : []),
       ctx.UI.TextField({ value: path, onValueChange: value => { setPath(value); setResult(null); }, label: t("完整路径", "Full path"), singleLine: true, enabled: !busy, fillMaxWidth: true,
         placeholder: env === "android" ? "/storage/emulated/0/Download/report.docx" : "/root/report.docx", isError: !!path.trim() && !validPath }),
+      ...(handoffToken && handoffPath ? [hint(t(`来自文档工作台的处理副本（${handoffName || "当前文档"}），原文不会被覆盖；处理结果请另存后回到工作台。`, `Processing copy from Document Workbench (${handoffName || "current document"}); the original is never overwritten. Save results separately, then return to the workbench.`))] : []),
       hint(picked.some(p => p.path === path) ? t("已选导入副本，原始文件保留。可在存储管理中移除此副本。", "Using an imported copy; original preserved. Remove this copy in Storage.") : env === "android" ? t("从手机读取文件，再复制到 Ubuntu 处理。", "Read from phone storage, then copy into Ubuntu.") : t("填写 Ubuntu 内的路径，不是手机端 rootfs 挂载路径。", "Enter a path inside Ubuntu, not its phone-side rootfs mount."))
     ]));
     nodes.push(card(t("处理方式", "Operation"), [

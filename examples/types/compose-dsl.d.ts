@@ -1209,6 +1209,8 @@ export interface ComposeRouteInfo {
 }
 
 export interface ComposeDslContext {
+  /** Immutable route input supplied by the host for this screen instance. */
+  readonly routeArgs: Record<string, unknown>;
   MaterialTheme: ComposeMaterialTheme;
   useState<T>(key: string, initialValue: T): [T, (value: T) => void];
   useMutable<T>(key: string, initialValue: T): [T, (value: T) => void];
