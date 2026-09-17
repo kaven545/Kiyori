@@ -478,8 +478,8 @@
     <string name="theme_dark">Tema oscuro</string>
     <string name="theme_title_background">Personalización de fondo</string>
     <string name="theme_bg_media">Configuración de medios de fondo</string>
-    <string name="enable_tool_call">Habilitar llamada a herramientas</string>
-    <string name="enable_tool_call_desc">Cuando está desactivado, se utiliza el mecanismo de llamada a herramientas integrado. Cuando está activado, se utiliza la interfaz nativa de la API para llamadas a herramientas (requiere soporte del modelo)</string>
+    <string name="enable_tool_call">Llamadas nativas a herramientas (ToolCall)</string>
+    <string name="enable_tool_call_desc">Activado: envía definiciones mediante el protocolo API seleccionado; el endpoint y el modelo deben admitirlo. Desactivado: usa llamadas XML y mantiene las herramientas disponibles. Las extensiones requieren activar su paquete. La prueba verifica llamadas y respuestas con los ajustes actuales de streaming y razonamiento. Repite la prueba al cambiar de modo.</string>
     <string name="enable_deepseek_reasoning">Habilitar modo de razonamiento DeepSeek</string>
     <string name="enable_deepseek_reasoning_desc">Cuando está habilitado, el contenido dentro de la etiqueta &lt;think&gt; se enviará como reasoning_content al modelo DeepSeek, para admitir la llamada a herramientas en modelos de razonamiento como DeepSeek-R1</string>
     <string name="theme_media_image">Imagen</string>
@@ -8001,4 +8001,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="test_item_builtin_tools">Herramientas integradas</string>
     <string name="test_tool_roundtrip_verified">Llamada y respuesta al resultado verificadas</string>
     <string name="test_tool_unverified">No se verificó la llamada o la respuesta al resultado; comprueba el modo de herramientas</string>
+    <string name="test_item_system_instruction">Instrucciones del sistema</string>
+    <string name="test_system_instruction_verified">Instrucción del sistema verificada</string>
+    <string name="test_system_instruction_unverified">El endpoint no siguió la instrucción del sistema. Las herramientas XML y el descubrimiento de extensiones pueden fallar; revisa el protocolo del intermediario.</string>
 </resources>

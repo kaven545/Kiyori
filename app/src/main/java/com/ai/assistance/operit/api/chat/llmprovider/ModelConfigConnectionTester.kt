@@ -6,6 +6,7 @@ import com.ai.assistance.operit.data.model.ToolPrompt
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
+import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.util.AssetCopyUtils
@@ -14,9 +15,11 @@ import com.ai.assistance.operit.util.MediaPoolManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 enum class ModelConnectionTestType {
     CHAT,
+    SYSTEM_INSTRUCTION,
     TOOL_CALL,
     XML_TOOL_CALL,
     IMAGE,
@@ -67,6 +70,10 @@ object ModelConfigConnectionTester {
         val testedModelName = getModelByIndex(config.modelName, actualModelIndex)
         val configForTest = config.copy(modelName = testedModelName)
         val items = mutableListOf<ModelConnectionTestItem>()
+        // 固定本次检测的实际输出与思考设置，非流式成功不能证明流式工具适配。
+        val preferences = ApiPreferences.getInstance(context)
+        val streamForTest = !preferences.disableStreamOutputFlow.first()
+        val thinkingForTest = preferences.enableThinkingModeFlow.first()
 
         val service =
             AIServiceFactory.createService(
@@ -84,7 +91,8 @@ object ModelConfigConnectionTester {
                     context,
                     history,
                     parameters,
-                    stream = false,
+                    stream = streamForTest,
+                    enableThinking = thinkingForTest,
                     enableRetry = false,
                     availableTools = tools,
                 ).collect { chunk ->
@@ -131,6 +139,10 @@ object ModelConfigConnectionTester {
                 ) { history, tools ->
                     collectResponse(history, tools)
                 }
+            }
+
+            runCase(ModelConnectionTestType.SYSTEM_INSTRUCTION) {
+                SystemInstructionCapabilityProbe.run { history -> collectResponse(history) }
             }
 
             if (configForTest.enableDirectImageProcessing) {

@@ -3555,8 +3555,8 @@
     <string name="enable_google_search_desc">启用后，Gemini 将使用 Google 搜索来增强回答（可能产生额外费用）</string>
     <string name="enable_claude_1h_prompt_cache">启用 Claude 1 小时提示缓存</string>
     <string name="enable_claude_1h_prompt_cache_desc">启用后，Claude 和 Claude 兼容供应商的提示缓存 TTL 将使用 1 小时</string>
-    <string name="enable_tool_call">模型支持ToolCall</string>
-    <string name="enable_tool_call_desc">关闭时，会使用软件内工具调用机制，也可以完成工具调用。开启后，将会使用API的专用接口进行原生工具调用（需要模型支持）</string>
+    <string name="enable_tool_call">原生工具调用（ToolCall）</string>
+    <string name="enable_tool_call_desc">开启：通过所选 API 协议发送工具定义，需要当前端点和模型支持。关闭：使用提示词 XML 工具调用，仍可使用工具。扩展工具均需先激活对应包。连接测试按当前流式与思考设置验证真实调用及结果续答；切换后建议重新测试。</string>
     <string name="enable_deepseek_reasoning">启用 DeepSeek 推理模式</string>
     <string name="enable_deepseek_reasoning_desc">启用后，&lt;think&gt;标签内的内容将作为reasoning_content发送给DeepSeek模型，用于支持DeepSeek-R1等推理模型的工具调用</string>
     <string name="search_sources">搜索来源</string>
@@ -8696,4 +8696,7 @@
     <string name="test_item_builtin_tools">内置工具调用</string>
     <string name="test_tool_roundtrip_verified">工具调用与结果续答已验证</string>
     <string name="test_tool_unverified">未验证工具调用或结果续答；请检查模型是否支持当前工具模式</string>
+    <string name="test_item_system_instruction">系统指令遵循</string>
+    <string name="test_system_instruction_verified">系统指令已验证</string>
+    <string name="test_system_instruction_unverified">端点未遵循系统指令，XML 工具及扩展发现可能失效；请核对中转协议支持</string>
 </resources>

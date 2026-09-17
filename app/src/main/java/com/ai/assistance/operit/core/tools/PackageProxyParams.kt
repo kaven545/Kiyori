@@ -7,6 +7,10 @@ import org.json.JSONTokener
 
 /** Canonical parser for the object-valued params field of package_proxy. */
 object PackageProxyParams {
+    /** XML 执行参数使用字符串，但原生历史中的 proxy.params 合同始终是对象。 */
+    fun replayValue(toolName: String, parameterName: String, value: String): Any =
+        if (toolName == "package_proxy" && parameterName == "params") parse(value) else value
+
     fun parse(raw: String): JSONObject {
         var candidate = stripJsonFence(raw)
         repeat(2) {

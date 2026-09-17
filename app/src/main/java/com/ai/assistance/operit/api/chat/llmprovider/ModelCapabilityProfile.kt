@@ -178,7 +178,7 @@ object ModelCapabilityResolver {
         val isResponses = reasoningWireFormat == ReasoningWireFormat.RESPONSES
         val isOfficialResponses = isOfficialOpenAi && isResponses
         val isDeepSeekResponses =
-            providerIdentityType == ApiProviderType.DEEPSEEK && isResponses
+            DeepSeekModelContract.applies(providerIdentityType, modelName) && isResponses
         val isGpt56Family = normalizedModel.startsWith("gpt-5.6")
         val isAstra = normalizedModel == "gpt-6-astra" ||
             Regex("gpt-6-astra-\\d{4}-\\d{2}-\\d{2}").matches(normalizedModel)

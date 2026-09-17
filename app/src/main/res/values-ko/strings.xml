@@ -3121,8 +3121,8 @@
     <string name="enable_google_search_desc">활성화하면 Gemini는 Google 검색을 사용하여 응답을 향상합니다(추가 비용이 발생할 수 있음).</string>
     <string name="enable_claude_1h_prompt_cache">Claude 1시간 프롬프트 캐시 활성화</string>
     <string name="enable_claude_1h_prompt_cache_desc">활성화되면 Claude 및 Claude 호환 제공자는 1시간 프롬프트 캐시 TTL을 사용합니다.</string>
-    <string name="enable_tool_call">ToolCall을 지원하는 모델</string>
-    <string name="enable_tool_call_desc">비활성화되면 도구 호출을 지원하는 앱 내 도구 호출 메커니즘을 사용합니다. 활성화되면 API의 전용 기본 인터페이스를 사용합니다(모델 지원 필요)</string>
+    <string name="enable_tool_call">네이티브 도구 호출 (ToolCall)</string>
+    <string name="enable_tool_call_desc">켜면 선택한 API 프로토콜로 도구 정의를 전송하며 엔드포인트와 모델의 지원이 필요합니다. 끄면 XML 호출을 사용하며 도구는 계속 사용할 수 있습니다. 확장 도구는 해당 패키지를 먼저 활성화하세요. 연결 테스트는 현재 스트리밍 및 추론 설정으로 실제 호출과 결과 후속 응답을 확인합니다. 모드 변경 후 다시 테스트하세요.</string>
     <string name="enable_deepseek_reasoning">DeepSeek 추론 모드 활성화</string>
     <string name="enable_deepseek_reasoning_desc">활성화되면 &lt;think&gt; 태그 내의 콘텐츠가 reasoning_content로 DeepSeek 모델에 전송되어 DeepSeek-R1과 같은 추론 모델을 위한 도구 호출을 지원합니다.</string>
     <string name="search_sources">출처 검색</string>
@@ -7738,4 +7738,7 @@
     <string name="test_item_builtin_tools">내장 도구 호출</string>
     <string name="test_tool_roundtrip_verified">도구 호출 및 결과 후속 응답 확인됨</string>
     <string name="test_tool_unverified">도구 호출 또는 결과 후속 응답이 확인되지 않았습니다. 선택한 도구 모드 지원을 확인하세요</string>
+    <string name="test_item_system_instruction">시스템 지침 준수</string>
+    <string name="test_system_instruction_verified">시스템 지침 확인됨</string>
+    <string name="test_system_instruction_unverified">엔드포인트가 시스템 지침을 따르지 않았습니다. XML 도구와 확장 검색이 실패할 수 있으므로 중계 프로토콜 지원을 확인하세요.</string>
 </resources>

@@ -3224,8 +3224,8 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="enable_google_search_desc">Setelah diaktifkan, Gemini akan menggunakan Google Search untuk meningkatkan jawaban (mungkin menimbulkan biaya tambahan)</string>
     <string name="enable_claude_1h_prompt_cache">Aktifkan cache prompt Claude 1 jam</string>
     <string name="enable_claude_1h_prompt_cache_desc">Setelah diaktifkan, Claude dan penyedia kompatibel Claude akan memakai TTL cache prompt 1 jam</string>
-    <string name="enable_tool_call">Model mendukung ToolCall</string>
-    <string name="enable_tool_call_desc">Saat dinonaktifkan, akan menggunakan mekanisme pemanggilan alat dalam perangkat lunak, yang juga dapat menyelesaikan pemanggilan alat. Setelah diaktifkan, akan menggunakan antarmuka khusus API untuk pemanggilan alat asli (memerlukan dukungan model)</string>
+    <string name="enable_tool_call">Pemanggilan alat native (ToolCall)</string>
+    <string name="enable_tool_call_desc">Aktif: kirim definisi alat melalui protokol API yang dipilih; endpoint dan model harus mendukungnya. Nonaktif: gunakan panggilan XML; alat tetap tersedia. Aktifkan paket sebelum memakai alat ekstensi. Uji koneksi memverifikasi panggilan dan respons lanjutan dengan pengaturan streaming dan penalaran saat ini. Uji ulang setelah mengganti mode.</string>
     <string name="enable_deepseek_reasoning">Aktifkan mode penalaran DeepSeek</string>
     <string name="enable_deepseek_reasoning_desc">Setelah diaktifkan, konten dalam tag &lt;think&gt; akan dikirim sebagai reasoning_content ke model DeepSeek, untuk mendukung pemanggilan alat model penalaran seperti DeepSeek-R1</string>
     <string name="search_sources">Sumber pencarian</string>
@@ -7891,4 +7891,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="test_item_builtin_tools">Pemanggilan alat bawaan</string>
     <string name="test_tool_roundtrip_verified">Panggilan alat dan respons lanjutan terverifikasi</string>
     <string name="test_tool_unverified">Panggilan alat atau respons lanjutan belum terverifikasi; periksa dukungan mode alat yang dipilih</string>
+    <string name="test_item_system_instruction">Kepatuhan instruksi sistem</string>
+    <string name="test_system_instruction_verified">Instruksi sistem terverifikasi</string>
+    <string name="test_system_instruction_unverified">Endpoint tidak mengikuti instruksi sistem. Alat XML dan penemuan ekstensi dapat gagal; periksa dukungan protokol relay.</string>
 </resources>

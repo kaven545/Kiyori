@@ -332,7 +332,8 @@ open class DeepseekProvider(
                         }
 
                         PromptTurnKind.TOOL_CALL -> {
-                            val (textContent, parsedToolCalls) = parseXmlToolCalls(originalContent)
+                            val (content, reasoningContent) = ChatUtils.extractThinkingContent(originalContent)
+                            val (textContent, parsedToolCalls) = parseXmlToolCalls(content)
                             val toolCalls =
                                 if (parsedToolCalls != null) {
                                     wrapPackageToolCallsWithProxy(parsedToolCalls)
@@ -342,7 +343,7 @@ open class DeepseekProvider(
 
                             if (toolCalls != null && toolCalls.length() > 0) {
                                 requireNoOpenToolCalls("typed_tool_call_before_result")
-                                queueToolCalls(textContent, toolCalls)
+                                queueToolCalls(textContent, toolCalls, reasoningContent)
                             } else {
                                 throw ProviderToolHistoryProtocolException(
                                     violation = ProviderToolHistoryViolation.TOOL_CALL_WITHOUT_PAYLOAD,

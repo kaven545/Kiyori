@@ -653,7 +653,7 @@ internal object StructuredToolCallBridge {
             ChatMarkupRegex.toolParamPattern.findAll(toolBody).forEach { paramMatch ->
                 val paramName = paramMatch.groupValues[1]
                 val paramValue = XmlEscaper.unescape(paramMatch.groupValues[2].trim())
-                params.put(paramName, paramValue)
+                params.put(paramName, com.ai.assistance.operit.core.tools.PackageProxyParams.replayValue(toolName, paramName, paramValue))
             }
 
             val providerCallId =

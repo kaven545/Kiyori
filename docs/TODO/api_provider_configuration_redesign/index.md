@@ -1,5 +1,103 @@
 # 模型与 API 供应商及协议重构
 
+## 2026-09-17 中转模型工具协议修复
+
+状态：`local_complete / verification_pending`（客户端实现、真实协议对照、回归与 APK 完成；
+设备和中转服务限制分别待验收）。起点
+`main / db26b9226c6fd5d0bb395958d7fd4c552395a185`，工作区干净。
+
+本轮目标是修复官方与中转 DeepSeek 在不同供应商、显式 API 协议、流式及 ToolCall
+开关下的工具发现、调用与续轮；同时修复共用窗口页普通/无痕标签居中。用户授权三个指定
+端点的真实测试及最终提交推送；不操作设备，不改协议选择，不新增自动重发或模型回退。
+
+实施计划与验收：
+
+1. 调查注册 → 权限过滤 → 提示词/schema → Provider → 流解析 → 工具历史闭合。
+   用合成工具验证 Chat、Responses、Anthropic 的原生/XML 模式，独立记录远端不支持。
+2. 修复原生模式仍注入 XML 包激活示例的矛盾；明确基础工具与按需激活扩展的发现路径，
+   清单构造失败必须显式失败，不能静默发送无工具请求。完善 ToolCall 开关说明。
+3. 对已知 DeepSeek 模型别名按所选协议编译推理控制与历史，保留供应商身份与端点，
+   不把中转识别为官方。修复 typed TOOL_CALL 推理重放。
+4. Chat 工具分片按 index 缓冲，在成功终态完整验证后交付；覆盖交错并行、分片名称、
+   重复参数片段、完整 message 快照、身份冲突、截断及取消。正文继续实时流式显示。
+5. 共用窗口标题按整体内容居中；针对协议与风险执行 JVM 回归，再串行构建 Debug APK。
+6. 文档/差异/凭据/子模块与候选树审查后提交推送，核对本地及远端 ref。
+
+回滚点为本轮起点提交；用后续 revert 回退本轮精确变更，不覆盖其他工作。
+真实 API 探针不执行文件、设备或其他副作用，凭据只在进程输入中使用。远端结果不能证明
+Android 完整运行链路；设备交互与用户现场验收保留 `verification_pending`。
+
+调查事实：三个端点在 33 个合成工具中均成功返回过指定原生调用并完成流式结果续答；
+sekirocloud 一次非流式响应额外选择了一个工具，严格选择断言未通过。模型口述工具清单
+不等于工具可用性证据；基础清单以 `getAIAllCategories*` 为准，扩展通过包机制发现。
+
+### 根因与本轮修复
+
+- 原生模式包目录仍嵌入 XML 激活示例，形成两套调用指示；现在按模式生成。
+- 原生 `use_package` schema 缺少扩展目录。统一 `PackageDiscoveryCatalog` 投影，按已有
+  角色权限从同一 registry 读取，供 system 与原生函数描述共同使用。激活必须真正成功。
+- 通用供应商下已知 DeepSeek 模型缺少推理控制/历史重放；按模型与显式协议适配，保留端点
+  与供应商身份。修复 DeepSeek typed TOOL_CALL 未提取 reasoning 的遗漏。
+- Chat 在工具 index 切换时尝试闭合，可能破坏交错参数；现在成功终态前按 index 缓冲并整组
+  验证。完整 message 的工具快照不再漏掉，delta 与快照语义分开，重复片段不会被误当快照。
+- `package_proxy.params` 历史重放原先变成 JSON 字符串；Chat/Responses、Anthropic、Gemini
+  与本地结构桥均经现有对象解析器还原，保留嵌套参数类型，不猜测普通字符串参数。
+- 工具清单失败原先返回 null，导致静默发送无工具请求；改为传播失败和取消。
+- 模型检测原先固定非流式且未应用当前思考设置；现在固定当前设置，增加独立 system 随机
+  指令检测。七种语言同步 ToolCall 说明、系统指令测试标签与未验证提示。
+- 窗口总览标题的填满权重改为内容宽度权重，普通/无痕标题与计数组合在各自半宽内居中。
+
+### 真实端点证据（2026-09-17）
+
+只发送合成测试内容，不运行真实文件/终端/设备工具；凭据不进入仓库或结果记录。
+请求采用明确协议地址、单次 POST、禁用重定向；超时/失败不自动重发，不探测其他模型。
+Chat 为 `/v1/chat/completions`，Responses 为 `/v1/responses`；官方 Anthropic 为
+`/anthropic/v1/messages`，中转按 `/v1/messages` 测试。首次官方 Anthropic 误用通用路径的
+四次 404 属于探针路径错误，已纠正，不作为供应商不支持的证据。
+
+| 端点/模型 | 原生与 XML 流式矩阵 | 扩展发现三步往返 | 明确限制 |
+| --- | --- | --- | --- |
+| `api.deepseek.com / deepseek-flash` | Chat、Responses、Anthropic × 原生/XML × 思考开/关，共 12 组合通过严格随机结果续答 | 目录进入 schema 后激活、嵌套参数代理调用与随机结果完全匹配 | 仍非 Android 设备实测 |
+| `sekirocloud.shop / deepseek-v4-flash` | Chat/Responses 原生有真实调用；XML 四组合未按 system 调用，严格最终格式断言未通过 | system-only 目录猜成 `browser`；相同目录进入 schema 后三步调用与结果读取成功 | system/developer/instructions 指令对照均未遵循；Anthropic 当前分组 403；最终回答有额外文字 |
+| `pipio.io / deepseek-v4-flash` | Chat 原生成功过；严格单工具矩阵仍有参数/格式未验证；Responses 出现 502 与超时 | system-only 目录猜成 `browser`；相同目录进入 schema 后三步调用与结果读取成功 | Anthropic 严格往返未验证；回答中出现 Nation2API 名称；不将其宣称为官方直连语义 |
+
+三步对照的每个样本使用独立随机包名与随机最终结果；用户任务不暴露包名。两个分组的请求
+结构区别是目录是否同时进入 `use_package` schema；工具结果给出精确的 `package:tool`、嵌套对象、布尔与数组参数，
+成功必须按返回定义调用后从结果读出随机值。三个端点 schema 版本均成功；这是合成工具
+协议往返证据，不是实际 Android 浏览器或终端执行验收。
+
+独立系统指令对照：官方和 pipio 的 Chat system/user 均通过；sekiro 的 Chat system 与
+Responses system/developer/instructions 均未遵循，Chat user 对照通过。由此能确认这些
+请求的可观察行为，无法证明服务端内部丢弃、替换还是模型忽略。未实现 user-role 旁路。
+
+协议依据：[DeepSeek 工具调用](https://api-docs.deepseek.com/guides/tool_calls/)、
+[思考模式](https://api-docs.deepseek.com/guides/thinking_mode/)、
+[Anthropic 地址](https://api-docs.deepseek.com/guides/anthropic_api/)。官方协议资料不保证
+任意中转具备同等支持，也不能证明模型自报的身份或工具目录真实。
+
+### 本地验证与交付边界
+
+- 最终 `.\gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain`：
+  `BUILD SUCCESSFUL in 2m 21s`，518 个 JUnit 套件、3137 tests、0 failures、0 errors、
+  1 skipped。跳过项为原有 `BilibiliMediaLiveTest.explicitMediaSamplesUseTheProductionRangeDownloader`，
+  本轮未启用该无关在线媒体测试；新增中转适配与系统指令测试均执行通过。
+- `check_architecture_boundaries.py --repository . --phase m03 --require-main`、
+  `check_formal_readiness.py --repository . --require-main` 与 `git diff --check` 通过，
+  未修改架构快照或降低断言。`check_documentation.py --base db26b9226c6fd5d0bb395958d7fd4c552395a185`
+  检查 525 个文档、0 问题；README 未改。
+- 最终 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：
+  `BUILD SUCCESSFUL in 1m 40s`，238 tasks，23 executed、215 up-to-date；唯一 launcher、
+  script proxy 与 player runtime packaging 校验通过。
+- `app/build/outputs/apk/debug/app-debug.apk`：2026-09-17 14:20:14 +08:00，487177519 bytes，
+  SHA-256 `6EA0DD8C36EAF2A6B6F6720FD78EE720BCEFFEBE2F0CD32380B36CA25BDB38D0`。
+  `aapt dump badging`：`com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37 / arm64-v8a`。
+- terminal 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`，无子模块修改。
+  交付只包含本轮客户端、测试、七种语言资源和权威文档；测试凭据、探针日志与 APK 不入 Git。
+- 本轮未安装 APK、未操作设备；首页与浏览器两个窗口入口的实际视觉，以及 Android 上的
+  长会话、多包调用、网络代理与供应商现场验收仍为 `verification_pending`。
+  sekiro 指令遵循/403、pipio Responses 502/超时属于已观察到的剩余外部限制，不能宣称所有
+  供应商、协议与模型组合都已稳定通过。
+
 ## 目标、范围与状态
 
 状态：`AUTO-DETECTION REMOVAL, DRAWER UNIFICATION AND RESPONSES TOOL FIX IN PROGRESS / PRIOR DELIVERY COMPLETE`。

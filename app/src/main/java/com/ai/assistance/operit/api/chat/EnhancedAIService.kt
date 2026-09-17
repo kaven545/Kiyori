@@ -3184,9 +3184,7 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
             // 先读取全局工具开关
             val enableTools = apiPreferences.enableToolsFlow.first()
-            val toolPromptVisibility = runCatching {
-                apiPreferences.toolPromptVisibilityFlow.first()
-            }.getOrElse { emptyMap() }
+            val toolPromptVisibility = apiPreferences.toolPromptVisibilityFlow.first()
             val roleCardToolAccess = characterCardToolAccessResolver.resolve(
                 roleCardId = roleCardId,
                 packageManager = packageManager,
@@ -3288,8 +3286,18 @@ class EnhancedAIService private constructor(private val context: Context) {
                 )
             }
 
+            // 原生函数需要自带可发现的扩展目录，不能只依赖提示词中的包清单。
+            val discoverableTools = if (selectedTools.any { it.name == "use_package" }) {
+                com.ai.assistance.operit.core.config.PackageDiscoveryCatalog.attach(selectedTools,
+                    com.ai.assistance.operit.core.config.PackageDiscoveryCatalog.describe(
+                        context, packageManager, isEnglish,
+                        roleCardToolAccess.allowedPackageNames,
+                        roleCardToolAccess.allowedSkillNames,
+                        roleCardToolAccess.allowedMcpServerNames,
+                    ))
+            } else selectedTools
             val hookedTools = applyToolPromptComposeHooksToAvailableTools(
-                availableTools = selectedTools,
+                availableTools = discoverableTools,
                 chatId = chatId,
                 functionType = functionType,
                 promptFunctionType = promptFunctionType,
@@ -3307,8 +3315,10 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
             hookedTools
         } catch (e: Exception) {
+            // 清单构造失败不是“没有工具”；继续请求会误导模型并丢失取消语义。
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "获取工具列表失败", e)
-            null
+            throw e
         }
     }
 

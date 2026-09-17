@@ -8,7 +8,6 @@ import com.ai.assistance.operit.core.tools.climode.CliToolModeSupport
 import com.ai.assistance.operit.core.tools.climode.ToolExposureMode
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.ai.assistance.operit.data.skill.SkillRepository
 import com.ai.assistance.operit.core.workspace.WorkspaceRuleFileReader
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.ai.assistance.operit.util.LocaleUtils
@@ -65,7 +64,8 @@ PACKAGE SYSTEM
 PACKAGE SYSTEM
 - Some additional functionality is available through packages
 - To use a package, call the use_package function with the package_name parameter
-- If use_package for a package has appeared earlier in this chat, treat that package as activated
+- The initial function list contains basic tools, not the complete extension catalog. Match the task against Available packages before concluding a capability is unavailable.
+- A package is activated only after a successful use_package result; use its returned tool names and parameter definitions. A failed or pending activation is not success.
 - For package tools, call package_proxy:
   - Set tool_name to the actual package tool name (e.g. packageName:toolName)
   - Put target tool arguments in params as a JSON object"""
@@ -74,7 +74,8 @@ PACKAGE SYSTEM
 包系统：
 - 一些额外功能通过包提供
 - 要使用包，调用 use_package 函数并传入 package_name 参数
-- 只要本次聊天中该包曾出现过 use_package，就视为该包已激活
+- 初始函数列表是基础工具，不是完整扩展目录。判断能力缺失前，先按任务查阅 Available packages 中的包描述。
+- 只有 use_package 返回成功才表示激活；以结果中的真实工具名和参数定义调用。失败或 pending 不表示成功。
 - 调用包工具请使用 package_proxy：
   - tool_name 填写真实工具名（例如 packageName:toolName）
   - 将目标工具参数放入 params（JSON对象）"""
@@ -282,77 +283,22 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
           hookMetadata: Map<String, Any?> = emptyMap(),
           dispatchToolPromptComposeHooks: (PromptHookContext) -> PromptHookContext = PromptHookRegistry::dispatchToolPromptComposeHooks
   ): String {
-    val enabledPackages = packageManager.getEnabledPackageNames()
     val packageSystemVisible =
         toolExposureMode == ToolExposureMode.FULL && enableTools && (toolVisibility["use_package"] ?: true)
-    val mcpServers = packageManager.getAvailableServerPackages().filterKeys { serverName ->
-        allowedMcpServerNames?.contains(serverName) ?: true
-    }
-    val skillPackages = try {
-        SkillRepository.getInstance(
-            context.applicationContext
-        ).getAiVisibleSkillPackages().filterKeys { skillName ->
-            allowedSkillNames?.contains(skillName) ?: true
-        }
-    } catch (_: Exception) {
-        emptyMap()
-    }
-
-    // Build the available packages section
     val packagesSection = StringBuilder()
-
-    // Filter out imported packages that no longer exist in availablePackages
-    val validEnabledPackages = enabledPackages.filter { packageName ->
-        packageManager.getPackageTools(packageName) != null &&
-            !packageManager.isToolPkgContainer(packageName) &&
-            (allowedPackageNames?.contains(packageName) ?: true)
-    }
-
-    // Check if any packages (JS, MCP, or Skills) are available
-    val hasPackages = packageSystemVisible &&
-        (validEnabledPackages.isNotEmpty() || mcpServers.isNotEmpty() || skillPackages.isNotEmpty())
-
-    if (hasPackages) {
-      packagesSection.appendLine("Available packages:")
-
-      // List imported JS packages (only those that still exist)
-      for (packageName in validEnabledPackages) {
-        val packageTools = packageManager.getPackageTools(packageName)
-        if (packageTools != null) {
-          val preferredLanguage = if (useEnglish) "en" else "zh"
-          val resolvedDescription = try {
-              packageTools.description.resolve(preferredLanguage)
-          } catch (_: Exception) {
-              packageTools.description.toString()
-          }
-          packagesSection.appendLine("- $packageName : $resolvedDescription")
-        }
-      }
-
-      // List available MCP servers as regular packages
-      for ((serverName, serverConfig) in mcpServers) {
-        packagesSection.appendLine("- $serverName : ${serverConfig.description}")
-      }
-
-      // List available Skills as regular packages
-      for ((skillName, skill) in skillPackages) {
-        if (skill.description.isNotBlank()) {
-          packagesSection.appendLine("- $skillName : ${skill.description}")
-        } else {
-          packagesSection.appendLine("- $skillName")
-        }
-      }
-    } else if (packageSystemVisible) {
-      packagesSection.appendLine("No packages are currently available.")
-    }
-
     if (packageSystemVisible) {
+      packagesSection.appendLine(PackageDiscoveryCatalog.describe(
+          context, packageManager, useEnglish, allowedPackageNames, allowedSkillNames, allowedMcpServerNames,
+      ))
       // Information about using packages
       packagesSection.appendLine()
       packagesSection.appendLine("To use a package:")
-      packagesSection.appendLine(
-              "<tool name=\"use_package\"><param name=\"package_name\">package_name_here</param></tool>"
-      )
+      // 原生模式不能混入 XML 调用示例，否则模型可能将激活请求作为普通正文输出。
+      packagesSection.appendLine(if (useToolCallApi) {
+          "Call the native use_package function with package_name set to a name from this catalog."
+      } else {
+          "<tool name=\"use_package\"><param name=\"package_name\">package_name_here</param></tool>"
+      })
     }
 
     // Select appropriate template based on custom template or language preference

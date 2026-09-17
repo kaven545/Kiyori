@@ -54,6 +54,22 @@ ToolCall 开关选择原生协议或既有 XML 协议，不是工具总开关。
 验证连接。无调用、错误参数或错误续答是 `unverified`。只比较可见答案，思考及协议元数据不
 参与验证码比对。关闭的媒体能力不请求测试，也不能由一次连接成功自动开启。
 
+模型检测固定本次流式与思考设置，按实际设置验证工具往返；另外独立检测 system 中的随机
+指令。只收到 HTTP 成功或普通问候不能证明端点保留应用指令，未遵循时标为 `unverified`，
+不移动指令到 user、不自动切换 ToolCall。原生模式的包激活示例只使用原生函数格式。
+
+`PackageDiscoveryCatalog` 从既有 PackageManager、MCP 与 Skill registry 生成权限过滤目录；
+系统提示和原生 `use_package` 描述共用此投影。初始基础函数列表不是完整扩展目录，模型先按
+目录选择包，成功激活后按返回定义调用 `package_proxy`。不自动激活所有包、不暴露角色禁止
+的来源、不新建 registry。清单构造失败与取消必须传播，不能当成工具列表为空继续请求。
+
+DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译推理控制与历史，包括
+`deepseek-flash`、`deepseek-v4-flash/pro` 及对应命名空间/日期后缀；供应商身份和端点不变，
+不获得官方 OpenAI 的 background/resume 权限。Chat 的 assistant 和 typed TOOL_CALL 均保留
+`reasoning_content`，Responses 保留 system 与明文 reasoning；Anthropic 使用其原生字段。
+`package_proxy.params` 在 XML 执行投影后重放回原生协议时仍为 JSON 对象，嵌套布尔、数字、
+数组与字符串类型保持原义。其他工具的普通字符串参数不按内容猜测类型。
+
 ## 对话数据统计
 
 消息变体批量读取在同一 DAO 事务中按去重排序后的精确时间戳集合分批，每批最多 998 个
@@ -337,6 +353,11 @@ ToolCall 开关选择原生协议或既有 XML 协议，不是工具总开关。
 - Chat 的完整 message 快照只补齐增量后尚未交付的尾部，重复快照不重复回答，分叉显式失败。
   成功 finish reason 后最多等待五秒可选 usage 尾流，超时以已经确认的成功终态收尾；
   生成过程仍沿用原超时和取消合同，没有 finish reason 时不能获得这一成功豁免。
+- Chat 原生工具按 index 累积，delta 参数逐片追加，完整 message 按身份和前缀一致性合并。
+  成功终态前不生成可执行工具 XML；整组 ID、函数名和参数对象先验证，再逐项交付一次。
+  并行交错、名称拆片、重复字符片段与同块 delta/message 不能导致丢参数或提前闭合；缺少
+  终态、截断、坏参数及身份分叉保持失败。正文仍实时显示，Responses 使用自己的事件合同。
+  ToolCall 关闭却收到 Chat 原生调用时明确报协议不匹配，不静默丢弃服务端调用。
 - reasoning item 的完成快照保留文本首尾空白，与 delta 按相同字节语义比较，不能 trim 后误报分叉。
   OpenAI usage 的 `cache_write_tokens` 与普通输入、缓存读取形成互斥桶；三者之和等于输入总量。
   负数或超出总量的缓存计量标为 `INVALID`，不进入真实缓存命中率。

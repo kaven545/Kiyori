@@ -415,7 +415,7 @@ class ClaudeProvider(
             ChatMarkupRegex.toolParamPattern.findAll(toolBody).forEach { paramMatch ->
                 val paramName = paramMatch.groupValues[1]
                 val paramValue = XmlEscaper.unescape(paramMatch.groupValues[2].trim())
-                input.put(paramName, paramValue)
+                input.put(paramName, com.ai.assistance.operit.core.tools.PackageProxyParams.replayValue(toolName, paramName, paramValue))
             }
 
             // provider_call_id 是跨工具 hop 的协议身份；只有旧历史确实没有 ID 时，才按内容
@@ -1339,7 +1339,7 @@ class ClaudeProvider(
             if (modernSampling || jsonObject.optDouble("top_p", 1.0) < 0.95) jsonObject.remove("top_p")
         }
         // 添加extended thinking支持
-        if (providerType == ApiProviderType.DEEPSEEK) {
+        if (DeepSeekModelContract.applies(providerType, modelName)) {
             // DeepSeek 默认开启思考，省略字段不能表达关闭；budget_tokens 也不控制其档位。
             val quality = thinkingQualityLevel ?: if (enableThinking) runBlocking {
                 ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
@@ -1393,7 +1393,7 @@ class ClaudeProvider(
             }
         }
 
-        if (!enableThinking && providerType != ApiProviderType.DEEPSEEK && prefersAdaptiveThinking()) {
+        if (!enableThinking && !DeepSeekModelContract.applies(providerType, modelName) && prefersAdaptiveThinking()) {
             jsonObject.put("thinking", JSONObject().put("type", "disabled"))
             val effort = jsonObject.optJSONObject("output_config")?.optString("effort")
             require(!hasClaudeFamilyAtLeast(normalizedName, "opus", 5, 0) || effort !in listOf("xhigh", "max")) {

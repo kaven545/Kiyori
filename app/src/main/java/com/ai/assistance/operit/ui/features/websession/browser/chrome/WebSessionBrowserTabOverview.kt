@@ -295,7 +295,7 @@ private fun WindowProfileSelector(
                         selected -> colors.icon
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

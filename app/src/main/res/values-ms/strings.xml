@@ -3097,8 +3097,8 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="enable_google_search_desc">Setelah diaktifkan, Gemini akan menggunakan carian Google untuk meningkatkan jawapan (mungkin menyebabkan kos tambahan)</string>
     <string name="enable_claude_1h_prompt_cache">Aktifkan cache prompt Claude 1 jam</string>
     <string name="enable_claude_1h_prompt_cache_desc">Setelah diaktifkan, Claude dan penyedia serasi Claude akan menggunakan TTL cache prompt 1 jam</string>
-    <string name="enable_tool_call">Model menyokong ToolCall</string>
-    <string name="enable_tool_call_desc">Apabila ditutup, mekanisme panggilan alat dalam perisian akan digunakan, dan panggilan alat juga boleh diselesaikan. Setelah dibuka, antara muka khusus API akan digunakan untuk panggilan alat asli (memerlukan sokongan model)</string>
+    <string name="enable_tool_call">Panggilan alat natif (ToolCall)</string>
+    <string name="enable_tool_call_desc">Aktif: hantar takrif alat melalui protokol API terpilih; endpoint dan model mesti menyokongnya. Tidak aktif: gunakan panggilan XML; alat kekal tersedia. Aktifkan pakej sebelum menggunakan alat sambungan. Ujian sambungan mengesahkan panggilan dan respons susulan dengan tetapan penstriman dan penaakulan semasa. Uji semula selepas menukar mod.</string>
 
     <string name="chat_style_bubble_user_bubble_liquid_glass">Latar Belakang Kaca Mati untuk Gelembung Mesej Pengguna</string>
     <string name="chat_style_bubble_user_bubble_liquid_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej pengguna akan memaparkan kesan kaca mati gaya iOS</string>
@@ -7887,4 +7887,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="test_item_builtin_tools">Panggilan alat terbina dalam</string>
     <string name="test_tool_roundtrip_verified">Panggilan alat dan respons susulan disahkan</string>
     <string name="test_tool_unverified">Panggilan alat atau respons susulan belum disahkan; semak sokongan mod alat yang dipilih</string>
+    <string name="test_item_system_instruction">Pematuhan arahan sistem</string>
+    <string name="test_system_instruction_verified">Arahan sistem disahkan</string>
+    <string name="test_system_instruction_unverified">Endpoint tidak mematuhi arahan sistem. Alat XML dan penemuan sambungan mungkin gagal; semak sokongan protokol perantara.</string>
 </resources>

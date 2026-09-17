@@ -573,6 +573,15 @@ open class OpenAIProvider(
     ): RequestBody {
         val jsonString =
             createRequestBodyInternal(context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory)
+        if (!useResponsesApi && DeepSeekModelContract.applies(providerType, modelName)) {
+            val request = JSONObject(jsonString)
+            request.put("thinking", JSONObject().put("type", if (enableThinking) "enabled" else "disabled"))
+            if (enableThinking && !request.has("reasoning_effort")) {
+                val quality = runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
+                request.put("reasoning_effort", DeepSeekReasoningPolicy.effort(quality))
+            }
+            return createJsonRequestBody(request.toString())
+        }
         if (!supportsOpenAiChatReasoningEffort()) {
             return createJsonRequestBody(jsonString)
         }
@@ -710,14 +719,14 @@ open class OpenAIProvider(
             chatHistory,
             enableToolCall,
             toolsJson,
-            preserveThinkInHistory || (useResponsesApi && providerType == ApiProviderType.DEEPSEEK)
+            preserveThinkInHistory || DeepSeekModelContract.applies(providerType, modelName)
         )
         jsonObject.put("messages", messagesArray)
 
         val finalRequestObject =
             if (useResponsesApi) {
                 OpenAIResponsesPayloadAdapter.toResponsesRequest(
-                    jsonObject, plainReasoningReplay = providerType == ApiProviderType.DEEPSEEK,
+                    jsonObject, plainReasoningReplay = DeepSeekModelContract.applies(providerType, modelName),
                 )
             } else {
                 jsonObject
@@ -923,6 +932,7 @@ open class OpenAIProvider(
     ): Pair<JSONArray, Int> {
         val messagesArray = JSONArray()
         val providerReadyHistory = prepareHistoryForProvider(chatHistory, useToolCall)
+        val replayChatReasoning = !useResponsesApi && DeepSeekModelContract.applies(providerType, modelName)
 
         // 使用TokenCacheManager计算token数量（包含工具定义）
         val tokenCount =
@@ -934,6 +944,7 @@ open class OpenAIProvider(
         val effectiveHistory = providerReadyHistory
 
         var queuedAssistantToolText: String? = null
+        var queuedAssistantReasoning = ""
         var queuedToolCalls = JSONArray()
         val queuedToolCallIds = mutableListOf<String>()
         val openToolCallIds = mutableListOf<String>()
@@ -968,6 +979,7 @@ open class OpenAIProvider(
 
             val historyMessage = JSONObject()
             historyMessage.put("role", "assistant")
+            if (replayChatReasoning) historyMessage.put("reasoning_content", queuedAssistantReasoning)
             val effectiveContent = when {
                 !queuedAssistantToolText.isNullOrBlank() -> queuedAssistantToolText
                 else -> null
@@ -986,6 +998,7 @@ open class OpenAIProvider(
                 boundary = "assistant_tool_calls",
             )
             queuedAssistantToolText = null
+            queuedAssistantReasoning = ""
             queuedToolCalls = JSONArray()
             queuedToolCallIds.clear()
         }
@@ -999,7 +1012,11 @@ open class OpenAIProvider(
         // 添加聊天历史
         if (effectiveHistory.isNotEmpty()) {
             for (turn in effectiveHistory) {
-                val content = comparableContentForTurn(turn, preserveThinkInHistory)
+                val originalContent = comparableContentForTurn(turn, preserveThinkInHistory || replayChatReasoning)
+                val (content, reasoning) = if (replayChatReasoning &&
+                    turn.kind in setOf(PromptTurnKind.ASSISTANT, PromptTurnKind.TOOL_CALL)) {
+                    ChatUtils.extractThinkingContent(originalContent)
+                } else originalContent to ""
                 // 当启用Tool Call API时，转换XML格式的工具调用
                 if (useToolCall) {
                     when (turn.kind) {
@@ -1035,12 +1052,14 @@ open class OpenAIProvider(
 
                             if (toolCalls != null && toolCalls.length() > 0) {
                                 requireNoOpenToolCalls("assistant_tool_call_before_result")
+                                queuedAssistantReasoning = reasoning
                                 queueToolCalls(textContent, toolCalls)
                             } else {
                                 requireNoOpenToolCalls("assistant_boundary")
                                 messagesArray.put(
                                     JSONObject().apply {
                                         put("role", "assistant")
+                                        if (replayChatReasoning) put("reasoning_content", reasoning)
                                         put(
                                             "content",
                                             if (content.isBlank()) JSONObject.NULL else buildContentField(context, content),
@@ -1061,6 +1080,7 @@ open class OpenAIProvider(
 
                             if (toolCalls != null && toolCalls.length() > 0) {
                                 requireNoOpenToolCalls("typed_tool_call_before_result")
+                                queuedAssistantReasoning = reasoning
                                 queueToolCalls(textContent, toolCalls)
                             } else {
                                 throw ProviderToolHistoryProtocolException(
@@ -1119,6 +1139,7 @@ open class OpenAIProvider(
                     // 不启用Tool Call API时，保持原样
                     val historyMessage = JSONObject()
                     historyMessage.put("role", role)
+                    if (replayChatReasoning && role == "assistant") historyMessage.put("reasoning_content", reasoning)
 
                     historyMessage.put(
                         "content",
@@ -1770,7 +1791,7 @@ open class OpenAIProvider(
             ChatMarkupRegex.toolParamPattern.findAll(toolBody).forEach { paramMatch ->
                 val paramName = paramMatch.groupValues[1]
                 val paramValue = XmlEscaper.unescape(paramMatch.groupValues[2].trim())
-                params.put(paramName, paramValue)
+                params.put(paramName, com.ai.assistance.operit.core.tools.PackageProxyParams.replayValue(toolName, paramName, paramValue))
             }
 
             val providerCallId =
@@ -2251,22 +2272,8 @@ open class OpenAIProvider(
         var hasCompletedResponsesTerminal: Boolean = false,
         var chatFinishReason: String? = null,
         var chatDoneReceived: Boolean = false,
+        val chatTools: ChatToolCallAccumulator = ChatToolCallAccumulator(),
     )
-
-    /**
-     * 处理工具切换：关闭前一个工具
-     */
-    private suspend fun handleToolSwitch(
-        prevIndex: Int,
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        if (state.toolCallState.closed[prevIndex] != true && 
-            state.toolCallState.nameEmitted[prevIndex] == true) {
-            closeToolCallIfOpen(prevIndex, state, emitter)
-            AppLogger.d("AIService", "检测到工具切换，关闭前一个工具 index=$prevIndex")
-        }
-    }
 
     /**
      * 处理单个工具调用的增量数据
@@ -2404,8 +2411,7 @@ open class OpenAIProvider(
     /**
      * 处理工具调用的增量数据
      */
-    private suspend fun processToolCallsDelta(
-        toolCallsDeltas: JSONArray,
+    private suspend fun emitCompletedChatTools(
         state: StreamingState,
         emitter: StreamEmitter
     ) {
@@ -2416,19 +2422,10 @@ open class OpenAIProvider(
             state.hasEmittedThinkStart = false
         }
 
-        for (i in 0 until toolCallsDeltas.length()) {
-            val deltaCall = toolCallsDeltas.getJSONObject(i)
-            val index = deltaCall.optInt("index", -1)
-            if (index < 0) continue
-
-            // 检测工具切换
-            if (state.lastProcessedToolIndex != null && state.lastProcessedToolIndex != index) {
-                handleToolSwitch(state.lastProcessedToolIndex!!, state, emitter)
-            }
-            state.lastProcessedToolIndex = index
-
-            // Chat Completions 的 tool_calls.arguments 为增量片段。
-            processToolCallChunk(index, deltaCall, state, emitter)
+        for (call in state.chatTools.complete()) {
+            val index = call.getInt("index")
+            processToolCallChunk(index, call, state, emitter)
+            closeToolCallIfOpen(index, state, emitter)
         }
     }
 
@@ -3055,6 +3052,7 @@ open class OpenAIProvider(
             "AI_CHAT_INCOMPLETE: finish_reason=$normalizedFinishReason"
         }
         state.chatFinishReason = normalizedFinishReason
+        emitCompletedChatTools(state, emitter)
 
         if (hasOpenToolCalls(state)) {
             closeAllOpenToolCalls(state, emitter)
@@ -3166,17 +3164,11 @@ open class OpenAIProvider(
         // 处理delta格式（流式响应）
         val delta = choice.optJSONObject("delta")
         if (delta != null) {
-            val finishReason =
-                if (choice.has("finish_reason") && !choice.isNull("finish_reason")) {
-                    choice.optString("finish_reason", "").trim()
-                } else {
-                    ""
-                }
-
             // 处理工具调用
             val toolCallsDeltas = delta.optJSONArray("tool_calls")
-            if (toolCallsDeltas != null && toolCallsDeltas.length() > 0 && enableToolCall) {
-                processToolCallsDelta(toolCallsDeltas, state, emitter)
+            if (toolCallsDeltas != null && toolCallsDeltas.length() > 0) {
+                require(enableToolCall) { "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled" }
+                state.chatTools.delta(toolCallsDeltas)
             }
 
             // 处理内容
@@ -3185,12 +3177,9 @@ open class OpenAIProvider(
             }
             val regularContent = delta.optString("content", "")
             processContentDelta(reasoningContent, regularContent, state, emitter)
-            if (finishReason.isNotEmpty()) {
-                handleFinishReason(finishReason, state, emitter, onTokensUpdated)
-            }
         }
-        // 处理message格式（非流式响应）
-        else {
+        // 中转可在同一块附带空 delta 和完整 message；快照先合并，再处理终态。
+        run {
             val message = choice.optJSONObject("message")
             if (message != null) {
                 val reasoningContent = message.optString("reasoning_content", "").ifBlank {
@@ -3206,12 +3195,17 @@ open class OpenAIProvider(
                     state.streamedRegularContent.toString(), regularContent,
                 )
                 processContentDelta(missingReasoning, missingContent, state, emitter)
-                if (!choice.isNull("finish_reason")) {
-                    handleFinishReason(choice.optString("finish_reason"), state, emitter, onTokensUpdated)
+                message.optJSONArray("tool_calls")?.let { calls ->
+                    require(enableToolCall || calls.length() == 0) {
+                        "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
+                    }
+                    if (enableToolCall) state.chatTools.snapshot(calls)
                 }
             }
         }
-
+        if (!choice.isNull("finish_reason")) {
+            handleFinishReason(choice.optString("finish_reason"), state, emitter, onTokensUpdated)
+        }
         applyUsageToCounters(usage, onTokensUpdated)
     }
 
@@ -3247,6 +3241,7 @@ open class OpenAIProvider(
                 if (data.isEmpty()) continue
                 if (data == "[DONE]") {
                     state.chatDoneReceived = true
+                    if (!useResponsesApi) emitCompletedChatTools(state, emitter)
                     flushImageBuffers(state, emitter)
                     closeAllOpenToolCalls(state, emitter)
                     if (state.isInReasoningMode) {
@@ -4321,7 +4316,9 @@ open class OpenAIProvider(
                                         if (messageObj != null) {
                                             // 检查是否有tool_calls（Tool Call API）
                                             val toolCalls = messageObj.optJSONArray("tool_calls")
-                                            if (toolCalls != null && toolCalls.length() > 0 && enableToolCall) {
+                                            if (toolCalls != null && toolCalls.length() > 0) {
+                                                require(enableToolCall) { "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled" }
+                                                ChatToolCallAccumulator().apply { snapshot(toolCalls); complete() }
                                                 val xmlToolCalls = convertToolCallsToXml(toolCalls)
                                                 if (xmlToolCalls.isNotEmpty()) {
                                                     emitter.emitContent(xmlToolCalls)

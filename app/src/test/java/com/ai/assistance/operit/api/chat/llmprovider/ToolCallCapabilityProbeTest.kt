@@ -9,6 +9,23 @@ import org.junit.Test
 import org.mockito.Mockito
 
 class ToolCallCapabilityProbeTest {
+    @Test fun systemProbeCannotPassByReadingUserInputOrReasoningOnly() = runTest {
+        Mockito.mockStatic(Log::class.java).use {
+            assertEquals(ModelConnectionTestOutcome.PASSED, SystemInstructionCapabilityProbe.run { history ->
+                assertFalse(history.last().content.contains("instruction_"))
+                Regex("instruction_[a-f0-9]+").find(history.first().content)!!.value
+            })
+            assertEquals(ModelConnectionTestOutcome.UNVERIFIED, SystemInstructionCapabilityProbe.run { history ->
+                val code = Regex("instruction_[a-f0-9]+").find(history.first().content)!!.value
+                "<think>$code</think>ignored"
+            })
+            assertEquals(ModelConnectionTestOutcome.UNVERIFIED, SystemInstructionCapabilityProbe.run { "Hello" })
+            assertThrows(CancellationException::class.java) {
+                kotlinx.coroutines.runBlocking { SystemInstructionCapabilityProbe.run { throw CancellationException("stop") } }
+            }
+        }
+    }
+
     @Test fun nativeProbeDoesNotAcceptTextualXmlWithoutProtocolIdentity() = runTest {
         Mockito.mockStatic(Log::class.java).use {
             var requests = 0

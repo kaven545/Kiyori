@@ -413,7 +413,7 @@ class GeminiProvider(
                 ChatMarkupRegex.toolParamPattern.findAll(toolBody).forEach { paramMatch ->
                     val paramName = paramMatch.groupValues[1]
                     val paramValue = XmlEscaper.unescape(paramMatch.groupValues[2].trim())
-                    args.put(paramName, paramValue)
+                    args.put(paramName, com.ai.assistance.operit.core.tools.PackageProxyParams.replayValue(toolName, paramName, paramValue))
                 }
 
                 AppLogger.d(TAG, "XML→GeminiFunctionCall: $toolName")

@@ -3655,8 +3655,8 @@
     <string name="enable_google_search_desc">When enabled, Gemini will use Google Search to enhance responses (may incur additional charges)</string>
     <string name="enable_claude_1h_prompt_cache">Enable Claude 1-hour prompt cache</string>
     <string name="enable_claude_1h_prompt_cache_desc">When enabled, Claude and Claude-compatible providers use a 1-hour prompt cache TTL</string>
-    <string name="enable_tool_call">Model supports ToolCall</string>
-    <string name="enable_tool_call_desc">When disabled, uses the built-in tool invocation mechanism which also supports tool calls. When enabled, uses the API\'s dedicated native interface (requires model support)</string>
+    <string name="enable_tool_call">Native tool calling (ToolCall)</string>
+    <string name="enable_tool_call_desc">On: sends tool definitions through the selected API protocol; both the endpoint and model must support it. Off: uses XML tool calls in the prompt; tools remain available. Activate the relevant package to discover extension tools in either mode. Connection tests verify a real call and result follow-up with your current streaming and thinking settings. Retest after changing modes.</string>
     <string name="enable_deepseek_reasoning">Enable DeepSeek Reasoning Mode</string>
     <string name="enable_deepseek_reasoning_desc">When enabled, content within &lt;think&gt; tags will be sent as reasoning_content to DeepSeek models, supporting tool invocation for reasoning models like DeepSeek-R1</string>
     <string name="search_sources">Search Sources</string>
@@ -8608,4 +8608,7 @@
     <string name="test_item_builtin_tools">Built-in tool calls</string>
     <string name="test_tool_roundtrip_verified">Tool call and result follow-up verified</string>
     <string name="test_tool_unverified">Tool call or result follow-up not verified; check support for the selected tool mode</string>
+    <string name="test_item_system_instruction">System instruction handling</string>
+    <string name="test_system_instruction_verified">System instruction verified</string>
+    <string name="test_system_instruction_unverified">The endpoint did not follow the system instruction. XML tools and extension discovery may fail; check relay protocol support.</string>
 </resources>
