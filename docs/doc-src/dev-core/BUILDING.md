@@ -54,7 +54,7 @@ Release 签名、商店发布或用户验收。
 | --- | --- |
 | JDK | 21；Java/Kotlin 字节码目标为 JVM 17 |
 | Gradle | 使用仓库自带 Wrapper |
-| Android SDK | Platform 37；target SDK 34 |
+| Android SDK | Platform 37；target SDK 36 |
 | Android Build Tools | 36.0.0 |
 | Android NDK | 28.2.13676358 |
 | CMake | 3.22.1 |
