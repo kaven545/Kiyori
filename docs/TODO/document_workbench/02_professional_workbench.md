@@ -64,7 +64,7 @@
 | P1 状态与编辑基础 | 查找替换、定位、选区修订、导出身份、偏好/收藏/书签 | 纯逻辑与会话错误/并发回归通过 | 已完成（本地验证） |
 | P2 Material 工作界面 | 开始页、顶栏、响应布局、目录/搜索/AI面板、分组设置、空错误加载态 | 构建通过；窄宽屏、浅深色和可访问性现场验收待进行 | 已完成（代码/编译） |
 | P3 阅读与代码体验 | Markdown 安全预览、阅读导航、PDF 页码与资源、编辑器键盘/历史 | 样本与边界回归通过；输入法/页面实际验收待进行 | 进行中 |
-| P4 办公闭环与能力差距 | 当前文件传递、原套件操作、结果回读/原件保护；评估完整对象编辑引擎 | 当前文件处理副本交接已通过逻辑测试；真实 Office 样本往返、版面差异和 JNI 宿主待实施 | 交接已实现，原生引擎待实施 |
+| P4 办公闭环与能力差距 | 当前文件传递、原套件操作、结果回读/原件保护；评估完整对象编辑引擎 | 交接与 Kotlin 宿主合同已通过逻辑测试；真实 Office 样本往返、版面差异和 JNI 后端待实施 | 交接与宿主合同已实现，原生引擎待实施 |
 | P5 发布准备与交付 | 完整 UI 流程、针对性 Lint/测试、Debug/必要发行构建、文档与精确审计 | 候选提交可复现、refs一致，必要发布验收逐项签收 | 待实施 |
 
 每阶段只把已实现且验证过的内容标为完成，串行构建后再扩大到下一阶段。
@@ -113,3 +113,25 @@ identity、revision 和 `read_only=true`，不包含正文，也不授权 ToolPk
 Router 将这些参数传给 `Screen.ToolPkgComposeDsl`，宿主通过 `ComposeDslContext.routeArgs` 暴露只读对象。
 办公控制台用 token/path/name 预填文件来源并给出原文保护文案；用户仍可手动改用其他路径。当前逻辑只证明
 “交接与原件保护”成立，不证明 LibreOffice、Android Ubuntu、复杂 DOCX/XLSX/PPTX 对象或页面布局已经可用。
+
+## P4b Kotlin 宿主合同增量
+
+2026-09-18，从 `9761ee6c4bd95458d05557068aba12b2ec123379` 继续实现 `DocumentOfficeEngine`，
+保留 Workspace 的文件所有权，不接入 UI 或伪造 native 后端。正式边界见
+[原生办公引擎集成](../../doc-src/architecture/document_engine_integration.md#kotlin-宿主合同)。
+
+- 显式办公线程、串行通道、锁后代际校验、不可中断 native 调用的生命周期等待、旧结果隔离。
+- 瓦片 part/坐标/尺寸/缩放/缓冲区预算校验；命令能力限制；保存状态的原子占用与重复提交保护。
+- 取消分为排队取消和已提交取消；已提交后未知结果保持 FAILED/UNKNOWN，禁止自动重放。
+- 反向测试发现并修复同 dispatcher 下 `withContext` 返回未检查取消的问题；线程测试直接比较
+  `Thread` 身份，避免协程调试名称影响判断。
+
+本轮验证：`gradlew.bat :app:testDebugUnitTest --tests '*Document*Test' :app:assembleDebug --no-daemon --console=plain`
+通过。XML 实际统计为 74 项、0 失败、0 错误，其中宿主 21 项；Debug APK 为 488,884,898 字节，
+SHA-256 `ECC327ED4529B296DDA4781131283B981CD889D8F41E42AAFDD4225E6AEBE726`，
+`com.kiyori / 45 / 0.1.0`，APK v2 签名验证与 `zipalign -c -P 16 4` 通过。
+
+仍未完成：LOK 构建、JNI/回调、视口与瓦片缓存、输入法/选区、UNO 类型与状态、可靠私有输出事务、
+Writer/Calc/Impress 实际页面和格式往返。fake backend 不代表 native 或设备证据，P4b 整体仍在进行中。
+已发现开发机有 WSL Ubuntu 和足够构建空间；Windows NDK 不可直接在 WSL 使用，下一步核对 Linux
+NDK/SDK 与宿主依赖，再建立固定源码构建入口。原生/设备/Release 保持 `verification_pending`。

@@ -88,11 +88,35 @@ LibreOfficeKit 的 Android API 已覆盖：
 - 至少在一台 ARM64 Android 8+ 设备验证冷启动、OOM、输入法、旋转、Back、长文档、取消、保存失败、
   进程死亡恢复和返回文件工作台。
 
+## Kotlin 宿主合同
+
+`DocumentOfficeEngine` 是未接入 UI 的原生后端宿主合同，`DocumentOfficeEngineBackend` 是后续 JNI
+实现的入口；当前没有加载 native library，也没有提供可用的 Writer/Calc/Impress 页面。
+
+- 宿主必须显式注入专用 `OfficeThread` dispatcher。互斥通道串行执行后端操作，不能用通用 IO 池
+  替代 LOK 的线程亲和性。调用方必须在取消宿主 scope、释放 dispatcher 之前等待 `close()` 完成。
+- 打开/关闭递增 generation；拿到通道后再次验证 generation 和操作状态。旧操作即使晚到也不发布
+  到新文档。已进入后端的操作持有通道直到真实返回，再允许销毁或打开下一份文档；协程取消不证明
+  native 已停止。后端如果永久卡住会阻塞通道，进程隔离和失效恢复仍是后续原生集成验收项。
+- 瓦片限制单边 2048、总像素 2048×2048；part 必须在已打开文档范围内。请求和返回必须匹配，
+  ARGB 缓冲区按 Long 计算并验证精确长度。这里尚未实现视口调度、缓存、颜色转换和 LOK 失效回调。
+- 命令只接受当前 descriptor 公布的能力，参数在排队前复制；切换文档后丢弃旧命令结果。
+  能力发现、UNO 参数类型、撤销状态、光标/选区等回调需由真实 bridge 接入后完成。
+- 保存先原子进入 SAVING，禁止重复保存和编辑。排队中取消可回到 READY；进入后端后异常或取消
+  保留 UNKNOWN 并进入 FAILED，不允许直接重试。后端明确失败也保持可见，只有成功返回 READY。
+  目标必须是绝对路径且不能直接等于输入路径；完整路径隔离、no-replace、格式验证、重新打开校验
+  仍由待实现的私有输出事务负责，当前路径检查不构成防符号链接或防覆盖安全边界。
+- 关闭失败和取消不会被报告成 CLOSED；已取消的生命周期任务不会永久留在 LOADING/CLOSING。
+
+该合同的 fake backend 测试属于 JVM 状态/并发证据，不证明 native 线程、文件持久化或真实格式兼容。
+
 ## 当前状态
 
 P4a 研究已完成一部分：源码、API、资源规模、MPL-2.0 和 ARM64 APK 静态证据已保存到忽略的
-`work/document-engine-research/`，没有安装或运行第三方 APK。P4a 构建接线、P4b JNI 宿主、P4c
-真实样本和设备验收尚未完成，因此不能把当前文档工作台或 Office ToolPkg 宣称为原生 WPS。
+`work/document-engine-research/`，没有安装或运行第三方 APK。P4b 已增加 Kotlin 宿主合同和 fake backend
+回归套件；P4a 构建接线、P4b JNI/LOK 后端与页面、P4c 真实样本和设备验收尚未完成，因此不能把当前
+文档工作台或 Office ToolPkg 宣称为原生 WPS。开发机存在 WSL Ubuntu，可继续调查 Linux 源码构建路径；
+这项环境发现不等于 LibreOffice Android 已经构建成功。
 
 ## 依据
 
