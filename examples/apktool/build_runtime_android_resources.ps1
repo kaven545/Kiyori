@@ -9,7 +9,13 @@ $apktoolPatchSourceRoot = Join-Path $exampleRoot "runtime_patch_src"
 $helperProjectDir = Join-Path $exampleRoot "runtime_helper"
 $androidAapt2SourcePath = Join-Path $repoRoot "app\src\main\assets\templates\shared\android-tools\aapt2-arm64-v8a"
 $localPropertiesPath = Join-Path $repoRoot "local.properties"
-$javaBinDir = "D:\Program Files\Zulu\zulu-21\bin"
+if (-not $env:JAVA_HOME) {
+    throw "JAVA_HOME is not set. Point it at a JDK 21 installation before running this script."
+}
+$javaBinDir = Join-Path $env:JAVA_HOME "bin"
+if (-not (Test-Path (Join-Path $javaBinDir "javac.exe") -PathType Leaf)) {
+    throw "JAVA_HOME does not contain bin\javac.exe: $env:JAVA_HOME"
+}
 $gradleWrapperPath = Join-Path $repoRoot "gradlew.bat"
 $javacPath = Join-Path $javaBinDir "javac.exe"
 $jarToolPath = Join-Path $javaBinDir "jar.exe"
