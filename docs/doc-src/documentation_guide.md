@@ -73,6 +73,24 @@ CI 复用 PR 的 base SHA 执行此检查。检查器不判断说明是否真实
 改动整棵目录。`BUILDING.md` 等生态入口、公开脚本指南、协议夹具、许可证和上游路径保持原有用途。
 新目录必须有实际文档与入口，不预建 `.META`、空资源目录或泛称“其他”的资料堆放区。
 
+### 现行命名分类
+
+仓库同时存在多种文件名风格，它们各自对应一类用途，不是历史遗留的混乱，也不应被统一成单一风格。
+新增文档先判断属于哪一类，再套用该类的写法。
+
+| 类别 | 写法 | 适用范围 | 示例 |
+| --- | --- | --- | --- |
+| 约定入口 | `UPPER_SNAKE` 或约定名 | 仓库与目录的固定入口，名称由生态或工具约定决定 | `README.md`、`CATALOG.md`、`BUILDING.md`、`CONTRIBUTING.md` |
+| 稳定主题文档 | `UPPER_SNAKE` | 已建立且被广泛引用的长期架构/流程入口，迁移代价大于收益 | `PLAYER_ARCHITECTURE.md`、`REPOSITORY_LAYOUT.md`、`QUALITY_VALIDATION.md` |
+| 新增主题文档 | 小写 `snake_case` | `doc-src/`、`user-guide/` 下的新主题 | `documentation_guide.md`、`getting_started.md` |
+| 专项分步文档 | `NN_snake_case` | 专项目录内表达阅读顺序的分步文档，两位数字前缀 | `01_toolchain_alignment.md` |
+| 设计决策 | `NNNN_snake_case` | `doc-src/decisions/` 的 ADR，四位序号只增不复用 | `0003_ui_design_source_hierarchy.md` |
+| 历史证据 | `YYYY-MM-DD_NN.md` | `docs/TODO/history/YYYY-MM/` 下按日期归档的阶段证据 | `2026-09-06_01.md` |
+| 源码镜像文档 | 与被记录文件同名 | 专门记录某个源码文件的 API 文档，名称跟随源码拼写 | `tool-types.md` 对应 `examples/types/tool-types.d.ts` |
+
+判定顺序：先看是不是约定入口或源码镜像文档，这两类的名称由外部决定；否则按所在目录选择
+主题、分步、决策或历史类别。不因为某个目录里同时出现多种类别就重命名整棵目录。
+
 迁移先列出旧路径 → 新路径，核对大小写碰撞、同名文件、相对链接、页内锚点、裸路径、脚本与
 机器消费者，再更新目录。历史正文只修正可导航引用，原日期、提交、哈希和状态保留。
 外部指向旧分支路径的书签无法由仓库搜索穷尽；完整目录用于重新定位，精确历史阅读使用提交固定链接。
