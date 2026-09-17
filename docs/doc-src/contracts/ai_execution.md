@@ -318,10 +318,22 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   `provider_name` 的值当作工具名。
 - `response.completed` 的完整 `response.output` 是终态一致性快照。工具项必须保留原始
   `response.output` 位置，并通过稳定 `call_id` 与流事件绑定；过滤后的工具数组位置和随机
-  XML 标签只属于本地投影，不能成为工具身份。`response.function_call_arguments.done` 携带
-  的完整参数在关闭 XML 前进入同一解析器。中间文本或 `function_call` 事件缺失时，只补齐
-  尚未交付的正文尾部和工具调用；快照与已确认正文、工具名、调用身份或参数分叉时按协议错误
-  失败，不撤回或拼接已确认内容。
+  XML 标签只属于本地投影，不能成为工具身份。`ResponsesToolCallAccumulator` 在当前响应内
+  按 `output_index` 收集结构化调用，`item.id` 与 `call_id` 分别校验，不能互相冒充。参数 delta
+  逐片追加，`output_item`、`function_call_arguments.done` 和完成事件是快照，不按前缀猜测 delta。
+  完成快照可以补齐已收到的前缀或保持 JSON 语义等价；身份、名称、参数分叉或已观察调用被
+  完成快照遗漏均显式失败。缺少中间事件可以由完整终态补齐，不能伪造空参数。
+- Responses 原生工具整组在 `response.completed` 校验通过后一次交付，先关闭思考标签并输出
+  本响应全部思考、元数据与正文，再生成相邻工具 XML。并行参数和迟到 reasoning 不得嵌入工具
+  XML，工具也不得嵌入 `<think>`；否则会触发纯思考续答、重复请求与 durable replay 截断。
+  上层仍在 Provider 流完成后执行工具。失败、取消、缺少终态或坏参数不发布可执行调用，
+  已收到的正文仍按既有审计及安全投影保存。非流式 Chat 同样先输出思考/正文再输出调用；
+  非流式 Responses 使用相同整组校验。ToolCall 关闭时原生调用显式失败，不静默丢弃。
+  错误提示仅声明回合未正常完成与安全内容已保存，不能把本地协议或保存错误统称为传输中断。
+
+上述事件语义依据 [OpenAI Function calling](https://developers.openai.com/api/docs/guides/function-calling)
+（2026-09-17 核对）；该协议资料不证明任意中转服务或设备已经现场通过。
+
 - 普通发送实现按单回合状态载体、用户消息准备、助手请求准备、Responses 提交、共享流收集
   和完成收尾分开编译。该结构是针对 vivo Android 16 `SIGABRT / Unexpected instruction:
   unused-e6` 的 ART DEX 兼容性修复；它不增加请求重试、不改变提交次数、不引入模型降级，也
@@ -354,7 +366,8 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   成功 finish reason 后最多等待五秒可选 usage 尾流，超时以已经确认的成功终态收尾；
   生成过程仍沿用原超时和取消合同，没有 finish reason 时不能获得这一成功豁免。
 - Chat 原生工具按 index 累积，delta 参数逐片追加，完整 message 按身份和前缀一致性合并。
-  成功终态前不生成可执行工具 XML；整组 ID、函数名和参数对象先验证，再逐项交付一次。
+  成功终态及尾部快照核对完成前不生成可执行工具 XML；整组 ID、函数名和参数对象先验证，
+  再在最终正文之后一次交付，避免 finish reason 后补充的快照正文打断工具事务。
   并行交错、名称拆片、重复字符片段与同块 delta/message 不能导致丢参数或提前闭合；缺少
   终态、截断、坏参数及身份分叉保持失败。正文仍实时显示，Responses 使用自己的事件合同。
   ToolCall 关闭却收到 Chat 原生调用时明确报协议不匹配，不静默丢弃服务端调用。

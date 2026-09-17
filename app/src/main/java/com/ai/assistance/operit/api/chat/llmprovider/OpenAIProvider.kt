@@ -26,7 +26,6 @@ import com.ai.assistance.operit.util.ChatMarkupRegex
 import com.ai.assistance.operit.util.ChatUtils
 import com.ai.assistance.operit.util.LocaleUtils
 import com.ai.assistance.operit.util.OperitPaths
-import com.ai.assistance.operit.util.StreamingJsonXmlConverter
 import com.ai.assistance.operit.util.TokenCacheManager
 import com.ai.assistance.operit.util.exceptions.UserCancellationException
 import com.ai.assistance.operit.util.stream.MessageFailureDiagnosticSource
@@ -1278,11 +1277,11 @@ open class OpenAIProvider(
      * 将API返回的tool_calls转换为XML格式
      * 这样上层代码无需修改，继续使用XML解析逻辑
      * @param toolCalls tool_calls JSON数组
-     * @param isStreaming 是否为流式响应（流式响应中tool_calls是增量的）
+     * @param responseId 已有持久化 execution 的响应身份
      */
     private fun convertToolCallsToXml(
         toolCalls: JSONArray,
-        _isStreaming: Boolean = false,
+        responseId: String? = null,
     ): String {
         val xml = StringBuilder()
 
@@ -1300,16 +1299,7 @@ open class OpenAIProvider(
             val argumentsJson = function.optString("arguments", "")
 
             // 解析参数JSON
-            val params = if (argumentsJson.isNotEmpty()) {
-                try {
-                    JSONObject(argumentsJson)
-                } catch (e: Exception) {
-                    AppLogger.w("OpenAIProvider", "Failed to parse tool arguments: $argumentsJson", e)
-                    JSONObject()
-                }
-            } else {
-                JSONObject()
-            }
+            val params = JSONObject(argumentsJson)
 
             // 构建XML格式
             val toolTagName = ChatMarkupRegex.generateRandomToolTagName()
@@ -1317,6 +1307,9 @@ open class OpenAIProvider(
             xml.append(" provider_name=\"${escapeXml(providerType.name)}\"")
             toolCall.optString("id", "").takeIf { it.isNotBlank() }?.let { callId ->
                 xml.append(" provider_call_id=\"${escapeXml(callId)}\"")
+            }
+            responseId?.takeIf { it.isNotBlank() }?.let {
+                xml.append(" provider_response_id=\"${escapeXml(it)}\"")
             }
             xml.append(">")
 
@@ -1327,7 +1320,7 @@ open class OpenAIProvider(
                 val value = params.get(key)
                 // 必须对值进行XML转义，否则会破坏XML结构
                 val escapedValue = escapeXml(value.toString())
-                xml.append("\n<param name=\"$key\">$escapedValue</param>")
+                xml.append("\n<param name=\"${escapeXml(key)}\">$escapedValue</param>")
             }
 
             xml.append("\n</$toolTagName>\n")
@@ -1392,71 +1385,6 @@ open class OpenAIProvider(
      * 字符串非空且非"null"检查
      */
     private fun String.isNotNullOrEmpty() = this.isNotEmpty() && this != "null"
-
-    /**
-     * Tool Call流式输出状态管理
-     */
-    private data class ToolCallState(
-        val emitted: MutableMap<Int, Boolean> = mutableMapOf(),
-        val nameEmitted: MutableMap<Int, Boolean> = mutableMapOf(),
-        val parser: MutableMap<Int, StreamingJsonXmlConverter> = mutableMapOf(),
-        val closed: MutableMap<Int, Boolean> = mutableMapOf(),
-        val fedLength: MutableMap<Int, Int> = mutableMapOf(),
-        val tagNames: MutableMap<Int, String> = mutableMapOf(),
-        val providerCallIdByIndex: MutableMap<Int, String> = mutableMapOf(),
-        val indexByProviderCallId: MutableMap<String, Int> = mutableMapOf(),
-    ) {
-        fun getParser(index: Int) = parser.getOrPut(index) { StreamingJsonXmlConverter() }
-
-        fun getTagName(index: Int) =
-            tagNames.getOrPut(index) { ChatMarkupRegex.generateRandomToolTagName() }
-
-        fun bindProviderCallId(
-            index: Int,
-            callId: String,
-        ) {
-            if (callId.isBlank()) return
-
-            val existingCallId = providerCallIdByIndex[index]
-            if (existingCallId != null && existingCallId != callId) {
-                throw OpenAIResponsesProtocolException(
-                    "Responses output index $index changed tool call identity " +
-                        "from $existingCallId to $callId"
-                )
-            }
-            val existingIndex = indexByProviderCallId[callId]
-            if (existingIndex != null && existingIndex != index) {
-                throw OpenAIResponsesProtocolException(
-                    "Responses tool call $callId appeared at output indices " +
-                        "$existingIndex and $index"
-                )
-            }
-            providerCallIdByIndex[index] = callId
-            indexByProviderCallId[callId] = index
-        }
-
-        fun resolveTerminalIndex(
-            terminalOutputIndex: Int,
-            callId: String,
-        ): Int =
-            OpenAIResponsesTerminalSnapshot.resolveToolCallIndex(
-                terminalOutputIndex = terminalOutputIndex,
-                callId = callId,
-                indexByCallId = indexByProviderCallId,
-                callIdByIndex = providerCallIdByIndex,
-            )
-
-        fun clear() {
-            emitted.clear()
-            nameEmitted.clear()
-            parser.clear()
-            closed.clear()
-            fedLength.clear()
-            tagNames.clear()
-            providerCallIdByIndex.clear()
-            indexByProviderCallId.clear()
-        }
-    }
 
     /**
      * 流式内容发送辅助类
@@ -1529,32 +1457,6 @@ open class OpenAIProvider(
             return true
         }
 
-        /**
-         * 处理 StreamingJsonXmlConverter 事件，转换为 XML 输出
-         */
-        suspend fun handleJsonEvents(events: List<StreamingJsonXmlConverter.Event>) {
-            for (event in events) {
-                when (event) {
-                    is StreamingJsonXmlConverter.Event.Tag -> emitTag(event.text)
-                    is StreamingJsonXmlConverter.Event.Content -> emitContent(event.text)
-                }
-            }
-        }
-    }
-
-    /**
-     * 创建 Tool Call 累积对象
-     */
-    private fun createToolCallAccumulator(index: Int): JSONObject {
-        return JSONObject().apply {
-            put("index", index)
-            put("id", "")
-            put("type", "function")
-            put("function", JSONObject().apply {
-                put("name", "")
-                put("arguments", "")
-            })
-        }
     }
 
     /**
@@ -2264,9 +2166,7 @@ open class OpenAIProvider(
             OpenAIResponsesReasoningProjection(),
         var reasoningObserved: Boolean = false,
         var isFirstResponse: Boolean = true,
-        val accumulatedToolCalls: MutableMap<Int, JSONObject> = mutableMapOf(),
-        val toolCallState: ToolCallState = ToolCallState(),
-        var lastProcessedToolIndex: Int? = null,
+        val responsesTools: ResponsesToolCallAccumulator = ResponsesToolCallAccumulator(),
         val imageBuffers: MutableMap<Int, ImageBufferState> = mutableMapOf(),
         var providerResponseId: String? = null,
         var hasCompletedResponsesTerminal: Boolean = false,
@@ -2275,218 +2175,23 @@ open class OpenAIProvider(
         val chatTools: ChatToolCallAccumulator = ChatToolCallAccumulator(),
     )
 
-    /**
-     * 处理单个工具调用的增量数据
-     */
-    private suspend fun processToolCallChunk(
-        index: Int,
-        deltaCall: JSONObject,
+    private suspend fun emitCompletedChatTools(state: StreamingState, emitter: StreamEmitter) {
+        emitCompletedTools(state.chatTools.complete(), state, emitter)
+    }
+
+    private suspend fun emitCompletedTools(
+        calls: List<JSONObject>,
         state: StreamingState,
-        emitter: StreamEmitter
+        emitter: StreamEmitter,
     ) {
-        // 获取或创建该index的累积对象
-        val accumulated = state.accumulatedToolCalls.getOrPut(index) {
-            createToolCallAccumulator(index)
-        }
-
-        // 更新id和type
-        deltaCall.optString("id", "").trim().let {
-            if (it.isNotEmpty()) {
-                state.toolCallState.bindProviderCallId(index, it)
-                accumulated.put("id", it)
-            }
-        }
-        deltaCall.optString("type", "").let {
-            if (it.isNotEmpty()) accumulated.put("type", it)
-        }
-
-        // 处理function字段
-        val deltaFunction = deltaCall.optJSONObject("function") ?: return
-        val accFunction = accumulated.getJSONObject("function")
-        
-        // 处理工具名
-        val name = deltaFunction.optString("name", "")
-        if (name.isNotEmpty()) {
-            accFunction.put("name", name)
-            // 流式输出开始标签
-            if (state.toolCallState.nameEmitted[index] != true) {
-                val toolTagName = state.toolCallState.getTagName(index)
-                val toolStartTag = if (state.toolCallState.emitted[index] != true) {
-                    state.toolCallState.emitted[index] = true
-                    buildString {
-                        append("\n<")
-                        append(toolTagName)
-                        append(" name=\"")
-                        append(escapeXml(name))
-                        append("\"")
-                        append(" provider_name=\"")
-                        append(escapeXml(providerType.name))
-                        append("\"")
-                        accumulated.optString("id", "").takeIf { it.isNotBlank() }?.let { callId ->
-                            append(" provider_call_id=\"")
-                            append(escapeXml(callId))
-                            append("\"")
-                        }
-                        state.providerResponseId?.takeIf { it.isNotBlank() }?.let { responseId ->
-                            append(" provider_response_id=\"")
-                            append(escapeXml(responseId))
-                            append("\"")
-                        }
-                        append(">")
-                    }
-                } else {
-                    ""
-                }
-                if (toolStartTag.isNotEmpty()) {
-                    emitter.emitTag(toolStartTag)
-                }
-                state.toolCallState.nameEmitted[index] = true
-
-                // 如果参数先到，工具名后到，在此处一次性补喂已累计参数
-                val canonicalArgs = accFunction.optString("arguments", "")
-                if (canonicalArgs.isNotEmpty()) {
-                    feedParserFromCanonical(index, canonicalArgs, state, emitter)
-                }
-            }
-        }
-        
-        // 处理参数
-        val args = deltaFunction.optString("arguments", "")
-        if (args.isNotEmpty()) {
-            val currentArgs = accFunction.optString("arguments", "")
-            val mergedArgs = mergeCanonicalArgs(currentArgs, args)
-            val changed = mergedArgs != currentArgs
-            if (changed) {
-                accFunction.put("arguments", mergedArgs)
-                if (state.toolCallState.nameEmitted[index] == true) {
-                    feedParserFromCanonical(index, mergedArgs, state, emitter)
-                }
-            }
-        }
-    }
-
-    /**
-     * 合并 tool arguments（单一路径）：
-     * - 默认将 incoming 视为增量追加；
-     * - 若 incoming 为前缀扩展快照（incoming startsWith existing），则直接替换为快照。
-     */
-    private fun mergeCanonicalArgs(existing: String, incoming: String): String {
-        if (incoming.isEmpty()) return existing
-        if (existing.isEmpty()) return incoming
-
-        // 增量通道：默认直接追加；若供应商偶发回传完整快照，则直接切换为快照值。
-        return if (incoming.startsWith(existing)) incoming else existing + incoming
-    }
-
-    /**
-     * 基于 canonical arguments 与 fedLength 游标，向解析器仅喂入新增部分。
-     */
-    private suspend fun feedParserFromCanonical(
-        index: Int,
-        canonicalArgs: String,
-        state: StreamingState,
-        emitter: StreamEmitter
-    ): Int {
-        val previousFedLength = (state.toolCallState.fedLength[index] ?: 0).coerceAtLeast(0)
-        val safeFedLength = previousFedLength.coerceAtMost(canonicalArgs.length)
-        if (safeFedLength == canonicalArgs.length) {
-            state.toolCallState.fedLength[index] = safeFedLength
-            return 0
-        }
-
-        val deltaToFeed = canonicalArgs.substring(safeFedLength)
-        val events = state.toolCallState.getParser(index).feed(deltaToFeed)
-        emitter.handleJsonEvents(events)
-        state.toolCallState.fedLength[index] = canonicalArgs.length
-        return deltaToFeed.length
-    }
-
-    private fun getAccumulatedToolArguments(state: StreamingState, index: Int): String {
-        return state.accumulatedToolCalls[index]
-            ?.optJSONObject("function")
-            ?.optString("arguments", "")
-            ?: ""
-    }
-
-    /**
-     * 处理工具调用的增量数据
-     */
-    private suspend fun emitCompletedChatTools(
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        // 如果正在思考模式，收到工具调用时应先关闭思考标签
         if (state.isInReasoningMode) {
             state.isInReasoningMode = false
             emitter.emitTag("</think>")
             state.hasEmittedThinkStart = false
         }
-
-        for (call in state.chatTools.complete()) {
-            val index = call.getInt("index")
-            processToolCallChunk(index, call, state, emitter)
-            closeToolCallIfOpen(index, state, emitter)
-        }
-    }
-
-    private suspend fun closeToolCallIfOpen(
-        index: Int,
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        if (state.toolCallState.closed[index] == true || state.toolCallState.nameEmitted[index] != true) {
-            return
-        }
-
-        val accumulatedArgsBeforeFlush = getAccumulatedToolArguments(state, index)
-        val toolTagName =
-            requireNotNull(state.toolCallState.tagNames[index]) {
-                "Missing tool XML tag name for streaming tool call index=$index"
-            }
-
-        val parser = state.toolCallState.getParser(index)
-        val events = parser.flush()
-        emitter.handleJsonEvents(events)
-
-        if (parser.hasUnfinishedParam()) {
-            val parsedAsJson = runCatching { JSONObject(accumulatedArgsBeforeFlush) }.isSuccess
-            if (parsedAsJson) {
-                AppLogger.w(
-                    "AIService",
-                    "Tool 参数解析器状态未闭合，但累计 arguments 已是合法 JSON，强制补全标签收尾，index=$index"
-                )
-                emitter.emitTag("</param>")
-                emitter.emitTag("\n</$toolTagName>")
-                state.toolCallState.closed[index] = true
-                return
-            }
-
-            AppLogger.w(
-                "AIService",
-                "检测到未完成的 tool 参数，跳过自动补 </tool>，index=$index, argsLen=${accumulatedArgsBeforeFlush.length}"
-            )
-            return
-        }
-
-        emitter.emitTag("\n</$toolTagName>")
-        state.toolCallState.closed[index] = true
-    }
-
-    private fun hasOpenToolCalls(state: StreamingState): Boolean {
-        return state.toolCallState.nameEmitted.any { (index, emitted) ->
-            emitted && state.toolCallState.closed[index] != true
-        }
-    }
-
-    private suspend fun closeAllOpenToolCalls(
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        if (!hasOpenToolCalls(state)) return
-
-        val sortedIndices = state.accumulatedToolCalls.keys.sorted()
-        for (index in sortedIndices) {
-            closeToolCallIfOpen(index, state, emitter)
+        if (calls.isNotEmpty()) {
+            // 工具组置于所有思考/正文之后，避免纯思考检测吞调用、并行 XML 嵌套和重放文本边界。
+            emitter.emitContent(convertToolCallsToXml(JSONArray(calls), state.providerResponseId))
         }
     }
 
@@ -2565,73 +2270,19 @@ open class OpenAIProvider(
             processContentDelta("", missingText, state, emitter)
         }
 
-        if (!enableToolCall) {
-            return
+        val calls = state.responsesTools.complete(responseObj.optJSONArray("output"))
+        require(enableToolCall || calls.isEmpty()) {
+            "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
         }
-        val terminalOutput = responseObj.optJSONArray("output") ?: return
-        for (terminalOutputIndex in 0 until terminalOutput.length()) {
-            val item = terminalOutput.optJSONObject(terminalOutputIndex) ?: continue
-            if (item.optString("type", "") != "function_call") {
-                continue
-            }
+        emitCompletedTools(calls, state, emitter)
+    }
 
-            val callId = item.optString("call_id", item.optString("id", "")).trim()
-            val index =
-                state.toolCallState.resolveTerminalIndex(
-                    terminalOutputIndex = terminalOutputIndex,
-                    callId = callId,
-                )
-            val accumulated = state.accumulatedToolCalls[index]
-            val existingFunction = accumulated?.optJSONObject("function")
-            val existingName = existingFunction?.optString("name", "").orEmpty()
-            val terminalName = item.optString("name", "")
-            val diagnosticCallId = callId.ifBlank { "output_index_$index" }
-            OpenAIResponsesTerminalSnapshot.requireCompatibleToolName(
-                callId = diagnosticCallId,
-                streamedName = existingName,
-                terminalName = terminalName,
-            )
-
-            val existingArguments = existingFunction?.optString("arguments", "").orEmpty()
-            val terminalArguments = item.optString("arguments", "")
-            val argumentsUpdate =
-                OpenAIResponsesTerminalSnapshot.toolArgumentsUpdate(
-                    callId = diagnosticCallId,
-                    streamedArguments = existingArguments,
-                    terminalArguments = terminalArguments,
-                )
-            if (state.toolCallState.closed[index] == true) {
-                if (argumentsUpdate.isNotEmpty()) {
-                    throw OpenAIResponsesProtocolException(
-                        "Responses tool call $diagnosticCallId received terminal arguments " +
-                            "after its XML projection was closed"
-                    )
-                }
-                continue
-            }
-
-            val completedCall =
-                JSONObject().apply {
-                    put("index", index)
-                    if (callId.isNotEmpty()) {
-                        put("id", callId)
-                    }
-                    put("type", "function")
-                    put(
-                        "function",
-                        JSONObject().apply {
-                            if (terminalName.isNotEmpty()) {
-                                put("name", terminalName)
-                            }
-                            if (argumentsUpdate.isNotEmpty()) {
-                                put("arguments", argumentsUpdate)
-                            }
-                        }
-                    )
-                }
-            processToolCallChunk(index, completedCall, state, emitter)
-            state.lastProcessedToolIndex = index
+    private fun requireResponsesOutputIndex(event: JSONObject): Int {
+        val value = event.opt("output_index")
+        if (value !is Number || value.toDouble() != value.toInt().toDouble() || value.toInt() < 0) {
+            throw OpenAIResponsesProtocolException("Responses tool requires a nonnegative integer output_index")
         }
+        return value.toInt()
     }
 
     private suspend fun processResponsesStreamingEvent(
@@ -2705,7 +2356,7 @@ open class OpenAIProvider(
                         delta = delta,
                     )
                 if (projectedText.isNotEmpty()) {
-                    processContentDelta(projectedText, "", state, emitter)
+                    emitCompletedResponsesReasoningText(projectedText, state, emitter)
                 }
             }
 
@@ -2747,7 +2398,7 @@ open class OpenAIProvider(
             "response.output_item.added", "response.output_item.done" -> {
                 val outputIndex = jsonResponse.optInt("output_index", -1)
                 val item = jsonResponse.optJSONObject("item")
-                if (outputIndex < 0 || item == null) {
+                if (item == null) {
                     return
                 }
 
@@ -2783,127 +2434,29 @@ open class OpenAIProvider(
                     return
                 }
 
-                if (!enableToolCall || item.optString("type", "") != "function_call") {
-                    return
-                }
-
-                val functionObj = JSONObject().apply {
-                    val name = item.optString("name", "")
-                    if (name.isNotEmpty()) {
-                        put("name", name)
+                if (item.optString("type", "") == "function_call") {
+                    require(enableToolCall) {
+                        "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
                     }
+                    state.responsesTools.item(requireResponsesOutputIndex(jsonResponse), item)
                 }
-
-                val deltaCall = JSONObject().apply {
-                    put("index", outputIndex)
-                    val callId = item.optString("call_id", item.optString("id", ""))
-                    if (callId.isNotEmpty()) {
-                        put("id", callId)
-                    }
-                    put("type", "function")
-                    put("function", functionObj)
-                }
-
-                // 对于 output_item 事件，仅更新工具元信息（name/id）。
-                // 参数统一由 response.function_call_arguments.delta 通道累积，避免快照+增量混拼导致 JSON 破坏。
-                processToolCallChunk(outputIndex, deltaCall, state, emitter)
-                state.lastProcessedToolIndex = outputIndex
-                // 某些供应商会先发送 output_item.done，随后才发送 function_call_arguments.delta。
-                // 因此不在 output_item.done 阶段关闭工具调用，改由
-                // response.function_call_arguments.done / response.completed 统一收口。
             }
 
-            "response.function_call_arguments.delta" -> {
-                if (!enableToolCall) return
-                val outputIndex = jsonResponse.optInt("output_index", -1)
-                if (outputIndex < 0) return
-
-                val deltaCall = JSONObject().apply {
-                    put("index", outputIndex)
-                    put("type", "function")
-                    put(
-                        "function",
-                        JSONObject().apply {
-                            val name = jsonResponse.optString("name", "")
-                            if (name.isNotEmpty()) {
-                                put("name", name)
-                            }
-                            val delta = jsonResponse.optString("delta", "")
-                            if (delta.isNotEmpty()) {
-                                put("arguments", delta)
-                            }
-                        }
-                    )
+            "response.function_call_arguments.delta", "response.function_call_arguments.done" -> {
+                require(enableToolCall) {
+                    "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
                 }
-
-                processToolCallChunk(outputIndex, deltaCall, state, emitter)
-                state.lastProcessedToolIndex = outputIndex
-            }
-
-            "response.function_call_arguments.done" -> {
-                if (!enableToolCall) return
-                val outputIndex = jsonResponse.optInt("output_index", -1)
-                if (outputIndex >= 0) {
-                    val accumulated = state.accumulatedToolCalls[outputIndex]
-                    val existingFunction = accumulated?.optJSONObject("function")
-                    val existingName = existingFunction?.optString("name", "").orEmpty()
-                    val completedName = jsonResponse.optString("name", "")
-                    val callId =
-                        jsonResponse.optString("call_id", "").trim().ifBlank {
-                            state.toolCallState.providerCallIdByIndex[outputIndex].orEmpty()
-                        }
-                    val diagnosticCallId = callId.ifBlank { "output_index_$outputIndex" }
-                    OpenAIResponsesTerminalSnapshot.requireCompatibleToolName(
-                        callId = diagnosticCallId,
-                        streamedName = existingName,
-                        terminalName = completedName,
-                    )
-
-                    val existingArguments =
-                        existingFunction?.optString("arguments", "").orEmpty()
-                    val completedArguments = jsonResponse.optString("arguments", "")
-                    val argumentsUpdate =
-                        OpenAIResponsesTerminalSnapshot.toolArgumentsUpdate(
-                            callId = diagnosticCallId,
-                            streamedArguments = existingArguments,
-                            terminalArguments = completedArguments,
-                        )
-                    if (
-                        callId.isNotEmpty() ||
-                            completedName.isNotEmpty() ||
-                            argumentsUpdate.isNotEmpty()
-                    ) {
-                        // arguments.done 是该工具参数的最终快照。若兼容 endpoint 没有发送
-                        // delta，必须先把完整参数交给同一个增量解析器，再关闭 XML 标签。
-                        val completedCall =
-                            JSONObject().apply {
-                                put("index", outputIndex)
-                                if (callId.isNotEmpty()) {
-                                    put("id", callId)
-                                }
-                                put("type", "function")
-                                put(
-                                    "function",
-                                    JSONObject().apply {
-                                        if (completedName.isNotEmpty()) {
-                                            put("name", completedName)
-                                        }
-                                        if (argumentsUpdate.isNotEmpty()) {
-                                            put("arguments", argumentsUpdate)
-                                        }
-                                    }
-                                )
-                            }
-                        processToolCallChunk(outputIndex, completedCall, state, emitter)
-                    }
-                    closeToolCallIfOpen(outputIndex, state, emitter)
-                    state.lastProcessedToolIndex = outputIndex
-                }
+                state.responsesTools.arguments(
+                    index = requireResponsesOutputIndex(jsonResponse),
+                    event = jsonResponse,
+                    snapshot = eventType == "response.function_call_arguments.done",
+                )
             }
 
             "response.completed" -> {
                 val responseObj = jsonResponse.optJSONObject("response")
-                val usage = responseObj?.optJSONObject("usage")
+                    ?: throw OpenAIResponsesProtocolException("Responses completed event is missing response")
+                val usage = responseObj.optJSONObject("usage")
                 val reasoningTokens =
                     usage
                         ?.optJSONObject("output_tokens_details")
@@ -2933,7 +2486,6 @@ open class OpenAIProvider(
                 // completed 携带完整 response 快照。部分兼容网关会省略中间文本或 function_call
                 // 事件，因此这里只补齐尚未发出的尾部，不撤回或重复已经确认的内容。
                 reconcileCompletedResponsesOutput(responseObj, state, emitter)
-                closeAllOpenToolCalls(state, emitter)
                 applyUsageToCounters(usage, onTokensUpdated)
                 state.hasCompletedResponsesTerminal = true
             }
@@ -2989,7 +2541,6 @@ open class OpenAIProvider(
                         ?: responseObj?.optString("status", "")
                             ?.takeIf { it.isNotBlank() }
                         ?: eventType
-                closeAllOpenToolCalls(state, emitter)
                 throw OpenAIResponsesTerminalException(
                     eventType = eventType,
                     message = context.getString(R.string.openai_error_response_failed, details)
@@ -3036,8 +2587,6 @@ open class OpenAIProvider(
     private suspend fun handleFinishReason(
         finishReason: String,
         state: StreamingState,
-        emitter: StreamEmitter,
-        onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit
     ) {
         val normalizedFinishReason = finishReason.trim()
         if (normalizedFinishReason.isEmpty() ||
@@ -3052,22 +2601,6 @@ open class OpenAIProvider(
             "AI_CHAT_INCOMPLETE: finish_reason=$normalizedFinishReason"
         }
         state.chatFinishReason = normalizedFinishReason
-        emitCompletedChatTools(state, emitter)
-
-        if (hasOpenToolCalls(state)) {
-            closeAllOpenToolCalls(state, emitter)
-            AppLogger.d("AIService", "Tool Call流式收尾，finish_reason=$normalizedFinishReason")
-
-            onTokensUpdated(
-                tokenCacheManager.totalInputTokenCount,
-                tokenCacheManager.cachedInputTokenCount,
-                tokenCacheManager.outputTokenCount
-            )
-
-            // 清空累积器
-            state.accumulatedToolCalls.clear()
-            state.lastProcessedToolIndex = null
-        }
     }
 
     /**
@@ -3204,7 +2737,7 @@ open class OpenAIProvider(
             }
         }
         if (!choice.isNull("finish_reason")) {
-            handleFinishReason(choice.optString("finish_reason"), state, emitter, onTokensUpdated)
+            handleFinishReason(choice.optString("finish_reason"), state)
         }
         applyUsageToCounters(usage, onTokensUpdated)
     }
@@ -3241,9 +2774,7 @@ open class OpenAIProvider(
                 if (data.isEmpty()) continue
                 if (data == "[DONE]") {
                     state.chatDoneReceived = true
-                    if (!useResponsesApi) emitCompletedChatTools(state, emitter)
                     flushImageBuffers(state, emitter)
-                    closeAllOpenToolCalls(state, emitter)
                     if (state.isInReasoningMode) {
                         state.isInReasoningMode = false
                         emitter.emitTag("</think>")
@@ -3342,9 +2873,9 @@ open class OpenAIProvider(
                     "Responses stream ended without response.completed"
                 )
             }
-            
-            closeAllOpenToolCalls(state, emitter)
-
+            // finish_reason 后仍可能收到完整 message 快照和 usage；先核对所有尾块，
+            // 再把调用放在本响应的最终正文之后，避免迟到文本打断 call/result 事务。
+            if (!useResponsesApi) emitCompletedChatTools(state, emitter)
             AppLogger.d(
                 "AIService",
                 "【发送消息】响应流处理完成，总块数: ${state.chunkCount}，输出token: ${tokenCacheManager.outputTokenCount}"
@@ -4273,6 +3804,11 @@ open class OpenAIProvider(
 
                                 if (useResponsesApi) {
                                     val parsed = OpenAIResponsesPayloadAdapter.parseNonStreamingResponse(jsonResponse)
+                                    val completedTools = ResponsesToolCallAccumulator()
+                                        .complete(jsonResponse.optJSONArray("output"))
+                                    require(enableToolCall || completedTools.isEmpty()) {
+                                        "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
+                                    }
 
                                     parsed.reasoningChunks.forEach { reasoningChunk ->
                                         if (reasoningChunk.isNotEmpty()) {
@@ -4292,10 +3828,10 @@ open class OpenAIProvider(
                                         }
                                     }
 
-                                    if (parsed.toolCalls.length() > 0 && enableToolCall) {
+                                    if (completedTools.isNotEmpty()) {
                                         val xmlToolCalls =
                                             convertToolCallsToXml(
-                                                toolCalls = parsed.toolCalls,
+                                                toolCalls = JSONArray(completedTools),
                                             )
                                         if (xmlToolCalls.isNotEmpty()) {
                                             emitter.emitContent(xmlToolCalls)
@@ -4314,6 +3850,21 @@ open class OpenAIProvider(
                                         val messageObj = choice.optJSONObject("message")
 
                                         if (messageObj != null) {
+                                            val reasoningContent =
+                                                messageObj.optString("reasoning_content", "")
+                                            val regularContent = messageObj.optString("content", "")
+
+                                            // 处理思考内容（如果有）
+                                            if (reasoningContent.isNotNullOrEmpty() && !hasEmittedRegularContent) {
+                                                emitter.emitThinkContent(reasoningContent)
+                                            }
+
+                                            // 处理常规内容
+                                            if (regularContent.isNotNullOrEmpty()) {
+                                                hasEmittedRegularContent = true
+                                                emitter.emitContent(regularContent)
+                                            }
+
                                             // 检查是否有tool_calls（Tool Call API）
                                             val toolCalls = messageObj.optJSONArray("tool_calls")
                                             if (toolCalls != null && toolCalls.length() > 0) {
@@ -4328,21 +3879,6 @@ open class OpenAIProvider(
                                                             LlmLogPrivacy.summarizeText(xmlToolCalls).format()
                                                     )
                                                 }
-                                            }
-
-                                            val reasoningContent =
-                                                messageObj.optString("reasoning_content", "")
-                                            val regularContent = messageObj.optString("content", "")
-
-                                            // 处理思考内容（如果有）
-                                            if (reasoningContent.isNotNullOrEmpty() && !hasEmittedRegularContent) {
-                                                emitter.emitThinkContent(reasoningContent)
-                                            }
-
-                                            // 处理常规内容
-                                            if (regularContent.isNotNullOrEmpty()) {
-                                                hasEmittedRegularContent = true
-                                                emitter.emitContent(regularContent)
                                             }
                                         }
                                     }

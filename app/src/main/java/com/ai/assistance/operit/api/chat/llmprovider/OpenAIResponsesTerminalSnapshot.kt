@@ -88,10 +88,10 @@ internal object OpenAIResponsesTerminalSnapshot {
         if (terminalArguments.startsWith(streamedArguments)) {
             return terminalArguments
         }
-        if (
+        if (runCatching {
             ProviderToolCallIdentityContract.canonicalJsonText(streamedArguments) ==
                 ProviderToolCallIdentityContract.canonicalJsonText(terminalArguments)
-        ) {
+        }.getOrDefault(false)) {
             return ""
         }
         throw OpenAIResponsesProtocolException(

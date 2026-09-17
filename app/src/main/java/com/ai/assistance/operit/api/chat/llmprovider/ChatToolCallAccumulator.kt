@@ -60,7 +60,10 @@ internal class ChatToolCallAccumulator {
         val result = calls.map { (index, call) ->
             require(call.id.isNotBlank() && ids.add(call.id)) { "Missing or duplicate Chat tool call ID" }
             require(call.name.isNotBlank()) { "Missing Chat tool name" }
-            JSONObject(call.arguments) // 参数必须是完整对象；空串/残缺参数不能冒充 {}。
+            val parser = org.json.JSONTokener(call.arguments)
+            require(parser.nextValue() is JSONObject && parser.nextClean() == '\u0000') {
+                "Chat tool arguments must be one complete JSON object"
+            }
             JSONObject().put("index", index).put("id", call.id).put("type", "function")
                 .put("function", JSONObject().put("name", call.name).put("arguments", call.arguments))
         }

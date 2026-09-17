@@ -25,6 +25,202 @@ import org.mockito.kotlin.whenever
 import org.mockito.kotlin.any
 
 class RelayToolCompatibilityTest {
+    private fun responseEvent(type: String) = JSONObject().put("type", type)
+    private fun responseCall(id: String, arguments: String = "{}") = JSONObject()
+        .put("type", "function_call").put("id", "fc_$id").put("call_id", id)
+        .put("name", "lookup").put("arguments", arguments)
+    private fun completed(vararg calls: JSONObject) = responseEvent("response.completed")
+        .put("response", JSONObject().put("id", "resp_fixture").put("status", "completed")
+            .put("output", JSONArray(calls.toList())))
+    private fun sse(events: List<JSONObject>) = events.joinToString("") { "data: $it\n\n" }
+
+    @Test fun responsesParallelToolsAndLateReasoningStayOutsideOneAnother() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                val first = responseCall("a", "{\"text\":\"haha\"}")
+                val second = responseCall("b", "{\"nested\":{\"enabled\":true,\"items\":[1,2]}}")
+                val events = listOf(
+                    responseEvent("response.reasoning_text.delta").put("output_index", 0)
+                        .put("content_index", 0).put("delta", "Plan."),
+                    responseEvent("response.output_item.added").put("output_index", 1)
+                        .put("item", JSONObject(first.toString()).put("arguments", "")),
+                    responseEvent("response.output_item.added").put("output_index", 2)
+                        .put("item", JSONObject(second.toString()).put("arguments", "")),
+                    responseEvent("response.function_call_arguments.delta").put("output_index", 1)
+                        .put("delta", "{\"text\":\""),
+                    responseEvent("response.function_call_arguments.delta").put("output_index", 2)
+                        .put("delta", second.getString("arguments")),
+                    responseEvent("response.function_call_arguments.delta").put("output_index", 1).put("delta", "ha"),
+                    responseEvent("response.function_call_arguments.delta").put("output_index", 1).put("delta", "ha"),
+                    responseEvent("response.function_call_arguments.delta").put("output_index", 1).put("delta", "\"}"),
+                    responseEvent("response.reasoning_text.done").put("output_index", 0)
+                        .put("content_index", 0).put("text", "Plan. Refined."),
+                    responseEvent("response.output_text.delta").put("delta", "I will look up both."),
+                    responseEvent("response.reasoning_text.delta").put("output_index", 0)
+                        .put("content_index", 0).put("delta", " Late reasoning."),
+                    completed(first, second),
+                )
+                server.enqueue(MockResponse().setBody(sse(events)))
+                server.start()
+                val output = StringBuilder()
+                StreamProvider(server.url("/v1/responses").toString(), true).sendMessage(mock(),
+                    listOf(PromptTurn(PromptTurnKind.USER, "look up")), emptyList(), true, true, null)
+                    .collect { output.append(it) }
+                val invocations = com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager.extractToolInvocations(output.toString())
+                assertEquals(listOf("a", "b"), invocations.map { it.providerCallId })
+                assertEquals("haha", invocations[0].tool.parameters.single().value)
+                assertTrue(output.indexOf("</think>") < output.indexOf("<tool_"))
+                assertTrue(output.contains("<think> Late reasoning.</think>"))
+                val closed = output.toString() + invocations.joinToString("") {
+                    "\n<tool_result name=\"lookup\" provider_call_id=\"${it.providerCallId}\"><content>ok</content></tool_result>"
+                } + "\nFinal report"
+                assertEquals(closed, com.ai.assistance.operit.core.chat.AssistantReplayHistoryProjector.requireClosed(closed, "assistant_completion"))
+                val saved = com.ai.assistance.operit.services.core.MessageProcessingDelegate.projectFailedAssistantMessage(
+                    com.ai.assistance.operit.data.model.ChatMessage(sender = "ai", timestamp = 1L), closed, null, 2L,
+                )
+                assertEquals(closed, saved?.content)
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
+    @Test fun failedResponsesNeverPublishExecutableToolsOrRepeatPost() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            val tool = responseCall("a")
+            for (ending in listOf("response.failed", "response.incomplete", "response.cancelled", "eof", "done")) {
+                MockWebServer().use { server ->
+                    val prefix = sse(listOf(
+                        responseEvent("response.output_text.delta").put("delta", "Received answer."),
+                        responseEvent("response.output_item.added").put("output_index", 1).put("item", tool),
+                        responseEvent("response.function_call_arguments.done").put("output_index", 1).put("arguments", "{}"),
+                    ))
+                    val suffix = when (ending) {
+                        "eof" -> ""
+                        "done" -> "data: [DONE]\n\n"
+                        else -> sse(listOf(responseEvent(ending).put("response", JSONObject().put("status", "failed"))))
+                    }
+                    server.enqueue(MockResponse().setBody(prefix + suffix))
+                    server.start()
+                    val output = StringBuilder()
+                    val context = mock<Context>()
+                    whenever(context.getString(any())).thenReturn("failed")
+                    val result = runCatching {
+                        StreamProvider(server.url("/v1/responses").toString(), true).sendMessage(context,
+                            listOf(PromptTurn(PromptTurnKind.USER, "look up")), emptyList(), true, true, null)
+                            .collect { output.append(it) }
+                    }
+                    assertTrue("$ending must fail", result.isFailure)
+                    assertEquals("Received answer.", output.toString())
+                    assertEquals(1, server.requestCount)
+                }
+            }
+        }
+    }
+
+    @Test fun nonStreamingChatPlacesReasoningAndTextBeforeTools() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                val response = JSONObject().put("choices", JSONArray().put(JSONObject().put("finish_reason", "tool_calls")
+                    .put("message", JSONObject().put("reasoning_content", "Plan.").put("content", "Working.")
+                        .put("tool_calls", JSONArray().put(fragment(0, "lookup", "{}", "a"))))))
+                server.enqueue(MockResponse().setBody(response.toString()))
+                server.start()
+                val output = StringBuilder()
+                StreamProvider(server.url("/v1/chat/completions").toString()).sendMessage(mock(),
+                    listOf(PromptTurn(PromptTurnKind.USER, "lookup")), emptyList(), true, false, null)
+                    .collect { output.append(it) }
+                val closed = output.toString() + "\n<tool_result name=\"lookup\" provider_call_id=\"a\"><content>ok</content></tool_result>"
+                assertEquals(closed, com.ai.assistance.operit.core.chat.AssistantReplayHistoryProjector.requireClosed(closed, "assistant_completion"))
+                assertTrue(output.indexOf("Working.") < output.indexOf("<tool_"))
+            }
+        }
+    }
+
+    @Test fun responsesCancellationDoesNotFlushBufferedTools() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                val call = responseCall("a")
+                server.enqueue(MockResponse().setBody(sse(listOf(
+                    responseEvent("response.output_item.added").put("output_index", 1).put("item", call),
+                    responseEvent("response.output_text.delta").put("delta", "Received."),
+                    completed(call),
+                ))))
+                server.start()
+                val provider = StreamProvider(server.url("/v1/responses").toString(), true)
+                val context = mock<Context>()
+                whenever(context.getString(any())).thenReturn("cancelled")
+                val output = StringBuilder()
+                val result = runCatching {
+                    provider.sendMessage(context, listOf(PromptTurn(PromptTurnKind.USER, "lookup")),
+                        emptyList(), true, true, null).collect {
+                        output.append(it)
+                        provider.cancelStreaming()
+                    }
+                }
+                assertTrue(result.isFailure)
+                assertEquals("Received.", output.toString())
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
+    @Test fun responsesInvalidOrDisabledToolGroupFailsWithoutPublishingAnyCall() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            for (streaming in listOf(true, false)) for (native in listOf(true, false)) {
+                MockWebServer().use { server ->
+                    val terminal = completed(responseCall("a"), responseCall("b", if (native) "{" else "{}"))
+                    val body = if (streaming) sse(listOf(terminal)) else terminal.getJSONObject("response").toString()
+                    server.enqueue(MockResponse().setBody(body))
+                    server.start()
+                    val context = mock<Context>()
+                    whenever(context.getString(any())).thenReturn("failed")
+                    val output = StringBuilder()
+                    val result = runCatching {
+                        StreamProvider(server.url("/v1/responses").toString(), true, native).sendMessage(context,
+                            listOf(PromptTurn(PromptTurnKind.USER, "lookup")), emptyList(), true, streaming, null)
+                            .collect { output.append(it) }
+                    }
+                    assertTrue(result.isFailure)
+                    assertFalse(output.contains("<tool"))
+                    assertEquals(1, server.requestCount)
+                }
+            }
+        }
+    }
+
+    @Test fun responsesReasoningThenToolIsExecutableAndReplayClosed() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                val call = JSONObject().put("type", "function_call").put("id", "fc_a")
+                    .put("call_id", "call_a").put("name", "use_package")
+                    .put("arguments", "{\"package_name\":\"search_fixture\"}")
+                val events = listOf(
+                    JSONObject().put("type", "response.reasoning_text.delta").put("output_index", 0)
+                        .put("content_index", 0).put("delta", "I will activate search."),
+                    JSONObject().put("type", "response.output_item.added").put("output_index", 1)
+                        .put("item", JSONObject(call.toString()).put("arguments", "")),
+                    JSONObject().put("type", "response.function_call_arguments.done").put("output_index", 1)
+                        .put("arguments", call.getString("arguments")),
+                    JSONObject().put("type", "response.completed").put("response", JSONObject()
+                        .put("id", "resp_fixture").put("status", "completed").put("output", JSONArray().put(call))),
+                )
+                server.enqueue(MockResponse().setBody(events.joinToString("") { "data: $it\n\n" }))
+                server.start()
+                val output = StringBuilder()
+                StreamProvider(server.url("/v1/responses").toString(), responses = true).sendMessage(mock(),
+                    listOf(PromptTurn(PromptTurnKind.USER, "search")), emptyList(), true, true, null)
+                    .collect { output.append(it) }
+                val visible = com.ai.assistance.operit.util.ChatUtils.removeThinkingContent(output.toString())
+                assertTrue("Native tool was swallowed by thinking: $output", visible.contains("provider_call_id=\"call_a\""))
+                val completed = output.toString() +
+                    "\n<tool_result name=\"use_package\" provider_call_id=\"call_a\"><content>activated</content></tool_result>\nFinal answer"
+                assertEquals(completed, com.ai.assistance.operit.core.chat.AssistantReplayHistoryProjector
+                    .requireClosed(completed, "assistant_completion"))
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
     @Test fun proxyHistoryKeepsNestedJsonTypesRatherThanDoubleEncodingTheObject() {
         Mockito.mockStatic(KiyoriLogger::class.java).use {
             val xml = "<tool name=\"package_proxy\" provider_call_id=\"proxy_a\"><param name=\"tool_name\">browser:inspect</param>" +
@@ -155,7 +351,10 @@ class RelayToolCompatibilityTest {
                 "data: " + JSONObject().put("choices",JSONArray().put(JSONObject().put("delta",JSONObject().put("tool_calls",it)))) + "\n\n"
             })
             for (prefix in prefixes) MockWebServer().use { server ->
-                server.enqueue(MockResponse().setBody(prefix + "data: $snapshot\n\ndata: $snapshot\n\ndata: [DONE]\n\n"))
+                val lateSnapshot = JSONObject(snapshot.toString()).apply {
+                    getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content", "Ready.")
+                }
+                server.enqueue(MockResponse().setBody(prefix + "data: $snapshot\n\ndata: $lateSnapshot\n\ndata: [DONE]\n\n"))
                 server.start()
                 val output = StringBuilder()
                 StreamProvider(server.url("/v1/chat/completions").toString()).sendMessage(mock(),
@@ -164,6 +363,7 @@ class RelayToolCompatibilityTest {
                 assertEquals(1,Regex("provider_call_id=\"a\"").findAll(output).count())
                 assertEquals(1,Regex("provider_call_id=\"b\"").findAll(output).count())
                 assertTrue(output.contains("a.txt"))
+                assertTrue(output.indexOf("Ready.") < output.indexOf("<tool_"))
                 assertEquals(1,server.requestCount)
             }
         }
@@ -199,8 +399,12 @@ class RelayToolCompatibilityTest {
         }
     }
 
-    private class StreamProvider(url: String) : OpenAIProvider(url,SingleApiKeyProvider("test"),
-        "test",OkHttpClient.Builder().retryOnConnectionFailure(false).build(),enableToolCall=true) {
+    private class StreamProvider(url: String, responses: Boolean = false, native: Boolean = true) : OpenAIProvider(url,SingleApiKeyProvider("test"),
+        "test",OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
+        endpointProtocol = if (responses) com.ai.assistance.operit.data.model.ApiProtocol.OPENAI_RESPONSES
+            else com.ai.assistance.operit.data.model.ApiProtocol.OPENAI_CHAT_COMPLETIONS, enableToolCall=native) {
+        override val useResponsesApi = responses
+        override val supportsResponsesStreamResumption = false
         override val responseExecutionDispatcher = Dispatchers.Unconfined
         override fun createRequestBody(context: Context,chatHistory: List<PromptTurn>,modelParameters: List<ModelParameter<*>>,
             enableThinking: Boolean,stream: Boolean,availableTools: List<ToolPrompt>?,preserveThinkInHistory: Boolean): RequestBody =

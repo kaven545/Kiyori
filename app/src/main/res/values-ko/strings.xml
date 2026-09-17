@@ -7453,7 +7453,7 @@
     <string name="conversation_audit_export_ai_description">메시지, 이벤트 및 읽을 수 있는 payload를 포함한 UTF-8 일반 텍스트로, AI 분석에 바로 사용할 수 있습니다. 민감한 내용은 가려지며 암호화되지 않습니다.</string>
     <string name="conversation_audit_export_package_title">전체 감사 패키지 내보내기(서명된 ZIP)</string>
     <string name="conversation_audit_export_package_description">로컬 재현 및 가져오기를 위해 이벤트 체인, 개정, 프로젝션, 봉인 및 바이너리 payload를 보존합니다.</string>
-    <string name="message_send_failed_partial">응답 전송이 중단되었습니다. 이미 받은 내용은 보존되었습니다.\n메시지 전송 실패: %1$s</string>
+    <string name="message_send_failed_partial">응답이 정상적으로 완료되지 않았습니다. 안전하게 복구할 수 있는 내용이 저장되었습니다.\n실패 원인: %1$s</string>
     <string name="web_session_cookie_reader_title">웹페이지 Cookie</string>
     <string name="web_session_cookie_reader_subtitle">현재 웹페이지 Cookie 읽기</string>
     <string name="web_session_cookie_reader_card_summary">이 기기에서만 현재 웹페이지 Cookie 읽기</string>

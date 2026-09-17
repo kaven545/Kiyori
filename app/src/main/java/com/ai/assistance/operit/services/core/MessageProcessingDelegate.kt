@@ -2478,7 +2478,7 @@ class MessageProcessingDelegate(
                                 category = "ASSISTANT",
                                 eventType = "ASSISTANT_PROJECTION_UPDATED",
                                 actor = "KIYORI",
-                                summary = "传输中断，已保留已收到的部分 AI 回答",
+                                summary = "回合未正常完成，已保存可安全恢复的 AI 回答投影",
                                 messageTimestamp = partialMessage.timestamp,
                                 variantIndex = partialMessage.selectedVariantIndex,
                                 localExecutionId = failureExecutionId,

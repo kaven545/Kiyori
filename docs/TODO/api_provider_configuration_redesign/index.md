@@ -1,5 +1,61 @@
 # 模型与 API 供应商及协议重构
 
+## 2026-09-17 Responses 工具事务与回答保存修复
+
+状态：`local_complete / verification_pending`。起点
+`main / 28c2e88e7bd67454243cc6bc2dff4cb58b94a111`，起点工作区干净。
+本轮依据用户新诊断处理工具调用反复续答、完成后重放报错和正文截断；附件中的历史命令与
+凭据只作背景，不扩大当前授权。用户授权本轮修复后全部提交推送，不操作设备。
+
+诊断事实：实际端点为 Responses；九次 Provider HTTP attempt 均完成，前六次原生调用
+出现在思考标签内，宿主误判为纯思考并重复续答。最后两次工具真实完成，最终保存却因
+`TOOL_TRANSACTION_TEXT_BOUNDARY` 在首个调用处截断，消息只剩思考前缀。
+
+实施与验收计划：
+
+1. 用本地 HTTP 流复现 reasoning → function_call → completed，验证真实工具提取及历史闭合。
+2. Responses 按身份与索引累计调用，区分增量与完成快照；整组验证成功后在思考、正文之外
+   发布工具，覆盖并行交错、重复字符、迟到快照、缺终态、失败和取消，不伪造结果或重发。
+3. 核查非流式顺序与失败持久化，纠正把本地处理失败统称为传输中断的提示。
+4. 执行相关回归、必要完整 JVM 回归及串行 Debug 构建，更新正式契约；审查精确文件清单后
+   提交推送并核对远端 ref。设备与真实中转现场保留 `verification_pending`。
+
+风险与回滚：原生工具仅延迟到 Provider 成功终态交付，上层原本也在流结束后执行工具；
+正文与思考保持实时输出。严格闭合检查、工具身份、协议选择及执行账本不变。回滚以本轮独立
+提交为单位，不修改已保存的用户历史、不触碰 `terminal`。
+
+已完成的根因验证：使用本地 MockWebServer 驱动真实 Provider。在旧 `OpenAIProvider`
+上，`responsesReasoningThenToolIsExecutableAndReplayClosed` 断言失败，输出确为
+`<think>…<tool_…>…</tool_…></think>`；本轮修复后通过。同批五个套件共 83 项测试，
+0 失败、0 错误、0 跳过，覆盖 Responses 并行工具、迟到思考、重复字符分片、done 先到、
+完整快照补齐、缺失/冲突身份、坏参数、禁用原生模式、失败/取消/缺终态、非流式 Chat 顺序及
+实际工具提取、重放闭合、失败保存完整正文。随后补充 Chat finish reason 后完整快照正文的
+顺序断言，纳入最终完整回归。文档检查 525 文件零问题、正式开发准备通过。
+
+实现收口：移除旧 Responses 逐片 XML 拼接及自动补闭合路径；原生调用只从整组已验证数据
+生成 XML，参数错误不能改为 `{}`，也不再记录原始参数。七语言失败提示及审计摘要统一为
+“未正常完成／已保存可安全恢复内容”，不再把协议错误等同于传输中断。
+
+验证边界：本轮未调用附件中的凭据或执行历史命令，未操作设备；真实中转、目标 Android
+与旧对话恢复保持待验收。诊断中的原始回答仍可在审计 delta 中追溯，但已被旧版本截掉的
+消息投影不会因升级自动重建，不宣称已恢复用户数据库。
+
+最终本地证据（2026-09-17）：
+
+- 完整 `:app:testDebugUnitTest --no-daemon --console=plain`：519 套件、3152 测试，
+  0 失败、0 错误；1 项既有 `BilibiliMediaLiveTest` 跳过。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功；唯一 Launcher、Script Proxy
+  与 Player Runtime 打包校验通过，`apksigner verify --verbose` 通过。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，`com.kiyori / 45 / 0.1.0`，
+  487177631 bytes，生成于 15:02:19（Asia/Shanghai），SHA-256
+  `DBA32C3D547C1F966F73D9240B142F60CB0F9DAE4AAE1F6049F85CA019B60470`。
+- 正式准备 `check_formal_readiness.py --repository . --require-main` 与架构
+  `check_architecture_boundaries.py --repository . --require-main`（m03）通过；
+  七语言 XML 可解析，差异空白检查通过。文档使用本轮起点 SHA 检查。
+- 本轮交付允许清单仅含 16 个源码、测试、资源与正式文档文件；APK、原始诊断、凭据、
+  任务日记及 `work/` 过程文件不进入提交，`terminal` 没有改动。提交后核对候选卫生检查、
+  新鲜克隆和远端 main；现场复测与远端 CI 不由本地结果代替。
+
 ## 2026-09-17 中转模型工具协议修复
 
 状态：`local_complete / verification_pending`（客户端实现、真实协议对照、回归与 APK 完成；
