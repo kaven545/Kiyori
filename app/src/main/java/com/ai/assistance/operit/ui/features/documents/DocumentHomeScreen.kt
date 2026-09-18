@@ -50,7 +50,9 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("全部") }
     var discardRecovery by remember { mutableStateOf(false) }
-    val canOpen = !workspace.busy && workspace.document?.needsRecovery != true &&
+    val officeProtection = officeProtectionState(workspace)
+    val needsRecovery = workspace.document?.needsRecovery == true || officeProtection.requiresConfirmation
+    val canOpen = !workspace.busy && !officeProtection.operating && !needsRecovery &&
         !(workspace.document == null && workspace.recoveryAvailable)
     val recent = workspace.recent.filter { row ->
         val kind = DocumentKind.detect(row.name)
@@ -80,7 +82,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
             workspace.document?.let { document -> item {
                 ElevatedCard(onClick = onContinue, enabled = !workspace.busy, elevation = CardDefaults.elevatedCardElevation(0.dp)) {
                     ListItem(headlineContent = { Text(document.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        overlineContent = { Text("继续当前文档") }, supportingContent = { Text(if (document.needsRecovery) "有未保存修改或待确认写入 · 先处理后再打开其他文件" else document.kind.label) },
+                        overlineContent = { Text("继续当前文档") }, supportingContent = { Text(if (needsRecovery) "有未保存修改或待确认写入 · 先处理后再打开其他文件" else document.kind.label) },
                         leadingContent = { Icon(documentIcon(document.kind), null, tint = MaterialTheme.colorScheme.primary) },
                         trailingContent = { Icon(Icons.Outlined.ChevronRight, null) })
                 }

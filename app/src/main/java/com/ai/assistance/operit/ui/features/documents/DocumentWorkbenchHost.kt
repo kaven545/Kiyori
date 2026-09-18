@@ -104,6 +104,9 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
     var exportRevision by rememberSaveable { mutableLongStateOf(0) }
     var officeExportToken by rememberSaveable { mutableStateOf<String?>(null) }
     val current = workspace.document
+    val officeProtection = officeProtectionState(workspace)
+    val needsRecovery = current?.needsRecovery == true || officeProtection.requiresConfirmation
+    val operating = workspace.busy || officeProtection.operating
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -140,11 +143,11 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
     val back: () -> Unit = {
         when {
             workspace.canCancelRead -> workspace.cancelLoading()
-            workspace.busy -> Unit
+            operating -> Unit
             settings -> settings = false
             // 返回开始页只切换呈现，文档仍归 Workspace 持有；不能等同于丢弃并关闭。
             !home && current != null -> home = true
-            current?.dirty == true || current?.saveUnknown == true -> close = true
+            needsRecovery -> close = true
             else -> workspace.hide()
         }
     }
@@ -165,7 +168,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
                     onContinue = { home = false }, onOpenOffice = onOpenOffice, modifier = Modifier.weight(1f))
             } else {
                 DocumentEditorScreen(workspace, onHome = { home = true }, onSave = saveCurrent,
-                    onSettings = { settings = true }, onClose = { if (current.dirty || current.saveUnknown) closeDocument = true else workspace.clearDocument(false) },
+                    onSettings = { settings = true }, onClose = { if (needsRecovery) closeDocument = true else workspace.clearDocument(false) },
                     onOpenOffice = onOpenOffice, onOpenWebLink = onOpenWebLink, modifier = Modifier.weight(1f))
             }
             if (workspace.busy) {
@@ -184,13 +187,18 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         })
     if (close || closeDocument) AlertDialog(onDismissRequest = { close = false; closeDocument = false },
         icon = { Icon(Icons.Outlined.EditNote, null) }, title = { Text(if (closeDocument) "关闭当前文档？" else "保留修改后返回？") },
-        text = { Text(if (closeDocument) "关闭会丢弃当前未保存的修改。你可以继续编辑并另存副本。" else "保留后可以从工作台继续编辑。原文件不受影响。") },
+        text = { Text(if (current?.kind?.office == true) {
+            "${officeProtection.label}。请先导出当前修订；私有副本不等于已保存到所选位置。操作结果待确认时请先检查目标文件。明确关闭会放弃当前会话，已保留的私有输出不会被删除。"
+        } else if (closeDocument) "关闭会丢弃当前未保存的修改。你可以继续编辑并另存副本。" else "保留后可以从工作台继续编辑。原文件不受影响。") },
         confirmButton = { TextButton(onClick = {
+            if (current?.kind?.office == true) { close = false; closeDocument = false; saveCurrent(); return@TextButton }
             if (closeDocument) { workspace.clearDocument(true); home = true } else workspace.hide()
             close = false; closeDocument = false
-        }) { Text(if (closeDocument) "丢弃修改" else "保留并返回") } },
+        }, enabled = !operating && !officeProtection.uncertain) { Text(if (current?.kind?.office == true) "导出副本" else if (closeDocument) "丢弃修改" else "保留并返回") } },
         dismissButton = { Row {
-            if (close) TextButton(onClick = { close = false; workspace.clearDocument(true, hideAfter = true) }) { Text("丢弃") }
+            if (close || current?.kind?.office == true) TextButton(onClick = {
+                workspace.clearDocument(true, hideAfter = close); close = false; closeDocument = false
+            }, enabled = !operating) { Text("放弃会话") }
             TextButton(onClick = { close = false; closeDocument = false }) { Text("取消") }
         } })
 }

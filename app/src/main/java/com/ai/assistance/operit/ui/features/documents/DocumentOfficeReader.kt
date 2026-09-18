@@ -58,15 +58,16 @@ internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Un
     val document = workspace.document ?: return
     val engine = workspace.officeEngine
     val startup by DocumentOfficeRuntime.state.collectAsState()
+    val protection = officeProtectionState(workspace)
     var menu by remember { mutableStateOf(false) }
     var exports by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         TopAppBar(title = { Column {
             Text(document.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
             Text(if (engine == null) if (workspace.busy) "正在准备办公组件" else "办公组件未就绪"
-                else "原版布局 · 只读预览", style = MaterialTheme.typography.labelSmall)
+                else protection.label, style = MaterialTheme.typography.labelSmall)
         } }, navigationIcon = {
-            DocumentIconButton("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, !workspace.busy, onHome)
+            DocumentIconButton("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, !workspace.busy && !protection.operating, onHome)
         }, actions = {
             Box {
                 DocumentIconButton("更多文档操作", Icons.Outlined.MoreVert) { menu = true }
@@ -82,7 +83,7 @@ internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Un
                     DropdownMenuItem(text = { Text("工作台设置") }, onClick = { menu = false; onSettings() })
                     if (onOpenOffice != null) DropdownMenuItem(text = { Text("办公处理与转换") }, enabled = !workspace.busy,
                         onClick = { menu = false; onOpenOffice() })
-                    DropdownMenuItem(text = { Text("关闭当前文档") }, enabled = !workspace.busy,
+                    DropdownMenuItem(text = { Text("关闭当前文档") }, enabled = !workspace.busy && !protection.operating,
                         onClick = { menu = false; onClose() })
                 }
             }

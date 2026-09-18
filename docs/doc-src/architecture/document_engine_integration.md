@@ -230,7 +230,7 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 - `upstream/manifest.json` 记录三个原始头文件与 MPL 许可证的来源路径、固定 commit 和 SHA-256。
   CMake 对照原生 source lock 检查版本及每个文件摘要；文件变化会重新配置，不能以增量构建绕过校验。
   MPL 许可证随 APK 的 `assets/licenses/libreofficekit.MPL-2.0.txt` 保留。
-  桥仅导出 15 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
+  桥仅导出 16 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
   LOK 后续打包仍须核对共享运行时符号兼容，不能通过 pickFirst 随机选择另一版本。
 - bootstrap 直接调用 `libreofficekit_initialize`，false 或 JNI 异常阻止后续 hook；不用忽略该返回值
   的上游 Java wrapper。原生库加载/初始化进入后只允许一次尝试，失败需要重启所属进程。进程级 Office
@@ -307,6 +307,9 @@ UI 的“浏览／定位光标／选区起点／选区终点”复用同一视�
 初始化内部通过 `DocumentOfficeInitialization` 串行化并保留首次失败；`O01` 至 `O07` 分别定位
 清单、组件文件、APK 资源、私有目录、桥加载、核心启动和后端连接。界面只显示阶段及固定错误类别，
 不泄漏 linker 原始路径或文档正文；同进程再次请求返回原失败，不能静默重试。
+`O06-N1` 至 `N9` 进一步区分路径、目录、核心装载、导出符号、VM、参数分配、资源 bootstrap、
+hook 初始化和返回接口验证。原生只保存固定阶段号；再次初始化的拒绝不能覆盖首次阶段。
+旧的 `O06-FAILED` 不能单独证明其中哪步失败；新阶段码仍需真实现场证据，不可推断实测成功。
 Workspace 将打开错误绑定当前文档，Reader 在失败画布持续提供可选择复制的错误信息，
 关闭瞬时提示不清除该错误；初始化过程显示真实阶段。
 显式设置 `KIYORI_OFFICE_TEST_APK` 可让 `DocumentOfficePackagedRuntimeTest` 使用生产资源准备代码
@@ -350,8 +353,13 @@ Workspace 将打开错误绑定当前文档，Reader 在失败画布持续提供
 APK 打包必须核对所有直接访问的办公条目的压缩方式，不能只核对其名称。解包前后的摘要、
 fontconfig 可写缓存与系统 CJK 字体来源由初始化 owner 验证；宋体等缺少 metric 兼容字体
 可能改变分页，不能用上游拉丁字体包宣称中文版式无差异。
-现有 JNI 为 `hook_2` 传入 `data/profile`，上游 `psp::getFontPath` 从 UserInstallation 拼接
+APK `program/bootstraprc` 指定 `UserInstallation=file://$APP_DATA_DIR/profile`，上游 `psp::getFontPath` 从它拼接
 `user/fonts`，所以随包字体必须解包到 `data/profile/user/fonts`；仅放在 `data/user/fonts` 会被漏读。
+JNI 调用 `hook_2(data/program, nullptr)`：固定上游 `lo_initialize` 对非空 profile 参数还会设置
+`BRAND_BASE_DIR=program/..`，这与 APK 内的 `/assets/share/registry` 和 `/assets/program/bootstraprc`
+冲突。保留 fundamentalrc 的 `BRAND_BASE_DIR=file:///assets`，由 bootstraprc 提供 profile，
+与上游 Android wrapper 不传 profile override 的路径一致。原生探针覆盖参数、成功和 hook 异常；
+这些验证不能代替 Android 核心初始化的现场复测。
 
 固定链接补丁将上游显式 `-lc++_static/-lc++abi` 改为共享运行时并要求 16 KiB 对齐；
 核心编译入口使用 `ENABLE_ANDROID_LOK=TRUE` 跳过 Viewer APK。最终 ELF 导入与 APK 实际共享

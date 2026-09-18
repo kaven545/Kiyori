@@ -101,9 +101,14 @@ API 26、NDK、application ID 和编辑配置，校验必要字体/RDB/registry/
 直接访问的办公资源必须使用 STORE，而不是只保证文件存在。解包使用 AssetManager 的输入另行核验。
 fontconfig 将 `@@APPLICATION_ID@@` 替换为 `com.kiyori`，初始化 owner 必须建立可写 fontconfig
 缓存目录。随包沿用上游拉丁字体，中文来自 `/system/fonts`，不分发无授权宋体；字体替代可能改变分页。
-Kiyori 的 JNI `hook_2` 把 `UserInstallation` 固定在专用数据目录的 `profile`，而
+Kiyori 的 APK `program/bootstraprc` 把 `UserInstallation` 固定在专用数据目录的 `profile`，而
 `vcl/unx/generic/fontmanager/helper.cxx:psp::getFontPath` 在其后追加 `user/fonts`，因此随包字体
 输出到 `unpack/profile/user/fonts`。不能照搬上游未指定独立 profile 时的 `unpack/user/fonts`。
+
+Android JNI 调用 `hook_2(program, nullptr)`，由上述配置提供 profile。固定上游的
+`desktop/source/lib/init.cxx:lo_initialize` 遇到非空 profile 参数时会同时覆盖
+`BRAND_BASE_DIR=program/..`，把 registry 和 bootstraprc 查找从 APK `/assets` 错移到解包目录。
+不能通过再次传入相同 profile URL 来强化配置，也不能靠复制第二份 share 目录掩盖该冲突。
 
 固定 26.2 的断词由 ICU 与 `Library_i18npool.mk` 链接的 `OpenOffice_dat` 提供，
 `breakiterator_unicode.cxx` 使用 `udata_setAppData`。上游 Android 资产规则中残留的 `*.data`

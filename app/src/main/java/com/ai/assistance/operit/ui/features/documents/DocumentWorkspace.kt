@@ -99,7 +99,12 @@ internal class DocumentWorkspace internal constructor(
     var officeOpenError by mutableStateOf<String?>(null); private set
     var pendingOfficeExport by mutableStateOf<DocumentOfficeExportTicket?>(null); private set
     var officeExportRecords by mutableStateOf<List<DocumentOfficeExportRecord>>(emptyList()); private set
-    private var officeDeliveryUnknown = false
+    private var officeDeliveryUnknown by mutableStateOf(false)
+    fun officeProtection(state: DocumentOfficeEngineState? = officeEngine?.state?.value): DocumentOfficeProtection =
+        document?.takeIf { it.kind.office }?.let { documentOfficeProtection(it.id, state, officeDeliveryUnknown) }
+            ?: DocumentOfficeProtection()
+    val needsRecovery: Boolean get() = document?.needsRecovery == true || officeProtection().requiresConfirmation
+    val operationInProgress: Boolean get() = busy || officeProtection().operating
     val canCancelRead: Boolean get() = busy && !writing && loadJob?.isActive == true
     val canUndo: Boolean get() = !busy && undo.isNotEmpty()
     val canRedo: Boolean get() = !busy && redo.isNotEmpty()
@@ -148,8 +153,13 @@ internal class DocumentWorkspace internal constructor(
         hideAfter { onOpen(url) }
     }
     private fun hideAfter(onHidden: (() -> Unit)?) {
-        if (busy) return
+        if (operationInProgress) return
         cancelAi()
+        if (document?.kind?.office == true && officeProtection().requiresConfirmation) {
+            // 原生内容仍在同一进程会话中，不能写入文本 draft.json 冒充可跨进程恢复。
+            error = "办公修改或操作结果尚未确认，请先导出副本，或明确关闭并放弃当前会话"
+            return
+        }
         if (document?.needsRecovery != true) { visible = false; onHidden?.invoke(); return }
         busy = true
         persistDraft(immediate = true)
@@ -160,25 +170,34 @@ internal class DocumentWorkspace internal constructor(
         }
     }
     fun clearDocument(discard: Boolean, hideAfter: Boolean = false) {
-        if (busy) return
-        if (!discard && document?.needsRecovery == true) { error = "请先保存或明确放弃修改；保存结果待确认时请先检查目标文件"; return }
+        if (operationInProgress) return
+        if (!discard && needsRecovery) { error = "请先保存或明确放弃修改；保存结果待确认时请先检查目标文件"; return }
         busy = true
         generation++; loadJob?.cancel(); cancelAi()
         val previousDraft = draftJob
         previousDraft?.cancel()
         val snapshot = document?.snapshot
-        document = null; answer = null; proposal = null; officeOpenError = null
-        undo.clear(); redo.clear()
         scope.launch {
             try {
                 // 清理完成前禁止建立新会话，否则旧删除操作可能删掉新文档的恢复记录。
                 initializationJob?.join()
                 previousDraft?.join()
                 closeOffice()
-                withContext(ioDispatcher) { storageLock.withLock { AtomicFile(File(root, "draft.json")).delete(); snapshot?.delete() } }
+                withContext(ioDispatcher) { storageLock.withLock {
+                    val draft = File(root, "draft.json")
+                    AtomicFile(draft).delete()
+                    // AtomicFile.delete 与 File.delete 都可能只返回失败；不能据此宣布记录已清理。
+                    check(listOf(draft, File(root, "draft.json.bak"), File(root, "draft.json.new")).none { it.exists() }) {
+                        "Document recovery record could not be removed"
+                    }
+                    check(snapshot == null || !snapshot.exists() || snapshot.delete()) { "Document snapshot could not be removed" }
+                } }
+                document = null; answer = null; proposal = null; officeOpenError = null
+                pendingOfficeExport = null; officeDeliveryUnknown = false; officeExportRecords = emptyList()
+                undo.clear(); redo.clear()
                 recoveryAvailable = false
                 if (hideAfter) visible = false
-            } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "旧草稿清理失败" }
+            } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "文档关闭或清理未完成，当前记录已保留" }
             finally { busy = false }
         }
     }
@@ -192,12 +211,16 @@ internal class DocumentWorkspace internal constructor(
      */
     fun prepareOfficeHandoff(onReady: (DocumentOfficeHandoff?) -> Unit) {
         val current = document
-        if (busy || current == null) {
+        if (operationInProgress || current == null) {
             if (current == null) error = "请先打开要处理的文档"
             return
         }
-        if (current.needsRecovery) {
+        if (needsRecovery) {
             error = "当前文档有未保存修改或保存结果待确认，请先处理后再进入办公套件"
+            return
+        }
+        if (current.kind.office && officeEngine?.state?.value?.let { it.source?.identity == current.id && it.contentRevision > 0 } == true) {
+            error = "当前办公内容已修改，请在办公套件中选择已导出的副本；原始快照不包含这些修改"
             return
         }
         busy = true
@@ -267,7 +290,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun newDocument(name: String, initialText: String = "") {
-        if (busy || document?.needsRecovery == true) return
+        if (operationInProgress || needsRecovery) return
         show(); busy = true
         scope.launch {
             try {
@@ -295,7 +318,8 @@ internal class DocumentWorkspace internal constructor(
         show()
         if (busy) { error = "请等待当前文档操作完成"; return }
         if (document?.source == source && document?.environment == environment) return
-        if (document?.needsRecovery == true) { error = "当前文档有未保存修改或保存结果待确认，请先处理或明确关闭当前文档"; return }
+        if (operationInProgress) return
+        if (needsRecovery) { error = "当前文档有未保存修改或保存结果待确认，请先处理或明确关闭当前文档"; return }
         val ticket = ++generation
         loadJob?.cancel(); cancelAi(); error = null; message = null; busy = true
         loadJob = scope.launch {
@@ -746,7 +770,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun restoreDraft() {
-        if (busy || document?.needsRecovery == true) return
+        if (operationInProgress || needsRecovery) return
         busy = true
         scope.launch {
             try {

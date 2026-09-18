@@ -15,6 +15,8 @@ std::mutex lane;
 bool initializationAttempted = false;
 Session* session = nullptr;
 void* library = nullptr;
+// 固定阶段号仅用于启动失败定位，不记录安装路径、文档内容或 linker 原文。
+int startupPhase = 0;
 
 std::string bytes(JNIEnv* env, jbyteArray value, std::size_t limit = 4095) {
     if (!value) throw std::invalid_argument("Missing office path");
@@ -84,16 +86,19 @@ extern "C" JNIEXPORT void JNICALL JNI_OFFICE(initializeNative)(JNIEnv* env, jobj
         jbyteArray libraryDirectory, jbyteArray dataDirectory, jbyteArray cacheDirectory, jbyteArray apkPath, jobject assets) {
     invoke(env, false, [&] {
         if (initializationAttempted) throw std::runtime_error("Office initialization already attempted; restart its process");
+        startupPhase = 1;
         if (!assets) throw std::invalid_argument("Office assets are missing");
         const auto libs = asciiPath(env, libraryDirectory);
         const auto data = asciiPath(env, dataDirectory);
         const auto cache = asciiPath(env, cacheDirectory);
         const auto apk = asciiPath(env, apkPath);
+        startupPhase = 2;
         directory(libs); directory(data); directory(data + "/program"); directory(data + "/profile"); directory(cache);
         struct stat status{};
         const auto core = libs + "/liblo-native-code.so";
         if (lstat(core.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) throw std::runtime_error("Office core is not packaged");
         initializationAttempted = true;
+        startupPhase = 3;
         library = dlopen(core.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!library) {
             // linker 原文可能带应用安装路径，只跨 JNI 提供可操作的固定分类。
@@ -107,14 +112,17 @@ extern "C" JNIEXPORT void JNICALL JNI_OFFICE(initializeNative)(JNIEnv* env, jobj
         using Initialize = jboolean (*)(JNIEnv*, jstring, jstring, jstring, jobject);
         using Hook = LibreOfficeKit* (*)(const char*, const char*);
         using SetJavaVm = void (*)(JavaVM*);
+        startupPhase = 4;
         const auto initialize = reinterpret_cast<Initialize>(dlsym(library, "libreofficekit_initialize"));
         const auto hook = reinterpret_cast<Hook>(dlsym(library, "libreofficekit_hook_2"));
         const auto setJavaVm = reinterpret_cast<SetJavaVm>(dlsym(library, "libreofficekit_set_javavm"));
         if (!initialize || !hook || !setJavaVm) throw std::runtime_error("Office bootstrap symbols are missing");
         // dlopen 不会触发上游 JNI_OnLoad；必须显式注册当前 VM，否则核心的 Android 线程无法附着 JVM。
         JavaVM* vm = nullptr;
+        startupPhase = 5;
         if (env->GetJavaVM(&vm) != JNI_OK || !vm) throw std::runtime_error("Office Java VM is unavailable");
         setJavaVm(vm);
+        startupPhase = 6;
         auto dataString = env->NewStringUTF(data.c_str());
         if (!dataString) throw std::runtime_error("Office bootstrap allocation failed");
         auto cacheString = env->NewStringUTF(cache.c_str());
@@ -122,13 +130,24 @@ extern "C" JNIEXPORT void JNICALL JNI_OFFICE(initializeNative)(JNIEnv* env, jobj
         auto apkString = env->NewStringUTF(apk.c_str());
         if (!apkString) throw std::runtime_error("Office bootstrap allocation failed");
         // 上游 Java wrapper 忽略返回值，这里 false/Java 异常必须阻止调用 hook。
+        startupPhase = 7;
         const bool initialized = initialize(env, dataString, cacheString, apkString, assets) == JNI_TRUE;
         env->DeleteLocalRef(dataString); env->DeleteLocalRef(cacheString); env->DeleteLocalRef(apkString);
         if (env->ExceptionCheck() || !initialized) throw std::runtime_error("Office resource bootstrap failed");
-        auto* office = hook((data + "/program").c_str(), kiyori::office::fileUrl(data + "/profile").c_str());
+        startupPhase = 8;
+        // Android 的共享资源在 APK /assets，不在解包目录。固定上游 lo_initialize 在 profile
+        // 非空时同时覆盖 BRAND_BASE_DIR=program/..，导致 registry/bootstraprc 查找错根。
+        // UserInstallation 已由 APK bootstraprc 的 file://$APP_DATA_DIR/profile 指定。
+        auto* office = hook((data + "/program").c_str(), nullptr);
+        startupPhase = 9;
         session = new Session(office);
+        startupPhase = 10;
         return true;
     });
+}
+
+extern "C" JNIEXPORT jint JNICALL JNI_OFFICE(startupPhaseNative)(JNIEnv* env, jobject) {
+    return invoke<jint>(env, 0, [&] { return startupPhase; });
 }
 
 extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(openNative)(JNIEnv* env, jobject, jbyteArray path, jint type) {

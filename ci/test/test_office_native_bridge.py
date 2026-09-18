@@ -62,11 +62,13 @@ class OfficeNativeBridgeTest(TestCase):
             run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pthread", "-fPIC", "-shared",
                  *include, path(CORE / "office_session.cpp"), path(CORE / "office_jni.cpp"), "-ldl", "-o", bridge])
             run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", *include,
+                 "-I", path(CORE),
                  path(ROOT / "ci/native/office_bootstrap_probe.cpp"), "-o", directory + "/liblo-native-code.so"])
             (Path(temp) / "program").mkdir()
             (Path(temp) / "profile").mkdir()
             run([javac, "-encoding", "UTF-8", "-d", directory, path(ROOT / "ci/native/DocumentOfficeNativeBridge.java")])
-            result = run([java_home + "/bin/java", "-Xcheck:jni", "-cp", directory,
-                          "com.ai.assistance.operit.ui.features.documents.DocumentOfficeNativeBridge", bridge, directory])
-            self.assertIn(b"JNI boundary assertions PASS", result.stdout)
-            self.assertNotIn(b"WARNING", result.stdout + result.stderr)
+            for mode in ("resource", "java_exception", "null_api", "short_api", "hook_exception", "success"):
+                result = run(["env", "KIYORI_OFFICE_PROBE_MODE=" + mode, java_home + "/bin/java", "-Xcheck:jni", "-cp", directory,
+                              "com.ai.assistance.operit.ui.features.documents.DocumentOfficeNativeBridge", bridge, directory, mode])
+                self.assertIn(b"JNI boundary assertions PASS", result.stdout)
+                self.assertNotIn(b"WARNING", result.stdout + result.stderr)

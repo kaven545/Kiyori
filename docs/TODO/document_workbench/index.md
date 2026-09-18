@@ -9,6 +9,43 @@ status: verification_pending
 
 ## 任务契约
 
+### Android hook 覆盖 APK 资源根修复
+
+2026-09-18，用户 20:08 截图进一步报告 `O06-N8-FAILED`，将失败限定到 hook 调用阶段。
+核对固定上游 `desktop/source/lib/init.cxx:lo_initialize`：非空 profile 参数不只设置
+UserInstallation，还会把 `BRAND_BASE_DIR` 改为 `program/..`。Kiyori 的 registry 和 bootstraprc
+实际位于 APK `/assets`，这会使注册表及后续配置查找错根。`unotools/source/config/bootstrap.cxx`
+也从 BRAND_BASE_DIR 构造 bootstraprc 位置；本机随包 bootstraprc 已指定相同的私有 profile。
+
+JNI 改为 `hook_2(data/program, nullptr)`，保留 fundamentalrc 的 APK 资源根并从 bootstraprc
+读取 `file://$APP_DATA_DIR/profile`，与上游 Android wrapper 的参数行为一致。不复制第二份 share、
+不修改核心和既有资源产物、不自动重试。原生参数探针在旧调用上失败，修复后通过；增加 hook 异常与
+成功分支，六种模式在独立 JVM 执行。该配置冲突已由源码确认并修正，手机实际启动仍待复测。
+
+本轮同时完成下述未保存保护，补充磁盘删除静默失败检测：清理失败时保留当前文档记录与可用快照，
+不提前清空或隐藏。最终 `*Document*Test` 为 23 套件、297 项，零失败/错误/跳过；真实 APK 资源准备
+测试已执行。原生 Session/JNI、资源生成及 native 包共 22 项通过，日志
+`work/office-apk-root-native-20260918.log`。最终 Debug 为 `BUILD SUCCESSFUL in 38s`，日志
+`work/office-apk-root-final-20260918.log`；APK 578,530,343 字节，SHA-256
+`fadd638f675dfbe1181709b968649dc15e7289b49a0d9b48d811cd750a17d943`。
+14 库、177 资源、V2 签名和 16 KiB ZIP 对齐通过；正式准备通过。完整架构 `phase=m03` 已通过，
+之后增量仅补磁盘删除检查、hook 参数和相应测试/文档。未安装、未操作设备，真实核心启动、三格式
+显示/编辑/保存往返、持久恢复、中文组合输入和同修订打印仍为 `verification_pending`。
+
+### 原生未保存保护与启动内部阶段定位
+
+从 `ff08506fa` 继续；用户新截图为 `O06-FAILED`，证明失败位于 BOOTSTRAP 调用范围，
+资源准备与桥加载已返回。现有码不能区分核心装载、VM 注册、资源 bootstrap、hook 与 Session 校验，
+不指定未经证实的根因。补充原生阶段只读查询，首次失败后保留阶段；空 API、截断接口、Java 异常与
+bootstrap=false 均由独立 JVM probe 验证。未操作设备，不重编核心，不自动重试启动。
+
+同时补齐办公内容保护：Engine 发布待完成编辑数量和已交付内容修订，Workspace/Host/Home/Reader
+共同消费只读投影。私有密封不等于用户位置保存；未知编辑/保存/交付始终需要处理。
+未导出修改阻止新建、切换、草稿恢复、隐式隐藏和套件交接；显式关闭需确认，真实 close 失败时
+保留当前文档、快照与修改事实。已导出修改也不能使用旧输入快照交接给办公套件。
+本增量不开放正文编辑，不把内存会话当作跨进程恢复；后续仍需持久恢复和原位中文输入。
+验证覆盖状态分类、导出旧修订、未知结果、编辑进行中、关闭失败、私有保存及修改后交接。
+
 ### 安装包现场失败与后续推进顺序
 
 2026-09-18 用户提供 19:16 的安装包截图：工作台首页可见 DOCX 最近记录，打开后显示

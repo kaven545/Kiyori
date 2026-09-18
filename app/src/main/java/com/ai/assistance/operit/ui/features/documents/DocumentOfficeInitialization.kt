@@ -27,11 +27,26 @@ internal data class DocumentOfficeStartupState(
     val failure: DocumentOfficeStartupException? = null,
 )
 
+internal class DocumentOfficeBootstrapException(val phase: Int, cause: Throwable) : IllegalStateException(cause)
+
 /** 只呈现已知阶段和错误类别，不把可能带私有路径、链接或正文的异常原文放进诊断。 */
 internal class DocumentOfficeStartupException(val stage: DocumentOfficeStartupStage, cause: Throwable) :
-    IllegalStateException("${stage.label}失败（${stage.code}-${category(cause)}）。请保留此错误码；重启应用后重新打开，若仍失败请核对安装包。", cause) {
+    IllegalStateException("${stage.label}失败（${stage.code}-${category(cause)}）。${bootstrapDetail(cause)}请保留此错误码；本次未打开或修改文档。", cause) {
     companion object {
+        private fun bootstrapDetail(cause: Throwable): String = if (cause is DocumentOfficeBootstrapException) when (cause.phase) {
+            1 -> "运行路径参数未通过校验。"
+            2 -> "运行目录或核心文件不可访问。"
+            3 -> "系统未能装载办公核心或依赖库。"
+            4 -> "核心启动接口不完整。"
+            5 -> "办公核心未能连接应用运行环境。"
+            6 -> "启动参数分配失败。"
+            7 -> "核心未能读取安装包内的运行资源。"
+            8 -> "办公服务初始化未完成。"
+            9 -> "核心返回的办公接口不可用。"
+            else -> "原生启动阶段未确认。"
+        } else ""
         private fun category(cause: Throwable): String = when (cause) {
+            is DocumentOfficeBootstrapException -> "N${cause.phase.takeIf { it in 1..10 } ?: 0}-${category(requireNotNull(cause.cause))}"
             is java.io.FileNotFoundException, is java.nio.file.NoSuchFileException -> "MISSING"
             is java.nio.file.AccessDeniedException, is SecurityException -> "ACCESS"
             is UnsatisfiedLinkError -> "LINK"
@@ -46,6 +61,14 @@ internal class DocumentOfficeStartupException(val stage: DocumentOfficeStartupSt
                 "Office bootstrap symbols are missing" -> "EXPORTS"
                 "Office resource bootstrap failed" -> "RESOURCES"
                 "Office initialization returned no API" -> "API"
+                "Office API version is incomplete" -> "API_VERSION"
+                "Office runtime directory is not prepared" -> "DIRECTORY"
+                "Office core is not packaged" -> "CORE_FILE"
+                "Office core or its dependencies could not be loaded" -> "LOAD"
+                "Office runtime path must be ASCII" -> "PATH_ASCII"
+                "Office requires normalized path components" -> "PATH_COMPONENT"
+                "Office Java VM is unavailable" -> "VM"
+                "Office bootstrap allocation failed" -> "ALLOCATE"
                 else -> "FAILED"
             }
         }

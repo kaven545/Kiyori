@@ -12,6 +12,16 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentOfficeInitializationTest {
+    @Test fun `bootstrap diagnostic preserves native stage and fixed reason without raw private details`() {
+        val error = DocumentOfficeStartupException(DocumentOfficeStartupStage.BOOTSTRAP,
+            DocumentOfficeBootstrapException(9, IllegalStateException("Office API version is incomplete")))
+        assertTrue(error.message!!.contains("O06-N9-API_VERSION"))
+        assertTrue(error.message!!.contains("接口不可用"))
+        val unknown = DocumentOfficeStartupException(DocumentOfficeStartupStage.BOOTSTRAP,
+            DocumentOfficeBootstrapException(8, IllegalStateException("/private/person.docx")))
+        assertTrue(unknown.message!!.contains("O06-N8-FAILED"))
+        assertFalse(unknown.message!!.contains("person"))
+    }
     @Test fun `concurrent requests share one initialization and one result`() = runTest {
         val owner = DocumentOfficeInitialization<Any>()
         val gate = CompletableDeferred<Unit>()

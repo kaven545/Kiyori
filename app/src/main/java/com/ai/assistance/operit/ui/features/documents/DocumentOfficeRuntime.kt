@@ -33,13 +33,16 @@ internal object DocumentOfficeRuntime {
             report(DocumentOfficeStartupStage.BRIDGE)
             DocumentOfficeNativeBridge.loadBridge()
             report(DocumentOfficeStartupStage.BOOTSTRAP)
-            DocumentOfficeNativeBridge.initializeNative(
+            try { DocumentOfficeNativeBridge.initializeNative(
                 documentOfficeUtf8Path(prepared.libraries.canonicalPath),
                 documentOfficeUtf8Path(prepared.data.canonicalPath),
                 documentOfficeUtf8Path(prepared.cache.canonicalPath),
                 documentOfficeUtf8Path(application.applicationInfo.sourceDir),
                 application.assets,
-            )
+            ) } catch (failure: Exception) {
+                val phase = try { DocumentOfficeNativeBridge.startupPhaseNative() } catch (_: LinkageError) { 0 }
+                throw DocumentOfficeBootstrapException(phase, failure)
+            }
             report(DocumentOfficeStartupStage.BACKEND)
             DocumentOfficeEngine(DocumentOfficeNativeBridge.backendAfterInitialization(), scope, officeDispatcher,
                 DocumentOfficeFiles(File(application.noBackupFilesDir, "document_workbench/office-documents")))

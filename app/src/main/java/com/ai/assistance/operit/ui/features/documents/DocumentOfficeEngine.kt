@@ -249,7 +249,10 @@ internal class DocumentOfficeEngine(
             validate(current)
             check(pendingEdits.size < DocumentOfficeEngineLimits.maxPendingEdits) { "办公编辑队列已满，请等待当前操作完成" }
             val earlier = pendingEdits.filter { it.generation == generation }.map { it.completion }
-            EditAdmission(generation).also { pendingEdits.add(it) } to earlier
+            EditAdmission(generation).also {
+                pendingEdits.add(it)
+                _state.value = current.copy(pendingEditCount = pendingEdits.count { entry -> entry.generation == generation })
+            } to earlier
         }
         var outcome = EditOutcome.NOT_APPLIED
         try {
@@ -285,7 +288,10 @@ internal class DocumentOfficeEngine(
             }
             return result.takeIf { isCurrent(generation) }
         } finally {
-            synchronized(stateLock) { pendingEdits.remove(admission) }
+            synchronized(stateLock) {
+                pendingEdits.remove(admission)
+                updateCurrent(generation) { it.copy(pendingEditCount = pendingEdits.count { entry -> entry.generation == generation }) }
+            }
             admission.completion.complete(outcome)
         }
     }
@@ -386,11 +392,23 @@ internal class DocumentOfficeEngine(
         val delivery = files.beginDelivery(token, target)
         transfer(delivery.output)
         files.completeDelivery(delivery)
+        val output = delivery.output
+        // 交付固定副本可能晚于文档切换或后续编辑；只确认它所属代际、身份与实际内容修订。
+        updateCurrent(output.generation) { current ->
+            if (current.source?.identity == output.identity && output.contentRevision != null)
+                current.copy(lastDeliveredRevision = maxOf(current.lastDeliveredRevision ?: 0L, output.contentRevision))
+            else current
+        }
         delivery.output
     }
 
     fun close(): Job = synchronized(stateLock) {
+        val retained = _state.value
         val generation = beginGeneration(DocumentOfficeEngineStatus.CLOSING, _state.value.source)
+        // destroy 失败不能抹掉需要用户处理的内容/交付事实；仅真正 CLOSED 才清空。
+        _state.value = _state.value.copy(contentRevision = retained.contentRevision,
+            lastSealedRevision = retained.lastSealedRevision, lastDeliveredRevision = retained.lastDeliveredRevision,
+            editOutcomeUnknown = retained.editOutcomeUnknown, saveResult = retained.saveResult)
         operationJob?.cancel()
         scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -506,6 +524,8 @@ internal data class DocumentOfficeEngineState(
     val lastSealedRevision: Long? = null,
     val editOutcomeUnknown: Boolean = false,
     val interaction: DocumentOfficeInteraction? = null,
+    val pendingEditCount: Int = 0,
+    val lastDeliveredRevision: Long? = null,
 )
 
 /** 与 Engine 状态原子发布的只读投影；失效后清除，不能独立推进修订。 */

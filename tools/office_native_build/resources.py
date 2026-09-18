@@ -74,7 +74,7 @@ def resource_plan(source: Path) -> dict[str, str]:
                 relative = path.relative_to(source / directory).as_posix()
                 plan[f"{target}/{relative}"] = path.relative_to(source).as_posix()
 
-    # Kiyori JNI hook_2 的 UserInstallation 是 data/profile；psp::getFontPath 在它后拼 user/fonts。
+    # Kiyori bootstraprc 的 UserInstallation 是 data/profile；psp::getFontPath 在它后拼 user/fonts。
     # 保留上游 data/user/fonts 会让随包字体存在却永远不被发现。
     add_group("instdir/share/fonts/truetype", FONT_PATTERNS, "unpack/profile/user/fonts")
     # build.gradle 仍含历史 *.data 通配符，但固定 26.2 源码已通过 ICU 和静态 OpenOffice_dat

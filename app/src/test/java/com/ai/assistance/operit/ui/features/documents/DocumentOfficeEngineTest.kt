@@ -172,6 +172,8 @@ class DocumentOfficeEngineTest {
             assertEquals(output, actual)
         }
         assertEquals(output, delivered)
+        assertEquals(0L, engine.state.value.lastDeliveredRevision)
+        assertTrue(documentOfficeProtection(requireNotNull(engine.state.value.source).identity, engine.state.value, false).changed)
         try { engine.deliverExport(output.token, "content://provider/other") { writes++ }; fail("Expected replay rejection") }
         catch (_: java.nio.file.FileAlreadyExistsException) { }
         assertEquals(1, writes)
@@ -184,11 +186,26 @@ class DocumentOfficeEngineTest {
         try { engine.deliverExport(output.token, "content://provider/copy") { throw java.io.IOException("write lost") }; fail("Expected failure") }
         catch (_: java.io.IOException) { }
         assertEquals(output, engine.verifiedExport(output.token))
+        assertNull(engine.state.value.lastDeliveredRevision)
         var writes = 0
         try { engine.deliverExport(output.token, "content://provider/copy") { writes++ }; fail("Expected replay rejection") }
         catch (_: java.nio.file.FileAlreadyExistsException) { }
         assertEquals(0, writes)
         assertEquals(1, backend.writes.size)
+    }
+
+    @Test fun `pending edit count remains until native returns and close failure retains protection`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val edit = async { engine.execute(command()) }; scheduler.runCurrent()
+        assertEquals(1, engine.state.value.pendingEditCount)
+        gate.complete(Unit); edit.await()
+        assertEquals(0, engine.state.value.pendingEditCount)
+        backend.failClose = true
+        engine.close().join()
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertEquals(1L, engine.state.value.contentRevision)
+        assertTrue(documentOfficeProtection(requireNotNull(engine.state.value.source).identity, engine.state.value, false).requiresConfirmation)
     }
 
     @Test fun `open increments generation and closes the previous backend before loading`() {

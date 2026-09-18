@@ -1,5 +1,6 @@
 {
     global:
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_startupPhaseNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_initializeNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_openNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_describeNative;

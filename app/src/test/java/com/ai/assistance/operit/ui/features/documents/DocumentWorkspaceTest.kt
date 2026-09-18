@@ -33,6 +33,7 @@ class DocumentWorkspaceTest {
     private var failSave = false
     private var failRead = false
     private var failDraft = false
+    private var failDraftDelete = false
     private var aiGate: CompletableDeferred<Unit>? = null
     private var aiFinish = "stop"
     private var aiCalls = 0
@@ -49,7 +50,7 @@ class DocumentWorkspaceTest {
             whenever(mock.startWrite()).thenAnswer { if (failDraft && file.name == "draft.json") throw java.io.IOException("disk full"); FileOutputStream(file) }
             doAnswer { (it.arguments[0] as FileOutputStream).close(); null }.whenever(mock).finishWrite(any())
             doAnswer { (it.arguments[0] as FileOutputStream).close(); null }.whenever(mock).failWrite(any())
-            doAnswer { file.delete(); null }.whenever(mock).delete()
+            doAnswer { if (!failDraftDelete || file.name != "draft.json") file.delete(); null }.whenever(mock).delete()
         }
     }
 
@@ -101,7 +102,8 @@ class DocumentWorkspaceTest {
         var factories = 0
         val workspace = workspace(DocumentKind.DOCX, officeFactory = { factories++; engine })
         open(workspace)
-        val snapshot = requireNotNull(workspace.document).snapshot
+        val original = requireNotNull(workspace.document)
+        val snapshot = original.snapshot
         verify(engine).open(argThat { identity == "/storage/note.txt" && path == snapshot.absolutePath && kind == DocumentKind.DOCX })
         workspace.hide(); workspace.show(); scheduler.runCurrent()
         assertEquals(1, factories)
@@ -110,9 +112,10 @@ class DocumentWorkspaceTest {
         assertTrue(workspace.busy)
         assertTrue(snapshot.exists())
         workspace.newDocument("next.txt"); scheduler.runCurrent()
-        assertNull(workspace.document)
+        assertSame(original, workspace.document)
         gate.complete(Unit); scheduler.runCurrent()
         assertFalse(workspace.busy)
+        assertNull(workspace.document)
         assertFalse(snapshot.exists())
         assertEquals(DocumentOfficeEngineStatus.CLOSED, engine.state.value.status)
     }
@@ -169,6 +172,7 @@ class DocumentWorkspaceTest {
 
     private class ExportBackend(private val format: DocumentOfficeFormat) : DocumentOfficeEngineBackend {
         var saves = 0
+        var failClose = false
         private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1, setOf(".uno:Bold"))
         override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = descriptor
         override suspend fun describe() = descriptor
@@ -185,12 +189,51 @@ class DocumentWorkspaceTest {
             return DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS)
         }
         override suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat) = descriptor
-        override suspend fun close() = Unit
+        override suspend fun close() { if (failClose) error("close failed") }
     }
 
     private fun targetUri(): Uri = mock<Uri>().also {
         whenever(it.scheme).thenReturn("content"); whenever(it.authority).thenReturn("provider")
         whenever(it.toString()).thenReturn("content://provider/document/copy")
+    }
+
+    @Test fun `native modifications block replacement close hide and stale handoff even after private save`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        val current = requireNotNull(workspace.document)
+        engine.execute(DocumentOfficeCommand(engine.state.value.generation, ".uno:Bold"))
+        assertTrue(workspace.needsRecovery)
+        workspace.clearDocument(false); scheduler.runCurrent(); assertSame(current, workspace.document)
+        workspace.open("/another.docx"); scheduler.runCurrent(); assertSame(current, workspace.document)
+        workspace.newDocument("new.txt"); scheduler.runCurrent(); assertSame(current, workspace.document)
+        workspace.hide(); scheduler.runCurrent(); assertTrue(workspace.visible)
+        assertFalse(File(root, "document_workbench/draft.json").exists())
+        val output = requireNotNull(engine.save(DocumentOfficeSaveRequest(engine.state.value.generation, DocumentOfficeFormat.DOCX)).output)
+        assertTrue(workspace.needsRecovery)
+        var handoff: DocumentOfficeHandoff? = null
+        workspace.prepareOfficeHandoff { handoff = it }; scheduler.runCurrent(); assertNull(handoff)
+        engine.deliverExport(output.token, "content://provider/copy") { }
+        assertFalse(workspace.needsRecovery)
+        workspace.prepareOfficeHandoff { handoff = it }; scheduler.runCurrent(); assertNull(handoff)
+        assertTrue(workspace.error.orEmpty().contains("原始快照"))
+        workspace.clearDocument(false); scheduler.runCurrent(); assertNull(workspace.document)
+    }
+
+    @Test fun `failed native close retains workspace document and its source snapshot`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        val current = requireNotNull(workspace.document)
+        engine.execute(DocumentOfficeCommand(engine.state.value.generation, ".uno:Bold"))
+        backend.failClose = true
+        workspace.clearDocument(true); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertTrue(current.snapshot.isFile)
+        assertTrue(workspace.needsRecovery)
+        assertTrue(workspace.error.orEmpty().contains("记录已保留"))
     }
 
     @Test fun `office export saves once before picker and delivers verified bytes without rewriting source`() = runTest(dispatcher) {
@@ -502,19 +545,39 @@ class DocumentWorkspaceTest {
 
     @Test fun `discard completes before a new document can own the recovery file`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace); workspace.update("old draft")
+        val original = requireNotNull(workspace.document)
         workspace.clearDocument(discard = true, hideAfter = true)
         assertTrue(workspace.busy)
         assertTrue(workspace.visible)
         workspace.newDocument("new.txt")
-        assertNull(workspace.document)
+        assertSame(original, workspace.document)
         scheduler.runCurrent()
         assertFalse(workspace.busy)
         assertFalse(workspace.visible)
+        assertNull(workspace.document)
         workspace.newDocument("new.txt"); scheduler.runCurrent()
         workspace.update("new draft"); workspace.hide(); scheduler.runCurrent()
         val restored = workspace(); restored.show(); scheduler.runCurrent()
         restored.restoreDraft(); scheduler.runCurrent()
         assertEquals("new draft", restored.document!!.text)
+    }
+
+    @Test fun `silent recovery deletion failure retains current document and snapshot`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("recoverable draft")
+        workspace.hide(); scheduler.runCurrent(); workspace.show(); scheduler.runCurrent()
+        val original = requireNotNull(workspace.document)
+        failDraftDelete = true
+        workspace.clearDocument(discard = true, hideAfter = true); scheduler.runCurrent()
+        assertSame(original, workspace.document)
+        assertTrue(original.snapshot.isFile)
+        assertTrue(workspace.visible)
+        assertFalse(workspace.busy)
+        assertTrue(requireNotNull(workspace.error).contains("清理未完成"))
+        failDraftDelete = false
+        workspace.clearDocument(discard = true, hideAfter = true); scheduler.runCurrent()
+        assertNull(workspace.document)
+        assertFalse(original.snapshot.exists())
+        assertFalse(workspace.visible)
     }
 
     @Test fun `preferences wait for initial persisted state`() = runTest(dispatcher) {

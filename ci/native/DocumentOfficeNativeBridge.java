@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 /** 独立 JVM 只核验生产 JNI 符号和失败传播，不参与 Android 源集。 */
 public final class DocumentOfficeNativeBridge {
     private native void initializeNative(byte[] libs, byte[] data, byte[] cache, byte[] apk, Object assets);
+    private native int startupPhaseNative();
     private native long[] openNative(byte[] path, int type);
     private native long[] describeNative();
     private native long[] setPartNative(int part);
@@ -32,6 +33,7 @@ public final class DocumentOfficeNativeBridge {
     public static void main(String[] args) {
         System.load(args[0]);
         var bridge = new DocumentOfficeNativeBridge();
+        if (bridge.startupPhaseNative() != 0) throw new AssertionError("unexpected initial startup phase");
         byte[] path = bytes("/tmp/中文😀.docx");
         rejects("not initialized", () -> bridge.openNative(path, 0));
         rejects("not initialized", () -> bridge.describeNative());
@@ -50,9 +52,17 @@ public final class DocumentOfficeNativeBridge {
         rejects("not initialized", () -> bridge.paintNative(0, 0, 0, 100, 100, 32, 32, new long[2]));
         byte[] root = bytes(args[1]);
         rejects("Missing office path", () -> bridge.initializeNative(null, root, root, root, new Object()));
-        // probe 的 initialize 返回 false；若 bridge 仍然调用 hook，子进程会立即 abort。
-        rejects("bootstrap failed", () -> bridge.initializeNative(root, root, root, root, new Object()));
+        if (bridge.startupPhaseNative() != 1) throw new AssertionError("path stage not retained");
+        String mode = args[2];
+        String expected = mode.equals("null_api") ? "returned no API" : mode.equals("short_api") ? "API version is incomplete"
+            : mode.equals("java_exception") ? "probe Java bootstrap failure" : mode.equals("hook_exception") ? "probe hook failure" : "bootstrap failed";
+        int phase = mode.equals("success") ? 10 : mode.equals("hook_exception") ? 8 : mode.equals("null_api") || mode.equals("short_api") ? 9 : 7;
+        // false/Java 异常都不能继续 hook；空 API/截断接口必须留在接口验证阶段。
+        if (mode.equals("success")) bridge.initializeNative(root, root, root, root, new Object());
+        else rejects(expected, () -> bridge.initializeNative(root, root, root, root, new Object()));
+        if (bridge.startupPhaseNative() != phase) throw new AssertionError("failure stage not retained");
         rejects("already attempted", () -> bridge.initializeNative(root, root, root, root, new Object()));
+        if (bridge.startupPhaseNative() != phase) throw new AssertionError("retry erased first failure stage");
         System.out.println(assertions + " JNI boundary assertions PASS");
     }
 }

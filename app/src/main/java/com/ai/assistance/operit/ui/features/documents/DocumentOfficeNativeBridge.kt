@@ -19,6 +19,7 @@ internal object DocumentOfficeNativeBridge : DocumentOfficeNativePort {
 
     external fun initializeNative(libraryDirectory: ByteArray, dataDirectory: ByteArray,
         cacheDirectory: ByteArray, apkPath: ByteArray, assets: AssetManager)
+    external fun startupPhaseNative(): Int
     /** type 与固定 LOK_DOCTYPE_* 对应；数组为 type/parts/currentPart/width/height/pages，随后是 Writer 页框。 */
     override external fun openNative(path: ByteArray, type: Int): LongArray
     override external fun describeNative(): LongArray
