@@ -38,6 +38,143 @@ class DocumentWorkspaceTest {
     private var aiFinish = "stop"
     private var aiCalls = 0
 
+    @Test fun `toolbox entry requests library while explicit opening the same document requests its reader`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document
+        assertTrue(workspace.presentationRequest > 0)
+        workspace.showLibrary()
+        assertTrue(workspace.presentationRequest < 0)
+        assertSame(document, workspace.document)
+        workspace.open(document!!.source, document.name, document.environment)
+        assertTrue(workspace.presentationRequest > 0)
+        assertSame(document, workspace.document)
+        assertEquals(1, workspace.openedDocuments.size)
+        workspace.showLibrary(); workspace.show()
+        assertTrue(workspace.presentationRequest > 0)
+    }
+
+    @Test fun `switching retains window snapshot position and undo without rereading the source`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.update("edited"); workspace.update("original")
+        workspace.saveReadingOffset(workspace.document!!.id, 0, 3)
+        val original = workspace.document!!
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        assertEquals(2, workspace.openedDocuments.size)
+        assertTrue(original.snapshot.exists())
+        assertTrue(workspace.recentlyClosed.isEmpty())
+        // 切回必须复用会话；即使来源此时读取失败，已打开快照仍然可用。
+        failRead = true
+        workspace.open(original.source, original.name, original.environment); scheduler.runCurrent()
+        assertEquals(original.id, workspace.document!!.id)
+        assertEquals(3, workspace.document!!.readingOffset)
+        assertEquals(2, workspace.openedDocuments.size)
+        workspace.undoEdit()
+        assertEquals("edited", workspace.document!!.text)
+    }
+
+    @Test fun `closing a parked window does not remove the active dirty draft`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val first = workspace.document!!
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        workspace.update("unsaved active content"); scheduler.advanceTimeBy(600); scheduler.runCurrent()
+        workspace.closeOpened(first.id); scheduler.runCurrent()
+        assertEquals(1, workspace.openedDocuments.size)
+        assertEquals("unsaved active content", workspace.document!!.text)
+        assertTrue(File(root, "document_workbench/draft.json").readText().contains("unsaved active content"))
+        assertFalse(first.snapshot.exists())
+        assertEquals(first.source, workspace.recentlyClosed.single().source)
+    }
+
+    @Test fun `failed source load preserves every existing window`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        val current = workspace.document
+        val opened = workspace.openedDocuments
+        failRead = true; workspace.open("/missing.txt"); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertEquals(opened, workspace.openedDocuments)
+        assertTrue(workspace.recentlyClosed.isEmpty())
+        assertTrue(workspace.error.orEmpty().contains("read failed"))
+    }
+
+    @Test fun `window limit is explicit and never evicts existing documents`() = runTest(dispatcher) {
+        val workspace = workspace()
+        repeat(8) { workspace.open("/$it.txt"); scheduler.runCurrent() }
+        val before = workspace.document
+        workspace.open("/ninth.txt"); scheduler.runCurrent()
+        assertSame(before, workspace.document)
+        assertEquals(8, workspace.openedDocuments.size)
+        assertTrue(workspace.error.orEmpty().contains("8 份文档"))
+        workspace.closeOpened("/0.txt"); scheduler.runCurrent()
+        workspace.open("/ninth.txt"); scheduler.runCurrent()
+        assertEquals("/ninth.txt", workspace.document!!.source)
+        assertEquals(8, workspace.openedDocuments.size)
+    }
+
+    @Test fun `dirty current stays in opened and cannot be silently replaced`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        workspace.update("private edit")
+        val current = workspace.document
+        workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertEquals(2, workspace.openedDocuments.size)
+        workspace.closeOpened(current!!.id); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        workspace.clearDocument(true); scheduler.runCurrent()
+        assertNull(workspace.document)
+        assertEquals(1, workspace.openedDocuments.size)
+        assertEquals("/second.txt", workspace.recentlyClosed.single().source)
+    }
+
+    @Test fun `closed history and grid preference persist independently from recent records`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.updateGridView(true)
+        workspace.clearDocument(false); scheduler.runCurrent()
+        workspace.clearRecent(); scheduler.runCurrent()
+        val restored = workspace(); restored.prepareSettings(); scheduler.runCurrent()
+        assertTrue(restored.gridView)
+        assertTrue(restored.recent.isEmpty())
+        assertEquals("/storage/note.txt", restored.recentlyClosed.single().source)
+        restored.clearRecentlyClosed(); scheduler.runCurrent()
+        assertTrue(restored.recentlyClosed.isEmpty())
+    }
+
+    @Test fun `reopening removes only matching closed identity and source is read again`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val first = workspace.document!!
+        workspace.clearDocument(false); scheduler.runCurrent()
+        assertFalse(first.snapshot.exists())
+        failRead = true
+        workspace.open(first.source, first.name, first.environment); scheduler.runCurrent()
+        assertNull(workspace.document)
+        assertEquals(1, workspace.recentlyClosed.size)
+        failRead = false
+        workspace.open(first.source, first.name, first.environment); scheduler.runCurrent()
+        assertTrue(workspace.document!!.snapshot.exists())
+        assertTrue(workspace.recentlyClosed.isEmpty())
+    }
+
+    @Test fun `private new documents occupy windows but discarded drafts are not reopenable history`() = runTest(dispatcher) {
+        val workspace = workspace(); workspace.newDocument("one.txt"); scheduler.runCurrent()
+        val first = workspace.document!!
+        workspace.newDocument("two.txt"); scheduler.runCurrent()
+        assertEquals(2, workspace.openedDocuments.size)
+        workspace.open(first.source, first.name); scheduler.runCurrent()
+        assertEquals(first.id, workspace.document!!.id)
+        workspace.clearDocument(true); scheduler.runCurrent()
+        assertEquals(1, workspace.openedDocuments.size)
+        assertTrue(workspace.recentlyClosed.isEmpty())
+    }
+
+    @Test fun `favorite retention does not reorder the recent timeline`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.toggleFavorite(workspace.recent.single()); scheduler.runCurrent()
+        workspace.open("/newest.txt"); scheduler.runCurrent()
+        assertEquals("/newest.txt", workspace.recent.first().source)
+        assertTrue(workspace.recent.last().favorite)
+    }
+
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
         root = java.nio.file.Files.createTempDirectory("document-session-").toFile()
@@ -216,6 +353,10 @@ class DocumentWorkspaceTest {
         workspace.prepareOfficeHandoff { handoff = it }; scheduler.runCurrent(); assertNull(handoff)
         engine.deliverExport(output.token, "content://provider/copy") { }
         assertFalse(workspace.needsRecovery)
+        workspace.open("/another.docx"); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertTrue(workspace.error.orEmpty().contains("明确关闭"))
+        assertEquals(1, workspace.openedDocuments.size)
         workspace.prepareOfficeHandoff { handoff = it }; scheduler.runCurrent(); assertNull(handoff)
         assertTrue(workspace.error.orEmpty().contains("原始快照"))
         workspace.clearDocument(false); scheduler.runCurrent(); assertNull(workspace.document)

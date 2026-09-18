@@ -26,11 +26,12 @@ import com.ai.assistance.operit.ui.main.navigation.LocalAppNavigationModel
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import kotlinx.coroutines.delay
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerCategoryCatalog
 
 /** Shell 只挂载一个窗口；页面/面板是呈现状态，正文与事务仍由 Workspace 独占。 */
 @Composable
 internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, onFilesChanged: () -> Unit,
-    onOpenWebLink: (String) -> Unit) {
+    onOpenWebLink: (String) -> Unit, categoryCatalog: FileManagerCategoryCatalog?) {
     val context = LocalContext.current
     val workspace = remember { DocumentWorkspace.getInstance(context) }
     val latestFilesChanged by rememberUpdatedState(onFilesChanged)
@@ -56,14 +57,29 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
         }
     }
     if (!workspace.visible) return
+    DocumentOfficePreviewEffect(workspace)
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false,
         dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
         KiyoriSettingsTheme {
             DocumentWindowStyle()
             // 外层负责系统栏安全区的底色，必须与工作台内容的 surface 一致。
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                DocumentWorkbench(workspace, openOffice, onOpenWebLink)
+                DocumentWorkbench(workspace, openOffice, onOpenWebLink, categoryCatalog)
             }
+        }
+    }
+}
+
+/** 真实布局就绪后才采集，初次 refresh 因原生失效返回 null 时等待同一引擎发布有效视图。 */
+@Composable
+private fun DocumentOfficePreviewEffect(workspace: DocumentWorkspace) {
+    val engine = workspace.officeEngine ?: return
+    val state by engine.state.collectAsState()
+    val current = workspace.document
+    LaunchedEffect(engine, current?.id, state.view?.generation, state.view?.renderRevision, state.view?.geometry?.currentPart) {
+        if (current != null && current.kind.office && state.source?.identity == current.id &&
+            state.status == DocumentOfficeEngineStatus.READY && state.contentRevision == 0L && state.view != null) {
+            workspace.previews.captureOffice(current, engine)
         }
     }
 }
@@ -94,11 +110,14 @@ private fun DocumentWindowStyle() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit) {
+internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit,
+    categoryCatalog: FileManagerCategoryCatalog?) {
     val context = LocalContext.current
     val pageState = rememberSaveableStateHolder()
-    var home by rememberSaveable { mutableStateOf(workspace.document == null) }
+    var home by rememberSaveable { mutableStateOf(workspace.presentationRequest <= 0 || workspace.document == null) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf(false) }
+    var windows by rememberSaveable { mutableStateOf(false) }
     var create by rememberSaveable { mutableStateOf(false) }
     var close by remember { mutableStateOf(false) }
     var closeDocument by remember { mutableStateOf(false) }
@@ -149,6 +168,8 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
             workspace.canCancelRead -> workspace.cancelLoading()
             operating -> Unit
             settings -> settings = false
+            search -> search = false
+            windows -> windows = false
             // 返回开始页只切换呈现，文档仍归 Workspace 持有；不能等同于丢弃并关闭。
             !home && current != null -> home = true
             needsRecovery -> close = true
@@ -156,18 +177,29 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         }
     }
     BackHandler(onBack = back)
-    LaunchedEffect(current?.id) { if (current != null) home = false }
+    LaunchedEffect(workspace.presentationRequest) {
+        home = workspace.presentationRequest <= 0 || workspace.document == null
+        search = false; windows = false
+    }
     LaunchedEffect(workspace.message) { if (workspace.message != null) { delay(5000); workspace.dismissMessage() } }
     if (settings) {
         // 设置页面拥有自己的状态栏和背景；放入已消费安全区的列会重复计算顶部留白。
         DocumentSettingsScreen(workspace, onBack = { settings = false })
     } else {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            if (home || current == null) {
+            val continueDocument: () -> Unit = { home = false; search = false; windows = false }
+            if (search) {
+                DocumentSearchScreen(workspace, categoryCatalog, onBack = { if (workspace.canCancelRead) workspace.cancelLoading() else search = false }, onContinue = continueDocument,
+                    onWindows = { search = false; windows = true }, modifier = Modifier.weight(1f))
+            } else if (windows) {
+                DocumentWindowsScreen(workspace, onBack = { if (workspace.canCancelRead) workspace.cancelLoading() else windows = false }, onContinue = continueDocument,
+                    onCreate = { create = true }, modifier = Modifier.weight(1f))
+            } else if (home || current == null) {
                 pageState.SaveableStateProvider("document_home") {
-                    DocumentHomeScreen(workspace, onOpen = { picker.launch(arrayOf("*/*")) }, onCreate = { create = true },
-                        onContinue = { home = false }, onBack = back, onSettings = { settings = true },
-                        onOpenOffice = onOpenOffice, modifier = Modifier.weight(1f))
+                    DocumentHomeScreen(workspace, onOpen = { if (needsRecovery || workspace.recoveryAvailable && current == null) windows = true else picker.launch(arrayOf("*/*")) },
+                        onCreate = { if (needsRecovery || workspace.recoveryAvailable && current == null) windows = true else create = true },
+                        onContinue = continueDocument, onBack = back, onSettings = { settings = true },
+                        onSearch = { search = true }, onWindows = { windows = true }, modifier = Modifier.weight(1f))
                 }
             } else {
                 workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }

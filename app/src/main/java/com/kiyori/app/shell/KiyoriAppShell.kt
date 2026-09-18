@@ -229,7 +229,9 @@ internal fun KiyoriAppShell(
     }
     // 文件管理首页与会话共用同一个 ViewModel：会话关闭就销毁它会连同图片索引一起丢弃，
     // 使每次进入分类页都要重新遍历整个内部存储。首页停留期间保留实例，返回即命中缓存。
-    val fileManagerViewModel = if (state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER ||
+    val documentContext = LocalContext.current
+    val documentWorkspace = remember(documentContext) { com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(documentContext) }
+    val fileManagerViewModel = if (documentWorkspace.visible || state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER ||
         state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME) rememberFileManagerViewModel(LocalContext.current) else null
     val catalogContext = LocalContext.current
     val catalogLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -384,7 +386,7 @@ internal fun KiyoriAppShell(
                         destination = state.primaryDestination,
                         onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
                         onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
-                        onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).show() },
+                        onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).showLibrary() },
                         onOpenTool = onOpenToolboxEntry,
                         onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
                         toolboxActive = state.settingsNavigation == null && state.child == null,
@@ -898,7 +900,7 @@ internal fun KiyoriAppShell(
             onEntrySelected = onAiDrawerEntrySelected,
             modifier = Modifier.fillMaxSize().zIndex(40f),
         )
-        DocumentWorkbenchHost(onOpenOffice = onOpenDocumentOffice, onFilesChanged = {
+        DocumentWorkbenchHost(onOpenOffice = onOpenDocumentOffice, categoryCatalog = fileManagerViewModel?.categoryCatalog, onFilesChanged = {
             fileManagerViewModel?.categoryCatalog?.invalidate()
             fileManagerViewModel?.refreshVisibleDirectories()
         }, onOpenWebLink = { url ->

@@ -9,6 +9,35 @@ status: verification_pending
 
 ## 任务契约
 
+### 首页、索引搜索与文档窗口（2026-09-19）
+
+- 基线与回滚点：`d18a42ec6701f968b50057c2ca44279d1e82a925`，干净 `main`。
+- 目标：首页改为返回 / 搜索入口 / 设置 / 数字窗口；全屏搜索复用文件管理文档分类索引；
+  最近、收藏行右侧仅保留打开图标；移除首页办公入口；右下角加号；操作顺序为选择、筛选、排序、视图。
+- 视图：列表与两列横向首页预览切换，文件名位于预览下方；窗口页分已打开、最近关闭，支持切换、关闭、重新打开。
+- 所有权：仍由 `DocumentWorkspace` 管理正文、快照、后台会话及关闭记录；Shell 提供现有文件索引；
+  Office 只保留一个活动引擎，缩略图不启动第二个运行时，不以结构提取伪装原生页面。
+- 边界：不修改原文件、不升级依赖、不操作设备；未保存和未知结果继续显式保护。
+  最近关闭仅重新打开来源，不承诺恢复用户明确丢弃的修改；私有新建草稿不伪装成可重新读取的源文件。
+- 阶段：源码调查 → 会话与索引接线 → 首页及预览 → 错误/取消/回退审查 → 定向测试与串行 Debug → 精确审计提交推送。
+- 验收：会话身份、切换/关闭/重开、草稿保护和失败路径回归；文档检查；Debug APK 元数据与摘要；
+  提交后新鲜克隆与远端 ref 核对。大字号、深浅色、软键盘、真实 PDF/Office 预览和设备手势保持 `verification_pending`。
+- 当前状态：本地实现与自动验证完成，设备视觉、交互与真实原生显示保持 `verification_pending`。
+
+2026-09-19 最终验证：`:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 2m 7s`；
+随后以 `KIYORI_OFFICE_TEST_APK` 指向该实际 APK，执行 `:app:testDebugUnitTest --tests '*Document*Test'`，
+25 个套件、322 项测试，零失败、错误和跳过，包括真实 APK 的办公资源准备。完整架构 `phase=m03`、
+正式准备、文档检查（536 文件、0 问题）及 `git diff --check` 通过。
+最终 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，583,670,379 字节，
+SHA-256 `f1547e5ab2e7b95f1f2b8d29071e47966cfeb5645a66d277dc5bf377dfdcab21`；
+application ID `com.kiyori`、版本 `45 / 0.1.0`，V2 签名和 16 KiB ZIP 对齐通过。
+日志为 `work/document-workbench-delivery-assemble-20260919.log`、同前缀的 `tests` 与 `architecture` 日志。
+
+专项补修包括：后台窗口不误删快照或活动草稿；最近关闭与最近/收藏分离；收藏保留不打乱最近顺序；
+工具箱入口固定打开首页，文件打开和办公 route 返回保持正文来源；Office 旧输入快照不得冒充已修改修订。
+Office 旧记录尚无真实首页缓存时需先成功打开一次；未保存或待确认状态先处理再切换，最多 8 个进程内窗口，
+不宣称多文档跨进程恢复。未安装、未操作设备，未运行 Release、全量 Lint 或远端 CI。
+
 ### Android hook 覆盖 APK 资源根修复
 
 2026-09-18，用户 20:08 截图进一步报告 `O06-N8-FAILED`，将失败限定到 hook 调用阶段。

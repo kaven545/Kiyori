@@ -4,6 +4,20 @@ import kotlin.math.roundToInt
 import kotlin.math.ceil
 import java.util.PriorityQueue
 
+/** 首页预览使用真实首个纸张矩形；没有纸张的表格只取首张表左上区域，不缩扁整个巨型网格。 */
+internal fun documentFirstPageTile(view: DocumentOfficeView): DocumentOfficeTileRequest? {
+    val geometry = view.geometry
+    if (geometry.currentPart != 0) return null
+    val page = geometry.pages.firstOrNull()
+    val width = page?.width ?: geometry.widthTwips.coerceAtMost(18000)
+    val height = page?.height ?: geometry.heightTwips.coerceAtMost(12000)
+    require(width > 0 && height > 0) { "首页尺寸无效" }
+    val pixelWidth = (360.0 * width / maxOf(width, height)).toInt().coerceAtLeast(1)
+    val pixelHeight = (360.0 * height / maxOf(width, height)).toInt().coerceAtLeast(1)
+    return DocumentOfficeTileRequest(view.generation, view.renderRevision, 0, page?.left ?: 0, page?.top ?: 0,
+        width, height, pixelWidth, pixelHeight).also { it.validate() }
+}
+
 /**
  * 瓦片缓存键只描述几何位置与缩放档位。代际与渲染修订不进入键：它们决定整批缓存是否作废，
  * 由 [DocumentOfficeTileCache] 统一换代，避免旧文档的瓦片按坐标命中新文档。

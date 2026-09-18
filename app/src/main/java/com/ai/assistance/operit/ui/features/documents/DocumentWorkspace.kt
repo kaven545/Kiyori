@@ -66,6 +66,9 @@ internal class DocumentWorkspace internal constructor(
     private val storageLock = Mutex()
     private val root get() = File(context.noBackupFilesDir, "document_workbench")
     private var generation = 0L
+    private var presentationSequence = 0L
+    /** 入口意图：负数请求首页，正数请求已成功打开的正文；实际子页状态仍由 Host 持有。 */
+    var presentationRequest by mutableStateOf(0L); private set
     private var readingTargetSequence = 0L
     private var loadJob: Job? = null
     private var aiJob: Job? = null
@@ -79,6 +82,13 @@ internal class DocumentWorkspace internal constructor(
     @Volatile private var stateRevision = 0L
     private val undo = ArrayDeque<String>()
     private val redo = ArrayDeque<String>()
+    private data class ParkedDocument(val document: WorkspaceDocument, val undo: List<String>, val redo: List<String>)
+    private var parked by mutableStateOf<List<ParkedDocument>>(emptyList())
+    /** 后台会话保留快照与阅读坐标，只有前台文档占用原生引擎。不是最近记录的别名。 */
+    val openedDocuments: List<WorkspaceDocument> get() = listOfNotNull(document) + parked.map { it.document }
+    var recentlyClosed by mutableStateOf<List<RecentDocument>>(emptyList()); private set
+    var gridView by mutableStateOf(false); private set
+    val previews by lazy { DocumentPreviewStore(context, ioDispatcher) }
     var visible by mutableStateOf(false); private set
     var document by mutableStateOf<WorkspaceDocument?>(null); private set
     var busy by mutableStateOf(false); private set
@@ -111,8 +121,14 @@ internal class DocumentWorkspace internal constructor(
     val canRedo: Boolean get() = !busy && redo.isNotEmpty()
 
     fun show() {
+        presentationRequest = if (document == null) -(++presentationSequence) else ++presentationSequence
         visible = true
         prepareSettings()
+    }
+
+    fun showLibrary() {
+        show()
+        presentationRequest = -(++presentationSequence)
     }
 
     /** 设置入口只读取原有持久状态，不显示工作台、不创建办公引擎或重新打开文档。 */
@@ -131,6 +147,12 @@ internal class DocumentWorkspace internal constructor(
                 } }
                 fontSize = state.optInt("fontSize", 18).coerceIn(14, 30).toFloat()
                 softWrap = state.optBoolean("softWrap", true)
+                gridView = state.optBoolean("gridView", false)
+                val closed = state.optJSONArray("recentlyClosed") ?: JSONArray()
+                recentlyClosed = (0 until minOf(closed.length(), 20)).map { index -> closed.getJSONObject(index).let {
+                    RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank),
+                        it.optInt("section").coerceAtLeast(0), it.optInt("offset").coerceAtLeast(0))
+                } }.filterNot { it.source.startsWith("draft:") }.distinctBy { it.recordKey() }
                 editorPreferences = DocumentEditorPreferences(
                     state.optInt("editorFontSize", 15).coerceIn(12, 28), state.optBoolean("lineNumbers", true),
                     state.optBoolean("symbolBar", true), state.optDouble("lineSpacing", 1.65).toFloat().takeIf { it.isFinite() }?.coerceIn(1.2f, 2.2f) ?: 1.65f,
@@ -200,7 +222,8 @@ internal class DocumentWorkspace internal constructor(
         generation++; loadJob?.cancel(); cancelAi()
         val previousDraft = draftJob
         previousDraft?.cancel()
-        val snapshot = document?.snapshot
+        val closing = document
+        val snapshot = closing?.snapshot
         scope.launch {
             try {
                 // 清理完成前禁止建立新会话，否则旧删除操作可能删掉新文档的恢复记录。
@@ -218,6 +241,7 @@ internal class DocumentWorkspace internal constructor(
                     check(snapshot == null || !snapshot.exists() || snapshot.delete()) { "Document snapshot could not be removed" }
                 } }
                 document = null; answer = null; proposal = null; officeOpenError = null
+                closing?.let(::rememberClosed)
                 pendingOfficeExport = null; officeDeliveryUnknown = false; officeExportRecords = emptyList()
                 undo.clear(); redo.clear()
                 recoveryAvailable = false
@@ -225,6 +249,52 @@ internal class DocumentWorkspace internal constructor(
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "文档关闭或清理未完成，当前记录已保留" }
             finally { busy = false }
         }
+    }
+
+    fun updateGridView(value: Boolean) { if (settingsReady) { gridView = value; persistState() } }
+
+    fun clearRecentlyClosed() { if (settingsReady) { recentlyClosed = emptyList(); persistState() } }
+
+    private fun rememberClosed(current: WorkspaceDocument) {
+        if (!current.source.startsWith("draft:")) {
+            val row = RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset)
+            recentlyClosed = (listOf(row) + recentlyClosed.filterNot { it.recordKey() == row.recordKey() }).take(20)
+            persistState()
+        }
+    }
+
+    fun closeOpened(id: String) {
+        if (operationInProgress) return
+        if (document?.id == id) { clearDocument(false); return }
+        val closing = parked.firstOrNull { it.document.id == id } ?: return
+        busy = true
+        scope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    check(!closing.document.snapshot.exists() || closing.document.snapshot.delete()) { "文档快照无法清理" }
+                }
+                parked = parked.filterNot { it.document.id == id }
+                rememberClosed(closing.document)
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                error = "关闭未完成，已保留文档窗口"
+            } finally { busy = false }
+        }
+    }
+
+    private fun checkWindowCapacity(resuming: Boolean = false, incoming: WorkspaceDocument? = null) {
+        check(resuming || openedDocuments.size < 8) { "最多同时打开 8 份文档，请先在已打开页面关闭不用的窗口" }
+        // 文本与分段都驻留内存；不能只限制窗口数量而允许八份超大正文挤占渲染内存。
+        val characters = openedDocuments.sumOf { it.text.length.toLong() + it.content.sections.sumOf { section -> section.text.length.toLong() } } +
+            undo.sumOf { it.length.toLong() } + redo.sumOf { it.length.toLong() } +
+            parked.sumOf { session -> session.undo.sumOf { it.length.toLong() } + session.redo.sumOf { it.length.toLong() } }
+        val added = if (resuming) 0L else incoming?.let { it.text.length.toLong() + it.content.sections.sumOf { section -> section.text.length.toLong() } } ?: 0L
+        check(characters + added <= 32L * 1024 * 1024) { "已打开文档的正文内存已达上限，请先关闭不用的窗口" }
+    }
+
+    private fun parkCurrent() {
+        document?.let { current -> parked = parked.filterNot { it.document.id == current.id } +
+            ParkedDocument(current.copy(readingTarget = null), undo.toList(), redo.toList()) }
     }
 
     /**
@@ -317,7 +387,7 @@ internal class DocumentWorkspace internal constructor(
 
     fun newDocument(name: String, initialText: String = "") {
         if (operationInProgress || needsRecovery) return
-        show(); busy = true
+        show(); busy = true; error = null; message = null
         scope.launch {
             try {
                 initializationJob?.join()
@@ -326,27 +396,31 @@ internal class DocumentWorkspace internal constructor(
                 val kind = requireNotNull(DocumentKind.detect(name)); require(kind.editable)
                 require(name.isNotBlank() && name.none { it == '/' || it == '\\' || it.code < 32 }) { "文件名无效" }
                 validateEditableText(initialText)
+                checkWindowCapacity()
+                checkOfficeCanPark()
+                cancelAi()
                 closeOffice()
                 val snapshot = withContext(ioDispatcher) { root.mkdirs(); File.createTempFile("source-", ".snapshot", root) }
-                val old = document?.snapshot
+                parkCurrent()
                 document = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
                     kind, snapshot, DocumentContent(documentTextSections(initialText, kind == DocumentKind.MARKDOWN), ""), text = initialText)
+                presentationRequest = ++presentationSequence
                 officeOpenError = null
                 undo.clear(); redo.clear()
                 answer = null; proposal = null; message = "新文档使用导出副本选择保存位置"
                 if (initialText.isNotEmpty()) persistDraft(immediate = true)
-                if (old != null) withContext(ioDispatcher) { old.delete() }
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = failure.message ?: "无法新建文档" }
             finally { busy = false }
         }
     }
 
     fun open(source: String, name: String? = null, environment: String? = null, forceText: Boolean = false) {
-        show()
+        if (!visible) show() else prepareSettings()
         if (busy) { error = "请等待当前文档操作完成"; return }
-        if (document?.source == source && document?.environment == environment) return
+        if (document?.source == source && document?.environment == environment) { presentationRequest = ++presentationSequence; return }
         if (operationInProgress) return
         if (needsRecovery) { error = "当前文档有未保存修改或保存结果待确认，请先处理或明确关闭当前文档"; return }
+        val resumed = parked.firstOrNull { it.document.source == source && it.document.environment == environment }
         val ticket = ++generation
         loadJob?.cancel(); cancelAi(); error = null; message = null; busy = true
         loadJob = scope.launch {
@@ -357,7 +431,10 @@ internal class DocumentWorkspace internal constructor(
                 initializationJob?.join()
                 check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 check(!recoveryAvailable || document != null) { "发现未保存草稿，请先恢复；关闭恢复后的文档可选择丢弃" }
+                checkWindowCapacity(resuming = resumed != null)
+                checkOfficeCanPark()
                 val loaded = withContext(ioDispatcher) {
+                    resumed?.let { return@withContext it.document }
                     loadOverride?.let { return@withContext it(source, name, environment, forceText) }
                     val uri = Uri.parse(source)
                     val displayName = name ?: if (uri.scheme == "content") {
@@ -400,21 +477,25 @@ internal class DocumentWorkspace internal constructor(
                         kind.office -> DocumentContent(emptyList())
                         else -> DocumentArchiveReader(local).use { it.read(kind) }
                     }
-                    val savedPosition = recent.firstOrNull { it.source == source && it.environment == environment }
+                    val savedPosition = (recentlyClosed + recent).firstOrNull { it.source == source && it.environment == environment }
                     WorkspaceDocument(UUID.randomUUID().toString(), displayName, source, environment, kind, local, content,
                         section = if (kind == DocumentKind.PDF) savedPosition?.section ?: 0 else savedPosition?.section?.coerceIn(0, (content.sections.size - 1).coerceAtLeast(0)) ?: 0,
                         readingOffset = savedPosition?.offset ?: 0)
                 }
                 if (ticket == generation) {
+                    checkWindowCapacity(resuming = resumed != null, incoming = loaded)
                     closeOffice()
                     ensureActive()
-                    val previous = document?.snapshot
+                    parkCurrent()
+                    parked = parked.filterNot { it.document.id == loaded.id }
                     document = loaded; answer = null; proposal = null
+                    presentationRequest = ++presentationSequence
                     officeOpenError = null
                     pendingOfficeExport = null; officeDeliveryUnknown = false
                     undo.clear(); redo.clear()
+                    resumed?.let { undo.addAll(it.undo); redo.addAll(it.redo) }
+                    recentlyClosed = recentlyClosed.filterNot { it.source == loaded.source && it.environment == loaded.environment }
                     rememberRecent(loaded)
-                    if (previous != null && previous != loaded.snapshot) withContext(ioDispatcher) { previous.delete() }
                     if (loaded.kind.office) {
                         officeDocumentId = loaded.id
                         val engine = officeEngine ?: officeFactory().also { officeEngine = it }
@@ -572,6 +653,13 @@ internal class DocumentWorkspace internal constructor(
         engine.close().join()
         check(engine.state.value.status == DocumentOfficeEngineStatus.CLOSED) {
             "办公文档未能关闭，工作副本已保留，请重启应用后再打开"
+        }
+    }
+
+    private fun checkOfficeCanPark() {
+        // 已导出修订也可能不同于输入快照。当前版本没有原生多会话恢复协议，不能切回旧输入冒充新内容。
+        check(document?.kind?.office != true || (officeEngine?.state?.value?.contentRevision ?: 0L) == 0L) {
+            "当前办公文档内容已改变，请先导出并明确关闭，再打开其他文档"
         }
     }
 
@@ -769,14 +857,21 @@ internal class DocumentWorkspace internal constructor(
         val favorite = recent.firstOrNull { it.source == current.source && it.environment == current.environment }?.favorite == true
         val updated = listOf(RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset, favorite)) +
             recent.filterNot { it.source == current.source && it.environment == current.environment }
-        recent = (updated.filter { it.favorite }.take(20) + updated.filterNot { it.favorite }.take((20 - updated.count { it.favorite }).coerceAtLeast(0)))
+        val retained = (updated.filter { it.favorite }.take(20) + updated.filterNot { it.favorite }
+            .take((20 - updated.count { it.favorite }).coerceAtLeast(0))).mapTo(hashSetOf()) { it.recordKey() }
+        // 收藏影响保留优先级，不改变“最近打开”的时间顺序。
+        recent = updated.filter { it.recordKey() in retained }
         persistState()
     }
 
     private fun persistState() {
         if (!storageHealthy) return
         val ticket = ++stateRevision
-        val json = JSONObject().put("fontSize", fontSize.toInt()).put("softWrap", softWrap).put("recent", JSONArray().apply {
+        val json = JSONObject().put("fontSize", fontSize.toInt()).put("softWrap", softWrap).put("gridView", gridView)
+            .put("recentlyClosed", JSONArray().apply { recentlyClosed.forEach {
+                put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty())
+                    .put("section", it.section).put("offset", it.offset))
+            } }).put("recent", JSONArray().apply {
             recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("favorite", it.favorite)) }
         }).put("editorFontSize", editorPreferences.fontSize).put("lineNumbers", editorPreferences.lineNumbers).put("symbolBar", editorPreferences.symbolBar)
             .put("lineSpacing", editorPreferences.lineSpacing.toDouble()).put("readingWidth", editorPreferences.readingWidth)
@@ -825,6 +920,7 @@ internal class DocumentWorkspace internal constructor(
                         saveUnknown = json.optBoolean("saveUnknown", false))
                 } }
                 document = restored; message = "已恢复私有草稿；原文件未改变"
+                presentationRequest = ++presentationSequence
                 undo.clear(); redo.clear()
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "草稿无法恢复，已保留原记录" }
             finally { busy = false }

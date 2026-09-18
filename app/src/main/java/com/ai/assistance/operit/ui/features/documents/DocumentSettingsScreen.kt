@@ -86,7 +86,7 @@ private fun DocumentSettingsContent(workspace: DocumentWorkspace, onBack: () -> 
                 KiyoriSettingsDivider()
                 KiyoriSettingsRow("草稿与保存", "查看草稿恢复和副本保存说明", KiyoriSettingsRowKind.NAVIGATION,
                     value = if (workspace.recoveryAvailable) "有草稿" else "无草稿") {
-                    information = "草稿与保存" to "从工作台可恢复或丢弃草稿。卸载应用会移除私有记录。\n\n文本修改需主动保存为副本。办公会话不支持跨进程草稿恢复，退出前请导出需要保留的内容。"
+                    information = "草稿与保存" to "在工作台右上角的“已打开”中继续处理文档、恢复或丢弃草稿。关闭记录只能重新读取源文件，不恢复已丢弃修改。卸载应用会移除私有记录。\n\n文本修改需主动保存为副本。办公会话不支持跨进程草稿恢复，退出前请导出需要保留的内容。"
                 }
             } }
             item { KiyoriSettingsGroupSection("使用说明", "了解支持范围与内容发送方式") {

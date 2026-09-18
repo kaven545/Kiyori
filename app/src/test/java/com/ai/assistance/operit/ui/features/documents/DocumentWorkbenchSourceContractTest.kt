@@ -7,6 +7,23 @@ import java.io.File
 class DocumentWorkbenchSourceContractTest {
     private val root = File(System.getProperty("user.dir"), "src/main/java")
 
+    @Test fun `library routes search to shared document index and sessions to workspace`() {
+        val library = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt").readText()
+        val search = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentSearchScreen.kt").readText()
+        val windows = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentWindowsScreen.kt").readText()
+        val top = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt").readText()
+        assertFalse(library.contains("继续当前文档"))
+        assertFalse(library.contains("办公工具"))
+        assertFalse(library.contains("OutlinedTextField("))
+        assertTrue(search.contains("FileManagerCategory.DOCUMENT"))
+        assertTrue(search.contains("catalog?.allIndex?.byCategory"))
+        assertFalse(search.contains("scanFileManagerCategories("))
+        assertFalse(search.contains("catalog.enter("))
+        assertTrue(windows.contains("workspace.openedDocuments"))
+        assertTrue(windows.contains("workspace.recentlyClosed"))
+        assertTrue(top.contains("WebSessionBrowserWindowCountIcon(count)"))
+    }
+
     @Test fun `document settings own an opaque themed page and no caller adds a second safe area`() {
         val settings = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt").readText()
         assertTrue(settings.contains("KiyoriSettingsTheme {"))
