@@ -1,0 +1,59 @@
+Kiyori document loading policy for LibreOffice 26.2.6.3
+Base: 8221e31b3ac356a1623c672912a3d2b492f7e3d1
+Upstream file and this modification: MPL-2.0 (see upstream COPYING.MPL).
+Disable automatic macros and link updates; honor explicit read-only inspection.
+
+diff --git a/desktop/source/lib/init.cxx b/desktop/source/lib/init.cxx
+--- a/desktop/source/lib/init.cxx
++++ b/desktop/source/lib/init.cxx
+@@ -95,8 +95,9 @@
+ #include <comphelper/sequenceashashmap.hxx>
+ 
+ #include <com/sun/star/connection/XConnection.hpp>
+ #include <com/sun/star/document/MacroExecMode.hpp>
++#include <com/sun/star/document/UpdateDocMode.hpp>
+ #include <com/sun/star/beans/XPropertySet.hpp>
+ #include <com/sun/star/container/XNameAccess.hpp>
+ #include <com/sun/star/document/XTypeDetection.hpp>
+ #include <com/sun/star/frame/Desktop.hpp>
+@@ -2963,32 +2964,27 @@
+                 comphelper::LibreOfficeKit::setInitialClientVisibleArea(aRectangle);
+             }
+         }
+ 
+-#if defined(ANDROID) && HAVE_FEATURE_ANDROID_LOK
+-        sal_Int16 nMacroExecMode = document::MacroExecMode::USE_CONFIG;
+-#else
+-        const OUString aEnableMacrosExecution = extractParameter(aOptions, u"EnableMacrosExecution");
+-        sal_Int16 nMacroExecMode = aEnableMacrosExecution == "true" ? document::MacroExecMode::USE_CONFIG :
+-            document::MacroExecMode::NEVER_EXECUTE;
+-#endif
++        // Kiyori opens untrusted user documents. Android's USE_CONFIG branch must
++        // not re-enable macros, even for trusted locations or signed documents.
++        extractParameter(aOptions, u"EnableMacrosExecution");
++        const sal_Int16 nMacroExecMode = document::MacroExecMode::NEVER_EXECUTE;
++        const bool bReadOnly = extractParameter(aOptions, u"ReadOnly") == "true";
+ 
+         // set AsTemplate explicitly false to be able to load template files
+         // as regular files, otherwise we cannot save them; it will try
+         // to bring saveas dialog which cannot work with LOK case
+         uno::Sequence<css::beans::PropertyValue> aFilterOptions{
+             comphelper::makePropertyValue(u"FilterOptions"_ustr, aOptions),
+             comphelper::makePropertyValue(u"InteractionHandler"_ustr, uno::Reference<task::XInteractionHandler2>(pInteraction)),
+             comphelper::makePropertyValue(u"MacroExecutionMode"_ustr, nMacroExecMode),
++            // Preserve cached external content; loading must not refresh links.
++            comphelper::makePropertyValue(u"UpdateDocMode"_ustr, document::UpdateDocMode::NO_UPDATE),
++            comphelper::makePropertyValue(u"ReadOnly"_ustr, bReadOnly),
+             comphelper::makePropertyValue(u"AsTemplate"_ustr, false),
+             comphelper::makePropertyValue(u"Silent"_ustr, !aBatch.isEmpty())
+         };
+-
+-        /* TODO
+-        sal_Int16 nUpdateDoc = document::UpdateDocMode::ACCORDING_TO_CONFIG;
+-        aFilterOptions[3].Name = "UpdateDocMode";
+-        aFilterOptions[3].Value <<= nUpdateDoc;
+-        */
+ 
+         OutputDevice::StartTrackingFontMappingUse();
+ 
+         if (const char* pExemptVerifyHost = ::getenv("LOK_EXEMPT_VERIFY_HOST"))

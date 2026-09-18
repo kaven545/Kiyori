@@ -75,6 +75,13 @@ LibreOfficeKit 的 Android API 已覆盖：
 - 核对 `liblo-native-code.so` 和所有依赖的 ELF `PT_LOAD` 至少 16 KiB 对齐、符号加载和 APK 资源。
 - 将许可证、NOTICE、source offer、版本、补丁和构建 hash 纳入架构控制面；失败时不打包残缺引擎。
 
+Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显式应用后才允许配置。上游 Android
+分支使用 USE_CONFIG 而非解释 EnableMacrosExecution；UpdateDocMode 没有实际加入加载属性。
+补丁在加载入口强制 NEVER_EXECUTE、NO_UPDATE，并支持 ReadOnly=true 的独立输出回读。
+构建预检仅接受基线 commit 加完整已锁定补丁的精确文件摘要，拒绝额外源码/模式变化、部分补丁和链接。
+补丁仍属 MPL-2.0 修改，源 offer 必须包含它。此处是源码策略，不证明 native 编译和实际过滤器行为；
+自动更新禁用也不是网络隔离，嵌入资源/外部图像、回调和进程权限仍需独立验收。
+
 ### P4b：Kiyori 原生宿主
 
 - Kotlin `DocumentOfficeEngine` 只负责会话、代际、临时目录和 Compose 状态；JNI/C++ bridge 只负责

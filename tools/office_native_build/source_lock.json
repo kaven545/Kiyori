@@ -14,5 +14,12 @@
   "license_outputs": ["instdir/LICENSE", "instdir/NOTICE"],
   "native_outputs": ["liblo-native-code.so", "libc++_shared.so", "libfreebl3.so", "libnspr4.so", "libnss3.so", "libnssckbi.so", "libnssdbm3.so", "libnssutil3.so", "libplc4.so", "libplds4.so", "libsmime3.so", "libsoftokn3.so", "libsqlite3.so", "libssl3.so"],
   "minimum_elf_load_alignment": 16384,
-  "packaging_status": "not_integrated"
+  "packaging_status": "not_integrated",
+  "source_patch": {
+    "path": "patches/0001-controlled-document-load.patch",
+    "sha256": "fc9e21a570b797ce6bc4b3fba99a999d2c64c934baaad8e741532b4b788c0faa",
+    "source_path": "desktop/source/lib/init.cxx",
+    "upstream_sha256": "44f1c7f4f9eab03657bd0aa5c48531786912bd79aaaa95ca970735aedae2ec57",
+    "patched_sha256": "bcc33a25c104c500ed03c14122a325123ad39dd9028eebf3c26b738110cc7374"
+  }
 }

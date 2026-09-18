@@ -392,3 +392,29 @@ SHA-256：`D39BF7C414A5F587CAEA1230F3967F40F79E07DB92725C50EB5450E409E6E0AC`。
 搜索仍匹配源文后投影高亮，未实现跨隐藏标记的可视文本检索。表格、公式、完整嵌套块、图片与书内
 锚点仍待后续；本阶段不是完整 Markdown 排版引擎。未安装 APK、操作设备或调用真实模型，触控选区、
 链接弹窗布局与跨页面返回仍待现场验收。原生 Office 后端及总 Goal 保持进行中。
+
+## P4a 原生加载策略补丁
+
+2026-09-18，从已推送且新鲜克隆通过的 `62421c995117a136c5990d53bd931c703de5a2b5` 继续。
+固定上游 `desktop/source/lib/init.cxx` 的 Android 分支无视 `EnableMacrosExecution=false`，直接采用
+`MacroExecMode::USE_CONFIG`；`UpdateDocMode` 仅存在于注释 TODO。故仅由 JNI 传选项不能证明禁用宏
+和文档更新。必须将所需策略落实到 Kiyori 的固定源码补丁，并保留 MPL 来源与可重建输入。
+
+本阶段为加载入口固定 NEVER_EXECUTE 和 NO_UPDATE，增加真正传递给加载器的 ReadOnly 选项供导出回读。
+构建工具锁定补丁摘要、原文件和修改后摘要；默认检查保持只读，显式应用只接受指定基线或完整已应用
+状态，拒绝额外改动、部分补丁、错误摘要及符号链接，不重置源码。没有构建依赖时仍可验证补丁应用，
+但禁止继续 configure。验证包括真实临时 Git 仓库、固定上游源码补丁及串行 Debug 构建。
+
+影响限于 native 构建工具、源码补丁、专项测试与引擎文档。回滚用单个已审阅补丁反向应用或新的干净
+固定 checkout；工具不自动反向或清理源码。NO_UPDATE 不是禁止所有网络请求的证明，外部图片、嵌入对象
+和引擎进程网络隔离仍需独立验收；未编译的补丁不能标成已在 APK 生效。
+
+实际 WSL checkout 已应用且重复运行返回 applied，唯一差异为 `desktop/source/lib/init.cxx` 的
+9 行新增、13 行删除，修改后 SHA-256 为 `bcc33a25c104c500ed03c14122a325123ad39dd9028eebf3c26b738110cc7374`。
+真实预检仍因 flex、ant、xmllint、fontconfig、libxslt、nss、krb5 缺失返回 ready=false；未执行 configure，
+未安装依赖，安装授权问题仍待答复。`KIYORI_OFFICE_TEST_WSL=Ubuntu-26.04` 下 16 项 Python 测试通过，
+含真实临时 Git 应用/幂等/保留用户修改与真实 WSL 字面参数验证；PR CI 已通过 unittest discover 包含本套件。
+
+正式准备、文档检查（535 文件、0 问题）通过，Debug 1m 32s 成功。APK 的 479405333 字节及
+`D39BF7C414A5F587CAEA1230F3967F40F79E07DB92725C50EB5450E409E6E0AC` 摘要保持上一阶段一致；
+本轮未改变 Android 运行时代码，不能将不变 APK 当作 LibreOffice 补丁已经集成的证据。
