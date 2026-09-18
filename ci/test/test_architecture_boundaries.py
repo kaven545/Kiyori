@@ -2543,7 +2543,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "packages/screens/PackageCategoryFilterRow.kt"
         )
-        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 9 - len(file_manager_paths)
+        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths)
         assistant_experience_path = (
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
@@ -2565,7 +2565,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "KiyoriToolboxSettingsPage.kt"
         )
         document_library_path = "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt"
-        toolbox_path = "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt"
         production_paths = [player_path] + [
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             f"semantic/Consumer{index:02d}.kt"
@@ -2577,7 +2576,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             more_features_path,
             mini_apps_path,
             document_library_path,
-            toolbox_path,
         ] + file_manager_paths + [download_drawer_path, category_filter_path]
         test_paths = [
             "app/src/test/java/com/ai/assistance/operit/ui/semantic/"
@@ -2586,9 +2584,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         ]
         imports_by_path: dict[str, list[str]] = {}
         for index, relative_path in enumerate(production_paths):
-            if relative_path == toolbox_path:
-                imports_by_path[relative_path] = ["kiyoriSemanticToneForStableId", "resolveColors"]
-                continue
             symbols: list[str] = []
             page_source_consumer_index = legacy_production_consumer_count - 1
             stable_id_consumer_indices = (

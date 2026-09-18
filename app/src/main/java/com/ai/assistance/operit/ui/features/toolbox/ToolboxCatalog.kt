@@ -7,6 +7,7 @@ import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.ai.assistance.operit.ui.main.navigation.NavigationSurface
 
 internal const val DOCUMENT_TOOL_ID = "kiyori.document_workbench"
+internal const val TOOLBOX_FAVORITES_GROUP = "favorites"
 
 internal enum class ToolboxCategory(val title: String) {
     CONTENT("内容处理"), AI("AI 助手"), DEVELOPMENT("开发调试"), DEVICE("设备管理"), EXTENSION("扩展工具")
@@ -62,11 +63,31 @@ internal fun orderedToolboxFavorites(items: List<ToolboxItem>, ids: List<String>
     return ids.distinct().mapNotNull(byId::get)
 }
 
-/** 按可见相邻项交换，暂时停用的扩展 ID 保留，重新启用后不会丢失常用设置。 */
-internal fun moveToolboxFavorite(ids: List<String>, id: String, neighbor: String): List<String> {
+internal fun orderedToolboxCategory(items: List<ToolboxItem>, category: ToolboxCategory, ids: List<String>): List<ToolboxItem> {
+    val available = items.filter { it.category == category }
+    val ordered = orderedToolboxFavorites(available, ids)
+    val known = ids.toSet()
+    return ordered + available.filter { it.id !in known }
+}
+
+/** 可见槽位按新顺序填回；停用扩展占据的隐藏槽位不被擦除，新工具追加。 */
+internal fun mergeToolboxVisibleOrder(stored: List<String>, visible: List<String>): List<String> {
+    val pending = ArrayDeque(visible.distinct())
+    val visibleIds = visible.toSet()
+    return buildList {
+        stored.distinct().forEach { id -> add(if (id in visibleIds) pending.removeFirst() else id) }
+        addAll(pending)
+    }
+}
+
+/** 拖拽目标以稳定 ID 解析，避免列表插入说明行或扩展更新后使用过期下标。 */
+internal fun moveToolboxItem(ids: List<String>, from: String, to: String): List<String> {
     val result = ids.distinct().toMutableList()
-    val from = result.indexOf(id)
-    val to = result.indexOf(neighbor)
-    if (from >= 0 && to >= 0) { result[from] = neighbor; result[to] = id }
+    val source = result.indexOf(from)
+    val target = result.indexOf(to)
+    if (source >= 0 && target >= 0) result.add(target, result.removeAt(source))
     return result
 }
+
+internal fun toolboxPaletteIndex(id: String, seed: Int, paletteSize: Int): Int =
+    kotlin.random.Random(seed.toLong() xor id.hashCode().toLong()).nextInt(paletteSize)

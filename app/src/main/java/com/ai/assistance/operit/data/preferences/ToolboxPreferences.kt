@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.data.preferences
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -16,17 +18,22 @@ internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "tool
 internal data class ToolboxDisplayPreferences(
     val favorites: List<String> = defaultToolboxFavorites,
     val collapsed: Set<String> = emptySet(),
+    val categoryOrders: Map<String, List<String>> = emptyMap(),
 )
 
-/** 常用与折叠只有一个持久来源；页面和设置都从同一 DataStore 观察，不缓存第二份偏好。 */
-internal class ToolboxPreferences(context: Context) {
-    private val store = context.applicationContext.toolboxDataStore
+/** 常用、分类顺序与折叠共用一个持久来源；新增键缺省为空，兼容原有设置。 */
+internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.applicationContext.toolboxDataStore)
     private val favoritesKey = stringPreferencesKey("favorites")
     private val collapsedKey = stringSetPreferencesKey("collapsed")
+    private val categoryOrdersKey = stringPreferencesKey("category_orders")
     val data = store.data.map { values ->
         ToolboxDisplayPreferences(
             favorites = values[favoritesKey]?.let { Json.decodeFromString<List<String>>(it).distinct() } ?: defaultToolboxFavorites,
             collapsed = values[collapsedKey].orEmpty(),
+            categoryOrders = values[categoryOrdersKey]?.let {
+                Json.decodeFromString<Map<String, List<String>>>(it).mapValues { (_, ids) -> ids.distinct() }
+            }.orEmpty(),
         )
     }
 
@@ -41,6 +48,15 @@ internal class ToolboxPreferences(context: Context) {
         store.edit { values ->
             val current = values[collapsedKey].orEmpty()
             values[collapsedKey] = if (id in current) current - id else current + id
+        }
+    }
+
+    suspend fun updateCategoryOrder(id: String, transform: (List<String>) -> List<String>) {
+        store.edit { values ->
+            val orders = values[categoryOrdersKey]?.let {
+                Json.decodeFromString<Map<String, List<String>>>(it)
+            }.orEmpty()
+            values[categoryOrdersKey] = Json.encodeToString(orders + (id to transform(orders[id].orEmpty()).distinct()))
         }
     }
 }

@@ -10,6 +10,18 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 
 ## 当前进度
 
+### 2026-09-19 工具箱分组拖拽管理与随机淡彩
+
+- 目标：标题整行无灰色点击涟漪，点击折叠、长按管理；仅折叠时显示数量。取消常用标题管理按钮，所有分组支持组内长按拖拽排序，常用支持增减。
+- 设计：复用共享模态抽屉及对话历史采用的 reorderable 库，选项压缩为单行；拖动预览、松手保存，保存失败恢复持久顺序。工具颜色从设计系统已有 12 组淡彩随机分配，同一页面会话保持稳定。
+- 范围与依赖：ToolboxPage、分组编辑器、ToolboxCatalog、唯一 ToolboxPreferences、用户指南及产品壳契约；不新增依赖、不改变 Shell 导航和工具执行 owner、不操作设备。
+- 阶段：整行交互、组内拖拽、常用增减与随机淡彩实现完成；本地验证通过，设备手势与视觉保持 `verification_pending`。
+- 验证（2026-09-19，Asia/Shanghai）：`testDebugUnitTest --tests '*Toolbox*Test' --tests '*KiyoriDesignThemeTest'` 与 `assembleDebug --no-daemon --console=plain` 成功；5 个 suite、34 项测试，0 failures/errors/skipped。完整架构 `phase=m03`、2 项语义边界夹具测试、正式准备及 536 份文档检查通过。
+- 补充测试覆盖旧偏好、分类独立性、清空常用、成功保存回流和失败保留旧值。Windows JVM 上 DataStore 1.0 的重复文件 `renameTo` 失败；采用仓库既有内存 DataStore 模式验证连续事务，保留单次真实文件兼容测试，并模拟 Android Log；不改 Android 持久化实现。
+- Debug APK：生成于 `2026-09-19 01:12:24 +08:00`，583,670,379 bytes，SHA-256 `11e351bb0d5c94d060ae9a6d6a1dba2ced06f804508f0a1d5c434360b1672ff7`；V2 签名及 16KiB ZIP 对齐通过，DEX 包含分组编辑器和分类排序实现。Office 14 个原生库、177 份资源与已有真实 runtime 一致，未操作设备或发布。
+- 风险：拖拽与抽屉手势竞争、异步保存回流、动态扩展增减、隐藏 ID 顺序、大字体与无障碍；相关纯逻辑测试及构建作为本地证据，设备手势保持 `verification_pending`。
+- 基线与回滚：干净 `main@5561cf3d5e768eb3078f52db47977eef97aaf995`；以独立提交回滚，新增可选分类顺序键不修改已有常用与折叠格式。根 README 不变，逐控件说明更新用户指南。
+
 ### 2026-09-18 工具箱彩色界面与全屏导航优化
 
 - 目标：紧凑彩色 Material 工具箱，按可用宽度换行；AI 来源及搜索隐藏软件底栏；文档背景延伸状态栏；浏览器功能弹层保持彩色。
