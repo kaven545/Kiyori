@@ -69,6 +69,23 @@ class DocumentWorkspaceTest {
 
     private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
 
+    @Test fun `markdown revision refreshes real outline and rejects stale parsed sections`() = runTest(dispatcher) {
+        val workspace = workspace(DocumentKind.MARKDOWN); open(workspace)
+        val initial = workspace.document!!
+        workspace.update("# current\n```\n# code\n```")
+        val current = workspace.document!!
+        val parsed = documentTextSections(current.text, markdown = true)
+        workspace.updateReadingSections(current.id, current.revision, parsed)
+        assertEquals(listOf("current"), workspace.document!!.content.outline.map { it.title })
+        workspace.updateReadingSections(initial.id, initial.revision, documentTextSections("# stale", true))
+        assertEquals(listOf("current"), workspace.document!!.content.outline.map { it.title })
+        workspace.update("no headings")
+        val latest = workspace.document!!
+        workspace.updateReadingSections(latest.id, latest.revision, documentTextSections(latest.text, true))
+        assertTrue(workspace.document!!.content.outline.isEmpty())
+        assertEquals("no headings", workspace.document!!.text)
+    }
+
     @Test fun `reading navigation is bounded and late completion cannot consume a newer target`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
         val id = workspace.document!!.id

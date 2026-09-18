@@ -35,6 +35,7 @@ import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.Editor
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.LanguageDetector
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.NativeCodeEditor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -58,11 +59,28 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
     var replacement by rememberSaveable(document.id) { mutableStateOf("") }
     var showReplace by rememberSaveable { mutableStateOf(false) }
     var matchIndex by remember(document.id, search) { mutableIntStateOf(0) }
-    val sections by produceState(document.content.sections, document.id, document.text) {
+    var readingError by remember(document.id, document.revision) { mutableStateOf<String?>(null) }
+    var preparingReading by remember(document.id, document.revision) { mutableStateOf(document.kind.editable) }
+    val parsedSections by produceState(document.content.sections, document.id, document.revision, document.text) {
         if (document.kind.editable) {
-            val parsed = withContext(Dispatchers.Default) { documentTextSections(document.text, document.kind == DocumentKind.MARKDOWN) }
-            value = parsed; workspace.updateReadingSections(document.id, document.revision, parsed)
+            try {
+                val parsed = withContext(Dispatchers.Default) { documentTextSections(document.text, document.kind == DocumentKind.MARKDOWN) }
+                value = parsed; workspace.updateReadingSections(document.id, document.revision, parsed)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: IllegalArgumentException) {
+                value = emptyList()
+                readingError = failure.message ?: "无法生成阅读视图，请检查文档内容"
+            } finally {
+                preparingReading = false
+            }
         }
+    }
+    // 新修订的布局尚未就绪时，不让目录、查找和 AI 当前段继续消费旧正文投影。
+    val sections = when {
+        !document.kind.editable -> document.content.sections
+        preparingReading || readingError != null -> emptyList()
+        else -> parsedSections
     }
     val sectionIndex = document.section.coerceIn(0, sections.lastIndex.coerceAtLeast(0))
     val section = sections.getOrNull(sectionIndex)
@@ -79,8 +97,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
             var offset = 0
             val target = sections.indexOfFirst { item -> val contains = match.start < offset + item.text.length; offset += item.text.length; contains }
             if (target >= 0) {
-                if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(target)
-                else workspace.navigateToText(target, match.start - sections.take(target).sumOf { it.text.length })
+                workspace.navigateToText(target, match.start - sections.take(target).sumOf { it.text.length })
             }
         } else workspace.navigateToText(sectionIndex, match.start)
     }
@@ -100,7 +117,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
         ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = drawer.isOpen, drawerContent = {
             ModalDrawerSheet(Modifier.widthIn(max = 340.dp)) {
                 DocumentOutline(workspace, sections, sectionIndex, onSelect = { index, offset ->
-                    if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(index) else workspace.navigateToText(index, offset)
+                    workspace.navigateToText(index, offset)
                     edit = false; panel = "" },
                     onBookmark = { workspace.jumpToBookmark(it); edit = false },
                     onDismiss = { panel = ""; scope.launch { drawer.close() } })
@@ -145,8 +162,8 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                         FilterChip(search.wholeWord, { search = search.copy(wholeWord = !search.wholeWord) }, label = { Text("整词") })
                         Spacer(Modifier.weight(1f))
                         Text(if (results.matches.isEmpty()) "0" else "${matchIndex.coerceAtMost(results.matches.lastIndex) + 1}/${results.matches.size}${if (results.truncated) "+" else ""}", style = MaterialTheme.typography.labelMedium)
-                        DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, results.matches.isNotEmpty()) { selectMatch(matchIndex - 1) }
-                        DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, results.matches.isNotEmpty()) { selectMatch(matchIndex + 1) }
+                        DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, results.matches.isNotEmpty() && (edit || (!preparingReading && readingError == null))) { selectMatch(matchIndex - 1) }
+                        DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, results.matches.isNotEmpty() && (edit || (!preparingReading && readingError == null))) { selectMatch(matchIndex + 1) }
                     }
                     if (edit) {
                         TextButton(onClick = { showReplace = !showReplace }) { Text(if (showReplace) "收起替换" else "替换文字") }
@@ -163,7 +180,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 Row(Modifier.weight(1f)) {
                     if (wide && panel == "outline") Surface(Modifier.width(280.dp).fillMaxHeight(), tonalElevation = 1.dp) {
                         DocumentOutline(workspace, sections, sectionIndex, onSelect = { index, offset ->
-                            if (document.kind == DocumentKind.MARKDOWN) workspace.selectSection(index) else workspace.navigateToText(index, offset)
+                            workspace.navigateToText(index, offset)
                             edit = false }, onBookmark = { workspace.jumpToBookmark(it); edit = false }, onDismiss = { panel = "" })
                     }
                     Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -177,6 +194,8 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                                     editorRef = { editor = it }, onInteractionStateChanged = { interaction = it },
                                     onUndo = workspace::undoEdit, onRedo = workspace::redoEdit)
                             }
+                            preparingReading -> CircularProgressIndicator(Modifier.padding(24.dp))
+                            readingError != null -> Text(readingError.orEmpty(), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
                             else -> key(document.id, sectionIndex) {
                                 val scroll = rememberScrollState(document.readingOffset)
                                 val scrollTarget = document.readingTarget
@@ -198,30 +217,39 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                                         Column(Modifier.widthIn(max = workspace.editorPreferences.readingWidth.dp).fillMaxWidth().padding(24.dp)) {
                                             if (document.kind != DocumentKind.MARKDOWN) Text(section?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
                                             Spacer(Modifier.height(16.dp))
-                                            if (document.kind == DocumentKind.MARKDOWN) DocumentMarkdownText(section?.text.orEmpty(), workspace.fontSize)
-                                            else {
+                                            run {
                                                 val text = section?.text.orEmpty()
+                                                val projection = remember(section, document.kind) {
+                                                    if (document.kind == DocumentKind.MARKDOWN && section != null) projectDocumentMarkdown(section) else null
+                                                }
+                                                val displayText = projection?.text ?: text
                                                 val requester = remember { BringIntoViewRequester() }
-                                                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                                                var layout by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
                                                 val target = document.readingTarget
-                                                LaunchedEffect(target) {
+                                                LaunchedEffect(target, projection, displayText) {
                                                     if (target?.coordinate == DocumentReadingCoordinate.CHARACTER && target.section == sectionIndex) {
                                                         try {
-                                                            val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == text } ?: return@LaunchedEffect
-                                                            requester.bringIntoView(measured.getCursorRect(target.offset.coerceIn(0, text.length)))
+                                                            val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == displayText } ?: return@LaunchedEffect
+                                                            val offset = projection?.displayOffset(target.offset) ?: target.offset.coerceIn(0, text.length)
+                                                            requester.bringIntoView(measured.getCursorRect(offset))
                                                         } finally {
                                                             // 手动拖动也会取消自动滚动；必须结束旧意图，恢复正常进度记录。
                                                             workspace.finishReadingNavigation(document.id, target, scroll.value.takeIf { scroll.maxValue != Int.MAX_VALUE })
                                                         }
                                                     }
                                                 }
-                                                val highlight = MaterialTheme.colorScheme.tertiaryContainer
-                                                val styled = remember(text, search, find, highlight) { buildAnnotatedString {
-                                                    append(text)
-                                                    if (find) findDocumentMatches(text, search).matches.forEach { addStyle(SpanStyle(background = highlight), it.start, it.end) }
-                                                } }
-                                                Text(styled, modifier = Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it },
-                                                    fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)
+                                                if (projection != null) DocumentMarkdownText(projection, workspace.fontSize,
+                                                    workspace.editorPreferences.lineSpacing, text, search.takeIf { find },
+                                                    Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it })
+                                                else {
+                                                    val highlight = MaterialTheme.colorScheme.tertiaryContainer
+                                                    val styled = remember(text, search, find, highlight) { buildAnnotatedString {
+                                                        append(text)
+                                                        if (find) findDocumentMatches(text, search).matches.forEach { addStyle(SpanStyle(background = highlight), it.start, it.end) }
+                                                    } }
+                                                    Text(styled, modifier = Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it },
+                                                        fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)
+                                                }
                                             }
                                             Spacer(Modifier.height(24.dp))
                                         }
@@ -238,7 +266,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else if (document.kind != DocumentKind.PDF) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     DocumentIconButton("上一节", Icons.AutoMirrored.Outlined.NavigateBefore, sectionIndex > 0) { workspace.selectSection(sectionIndex - 1) }
-                    Text("${sectionIndex + 1} / ${sections.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelMedium)
+                    Text(if (preparingReading) "正在排版" else if (readingError != null) "阅读视图不可用" else "${sectionIndex + 1} / ${sections.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelMedium)
                     DocumentIconButton("下一节", Icons.AutoMirrored.Outlined.NavigateNext, sectionIndex < sections.lastIndex) { workspace.selectSection(sectionIndex + 1) }
                 }
                 HorizontalDivider()
@@ -272,6 +300,10 @@ private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<Documen
     val current = workspace.document ?: return
     // PDF 提取的文字只供 AI 使用，不是目录，也不能把文字分段索引当成页码。
     val outlineSections = if (current.kind == DocumentKind.PDF) emptyList() else sections
+    val outline = remember(current.kind, current.content.outline, sections) {
+        if (current.kind == DocumentKind.MARKDOWN) documentMarkdownOutline(sections) else current.content.outline
+    }
+    val headingsPerSection = remember(outline) { outline.groupingBy { it.section }.eachCount() }
     val bookmarks = workspace.bookmarks.filter { it.source == current.source && it.environment == current.environment }
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -284,16 +316,19 @@ private fun DocumentOutline(workspace: DocumentWorkspace, sections: List<Documen
                 DocumentIconButton("移除书签", Icons.Outlined.Close) { workspace.removeBookmark(bookmark) }
             } }
             if (bookmarks.isNotEmpty()) item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-            if (outlineSections.isEmpty()) item { Text("此文档使用页面导航，可添加书签快速返回。", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
-            if (current.content.outline.isNotEmpty()) {
-                itemsIndexed(current.content.outline) { _, entry ->
+            if (current.kind == DocumentKind.PDF) item { Text("此文档使用页面导航，可添加书签快速返回。", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
+            if (current.kind == DocumentKind.MARKDOWN && outline.isEmpty()) item {
+                Text("没有可导航的标题，可添加书签快速返回。", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            if (outline.isNotEmpty()) {
+                itemsIndexed(outline) { _, entry ->
                     val indent = (entry.depth.coerceAtMost(5) * 12).dp
                     if (entry.section == null) Text(entry.title, Modifier.padding(start = 16.dp + indent, top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge)
                     else NavigationDrawerItem(label = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.padding(start = indent), selected = selected == entry.section && current.content.outline.count { it.section == selected } == 1,
+                        modifier = Modifier.padding(start = indent), selected = selected == entry.section && headingsPerSection[selected] == 1,
                         onClick = { onSelect(entry.section, entry.offset) })
                 }
-            } else itemsIndexed(outlineSections) { index, section -> NavigationDrawerItem(label = { Text(section.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, selected = selected == index, onClick = { onSelect(index, 0) }, badge = { Text("${index + 1}") }) }
+            } else if (current.kind != DocumentKind.MARKDOWN) itemsIndexed(outlineSections) { index, section -> NavigationDrawerItem(label = { Text(section.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, selected = selected == index, onClick = { onSelect(index, 0) }, badge = { Text("${index + 1}") }) }
         }
     }
 }

@@ -29,10 +29,10 @@ internal enum class DocumentKind(val label: String, val editable: Boolean = fals
     }
 }
 
-internal data class DocumentSection(val title: String, val text: String)
+internal data class DocumentSection(val title: String, val text: String, val markdown: List<DocumentMarkdownBlock> = emptyList())
 internal data class DocumentOutlineEntry(val title: String, val section: Int?, val offset: Int = 0, val depth: Int = 0)
 internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null,
-    val outline: List<DocumentOutlineEntry> = emptyList())
+    val outline: List<DocumentOutlineEntry> = documentMarkdownOutline(sections))
 internal data class DocumentRevision(val identity: String, val revision: Long, val original: String, val replacement: String,
     val start: Int = 0, val end: Int = original.length) {
     fun applyTo(identity: String, revision: Long, current: String): String {
@@ -99,7 +99,7 @@ internal fun documentTextSections(text: String, markdown: Boolean = false): List
         val newline = text.indexOf('\n', offset)
         val nextOffset = if (newline < 0) text.length else newline + 1
         val line = text.substring(offset, if (newline < 0) text.length else newline)
-        val nextTitle = heading.find(line.trim())?.let { if (markdown) it.groupValues[1] else it.value }
+        val nextTitle = heading.find(line.trim())?.let { documentSectionTitle(if (markdown) it.groupValues[1] else it.value) }
         if (offset > start && (nextTitle != null || offset - start >= 12000)) {
             appendBoundedSections(result, title, text.substring(start, offset))
             start = offset
@@ -108,12 +108,20 @@ internal fun documentTextSections(text: String, markdown: Boolean = false): List
         offset = nextOffset
     }
     if (start < text.length) appendBoundedSections(result, title, text.substring(start))
-    return result
+    return if (markdown) documentMarkdownSections(text, result) else result
+}
+
+/** 标题只是展示摘要；不能把超长标题行复制到每一个续读分段，放大原文内存。 */
+internal fun documentSectionTitle(text: String): String {
+    if (text.length <= 240) return text
+    val end = if (text[239].isHighSurrogate()) 239 else 240
+    return text.take(end) + "…"
 }
 
 private fun appendBoundedSections(target: MutableList<DocumentSection>, title: String, text: String) {
     var start = 0
     while (start < text.length) {
+        require(target.size < DOCUMENT_SECTION_LIMIT) { "阅读分段超过 8192 段，请拆分文档后打开" }
         var end = (start + 24000).coerceAtMost(text.length)
         if (end < text.length && text[end - 1].isHighSurrogate()) end--
         target += DocumentSection(if (start == 0) title else "$title · 续", text.substring(start, end))

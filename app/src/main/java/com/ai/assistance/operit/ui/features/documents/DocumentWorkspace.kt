@@ -397,7 +397,9 @@ internal class DocumentWorkspace internal constructor(
     fun updateReadingSections(id: String, revision: Long, sections: List<DocumentSection>) {
         val current = document ?: return
         if (current.id != id || current.revision != revision) return
-        document = current.copy(content = current.content.copy(sections = sections), section = current.section.coerceIn(0, (sections.size - 1).coerceAtLeast(0)))
+        document = current.copy(content = current.content.copy(sections = sections,
+            outline = if (current.kind == DocumentKind.MARKDOWN) documentMarkdownOutline(sections) else current.content.outline),
+            section = current.section.coerceIn(0, (sections.size - 1).coerceAtLeast(0)))
     }
 
     fun selectPdfPage(index: Int) {
