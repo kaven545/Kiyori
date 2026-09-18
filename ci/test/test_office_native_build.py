@@ -57,7 +57,7 @@ class OfficeNativeBuildTest(TestCase):
         report, host = self.inspect()
         self.assertTrue(report["ready"])
         self.assertEqual("not_integrated", report["packaging_status"])
-        self.assertFalse(any(call[0][0] == "./autogen.sh" for call in host.calls))
+        self.assertFalse(any("./autogen.sh" in call[0] for call in host.calls))
 
     def test_wrong_commit_and_dirty_source_are_rejected(self):
         for key, output in [
@@ -97,9 +97,30 @@ class OfficeNativeBuildTest(TestCase):
         with mock.patch.object(prepare.subprocess, "run") as run:
             prepare.Host("Ubuntu-26.04").run(arguments, cwd=path)
         passed = run.call_args.args[0]
-        self.assertEqual(["wsl.exe", "--distribution", "Ubuntu-26.04", "--cd", path, "--exec"], passed[:6])
+        self.assertEqual(["wsl.exe", "--distribution", "Ubuntu-26.04", "--cd", path, "--exec",
+                          "/usr/bin/env", f"PATH={prepare.LINUX_PATH}"], passed[:8])
         self.assertIn(f"--with-android-ndk={path}", passed)
         self.assertNotIn("shell", run.call_args.kwargs)
+
+    def test_build_uses_the_configured_makefile_and_bounded_parallelism(self):
+        self.assertEqual(["/usr/bin/make", "-j8"], prepare.build_arguments(8))
+        for jobs in (0, -1, 65):
+            with self.subTest(jobs=jobs), self.assertRaises(prepare.BuildInputError):
+                prepare.build_arguments(jobs)
+
+    def test_wsl_calls_pin_a_linux_path_so_windows_tools_cannot_change_configure(self):
+        # PATH 中出现 mingw64 会让 configure.ac 误判为 Windows 构建并索要 strawberry-perl。
+        with mock.patch.object(prepare.subprocess, "run") as run:
+            prepare.Host("Ubuntu-26.04").run(["/bin/sh", "./autogen.sh"], cwd="/source")
+        passed = run.call_args.args[0]
+        self.assertIn(f"PATH={prepare.LINUX_PATH}", passed)
+        self.assertNotIn("mingw64", prepare.LINUX_PATH)
+        self.assertFalse(any(entry.startswith("/mnt/") for entry in prepare.LINUX_PATH.split(":")))
+
+    def test_autogen_runs_through_an_explicit_interpreter(self):
+        # autogen.sh 无 shebang，wsl --exec 直接执行会失败；解释器必须显式给出。
+        arguments = prepare.configure_arguments(self.lock, "/ndk", "/sdk", 8)
+        self.assertEqual(["/bin/sh", "./autogen.sh"], arguments[:2])
 
     def test_relative_parent_and_nul_paths_are_rejected(self):
         for path in ("relative", "/source/../other", "/source\x00", "/source\nother"):

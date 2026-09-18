@@ -18,6 +18,9 @@ class BuildInputError(RuntimeError):
     pass
 
 
+LINUX_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
 class Host:
     def __init__(self, distribution: str | None):
         self.distribution = distribution
@@ -29,7 +32,11 @@ class Host:
             prefix = ["wsl.exe", "--distribution", self.distribution]
             if cwd:
                 prefix += ["--cd", cwd]
-            prefix += ["--exec"]
+            # WSL 默认把整个 Windows PATH 追加进来。LibreOffice configure.ac 只要同时看到
+            # WSL_DISTRO_NAME 和 PATH 里的 mingw64/clangarm64，就切换成“WSL 仅作 Windows 构建助手”
+            # 并要求 strawberry-perl-portable，Android 配置随即失败。构建输入不能取决于调用方
+            # 所在的 Windows shell，因此固定 Linux PATH；NDK/SDK 仍按绝对路径显式传入。
+            prefix += ["--exec", "/usr/bin/env", f"PATH={LINUX_PATH}"]
         # 路径与参数始终分离；不通过 PowerShell/bash 字符串插值执行外部源码。
         result = subprocess.run(
             prefix + arguments, cwd=None if self.distribution else cwd,
@@ -179,11 +186,21 @@ def inspect(host: Host, lock: dict, source: str, ndk: str, sdk: str) -> dict:
     return {"ready": not errors, "facts": facts, "errors": errors, "packaging_status": lock["packaging_status"]}
 
 
+def build_arguments(jobs: int) -> list[str]:
+    """configure 产生的顶层 Makefile 才是真实构建入口；这里不重复上游目标定义。"""
+    if jobs not in range(1, 65):
+        raise BuildInputError("并行度必须在 1 到 64 之间")
+    return ["/usr/bin/make", f"-j{jobs}"]
+
+
 def configure_arguments(lock: dict, ndk: str, sdk: str, jobs: int) -> list[str]:
     if jobs not in range(1, 65):
         raise BuildInputError("并行度必须在 1 到 64 之间")
+    # autogen.sh 没有 shebang：它以 `:` 开头，再用 `eval 'exec perl -S $0' if 0;` 转交 perl。
+    # 交互 shell 靠 ENOEXEC 回退到 /bin/sh 才能运行它，而 `wsl --exec` 直接 execvpe 会
+    # 报 Exec format error。这里显式给出解释器，参数仍是数组，不引入 shell 字符串解释。
     return [
-        "./autogen.sh", f"--with-distro={lock['distro']}", f"--with-android-ndk={ndk}",
+        "/bin/sh", "./autogen.sh", f"--with-distro={lock['distro']}", f"--with-android-ndk={ndk}",
         f"--with-android-sdk={sdk}", f"--with-android-api-level={lock['android_api']}",
         "--enable-android-editing", "--with-vendor=Kiyori", "--with-android-package-name=com.kiyori",
         f"--with-parallelism={jobs}",
@@ -199,6 +216,7 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--configure", action="store_true", help="检查通过后在指定源码目录执行 autogen")
     parser.add_argument("--apply-patches", action="store_true", help="显式应用锁定的原生加载策略补丁；不安装依赖")
+    parser.add_argument("--build", action="store_true", help="在已配置的源码目录执行 make；不打包、不复制产物")
     args = parser.parse_args()
     try:
         source, ndk, sdk = map(absolute_directory, (args.source, args.ndk, args.sdk))
@@ -212,11 +230,15 @@ def main() -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
         if not report["ready"]:
             return 1
-        if args.configure:
-            result = host.run(arguments, cwd=source)
+        for requested, command in ((args.configure, arguments), (args.build, build_arguments(args.jobs))):
+            if not requested:
+                continue
+            result = host.run(command, cwd=source)
             print(result.stdout, end="")
             print(result.stderr, end="", file=sys.stderr)
-            return result.returncode
+            # configure 失败时不得继续 make，否则会在陈旧配置上产出无法追溯的产物。
+            if result.returncode != 0:
+                return result.returncode
         return 0
     except (BuildInputError, OSError, ValueError, KeyError) as failure:
         print(f"Office build inputs: {failure}", file=sys.stderr)

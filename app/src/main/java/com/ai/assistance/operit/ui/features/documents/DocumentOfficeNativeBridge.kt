@@ -9,20 +9,25 @@ import android.content.res.AssetManager
  * 再在唯一 OfficeThread 显式 loadBridge/initialize；失败后不得换引擎或重试初始化。
  * document paths 使用标准 UTF-8 字节，避免 JNI modified UTF-8 损坏非 BMP 文件名。
  */
-internal object DocumentOfficeNativeBridge {
+internal object DocumentOfficeNativeBridge : DocumentOfficeNativePort {
+    private var backend: DocumentOfficeNativeBackend? = null
     fun loadBridge() { System.loadLibrary("kiyori_office_bridge") }
+
+    /** 仅在显式初始化成功的 OfficeThread 调用；生产桥复用一个适配实例。 */
+    @Synchronized fun backendAfterInitialization(): DocumentOfficeNativeBackend =
+        backend ?: DocumentOfficeNativeBackend(this).also { backend = it }
 
     external fun initializeNative(libraryDirectory: ByteArray, dataDirectory: ByteArray,
         cacheDirectory: ByteArray, apkPath: ByteArray, assets: AssetManager)
     /** type 与固定 LOK_DOCTYPE_* 对应；数组为 type/parts/currentPart/width/height/pages，随后是 Writer 页框。 */
-    external fun openNative(path: ByteArray, type: Int): LongArray
-    external fun describeNative(): LongArray
-    external fun inspectNative(path: ByteArray, type: Int): LongArray
+    override external fun openNative(path: ByteArray, type: Int): LongArray
+    override external fun describeNative(): LongArray
+    override external fun inspectNative(path: ByteArray, type: Int): LongArray
     /** 仅写私有候选；true 不代表文件事务或用户目录交付已完成。 */
-    external fun saveNative(path: ByteArray, format: ByteArray): Boolean
+    override external fun saveNative(path: ByteArray, format: ByteArray): Boolean
     /** metadata 长度必须是 2，返回 LOK_TILEMODE 和绘制开始时的失效修订。 */
-    external fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int,
+    override external fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int,
         pixelWidth: Int, pixelHeight: Int, metadata: LongArray): ByteArray
-    external fun revisionNative(): Long
-    external fun closeNative()
+    override external fun revisionNative(): Long
+    override external fun closeNative()
 }

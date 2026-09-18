@@ -248,6 +248,7 @@ class DocumentOfficeEngineTest {
             host.open(source()).join()
             val generation = host.state.value.generation
             host.renderTile(tile().copy(generation = generation))
+            host.pollInvalidations(generation)
             host.execute(DocumentOfficeCommand(generation, ".uno:Bold"))
             host.save(DocumentOfficeSaveRequest(generation, DocumentOfficeFormat.DOCX))
             host.close().join()
@@ -313,6 +314,76 @@ class DocumentOfficeEngineTest {
         open()
         assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
         assertEquals(1L, engine.state.value.renderRevision)
+    }
+
+    @Test fun `poll publishes native invalidations and reports the revision the caller must render`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        assertEquals(0L, engine.pollInvalidations(generation))
+        backend.pollDelivers = 2
+        val revision = engine.pollInvalidations(generation)
+        assertEquals(2L, revision)
+        assertEquals(revision, engine.state.value.renderRevision)
+        // 旧修订的瓦片必须在 poll 之后被拒绝，否则视口会把陈旧内容当作当前内容。
+        rejects { engine.renderTile(tile().copy(renderRevision = 0)) }
+        assertEquals(2, backend.calls.count { it == "poll" })
+    }
+
+    @Test fun `poll waits for the serial office lane instead of entering during a tile`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        val gate = CompletableDeferred<Unit>(); backend.tileGate = gate
+        val rendering = async { engine.renderTile(tile()) }; scheduler.runCurrent()
+        assertEquals(1, backend.calls.count { it == "tile" })
+        val polling = async { engine.pollInvalidations(generation) }; scheduler.runCurrent()
+        // 瓦片仍占用串行通道时，poll 不能进入后端。
+        assertFalse(backend.calls.contains("poll"))
+        backend.tileGate = null; gate.complete(Unit); scheduler.runCurrent()
+        assertNotNull(rendering.await()); assertEquals(0L, polling.await())
+        assertEquals(1, backend.calls.count { it == "poll" })
+        assertEquals(1, backend.maxActive)
+    }
+
+    @Test fun `poll from an old generation never reaches the backend or publishes a revision`() = runTest(dispatcher) {
+        open()
+        val stale = engine.state.value.generation
+        engine.open(source("second")); scheduler.runCurrent()
+        rejects { engine.pollInvalidations(stale) }
+        assertFalse(backend.calls.contains("poll"))
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+    }
+
+    @Test fun `poll serializes behind the save transaction and is rejected after close`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        val gate = CompletableDeferred<Unit>(); backend.saveGate = gate
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.SAVING, engine.state.value.status)
+        val polling = async { engine.pollInvalidations(generation) }; scheduler.runCurrent()
+        // 保存仍持有串行通道，poll 不能在文件事务中途查询 native。
+        assertFalse(backend.calls.contains("poll"))
+        backend.saveGate = null; gate.complete(Unit); scheduler.runCurrent()
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, saving.await().status)
+        assertEquals(0L, polling.await())
+        assertEquals("poll", backend.calls.last())
+        engine.close().join(); scheduler.runCurrent()
+        rejects { engine.pollInvalidations(generation) }
+        assertEquals(1, backend.calls.count { it == "poll" })
+    }
+
+    @Test fun `failed poll stops rendering instead of silently keeping stale tiles`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        val request = tile()
+        backend.failPoll = true
+        try { engine.pollInvalidations(generation); fail("Expected poll failure") } catch (_: java.io.IOException) { }
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertEquals("办公失效同步失败，已停止渲染", engine.state.value.error)
+        rejects { engine.renderTile(request) }
+        // 失败后仍由同一 Engine 持有 native 资源，关闭必须真正到达后端。
+        engine.close().join(); scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.CLOSED, engine.state.value.status)
+        assertEquals(2, backend.calls.count { it == "close" })
     }
 
     @Test fun `changed command invalidates tiles before returning and unchanged command does not`() = runTest(dispatcher) {
@@ -709,6 +780,9 @@ class DocumentOfficeEngineTest {
         var closeGate: CompletableDeferred<Unit>? = null
         var failOpen = false
         var tileGate: CompletableDeferred<Unit>? = null
+        var pollGate: CompletableDeferred<Unit>? = null
+        var failPoll = false
+        var pollDelivers = 0
         var saveGate: CompletableDeferred<Unit>? = null
         var describeGate: CompletableDeferred<Unit>? = null
         var commandGate: CompletableDeferred<Unit>? = null
@@ -751,6 +825,11 @@ class DocumentOfficeEngineTest {
             tileGate?.await()
             DocumentOfficeTile(if (wrongTile) request.copy(leftTwips = 1) else request,
                 ByteArray(request.pixelWidth * request.pixelHeight * 4), DocumentOfficePixelFormat.RGBA8888)
+        }
+        override suspend fun pollInvalidations() = call("poll") {
+            pollGate?.await()
+            if (failPoll) throw java.io.IOException("invalidation counter went backwards")
+            repeat(pollDelivers) { invalidations.last().invoke() }
         }
         override suspend fun execute(command: DocumentOfficeCommand) = call("command") {
             executedCommands += command

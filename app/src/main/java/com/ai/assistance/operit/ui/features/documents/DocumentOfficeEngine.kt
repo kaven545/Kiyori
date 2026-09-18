@@ -124,6 +124,22 @@ internal class DocumentOfficeEngine(
         }
     }
 
+    /** 可见视口主动刷新 native 失效；复用同一通道，不让独立定时器在 close/save 期间访问文档。 */
+    suspend fun pollInvalidations(generation: Long): Long? {
+        onOfficeLane {
+            checkCurrent(generation, DocumentOfficeEngineStatus.READY)
+            try {
+                backend.pollInvalidations()
+            } catch (failure: Exception) {
+                // 同步失效计数失败后无法再证明瓦片新鲜度，继续绘制会把陈旧内容当作当前内容发布。
+                failCurrent(generation, "办公失效同步失败，已停止渲染")
+                throw failure
+            }
+        }
+        val current = _state.value
+        return current.renderRevision.takeIf { current.generation == generation && current.status == DocumentOfficeEngineStatus.READY }
+    }
+
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult? {
         val frozenCommand = command.copy(arguments = command.arguments.toMap())
         frozenCommand.toUnoArgumentsJson()
@@ -324,6 +340,7 @@ internal interface DocumentOfficeEngineBackend {
     /** 回调可来自 native 线程，不得等待 OfficeThread；bridge 将当前文档瓦片失效汇聚到此入口。 */
     suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit): DocumentOfficeDescriptor
     suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile
+    suspend fun pollInvalidations()
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult
     suspend fun describe(): DocumentOfficeDescriptor
     /** 不传 TakeOwnership；只写宿主分配的候选路径，SUCCESS 仅代表 native 报告写入成功。 */

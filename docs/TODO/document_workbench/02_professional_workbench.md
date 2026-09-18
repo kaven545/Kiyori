@@ -469,3 +469,71 @@ version script 限制 8 个 JNI 导出。最终桥的 37 个 C++ 导入在实际
 V2 验签、16 KiB zipalign、MPL 字节核对通过。新增 JNI 宏和 loadLibrary 经源码审阅后同步稳定计数，
 完整架构检查通过；正式准备与文档检查（535 文件、0 问题）通过。未执行原生 Office 核心编译、
 设备加载、输入法、实时视口和保存往返，发布状态仍未达成。
+
+## P4b 原生后端适配与失效同步
+
+2026-09-18，从已推送的 `68d7ae75a6f724ef32e4721ca8dfab48e4c5515d` 继续，工作区干净。
+本阶段把现有 JNI 原语适配到 `DocumentOfficeEngineBackend`：验证描述数组的类型/part/页框与边界，
+核验像素模式和长度，按 native 单调失效计数通知 Engine，绘制途中变化不能发布旧瓦片。
+poll 走现有串行通道，不创建后台线程或第二定时器；后续可见视口驱动此入口。关闭成功后清回调，
+打开失败保留明确关闭责任。JNI 文件路径拒绝不可往返的 UTF-16，不用替换字符打开另一个文件。
+
+构造和调用限定同一办公线程；生产适配从显式初始化成功的桥取得，测试使用替身 raw port，不能将替身
+结果视为真实 LOK。未验证的编辑能力保持空集，宿主拒绝命令；没有原生 UI 入口。保留后续完整编辑目标。
+验证包含畸形元数据、未知颜色、修订倒退/失效、关闭失败、跨线程、恢复视图和文件事务的集成回归。
+
+## P4b 几何合同修正与失效轮询回归
+
+2026-09-18，从 `68d7ae75a6f724ef32e4721ca8dfab48e4c5515d` 继续，接手上一轮未提交的后端适配。
+先复核唯一失败项 `malformed type part dimensions page count and rectangles are rejected
+without integer truncation`，结论是生产合同有误，不是夹具问题，按固定源码 `8221e31b3` 核实：
+
+- `SwXTextDocument::getParts` 返回 `GetPageCnt()`，即 `SwRootFrame::GetPageNum()` 维护的
+  `mnPhyPageNums` 物理页框数；`getPageRectangles` 遍历同一批 root frame 下级页框。因此 Writer
+  的 part 数恒等于页框数。原实现要求 `parts == 1`，会拒绝一切真实多页 DOCX，属于关键路径缺陷。
+- `SwRootFrame::MakeAll` 把 root frame 定位在 `(DOCUMENTBORDER, DOCUMENTBORDER)`（284 twips），
+  `SwXTextDocument::getDocumentSize` 再加 `2 * DOCUMENTBORDER`，所以真实页框必然落在画布内。
+  原实现只检查 `x + width <= INT_MAX`，放过了整页尺寸异常的元数据。
+
+据此强化生产校验而不是放宽测试：页框改为必须落在 `values[3] / values[4]` 画布内（同时蕴含原
+溢出检查），Writer 的 part 合同改为与页框数一致。绘制侧仍按单坐标系处理——上游
+`desktop/source/lib/init.cxx` 明确 “Text documents have a single coordinate system; don't change
+part”，`paintPartTile` 对 text 不切换 part。夹具同步改为 `parts = 2` 的真实形状，并新增页框
+纵向越界用例。
+
+`DocumentOfficeEngine.pollInvalidations` 补齐集成回归：串行通道排队（瓦片进行中不得进入后端）、
+旧代际拒绝且不触达后端、保存事务期间不交错而是排队、关闭后拒绝、失效推进 `renderRevision`
+使旧修订瓦片被拒。失效同步失败改为标记 `FAILED` 并停止渲染——无法证明瓦片新鲜度时继续绘制
+会把陈旧内容当作当前内容发布；随后关闭仍须真实到达后端。
+
+本轮验证：`:app:testDebugUnitTest --tests '*DocumentOffice*Test'` 共 95 项、0 失败 0 错误
+（Engine 60、NativeBackend 14、Files 13、Command 8），日志 `work/document-office-backend-tests.log`。
+此前同一命令为 90 项 1 失败。
+
+## P4a 原生构建入口修复与首次成功配置
+
+同日取得系统依赖安装授权（限 WSL `Ubuntu-26.04` 内的 10 个 apt 包及其依赖，0 升级 0 删除；
+不涉及 Windows 宿主、APK 安装或设备操作）。安装后 `prepare.py` 预检首次
+`ready=true`、`errors=[]`，commit `8221e31b3ac356a1623c672912a3d2b492f7e3d1`，
+`source_patch=applied`，NDK `29.0.14206865`。
+
+随后实际执行暴露两个真实阻断，均已在构建入口修复而非绕过：
+
+- `autogen.sh` 没有 shebang：文件以 `:` 开头，再用 `eval 'exec perl -S $0' if 0;` 转交 perl。
+  交互 shell 依赖 ENOEXEC 回退到 `/bin/sh` 才能运行，而 `wsl --exec` 直接 `execvpe` 会报
+  `Exec format error`。改为显式 `/bin/sh` 解释器，参数仍是数组，不引入 shell 字符串解释。
+- `configure.ac:341-346` 在 `WSL_DISTRO_NAME` 存在且 `PATH` 含 `mingw64`/`clangarm64` 时置
+  `WSL_ONLY_AS_HELPER`，转为 Windows 构建路径并强制要求 `strawberry-perl-portable`。WSL 默认
+  继承整个 Windows `PATH`（实测 56 条），其中 Git 附带的 `mingw64/bin` 触发该分支。构建输入
+  不能取决于调用方所在的 Windows shell，因此 WSL 调用固定 Linux `PATH`；NDK/SDK 仍按绝对路径传参。
+
+修复后 `--configure` 实际成功（退出码 0），生成 `config_host.mk` 与顶层 `Makefile`，
+关键项为 `OS=ANDROID`、`CPUNAME=AARCH64`、`ANDROID_API_LEVEL=26`、`ENABLE_ANDROID_EDITING=TRUE`。
+这是本项目首次真实完成 LibreOffice Android ARM64 配置；配置成功不等于编译成功或格式兼容。
+
+新增 `--build` 入口只调用 configure 生成的顶层 Makefile 并限制并行度，不重复定义上游目标、
+不打包、不复制产物；configure 失败时不得继续 make，避免在陈旧配置上产出无法追溯的产物。
+构建工具测试由 11 项增至 19 项通过，新增解释器、固定 PATH 与构建入口三项回归。
+
+原生核心编译、资源与字体生成、ELF/符号/16 KiB 核验、三格式真实显示与设备验收仍未完成，
+`packaging_status` 保持 `not_integrated`。

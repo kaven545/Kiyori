@@ -210,6 +210,37 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 函数表替身验证内存和调用合同，并以 `-Xcheck:jni` 验证符号与 bootstrap 失败传播。测试不会打开真实
 Office 文件，不证明字体、格式往返、Android linker namespace、资源初始化或设备可用性。
 
+### 页面几何与瓦片调度合同
+
+几何解码按固定源码 `8221e31b3` 对齐真实 LOK 语义，不按方便实现的假设收紧：
+
+- Writer 的 `getParts` 是 `SwXTextDocument::getParts` → `GetPageCnt()` → `SwRootFrame::GetPageNum()`
+  维护的 `mnPhyPageNums`，即物理页框数；`getPartPageRectangles` 遍历同一批 root frame 下级页框。
+  因此 Writer 的 part 数必须等于页框数，不能按 1 处理，否则一切多页文档都会被拒绝。
+- 绘制侧仍按单坐标系处理：上游 `desktop/source/lib/init.cxx` 注明
+  “Text documents have a single coordinate system; don't change part”，`paintPartTile` 对 text 不切换 part。
+  因此 part 数只是元数据，不代表 Writer 有多个独立画布。
+- `SwRootFrame::MakeAll` 把 root frame 定位在 `(DOCUMENTBORDER, DOCUMENTBORDER)`，
+  `getDocumentSize` 再加 `2 * DOCUMENTBORDER`，故真实页框恒落在画布内。页框校验按画布范围执行，
+  它同时蕴含原有的 Int 溢出检查；只检查溢出会放过整页尺寸异常的元数据。
+- Calc 保持页数未知，Impress/Draw 的页数与 part 一致；工作表数量不冒充打印页数。
+
+`DocumentOfficeTileGrid` 与 `DocumentOfficeTileCache` 只做纯几何与预算计算，不持有位图、不调用后端、
+不决定线程，因此可在 JVM 回归中验证：
+
+- 网格固定在 twips 空间对齐，缩放只改变每块覆盖的 twips，输出像素恒定。同一缩放档位的瓦片整块复用，
+  不同档位各自成组而不互相污染。
+- 文档边缘的块按剩余 twips 裁剪，像素数同比缩小，既不向 native 请求画布外区域，也不拉伸内容。
+- 请求按距视口中心由近及远排序并受预算上限约束：用户先看到正在注视的位置，一次长滚动不会把整份
+  文档排进渲染队列。距离相同时按固定行列次序，保证同一视口重复调度产生一致顺序。
+- 视口完全滚出画布时返回空集，不夹取到最后一块而重复请求文档末尾。
+- 缓存键只含几何与缩放档位；代际和渲染修订的变化由 `retain` 整批作废并交回调用方释放，
+  避免旧文档的瓦片按坐标命中新文档。超过预算的单块直接交回，不清空整个缓存。
+
+`DocumentOfficeEngine.pollInvalidations` 是可见视口主动同步 native 失效的唯一入口，走既有串行通道，
+不创建第二个定时器或后台线程：瓦片进行中它排队，保存事务期间它排队而非交错，旧代际与关闭后被拒绝。
+失效同步失败标记 `FAILED` 并停止渲染——无法证明瓦片新鲜度时继续绘制，等于把陈旧内容当作当前内容发布。
+
 ### 剩余引擎验收
 
 P4a 研究已完成一部分：源码、API、资源规模、MPL-2.0 和 ARM64 APK 静态证据已保存到忽略的

@@ -1,0 +1,226 @@
+package com.ai.assistance.operit.ui.features.documents
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+class DocumentOfficeNativeBackendTest {
+    // 真实 Writer 的 getParts 返回物理页框数，因此两页文档的 parts 必须是 2 而不是 1。
+    private fun writer() = longArrayOf(0, 2, 0, 12000, 37000, 2, 0, 0, 12000, 18000, 0, 19000, 12000, 18000)
+    private fun source() = DocumentOfficeSource("/private/中文😀.docx", DocumentKind.DOCX, "source", 0)
+    private fun tile() = DocumentOfficeTileRequest(4, 3, 0, 5, 7, 100, 200, 4, 8)
+    private fun rejected(block: () -> Unit) {
+        try { block(); fail("Expected rejection") } catch (_: IllegalArgumentException) {
+        } catch (_: IllegalStateException) { }
+    }
+
+    @Test fun `geometry preserves real Writer pages and Calc unknown page count`() {
+        val writer = decodeDocumentOfficeGeometry(writer())
+        assertEquals(DocumentOfficeType.WRITER, writer.descriptor.type)
+        assertEquals(2, writer.descriptor.pageCount)
+        assertEquals(2, writer.descriptor.partCount)
+        assertEquals(19000, writer.pages[1].top)
+        // 页框贴住画布下边界仍是合法布局，不能被包含校验误判。
+        assertEquals(37000, writer.pages[1].top + writer.pages[1].height)
+        assertTrue(writer.descriptor.commands.isEmpty())
+        val calc = decodeDocumentOfficeGeometry(longArrayOf(1, 3, 2, 50000, 60000, -1))
+        assertNull(calc.descriptor.pageCount)
+        assertEquals(2, calc.currentPart)
+        assertEquals(3, decodeDocumentOfficeGeometry(longArrayOf(2, 3, 0, 50000, 60000, 3)).descriptor.pageCount)
+    }
+
+    @Test fun `malformed type part dimensions page count and rectangles are rejected without integer truncation`() {
+        val invalid = mutableListOf(LongArray(5), LongArray(7), LongArray(6 + 8193 * 4))
+        // 8/11 两项分别验证页框宽、高溢出画布被拒绝：x+width 恰好等于 Int.MAX_VALUE 不再算合法。
+        for ((index, value) in listOf(0 to 99L, 1 to 0L, 1 to 3L, 2 to 2L, 3 to 0L, 4 to Long.MAX_VALUE,
+            5 to -1L, 5 to 3L, 6 to -1L, 8 to 0L, 8 to Int.MAX_VALUE.toLong(), 9 to Long.MAX_VALUE,
+            11 to 20000L)) {
+            invalid += writer().also { it[index] = value }
+        }
+        invalid += longArrayOf(1, 3, 0, 100, 100, 3)
+        invalid += longArrayOf(2, 3, 0, 100, 100, 2)
+        invalid.forEach { rejected { decodeDocumentOfficeGeometry(it) } }
+    }
+
+    @Test fun `UTF8 paths roundtrip non BMP and never replace malformed surrogates or accept traversal`() {
+        val path = "/private/中文😀 #%.docx"
+        assertEquals(path, documentOfficeUtf8Path(path).toString(Charsets.UTF_8))
+        for (invalid in listOf("relative", "/private/\uD800.docx", "/private/\uDC00.docx", "/a/../b", "/a/./b",
+            "/a//b", "/a/", "/a\u0000b", "/" + "中".repeat(2000))) rejected { documentOfficeUtf8Path(invalid) }
+    }
+
+    @Test fun `open publishes load invalidation and transfers exact source type and UTF8`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port); var invalidations = 0
+        val descriptor = backend.open(source()) { invalidations++ }
+        assertEquals(DocumentOfficeType.WRITER, descriptor.type)
+        assertEquals(source().path, port.lastPath)
+        assertEquals(0, port.lastType)
+        assertEquals(1, invalidations)
+        rejected { runBlocking { backend.open(source()) {} } }
+        backend.close()
+    }
+
+    @Test fun `failed native open retains closure responsibility and does not become ready`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        port.failOpen = true
+        rejected { runBlocking { backend.open(source()) {} } }
+        rejected { runBlocking { backend.describe() } }
+        rejected { runBlocking { backend.open(source()) {} } }
+        backend.close()
+        assertEquals(1, port.closes)
+        port.failOpen = false
+        backend.open(source()) {}
+        backend.close()
+        assertEquals(2, port.closes)
+    }
+
+    @Test fun `malformed open result is not accepted and must be closed`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        port.geometry = longArrayOf(2, 3, 0, 12000, 37000, 3)
+        rejected { runBlocking { backend.open(source()) {} } }
+        backend.close()
+        assertEquals(1, port.closes)
+    }
+
+    @Test fun `idle invalidations are delivered once per observed revision and never after close`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port); var invalidations = 0
+        backend.open(source()) { invalidations++ }
+        port.revision += 4
+        backend.pollInvalidations(); backend.pollInvalidations()
+        assertEquals(2, invalidations)
+        backend.close()
+        port.revision++
+        rejected { runBlocking { backend.pollInvalidations() } }
+        assertEquals(2, invalidations)
+    }
+
+    @Test fun `RGBA BGRA and exact tile coordinates are retained`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        assertEquals(DocumentOfficePixelFormat.RGBA8888, backend.renderTile(tile()).pixelFormat)
+        port.mode = 1
+        val tile = backend.renderTile(tile())
+        assertEquals(DocumentOfficePixelFormat.BGRA8888, tile.pixelFormat)
+        assertEquals(128, tile.pixels.size)
+        assertEquals(listOf(0, 5, 7, 100, 200, 4, 8), port.lastPaint)
+        backend.close()
+    }
+
+    @Test fun `tile invalidation is published before returning bytes to engine`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port); var invalidations = 0
+        backend.open(source()) { invalidations++ }
+        port.duringPaint = { port.revision++ }
+        backend.renderTile(tile())
+        assertEquals(2, invalidations)
+        backend.close()
+    }
+
+    @Test fun `unknown pixel modes malformed buffers and impossible tile revisions fail`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        port.mode = 2
+        rejected { runBlocking { backend.renderTile(tile()) } }
+        port.mode = 0; port.bytesDelta = -1
+        rejected { runBlocking { backend.renderTile(tile()) } }
+        port.bytesDelta = 0; port.tileRevision = 100
+        rejected { runBlocking { backend.renderTile(tile()) } }
+        port.tileRevision = -1
+        rejected { runBlocking { backend.renderTile(tile()) } }
+        backend.close()
+    }
+
+    @Test fun `negative or backward native revisions are rejected`() = runBlocking {
+        val port = Port(); port.revision = -1
+        rejected { DocumentOfficeNativeBackend(port) }
+        port.revision = 1
+        val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        port.revision = 0
+        rejected { runBlocking { backend.pollInvalidations() } }
+        port.revision = 5
+        backend.close()
+    }
+
+    @Test fun `save preserves native failure and readback validates format without inventing output`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        val request = DocumentOfficeWriteRequest(4, "/private/out.docx", DocumentOfficeFormat.DOCX)
+        assertNull(backend.save(request).output)
+        assertEquals("docx", port.lastFormat)
+        assertEquals("/private/out.docx", port.lastPath)
+        port.saveResult = false
+        assertEquals(DocumentOfficeSaveStatus.FAILED, backend.save(request).status)
+        assertEquals(2, backend.inspectSavedDocument("/sealed.docx", DocumentOfficeFormat.DOCX).pageCount)
+        rejected { runBlocking { backend.save(request.copy(format = DocumentOfficeFormat.XLSX)) } }
+        port.geometry = longArrayOf(2, 3, 0, 12000, 37000, 3)
+        rejected { runBlocking { backend.inspectSavedDocument("/sealed.docx", DocumentOfficeFormat.DOCX) } }
+        backend.close()
+    }
+
+    @Test fun `failed close keeps native resources acquired and disables further use until close succeeds`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        port.failClose = true
+        rejected { runBlocking { backend.close() } }
+        rejected { runBlocking { backend.describe() } }
+        rejected { runBlocking { backend.open(source()) {} } }
+        port.failClose = false
+        backend.close(); backend.close()
+        assertEquals(2, port.closes)
+    }
+
+    @Test fun `unsupported commands and other threads cannot touch native document`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        rejected { runBlocking { backend.execute(DocumentOfficeCommand(4, ".uno:Bold")) } }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            assertTrue(executor.submit<Boolean> {
+                try { runBlocking { backend.describe() }; false } catch (_: IllegalStateException) { true }
+            }.get(5, TimeUnit.SECONDS))
+        } finally { executor.shutdownNow() }
+        assertEquals(0, port.descriptions)
+        backend.close()
+    }
+
+    private inner class Port : DocumentOfficeNativePort {
+        var revision = 0L
+        var geometry = writer()
+        var lastPath = ""
+        var lastType = -1
+        var lastFormat = ""
+        var lastPaint = emptyList<Int>()
+        var descriptions = 0
+        var closes = 0
+        var failOpen = false
+        var failClose = false
+        var saveResult = true
+        var mode = 0L
+        var bytesDelta = 0
+        var tileRevision: Long? = null
+        var duringPaint: (() -> Unit)? = null
+        override fun revisionNative() = revision
+        override fun openNative(path: ByteArray, type: Int): LongArray {
+            lastPath = path.toString(Charsets.UTF_8); lastType = type; revision++
+            if (failOpen) error("native load failed after obtaining handle")
+            return geometry.copyOf()
+        }
+        override fun describeNative(): LongArray { descriptions++; return geometry.copyOf() }
+        override fun inspectNative(path: ByteArray, type: Int): LongArray {
+            lastPath = path.toString(Charsets.UTF_8); lastType = type; return geometry.copyOf()
+        }
+        override fun saveNative(path: ByteArray, format: ByteArray): Boolean {
+            lastPath = path.toString(Charsets.UTF_8); lastFormat = format.toString(Charsets.US_ASCII); return saveResult
+        }
+        override fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int, pixelWidth: Int, pixelHeight: Int,
+            metadata: LongArray): ByteArray {
+            lastPaint = listOf(part, left, top, width, height, pixelWidth, pixelHeight)
+            metadata[0] = mode; metadata[1] = tileRevision ?: revision
+            duringPaint?.invoke()
+            return ByteArray(pixelWidth * pixelHeight * 4 + bytesDelta)
+        }
+        override fun closeNative() { closes++; if (failClose) error("native destroy failed") }
+    }
+}
