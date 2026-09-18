@@ -418,3 +418,24 @@ SHA-256：`D39BF7C414A5F587CAEA1230F3967F40F79E07DB92725C50EB5450E409E6E0AC`。
 正式准备、文档检查（535 文件、0 问题）通过，Debug 1m 32s 成功。APK 的 479405333 字节及
 `D39BF7C414A5F587CAEA1230F3967F40F79E07DB92725C50EB5450E409E6E0AC` 摘要保持上一阶段一致；
 本轮未改变 Android 运行时代码，不能将不变 APK 当作 LibreOffice 补丁已经集成的证据。
+
+## P5 构建依赖已知漏洞
+
+2026-09-18，原生加载策略候选 `4f4d8622ecb8f520c14271a74241a7d79a23b843` 新鲜克隆和卫生检查通过。
+继续发布准备，GitHub Dependabot #3 当前仍开放，指向 WebChat 开发期间接依赖 nanoid 3.3.16。
+官方 [GHSA-2v37-7h3g-55p8](https://github.com/advisories/GHSA-2v37-7h3g-55p8) 说明 customAlphabet /
+customRandom 接收 size=0 会无限循环，3.x 修复版为 3.3.18。现有 PostCSS 的 `^3.3.16` 已允许修复版本。
+
+继续核对官方 3.3.19 发布及 3.3.18...3.3.19 源码差异，发现后者还同步 ESM/CJS 的过大长度拒绝和
+随机池失败清理，因此最终采用 3.3.19。计划仅更新锁文件中的 nanoid，不升级其他依赖、不新增 override 或运行时 API；使用干净依赖
+安装、TypeScript/Vite 构建及受超时限制的真实零长度调用验证，再同步生成 WebChat assets 并串行 Debug。
+检查候选树、普通推送后核对远端告警状态；若远端尚未重新评估，保留这一边界，不手动 dismiss 告警。
+回滚为本阶段精确锁文件差异；生成文件保持忽略，依赖元数据和漏洞来源不包含项目私有正文。
+
+已完成 `npm ci --ignore-scripts --no-audit --no-fund` 的 167 包干净安装；实际依赖链为
+PostCSS 8.5.23 → nanoid 3.3.19。TypeScript 检查与 Vite 构建通过（331 modules），CJS/ESM 两个真实
+入口各 9 项断言通过，包含默认/调用时零长度、拒绝 1025 长度、失败后恢复正常输出；每进程 5s 超时防挂死。
+探针保留于忽略的 `work/probe_nanoid_security.cjs`，锁文件只有版本/官方下载地址/integrity 三行变化。
+WebChat 生成 assets 同步后 Debug 35s 成功，正式准备及文档检查（535 文件、0 问题）通过。
+APK 内 7 个 WebChat 文件与 dist 逐字节一致，V2 验签与 16 KiB zipalign 通过；APK 大小和 SHA-256
+保持前阶段一致，证明这次开发依赖修复没有改变打包页面。远端告警状态以推送后读取为准。
