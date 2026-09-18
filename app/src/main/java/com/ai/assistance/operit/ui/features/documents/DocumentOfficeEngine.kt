@@ -28,11 +28,14 @@ internal class DocumentOfficeEngine(
     private val scope: CoroutineScope,
     // 生产宿主必须传入专用 OfficeThread dispatcher；Mutex 只保证串行，不能保证线程亲和性。
     private val officeDispatcher: CoroutineDispatcher,
+    private val files: DocumentOfficeFiles,
 ) {
     private val stateLock = Any()
     private val operationLane = Mutex()
     private var operationJob: Job? = null
     private var nextGeneration = 0L
+    // 只在 OfficeThread 串行通道访问，必须等真实 backend.close 返回才能释放。
+    private var workingCopy: DocumentOfficeWorkingCopy? = null
     private val _state = MutableStateFlow(DocumentOfficeEngineState())
     val state: StateFlow<DocumentOfficeEngineState> = _state.asStateFlow()
 
@@ -43,11 +46,17 @@ internal class DocumentOfficeEngine(
         operationJob?.cancel()
         scope.launch(start = CoroutineStart.LAZY) {
             try {
+                val caller = currentCoroutineContext()
                 val descriptor = onOfficeLane {
                     checkCurrent(generation, DocumentOfficeEngineStatus.LOADING)
                     backend.close()
-                    backend.open(source) { invalidate(generation) }
-                        .let { it.copy(commands = it.commands.toSet()) }
+                    workingCopy?.let(files::release)
+                    workingCopy = null
+                    val prepared = files.prepare(source).also { workingCopy = it }
+                    caller.ensureActive()
+                    backend.open(prepared.source) { invalidate(generation) }.also {
+                        require(it.type == DocumentOfficeFormat.forKind(source.kind).type) { "办公引擎识别出的文件类型不一致" }
+                    }.let { it.copy(commands = it.commands.toSet()) }
                 }
                 updateCurrent(generation) { current ->
                     // load/initializeForRendering 内也可能回调；不能把这些失效修订重置为零。
@@ -112,19 +121,40 @@ internal class DocumentOfficeEngine(
     }
 
     suspend fun save(request: DocumentOfficeSaveRequest): DocumentOfficeSaveResult {
-        require(request.targetPath.isAbsolutePath()) { "办公引擎保存目标必须是绝对路径" }
-        require(request.format.isNotBlank()) { "保存格式不能为空" }
+        val caller = currentCoroutineContext()
         synchronized(stateLock) {
             checkCurrent(request.generation, DocumentOfficeEngineStatus.READY)
-            require(request.targetPath != _state.value.source?.path) { "办公引擎只能另存临时输出" }
+            require(request.format.kind == _state.value.source?.kind) { "办公保存格式与当前文档不一致" }
             _state.value = _state.value.copy(status = DocumentOfficeEngineStatus.SAVING, saveResult = null)
         }
         var submitted = false
         return try {
             val result = onOfficeLane {
                 checkCurrent(request.generation, DocumentOfficeEngineStatus.SAVING)
+                val source = requireNotNull(_state.value.source)
+                val expected = backend.describe().let { it.copy(commands = it.commands.toSet()) }
+                require(expected.type == request.format.type) { "办公引擎当前类型发生变化" }
+                caller.ensureActive()
+                checkCurrent(request.generation, DocumentOfficeEngineStatus.SAVING)
+                val attempt = files.begin(source, request.generation, request.format)
+                caller.ensureActive()
+                checkCurrent(request.generation, DocumentOfficeEngineStatus.SAVING)
                 submitted = true
-                backend.save(request)
+                val written = backend.save(DocumentOfficeWriteRequest(request.generation, attempt.candidatePath, request.format))
+                if (written.status != DocumentOfficeSaveStatus.SUCCESS) written.copy(output = null)
+                else {
+                    caller.ensureActive()
+                    val sealed = files.seal(attempt)
+                    val inspected = backend.inspectSavedDocument(sealed.path, request.format)
+                    check(inspected.type == expected.type && inspected.partCount == expected.partCount &&
+                        (expected.pageCount == null || inspected.pageCount == expected.pageCount)) {
+                        "办公输出回读的类型、part 或页数与保存前不一致"
+                    }
+                    caller.ensureActive()
+                    val output = files.complete(sealed, inspected)
+                    updateCurrent(request.generation) { it.copy(descriptor = expected) }
+                    DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS, output = output)
+                }
             }
             updateCurrent(request.generation) { current ->
                     current.copy(
@@ -152,8 +182,8 @@ internal class DocumentOfficeEngine(
         } catch (failure: Exception) {
             val result =
                 DocumentOfficeSaveResult(
-                    status = DocumentOfficeSaveStatus.UNKNOWN,
-                    message = failure.message ?: "办公文档保存结果未知",
+                    status = if (submitted) DocumentOfficeSaveStatus.UNKNOWN else DocumentOfficeSaveStatus.FAILED,
+                    message = failure.message ?: if (submitted) "办公文档保存结果未知" else "办公保存准备失败",
                 )
             updateCurrent(request.generation) {
                 it.copy(status = DocumentOfficeEngineStatus.FAILED, error = result.message, saveResult = result)
@@ -170,6 +200,8 @@ internal class DocumentOfficeEngine(
                 onOfficeLane {
                     checkCurrent(generation, DocumentOfficeEngineStatus.CLOSING)
                     backend.close()
+                    workingCopy?.let(files::release)
+                    workingCopy = null
                 }
                 updateCurrent(generation) {
                     DocumentOfficeEngineState(status = DocumentOfficeEngineStatus.CLOSED, generation = generation)
@@ -233,7 +265,11 @@ internal interface DocumentOfficeEngineBackend {
     suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit): DocumentOfficeDescriptor
     suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult
-    suspend fun save(request: DocumentOfficeSaveRequest): DocumentOfficeSaveResult
+    suspend fun describe(): DocumentOfficeDescriptor
+    /** 不传 TakeOwnership；只写宿主分配的候选路径，SUCCESS 仅代表 native 报告写入成功。 */
+    suspend fun save(request: DocumentOfficeWriteRequest): DocumentOfficeSaveResult
+    /** 用独立只读文档重新加载已密封输出并关闭，不替换活动 native 文档或执行宏/外链更新。 */
+    suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat): DocumentOfficeDescriptor
     suspend fun close()
 }
 
@@ -313,11 +349,13 @@ internal enum class DocumentOfficePixelFormat { RGBA8888, BGRA8888 }
 
 internal data class DocumentOfficeCommandResult(val changed: Boolean, val message: String? = null)
 
-internal data class DocumentOfficeSaveRequest(val generation: Long, val targetPath: String, val format: String)
+internal data class DocumentOfficeSaveRequest(val generation: Long, val format: DocumentOfficeFormat)
+internal data class DocumentOfficeWriteRequest(val generation: Long, val targetPath: String, val format: DocumentOfficeFormat)
 
 internal enum class DocumentOfficeSaveStatus { SUCCESS, FAILED, UNKNOWN }
 
-internal data class DocumentOfficeSaveResult(val status: DocumentOfficeSaveStatus, val message: String? = null)
+internal data class DocumentOfficeSaveResult(val status: DocumentOfficeSaveStatus, val message: String? = null,
+    val output: DocumentOfficeExport? = null)
 
 internal object DocumentOfficeEngineLimits {
     const val maxTileDimension = 2048

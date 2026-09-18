@@ -290,3 +290,41 @@ APK 为 488884898 字节，`com.kiyori / 45 / 0.1.0`，签名及 16 KiB zipalign
 已在 `classes27.dex` 中核实。SHA-256：
 `6FA4CF632945F99AC6DB045D76E1043AC886AA3ABD788FE5FAE1E364B06CA7A7`。
 未安装 APK、操作设备或调用真实模型；阅读排版、选区、滚动与真实原生 Office 仍待现场验收。
+
+## P4b 原生办公工作副本与私有输出事务
+
+2026-09-18，从干净且已推送的 `f42f216c6e24d2f82cf1a536a8a8dbb24659bce3` 继续。
+现有宿主接受任意绝对输出路径，仅比较字符串排除输入路径；后端报告成功后不检查实际文件。
+该边界不能用于真实 Office 编辑。本阶段将文件准备/输出校验接入宿主，不提供伪办公页面。
+
+- 后端只打开私有工作副本。宿主保存请求只选择格式，路径由私有目录所有者生成；不接受用户路径。
+- 输入、输出均有大小和包结构预算；公共 ZIP 读取保护复用同一实现，校验实际解压长度与 CRC。
+- 后端保存成功后复制为独立候选，验证 OOXML 主内容类型与关系，要求后端重新打开并返回类型、
+  part/页面计数；校验通过后生成绑定来源身份/修订、文件大小与 SHA-256 的结果记录。
+- 未确认输出保持隔离，取消不能证明 native 停止；进入后端后的失败不自动重试。进程重建只恢复
+  已完成且指纹一致的记录，不把残留文件推断成成功。交付到 SAF/Linux 继续使用既有文件工具。
+- 私有输出与原文保护不等于完整格式保真，未知对象、公式、字体和真实页面仍需 P4c 样本验收。
+
+影响范围为 OfficeEngine、私有文件事务、共享 ZIP 读取与 OOXML 包验证及相应测试。先验证真实临时
+文件、包格式、取消/未知结果/旧代际和记录恢复，再串行构建 Debug；回滚采用本阶段精确差异，
+不改变现有用户数据格式，不安装依赖或操作设备。原生引擎编译、JNI 与 UI 接线仍未完成。
+
+验证中新增的“查询 descriptor 期间切换文档”竞态用例首轮失败，已在分配目录和提交 native 保存前
+再次核对代际。冻结源码后的 `*Document*Test` 共 150 项，零失败/错误/跳过；其中 OfficeEngine
+40 项、OfficeFiles 13 项。覆盖工作副本独立性、无实际输出、类型错误、回读 part/页面变化、
+密封文件变化、取消/旧代际、记录恢复、CRC 损坏、路径链接及 XML 声明/深度限制。
+
+另外用编译后的 `DocumentOfficePackageKt` 在宿主 JVM 检查固定 LibreOffice commit
+`8221e31b3ac356a1623c672912a3d2b492f7e3d1` 的六个真实 QA 样本，全部通过：
+
+- `sw/qa/extras/ooxmlexport/data/1-table-1-page.docx` 与 `EmbeddedExcelChart.docx`；
+- `sc/qa/unit/data/xlsx/PivotTable_CachedDefinitionAndDataInSync.xlsx` 与 `chart_hyperlink.xlsx`；
+- `sd/qa/unit/data/pptx/chart_pt_color_bg1.pptx` 与 `predefined-table-style.pptx`。
+
+样本、源 blob 提取记录、SHA-256 与探针保留在忽略的 `work/office-package-probe-f42/`，没有提交第三方
+二进制。这是 OPC/ZIP 兼容证据，不是实际 LOK 打开、图表渲染、公式重算或保存往返证据。
+
+Debug 构建 3m 21s 成功，架构边界、正式准备、文档检查（535 文件、0 问题）通过。APK 为
+488884898 字节，`com.kiyori / 45 / 0.1.0`，签名及 16 KiB zipalign 通过；SHA-256：
+`34523A75F77F02D3A4E3229852A0B0B82CE4237EAEC7D721955CF7995C981EA1`。
+本阶段未安装依赖、APK 或运行设备；总 Goal 仍在进行中，原生后端与用户交付通路仍需继续实施。

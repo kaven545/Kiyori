@@ -1,0 +1,253 @@
+package com.ai.assistance.operit.ui.features.documents
+
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
+import java.util.UUID
+import org.json.JSONObject
+
+internal data class DocumentOfficeWorkingCopy(val token: String, val source: DocumentOfficeSource)
+internal data class DocumentOfficeAttempt(val token: String, val source: DocumentOfficeSource,
+    val generation: Long, val format: DocumentOfficeFormat, val candidatePath: String)
+internal data class DocumentOfficeSealedOutput(val attempt: DocumentOfficeAttempt, val path: String,
+    val bytes: Long, val sha256: String)
+internal data class DocumentOfficeExport(val token: String, val path: String, val format: DocumentOfficeFormat,
+    val identity: String, val sourceRevision: Long, val generation: Long, val bytes: Long, val sha256: String,
+    val partCount: Int, val pageCount: Int?)
+
+/**
+ * 只持有工作副本和输出事务，不保存原始 URI 或另一份文档状态。
+ * root 必须来自 Workspace 的 noBackupFilesDir；NIO 不跟随链接，但不宣称可防御同 UID 恶意代码的并发路径替换。
+ * 未完成输出保留用于人工检查，不能通过“文件存在”恢复为成功。
+ */
+internal class DocumentOfficeFiles(privateRoot: File) {
+    private val root: Path
+    init {
+        require(privateRoot.isAbsolute) { "办公私有目录必须为绝对路径" }
+        val requested = privateRoot.toPath().normalize()
+        Files.createDirectories(requested)
+        require(Files.isDirectory(requested, NOFOLLOW_LINKS)) { "办公私有目录不能是链接" }
+        root = requested.toRealPath()
+    }
+
+    fun prepare(source: DocumentOfficeSource): DocumentOfficeWorkingCopy {
+        val format = DocumentOfficeFormat.forKind(source.kind)
+        require(source.identity.isNotBlank() && source.identity.length <= 4096 && source.revision >= 0) { "办公来源身份无效" }
+        val original = File(source.path).toPath()
+        require(original.isAbsolute) { "办公来源必须是绝对路径" }
+        val directory = allocate("input")
+        try {
+            val output = directory.resolve("source.${format.extension}")
+            copyBounded(original, output)
+            validateDocumentOfficePackage(output.toFile(), format)
+            return DocumentOfficeWorkingCopy(directory.fileName.toString(), source.copy(path = output.toString()))
+        } catch (failure: Exception) {
+            try { remove(directory.fileName.toString()) } catch (cleanup: Exception) { failure.addSuppressed(cleanup) }
+            throw failure
+        }
+    }
+
+    /** 只能在 backend.close 真实返回后释放工作副本，不能用协程取消替代资源关闭。 */
+    fun release(copy: DocumentOfficeWorkingCopy) {
+        require(copy.token.startsWith("input-"))
+        val directory = directory(copy.token)
+        require(File(copy.source.path).toPath().parent == directory) { "办公工作副本路径改变" }
+        remove(copy.token)
+    }
+
+    fun begin(source: DocumentOfficeSource, generation: Long, format: DocumentOfficeFormat): DocumentOfficeAttempt {
+        require(generation >= 0 && DocumentOfficeFormat.forKind(source.kind) == format) { "办公保存格式与来源不一致" }
+        require(source.identity.isNotBlank() && source.identity.length <= 4096 && source.revision >= 0) { "办公来源身份无效" }
+        val directory = allocate("export")
+        val attempt = DocumentOfficeAttempt(directory.fileName.toString(), source, generation, format,
+            directory.resolve("candidate.${format.extension}").toString())
+        try {
+            writeRecord(directory.resolve("intent.json"), JSONObject().put("version", 1).put("identity", source.identity)
+                .put("sourceRevision", source.revision).put("generation", generation).put("format", format.name))
+            return attempt
+        } catch (failure: Exception) {
+            try { remove(attempt.token) } catch (cleanup: Exception) { failure.addSuppressed(cleanup) }
+            throw failure
+        }
+    }
+
+    fun seal(attempt: DocumentOfficeAttempt): DocumentOfficeSealedOutput {
+        val directory = directory(attempt.token)
+        val candidate = directory.resolve("candidate.${attempt.format.extension}")
+        require(candidate.toString() == attempt.candidatePath) { "办公候选路径改变" }
+        // 独立文件隔离 native 后续仍可能持有的输出句柄；绝不覆盖之前的密封结果。
+        val output = directory.resolve("verified.${attempt.format.extension}")
+        val digest = copyBounded(candidate, output)
+        validateDocumentOfficePackage(output.toFile(), attempt.format)
+        return DocumentOfficeSealedOutput(attempt, output.toString(), digest.first, digest.second)
+    }
+
+    fun complete(output: DocumentOfficeSealedOutput, inspected: DocumentOfficeDescriptor): DocumentOfficeExport {
+        val attempt = output.attempt
+        val directory = directory(attempt.token)
+        val path = directory.resolve("verified.${attempt.format.extension}")
+        require(path.toString() == output.path && inspected.type == attempt.format.type) { "办公输出身份不一致" }
+        check(fingerprint(path) == (output.bytes to output.sha256)) { "办公输出在回读期间发生变化" }
+        val intentPath = directory.resolve("intent.json")
+        val intent = readRecord(intentPath)
+        check(intent.getString("identity") == attempt.source.identity && intent.getLong("sourceRevision") == attempt.source.revision &&
+            intent.getLong("generation") == attempt.generation && intent.getString("format") == attempt.format.name) { "办公输出意图记录发生变化" }
+        val result = DocumentOfficeExport(attempt.token, path.toString(), attempt.format, attempt.source.identity,
+            attempt.source.revision, attempt.generation, output.bytes, output.sha256, inspected.partCount, inspected.pageCount)
+        writeRecord(directory.resolve("complete.json"), JSONObject().put("version", 1).put("bytes", result.bytes)
+            .put("sha256", result.sha256).put("intentSha256", fingerprint(intentPath).second)
+            .put("partCount", result.partCount).put("pageCount", result.pageCount ?: JSONObject.NULL))
+        return result
+    }
+
+    /** 每次交付前核对指纹。没有完整记录、格式不符或文件改变都明确失败，不重放 native 保存。 */
+    fun verifiedExport(token: String): DocumentOfficeExport {
+        require(token.startsWith("export-"))
+        val directory = directory(token)
+        val intent = readRecord(directory.resolve("intent.json"))
+        val complete = readRecord(directory.resolve("complete.json"))
+        require(intent.getInt("version") == 1 && complete.getInt("version") == 1) { "办公输出记录版本不支持" }
+        check(fingerprint(directory.resolve("intent.json")).second == complete.getString("intentSha256")) { "办公输出意图与已验证记录不一致" }
+        val format = DocumentOfficeFormat.valueOf(intent.getString("format"))
+        val output = directory.resolve("verified.${format.extension}")
+        val digest = fingerprint(output)
+        check(digest.first == complete.getLong("bytes") && digest.second == complete.getString("sha256")) { "办公输出与已验证记录不一致" }
+        val identity = intent.getString("identity")
+        val revision = intent.getLong("sourceRevision")
+        val generation = intent.getLong("generation")
+        val parts = complete.getInt("partCount")
+        val pages = if (complete.isNull("pageCount")) null else complete.getInt("pageCount")
+        require(identity.isNotBlank() && identity.length <= 4096 && revision >= 0 && generation >= 0 && parts > 0 && (pages == null || pages > 0)) { "办公输出记录无效" }
+        return DocumentOfficeExport(token, output.toString(), format, identity, revision, generation, digest.first, digest.second, parts, pages)
+    }
+
+    /** 列出的只是私有记录 token，不代表成功。清理只由调用方显式发起，活动工作副本不得清理。 */
+    fun storedTokens(): List<String> {
+        checkRoot()
+        return Files.newDirectoryStream(root).use { entries -> entries.map {
+            require(validToken(it.fileName.toString())) { "办公私有目录包含未知项目" }
+            directory(it.fileName.toString())
+            it.fileName.toString()
+        }.sorted() }
+    }
+
+    fun discardExport(token: String) {
+        require(token.startsWith("export-")) { "只能显式清理办公输出记录" }
+        remove(token)
+    }
+
+    private fun allocate(prefix: String): Path {
+        check(storedTokens().size < 16) { "办公私有记录已达 16 项，请先检查并清理已交付或未确认输出" }
+        return Files.createDirectory(root.resolve("$prefix-${UUID.randomUUID()}"))
+    }
+
+    private fun checkRoot() {
+        check(Files.isDirectory(root, NOFOLLOW_LINKS) && root.toRealPath() == root) { "办公私有目录发生变化" }
+    }
+
+    private fun validToken(token: String) = token.matches(Regex("(?:input|export)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"))
+
+    private fun directory(token: String): Path {
+        require(validToken(token)) { "办公私有记录标识无效" }
+        checkRoot()
+        val path = root.resolve(token)
+        check(Files.isDirectory(path, NOFOLLOW_LINKS) && path.toRealPath() == path) { "办公私有记录目录发生变化" }
+        return path
+    }
+
+    private fun copyBounded(source: Path, target: Path): Pair<Long, String> {
+        val before = regular(source)
+        FileChannel.open(target, CREATE_NEW, WRITE, NOFOLLOW_LINKS).use { output ->
+            val result = consume(source, before) { buffer -> while (buffer.hasRemaining()) output.write(buffer) }
+            output.force(true)
+            return result
+        }
+    }
+
+    private fun fingerprint(source: Path): Pair<Long, String> = consume(source, regular(source)) { }
+
+    private fun regular(path: Path): BasicFileAttributes = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS).also {
+        require(it.isRegularFile && it.size() in 1..DOCUMENT_FILE_LIMIT.toLong()) { "办公文件不是普通文件、为空或超过 64 MiB" }
+    }
+
+    private fun consume(path: Path, before: BasicFileAttributes, write: (ByteBuffer) -> Unit): Pair<Long, String> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var bytes = 0L
+        FileChannel.open(path, READ, NOFOLLOW_LINKS).use { input ->
+            val buffer = ByteBuffer.allocate(32 * 1024)
+            while (true) {
+                buffer.clear()
+                val count = input.read(buffer)
+                if (count < 0) break
+                bytes += count
+                require(bytes <= DOCUMENT_FILE_LIMIT) { "办公文件超过 64 MiB" }
+                buffer.flip()
+                digest.update(buffer.asReadOnlyBuffer())
+                write(buffer)
+            }
+        }
+        val after = regular(path)
+        check(bytes == before.size() && before.fileKey() == after.fileKey() && before.size() == after.size() &&
+            before.lastModifiedTime() == after.lastModifiedTime()) { "办公文件在读取期间发生变化" }
+        return bytes to digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private fun writeRecord(path: Path, value: JSONObject) {
+        val bytes = value.toString().toByteArray(Charsets.UTF_8)
+        require(bytes.size <= 32768) { "办公输出记录过大" }
+        FileChannel.open(path, CREATE_NEW, WRITE, NOFOLLOW_LINKS).use { channel ->
+            val buffer = ByteBuffer.wrap(bytes)
+            while (buffer.hasRemaining()) channel.write(buffer)
+            channel.force(true)
+        }
+    }
+
+    private fun readRecord(path: Path): JSONObject {
+        val size = regular(path).size()
+        require(size <= 32768) { "办公输出记录过大" }
+        val bytes = Files.newInputStream(path, READ, NOFOLLOW_LINKS).use { input ->
+            val buffer = ByteArray(32769)
+            var count = 0
+            while (count < buffer.size) {
+                val read = input.read(buffer, count, buffer.size - count)
+                if (read < 0) break
+                count += read
+            }
+            require(count <= 32768) { "办公输出记录过大" }
+            buffer.copyOf(count)
+        }
+        return JSONObject(Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString())
+    }
+
+    private fun remove(token: String) {
+        val owned = directory(token)
+        var count = 0
+        Files.walkFileTree(owned, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                check(++count <= 10000 && dir.toRealPath().startsWith(owned)) { "办公清理目录越界或条目过多" }
+                return FileVisitResult.CONTINUE
+            }
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                check(++count <= 10000) { "办公清理条目过多" }
+                Files.delete(file)
+                return FileVisitResult.CONTINUE
+            }
+            override fun postVisitDirectory(dir: Path, failure: IOException?): FileVisitResult {
+                if (failure != null) throw failure
+                Files.delete(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+}

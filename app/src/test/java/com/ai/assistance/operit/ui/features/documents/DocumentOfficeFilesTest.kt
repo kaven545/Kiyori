@@ -1,0 +1,149 @@
+package com.ai.assistance.operit.ui.features.documents
+
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipFile
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Assume
+import org.junit.Test
+
+class DocumentOfficeFilesTest {
+    private val root = Files.createTempDirectory("kiyori-office-files-test-").toFile()
+    private val privateRoot = File(root, "private")
+    private val files = DocumentOfficeFiles(privateRoot)
+    private val source = DocumentOfficeSource(File(root, "source.docx").absolutePath, DocumentKind.DOCX, "test-source", 7)
+    private val descriptor = DocumentOfficeDescriptor(DocumentOfficeType.WRITER, 1, 2, emptySet())
+
+    @After fun cleanup() { root.deleteRecursively() }
+
+    private fun preparedOutput(): DocumentOfficeSealedOutput {
+        val attempt = files.begin(source, 3, DocumentOfficeFormat.DOCX)
+        writeOfficeFixture(File(attempt.candidatePath))
+        return files.seal(attempt)
+    }
+
+    @Test fun `completed record recovers with exact identity revision and fingerprint`() {
+        val output = preparedOutput()
+        val result = files.complete(output, descriptor)
+        assertEquals("test-source", result.identity)
+        assertEquals(7L, result.sourceRevision)
+        assertEquals(3L, result.generation)
+        assertEquals(64, result.sha256.length)
+        assertEquals(result, DocumentOfficeFiles(privateRoot).verifiedExport(result.token))
+    }
+
+    @Test fun `partial and unverified records are never inferred successful after restart`() {
+        val output = preparedOutput()
+        val recovered = DocumentOfficeFiles(privateRoot)
+        assertEquals(listOf(output.attempt.token), recovered.storedTokens())
+        assertThrows(Exception::class.java) { recovered.verifiedExport(output.attempt.token) }
+        File(privateRoot, "${output.attempt.token}/complete.json").writeText("{\"version\":")
+        assertThrows(Exception::class.java) { recovered.verifiedExport(output.attempt.token) }
+    }
+
+    @Test fun `tampered output and altered source intent both invalidate receipt`() {
+        val first = files.complete(preparedOutput(), descriptor)
+        File(first.path).appendText("modified")
+        assertThrows(IllegalStateException::class.java) { files.verifiedExport(first.token) }
+        val second = files.complete(preparedOutput(), descriptor)
+        val intent = File(privateRoot, "${second.token}/intent.json")
+        intent.writeText(intent.readText().replace("test-source", "other-source"))
+        assertThrows(IllegalStateException::class.java) { files.verifiedExport(second.token) }
+    }
+
+    @Test fun `sealing and completion use create new and never overwrite existing results`() {
+        val sealed = preparedOutput()
+        val bytes = File(sealed.path).readBytes()
+        assertThrows(java.nio.file.FileAlreadyExistsException::class.java) { files.seal(sealed.attempt) }
+        assertArrayEquals(bytes, File(sealed.path).readBytes())
+        files.complete(sealed, descriptor)
+        assertThrows(java.nio.file.FileAlreadyExistsException::class.java) { files.complete(sealed, descriptor) }
+    }
+
+    @Test fun `tokens cannot escape private root and explicit discard preserves other exports`() {
+        val first = files.complete(preparedOutput(), descriptor)
+        val second = files.complete(preparedOutput(), descriptor)
+        assertThrows(IllegalArgumentException::class.java) { files.discardExport("export-../source.docx") }
+        assertThrows(IllegalArgumentException::class.java) { files.verifiedExport("/absolute") }
+        files.discardExport(first.token)
+        assertFalse(File(first.path).exists())
+        assertEquals(second, files.verifiedExport(second.token))
+    }
+
+    @Test fun `record capacity stops allocation without deleting unconfirmed files`() {
+        repeat(16) { files.begin(source, it.toLong(), DocumentOfficeFormat.DOCX) }
+        val tokens = files.storedTokens()
+        assertThrows(IllegalStateException::class.java) { files.begin(source, 20, DocumentOfficeFormat.DOCX) }
+        assertEquals(tokens, files.storedTokens())
+    }
+
+    @Test fun `zero oversized and symbolic input files are rejected without touching target`() {
+        File(source.path).writeText("")
+        assertThrows(IllegalArgumentException::class.java) { files.prepare(source) }
+        java.io.RandomAccessFile(source.path, "rw").use { it.setLength(DOCUMENT_FILE_LIMIT.toLong() + 1) }
+        assertThrows(IllegalArgumentException::class.java) { files.prepare(source) }
+        val target = File(root, "real.docx").also { writeOfficeFixture(it) }
+        val link = File(root, "link.docx").toPath()
+        try { Files.createSymbolicLink(link, target.toPath()) }
+        catch (unavailable: Exception) { Assume.assumeNoException("Host does not support test symlinks", unavailable) }
+        val before = target.readBytes()
+        assertThrows(IllegalArgumentException::class.java) { files.prepare(source.copy(path = link.toString())) }
+        assertArrayEquals(before, target.readBytes())
+        assertTrue(files.storedTokens().isEmpty())
+    }
+
+    @Test fun `three OOXML identities accept their own package and reject extension disguise`() {
+        DocumentOfficeFormat.entries.forEach { format ->
+            val file = File(root, "sample.${format.extension}")
+            writeOfficeFixture(file, format)
+            validateDocumentOfficePackage(file, format)
+            val other = DocumentOfficeFormat.entries.first { it != format }
+            assertThrows(IllegalArgumentException::class.java) { validateDocumentOfficePackage(file, other) }
+        }
+    }
+
+    @Test fun `UTF16 metadata is parsed with same package identity rules`() {
+        val file = File(root, "utf16.docx")
+        writeOfficeFixture(file)
+        val types = ZipFile(file).use { zip -> zip.getInputStream(zip.getEntry("[Content_Types].xml")).readBytes().toString(Charsets.UTF_8) }
+        writeOfficeFixture(file, replacements = mapOf("[Content_Types].xml" to ("\uFEFF" + types).toByteArray(Charsets.UTF_16LE)))
+        validateDocumentOfficePackage(file, DocumentOfficeFormat.DOCX)
+    }
+
+    @Test fun `external missing and traversal main relationships are rejected`() {
+        val file = File(root, "invalid.docx")
+        writeOfficeFixture(file)
+        val relationships = ZipFile(file).use { zip -> zip.getInputStream(zip.getEntry("_rels/.rels")).readBytes().toString(Charsets.UTF_8) }
+        listOf("https://example.com/document.xml", "../word/document.xml", "missing.xml", "word/document.xml#fragment").forEach { target ->
+            writeOfficeFixture(file, replacements = mapOf("_rels/.rels" to relationships.replace("word/document.xml", target).toByteArray()))
+            assertThrows(Exception::class.java) { validateDocumentOfficePackage(file, DocumentOfficeFormat.DOCX) }
+        }
+    }
+
+    @Test fun `DOCTYPE malformed and deeply nested metadata fail before native load`() {
+        val file = File(root, "unsafe.docx")
+        listOf("<!DOCTYPE Types [<!ENTITY x SYSTEM 'file:///secret'>]><Types/>", "<Types><", "<a>".repeat(10000) + "</a>".repeat(10000)).forEach { xml ->
+            writeOfficeFixture(file, replacements = mapOf("[Content_Types].xml" to xml.toByteArray()))
+            assertThrows(Exception::class.java) { validateDocumentOfficePackage(file, DocumentOfficeFormat.DOCX) }
+        }
+    }
+
+    @Test fun `central directory CRC corruption is rejected even when inflater returns bytes`() {
+        val file = File(root, "crc.docx")
+        writeOfficeFixture(file)
+        val bytes = file.readBytes()
+        val central = (0 until bytes.size - 4).first { bytes[it] == 0x50.toByte() && bytes[it + 1] == 0x4b.toByte() && bytes[it + 2] == 1.toByte() && bytes[it + 3] == 2.toByte() }
+        bytes[central + 16] = (bytes[central + 16].toInt() xor 1).toByte()
+        file.writeBytes(bytes)
+        assertThrows(IllegalArgumentException::class.java) { validateDocumentOfficePackage(file, DocumentOfficeFormat.DOCX) }
+    }
+
+    @Test fun `shared ZIP guard rejects alias paths and verifies actual decompression budget`() {
+        val file = File(root, "zip.docx")
+        writeOfficeFixture(file, replacements = mapOf("word/../other.xml" to "x".toByteArray()))
+        assertThrows(IllegalArgumentException::class.java) { DocumentZipArchive(file).close() }
+        writeOfficeFixture(file, replacements = mapOf("large.bin" to ByteArray(4000)))
+        assertThrows(IllegalArgumentException::class.java) { DocumentZipArchive(file, 5000, 1000).use { it.verifyAll() } }
+    }
+}

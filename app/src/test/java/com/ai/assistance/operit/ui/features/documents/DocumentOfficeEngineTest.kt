@@ -20,6 +20,8 @@ import org.junit.Test
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
+import java.io.File
+import java.nio.file.Files
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentOfficeEngineTest {
@@ -27,15 +29,21 @@ class DocumentOfficeEngineTest {
     private val dispatcher = StandardTestDispatcher(scheduler)
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val backend = FakeBackend()
-    private val engine = DocumentOfficeEngine(backend, scope, dispatcher)
+    private val root = Files.createTempDirectory("kiyori-office-engine-test-").toFile()
+    private val files = DocumentOfficeFiles(File(root, "private"))
+    private val engine = DocumentOfficeEngine(backend, scope, dispatcher, files)
 
-    @After fun cleanup() { scope.cancel(); scheduler.runCurrent() }
+    @After fun cleanup() { scope.cancel(); scheduler.runCurrent(); root.deleteRecursively() }
 
-    private fun source(name: String = "first") = DocumentOfficeSource("/private/$name.docx", DocumentKind.DOCX, name, 0)
+    private fun source(name: String = "first"): DocumentOfficeSource {
+        val file = File(root, "$name.docx")
+        if (!file.exists()) writeOfficeFixture(file)
+        return DocumentOfficeSource(file.absolutePath, DocumentKind.DOCX, name, 0)
+    }
     private fun open() { engine.open(source()); scheduler.runCurrent() }
     private fun tile() = DocumentOfficeTileRequest(engine.state.value.generation, engine.state.value.renderRevision, 0, 0, 0, 30, 30, 2, 2)
     private fun command(name: String = ".uno:Bold") = DocumentOfficeCommand(engine.state.value.generation, name)
-    private fun save() = DocumentOfficeSaveRequest(engine.state.value.generation, "/private/output.docx", "docx")
+    private fun save() = DocumentOfficeSaveRequest(engine.state.value.generation, DocumentOfficeFormat.DOCX)
 
     private suspend fun rejects(block: suspend () -> Unit) {
         try { block(); fail("Expected rejected request") } catch (_: IllegalArgumentException) {
@@ -225,25 +233,23 @@ class DocumentOfficeEngineTest {
         assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
     }
 
-    @Test fun `invalid paths and empty formats never touch backend`() = runTest(dispatcher) {
+    @Test fun `invalid source paths and incompatible formats never touch backend`() = runTest(dispatcher) {
         rejects { engine.open(source().copy(path = "relative.docx")) }
         rejects { engine.open(source().copy(path = "/private/a\u0000.docx")) }
         open()
-        rejects { engine.save(save().copy(targetPath = "relative.docx")) }
-        rejects { engine.save(save().copy(targetPath = source().path)) }
-        rejects { engine.save(save().copy(format = "")) }
+        rejects { engine.save(save().copy(format = DocumentOfficeFormat.XLSX)) }
         assertFalse(backend.calls.contains("save"))
         assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
     }
 
     @Test fun `all backend calls run on the explicit office thread`() = runBlocking {
         Executors.newSingleThreadExecutor { task -> Thread(task, "TestOfficeThread") }.asCoroutineDispatcher().use { office ->
-            val host = DocumentOfficeEngine(backend, this, office)
+            val host = DocumentOfficeEngine(backend, this, office, files)
             host.open(source()).join()
             val generation = host.state.value.generation
             host.renderTile(tile().copy(generation = generation))
             host.execute(DocumentOfficeCommand(generation, ".uno:Bold"))
-            host.save(DocumentOfficeSaveRequest(generation, "/private/output.docx", "docx"))
+            host.save(DocumentOfficeSaveRequest(generation, DocumentOfficeFormat.DOCX))
             host.close().join()
             assertEquals(1, backend.threads.toSet().size)
             assertNotSame(Thread.currentThread(), backend.threads.first())
@@ -331,7 +337,7 @@ class DocumentOfficeEngineTest {
         val directScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val callbackWorker = Executors.newSingleThreadExecutor()
         backend.invalidationExecutor = callbackWorker
-        val host = DocumentOfficeEngine(backend, directScope, Dispatchers.Unconfined)
+        val host = DocumentOfficeEngine(backend, directScope, Dispatchers.Unconfined, files)
         try {
             host.open(source()).join()
             assertEquals(DocumentOfficeEngineStatus.READY, host.state.value.status)
@@ -355,12 +361,127 @@ class DocumentOfficeEngineTest {
         assertEquals(DocumentOfficeArgument.Flag(true), backend.executedCommands.single().arguments["Enabled"])
     }
 
+    @Test fun `backend receives independent working copy and original survives native changes`() {
+        val original = File(source().path)
+        val bytes = original.readBytes()
+        open()
+        val privateFile = File(backend.sources.single().path)
+        assertNotEquals(original.canonicalPath, privateFile.canonicalPath)
+        privateFile.writeText("native changed its working file")
+        assertArrayEquals(bytes, original.readBytes())
+        engine.close(); scheduler.runCurrent()
+        assertFalse(privateFile.exists())
+        assertArrayEquals(bytes, original.readBytes())
+    }
+
+    @Test fun `save publishes only independently sealed and verified exports`() = runTest(dispatcher) {
+        open()
+        val first = engine.save(save()).output!!
+        val candidate = File(backend.writes.single().targetPath)
+        assertNotEquals(first.path, candidate.path)
+        candidate.writeText("later native write")
+        assertEquals(first, files.verifiedExport(first.token))
+        val second = engine.save(save()).output!!
+        assertNotEquals(first.token, second.token)
+        assertEquals(first, files.verifiedExport(first.token))
+        engine.close(); scheduler.runCurrent()
+        assertEquals(second, files.verifiedExport(second.token))
+    }
+
+    @Test fun `backend success without actual output is unknown and never replayed`() = runTest(dispatcher) {
+        open(); backend.omitOutput = true
+        assertEquals(DocumentOfficeSaveStatus.UNKNOWN, engine.save(save()).status)
+        assertNull(engine.state.value.saveResult?.output)
+        rejects { engine.save(save()) }
+        assertEquals(1, backend.writes.size)
+        val token = files.storedTokens().single { it.startsWith("export-") }
+        assertThrows(Exception::class.java) { files.verifiedExport(token) }
+    }
+
+    @Test fun `wrong OOXML output cannot reach native inspection or be delivered`() = runTest(dispatcher) {
+        open(); backend.wrongFormat = true
+        assertEquals(DocumentOfficeSaveStatus.UNKNOWN, engine.save(save()).status)
+        assertFalse(backend.calls.contains("inspect"))
+        assertNull(engine.state.value.saveResult?.output)
+    }
+
+    @Test fun `readback checks current part count after editing rather than original descriptor`() = runTest(dispatcher) {
+        open()
+        backend.descriptor = backend.descriptor.copy(partCount = 4, pageCount = 5)
+        val result = engine.save(save())
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, result.status)
+        assertEquals(4, result.output?.partCount)
+        assertEquals(5, result.output?.pageCount)
+        assertEquals(4, engine.state.value.descriptor?.partCount)
+    }
+
+    @Test fun `changed part count or pages after reopen never produces a completed record`() = runTest(dispatcher) {
+        open(); backend.inspected = backend.descriptor.copy(pageCount = 4)
+        assertEquals(DocumentOfficeSaveStatus.UNKNOWN, engine.save(save()).status)
+        assertNull(engine.state.value.saveResult?.output)
+        open(); backend.inspected = backend.descriptor.copy(partCount = 3)
+        assertEquals(DocumentOfficeSaveStatus.UNKNOWN, engine.save(save()).status)
+        assertNull(engine.state.value.saveResult?.output)
+    }
+
+    @Test fun `readback mutation invalidates sealed fingerprint`() = runTest(dispatcher) {
+        open(); backend.mutateAfterInspection = true
+        assertEquals(DocumentOfficeSaveStatus.UNKNOWN, engine.save(save()).status)
+        assertNull(engine.state.value.saveResult?.output)
+    }
+
+    @Test fun `failed native close retains working file for real handle lifetime`() {
+        open()
+        val privateFile = File(backend.sources.single().path)
+        backend.failClose = true
+        engine.close(); scheduler.runCurrent()
+        assertTrue(privateFile.exists())
+        backend.failClose = false
+        engine.close(); scheduler.runCurrent()
+        assertFalse(privateFile.exists())
+    }
+
+    @Test fun `cancelled save leaves candidate quarantined without completed output`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.saveGate = gate
+        val saving = launch { engine.save(save()) }; scheduler.runCurrent()
+        saving.cancel(); gate.complete(Unit); scheduler.runCurrent(); saving.join()
+        val candidate = File(backend.writes.single().targetPath)
+        assertTrue(candidate.isFile)
+        assertEquals(DocumentOfficeSaveStatus.UNKNOWN, engine.state.value.saveResult?.status)
+        val token = files.storedTokens().single { it.startsWith("export-") }
+        assertThrows(Exception::class.java) { files.verifiedExport(token) }
+    }
+
+    @Test fun `input package failure never loads native and removes incomplete working copy`() {
+        val input = source()
+        File(input.path).writeText("not an Office package")
+        engine.open(input); scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertTrue(backend.sources.isEmpty())
+        assertTrue(files.storedTokens().isEmpty())
+    }
+
+    @Test fun `replacement during save preparation prevents old native submission`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.describeGate = gate
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        engine.open(source("second")); scheduler.runCurrent()
+        gate.complete(Unit); scheduler.runCurrent()
+        assertEquals(DocumentOfficeSaveStatus.FAILED, saving.await().status)
+        assertTrue(backend.writes.isEmpty())
+        assertEquals("second", engine.state.value.source?.identity)
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertFalse(files.storedTokens().any { it.startsWith("export-") })
+    }
+
     private class FakeBackend : DocumentOfficeEngineBackend {
         val calls = mutableListOf<String>()
         val threads = mutableListOf<Thread>()
         var openGate: CompletableDeferred<Unit>? = null
         var tileGate: CompletableDeferred<Unit>? = null
         var saveGate: CompletableDeferred<Unit>? = null
+        var describeGate: CompletableDeferred<Unit>? = null
         var failSave = false
         var failClose = false
         var wrongTile = false
@@ -369,6 +490,13 @@ class DocumentOfficeEngineTest {
         var invalidationExecutor: ExecutorService? = null
         val invalidations = mutableListOf<() -> Unit>()
         val executedCommands = mutableListOf<DocumentOfficeCommand>()
+        val sources = mutableListOf<DocumentOfficeSource>()
+        val writes = mutableListOf<DocumentOfficeWriteRequest>()
+        var descriptor = DocumentOfficeDescriptor(DocumentOfficeType.WRITER, 2, 3, setOf(".uno:Bold"))
+        var inspected: DocumentOfficeDescriptor? = null
+        var omitOutput = false
+        var wrongFormat = false
+        var mutateAfterInspection = false
         var saveResult = DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS)
         var active = 0
         var maxActive = 0
@@ -378,11 +506,12 @@ class DocumentOfficeEngineTest {
             return try { block() } finally { active-- }
         }
         override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = call("open:${source.identity}") {
+            sources += source
             invalidations += onTilesInvalidated
             if (invalidateOnLoad) onTilesInvalidated()
             invalidationExecutor?.submit { onTilesInvalidated() }?.get(5, TimeUnit.SECONDS)
             openGate?.await()
-            DocumentOfficeDescriptor(DocumentOfficeType.WRITER, 2, 3, setOf(".uno:Bold"))
+            descriptor
         }
         override suspend fun renderTile(request: DocumentOfficeTileRequest) = call("tile") {
             tileGate?.await()
@@ -393,10 +522,18 @@ class DocumentOfficeEngineTest {
             executedCommands += command
             DocumentOfficeCommandResult(commandChanged)
         }
-        override suspend fun save(request: DocumentOfficeSaveRequest) = call("save") {
+        override suspend fun describe() = call("describe") { describeGate?.await(); descriptor }
+        override suspend fun save(request: DocumentOfficeWriteRequest) = call("save") {
+            writes += request
             saveGate?.await()
+            if (!omitOutput) writeOfficeFixture(File(request.targetPath), if (wrongFormat) DocumentOfficeFormat.XLSX else request.format)
             if (failSave) throw java.io.IOException("lost response")
             saveResult
+        }
+        override suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat) = call("inspect") {
+            validateDocumentOfficePackage(File(path), format)
+            if (mutateAfterInspection) File(path).appendText("changed")
+            inspected ?: descriptor
         }
         override suspend fun close() = call("close") { if (failClose) error("destroy failed") }
     }

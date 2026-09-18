@@ -6,12 +6,10 @@ import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.io.File
 import java.net.URI
-import java.util.zip.ZipFile
 
 /** 只在内存解析受限条目，不解压到路径、不执行脚本、不解析外部实体或网络资源。 */
 internal class DocumentArchiveReader(file: File, private val textLimit: Int = DOCUMENT_READ_LIMIT) : AutoCloseable {
-    private val zip = ZipFile(file)
-    private var consumed = 0L
+    private val zip = DocumentZipArchive(file)
     private var remainingText = textLimit
 
     // 共享字符串可被大量单元格重复引用；解压预算不能代替最终文字预算。
@@ -32,36 +30,7 @@ internal class DocumentArchiveReader(file: File, private val textLimit: Int = DO
         return documentTextSections(text)
     }
 
-    init {
-        try {
-            val names = HashSet<String>()
-            val entries = zip.entries()
-            while (entries.hasMoreElements()) {
-                val name = entries.nextElement().name
-                require(names.size < 10000) { "压缩包条目过多" }
-                require(names.add(name)) { "压缩包有重复条目" }
-                require(!name.startsWith('/') && '\\' !in name && name.split('/').none { it == ".." }) { "压缩包包含不安全路径" }
-            }
-        } catch (failure: Exception) { zip.close(); throw failure }
-    }
-
-    private fun read(path: String): String {
-        val entry = requireNotNull(zip.getEntry(path)) { "文档缺少必要内容：$path" }
-        require(entry.size in 0..DOCUMENT_READ_LIMIT.toLong()) { "文档条目超过读取上限" }
-        val bytes = zip.getInputStream(entry).use { input ->
-            val output = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                consumed += n
-                require(consumed <= DOCUMENT_FILE_LIMIT && output.size() + n <= DOCUMENT_READ_LIMIT) { "文档解压内容超过读取上限" }
-                output.write(buffer, 0, n)
-            }
-            output.toByteArray()
-        }
-        return decodeDocumentText(bytes)
-    }
+    private fun read(path: String): String = decodeDocumentText(zip.read(path))
 
     private fun xml(path: String): Document {
         val source = read(path)
@@ -94,7 +63,7 @@ internal class DocumentArchiveReader(file: File, private val textLimit: Int = DO
     }
 
     private fun epub(): DocumentContent {
-        require(zip.getEntry("META-INF/encryption.xml") == null) { "此 EPUB 含加密资源，当前无法读取" }
+        require(!zip.contains("META-INF/encryption.xml")) { "此 EPUB 含加密资源，当前无法读取" }
         val root = elements(xml("META-INF/container.xml"), "rootfile").firstOrNull()
         val packagePath = resolve("", requireNotNull(root).attr("full-path"))
         val book = xml(packagePath)
@@ -158,7 +127,7 @@ internal class DocumentArchiveReader(file: File, private val textLimit: Int = DO
     }
 
     private fun spreadsheet(): DocumentContent {
-        val shared = if (zip.getEntry("xl/sharedStrings.xml") != null) elements(xml("xl/sharedStrings.xml"), "si")
+        val shared = if (zip.contains("xl/sharedStrings.xml")) elements(xml("xl/sharedStrings.xml"), "si")
             .map { elements(it, "t").joinText("") { t -> t.wholeText() } } else emptyList()
         val targets = relationships("xl/_rels/workbook.xml.rels", "xl/workbook.xml")
         val sections = elements(xml("xl/workbook.xml"), "sheet").flatMap { sheet ->
