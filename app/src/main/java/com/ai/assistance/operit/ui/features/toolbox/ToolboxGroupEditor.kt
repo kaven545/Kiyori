@@ -34,7 +34,8 @@ import kotlin.random.Random
 @Composable
 internal fun ToolboxFavoritesEditor(tools: List<ToolboxItem>, preferences: ToolboxPreferenceState, onDismiss: () -> Unit) {
     val seed = rememberSaveable { Random.nextInt() }
-    ToolboxGroupEditor(tools, preferences, TOOLBOX_FAVORITES_GROUP, seed, onDismiss)
+    val palette = rememberToolboxPalette(tools, preferences.value?.favorites.orEmpty(), seed)
+    ToolboxGroupEditor(tools, preferences, TOOLBOX_FAVORITES_GROUP, palette, onDismiss)
 }
 
 @Composable
@@ -42,7 +43,7 @@ internal fun ToolboxGroupEditor(
     tools: List<ToolboxItem>,
     preferences: ToolboxPreferenceState,
     group: String,
-    colorSeed: Int,
+    palette: Map<String, Int>,
     onDismiss: () -> Unit,
 ) = KiyoriAccentTheme {
     val isFavorites = group == TOOLBOX_FAVORITES_GROUP
@@ -140,7 +141,7 @@ internal fun ToolboxGroupEditor(
                                     }
                                 }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ToolboxToolIcon(tool, colorSeed, compact = true)
+                                ToolboxToolIcon(tool, palette, compact = true)
                                 Text(tool.title, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                                 Icon(Icons.Outlined.DragHandle, "长按拖动排序", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                                 if (isFavorites) IconButton(enabled = enabled,
@@ -169,7 +170,7 @@ internal fun ToolboxGroupEditor(
                                     saveChange { updateFavorites { it + tool.id } }
                                 }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ToolboxToolIcon(tool, colorSeed, compact = true)
+                                ToolboxToolIcon(tool, palette, compact = true)
                                 Text(tool.title, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                                 Icon(Icons.Outlined.AddCircleOutline, null, Modifier.padding(horizontal = 12.dp).size(20.dp),
                                     tint = MaterialTheme.colorScheme.primary)

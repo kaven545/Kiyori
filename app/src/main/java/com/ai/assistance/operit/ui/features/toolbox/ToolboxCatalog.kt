@@ -70,6 +70,10 @@ internal fun orderedToolboxCategory(items: List<ToolboxItem>, category: ToolboxC
     return ordered + available.filter { it.id !in known }
 }
 
+internal fun searchToolboxItems(items: List<ToolboxItem>, categoryOrders: Map<String, List<String>>, query: String): List<ToolboxItem> =
+    ToolboxCategory.entries.flatMap { orderedToolboxCategory(items, it, categoryOrders[it.name].orEmpty()) }
+        .filter { it.matches(query) }
+
 /** 可见槽位按新顺序填回；停用扩展占据的隐藏槽位不被擦除，新工具追加。 */
 internal fun mergeToolboxVisibleOrder(stored: List<String>, visible: List<String>): List<String> {
     val pending = ArrayDeque(visible.distinct())
@@ -89,5 +93,48 @@ internal fun moveToolboxItem(ids: List<String>, from: String, to: String): List<
     return result
 }
 
-internal fun toolboxPaletteIndex(id: String, seed: Int, paletteSize: Int): Int =
-    kotlin.random.Random(seed.toLong() xor id.hashCode().toLong()).nextInt(paletteSize)
+internal enum class ToolboxMove { FIRST, LAST, PREVIOUS, NEXT }
+
+internal fun moveToolboxItem(ids: List<String>, id: String, move: ToolboxMove): List<String> {
+    val unique = ids.distinct()
+    val index = unique.indexOf(id)
+    if (index < 0) return unique
+    val target = when (move) {
+        ToolboxMove.FIRST -> 0
+        ToolboxMove.LAST -> unique.lastIndex
+        ToolboxMove.PREVIOUS -> (index - 1).coerceAtLeast(0)
+        ToolboxMove.NEXT -> (index + 1).coerceAtMost(unique.lastIndex)
+    }
+    return moveToolboxItem(unique, id, unique[target])
+}
+
+/** 分类互斥，常用是跨分类子集。先满足可无重复的常用，再为各分类分配未用色。 */
+internal fun buildToolboxPaletteAssignments(
+    items: List<ToolboxItem>, favoriteIds: List<String>, seed: Int, paletteSize: Int,
+): Map<String, Int> {
+    require(paletteSize > 0)
+    val assignments = mutableMapOf<String, Int>()
+    fun assign(group: String, ids: List<String>) {
+        // 与显示顺序解耦：拖拽、快捷排序和注册表次序变化都不会使工具换色。
+        val orderedIds = ids.distinct().sorted()
+        val palette = (0 until paletteSize).shuffled(kotlin.random.Random(seed.toLong() xor group.hashCode().toLong()))
+        val uses = IntArray(paletteSize)
+        orderedIds.mapNotNull(assignments::get).forEach { uses[it]++ }
+        orderedIds.filter { it !in assignments }.forEach { id ->
+            val color = palette.minBy { uses[it] }
+            assignments[id] = color
+            uses[color]++
+        }
+    }
+    val allIds = items.map { it.id }.distinct()
+    if (allIds.size <= paletteSize) {
+        assign("all", allIds)
+    } else {
+        val favorites = orderedToolboxFavorites(items, favoriteIds).map { it.id }
+        if (favorites.size <= paletteSize) assign(TOOLBOX_FAVORITES_GROUP, favorites)
+        ToolboxCategory.entries.forEach { category ->
+            assign(category.name, items.filter { it.category == category }.map { it.id })
+        }
+    }
+    return assignments
+}
