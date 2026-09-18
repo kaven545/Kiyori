@@ -10,7 +10,7 @@
     <string name="onb_p1_nav" translatable="false">认识 Kiyori</string>
     <string name="onb_p1_eyebrow" translatable="false">Kiyori</string>
     <string name="onb_p1_headline" translatable="false">一次安装，四个常用入口</string>
-    <string name="onb_p1_lede" translatable="false">底栏切换浏览器、小程序与文件；在首页向右滑打开 AI 对话。六页看完就知道东西都在哪，然后从你想做的一件小事开始。</string>
+    <string name="onb_p1_lede" translatable="false">底栏切换浏览器、工具箱与文件；在首页向右滑打开 AI 对话。六页看完就知道东西都在哪，然后从你想做的一件小事开始。</string>
     <string name="onb_p1_note" translatable="false">现在开始也可以：以后在「设置 → 更多功能 → 重新查看首次引导」还能重看。</string>
     <string name="onb_p1_cta" translatable="false">看看能做什么</string>
     <string name="onb_p1_map_cap" translatable="false">底栏五个入口，首页左右滑动切换</string>
@@ -20,8 +20,8 @@
     <string name="onb_card_ai_title" translatable="false">AI 助手</string>
     <string name="onb_card_ai_line1" translatable="false">提问、总结与执行</string>
     <string name="onb_card_ai_line2" translatable="false">首页向右滑进入</string>
-    <string name="onb_card_miniapp_title" translatable="false">小程序</string>
-    <string name="onb_card_miniapp_line1" translatable="false">打开轻量应用</string>
+    <string name="onb_card_miniapp_title" translatable="false">工具箱</string>
+    <string name="onb_card_miniapp_line1" translatable="false">文档、语音与实用工具</string>
     <string name="onb_card_miniapp_line2" translatable="false">底栏第 3 个入口</string>
     <string name="onb_card_files_title" translatable="false">文件管理器</string>
     <string name="onb_card_files_line1" translatable="false">整理下载与文档</string>

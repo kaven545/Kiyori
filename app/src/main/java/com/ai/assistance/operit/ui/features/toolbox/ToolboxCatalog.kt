@@ -1,0 +1,72 @@
+package com.ai.assistance.operit.ui.features.toolbox
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
+import com.ai.assistance.operit.ui.main.navigation.NavigationSurface
+
+internal const val DOCUMENT_TOOL_ID = "kiyori.document_workbench"
+
+internal enum class ToolboxCategory(val title: String) {
+    CONTENT("内容处理"), AI("AI 助手"), DEVELOPMENT("开发调试"), DEVICE("设备管理"), EXTENSION("扩展工具")
+}
+
+internal data class ToolboxItem(
+    val id: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val category: ToolboxCategory,
+    val entry: NavigationEntrySpec? = null,
+    val keywords: String = "",
+) {
+    fun matches(query: String): Boolean = query.trim().split(Regex("\\s+")).all { word ->
+        listOf(title, description, keywords, entry?.title.orEmpty()).any { it.contains(word, ignoreCase = true) }
+    }
+}
+
+private data class ToolPresentation(val title: String, val category: ToolboxCategory, val keywords: String = "")
+private val presentations = mapOf(
+    "toolbox.text_to_speech" to ToolPresentation("文本转语音", ToolboxCategory.CONTENT, "朗读 TTS"),
+    "toolbox.speech_to_text" to ToolPresentation("语音转文字", ToolboxCategory.CONTENT, "转录 听写 STT"),
+    "toolbox.ffmpeg_toolbox" to ToolPresentation("音视频处理", ToolboxCategory.CONTENT, "FFmpeg 视频转换 音频转换 剪辑"),
+    "toolbox.html_packager" to ToolPresentation("HTML 打包", ToolboxCategory.CONTENT, "网页"),
+    "toolbox.default_assistant_guide" to ToolPresentation("默认助手设置", ToolboxCategory.AI),
+    "toolbox.token_config" to ToolPresentation("API 密钥", ToolboxCategory.AI, "获取密钥 模型配置"),
+    "toolbox.auto_glm_one_click" to ToolPresentation("AutoGLM 配置", ToolboxCategory.AI, "手机自动化"),
+    "toolbox.auto_glm_tool" to ToolPresentation("AutoGLM 执行", ToolboxCategory.AI, "手机自动化"),
+    "toolbox.terminal" to ToolPresentation("命令终端", ToolboxCategory.DEVELOPMENT, "Linux Ubuntu"),
+    "toolbox.shell_executor" to ToolPresentation("命令执行器", ToolboxCategory.DEVELOPMENT, "Shell"),
+    "toolbox.ui_debugger" to ToolPresentation("界面调试", ToolboxCategory.DEVELOPMENT, "UI 控件"),
+    "toolbox.logcat" to ToolPresentation("日志查看", ToolboxCategory.DEVELOPMENT, "Logcat"),
+    "toolbox.sql_viewer" to ToolPresentation("数据库工具", ToolboxCategory.DEVELOPMENT, "SQL SQLite"),
+    "toolbox.tool_tester" to ToolPresentation("工具测试", ToolboxCategory.DEVELOPMENT),
+    "toolbox.app_permissions" to ToolPresentation("应用权限管理", ToolboxCategory.DEVICE),
+    "toolbox.process_limit_remover" to ToolPresentation("幻象进程限制", ToolboxCategory.DEVICE),
+)
+
+/** 注册目录是可用工具的唯一来源；文档入口委托 Shell 现有 Workspace，不构造第二条运行时路由。 */
+internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> =
+    listOf(ToolboxItem(DOCUMENT_TOOL_ID, "文档工作台", "办公预览、文本编辑与阅读", Icons.Outlined.Description,
+        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 电子书 文档")) +
+        entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId != DOCUMENT_TOOL_ID }
+            .distinctBy { it.entryId }.map { entry ->
+                val presentation = presentations[entry.entryId]
+                ToolboxItem(entry.entryId, presentation?.title ?: entry.title, entry.description.orEmpty(), entry.icon,
+                    presentation?.category ?: ToolboxCategory.EXTENSION, entry, presentation?.keywords.orEmpty())
+            }
+
+internal fun orderedToolboxFavorites(items: List<ToolboxItem>, ids: List<String>): List<ToolboxItem> {
+    val byId = items.associateBy { it.id }
+    return ids.distinct().mapNotNull(byId::get)
+}
+
+/** 按可见相邻项交换，暂时停用的扩展 ID 保留，重新启用后不会丢失常用设置。 */
+internal fun moveToolboxFavorite(ids: List<String>, id: String, neighbor: String): List<String> {
+    val result = ids.distinct().toMutableList()
+    val from = result.indexOf(id)
+    val to = result.indexOf(neighbor)
+    if (from >= 0 && to >= 0) { result[from] = neighbor; result[to] = id }
+    return result
+}

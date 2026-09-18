@@ -29,19 +29,20 @@
 | 播放器 | 主进程 `PlayerSession`；非导出的 `:player` 进程持有 mpv，Surface 通过 lease 交接 | [播放器架构](docs/doc-src/dev-core/PLAYER_ARCHITECTURE.md) |
 | 应用代理 | 主进程 `KiyoriNetworkProxyManager`、一个加密配置、一个 Mihomo；各请求按统一路由执行 | [网络路由](docs/doc-src/contracts/network_proxy.md) |
 | 设置 | 产品设置与 AI 助手设置各有领域所有者，共用来源保持的设置会话 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
+| 工具箱 | Shell 持有底栏与 AI 抽屉共用入口和来源返回；`ToolboxCatalog` 投影注册目录，`ToolboxPreferences` 只持有常用顺序与分类折叠；执行沿用各工具 owner | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
 | AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
 | 平台 | `KiyoriPaths`、`KiyoriExportPreferences`、`KiyoriLogger`、权限目录及终端分别持有布局、主动导出根、日志、权限事实和会话 | [平台与存储](docs/doc-src/contracts/platform_storage.md) |
 | AI 产物 | `KiyoriArtifactStoragePolicy` 持有默认保存偏好；`ArtifactStorageAccess` 只投影已有对话工作区，工具不复制路径状态 | [产物存储](docs/doc-src/contracts/artifact_storage.md) |
-| 文档工作台 | `DocumentWorkspace` 持有单文档正文、修订、阅读进度与草稿；Shell 挂载一次模态 Host，小程序与文件管理共同打开；设置只管理偏好 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
+| 文档工作台 | `DocumentWorkspace` 持有单文档正文、修订、阅读进度与草稿；Shell 挂载一次模态 Host，工具箱与文件管理共同打开；设置只管理偏好 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
 | 记忆与知识 | `MemoryRepository` 持有同一空间内的记忆、日记、知识、归档、关系和派生向量；日记结构由 `MemoryDiaryPolicy` 解析；`user.md` 仍由用户档案所有者维护 | [记忆与知识](docs/doc-src/architecture/memory_knowledge.md) |
 
 ## 高频不变量
 
 1. **一个事实只有一个状态所有者。** AI 通过能力契约调用产品功能，不直接驱动 Activity、Composable 或 ViewModel；不创建第二个浏览器、播放器、下载器或设置存储。
-2. **应用壳控制全局导航。** 软件首页居中，左侧负一屏、右侧 AI 首页；底栏包含软件首页、浏览器、小程序、文件管理、设置。
-3. **AI 抽屉只属于 AI 页面。** AI 首页和明确注册的 AI 顶层页显示菜单按钮，深层页显示返回；浏览器、小程序、文件管理和 Kiyori 设置不显示该按钮。固定快捷入口依次为“扩展 / 工具箱 / 工作流”。
+2. **应用壳控制全局导航。** 软件首页居中，左侧负一屏、右侧 AI 首页；底栏包含软件首页、浏览器、工具箱、文件管理、设置。
+3. **AI 抽屉只属于 AI 页面。** AI 首页和明确注册的 AI 顶层页显示菜单按钮，深层页显示返回；浏览器、工具箱、文件管理和 Kiyori 设置不显示该按钮。固定快捷入口依次为“扩展 / 工具箱 / 工作流”；工具箱进入第三底栏的同一目录，来源返回由 Shell 持有。
 4. **Back 遵循实际来源和生命周期。** 先关闭当前弹层，再退所属子栈；非软件首页根返回软件首页，软件首页根请求退出确认。仍在组合中的后台页面不得抢占前台 Back。
 5. **权限与首启共用事实。** `POST_NOTIFICATIONS` 只走集中式运行时权限流程；首启完成后不存在独立的启动通知请求所有者。
 6. **请求失败保持可见。** 未知提交状态不能被当作未执行；不得通过重新 POST、换模型、换端点或静默直连掩盖失败。已知 Responses ID 的恢复只续接同一 response。

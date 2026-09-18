@@ -5415,7 +5415,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
 
     <string name="kiyori_shell_software_home">Inicio</string>
     <string name="kiyori_shell_browser_home">Navegador</string>
-    <string name="kiyori_shell_mini_app_home">Miniaplicaciones</string>
+    <string name="kiyori_shell_mini_app_home">Caja de herramientas</string>
     <string name="kiyori_shell_file_management_home">Archivos</string>
     <string name="kiyori_shell_settings_home">Ajustes</string>
     <string name="kiyori_shell_search_hint">Busca en la web o introduce una URL</string>

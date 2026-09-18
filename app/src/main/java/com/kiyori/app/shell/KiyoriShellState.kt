@@ -74,6 +74,7 @@ data class KiyoriShellState(
     val isBookmarkDrawerOpen: Boolean = false,
     val isHistoryDrawerOpen: Boolean = false,
     val isDownloadDrawerOpen: Boolean = false,
+    val toolboxReturnToAi: Boolean = false,
     val browserReturnTarget: KiyoriBrowserReturnTarget? = null,
     val browserExitPresentation: KiyoriBrowserExitPresentation =
         KiyoriBrowserExitPresentation.CLOSE,
@@ -92,6 +93,7 @@ data class KiyoriShellState(
 
     fun selectPrimary(destination: PrimaryDestination): KiyoriShellState =
         copy(
+            toolboxReturnToAi = false,
             primaryDestination = destination,
             softwareHomePage =
                 if (destination == PrimaryDestination.SOFTWARE_HOME) {
@@ -179,6 +181,7 @@ data class KiyoriShellState(
 
     fun showSoftwareHomePage(page: SoftwareHomePage): KiyoriShellState =
         copy(
+            toolboxReturnToAi = false,
             primaryDestination = PrimaryDestination.SOFTWARE_HOME,
             softwareHomePage = page,
             child = null,
@@ -365,7 +368,7 @@ data class KiyoriShellState(
         // 从文件管理器直达专属设置时，根返回恢复原会话；权限子页仍按实际栈逐级返回。
         val returnToFileManager = navigation.origin == KiyoriSettingsOrigin.FILE_MANAGER &&
             navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.FILE_MANAGER)
-        // 小程序设置的来源是第三个底栏页，不在返回途中插入全局设置首页。
+        // 工具箱设置的来源是第三个底栏页，不在返回途中插入全局设置首页。
         val returnToMiniApps = navigation.origin == KiyoriSettingsOrigin.MINI_APP_HOME &&
             navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.MINI_APPS)
         if (navigation.canPopRoute && !returnToFileManager && !returnToMiniApps) {
@@ -432,6 +435,9 @@ data class KiyoriShellState(
 
     fun closeDownloadDrawer(): KiyoriShellState = copy(isDownloadDrawerOpen = false)
 
+    fun openToolbox(fromAi: Boolean): KiyoriShellState =
+        selectPrimary(PrimaryDestination.MINI_APP_HOME).copy(toolboxReturnToAi = fromAi)
+
     fun handleBack(): KiyoriShellBackTransition =
         when {
             isAiDrawerOpen ->
@@ -464,6 +470,8 @@ data class KiyoriShellState(
                     state = closeSettingsRoute(),
                     result = KiyoriShellBackResult.CONSUMED,
                 )
+            primaryDestination == PrimaryDestination.MINI_APP_HOME && toolboxReturnToAi ->
+                KiyoriShellBackTransition(showSoftwareHomePage(SoftwareHomePage.AI_HOME), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
                 softwareHomePage != SoftwareHomePage.HOME ->
                 KiyoriShellBackTransition(
@@ -511,10 +519,12 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         fileManagerParentSettings?.routes?.joinToString(ROUTE_SEPARATOR) { it.name }.orEmpty(),
         fileManagerParentSettings?.presentation?.name.orEmpty(),
         fileManagerCategory?.name.orEmpty(),
+        toolboxReturnToAi,
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
     KiyoriShellState(
+        toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,
         primaryDestination = PrimaryDestination.valueOf(values[0] as String),
         softwareHomePage = SoftwareHomePage.valueOf(values[1] as String),
         child =

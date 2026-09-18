@@ -241,7 +241,7 @@ class KiyoriSettingsPagesTest {
             listOf(
                 "我的账号",
                 "AI 助手",
-                "小程序",
+                "工具箱",
                 "网页浏览器",
                 "文件下载器",
                 "文件管理器",
@@ -273,7 +273,7 @@ class KiyoriSettingsPagesTest {
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("小程序"),
+            listOf("工具箱"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry -> entry.action == KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS }

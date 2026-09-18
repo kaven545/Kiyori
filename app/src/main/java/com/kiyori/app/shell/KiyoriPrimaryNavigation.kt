@@ -51,7 +51,8 @@ import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSIO
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP
 import com.ai.assistance.operit.ui.main.shell.KiyoriFileManagementPage
 import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
-import com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppsPage
+import com.ai.assistance.operit.ui.features.toolbox.ToolboxPage
+import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 
 private data class PrimaryDestinationVisual(
@@ -144,6 +145,9 @@ internal fun KiyoriPrimaryRootPage(
     onOpenMiniAppSettings: () -> Unit,
     onOpenAdBlockSettings: () -> Unit,
     onOpenDocumentWorkbench: () -> Unit,
+    onOpenTool: (NavigationEntrySpec) -> Unit,
+    onToolboxBack: (() -> Unit)?,
+    toolboxActive: Boolean,
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
@@ -158,9 +162,12 @@ internal fun KiyoriPrimaryRootPage(
 ) {
     when (destination) {
         PrimaryDestination.MINI_APP_HOME -> {
-            KiyoriMiniAppsPage(
-                onOpenDocumentWorkbench = onOpenDocumentWorkbench,
+            ToolboxPage(
+                onOpenDocument = onOpenDocumentWorkbench,
+                onOpenTool = onOpenTool,
                 onOpenSettings = onOpenMiniAppSettings,
+                onBack = onToolboxBack,
+                active = toolboxActive,
                 modifier = modifier,
             )
             return

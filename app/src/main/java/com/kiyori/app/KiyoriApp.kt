@@ -195,6 +195,16 @@ internal fun popKiyoriRouterBackStack(
     }
 }
 
+/** 只在工具入口页弹出时恢复目录；更深层页面仍按原 Router 逐级返回。 */
+internal fun popKiyoriToolboxRoute(
+    routerState: AppRouterState,
+    returnPoint: Pair<String, KiyoriShellState>?,
+): KiyoriShellState? {
+    if (returnPoint?.first != routerState.currentEntry.instanceId || !routerState.canPop) return null
+    routerState.pop()
+    return returnPoint.second
+}
+
 @Composable
 fun KiyoriApp(
     initialNavItem: NavItem = NavItem.AiChat,
@@ -313,6 +323,24 @@ fun KiyoriApp(
     var isNavigatingBack by remember { mutableStateOf(false) }
     // 办公控制台由原 Router 执行；返回时恢复工作台进入前的 Shell 来源，不借用抽屉点击门禁。
     var documentOfficeReturn by remember { mutableStateOf<Pair<String, KiyoriShellState>?>(null) }
+    var toolboxRouteReturn by remember { mutableStateOf<Pair<String, KiyoriShellState>?>(null) }
+    var runningNavigationAction by remember { mutableStateOf(false) }
+
+    // 历史路由或外部导航仍可指向 Toolbox；只重定向到 Shell 的唯一页面。
+    LaunchedEffect(currentRouteEntry.instanceId) {
+        if (currentScreen is Screen.Toolbox) {
+            if (routerState.canPop) routerState.pop()
+            else {
+                val aiEntry = operitNavigation.initialEntry(NavItem.AiChat)
+                routerState.resetTo(aiDrawerEntries.toOperitExternalRouteEntry(
+                    routeId = aiEntry.routeId, routeArgs = aiEntry.args, source = RouteEntrySource.DEFAULT))
+            }
+            updateShellState(shellState.openToolbox(fromAi = false))
+        }
+        if (toolboxRouteReturn?.first?.let { id -> routerState.backStack.none { it.instanceId == id } } == true) {
+            toolboxRouteReturn = null
+        }
+    }
 
     var lastHandledShortcutRequestId by remember { mutableLongStateOf(0L) }
     var lastHandledRouteRequestId by remember { mutableLongStateOf(0L) }
@@ -572,6 +600,12 @@ fun KiyoriApp(
     }
 
     fun performGoBack() {
+        val toolboxReturn = popKiyoriToolboxRoute(routerState, toolboxRouteReturn)
+        if (toolboxReturn != null) {
+            updateShellState(toolboxReturn)
+            toolboxRouteReturn = null
+            return
+        }
         val documentReturn = documentOfficeReturn
         if (documentReturn?.first == routerState.currentEntry.instanceId && routerState.canPop) {
             routerState.pop()
@@ -641,32 +675,42 @@ fun KiyoriApp(
     }
 
     fun runToolPkgNavigationEntryAction(entry: NavigationEntrySpec) {
+        // 动作型扩展不一定打开页面；连点仍须按一次执行处理，不能重复提交外部副作用。
+        if (runningNavigationAction) {
+            Toast.makeText(context, "工具操作正在执行，请稍候。", Toast.LENGTH_SHORT).show()
+            return
+        }
         val action = entry.action
         requireNotNull(action) { "Navigation entry ${entry.entryId} has no action" }
         val ownerPackageName =
             requireNotNull(entry.ownerPackageName) {
                 "Action navigation entry ${entry.entryId} has no owner package"
             }
-        scope.launch(Dispatchers.IO) {
-            operitNavigation.runToolPkgNavigationEntryAction(
-                containerPackageName = ownerPackageName,
-                entryId = entry.entryId,
-                functionName = action.functionName,
-                inlineFunctionSource = action.functionSource,
-                eventPayload =
-                    mapOf(
-                        "entryId" to entry.entryId,
-                        "routeId" to entry.routeId,
-                        "surface" to entry.surface.name.lowercase(),
-                        "title" to entry.title,
-                        "description" to entry.description,
-                    ),
-            ).onFailure { error ->
-                KiyoriLogger.e(
-                    TAG,
-                    "ToolPkg navigation action failed: entryId=${entry.entryId}, package=$ownerPackageName",
-                    error,
-                )
+        runningNavigationAction = true
+        scope.launch {
+            try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    operitNavigation.runToolPkgNavigationEntryAction(
+                        containerPackageName = ownerPackageName,
+                        entryId = entry.entryId,
+                        functionName = action.functionName,
+                        inlineFunctionSource = action.functionSource,
+                        eventPayload = mapOf(
+                            "entryId" to entry.entryId,
+                            "routeId" to entry.routeId,
+                            "surface" to entry.surface.name.lowercase(),
+                            "title" to entry.title,
+                            "description" to entry.description,
+                        ),
+                    ).getOrThrow()
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                KiyoriLogger.e(TAG, "ToolPkg navigation action failed: entryId=${entry.entryId}, package=$ownerPackageName", error)
+                Toast.makeText(context, "工具操作失败，请查看日志后重试。", Toast.LENGTH_LONG).show()
+            } finally {
+                runningNavigationAction = false
             }
         }
     }
@@ -676,6 +720,10 @@ fun KiyoriApp(
             return
         }
         isAiDrawerSelectionConsumed = true
+        if (entry.entryId == "main.toolbox") {
+            updateShellState(shellState.openToolbox(fromAi = true))
+            return
+        }
         val action = entry.action
         if (action != null) {
             updateShellState(shellState.closeAiDrawer())
@@ -784,7 +832,7 @@ fun KiyoriApp(
                 currentScreenIsAiChat = currentScreen is Screen.AiChat,
                 isAiDrawerOpen = shellState.isAiDrawerOpen,
                 settingsPresentation = shellState.settingsNavigation?.presentation,
-            ),
+            ) && shellState.primaryDestination == PrimaryDestination.SOFTWARE_HOME,
         onBack = { requestGoBack() },
     )
 
@@ -855,6 +903,16 @@ fun KiyoriApp(
                 networkType = networkType,
                 browserWindowCount = browserWindowCount,
                 onAiDrawerEntrySelected = ::selectAiDrawerEntry,
+                onOpenToolboxEntry = { entry ->
+                    if (entry.action != null) {
+                        runToolPkgNavigationEntryAction(entry)
+                    } else if (shellState.primaryDestination == PrimaryDestination.MINI_APP_HOME) {
+                        val route = routerState.navigate(routeId = entry.routeId, args = entry.routeArgs,
+                            routeSpec = navigationModel.routesById[entry.routeId]?.copy(reuseOnTop = false))
+                        toolboxRouteReturn = route.instanceId to shellState
+                        updateShellState(shellState.showSoftwareHomePage(SoftwareHomePage.AI_HOME))
+                    }
+                },
                 onOpenDocumentOffice = { entry ->
                     val route = routerState.navigate(routeId = entry.routeId, args = entry.routeArgs,
                         routeSpec = navigationModel.routesById[entry.routeId]?.copy(reuseOnTop = false))

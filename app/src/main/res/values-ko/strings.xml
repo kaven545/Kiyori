@@ -5171,7 +5171,7 @@
 
     <string name="kiyori_shell_software_home">홈</string>
     <string name="kiyori_shell_browser_home">브라우저</string>
-    <string name="kiyori_shell_mini_app_home">미니 앱</string>
+    <string name="kiyori_shell_mini_app_home">도구 상자</string>
     <string name="kiyori_shell_file_management_home">파일</string>
     <string name="kiyori_shell_settings_home">설정</string>
     <string name="kiyori_shell_search_hint">웹을 검색하거나 URL 입력</string>

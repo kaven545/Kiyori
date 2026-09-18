@@ -5325,7 +5325,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
 
     <string name="kiyori_shell_software_home">Beranda</string>
     <string name="kiyori_shell_browser_home">Browser</string>
-    <string name="kiyori_shell_mini_app_home">Mini App</string>
+    <string name="kiyori_shell_mini_app_home">Kotak alat</string>
     <string name="kiyori_shell_file_management_home">File</string>
     <string name="kiyori_shell_settings_home">Setelan</string>
     <string name="kiyori_shell_search_hint">Cari di web atau masukkan URL</string>

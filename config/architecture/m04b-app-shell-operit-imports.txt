@@ -21,12 +21,12 @@ com.ai.assistance.operit.ui.main.shell.KiyoriDownloadDrawerHost
 com.ai.assistance.operit.ui.main.shell.KiyoriDownloadSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriFileManagerSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriHistoryDrawerHost
-com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriMinusOnePage
 com.ai.assistance.operit.ui.main.shell.KiyoriMoreFeaturesSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriNetworkProxySettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriPlayerSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
+com.ai.assistance.operit.ui.main.shell.KiyoriToolboxSettingsPage
 com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 com.kiyori.design.theme.KiyoriBrowserTheme

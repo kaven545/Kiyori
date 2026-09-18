@@ -6302,7 +6302,7 @@
 
     <string name="kiyori_shell_software_home">Software Home</string>
     <string name="kiyori_shell_browser_home">Browser</string>
-    <string name="kiyori_shell_mini_app_home">Mini Apps</string>
+    <string name="kiyori_shell_mini_app_home">Toolbox</string>
     <string name="kiyori_shell_file_management_home">Files</string>
     <string name="kiyori_shell_settings_home">Settings</string>
     <string name="kiyori_shell_search_hint">Search the web or enter a URL</string>

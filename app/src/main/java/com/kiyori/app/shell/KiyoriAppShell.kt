@@ -3,6 +3,9 @@ package com.kiyori.app.shell
 import androidx.lifecycle.repeatOnLifecycle
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,7 +71,8 @@ import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
 import com.ai.assistance.operit.ui.features.documents.DocumentWorkbenchHost
 import com.ai.assistance.operit.ui.features.documents.DocumentSettingsScreen
 import com.ai.assistance.operit.ui.features.documents.DocumentWorkspace
-import com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppSettingsPage
+import com.ai.assistance.operit.ui.main.shell.KiyoriToolboxSettingsPage
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import com.kiyori.design.theme.KiyoriBrowserTheme
@@ -110,6 +114,7 @@ internal fun KiyoriAppShell(
     browserWindowCount: Int,
     onAiDrawerEntrySelected: (NavigationEntrySpec) -> Unit,
     onOpenDocumentOffice: (NavigationEntrySpec) -> Unit,
+    onOpenToolboxEntry: (NavigationEntrySpec) -> Unit,
     onOpenAiHome: () -> Unit,
     onAiQuickAction: (AiHomeQuickAction) -> Unit,
     onAiHomeSettled: () -> Unit,
@@ -128,6 +133,14 @@ internal fun KiyoriAppShell(
     browserHome: @Composable (Modifier, Boolean) -> Unit,
     aiHost: @Composable () -> Unit,
 ) {
+    val primaryPageState = rememberSaveableStateHolder()
+    val parentBackOwner = checkNotNull(LocalOnBackPressedDispatcherOwner.current)
+    val inactiveBackOwner = remember(parentBackOwner) {
+        object : OnBackPressedDispatcherOwner {
+            override val lifecycle = parentBackOwner.lifecycle
+            override val onBackPressedDispatcher = OnBackPressedDispatcher()
+        }
+    }
     val pagerState =
         rememberPagerState(
             initialPage = state.softwareHomePage.pagerIndex,
@@ -260,6 +273,7 @@ internal fun KiyoriAppShell(
             state.child != KiyoriShellChild.FILE_MANAGER &&
             shouldEnableKiyoriShellBackHandler(
                 aiHostIsRoot = aiHostIsRoot,
+                primaryDestination = state.primaryDestination,
                 isAiDrawerOpen = state.isAiDrawerOpen,
                 isBookmarkDrawerOpen = state.isBookmarkDrawerOpen,
                 isHistoryDrawerOpen = state.isHistoryDrawerOpen,
@@ -365,69 +379,74 @@ internal fun KiyoriAppShell(
                     shouldEnableKiyoriBrowserHostBackHandler(state),
                 )
             } else {
-                KiyoriPrimaryRootPage(
-                    destination = state.primaryDestination,
-                    onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
-                    onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
-                    onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).show() },
-                    onOpenMiniAppSettings = {
-                        onStateChange(state.openSettings(
-                            origin = if (state.primaryDestination == PrimaryDestination.MINI_APP_HOME)
-                                KiyoriSettingsOrigin.MINI_APP_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                            initialRoute = KiyoriSettingsRoute.MINI_APPS,
-                        ))
-                    },
-                    onOpenAdBlockSettings = {
-                        onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
-                    },
-                    onOpenBrowserSettings = onOpenBrowserSettingsFromKiyoriSettings,
-                    onOpenFileManagerLocation = { path, environment ->
-                        onStateChange(state.openFileManager(path, environment))
-                    },
-                    onOpenCategory = { category ->
-                        fileManagerViewModel?.categoryCatalog?.enter(category)
-                        onStateChange(state.openFileManager(category = category))
-                    },
-                    categoryCounts = fileManagerViewModel?.categoryCatalog?.counts.orEmpty(),
-                    onOpenDownloadSettings = {
-                        onStateChange(
-                            state.openSettings(
+                primaryPageState.SaveableStateProvider(state.primaryDestination.name) {
+                    KiyoriPrimaryRootPage(
+                        destination = state.primaryDestination,
+                        onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
+                        onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
+                        onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).show() },
+                        onOpenTool = onOpenToolboxEntry,
+                        onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
+                        toolboxActive = state.settingsNavigation == null && state.child == null,
+                        onOpenMiniAppSettings = {
+                            onStateChange(state.openSettings(
+                                origin = if (state.primaryDestination == PrimaryDestination.MINI_APP_HOME)
+                                    KiyoriSettingsOrigin.MINI_APP_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                initialRoute = KiyoriSettingsRoute.MINI_APPS,
+                            ))
+                        },
+                        onOpenAdBlockSettings = {
+                            onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
+                        },
+                        onOpenBrowserSettings = onOpenBrowserSettingsFromKiyoriSettings,
+                        onOpenFileManagerLocation = { path, environment ->
+                            onStateChange(state.openFileManager(path, environment))
+                        },
+                        onOpenCategory = { category ->
+                            fileManagerViewModel?.categoryCatalog?.enter(category)
+                            onStateChange(state.openFileManager(category = category))
+                        },
+                        categoryCounts = fileManagerViewModel?.categoryCatalog?.counts.orEmpty(),
+                        onOpenDownloadSettings = {
+                            onStateChange(
+                                state.openSettings(
+                                    origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                    initialRoute = KiyoriSettingsRoute.DOWNLOAD,
+                                ),
+                            )
+                        },
+                        onOpenPlayerSettings = {
+                            onStateChange(
+                                state.openSettings(
+                                    origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                    initialRoute = KiyoriSettingsRoute.PLAYER,
+                                ),
+                            )
+                        },
+                        onOpenAppearanceSettings = onOpenAppearanceSettingsFromKiyoriSettings,
+                        onOpenFileManagerSettings = {
+                            onStateChange(state.openSettings(
                                 origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                                initialRoute = KiyoriSettingsRoute.DOWNLOAD,
-                            ),
-                        )
-                    },
-                    onOpenPlayerSettings = {
-                        onStateChange(
-                            state.openSettings(
-                                origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                                initialRoute = KiyoriSettingsRoute.PLAYER,
-                            ),
-                        )
-                    },
-                    onOpenAppearanceSettings = onOpenAppearanceSettingsFromKiyoriSettings,
-                    onOpenFileManagerSettings = {
-                        onStateChange(state.openSettings(
-                            origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
-                            initialRoute = KiyoriSettingsRoute.FILE_MANAGER,
-                        ))
-                    },
-                    onOpenDataSettings = onOpenDataSettingsFromKiyoriSettings,
-                    onOpenMoreFeatures = {
-                        onStateChange(
-                            state.openSettingsSurfaceRoute(KiyoriSettingsRoute.MORE_FEATURES),
-                        )
-                    },
-                    modifier = Modifier.fillMaxSize().zIndex(4f),
-                )
+                                initialRoute = KiyoriSettingsRoute.FILE_MANAGER,
+                            ))
+                        },
+                        onOpenDataSettings = onOpenDataSettingsFromKiyoriSettings,
+                        onOpenMoreFeatures = {
+                            onStateChange(
+                                state.openSettingsSurfaceRoute(KiyoriSettingsRoute.MORE_FEATURES),
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize().zIndex(4f),
+                    )
+                }
             }
         }
-
         val forceAiHostFullscreen = !aiHostIsRoot
         val elevateAiHostAboveShellSurfaces =
             shouldElevateKiyoriAiHost(
                 aiHostIsRoot = aiHostIsRoot,
                 settingsPresentation = state.settingsNavigation?.presentation,
+                primaryDestination = state.primaryDestination,
             )
         val aiHostTranslationX =
             if (forceAiHostFullscreen) {
@@ -467,6 +486,11 @@ internal fun KiyoriAppShell(
                 )
             ) {
                 CompositionLocalProvider(
+                    // 保留 AI 子页的会话，但后台子页内部的 BackHandler 不能越过 Shell 接收系统返回。
+                    LocalOnBackPressedDispatcherOwner provides
+                        if (state.primaryDestination == PrimaryDestination.SOFTWARE_HOME ||
+                            state.settingsNavigation?.presentation == KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL)
+                            parentBackOwner else inactiveBackOwner,
                     LocalAiContentHorizontalGestureOwnership provides
                         aiContentHorizontalGestureOwnership,
                     LocalKiyoriAiHostSystemBackEnabled provides
@@ -608,7 +632,7 @@ internal fun KiyoriAppShell(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         KiyoriSettingsRoute.MINI_APPS ->
-                            KiyoriMiniAppSettingsPage(
+                            KiyoriToolboxSettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 onOpenDocumentSettings = {
                                     onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.DOCUMENT_WORKBENCH))
@@ -776,7 +800,7 @@ internal fun KiyoriAppShell(
                     onDestinationSelected = { destination ->
                     onStateChange(
                         if (destination == PrimaryDestination.BROWSER_HOME) {
-                            state.openExternalDestination(
+                            state.copy(toolboxReturnToAi = false).openExternalDestination(
                                 KiyoriShellExternalDestination.BROWSER_HOME,
                             )
                         } else {
@@ -895,7 +919,10 @@ internal fun shouldComposeKiyoriAiHost(
 internal fun shouldElevateKiyoriAiHost(
     aiHostIsRoot: Boolean,
     settingsPresentation: KiyoriSettingsPresentation?,
+    primaryDestination: PrimaryDestination = PrimaryDestination.SOFTWARE_HOME,
 ): Boolean {
+    if (primaryDestination != PrimaryDestination.SOFTWARE_HOME &&
+        settingsPresentation != KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL) return false
     if (aiHostIsRoot) {
         return false
     }
@@ -929,6 +956,7 @@ internal fun shouldPresentKiyoriPluginLoading(
         return shouldElevateKiyoriAiHost(
             aiHostIsRoot = false,
             settingsPresentation = state.settingsNavigation?.presentation,
+            primaryDestination = state.primaryDestination,
         )
     }
     return state.primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
@@ -1030,13 +1058,14 @@ internal fun shouldEnableKiyoriShellBackHandler(
     isHistoryDrawerOpen: Boolean,
     isDownloadDrawerOpen: Boolean,
     settingsNavigation: KiyoriSettingsNavigationState?,
+    primaryDestination: PrimaryDestination = PrimaryDestination.SOFTWARE_HOME,
 ): Boolean =
     settingsNavigation == null &&
         (
             isBookmarkDrawerOpen ||
                 isHistoryDrawerOpen ||
                 isDownloadDrawerOpen ||
-                (aiHostIsRoot && !isAiDrawerOpen)
+                ((aiHostIsRoot || primaryDestination != PrimaryDestination.SOFTWARE_HOME) && !isAiDrawerOpen)
         )
 
 internal fun shouldEnableKiyoriSettingsHostBackHandler(
@@ -1086,7 +1115,7 @@ internal fun resolveKiyoriBottomBarAlpha(
     centerPageOffset: Float,
 ): Float =
     when {
-        !aiHostIsRoot ||
+        (!aiHostIsRoot && state.primaryDestination == PrimaryDestination.SOFTWARE_HOME) ||
             state.child != null ||
             (
                 state.settingsNavigation != null &&

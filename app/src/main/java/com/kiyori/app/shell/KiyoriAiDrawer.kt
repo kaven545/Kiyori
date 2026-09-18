@@ -73,6 +73,7 @@ import com.ai.assistance.operit.ui.main.navigation.LocalAppNavigationModel
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.ai.assistance.operit.ui.main.navigation.NavigationSurface
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.ai.assistance.operit.ui.features.toolbox.buildToolboxCatalog
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
@@ -558,9 +559,7 @@ internal fun resolveKiyoriAiDrawerTone(entry: NavigationEntrySpec): KiyoriSemant
 internal fun countKiyoriAiDrawerToolboxEntries(
     navigationEntries: List<NavigationEntrySpec>,
 ): Int =
-    navigationEntries.count { entry ->
-        entry.surface == NavigationSurface.TOOLBOX
-    }
+    buildToolboxCatalog(navigationEntries).size
 
 @Composable
 private fun rememberSeparatingVerticalFoldLeftPx(): Int? {

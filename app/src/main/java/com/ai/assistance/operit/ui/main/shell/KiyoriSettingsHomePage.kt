@@ -144,7 +144,7 @@ internal val kiyoriSettingsHomeGroups =
                 KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT,
             ),
             KiyoriSettingsHomeEntry(
-                "小程序",
+                "工具箱",
                 Icons.Outlined.Apps,
                 KiyoriSettingsHomeIconPalette.MINI_APP,
                 KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS,

@@ -2192,6 +2192,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         expected_import_consumers = {
             "KiyoriBrowserTheme": {
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
+                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
@@ -2264,8 +2265,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "KiyoriCollapsingSettingsPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriSettingsHomePage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriMiniAppsPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriSettingsUi.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
@@ -2564,7 +2563,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         mini_apps_path = (
             "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriMiniAppsPage.kt"
+            "KiyoriToolboxSettingsPage.kt"
         )
         document_library_path = "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt"
         production_paths = [player_path] + [
@@ -2616,7 +2615,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 continue
             if index < stable_id_consumer_indices[0] or index == page_source_consumer_index:
                 symbols.append("KiyoriSemanticTone")
-            if index < stable_id_consumer_indices[0] - 6 or index == page_source_consumer_index:
+            # 统一工具箱删除一个只引用 stable-id tone 的旧卡片消费者，双引用消费者数量不变。
+            if index < stable_id_consumer_indices[0] - 5 or index == page_source_consumer_index:
                 symbols.append("resolveColors")
             if index in stable_id_consumer_indices:
                 symbols.append("kiyoriSemanticToneForStableId")

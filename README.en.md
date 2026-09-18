@@ -230,11 +230,11 @@ Use this overview to choose how to try the project. The [development plans](docs
 | --- | --- |
 | **Implemented foundations** | AI chat and tools, shared browser, terminal, file manager, player, downloads, memory, extensions, workflows |
 | **User preparation required** | Model services and keys, on-device models, terminal toolchains, extension variables, remote services, permissions |
-| **Continuing development** | Broader collaboration across modules, file context-menu action integration, the standalone mini-app entry, dedicated music and document-reading experiences |
+| **Continuing development** | Broader collaboration across modules, file context-menu action integration, dedicated music and document-reading experiences |
 | **Separate acceptance** | Physical touch interaction, OEM behavior, long-running use, network services, model compatibility, performance |
 | **Not provided yet** | A public production release channel or a completion guarantee across all devices and services |
 
-A mini-app entry does not mean a complete mini-app platform has shipped. Collaboration examples and ambitions in this README do not substitute for end-to-end acceptance. Workstreams marked `verification_pending` still require their specified device or external-environment checks.
+The toolbox brings together the document workbench, built-in utilities, and tools registered by enabled extensions. Each tool still requires its own configuration. Collaboration examples and ambitions in this README do not substitute for end-to-end acceptance. Workstreams marked `verification_pending` still require their specified device or external-environment checks.
 
 ## Getting started
 
@@ -273,7 +273,7 @@ Software Home area
 Bottom navigation
 ├── Software Home
 ├── Browser
-├── Mini Apps
+├── Toolbox
 ├── Files
 └── Settings
 
@@ -282,6 +282,8 @@ AI page menu
 ├── Conversations and memory
 └── AI assistant settings and related entry points
 ```
+
+The third bottom tab and the AI menu open the same toolbox. Tool preferences are under Settings → Toolbox. See the [toolbox guide](docs/user-guide/toolbox.md).
 
 AI Home and AI top-level pages show the menu; deeper pages follow their Back chain. Settings opened from Browser or AI retains that source and returns to the original page or AI route when closed. See the [first-use guide](docs/user-guide/getting_started.md).
 

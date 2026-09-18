@@ -41,7 +41,6 @@ app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/Th
 app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/ThemeSettingsTabs.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/token/TokenConfigWebViewScreen.kt	com.kiyori.design.theme.kiyoriSemanticToneForStableId
 app/src/main/java/com/ai/assistance/operit/ui/features/token/TokenConfigWebViewScreen.kt	com.kiyori.design.theme.resolveColors
-app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/ToolboxScreen.kt	com.kiyori.design.theme.kiyoriSemanticToneForStableId
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/apppermissions/AppPermissionsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/apppermissions/AppPermissionsScreen.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt	com.kiyori.design.theme.KiyoriSemanticTone
@@ -119,6 +118,6 @@ app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriSettingsPagesTest
 app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellStateTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerCategoryChrome.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerCategoryChrome.kt	com.kiyori.design.theme.resolveColors
-app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriMiniAppsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriToolboxSettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt	com.kiyori.design.theme.resolveColors

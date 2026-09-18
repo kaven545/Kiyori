@@ -28,6 +28,7 @@ app/src/main/java/com/ai/assistance/operit/data/mcp/MCPLocalServer.kt	getSharedP
 app/src/main/java/com/ai/assistance/operit/data/preferences/AgreementPreferences.kt	getSharedPreferences	PREFS_NAME
 app/src/main/java/com/ai/assistance/operit/data/preferences/AndroidPermissionPreferences.kt	preferencesDataStore	"android_permission_preferences"
 app/src/main/java/com/ai/assistance/operit/data/preferences/ApiPreferences.kt	preferencesDataStore	"api_settings"
+app/src/main/java/com/ai/assistance/operit/data/preferences/ToolboxPreferences.kt	preferencesDataStore	"kiyori_toolbox"
 app/src/main/java/com/ai/assistance/operit/data/preferences/CharacterCardManager.kt	preferencesDataStore	"character_cards"
 app/src/main/java/com/ai/assistance/operit/data/preferences/CharacterGroupCardManager.kt	preferencesDataStore	"character_groups"
 app/src/main/java/com/ai/assistance/operit/data/preferences/CustomEmojiPreferences.kt	preferencesDataStore	"custom_emoji_settings"

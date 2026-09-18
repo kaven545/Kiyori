@@ -200,3 +200,16 @@ Shell 状态哈希由 `E020A458` 更新为 `F1C3574E`，Shell 归一化哈希由
 语义色 import 精确计数增加一项；未改变主题所有者、文档存储格式或扩大包级豁免。
 设置偏好初始化不显示文档窗口，工作台仍由原 Host 挂载一次；验收见
 [文档工作台专项](../../docs/TODO/document_workbench/index.md)。
+
+## 统一工具箱（2026-09-18）
+
+本次将旧小程序入口与 AI 工具箱合为 Shell 的唯一页面。审阅范围包括根入口重定向、
+原 Router 的工具返回点、Shell 的 AI 来源保存，以及后台 AI 的 Back 隔离和前景判断。
+旧页面删除，`ToolboxPage` 与 `KiyoriToolboxSettingsPage` 分别承担目录和设置，
+文档仍委托原 Workspace，动态 ToolPkg 工具继续从原注册目录投影。
+
+根、Shell 状态和归一化 Shell 哈希随已审阅行为同步；三个 Shell import 快照只记录
+上述精确桥接。`ToolboxPage` 登记为 `KiyoriBrowserTheme` 消费者，旧页面的设置颜色
+直接引用删除。语义色消费者为 68、import 为 123，测试夹具同步，不增加包级豁免。
+新增 `kiyori_toolbox` DataStore 只保存可重建的展示偏好（常用顺序、分类折叠），
+不迁移或改写原设置；已登记唯一持久化调用。
