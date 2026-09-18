@@ -58,7 +58,7 @@ class FloatingWindowDelegate(
                     }
                     FloatingChatService.ACTION_FLOATING_CHAT_SERVICE_STOPPED -> {
                         moveTaskToBackOnWindowShownPending = false
-                        disconnectFromService(updateFloatingMode = false)
+                        disconnectFromService(updateFloatingMode = true)
                     }
                     FloatingChatService.ACTION_FLOATING_CHAT_WINDOW_SHOWN -> {
                         if (moveTaskToBackOnWindowShownPending) {
@@ -67,7 +67,7 @@ class FloatingWindowDelegate(
                         }
                     }
                     FloatingChatService.ACTION_FLOATING_CHAT_WINDOW_SHOW_FAILED -> {
-                        moveTaskToBackOnWindowShownPending = false
+                        disconnectFromService(updateFloatingMode = true)
                     }
                 }
             }
@@ -80,6 +80,7 @@ class FloatingWindowDelegate(
                 val binder = service as FloatingChatService.LocalBinder
                 floatingService = binder.getService()
                 floatingBinder = binder
+                _isFloatingMode.value = true
                 // 设置回调，允许服务通知委托关闭
                 binder.setCloseCallback {
                     closeFloatingWindow()
@@ -92,9 +93,15 @@ class FloatingWindowDelegate(
                 } catch (error: Exception) {
                     AppLogger.w(TAG, "清理已断开悬浮窗服务回调失败", error)
                 }
-                floatingBinder = null
-                floatingService = null
-                isBoundToService = false
+                disconnectFromService(updateFloatingMode = true)
+            }
+
+            override fun onNullBinding(name: ComponentName?) {
+                disconnectFromService(updateFloatingMode = true)
+            }
+
+            override fun onBindingDied(name: ComponentName?) {
+                disconnectFromService(updateFloatingMode = true)
             }
         }
 
@@ -137,6 +144,26 @@ class FloatingWindowDelegate(
         }
     }
 
+    private fun startAndBind(intent: Intent) {
+        // 只有人工入口解除崩溃保护，系统自动重启和唤醒入口不清除此记录。
+        FloatingChatService.allowManualRestart(context)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+            else context.startService(intent)
+            if (!isBoundToService) {
+                isBoundToService = context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            }
+            if (!isBoundToService) {
+                context.stopService(intent)
+                disconnectFromService(updateFloatingMode = true)
+                AppLogger.e(TAG, "悬浮窗服务拒绝绑定")
+            }
+        } catch (error: Exception) {
+            disconnectFromService(updateFloatingMode = true)
+            AppLogger.e(TAG, "悬浮窗服务启动失败", error)
+        }
+    }
+
     /** 切换悬浮窗模式 */
     fun toggleFloatingMode(colorScheme: ColorScheme? = null, typography: Typography? = null) {
         val newMode = !_isFloatingMode.value
@@ -153,16 +180,15 @@ class FloatingWindowDelegate(
             typography?.let {
                 intent.putExtra("TYPOGRAPHY", it.toSerializable())
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
-            context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            startAndBind(intent)
         } else {
             moveTaskToBackOnWindowShownPending = false
             // 统一调用关闭逻辑，确保服务被正确关闭
-            floatingService?.onClose()
+            if (floatingService != null) floatingService?.onClose()
+            else {
+                context.stopService(Intent(context, FloatingChatService::class.java))
+                disconnectFromService(updateFloatingMode = true)
+            }
         }
     }
 
@@ -199,12 +225,7 @@ class FloatingWindowDelegate(
         typography?.let {
             intent.putExtra("TYPOGRAPHY", it.toSerializable())
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
-        }
-        context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+        startAndBind(intent)
     }
 
     /**
@@ -255,6 +276,6 @@ class FloatingWindowDelegate(
             AppLogger.w(TAG, "注销悬浮窗服务生命周期接收器失败", error)
         }
         // 解绑服务
-        disconnectFromService(updateFloatingMode = false)
+        disconnectFromService(updateFloatingMode = true)
     }
 }

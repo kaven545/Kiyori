@@ -152,6 +152,35 @@ function httpHost(responses = []) {
     };
 }
 
+test('xAI custom endpoint is shared by video creation and polling even after configuration changes', async () => {
+    const host = httpHost([{ request_id: 'task/1' }, { status: 'failed', error: 'test failure' }]);
+    let baseReads = 0;
+    let keyReads = 0;
+    host.globals.getEnv = name => name === 'XAI_API_BASE_URL'
+        ? (++baseReads === 1 ? 'https://relay.example.test/custom/v1///' : 'https://other.example.test/v1')
+        : name === 'XAI_API_KEY' ? (++keyReads === 1 ? 'test-placeholder' : 'changed-key') : undefined;
+    const script = await load('xai_draw', host.globals);
+    assert.equal((await script.invoke('draw_video', { prompt: 'test' })).success, false);
+    assert.deepEqual(host.requests.map(request => request.url), [
+        'https://relay.example.test/custom/v1/videos/generations',
+        'https://relay.example.test/custom/v1/videos/task%2F1',
+    ]);
+    assert.equal(baseReads, 1);
+    assert.equal(keyReads, 1);
+    assert.ok(host.requests.every(request => request.headers.Authorization === 'Bearer test-placeholder'));
+});
+
+test('xAI rejects malformed base URLs before sending credentials', async () => {
+    for (const base of ['file:///tmp/test', 'https://user:password@example.test/v1', 'https://example.test/v1?key=secret', 'https://example.test/#x']) {
+        const host = httpHost();
+        host.globals.getEnv = name => name === 'XAI_API_BASE_URL' ? base : 'test-placeholder';
+        const script = await load('xai_draw', host.globals);
+        assert.equal((await script.invoke('draw_video', { prompt: 'test' })).success, false);
+        assert.equal(host.requests.length, 0);
+        assert.doesNotMatch(JSON.stringify(script.logs), /password|key=secret/);
+    }
+});
+
 test('all seven drawing providers stop before submission when output storage fails', async () => {
     for (const provider of ['openai', 'qwen', 'nanobanana', 'xai', 'siliconflow', 'minimax', 'zhipu']) {
         const host = httpHost();

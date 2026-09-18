@@ -2123,7 +2123,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="actual_request_url">Alamat permintaan sebenar: %s</string>
     <string name="endpoint_completion_hint">Petunjuk: Jika anda memasukkan URL asas, sistem akan melengkapkan laluan secara automatik. Untuk melumpuhkan, tambahkan tanda # di hujung URL.</string>
     <string name="api_key">Kunci API</string>
-    <string name="api_key_placeholder_default">Gunakan Kunci lalai, boleh dimasukkan terus</string>
+    <string name="api_key_placeholder_default">Masukkan kunci API atau konfigurasikan kumpulan kunci</string>
     <string name="api_key_placeholder_custom">Masukkan kunci API</string>
     <string name="getting_models_list">Mendapatkan senarai model...</string>
     <string name="models_list_success">Berjaya mendapatkan %d model</string>
@@ -6234,4 +6234,14 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="web_session_reader_speak_stop">Berhenti membaca kuat</string>
     <string name="web_session_reader_speak_unavailable">Enjin pertuturan sistem tidak tersedia. Semak tetapan pertuturan sistem.</string>
     <string name="web_session_reader_truncated">Kandungan melebihi had paparan. Memaparkan %1$s aksara pertama.</string>
+    <string name="chat_memory_rebuild_all_dates">Semua tarikh (pilih julat)</string>
+    <string name="chat_memory_rebuild_date_range">Julat tarikh pembinaan semula memori</string>
+    <string name="runtime_performance_title" formatted="false">Diagnostik prestasi</string>
+    <string name="runtime_performance_description" formatted="false">Lihat sumber proses dan trafik aplikasi</string>
+    <string name="runtime_performance_scope" formatted="false">Sampel setiap saat semasa halaman aktif; menyimpan 120 titik. Penggunaan CPU diukur berbanding satu teras logik. PSS, heap Java dan native milik proses utama dan tidak boleh dijumlahkan. Rangkaian meliputi seluruh UID aplikasi termasuk pemain dan terminal. Memori peranti berasingan; penggunaan plugin dan terminal tidak dianggarkan.</string>
+    <string name="runtime_performance_failed" formatted="false">Pensampelan gagal. Jeda dan sambung untuk mencuba lagi. Lihat log aplikasi.</string>
+    <string name="runtime_performance_cpu" formatted="false">CPU proses utama (satu teras)</string>
+    <string name="runtime_performance_device_memory" formatted="false">Memori peranti tersedia / jumlah</string>
+    <string name="runtime_performance_uid_rx" formatted="false">Muat turun UID aplikasi</string>
+    <string name="runtime_performance_uid_tx" formatted="false">Muat naik UID aplikasi</string>
 </resources>

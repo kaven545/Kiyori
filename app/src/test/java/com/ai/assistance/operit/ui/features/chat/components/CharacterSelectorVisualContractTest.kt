@@ -89,7 +89,7 @@ class CharacterSelectorVisualContractTest {
         assertTrue(toolboxEntry.contains("order = 20"))
         assertTrue(workflowEntry.contains("surface = NavigationSurface.MAIN_SIDEBAR_TOOLS"))
         assertTrue(drawer.contains("\"main.toolbox\" -> toolboxEntryCount.toString()"))
-        assertTrue(drawer.contains("entry.surface == NavigationSurface.TOOLBOX"))
+        assertTrue(drawer.contains("buildToolboxCatalog(navigationEntries).size"))
         assertFalse(drawer.contains("\"main.shizuku_commands\""))
         assertFalse(registry.contains("entryId = \"toolbox.file_manager\""))
         assertFalse(registry.contains("entryId = \"toolbox.agreement\""))

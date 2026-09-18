@@ -2264,7 +2264,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="actual_request_url">URL permintaan aktual: %s</string>
     <string name="endpoint_completion_hint">Petunjuk: Jika Anda memasukkan URL dasar, sistem akan melengkapi jalurnya secara otomatis. Untuk menonaktifkan, tambahkan tanda # di akhir URL.</string>
     <string name="api_key">Kunci API</string>
-    <string name="api_key_placeholder_default">Gunakan Kunci default, dapat langsung dimasukkan</string>
+    <string name="api_key_placeholder_default">Masukkan kunci API atau konfigurasikan kumpulan kunci</string>
     <string name="api_key_placeholder_custom">Masukkan kunci API</string>
     <string name="getting_models_list">Mendapatkan daftar model...</string>
     <string name="models_list_success">Berhasil mendapatkan %d model</string>
@@ -6238,4 +6238,14 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="web_session_reader_speak_stop">Hentikan pembacaan</string>
     <string name="web_session_reader_speak_unavailable">Mesin pembaca sistem tidak tersedia. Periksa pengaturan suara sistem.</string>
     <string name="web_session_reader_truncated">Isi melebihi batas tampilan. Menampilkan %1$s karakter pertama.</string>
+    <string name="chat_memory_rebuild_all_dates">Semua tanggal (pilih rentang)</string>
+    <string name="chat_memory_rebuild_date_range">Rentang tanggal pembangunan ulang memori</string>
+    <string name="runtime_performance_title" formatted="false">Diagnostik kinerja</string>
+    <string name="runtime_performance_description" formatted="false">Lihat sumber daya proses dan lalu lintas</string>
+    <string name="runtime_performance_scope" formatted="false">Sampel setiap detik saat halaman aktif; menyimpan 120 titik. Penggunaan CPU diukur relatif terhadap satu inti logis. PSS, heap Java dan native milik proses utama dan tidak dijumlahkan. Jaringan mencakup seluruh UID aplikasi, termasuk pemutar dan terminal. Memori perangkat terpisah; penggunaan plugin dan terminal tidak disimpulkan.</string>
+    <string name="runtime_performance_failed" formatted="false">Pengambilan sampel gagal. Jeda lalu lanjutkan untuk mencoba lagi. Lihat log aplikasi.</string>
+    <string name="runtime_performance_cpu" formatted="false">CPU proses utama (satu inti)</string>
+    <string name="runtime_performance_device_memory" formatted="false">Memori perangkat tersedia / total</string>
+    <string name="runtime_performance_uid_rx" formatted="false">Unduhan UID aplikasi</string>
+    <string name="runtime_performance_uid_tx" formatted="false">Unggahan UID aplikasi</string>
 </resources>

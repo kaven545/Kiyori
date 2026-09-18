@@ -70,13 +70,13 @@ class ChatMemoryRebuildManager private constructor(private val application: Appl
     private var runningJob: Job? = null
 
     @Synchronized
-    fun start(chatIds: List<String>, windowMessageCount: Int) {
+    fun start(chatIds: List<String>, windowMessageCount: Int, dateRange: ChatMemoryDateRange? = null) {
         if (runningJob?.isActive == true) return
         val normalizedIds = chatIds.filter(String::isNotBlank).distinct()
         if (normalizedIds.isEmpty()) return
         runningJob = scope.launch {
             operationMutex.withLock {
-                rebuild(normalizedIds, windowMessageCount)
+                rebuild(normalizedIds, windowMessageCount, dateRange)
             }
         }
     }
@@ -86,7 +86,7 @@ class ChatMemoryRebuildManager private constructor(private val application: Appl
         runningJob?.cancel()
     }
 
-    private suspend fun rebuild(chatIds: List<String>, windowMessageCount: Int) {
+    private suspend fun rebuild(chatIds: List<String>, windowMessageCount: Int, dateRange: ChatMemoryDateRange?) {
         try {
             _progress.value = Progress(status = Status.PREPARING, totalChats = chatIds.size)
             val historyManager = ChatHistoryManager.getInstance(application)
@@ -100,6 +100,7 @@ class ChatMemoryRebuildManager private constructor(private val application: Appl
                     windows = ChatMemoryWindowPlanner.plan(
                         historyManager.loadChatMessages(history.id),
                         windowMessageCount,
+                        dateRange,
                     ),
                     memoryProfileId = resolveMemoryProfileId(history, activeProfileId),
                 )

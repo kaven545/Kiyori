@@ -263,6 +263,15 @@ object ScreenRouteRegistry {
                 order = 120
             ),
             hostEntryDefinition(
+                entryId = "toolbox.runtime_performance",
+                screen = Screen.RuntimePerformance,
+                surface = NavigationSurface.TOOLBOX,
+                titleResId = R.string.runtime_performance_title,
+                descriptionResId = R.string.runtime_performance_description,
+                icon = Icons.Default.DataObject,
+                order = 125
+            ),
+            hostEntryDefinition(
                 entryId = "toolbox.sql_viewer",
                 screen = Screen.SqlViewer,
                 surface = NavigationSurface.TOOLBOX,

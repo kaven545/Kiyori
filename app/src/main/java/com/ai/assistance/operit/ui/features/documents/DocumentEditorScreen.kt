@@ -286,8 +286,10 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 }
             }
         }
-        if (!wide && panel == "ai") ModalBottomSheet(onDismissRequest = { workspace.cancelAi(); panel = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            DocumentAiPanel(workspace, section?.text.orEmpty(), interaction, onClose = { workspace.cancelAi(); panel = "" }, modifier = Modifier.fillMaxHeight(.88f))
+        if (!wide && panel == "ai") com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer(
+            onDismissRequest = { workspace.cancelAi(); panel = "" },
+        ) { dismiss ->
+            DocumentAiPanel(workspace, section?.text.orEmpty(), interaction, onClose = { workspace.cancelAi(); dismiss() }, modifier = Modifier.fillMaxHeight(.88f))
         }
     }
     pendingLink?.let { target ->

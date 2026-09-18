@@ -63,7 +63,7 @@
     <string name="onb_card_memory_title" translatable="false">记忆管理</string>
     <string name="onb_card_memory_line1" translatable="false">保存常用资料</string>
     <string name="onb_card_memory_line2" translatable="false">对话中随时检索</string>
-    <string name="onb_card_toolbox_title" translatable="false">工具箱</string>
+    <string name="onb_card_toolbox_title" translatable="false">AI 工具调用</string>
     <string name="onb_card_toolbox_line1" translatable="false">查看可用工具</string>
     <string name="onb_card_toolbox_line2" translatable="false">按授权执行操作</string>
 

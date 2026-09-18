@@ -81,8 +81,7 @@ class FloatingChatService : Service(), FloatingWindowCallback {
     // 聊天服务核心 - 整合所有业务逻辑
     private lateinit var chatCore: ChatServiceCore
 
-    private var lastCrashTime = 0L
-    private var crashCount = 0
+    private var initialized = false
     private val defaultExceptionHandler = Thread.getDefaultUncaughtExceptionHandler()
     private val customExceptionHandler =
             Thread.UncaughtExceptionHandler { thread, throwable ->
@@ -110,6 +109,15 @@ class FloatingChatService : Service(), FloatingWindowCallback {
         const val EXTRA_KEEP_IF_EXISTS = "KEEP_IF_EXISTS"
 
         fun getInstance(): FloatingChatService? = instance
+
+        private fun preferences(context: Context): SharedPreferences =
+            context.getSharedPreferences("floating_chat_prefs", Context.MODE_PRIVATE)
+
+        /** 由人工入口调用；自动唤醒和系统重启不能解除保护。 */
+        fun allowManualRestart(context: Context) {
+            preferences(context).edit().remove("service_disabled_due_to_crashes")
+                .remove("crash_count").remove("last_crash_time").apply()
+        }
     }
 
     private val autoEnterVoiceChat = mutableStateOf(false)
@@ -172,29 +180,23 @@ class FloatingChatService : Service(), FloatingWindowCallback {
         }
     }
 
-    override fun onBind(intent: Intent): IBinder = binder
+    override fun onBind(intent: Intent): IBinder? = if (initialized) binder else null
 
     private fun handleServiceCrash(thread: Thread, throwable: Throwable) {
         try {
             AppLogger.e(TAG, "Service crashed: ${throwable.message}", throwable)
-            val currentTime = System.currentTimeMillis()
-            if (currentTime - lastCrashTime > 60000) {
-                crashCount = 0
+            val crashPrefs = prefs
+            val now = System.currentTimeMillis()
+            val count = com.ai.assistance.operit.services.floating.FloatingCrashWindow.nextCount(
+                crashPrefs.getInt("crash_count", 0), crashPrefs.getLong("last_crash_time", 0L), now,
+            )
+            // 进程即将终止，异步 apply 不能保证下一次启动读到崩溃次数。
+            check(crashPrefs.edit().putInt("crash_count", count).putLong("last_crash_time", now)
+                .putBoolean("service_disabled_due_to_crashes", count >= 4).commit()) {
+                "Could not persist floating crash protection"
             }
-            lastCrashTime = currentTime
-            crashCount++
+            // 不在未捕获异常线程重启服务；交还原处理器终止本次进程。
 
-            if (crashCount > 3) {
-                AppLogger.e(TAG, "Too many crashes in short time, stopping service")
-                prefs.edit().putBoolean("service_disabled_due_to_crashes", true).apply()
-                stopSelf()
-                return
-            }
-
-            saveState()
-            val intent = Intent(applicationContext, FloatingChatService::class.java)
-            intent.setPackage(packageName)
-            startService(intent)
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error handling crash", e)
         } finally {
@@ -207,25 +209,15 @@ class FloatingChatService : Service(), FloatingWindowCallback {
         (application as MainApplicationInitialization).initializeMainApplication()
         AppLogger.d(TAG, "onCreate")
 
-        instance = this
-
-        try {
-            sendBroadcast(
-                Intent(ACTION_FLOATING_CHAT_SERVICE_STARTED)
-                    .setPackage(packageName)
-            )
-        } catch (_: Exception) {
-        }
-
-        Thread.setDefaultUncaughtExceptionHandler(customExceptionHandler)
-
-        prefs = getSharedPreferences("floating_chat_prefs", Context.MODE_PRIVATE)
+        prefs = preferences(this)
         if (prefs.getBoolean("service_disabled_due_to_crashes", false)) {
             AppLogger.w(TAG, "Service was disabled due to frequent crashes")
+            sendLifecycleBroadcast(ACTION_FLOATING_CHAT_WINDOW_SHOW_FAILED)
             stopSelf()
             return
         }
 
+        Thread.setDefaultUncaughtExceptionHandler(customExceptionHandler)
         try {
             acquireWakeLock()
 
@@ -298,8 +290,12 @@ class FloatingChatService : Service(), FloatingWindowCallback {
                 types = ForegroundServiceCompat.buildTypes(dataSync = true)
             )
 
+            initialized = true
+            instance = this
+            sendLifecycleBroadcast(ACTION_FLOATING_CHAT_SERVICE_STARTED)
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error in onCreate", e)
+            sendLifecycleBroadcast(ACTION_FLOATING_CHAT_WINDOW_SHOW_FAILED)
             stopSelf()
         }
     }
@@ -376,6 +372,11 @@ class FloatingChatService : Service(), FloatingWindowCallback {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AppLogger.d(TAG, "onStartCommand")
+        if (!initialized) {
+            sendLifecycleBroadcast(ACTION_FLOATING_CHAT_WINDOW_SHOW_FAILED)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
@@ -523,6 +524,11 @@ class FloatingChatService : Service(), FloatingWindowCallback {
                 }
             }
             val windowShown = windowManager.show()
+            if (!windowShown) {
+                sendLifecycleBroadcast(ACTION_FLOATING_CHAT_WINDOW_SHOW_FAILED)
+                stopSelf()
+                return START_NOT_STICKY
+            }
             sendLifecycleBroadcast(
                 if (windowShown) ACTION_FLOATING_CHAT_WINDOW_SHOWN
                 else ACTION_FLOATING_CHAT_WINDOW_SHOW_FAILED
@@ -530,6 +536,8 @@ class FloatingChatService : Service(), FloatingWindowCallback {
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error in onStartCommand", e)
             sendLifecycleBroadcast(ACTION_FLOATING_CHAT_WINDOW_SHOW_FAILED)
+            stopSelf()
+            return START_NOT_STICKY
         }
         return START_STICKY
     }
@@ -544,9 +552,9 @@ class FloatingChatService : Service(), FloatingWindowCallback {
     override fun onTaskRemoved(rootIntent: Intent) {
         super.onTaskRemoved(rootIntent)
         AppLogger.d(TAG, "onTaskRemoved")
-        val restartServiceIntent =
-                Intent(applicationContext, this.javaClass).apply { setPackage(packageName) }
-        startService(restartServiceIntent)
+        // 移除 Activity 任务不会停止此独立前台服务。额外启动会重复显示窗口，
+        // 也可能触发后台启动限制；进程回收后的恢复只由既有 START_STICKY 管理。
+        saveState()
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -595,52 +603,40 @@ class FloatingChatService : Service(), FloatingWindowCallback {
     }
 
     override fun onDestroy() {
-        try {
-            AIForegroundService.setWakeListeningSuspendedForFloatingFullscreen(
-                applicationContext,
-                false
-            )
-            scheduleAutoExit(null)
-            releaseWakeLock()
-
-            try {
-                binder.clearCallbacks()
-            } catch (_: Exception) {
+        initialized = false
+        if (instance === this) instance = null
+        fun release(label: String, action: () -> Unit) {
+            try { action() } catch (error: Exception) { AppLogger.e(TAG, "Floating cleanup failed: $label", error) }
+        }
+        release("wake listening") {
+            AIForegroundService.setWakeListeningSuspendedForFloatingFullscreen(applicationContext, false)
+        }
+        release("auto exit") { scheduleAutoExit(null) }
+        release("wake lock") { releaseWakeLock() }
+        release("callbacks") { binder.clearCallbacks() }
+        if (::chatCore.isInitialized) {
+            release("UI bridge") { chatCore.setUiBridge(EmptyChatServiceUiBridge) }
+            release("active message") { chatCore.cancelCurrentMessage() }
+        }
+        serviceScope.cancel()
+        release("state") { saveState() }
+        if (::lifecycleOwner.isInitialized) {
+            release("lifecycle") {
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                }
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+                }
+                lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
             }
-
-            try {
-                chatCore.setUiBridge(EmptyChatServiceUiBridge)
-            } catch (_: Exception) {
-            }
-
-            try {
-                chatCore.cancelCurrentMessage()
-            } catch (_: Exception) {
-            }
-
-            // 语音资源由组合中的 SpeechInteractionManager 按调用身份释放。
-            serviceScope.cancel()
-            saveState()
-            super.onDestroy()
-            AppLogger.d(TAG, "onDestroy")
-            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-            lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-            windowManager.destroy()
+        }
+        if (::windowManager.isInitialized) release("windows") { windowManager.destroy() }
+        if (Thread.getDefaultUncaughtExceptionHandler() === customExceptionHandler) {
             Thread.setDefaultUncaughtExceptionHandler(defaultExceptionHandler)
-            prefs.edit().putInt("view_creation_retry", 0).apply()
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error in onDestroy", e)
         }
-
-        try {
-            sendBroadcast(
-                Intent(ACTION_FLOATING_CHAT_SERVICE_STOPPED)
-                    .setPackage(packageName)
-            )
-        } catch (_: Exception) {
-        }
-        instance = null
+        sendLifecycleBroadcast(ACTION_FLOATING_CHAT_SERVICE_STOPPED)
+        super.onDestroy()
     }
 
     override fun onClose() {
@@ -666,8 +662,12 @@ class FloatingChatService : Service(), FloatingWindowCallback {
             }
         } catch (_: Exception) {
         }
-        binder.notifyClose()
-        stopSelf()
+        try {
+            binder.notifyClose()
+        } finally {
+            // 客户端回调失败也不能阻止前台服务退出。
+            stopSelf()
+        }
     }
 
     override fun onSendMessage(message: String, promptType: PromptFunctionType) {
@@ -715,7 +715,7 @@ class FloatingChatService : Service(), FloatingWindowCallback {
     override fun getTypography(): Typography? = typography.value
 
     override fun saveState() {
-        windowState.saveState()
+        if (::windowState.isInitialized) windowState.saveState()
     }
 
     override fun getStatusIndicatorStyle(): StatusIndicatorStyle {

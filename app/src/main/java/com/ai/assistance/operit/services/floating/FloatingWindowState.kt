@@ -54,21 +54,26 @@ class FloatingWindowState(context: Context) {
     }
 
     fun saveState() {
+        // 在构建 Editor 前校验全部值，禁止把半份或非有限几何状态写入下一次启动。
+        val width = FloatingWindowBounds.dimension(windowWidth.value.value, screenWidthDp.value, 200f)
+        val height = FloatingWindowBounds.dimension(windowHeight.value.value, screenHeightDp.value, 250f)
+        val scale = FloatingWindowBounds.scale(windowScale.value)
+        val lastScale = FloatingWindowBounds.scale(lastWindowScale)
         prefs.edit().apply {
             putInt("window_x", x)
             putInt("window_y", y)
             putFloat(
                 "window_width",
-                windowWidth.value.value.coerceIn(200f, screenWidthDp.value * 0.8f)
+                width
             )
             putFloat(
                 "window_height",
-                windowHeight.value.value.coerceIn(250f, screenHeightDp.value * 0.8f)
+                height
             )
             putString("current_mode", currentMode.value.name)
             putString("previous_mode", previousMode.name)
-            putFloat("window_scale", windowScale.value.coerceIn(0.3f, 1.0f))
-            putFloat("last_window_scale", lastWindowScale.coerceIn(0.3f, 1.0f))
+            putFloat("window_scale", scale)
+            putFloat("last_window_scale", lastScale)
             apply()
         }
     }
@@ -83,8 +88,8 @@ class FloatingWindowState(context: Context) {
         val defaultHeight = (screenHeightDp.value * 0.5f).coerceAtLeast(250f)
         val storedWidth = prefs.getFloat("window_width", defaultWidth)
         val storedHeight = prefs.getFloat("window_height", defaultHeight)
-        windowWidth.value = storedWidth.coerceIn(200f, screenWidthDp.value * 0.8f).dp
-        windowHeight.value = storedHeight.coerceIn(250f, screenHeightDp.value * 0.8f).dp
+        windowWidth.value = FloatingWindowBounds.dimension(storedWidth, screenWidthDp.value, 200f).dp
+        windowHeight.value = FloatingWindowBounds.dimension(storedHeight, screenHeightDp.value, 250f).dp
 
         val modeName = prefs.getString("current_mode", FloatingMode.WINDOW.name)
         currentMode.value = try {
@@ -102,7 +107,7 @@ class FloatingWindowState(context: Context) {
 
         val storedScale = prefs.getFloat("window_scale", 0.8f)
         val storedLastScale = prefs.getFloat("last_window_scale", 0.8f)
-        windowScale.value = storedScale.coerceIn(0.3f, 1.0f)
-        lastWindowScale = storedLastScale.coerceIn(0.3f, 1.0f)
+        windowScale.value = FloatingWindowBounds.scale(storedScale)
+        lastWindowScale = FloatingWindowBounds.scale(storedLastScale)
     }
 }

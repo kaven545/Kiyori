@@ -543,6 +543,7 @@ class MessageCoordinationDelegate(
         preferActiveRoleCard: Boolean = false,
         chatIdOverride: String? = null,
         messageTextOverride: String? = null,
+        persistedGroupInput: ChatMessage? = null,
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
@@ -774,6 +775,7 @@ class MessageCoordinationDelegate(
             attachments = currentAttachments,
             chatId = chatId,
             messageTextOverride = effectiveMessageTextOverride,
+            persistedGroupInput = persistedGroupInput,
             proxySenderNameOverride = proxySenderName,
             workspacePath = workspacePath,
             workspaceEnv = workspaceEnv,
@@ -964,6 +966,8 @@ class MessageCoordinationDelegate(
 
         AppLogger.d(TAG, "回答规划完成: 共 ${plannedRounds.rounds.size} 轮对话")
 
+        // 跳过静默或失效成员后，首位实际发言者才消费已构建输入。
+        var groupInputPending = true
         // 执行多轮对话
         plannedRounds.rounds.forEachIndexed { roundIndex, roundMembers ->
             AppLogger.d(TAG, "开始执行第 ${roundIndex + 1} 轮，成员数: ${roundMembers.size}")
@@ -994,9 +998,8 @@ class MessageCoordinationDelegate(
                         ?: Long.MIN_VALUE
                 val targetTurnCounter = messageProcessingDelegate.getTurnCompleteCounter(chatId) + 1L
 
-                // 第一轮第一个成员使用原始用户消息，其他使用空消息（不添加"继续"）
-                val isFirstMemberOfFirstRound = roundIndex == 0 && memberIndex == 0
-                val memberMessage = if (isFirstMemberOfFirstRound) {
+                // 首位实际发言者使用原始用户消息，后续成员只消费已有历史。
+                val memberMessage = if (groupInputPending) {
                     originalUserText
                 } else {
                     ""
@@ -1009,12 +1012,13 @@ class MessageCoordinationDelegate(
 
                 sendMessageInternal(
                     promptFunctionType = promptFunctionType,
-                    isContinuation = !isFirstMemberOfFirstRound,
+                    isContinuation = !groupInputPending,
                     skipSummaryCheck = true,
                     isAutoContinuation = false,
                     roleCardIdOverride = member.characterCardId,
                     chatIdOverride = chatId,
                     messageTextOverride = memberMessage,
+                    persistedGroupInput = if (groupInputPending) userMessage else null,
                     proxySenderNameOverride = null,
                     chatModelConfigIdOverride = null,
                     chatModelIndexOverride = null,
@@ -1025,6 +1029,7 @@ class MessageCoordinationDelegate(
                     groupParticipantNamesText = groupParticipantNamesText,
                     turnOptions = turnOptions
                 )
+                groupInputPending = false
                 userMessageInsertedForCurrentUserTurn = true
 
                 val completed = awaitTurnComplete(chatId, targetTurnCounter)

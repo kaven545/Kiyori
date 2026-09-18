@@ -26,7 +26,6 @@ import com.ai.assistance.operit.data.repository.ToolInvocationClaim
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.util.stream.StreamCollector
 import com.ai.assistance.operit.data.preferences.CharacterCardToolAccessResolver
-import java.util.concurrent.ConcurrentHashMap
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
@@ -118,25 +117,6 @@ object ToolExecutionManager {
             result = StringResultData(combinedResultString),
             error = lastResult.error,
         )
-    }
-
-    internal fun mergeProviderResultsInInvocationOrder(
-        invocations: List<ToolInvocation>,
-        immediateResults: Map<ToolInvocation, ToolResult>,
-        executedResults: List<ToolResult>,
-    ): List<ToolResult> {
-        val executedIterator = executedResults.iterator()
-        val ordered = invocations.map { invocation ->
-            immediateResults[invocation]
-                ?: run {
-                    check(executedIterator.hasNext()) {
-                        "Missing terminal tool result for ${invocation.tool.name}"
-                    }
-                    executedIterator.next()
-                }
-        }
-        check(!executedIterator.hasNext()) { "Received unowned terminal tool results" }
-        return ordered
     }
 
     private fun resolveToolTarget(tool: AITool): ResolvedToolTarget {
@@ -722,16 +702,18 @@ object ToolExecutionManager {
                 null
             }
 
+        val publication = ToolResultPublication(normalizedInvocations.size) { index, result ->
+            val invocation = normalizedInvocations[index]
+            emitToolResult(result.copy(toolName = resolveDisplayToolName(invocation.tool)), invocation, collector)
+        }
+
         // 1. 顶层工具暴露模式拦截
-        val toolExposurePermittedInvocations = mutableListOf<ToolInvocation>()
-        val immediateResults = linkedMapOf<ToolInvocation, ToolResult>()
-        for (invocation in normalizedInvocations) {
+        val toolExposurePermittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
+        for ((index, invocation) in normalizedInvocations.withIndex()) {
             val deniedResult = buildToolExposureDeniedResult(context, invocation, toolExposureMode)
             if (deniedResult == null) {
-                toolExposurePermittedInvocations.add(invocation)
+                toolExposurePermittedInvocations.add(IndexedValue(index, invocation))
             } else {
-                immediateResults[invocation] =
-                    providerResultForInvocation(deniedResult, invocation)
                 appendToolResultAudit(
                     repository = conversationAuditRepository,
                     chatId = callerChatId,
@@ -741,15 +723,13 @@ object ToolExecutionManager {
                     summary = "工具调用被工具暴露策略拒绝",
                 )
                 toolHandler.notifyToolExecutionResult(invocation.tool, deniedResult)
-                val toolResultStatusContent =
-                    formatToolResultForMessage(deniedResult, invocation)
-                collector.emit(ensureOwnLine(toolResultStatusContent))
+                publication.complete(index, providerResultForInvocation(deniedResult, invocation))
             }
         }
 
         // 2. 角色卡工具权限拦截（优先于权限弹窗与包自动激活）
-        val roleCardPermittedInvocations = mutableListOf<ToolInvocation>()
-        for (invocation in toolExposurePermittedInvocations) {
+        val roleCardPermittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
+        for ((index, invocation) in toolExposurePermittedInvocations) {
             val deniedResult = if (roleCardToolAccess?.customEnabled == true &&
                 !isInvocationAllowedForRoleCard(invocation, roleCardToolAccess)
             ) {
@@ -759,10 +739,8 @@ object ToolExecutionManager {
             }
 
             if (deniedResult == null) {
-                roleCardPermittedInvocations.add(invocation)
+                roleCardPermittedInvocations.add(IndexedValue(index, invocation))
             } else {
-                immediateResults[invocation] =
-                    providerResultForInvocation(deniedResult, invocation)
                 appendToolResultAudit(
                     repository = conversationAuditRepository,
                     chatId = callerChatId,
@@ -772,15 +750,13 @@ object ToolExecutionManager {
                     summary = "工具调用被角色卡权限策略拒绝",
                 )
                 toolHandler.notifyToolExecutionResult(invocation.tool, deniedResult)
-                val toolResultStatusContent =
-                    formatToolResultForMessage(deniedResult, invocation)
-                collector.emit(ensureOwnLine(toolResultStatusContent))
+                publication.complete(index, providerResultForInvocation(deniedResult, invocation))
             }
         }
 
         // 3. Hook 拦截与权限检查
-        val permittedInvocations = mutableListOf<ToolInvocation>()
-        for (invocation in roleCardPermittedInvocations) {
+        val permittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
+        for ((index, invocation) in roleCardPermittedInvocations) {
             toolHandler.notifyToolCallRequested(invocation.tool)
             val interceptionTool = resolveToolTarget(invocation.tool).tool
             when (val interception = toolHandler.checkToolInterception(interceptionTool)) {
@@ -788,11 +764,9 @@ object ToolExecutionManager {
                     val (hasPermission, errorResult) =
                         checkToolPermission(toolHandler, invocation, toolExposureMode)
                     if (hasPermission) {
-                        permittedInvocations.add(invocation)
+                        permittedInvocations.add(IndexedValue(index, invocation))
                     } else {
                         errorResult?.let {
-                            immediateResults[invocation] =
-                                providerResultForInvocation(it, invocation)
                             appendToolResultAudit(
                                 repository = conversationAuditRepository,
                                 chatId = callerChatId,
@@ -801,9 +775,7 @@ object ToolExecutionManager {
                                 eventType = "TOOL_CALL_FAILED",
                                 summary = "工具调用未获得所需权限",
                             )
-                            val toolResultStatusContent =
-                                formatToolResultForMessage(it, invocation)
-                            collector.emit(ensureOwnLine(toolResultStatusContent))
+                            publication.complete(index, providerResultForInvocation(it, invocation))
                         }
                     }
                 }
@@ -814,8 +786,6 @@ object ToolExecutionManager {
                             resolveDisplayToolName(invocation.tool),
                             interception
                         )
-                    immediateResults[invocation] =
-                        providerResultForInvocation(interceptedResult, invocation)
                     appendToolResultAudit(
                         repository = conversationAuditRepository,
                         chatId = callerChatId,
@@ -826,9 +796,7 @@ object ToolExecutionManager {
                     )
                     toolHandler.notifyToolExecutionResult(invocation.tool, interceptedResult)
                     toolHandler.notifyToolExecutionFinished(invocation.tool)
-                    val toolResultStatusContent =
-                        formatToolResultForMessage(interceptedResult, invocation)
-                    collector.emit(ensureOwnLine(toolResultStatusContent))
+                    publication.complete(index, providerResultForInvocation(interceptedResult, invocation))
                 }
             }
         }
@@ -838,14 +806,14 @@ object ToolExecutionManager {
                 permittedInvocations
             } else {
                 val jsPackageNames = packageManager.getAvailablePackages().keys
-                permittedInvocations.map { invocation ->
-                    injectPackageCallContext(
+                permittedInvocations.map { (index, invocation) ->
+                    IndexedValue(index, injectPackageCallContext(
                         invocation = invocation,
                         jsPackageNames = jsPackageNames,
                         callerName = callerName,
                         callerChatId = callerChatId,
                         callerCardId = callerCardId
-                    )
+                    ))
                 }
             }
 
@@ -857,18 +825,17 @@ object ToolExecutionManager {
         )
         val (parallelInvocations, serialInvocations) = injectedInvocations.partition {
             parallelizableToolNames.contains(
-                it.tool.name
+                it.value.tool.name
             )
         }
 
         // 5. 执行工具并收集聚合结果
-        val executionResults = ConcurrentHashMap<ToolInvocation, ToolResult>()
 
         // 启动并行工具
-        val parallelJobs = parallelInvocations.map { invocation ->
+        val parallelJobs = parallelInvocations.map { (index, invocation) ->
             async {
                 val result =
-                    executeAndEmitTool(
+                    executeTool(
                         invocation = invocation,
                         toolHandler = toolHandler,
                         packageManager = packageManager,
@@ -878,14 +845,14 @@ object ToolExecutionManager {
                         conversationAuditRepository = conversationAuditRepository,
                         callerChatId = callerChatId,
                     )
-                executionResults[invocation] = result
+                publication.complete(index, result)
             }
         }
 
         // 顺序执行串行工具
-        for (invocation in serialInvocations) {
+        for ((index, invocation) in serialInvocations) {
             val result =
-                executeAndEmitTool(
+                executeTool(
                     invocation = invocation,
                     toolHandler = toolHandler,
                     packageManager = packageManager,
@@ -895,27 +862,19 @@ object ToolExecutionManager {
                     conversationAuditRepository = conversationAuditRepository,
                     callerChatId = callerChatId,
                 )
-            executionResults[invocation] = result
+            publication.complete(index, result)
         }
 
         // 等待所有并行任务完成
         parallelJobs.awaitAll()
 
-        // 6. 按原始顺序重新排序结果
-        val orderedAggregated = injectedInvocations.mapNotNull { executionResults[it] }
-
-        // 7. 即时拒绝与实际执行必须共同恢复到 Provider 原始调用顺序。
-        mergeProviderResultsInInvocationOrder(
-            invocations = normalizedInvocations,
-            immediateResults = immediateResults,
-            executedResults = orderedAggregated,
-        )
+        publication.results()
     }
 
     /**
-     * 封装单个工具的执行、实时输出和结果聚合的辅助函数
+     * 执行与审计单个调用；最终协议由批次按调用位置发布
      */
-    private suspend fun executeAndEmitTool(
+    private suspend fun executeTool(
         invocation: ToolInvocation,
         toolHandler: AIToolHandler,
         packageManager: PackageManager,
@@ -949,7 +908,7 @@ object ToolExecutionManager {
                             eventType = "TOOL_CALL_REUSED",
                             summary = "复用已持久化的工具执行结果",
                         )
-                        emitToolResult(ledgerClaim.result, invocation, collector)
+
                         toolHandler.notifyToolExecutionResult(invocation.tool, ledgerClaim.result)
                         return@withContext providerResultForInvocation(
                             ledgerClaim.result,
@@ -966,7 +925,7 @@ object ToolExecutionManager {
                             eventType = "TOOL_CALL_FAILED",
                             summary = "工具账本拒绝重复执行",
                         )
-                        emitToolResult(ledgerClaim.result, invocation, collector)
+
                         toolHandler.notifyToolExecutionResult(invocation.tool, ledgerClaim.result)
                         return@withContext providerResultForInvocation(
                             ledgerClaim.result,
@@ -994,7 +953,7 @@ object ToolExecutionManager {
                         eventType = "TOOL_CALL_FAILED",
                         summary = "工具不可用",
                     )
-                    emitToolResult(notAvailableResult, invocation, collector)
+
                     toolHandler.notifyToolExecutionResult(invocation.tool, notAvailableResult)
                     completeToolLedger(
                         repository = providerExecutionRepository,
@@ -1057,7 +1016,7 @@ object ToolExecutionManager {
                         eventType = "TOOL_CALL_FAILED",
                         summary = "工具执行未返回结果",
                     )
-                    emitToolResult(emptyResult, invocation, collector)
+
                     toolHandler.notifyToolExecutionResult(invocation.tool, emptyResult)
                     completeToolLedger(
                         repository = providerExecutionRepository,
@@ -1073,15 +1032,6 @@ object ToolExecutionManager {
                         displayToolName = displayToolName,
                         collectedResults = collectedResults,
                     )
-                // Durable history must retain the same aggregate that is returned to the Provider;
-                // saving only the last Flow element would change the result on a future replay.
-                val terminalResultContent =
-                    formatToolResultForMessage(
-                        result = finalResult,
-                        invocation = invocation,
-                        providerResultTerminal = true,
-                    )
-                collector.emit(ensureOwnLine(terminalResultContent))
                 appendToolResultAudit(
                     repository = conversationAuditRepository,
                     chatId = callerChatId,

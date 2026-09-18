@@ -1571,6 +1571,21 @@ sealed class Screen(
         }
     }
 
+    data object RuntimePerformance : Screen(navItem = NavItem.Toolbox, titleRes = R.string.runtime_performance_title) {
+        @Composable
+        override fun Content(
+            navController: NavController,
+            navigateTo: ScreenNavigationHandler,
+            onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean,
+            onLoading: (Boolean) -> Unit,
+            onError: (String) -> Unit,
+            onGestureConsumed: (Boolean) -> Unit,
+        ) {
+            com.ai.assistance.operit.ui.features.toolbox.screens.RuntimePerformanceScreen()
+        }
+    }
+
     data object SqlViewer :
             Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_sql_viewer) {
         @Composable

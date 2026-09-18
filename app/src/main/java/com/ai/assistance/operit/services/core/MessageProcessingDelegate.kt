@@ -331,6 +331,7 @@ class MessageProcessingDelegate(
         val attachments: List<AttachmentInfo>,
         val chatId: String,
         val originalMessageText: String,
+        val persistedGroupInput: ChatMessage?,
         val proxySenderNameOverride: String?,
         val workspacePath: String?,
         val workspaceEnv: String?,
@@ -926,6 +927,7 @@ class MessageProcessingDelegate(
             attachments: List<AttachmentInfo> = emptyList(),
             chatId: String,
             messageTextOverride: String? = null,
+            persistedGroupInput: ChatMessage? = null,
             proxySenderNameOverride: String? = null,
             workspacePath: String? = null,
             workspaceEnv: String? = null,
@@ -946,6 +948,9 @@ class MessageProcessingDelegate(
             groupParticipantNamesText: String? = null,
             turnOptions: ChatTurnOptions = ChatTurnOptions()
     ) {
+        require(persistedGroupInput == null || (isGroupOrchestrationTurn && suppressUserMessageInHistory)) {
+            "Persisted group input is only valid for an already stored group turn"
+        }
         val rawMessageText = messageTextOverride ?: _userMessage.value.text
         // 群组编排模式下，允许空消息（后续成员不需要用户消息）
         if (rawMessageText.isBlank() && attachments.isEmpty() && !isAutoContinuation && !isGroupOrchestrationTurn) {
@@ -986,6 +991,7 @@ class MessageProcessingDelegate(
                     attachments = attachments,
                     chatId = chatId,
                     originalMessageText = originalMessageText,
+                    persistedGroupInput = persistedGroupInput,
                     proxySenderNameOverride = proxySenderNameOverride,
                     workspacePath = workspacePath,
                     workspaceEnv = workspaceEnv,
@@ -1023,6 +1029,7 @@ class MessageProcessingDelegate(
         attachments: List<AttachmentInfo>,
         chatId: String,
         originalMessageText: String,
+        persistedGroupInput: ChatMessage?,
         proxySenderNameOverride: String?,
         workspacePath: String?,
         workspaceEnv: String?,
@@ -1050,6 +1057,7 @@ class MessageProcessingDelegate(
                     attachments = attachments,
                     chatId = chatId,
                     originalMessageText = originalMessageText,
+                    persistedGroupInput = persistedGroupInput,
                     proxySenderNameOverride = proxySenderNameOverride,
                     workspacePath = workspacePath,
                     workspaceEnv = workspaceEnv,
@@ -1379,7 +1387,7 @@ class MessageProcessingDelegate(
 
         val buildUserMessageStartTime = messageTimingNow()
         state.finalMessageContent =
-            AIMessageManager.buildUserMessageContent(
+            state.persistedGroupInput?.content ?: AIMessageManager.buildUserMessageContent(
                 context = context,
                 messageText = state.originalMessageText,
                 proxySenderName = state.proxySenderNameOverride,
@@ -1418,7 +1426,7 @@ class MessageProcessingDelegate(
                     state.originalMessageText.isBlank() &&
                     state.attachments.isEmpty())
         state.userMessage =
-            ChatMessage(
+            state.persistedGroupInput ?: ChatMessage(
                 sender = "user",
                 content = state.finalMessageContent,
                 roleName = context.getString(R.string.message_role_user),
@@ -1593,7 +1601,12 @@ class MessageProcessingDelegate(
         }
 
         val loadChatHistoryStartTime = messageTimingNow()
-        state.chatHistory = getRuntimeChatHistory(state.activeChatId)
+        state.chatHistory = historyWithoutCurrentGroupInput(
+            getRuntimeChatHistory(state.activeChatId),
+            if (state.isGroupOrchestrationTurn && (state.userMessageAdded || state.persistedGroupInput != null)) {
+                state.userMessage
+            } else null,
+        )
         logMessageTiming(
             stage = "delegate.loadChatHistory",
             startTimeMs = loadChatHistoryStartTime,
@@ -1761,15 +1774,7 @@ class MessageProcessingDelegate(
                 enhancedAiService = state.service,
                 chatId = state.activeChatId,
                 messageContent = state.requestMessageContent,
-                chatHistory =
-                    if (state.isGroupOrchestrationTurn &&
-                        state.userMessageAdded &&
-                        state.chatHistory.isNotEmpty()
-                    ) {
-                        state.chatHistory.subList(0, state.chatHistory.size - 1)
-                    } else {
-                        state.chatHistory
-                    },
+                chatHistory = state.chatHistory,
                 workspacePath = state.workspacePath,
                 promptFunctionType = state.promptFunctionType,
                 enableThinking = state.enableThinking,

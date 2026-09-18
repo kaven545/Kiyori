@@ -12,6 +12,14 @@
   "enabledByDefault": false,
   "env": [
     {
+      "name": "XAI_API_BASE_URL",
+      "description": {
+        "zh": "xAI API 根地址（可选，默认 https://api.x.ai/v1；图片、视频提交与轮询使用同一地址）",
+        "en": "xAI API base URL (optional, default https://api.x.ai/v1; shared by image, video, and polling requests)"
+      },
+      "required": false
+    },
+    {
       "name": "XAI_API_KEY",
       "description": {
         "zh": "xAI API Key（必填）",
@@ -95,9 +103,16 @@ const xaiDraw = (function () {
     const MIN_VIDEO_DURATION = 1;
     const MAX_VIDEO_DURATION = 15;
 
-    const API_BASE_URL = "https://api.x.ai/v1";
-    const IMAGE_API_ENDPOINT = `${API_BASE_URL}/images/generations`;
-    const VIDEO_GENERATION_ENDPOINT = `${API_BASE_URL}/videos/generations`;
+    function apiBaseUrl(): string {
+        const configured = (getEnv("XAI_API_BASE_URL") ?? "").trim();
+        const base = (configured || "https://api.x.ai/v1").replace(/\/+$/, "");
+        // QuickJS 没有浏览器 URL 全局对象；仅接受无凭据、query 或 fragment 的 HTTP 根地址。
+        // 不自动补 /v1，也不回退官方端点，避免用户配置失效时把密钥发给另一服务。
+        if (!/^https?:\/\/[^\s/?#@]+(?:\/[^\s?#]*)?$/i.test(base)) {
+            throw new Error("XAI_API_BASE_URL 必须是无凭据、查询参数和片段的 HTTP(S) API 根地址。");
+        }
+        return base;
+    }
 
     const DRAW_ROOT_DIR = getPluginConfigDir("draw");
     const STORAGE_DIR = `${DRAW_ROOT_DIR}/xai_draw`;
@@ -361,7 +376,7 @@ const xaiDraw = (function () {
 
         const request = client
             .newRequest()
-            .url(IMAGE_API_ENDPOINT)
+            .url(`${apiBaseUrl()}/images/generations`)
             .method("POST")
             .headers({
                 "accept": "application/json",
@@ -390,8 +405,7 @@ const xaiDraw = (function () {
         };
     }
 
-    async function createVideoTask(params: VideoParams & { image?: string; video_url?: string }) {
-        const apiKey = getApiKey();
+    async function createVideoTask(params: VideoParams & { image?: string; video_url?: string }, baseUrl: string, apiKey: string) {
         const modelFromParam = String(params.model || "").trim();
         const effectiveModel = modelFromParam || getDefaultVideoModel();
 
@@ -418,7 +432,7 @@ const xaiDraw = (function () {
 
         const request = client
             .newRequest()
-            .url(VIDEO_GENERATION_ENDPOINT)
+            .url(`${baseUrl}/videos/generations`)
             .method("POST")
             .headers({
                 "accept": "application/json",
@@ -450,7 +464,7 @@ const xaiDraw = (function () {
         };
     }
 
-    async function queryVideoTaskStatus(requestId: string): Promise<{
+    async function queryVideoTaskStatus(requestId: string, baseUrl: string, apiKey: string): Promise<{
         status: string;
         video_url: string;
         content_type: string;
@@ -459,8 +473,7 @@ const xaiDraw = (function () {
         respect_moderation: string;
         error_message: string;
     }> {
-        const apiKey = getApiKey();
-        const endpoint = `${API_BASE_URL}/videos/${encodeURIComponent(requestId)}`;
+        const endpoint = `${baseUrl}/videos/${encodeURIComponent(requestId)}`;
         const request = client
             .newRequest()
             .url(endpoint)
@@ -555,6 +568,9 @@ const xaiDraw = (function () {
     }
 
     async function draw_video(params: VideoParams) {
+        // 固定本次任务的端点与凭据；环境变更不能将新服务的密钥发给旧端点。
+        const baseUrl = apiBaseUrl();
+        const apiKey = getApiKey();
         const pollIntervalMs = normalizePositiveInteger(params.poll_interval_ms, DEFAULT_POLL_INTERVAL_MS);
         const maxWaitTimeMs = normalizePositiveInteger(params.max_wait_time_ms, DEFAULT_MAX_WAIT_TIME_MS);
         const prompt = String(params && params.prompt ? params.prompt : "").trim();
@@ -570,7 +586,7 @@ const xaiDraw = (function () {
             prompt,
             image: resolvedInputs.image,
             video_url: resolvedInputs.video_url
-        });
+        }, baseUrl, apiKey);
 
         const deadline = Date.now() + maxWaitTimeMs;
 
@@ -583,7 +599,7 @@ const xaiDraw = (function () {
         let remoteRespectModeration = "";
 
         while (Date.now() <= deadline) {
-            const statusResult = await queryVideoTaskStatus(createdTask.request_id);
+            const statusResult = await queryVideoTaskStatus(createdTask.request_id, baseUrl, apiKey);
             latestStatus = statusResult.status;
             latestErrorMessage = statusResult.error_message;
             remoteContentType = statusResult.content_type;

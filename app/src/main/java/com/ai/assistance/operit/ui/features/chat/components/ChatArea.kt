@@ -14,7 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1327,7 +1327,6 @@ private fun MessageCopyPreviewBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val textScrollState = rememberScrollState()
     var showPlainText by remember(text) { mutableStateOf(true) }
     var plainText by remember(text) { mutableStateOf<String?>(null) }
     LaunchedEffect(text, context) {
@@ -1384,20 +1383,19 @@ private fun MessageCopyPreviewBottomSheet(
                     CircularProgressIndicator()
                 }
             } else {
-                SelectionContainer(
+                // 单一文本控件持有选择与滚动，拖动选区到边缘时可继续滚动，不和外层争抢手势。
+                BasicTextField(
+                    value = displayedText,
+                    onValueChange = {},
+                    readOnly = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 520.dp)
-                        .verticalScroll(textScrollState)
-                        .padding(bottom = 12.dp)
-                ) {
-                    Text(
-                        text = displayedText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                        .padding(bottom = 12.dp),
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

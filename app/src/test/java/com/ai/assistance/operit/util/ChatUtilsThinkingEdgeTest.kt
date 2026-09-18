@@ -5,6 +5,21 @@ import org.junit.Test
 
 class ChatUtilsThinkingEdgeTest {
 
+    @Test fun metadataAttributesAndCaseAreHandledWithoutRemovingSimilarTags() {
+        assertEquals("answer <searchable>keep</searchable>", ChatUtils.removeThinkingContent(
+            "<THINK>private</THINK><search source=\"web\">hidden</search>answer <searchable>keep</searchable>"
+        ))
+        assertEquals("answer" to "private", ChatUtils.extractThinkingContent(
+            "<THINKING>private</THINKING><SEARCH source=\"web\">hidden</SEARCH>answer"
+        ))
+    }
+
+    @Test fun unclosedLongBlocksDoNotLeakIntoVisibleContent() {
+        assertEquals("answer", ChatUtils.removeThinkingContent("answer<think>" + "x".repeat(200_000)))
+        assertEquals("answer", ChatUtils.removeThinkingContent("answer<search source=\"web\">unfinished"))
+        assertEquals("literal <thinking>unfinished" to "", ChatUtils.extractThinkingContent("literal <thinking>unfinished"))
+    }
+
     @Test fun removeThinkingContent_handlesThinkingTagVariant() {
         assertEquals("answer", ChatUtils.removeThinkingContent("<thinking>x</thinking>answer"))
     }

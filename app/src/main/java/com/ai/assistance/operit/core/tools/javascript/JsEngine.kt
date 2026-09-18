@@ -2958,6 +2958,13 @@ class JsEngine(
         }
 
         @JavascriptInterface
+        fun logWarnForCall(callId: String, message: String) {
+            val session = resolveExecutionSession(callId)
+            session?.executionListener?.onCallLog(callId, "warn", message)
+            AppLogger.w(TOOLPKG_TAG, withToolPkgPluginTag(session, message))
+        }
+
+        @JavascriptInterface
         fun logError(message: String) {
             AppLogger.e(TOOLPKG_TAG, withToolPkgPluginTag(message))
         }

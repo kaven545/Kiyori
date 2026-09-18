@@ -1,6 +1,7 @@
 package com.kiyori.platform.storage
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Environment
 import java.io.File
 import java.io.IOException
@@ -24,10 +25,16 @@ object KiyoriExportPreferences {
     @Synchronized fun save(context: Context, input: String) {
         val normalized = normalize(input)
         val prefs = preferences(context)
+        persistRoot(prefs, normalized)
+    }
+
+    internal fun persistRoot(prefs: SharedPreferences, normalized: String) {
         val previous = prefs.getString("root", null)
         if (!prefs.edit().putString("root", normalized).commit()) {
-            prefs.edit().putString("root", previous).commit()
-            throw IOException("导出路径保存失败，已恢复原配置")
+            // commit 失败仍可能更新内存值；恢复结果必须单独确认，不能把第二次写失败报成已恢复。
+            val restored = prefs.edit().putString("root", previous).commit()
+            throw IOException(if (restored) "导出路径保存失败，已恢复原配置"
+                else "导出路径保存和原配置恢复均失败，磁盘状态未确认，请重新检查导出设置")
         }
     }
 

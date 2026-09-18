@@ -14,11 +14,12 @@ internal object ChatMemoryWindowPlanner {
         val sourceMessageCount: Int,
     )
 
-    fun plan(messages: List<ChatMessage>, windowMessageCount: Int): List<Window> {
+    fun plan(messages: List<ChatMessage>, windowMessageCount: Int, dateRange: ChatMemoryDateRange? = null): List<Window> {
         val boundedWindowSize =
             windowMessageCount.coerceIn(MIN_WINDOW_MESSAGE_COUNT, MAX_WINDOW_MESSAGE_COUNT)
         val sourceMessages = messages
             .asSequence()
+            .filter { dateRange == null || it.timestamp in dateRange }
             .filter { it.content.isNotBlank() }
             .filter { it.displayMode != ChatMessageDisplayMode.HIDDEN_PLACEHOLDER }
             .filter { it.sender == "user" || it.sender == "ai" || it.sender == "assistant" }

@@ -1772,6 +1772,7 @@ private fun ChatHistoryBatchSelectorCard(
     }
 
     if (showMemoryRebuildConfirmDialog) {
+        var selectedDateRange by remember { mutableStateOf<com.ai.assistance.operit.api.chat.library.ChatMemoryDateRange?>(null) }
         AlertDialog(
             onDismissRequest = { if (!memoryRebuildRunning) showMemoryRebuildConfirmDialog = false },
             title = { Text(stringResource(R.string.chat_memory_rebuild_confirm_title)) },
@@ -1783,6 +1784,7 @@ private fun ChatHistoryBatchSelectorCard(
                             selectedChatIds.size,
                         )
                     )
+                    MemoryRebuildDateSelector { selectedDateRange = it }
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(
                         expanded = expanded,
@@ -1828,7 +1830,7 @@ private fun ChatHistoryBatchSelectorCard(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        memoryRebuildManager.start(selectedChatIds.toList(), selectedMemoryWindowSize)
+                        memoryRebuildManager.start(selectedChatIds.toList(), selectedMemoryWindowSize, selectedDateRange)
                         showMemoryRebuildConfirmDialog = false
                         selectedChatIds = emptySet()
                     },
@@ -2196,4 +2198,3 @@ private suspend fun deleteSelectedChatHistories(
             skippedLockedCount = skippedLockedCount
         )
     }
-

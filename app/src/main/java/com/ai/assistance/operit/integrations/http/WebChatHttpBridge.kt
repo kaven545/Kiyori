@@ -2754,9 +2754,8 @@ class WebChatHttpBridge(
         pathOrName: String,
         fallback: String? = null
     ): String {
-        val extension = MimeTypeMap.getFileExtensionFromUrl(pathOrName)
-            ?.takeIf { it.isNotBlank() }
-            ?.lowercase(Locale.US)
+        WebResourceMimeTypes.resolve(pathOrName)?.let { return it }
+        val extension = WebResourceMimeTypes.extension(pathOrName)
         val mimeType = extension?.let {
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(it)
         } ?: URLConnection.guessContentTypeFromName(pathOrName)

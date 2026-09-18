@@ -46,6 +46,12 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 
 ## 工具箱与文档设置
 
+- “性能诊断”通过 `toolbox.runtime_performance` 进入现有工具箱子路由；页面前台且生命周期
+  STARTED 时每秒采样，保留最多 120 点，暂停、后台或退出时取消。CPU 以单逻辑核心为 100%，
+  PSS/Java heap/native heap 仅主进程且不可相加；网络是应用 UID 总量，包含播放器和终端。
+  不支持、计数重置、首个或过期间隔显示未提供，失败明确显示且不持续重试。不增加后台服务、
+  JNI 分配器、插件归因或终端进程树扫描。
+
 - 底栏第三项与 AI 抽屉共用 `ToolboxPage`；分类胶囊仅显示图标和名称，文档工作台默认排常用第一。文档继续打开唯一 Host，文件管理器共用同一 Workspace。
 - `ToolboxCatalog` 投影既有注册目录并增加文档入口；动态扩展按稳定入口 ID 去重。`ToolboxPreferences` 单独持有常用顺序、分类顺序和折叠，不复制工具运行状态；新增可选 `category_orders` JSON 键，旧常用与折叠键保持兼容。
 - AI 入口记录来源，进入工具时向原 Router 压入子页，退出工具恢复目录及查询、滚动位置，再返回原 AI 页面。主动点击底栏清除 AI 返回关系；后台 AI 子页保持挂载但不能抢占主页面显示或系统 Back。

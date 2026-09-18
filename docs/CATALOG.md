@@ -670,6 +670,7 @@
 | --- | --- |
 | [01_september_bugfix_audit.md](TODO/operit_post_1_12_1_sync/01_september_bugfix_audit.md) | Operit 九月修复审计与 Kiyori 根因完善 |
 | [02_plus6_delivery.md](TODO/operit_post_1_12_1_sync/02_plus6_delivery.md) | Operit +6 完整适配与工作树交付 |
+| [03_v1_12_2_integration.md](TODO/operit_post_1_12_1_sync/03_v1_12_2_integration.md) | Operit v1.12.2 对照适配与主动修复 |
 | [index.md](TODO/operit_post_1_12_1_sync/index.md) | Operit v1.12.1 后续更新与最新插件市场适配 |
 
 ## docs/TODO/package_environment_variables_drawer

@@ -262,14 +262,16 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   工具 Flow 的中间结果标记为非终态并只留在实时流与审计中，只有正常结束后的终态结果可以闭合
   调用。旧 `package_proxy / proxy` 的同消息结果只有在调用参数能证明原始协议工具名时，才会补写
   `provider_tool_name`；跨消息结果不能原地规范化展示别名，因此不会作为安全闭合证据。并行工具的
-  live result 按完成顺序到达，投影必须把终态结果匹配到整组 pending calls，
-  并只在 durable 副本中规范为原调用顺序；即时拒绝和实际执行结果交回 Provider 前也必须共同恢复
-  invocation 顺序，结果缺失或无 owner 结果直接失败。工具结果后独立输出的纯图片链接属于附件，
+  中间 live result 仍按执行顺序到达；最终结果由 `ToolResultPublication` 按批次位置发布已完成前缀，
+  即时拒绝、账本复用和实际执行共用同一顺序。两个相同参数调用保留各自位置，不使用对象相等性
+  合并结果。投影仍须兼容旧版错序历史，把终态结果匹配到整组 pending calls 并在 durable 副本
+  规范为原调用顺序；结果缺失或无 owner 结果直接失败。工具结果后独立输出的纯图片链接属于附件，
   并行或流式结果尚未闭合时由同一投影暂存位置，全部真实终态到齐后移到事务末尾；普通文字
   不获得此豁免。已经有序且附件位于事务外的完整事务逐字保留。未闭合、
   截断、孤立结果、无法唯一匹配或身份冲突从所属事务起移除整个后缀，不生成工具结果。正常完成
   owner 必须保存闭合检查返回的规范化正文，不能校验后写回原始错序正文。实时
-  `contentStream` 与 conversation audit 继续保存原始完成顺序；
+  `contentStream` 保留非终态分段，终态按调用位置发布；conversation audit 保留原始完成顺序，
+  执行账本在流发布前落定，不因发布失败重新执行副作用；
   每秒消息快照、普通失败收尾、手动停止和非预期取消只把 replay-safe projection 写入
   `messages / message_variants`。
 - 活动 assistant 在首个有意义快照前只由 `ChatRuntime.activeStreamingTurn` 持有，不提前写入

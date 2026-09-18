@@ -41,6 +41,7 @@ private val presentations = mapOf(
     "toolbox.shell_executor" to ToolPresentation("命令执行器", ToolboxCategory.DEVELOPMENT, "Shell"),
     "toolbox.ui_debugger" to ToolPresentation("界面调试", ToolboxCategory.DEVELOPMENT, "UI 控件"),
     "toolbox.logcat" to ToolPresentation("日志查看", ToolboxCategory.DEVELOPMENT, "Logcat"),
+    "toolbox.runtime_performance" to ToolPresentation("性能诊断", ToolboxCategory.DEVELOPMENT, "CPU 内存 流量 性能"),
     "toolbox.sql_viewer" to ToolPresentation("数据库工具", ToolboxCategory.DEVELOPMENT, "SQL SQLite"),
     "toolbox.tool_tester" to ToolPresentation("工具测试", ToolboxCategory.DEVELOPMENT),
     "toolbox.app_permissions" to ToolPresentation("应用权限管理", ToolboxCategory.DEVICE),

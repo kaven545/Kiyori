@@ -1780,19 +1780,17 @@ private fun ChatInputBottomBar(
     }
 
     fun handleUserMessageChange(value: TextFieldValue) {
-        val clipboardText = clipboardManager.primaryClip?.getItemAt(0)?.text?.toString()
         val pastedText =
-            if (convertLongPastedTextToFile && clipboardText != null) {
-                extractClipboardPastedText(userMessage, value, clipboardText)
+            if (convertLongPastedTextToFile && !currentChatId.isNullOrBlank()) {
+                extractLongClipboardPaste(userMessage, value, longPastedTextFileThreshold) {
+                    clipboardManager.primaryClip?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)?.text?.toString()
+                }
             } else {
                 null
             }
 
-        if (
-            pastedText != null &&
-                pastedText.length > longPastedTextFileThreshold &&
-                !currentChatId.isNullOrBlank()
-        ) {
+        if (pastedText != null) {
             coroutineScope.launch {
                 // 附件创建成功前保留原草稿，避免 I/O 失败导致粘贴内容丢失。
                 if (!actualViewModel.attachPastedText(pastedText)) {
