@@ -19,12 +19,12 @@ import org.json.JSONObject
 
 internal data class DocumentOfficeWorkingCopy(val token: String, val source: DocumentOfficeSource)
 internal data class DocumentOfficeAttempt(val token: String, val source: DocumentOfficeSource,
-    val generation: Long, val format: DocumentOfficeFormat, val candidatePath: String)
+    val generation: Long, val format: DocumentOfficeFormat, val candidatePath: String, val contentRevision: Long = 0L)
 internal data class DocumentOfficeSealedOutput(val attempt: DocumentOfficeAttempt, val path: String,
     val bytes: Long, val sha256: String)
 internal data class DocumentOfficeExport(val token: String, val path: String, val format: DocumentOfficeFormat,
     val identity: String, val sourceRevision: Long, val generation: Long, val bytes: Long, val sha256: String,
-    val partCount: Int, val pageCount: Int?)
+    val partCount: Int, val pageCount: Int?, val contentRevision: Long? = null)
 
 /**
  * 只持有工作副本和输出事务，不保存原始 URI 或另一份文档状态。
@@ -66,15 +66,16 @@ internal class DocumentOfficeFiles(privateRoot: File) {
         remove(copy.token)
     }
 
-    fun begin(source: DocumentOfficeSource, generation: Long, format: DocumentOfficeFormat): DocumentOfficeAttempt {
+    fun begin(source: DocumentOfficeSource, generation: Long, format: DocumentOfficeFormat, contentRevision: Long = 0L): DocumentOfficeAttempt {
         source.validate()
-        require(generation >= 0 && DocumentOfficeFormat.forKind(source.kind) == format) { "办公保存格式与来源不一致" }
+        require(generation >= 0 && contentRevision >= 0 && DocumentOfficeFormat.forKind(source.kind) == format) { "办公保存格式或修订与来源不一致" }
         val directory = allocate("export")
         val attempt = DocumentOfficeAttempt(directory.fileName.toString(), source, generation, format,
-            directory.resolve("candidate.${format.extension}").toString())
+            directory.resolve("candidate.${format.extension}").toString(), contentRevision)
         try {
-            writeRecord(directory.resolve("intent.json"), JSONObject().put("version", 1).put("identity", source.identity)
-                .put("sourceRevision", source.revision).put("generation", generation).put("format", format.name))
+            writeRecord(directory.resolve("intent.json"), JSONObject().put("version", 2).put("identity", source.identity)
+                .put("sourceRevision", source.revision).put("contentRevision", contentRevision)
+                .put("generation", generation).put("format", format.name))
             return attempt
         } catch (failure: Exception) {
             try { remove(attempt.token) } catch (cleanup: Exception) { failure.addSuppressed(cleanup) }
@@ -101,11 +102,12 @@ internal class DocumentOfficeFiles(privateRoot: File) {
         check(fingerprint(path) == (output.bytes to output.sha256)) { "办公输出在回读期间发生变化" }
         val intentPath = directory.resolve("intent.json")
         val intent = readRecord(intentPath)
-        check(intent.getString("identity") == attempt.source.identity && intent.getLong("sourceRevision") == attempt.source.revision &&
+        check(intent.getInt("version") == 2 && contentRevision(intent) == attempt.contentRevision &&
+            intent.getString("identity") == attempt.source.identity && intent.getLong("sourceRevision") == attempt.source.revision &&
             intent.getLong("generation") == attempt.generation && intent.getString("format") == attempt.format.name) { "办公输出意图记录发生变化" }
         val result = DocumentOfficeExport(attempt.token, path.toString(), attempt.format, attempt.source.identity,
-            attempt.source.revision, attempt.generation, output.bytes, output.sha256, inspected.partCount, inspected.pageCount)
-        writeRecord(directory.resolve("complete.json"), JSONObject().put("version", 1).put("bytes", result.bytes)
+            attempt.source.revision, attempt.generation, output.bytes, output.sha256, inspected.partCount, inspected.pageCount, attempt.contentRevision)
+        writeRecord(directory.resolve("complete.json"), JSONObject().put("version", 2).put("bytes", result.bytes)
             .put("sha256", result.sha256).put("intentSha256", fingerprint(intentPath).second)
             .put("partCount", result.partCount).put("pageCount", result.pageCount ?: JSONObject.NULL))
         return result
@@ -117,7 +119,10 @@ internal class DocumentOfficeFiles(privateRoot: File) {
         val directory = directory(token)
         val intent = readRecord(directory.resolve("intent.json"))
         val complete = readRecord(directory.resolve("complete.json"))
-        require(intent.getInt("version") == 1 && complete.getInt("version") == 1) { "办公输出记录版本不支持" }
+        val version = intent.getInt("version")
+        require(version in 1..2 && complete.getInt("version") == version) { "办公输出记录版本不支持" }
+        // 旧记录从未记录编辑修订。可读不等于可以用于同修订打印核对，不能默认补为零。
+        val contentRevision = if (version == 2) contentRevision(intent) else null
         check(fingerprint(directory.resolve("intent.json")).second == complete.getString("intentSha256")) { "办公输出意图与已验证记录不一致" }
         val format = DocumentOfficeFormat.valueOf(intent.getString("format"))
         val output = directory.resolve("verified.${format.extension}")
@@ -129,7 +134,13 @@ internal class DocumentOfficeFiles(privateRoot: File) {
         val parts = complete.getInt("partCount")
         val pages = if (complete.isNull("pageCount")) null else complete.getInt("pageCount")
         require(identity.isNotBlank() && identity.length <= 4096 && revision >= 0 && generation >= 0 && parts > 0 && (pages == null || pages > 0)) { "办公输出记录无效" }
-        return DocumentOfficeExport(token, output.toString(), format, identity, revision, generation, digest.first, digest.second, parts, pages)
+        return DocumentOfficeExport(token, output.toString(), format, identity, revision, generation, digest.first, digest.second, parts, pages, contentRevision)
+    }
+
+    private fun contentRevision(record: JSONObject): Long {
+        val value = record.opt("contentRevision")
+        require(value is Int || value is Long) { "办公内容修订必须是整数" }
+        return (value as Number).toLong().also { require(it >= 0) { "办公内容修订不能为负数" } }
     }
 
     /** 列出的只是私有记录 token，不代表成功。清理只由调用方显式发起，活动工作副本不得清理。 */

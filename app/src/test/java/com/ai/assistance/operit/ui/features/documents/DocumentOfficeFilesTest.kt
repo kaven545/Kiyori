@@ -7,6 +7,8 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume
 import org.junit.Test
+import org.json.JSONObject
+import java.security.MessageDigest
 
 class DocumentOfficeFilesTest {
     private val root = Files.createTempDirectory("kiyori-office-files-test-").toFile()
@@ -17,10 +19,46 @@ class DocumentOfficeFilesTest {
 
     @After fun cleanup() { root.deleteRecursively() }
 
-    private fun preparedOutput(): DocumentOfficeSealedOutput {
-        val attempt = files.begin(source, 3, DocumentOfficeFormat.DOCX)
+    private fun preparedOutput(revision: Long = 0L): DocumentOfficeSealedOutput {
+        val attempt = files.begin(source, 3, DocumentOfficeFormat.DOCX, revision)
         writeOfficeFixture(File(attempt.candidatePath))
         return files.seal(attempt)
+    }
+
+    @Test fun `two edits from same source retain distinct content revisions after restart`() {
+        val first = files.complete(preparedOutput(4), descriptor)
+        val second = files.complete(preparedOutput(9), descriptor)
+        val recovered = DocumentOfficeFiles(privateRoot)
+        assertEquals(4L, recovered.verifiedExport(first.token).contentRevision)
+        assertEquals(9L, recovered.verifiedExport(second.token).contentRevision)
+        assertEquals(first.sourceRevision, second.sourceRevision)
+        assertThrows(IllegalArgumentException::class.java) { files.begin(source, 3, DocumentOfficeFormat.DOCX, -1) }
+    }
+
+    @Test fun `legacy receipt remains readable without inventing content revision`() {
+        val result = files.complete(preparedOutput(5), descriptor)
+        val intentFile = File(privateRoot, "${result.token}/intent.json")
+        val intent = JSONObject(intentFile.readText()).put("version", 1)
+        intent.remove("contentRevision")
+        intentFile.writeText(intent.toString(), Charsets.UTF_8)
+        val completeFile = File(privateRoot, "${result.token}/complete.json")
+        val hash = MessageDigest.getInstance("SHA-256").digest(intentFile.readBytes()).joinToString("") { "%02x".format(it) }
+        completeFile.writeText(JSONObject(completeFile.readText()).put("version", 1).put("intentSha256", hash).toString(), Charsets.UTF_8)
+        val legacy = DocumentOfficeFiles(privateRoot).verifiedExport(result.token)
+        assertEquals(result.sha256, legacy.sha256)
+        assertEquals(7L, legacy.sourceRevision)
+        assertNull(legacy.contentRevision)
+        assertEquals(1, JSONObject(intentFile.readText()).getInt("version"))
+    }
+
+    @Test fun `invalid or changed content revision cannot finalize a sealed candidate`() {
+        for (invalid in listOf<Any>(-1L, 1.5, "4", JSONObject.NULL, 6L)) {
+            val output = preparedOutput(4)
+            val intentFile = File(privateRoot, "${output.attempt.token}/intent.json")
+            intentFile.writeText(JSONObject(intentFile.readText()).put("contentRevision", invalid).toString(), Charsets.UTF_8)
+            assertThrows(Exception::class.java) { files.complete(output, descriptor) }
+            assertFalse(File(privateRoot, "${output.attempt.token}/complete.json").exists())
+        }
     }
 
     @Test fun `completed record recovers with exact identity revision and fingerprint`() {

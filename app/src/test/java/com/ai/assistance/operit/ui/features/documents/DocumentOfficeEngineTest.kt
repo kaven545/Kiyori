@@ -67,6 +67,13 @@ class DocumentOfficeEngineTest {
         assertTrue(requireNotNull(text.await()).changed)
         assertTrue(requireNotNull(format.await()).changed)
         assertEquals(DocumentOfficeSaveStatus.SUCCESS, saved.await().status)
+        assertEquals(2L, engine.state.value.contentRevision)
+        assertEquals(2L, engine.state.value.lastSealedRevision)
+        val output = requireNotNull(saved.await().output)
+        assertEquals(2L, output.contentRevision)
+        engine.execute(command())
+        assertEquals(3L, engine.state.value.contentRevision)
+        assertEquals(2L, engine.verifiedExport(output.token).contentRevision)
         assertTrue(backend.calls.indexOf("text") < backend.calls.indexOf("command"))
         assertTrue(backend.calls.indexOf("command") < backend.calls.indexOf("save"))
         assertEquals(1, backend.maxActive)
@@ -78,6 +85,8 @@ class DocumentOfficeEngineTest {
         backend.failCommand = true
         try { engine.commitText(engine.state.value.generation, "文字"); fail("Expected failure") } catch (_: java.io.IOException) { }
         assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertTrue(engine.state.value.editOutcomeUnknown)
+        assertEquals(0L, engine.state.value.contentRevision)
         rejects { engine.execute(command()) }
         rejects { engine.save(save()) }
         assertEquals(listOf("文字"), backend.committedText)
@@ -93,6 +102,23 @@ class DocumentOfficeEngineTest {
         rejects { engine.commitText(engine.state.value.generation, "\uD800") }
         assertTrue(backend.committedText.isEmpty())
         assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+    }
+
+    @Test fun `render invalidation and selection do not advance content revision`() = runTest(dispatcher) {
+        open()
+        repeat(3) { backend.invalidations.last().invoke() }
+        assertEquals(3L, engine.state.value.renderRevision)
+        assertEquals(0L, engine.state.value.contentRevision)
+        backend.commandChanged = false
+        engine.execute(command())
+        assertEquals(0L, engine.state.value.contentRevision)
+        backend.commandChanged = true
+        engine.execute(command())
+        assertEquals(1L, engine.state.value.contentRevision)
+        engine.open(source("new")); scheduler.runCurrent()
+        assertEquals(0L, engine.state.value.contentRevision)
+        assertNull(engine.state.value.lastSealedRevision)
+        assertFalse(engine.state.value.editOutcomeUnknown)
     }
 
     @Test fun `open increments generation and closes the previous backend before loading`() {

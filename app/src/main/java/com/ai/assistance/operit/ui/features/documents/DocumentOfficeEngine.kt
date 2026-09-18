@@ -249,9 +249,13 @@ internal class DocumentOfficeEngine(
                     action().also {
                         // native 返回即已有确定结果；随后调用方取消不能把已执行命令当成未提交。
                         outcome = EditOutcome.COMPLETED
-                        if (it.changed) invalidate(generation)
+                        if (it.changed) updateCurrent(generation) { current ->
+                            current.copy(contentRevision = Math.addExact(current.contentRevision, 1L),
+                                renderRevision = current.renderRevision + 1, view = null)
+                        }
                     }
                 } catch (failure: Exception) {
+                    updateCurrent(generation) { it.copy(editOutcomeUnknown = true) }
                     failCurrent(generation, "办公编辑结果未知，已停止后续操作")
                     throw failure
                 }
@@ -284,7 +288,10 @@ internal class DocumentOfficeEngine(
                 require(expected.type == request.format.type) { "办公引擎当前类型发生变化" }
                 caller.ensureActive()
                 checkCurrent(request.generation, DocumentOfficeEngineStatus.SAVING)
-                val attempt = files.begin(source, request.generation, request.format)
+                // 内容修订在先行编辑真正完成后采样；瓦片失效或缩放不代表正文变化。
+                val revision = _state.value.contentRevision
+                check(!_state.value.editOutcomeUnknown) { "办公编辑结果未知，不能冻结保存修订" }
+                val attempt = files.begin(source, request.generation, request.format, revision)
                 caller.ensureActive()
                 checkCurrent(request.generation, DocumentOfficeEngineStatus.SAVING)
                 submitted = true
@@ -314,6 +321,7 @@ internal class DocumentOfficeEngine(
                             },
                         error = result.message,
                         saveResult = result,
+                        lastSealedRevision = result.output?.contentRevision ?: current.lastSealedRevision,
                     )
             }
             result
@@ -343,6 +351,9 @@ internal class DocumentOfficeEngine(
             result
         }
     }
+
+    /** 重验已有密封产物，不重放 native 保存，也不声称已经交付到用户位置。 */
+    suspend fun verifiedExport(token: String): DocumentOfficeExport = onOfficeLane { files.verifiedExport(token) }
 
     fun close(): Job = synchronized(stateLock) {
         val generation = beginGeneration(DocumentOfficeEngineStatus.CLOSING, _state.value.source)
@@ -455,6 +466,9 @@ internal data class DocumentOfficeEngineState(
     val saveResult: DocumentOfficeSaveResult? = null,
     val renderRevision: Long = 0L,
     val view: DocumentOfficeView? = null,
+    val contentRevision: Long = 0L,
+    val lastSealedRevision: Long? = null,
+    val editOutcomeUnknown: Boolean = false,
 )
 
 /** 与 Engine 状态原子发布的只读投影；失效后清除，不能独立推进修订。 */
