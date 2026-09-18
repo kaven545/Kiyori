@@ -50,6 +50,10 @@ struct Runtime {
     std::string lastUrl;
     std::string lastOptions;
     std::string lastFormat;
+    std::string lastCommand;
+    std::string lastArguments;
+    std::string clipboardText;
+    bool clipboardSuccess = true;
     std::string rectangles = "0, 0, 12000, 18000; 0, 19000, 12000, 18000";
     Document* active = nullptr;
 };
@@ -85,6 +89,17 @@ void setup(Runtime& state) {
     };
     api.getDocumentType = [](LibreOfficeKitDocument* p) { return doc(p)->type; };
     api.getParts = parts;
+    api.postUnoCommand = [](LibreOfficeKitDocument* p, const char* command, const char* arguments, bool notify) {
+        expect(notify);
+        runtime->error.clear(); runtime->lastCommand = command; runtime->lastArguments = arguments;
+        const auto payload = std::string("{\"commandName\":\"") + command + "\",\"success\":true}";
+        doc(p)->callback(LOK_CALLBACK_UNO_COMMAND_RESULT, payload.c_str(), doc(p)->callbackData);
+    };
+    api.setClipboard = [](LibreOfficeKitDocument*, size_t count, const char** types, const size_t* sizes, const char** data) {
+        expect(count == 1 && std::string(types[0]) == "text/plain;charset=utf-8");
+        runtime->clipboardText.assign(data[0], sizes[0]);
+        return runtime->clipboardSuccess ? 1 : 0;
+    };
     api.getPartName = [](LibreOfficeKitDocument*, int part) { return strdup((std::string("工作表😀") + std::to_string(part)).c_str()); };
     api.getPart = [](LibreOfficeKitDocument* p) { return doc(p)->part; };
     api.setPart = [](LibreOfficeKitDocument* p, int part) {
@@ -140,7 +155,29 @@ int main() {
             expect(description.widthTwips == 12000 && session.revision() == 1);
             expect(state.lastOptions.find("ReadOnly=false") != std::string::npos);
             rejected([&] { session.setPart(0); });
+            session.commitText(".uno:Paste?KiyoriInvocation:string=123-abc", "中文😀\n文字");
+            expect(state.clipboardText == "中文😀\n文字" && state.lastArguments == "{}");
+            expect(session.takeCommandResults().size() == 1);
+            state.clipboardText.clear();
+            rejected([&] { session.commitText(".uno:Bold?KiyoriInvocation:string=abc", "text"); });
+            rejected([&] { session.commitText(".uno:Paste?KiyoriInvocation:string=abc", "\xed\xa0\x80"); });
+            expect(state.clipboardText.empty());
+            rejected([&] { session.commitText(".uno:Paste?KiyoriInvocation:string=abc", ""); });
+            rejected([&] { session.commitText(".uno:Paste?KiyoriInvocation:string=abc", std::string(65537, 'a')); });
+            rejected([&] { session.postCommand(".uno:InsertText?KiyoriInvocation:string=abc", "{}"); });
+            rejected([&] { session.postCommand(".uno:Paste?KiyoriInvocation:string=abc", "{}"); });
+            state.lastCommand.clear(); state.clipboardSuccess = false;
+            rejected([&] { session.commitText(".uno:Paste?KiyoriInvocation:string=abc", "text"); });
+            expect(state.lastCommand.empty()); state.clipboardSuccess = true;
             rejected([&] { session.partNames(); });
+            session.postCommand(".uno:Bold?KiyoriInvocation:string=abc-123", "{}");
+            expect(state.lastCommand == ".uno:Bold?KiyoriInvocation:string=abc-123" && state.lastArguments == "{}");
+            const auto commandResults = session.takeCommandResults();
+            expect(commandResults.size() == 1 && commandResults[0].find("abc-123") != std::string::npos);
+            expect(session.takeCommandResults().empty());
+            rejected([&] { session.postCommand(".uno:Save?KiyoriInvocation:string=abc", "{}"); });
+            rejected([&] { session.postCommand(".uno:Bold", "{}"); });
+            rejected([&] { session.postCommand(".uno:Bold?KiyoriInvocation:string=abc&Other=1", "{}"); });
             rejected([&] { session.open("/other.docx", LOK_DOCTYPE_TEXT); });
             auto tile = session.paint({0, 5, 7, 100, 200, 8, 16});
             expect(tile.mode == LOK_TILEMODE_BGRA && tile.pixels.size() == 512 && tile.pixels.back() == 0x5a);
@@ -186,6 +223,28 @@ int main() {
             expect(wrongThread.get());
             session.close(); session.close();
             expect(state.live == 0 && state.freeErrors > 0);
+        }
+        setup(state); state.nextType = LOK_DOCTYPE_TEXT;
+        {
+            Session session(&state.office);
+            session.open("/commands.docx", LOK_DOCTYPE_TEXT);
+            auto callback = state.active->callback;
+            auto callbackData = state.active->callbackData;
+            auto producer = std::async(std::launch::async, [&] {
+                for (int i = 0; i < 64; ++i) callback(LOK_CALLBACK_UNO_COMMAND_RESULT, "{}", callbackData);
+            });
+            producer.get();
+            expect(session.takeCommandResults().size() == 64);
+            for (int i = 0; i < 65; ++i) callback(LOK_CALLBACK_UNO_COMMAND_RESULT, "{}", callbackData);
+            rejected([&] { session.takeCommandResults(); });
+            rejected([&] { session.postCommand(".uno:Bold?KiyoriInvocation:string=abc", "{}"); });
+            session.close();
+            session.open("/next.docx", LOK_DOCTYPE_TEXT);
+            expect(session.takeCommandResults().empty());
+            const std::string oversized(65537, 'x');
+            state.active->callback(LOK_CALLBACK_UNO_COMMAND_RESULT, oversized.c_str(), state.active->callbackData);
+            rejected([&] { session.takeCommandResults(); });
+            session.close();
         }
         setup(state); state.nextType = LOK_DOCTYPE_SPREADSHEET;
         {

@@ -58,6 +58,23 @@ jlongArray description(JNIEnv* env, const kiyori::office::Description& value) {
     if (array) env->SetLongArrayRegion(array, 0, static_cast<jsize>(result.size()), result.data());
     return array;
 }
+jobjectArray byteStrings(JNIEnv* env, const std::vector<std::string>& values) {
+    const auto bytesClass = env->FindClass("[B");
+    if (!bytesClass) throw std::runtime_error("Office text allocation failed");
+    const auto result = env->NewObjectArray(static_cast<jsize>(values.size()), bytesClass, nullptr);
+    env->DeleteLocalRef(bytesClass);
+    if (!result) throw std::runtime_error("Office text allocation failed");
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        const auto& text = values[index];
+        const auto value = env->NewByteArray(static_cast<jsize>(text.size()));
+        if (!value) throw std::runtime_error("Office text allocation failed");
+        env->SetByteArrayRegion(value, 0, static_cast<jsize>(text.size()), reinterpret_cast<const jbyte*>(text.data()));
+        env->SetObjectArrayElement(result, static_cast<jsize>(index), value);
+        env->DeleteLocalRef(value);
+        if (env->ExceptionCheck()) throw std::runtime_error("Office text transfer failed");
+    }
+    return result;
+}
 }
 
 #define JNI_OFFICE(name) Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_##name
@@ -115,24 +132,16 @@ extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(setPartNative)(JNIEnv* env, j
     return invoke<jlongArray>(env, nullptr, [&] { return description(env, current().setPart(part)); });
 }
 extern "C" JNIEXPORT jobjectArray JNICALL JNI_OFFICE(partNamesNative)(JNIEnv* env, jobject) {
-    return invoke<jobjectArray>(env, nullptr, [&] {
-        const auto names = current().partNames();
-        const auto bytesClass = env->FindClass("[B");
-        if (!bytesClass) throw std::runtime_error("Office part names allocation failed");
-        const auto result = env->NewObjectArray(static_cast<jsize>(names.size()), bytesClass, nullptr);
-        env->DeleteLocalRef(bytesClass);
-        if (!result) throw std::runtime_error("Office part names allocation failed");
-        for (std::size_t index = 0; index < names.size(); ++index) {
-            const auto& text = names[index];
-            const auto value = env->NewByteArray(static_cast<jsize>(text.size()));
-            if (!value) throw std::runtime_error("Office part name allocation failed");
-            env->SetByteArrayRegion(value, 0, static_cast<jsize>(text.size()), reinterpret_cast<const jbyte*>(text.data()));
-            env->SetObjectArrayElement(result, static_cast<jsize>(index), value);
-            env->DeleteLocalRef(value);
-            if (env->ExceptionCheck()) throw std::runtime_error("Office part name transfer failed");
-        }
-        return result;
-    });
+    return invoke<jobjectArray>(env, nullptr, [&] { return byteStrings(env, current().partNames()); });
+}
+extern "C" JNIEXPORT void JNICALL JNI_OFFICE(postCommandNative)(JNIEnv* env, jobject, jbyteArray command, jbyteArray arguments) {
+    invoke(env, false, [&] { current().postCommand(bytes(env, command, 256), bytes(env, arguments, 65536)); return true; });
+}
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_OFFICE(takeCommandResultsNative)(JNIEnv* env, jobject) {
+    return invoke<jobjectArray>(env, nullptr, [&] { return byteStrings(env, current().takeCommandResults()); });
+}
+extern "C" JNIEXPORT void JNICALL JNI_OFFICE(commitTextNative)(JNIEnv* env, jobject, jbyteArray command, jbyteArray text) {
+    invoke(env, false, [&] { current().commitText(bytes(env, command, 256), bytes(env, text, 65536)); return true; });
 }
 extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(inspectNative)(JNIEnv* env, jobject, jbyteArray path, jint type) {
     return invoke<jlongArray>(env, nullptr, [&] { return description(env, current().inspect(bytes(env, path), type)); });

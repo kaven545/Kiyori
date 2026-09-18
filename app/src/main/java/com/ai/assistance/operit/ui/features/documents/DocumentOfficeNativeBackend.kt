@@ -2,6 +2,8 @@ package com.ai.assistance.operit.ui.features.documents
 
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 
 /** JNI 传输边界；init/资源准备仍由唯一进程运行时负责，本接口不创建线程或保存文件。 */
 internal interface DocumentOfficeNativePort {
@@ -9,6 +11,9 @@ internal interface DocumentOfficeNativePort {
     fun describeNative(): LongArray
     fun setPartNative(part: Int): LongArray
     fun partNamesNative(): Array<ByteArray>
+    fun postCommandNative(command: ByteArray, arguments: ByteArray)
+    fun commitTextNative(command: ByteArray, text: ByteArray)
+    fun takeCommandResultsNative(): Array<ByteArray>
     fun inspectNative(path: ByteArray, type: Int): LongArray
     fun saveNative(path: ByteArray, format: ByteArray): Boolean
     fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int,
@@ -104,8 +109,11 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
         DocumentOfficeFormat.XLSX -> 1
         DocumentOfficeFormat.PPTX -> 2
     }
+    private fun capabilities(value: DocumentOfficeDescriptor) = value.copy(canCommitText = value.type == DocumentOfficeType.WRITER, commands =
+        if (value.type == DocumentOfficeType.WRITER) DocumentOfficeInvocation.writerCommands else emptySet())
+
     private fun descriptor(values: LongArray, expected: DocumentOfficeFormat): DocumentOfficeDescriptor =
-        decodeDocumentOfficeGeometry(values).descriptor.also { check(it.type == expected.type) { "原生办公格式与来源不一致" } }
+        capabilities(decodeDocumentOfficeGeometry(values).descriptor).also { check(it.type == expected.type) { "原生办公格式与来源不一致" } }
 
     override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit): DocumentOfficeDescriptor {
         checkThread()
@@ -133,6 +141,8 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
         checkReady()
         syncRevision()
         return decodeDocumentOfficeGeometry(native.describeNative()).let { geometry ->
+            geometry.copy(descriptor = capabilities(geometry.descriptor))
+        }.let { geometry ->
             if (geometry.descriptor.type == DocumentOfficeType.WRITER) geometry else {
                 val names = native.partNamesNative()
                 require(names.size == geometry.descriptor.partCount && names.sumOf { it.size.toLong() } <= 1024 * 1024) {
@@ -196,8 +206,40 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
 
     override suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult {
         checkReady()
-        // 当前 JNI 尚无已验证的命令完成协议，因此 descriptor 不公布任何编辑能力。
-        throw IllegalArgumentException("原生办公引擎尚未公布可执行的编辑命令")
+        require(format == DocumentOfficeFormat.DOCX) { "此格式尚未开放编辑命令" }
+        val invocation = DocumentOfficeInvocation(command)
+        // 身份属于此次调用，不把同名命令、旧文档或迟到通知归给新操作。URI 参数由上游标准
+        // Sfx dispatch 解析；完成回调保留完整 URI。保存和专用提前返回分支不进入此接口。
+        native.postCommandNative(invocation.uri.toByteArray(Charsets.US_ASCII), command.toUnoArgumentsJson().toByteArray(Charsets.UTF_8))
+        return awaitCompletion(invocation)
+    }
+
+    override suspend fun commitText(text: String): DocumentOfficeCommandResult {
+        checkReady()
+        require(format == DocumentOfficeFormat.DOCX) { "此格式尚未开放文字提交" }
+        val bytes = documentOfficeCommitBytes(text)
+        val invocation = DocumentOfficeInvocation.textCommit()
+        native.commitTextNative(invocation.uri.toByteArray(Charsets.US_ASCII), bytes)
+        return awaitCompletion(invocation)
+    }
+
+    private suspend fun awaitCompletion(invocation: DocumentOfficeInvocation): DocumentOfficeCommandResult {
+        return withTimeout(15_000) {
+            var completed: DocumentOfficeCommandResult? = null
+            while (completed == null) {
+                val results = native.takeCommandResultsNative()
+                require(results.size <= 64 && results.sumOf { it.size.toLong() } <= 262144) { "办公完成通知超出预算" }
+                for (payload in results) {
+                    val result = invocation.accept(payload) ?: continue
+                    check(completed == null) { "办公命令收到重复完成通知，结果需确认" }
+                    completed = result
+                }
+                syncRevision()
+                if (completed == null) delay(20)
+            }
+            // 超时只产生未知结果，由 Engine 停止后续写入；轮询时长从不作为成功依据。
+            requireNotNull(completed)
+        }
     }
 
     override suspend fun close() {

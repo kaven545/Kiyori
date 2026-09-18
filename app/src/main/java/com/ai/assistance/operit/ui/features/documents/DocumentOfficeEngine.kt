@@ -204,16 +204,31 @@ internal class DocumentOfficeEngine(
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult? {
         val frozenCommand = command.copy(arguments = command.arguments.toMap())
         frozenCommand.toUnoArgumentsJson()
-        val (admission, predecessors) = synchronized(stateLock) {
-            val current = _state.value
-            require(current.status == DocumentOfficeEngineStatus.READY) { "办公引擎尚未就绪" }
-            require(command.generation == current.generation) { "命令属于已关闭的文档代际" }
+        return edit(command.generation, { current ->
             require(current.descriptor?.commands?.contains(command.name) == true) {
                 "办公引擎不支持命令：${command.name}"
             }
+        }) { backend.execute(frozenCommand) }
+    }
+
+    suspend fun commitText(generation: Long, text: String): DocumentOfficeCommandResult? {
+        documentOfficeCommitBytes(text)
+        return edit(generation, { current ->
+            require(current.descriptor?.canCommitText == true) { "办公引擎不支持文字提交" }
+        }) { backend.commitText(text) }
+    }
+
+    /** 文字、格式与撤销复用同一准入队列；保存不能越过尚未确认的文字提交。 */
+    private suspend fun edit(generation: Long, validate: (DocumentOfficeEngineState) -> Unit,
+        action: suspend () -> DocumentOfficeCommandResult): DocumentOfficeCommandResult? {
+        val (admission, predecessors) = synchronized(stateLock) {
+            val current = _state.value
+            require(current.status == DocumentOfficeEngineStatus.READY) { "办公引擎尚未就绪" }
+            require(generation == current.generation) { "命令属于已关闭的文档代际" }
+            validate(current)
             check(pendingEdits.size < DocumentOfficeEngineLimits.maxPendingEdits) { "办公编辑队列已满，请等待当前操作完成" }
-            val earlier = pendingEdits.filter { it.generation == command.generation }.map { it.completion }
-            EditAdmission(command.generation).also { pendingEdits.add(it) } to earlier
+            val earlier = pendingEdits.filter { it.generation == generation }.map { it.completion }
+            EditAdmission(generation).also { pendingEdits.add(it) } to earlier
         }
         var outcome = EditOutcome.NOT_APPLIED
         try {
@@ -231,17 +246,17 @@ internal class DocumentOfficeEngine(
                 }
                 outcome = EditOutcome.UNKNOWN
                 try {
-                    backend.execute(frozenCommand).also {
+                    action().also {
                         // native 返回即已有确定结果；随后调用方取消不能把已执行命令当成未提交。
                         outcome = EditOutcome.COMPLETED
-                        if (it.changed) invalidate(command.generation)
+                        if (it.changed) invalidate(generation)
                     }
                 } catch (failure: Exception) {
-                    failCurrent(command.generation, "办公编辑结果未知，已停止后续操作")
+                    failCurrent(generation, "办公编辑结果未知，已停止后续操作")
                     throw failure
                 }
             }
-            return result.takeIf { isCurrent(command.generation) }
+            return result.takeIf { isCurrent(generation) }
         } finally {
             synchronized(stateLock) { pendingEdits.remove(admission) }
             admission.completion.complete(outcome)
@@ -403,6 +418,7 @@ internal interface DocumentOfficeEngineBackend {
     suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile
     suspend fun pollInvalidations()
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult
+    suspend fun commitText(text: String): DocumentOfficeCommandResult
     suspend fun describe(): DocumentOfficeDescriptor
     /** 查询活动 part 的真实画布与页框；不能由宿主按纸张/工作表数量猜测。 */
     suspend fun geometry(): DocumentOfficeGeometry
@@ -452,6 +468,7 @@ internal data class DocumentOfficeDescriptor(
     // Calc 普通网格没有已计算的纸张页数；不能用 sheet 数或一个虚构页数代替。
     val pageCount: Int?,
     val commands: Set<String>,
+    val canCommitText: Boolean = false,
 ) {
     init {
         require(partCount >= 1) { "办公文档至少包含一个 part" }

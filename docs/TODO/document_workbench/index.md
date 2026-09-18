@@ -9,6 +9,33 @@ status: verification_pending
 
 ## 任务契约
 
+### 原生命令完成与回调队列
+
+在 `4543ed3e0` 已推送的真实画布接线上继续，用户选择仅做代码开发，设备验收继续待验证。
+下一增量在 Session 增加有界、线程安全的回调队列，在 NativeBackend 以独立调用身份关联 UNO
+完成结果。固定源码 `DispatchResultListener` 保留完整 `commandName`；`SfxDispatchController_Impl`
+支持类型化 URL 参数并按 URL Path 分发。因此只对已审阅的通用命令附加宿主调用身份，
+不修改正文、不复用命令名作为唯一身份；特殊保存、侧栏、图表/公式专用操作不在开放清单中。
+`DONTKNOW` 缺少 success、回调丢失/越界、原生报错与超时均不能推断为成功；超时只表示未知，
+不能重放写操作。影响文件为 C++ Session/JNI、NativeBackend、命令协议与对应测试。
+验证覆盖同名迟到回调、重复通知、Unicode、队列预算和取消；仍需后续输入/保存/设备闭环。
+
+2026-09-18，定向修改将不可靠的 `.uno:InsertText` 从 C++ allowlist、descriptor 和 JVM 能力测试中移除。
+固定上游 `FN_INSERT_STRING` 不设置 `SfxRequest` 返回值，失败回调不能证明文字没有写入，也不能被解释成成功。
+新增 `commitTextNative` / `Session::commitText` / `DocumentOfficeEngine.commitText`：在当前 LOK 私有
+clipboard 写入有界 UTF-8 后 dispatch 带随机身份的 `.uno:Paste`，复用原有 64 项编辑准入队列、完成通知
+和未知结果停写规则。原生桥接 11 项、Office JVM 定向 146 项均通过；这证明接口预算和状态合同，不证明
+真实核心已在 Android 设备完成输入、中文组合、保存或打印验收。
+
+最终本地证据：`work/office-text-native-final-20260918.log` 为启用 `KIYORI_OFFICE_TEST_WSL=Ubuntu-26.04`
+后的 11 项通过、零跳过；早先未启用 WSL 的 Windows 运行跳过了编译项，不作为原生实编译证据。
+`work/office-text-20260918-rerun.log` 为 Office JVM 146 项通过；首次运行唯一失败是遗留断言仍要求
+开放 `InsertText`，改为断言拒绝该命令且公布独立文字提交能力后通过。
+`work/office-text-final-20260918.log` 为 Debug `BUILD SUCCESSFUL in 39s`；最终 APK 为 578,462,695 字节，
+SHA-256 `6b25150fd80ce12fbe28b660c60f5bc0f6c3c7579068b057a782eb3962dd6d72`，14 库、177 资源、
+V2 签名及 16 KiB ZIP 对齐通过。正式准备、文档 535 文件 0 问题通过。画布 UI 仍为只读，
+下一增量需完成编辑修订/未保存保护、Workspace 保存交付与原位光标，再接输入法和打印。
+
 ### Workspace 与真实可见画布接线
 
 从 `f81f4ba37` 继续阶段 B：DOCX/XLSX/PPTX 打开由 Workspace 将私有快照交给唯一 Engine，

@@ -50,6 +50,51 @@ class DocumentOfficeEngineTest {
         } catch (_: IllegalStateException) { }
     }
 
+    @Test fun `text and formatting share edit order and save waits for both`() = runTest(dispatcher) {
+        backend.descriptor = backend.descriptor.copy(canCommitText = true)
+        open()
+        val gate = CompletableDeferred<Unit>()
+        backend.commandGate = gate
+        val text = async { engine.commitText(engine.state.value.generation, "中文😀") }
+        scheduler.runCurrent()
+        val format = async { engine.execute(command()) }
+        val saved = async { engine.save(save()) }
+        scheduler.runCurrent()
+        assertEquals(listOf("中文😀"), backend.committedText)
+        assertTrue(backend.executedCommands.isEmpty())
+        assertTrue(backend.writes.isEmpty())
+        gate.complete(Unit); scheduler.runCurrent()
+        assertTrue(requireNotNull(text.await()).changed)
+        assertTrue(requireNotNull(format.await()).changed)
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, saved.await().status)
+        assertTrue(backend.calls.indexOf("text") < backend.calls.indexOf("command"))
+        assertTrue(backend.calls.indexOf("command") < backend.calls.indexOf("save"))
+        assertEquals(1, backend.maxActive)
+    }
+
+    @Test fun `unknown text completion blocks later formatting and save without replay`() = runTest(dispatcher) {
+        backend.descriptor = backend.descriptor.copy(canCommitText = true)
+        open()
+        backend.failCommand = true
+        try { engine.commitText(engine.state.value.generation, "文字"); fail("Expected failure") } catch (_: java.io.IOException) { }
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        rejects { engine.execute(command()) }
+        rejects { engine.save(save()) }
+        assertEquals(listOf("文字"), backend.committedText)
+        assertTrue(backend.writes.isEmpty())
+    }
+
+    @Test fun `invalid unsupported and stale text commits do not acquire edit admission`() = runTest(dispatcher) {
+        open()
+        rejects { engine.commitText(engine.state.value.generation, "文字") }
+        backend.descriptor = backend.descriptor.copy(canCommitText = true)
+        engine.open(source("second")); scheduler.runCurrent()
+        rejects { engine.commitText(engine.state.value.generation - 1, "文字") }
+        rejects { engine.commitText(engine.state.value.generation, "\uD800") }
+        assertTrue(backend.committedText.isEmpty())
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+    }
+
     @Test fun `open increments generation and closes the previous backend before loading`() {
         open()
         val generation = engine.state.value.generation
@@ -929,6 +974,7 @@ class DocumentOfficeEngineTest {
         var invalidationExecutor: ExecutorService? = null
         val invalidations = mutableListOf<() -> Unit>()
         val executedCommands = mutableListOf<DocumentOfficeCommand>()
+        val committedText = mutableListOf<String>()
         val sources = mutableListOf<DocumentOfficeSource>()
         val writes = mutableListOf<DocumentOfficeWriteRequest>()
         var descriptor = DocumentOfficeDescriptor(DocumentOfficeType.WRITER, 2, 3, setOf(".uno:Bold"))
@@ -971,6 +1017,12 @@ class DocumentOfficeEngineTest {
                 throw java.io.IOException("edit response lost")
             }
             DocumentOfficeCommandResult(commandChanged)
+        }
+        override suspend fun commitText(text: String) = call("text") {
+            committedText += text
+            commandGate?.await()
+            if (failCommand) throw java.io.IOException("text completion lost")
+            DocumentOfficeCommandResult(true)
         }
         override suspend fun describe() = call("describe") { describeGate?.await(); descriptor }
         override suspend fun geometry() = call("geometry") {

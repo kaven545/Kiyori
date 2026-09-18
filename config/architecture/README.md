@@ -171,7 +171,7 @@ M-05A2 消费者 import 由 116 降至 114、生产消费者由 64 降至 63，�
 
 2026-09-18 原生办公桥新增 `DocumentOfficeNativeBridge` 的一个 JNI 前缀宏和显式
 `System.loadLibrary("kiyori_office_bridge")`，对应稳定字面计数由 9/10 调整为 10/11；已有标识未改名。
-桥只提供原语，未新增 UI 状态或替代 Workspace/OfficeEngine；10 个导出符号由本地 version script 精确限制。
+桥只提供原语，未新增 UI 状态或替代 Workspace/OfficeEngine；13 个导出符号由本地 version script 精确限制。
 其中 `setPartNative` 在既有 JNI 前缀下增加 Calc/Impress 的真实切换，不改变前缀字面计数。
 `partNamesNative` 返回原生名称的标准 UTF-8 字节，供既有 Workspace 的只读画布导航。
 完整架构检查须在实际源码和候选树上通过，计数更新不表示原生 LOK 或设备验收完成。

@@ -18,6 +18,30 @@ bool formatMatches(int type, const std::string& format) {
         (type == LOK_DOCTYPE_SPREADSHEET && format == "xlsx") ||
         (type == LOK_DOCTYPE_PRESENTATION && format == "pptx");
 }
+void validateInvocation(const std::string& command, const std::string& name) {
+    const auto prefix = name + "?KiyoriInvocation:string=";
+    require(command.compare(0, prefix.size(), prefix) == 0, "Office command invocation identity is missing");
+    const auto token = command.substr(prefix.size());
+    require(!token.empty() && token.size() <= 64 && token.find_first_not_of("0123456789abcdef-") == std::string::npos,
+        "Office command invocation identity is invalid");
+}
+void validateUtf8(const std::string& text) {
+    for (std::size_t index = 0; index < text.size();) {
+        const auto first = static_cast<unsigned char>(text[index++]);
+        if (first < 128) continue;
+        const int length = first >= 0xc2 && first <= 0xdf ? 1 : first >= 0xe0 && first <= 0xef ? 2 :
+            first >= 0xf0 && first <= 0xf4 ? 3 : -1;
+        require(length > 0 && index + length <= text.size(), "Office text is not UTF-8");
+        std::uint32_t point = first & ((1 << (6 - length)) - 1);
+        for (int tail = 0; tail < length; ++tail) {
+            const auto next = static_cast<unsigned char>(text[index++]);
+            require((next & 0xc0) == 0x80, "Office text is not UTF-8");
+            point = (point << 6) | (next & 0x3f);
+        }
+        require(point >= (length == 1 ? 0x80u : length == 2 ? 0x800u : 0x10000u) && point <= 0x10ffff &&
+            !(point >= 0xd800 && point <= 0xdfff), "Office text is not canonical UTF-8");
+    }
+}
 }
 
 std::string fileUrl(const std::string& path) {
@@ -31,21 +55,7 @@ std::string fileUrl(const std::string& path) {
         if (end == std::string::npos) break;
         segment = end + 1;
     }
-    for (std::size_t index = 0; index < path.size();) {
-        const auto first = static_cast<unsigned char>(path[index++]);
-        if (first < 128) continue;
-        const int length = first >= 0xc2 && first <= 0xdf ? 1 : first >= 0xe0 && first <= 0xef ? 2 :
-            first >= 0xf0 && first <= 0xf4 ? 3 : -1;
-        require(length > 0 && index + length <= path.size(), "Office path is not UTF-8");
-        std::uint32_t point = first & ((1 << (6 - length)) - 1);
-        for (int tail = 0; tail < length; ++tail) {
-            const auto next = static_cast<unsigned char>(path[index++]);
-            require((next & 0xc0) == 0x80, "Office path is not UTF-8");
-            point = (point << 6) | (next & 0x3f);
-        }
-        require(point >= (length == 1 ? 0x80u : length == 2 ? 0x800u : 0x10000u) && point <= 0x10ffff &&
-            !(point >= 0xd800 && point <= 0xdfff), "Office path is not canonical UTF-8");
-    }
+    validateUtf8(path);
     constexpr char hex[] = "0123456789ABCDEF";
     std::string result = "file://";
     for (unsigned char byte : path) {
@@ -122,14 +132,87 @@ void Session::validateDocument(LibreOfficeKitDocument* document) {
     require(api->nSize >= offsetof(LibreOfficeKitDocumentClass, paintPartTile) + sizeof(api->paintPartTile) &&
         api->destroy && api->saveAs && api->getDocumentType && api->getParts && api->getPart && api->setPart && api->getPartName &&
         api->paintTile && api->getTileMode && api->getDocumentSize && api->initializeForRendering &&
-        api->registerCallback && api->getPartPageRectangles && api->getView && api->setView && api->paintPartTile,
+        api->registerCallback && api->getPartPageRectangles && api->getView && api->setView && api->paintPartTile && api->postUnoCommand,
         "Office document API version is incomplete");
 }
 
-void Session::callback(int type, const char*, void* data) noexcept {
+void Session::callback(int type, const char* payload, void* data) noexcept {
     // 回调可能来自 LOK 内部线程，不能调用 JNI、等待工作线程或触碰 Compose。
+    auto* session = static_cast<Session*>(data);
     if (type == LOK_CALLBACK_INVALIDATE_TILES || type == LOK_CALLBACK_DOCUMENT_SIZE_CHANGED)
-        static_cast<Session*>(data)->revision_.fetch_add(1);
+        session->revision_.fetch_add(1);
+    if (type != LOK_CALLBACK_UNO_COMMAND_RESULT) return;
+    try {
+        const auto length = payload ? strnlen(payload, 65537) : 0;
+        std::lock_guard<std::mutex> guard(session->resultsMutex_);
+        if (length == 0 || length > 65536 || session->commandResults_.size() >= 64 ||
+            session->resultBytes_ + length > 262144) {
+            session->resultsLost_.store(true);
+            return;
+        }
+        session->commandResults_.emplace_back(payload, length);
+        session->resultBytes_ += length;
+    } catch (...) {
+        // noexcept 回调不能抛入上游；分配失败也必须使消费者得知通知不再完整，禁止猜测成功。
+        session->resultsLost_.store(true);
+    }
+}
+
+void Session::postCommand(const std::string& command, const std::string& arguments) {
+    checkDocument();
+    // 带内容参数的 InsertText 在固定上游没有返回值，不能由 failure 猜成成功。
+    require(arguments == "{}", "Office reviewed commands do not accept arguments");
+    const auto name = command.substr(0, command.find('?'));
+    const bool allowed = name == ".uno:Bold" || name == ".uno:Italic" ||
+        name == ".uno:Underline" || name == ".uno:Undo" || name == ".uno:Redo" || name == ".uno:SelectAll";
+    require(allowed, "Office command is not exposed for this document");
+    dispatchCommand(command, name);
+}
+
+void Session::commitText(const std::string& command, const std::string& text) {
+    checkDocument();
+    validateInvocation(command, ".uno:Paste");
+    require(document_->pClass->getDocumentType(document_) == LOK_DOCTYPE_TEXT,
+        "Office text commit is not exposed for this document");
+    require(!text.empty() && text.size() <= 65536 && text.find('\0') == std::string::npos,
+        "Office committed text is invalid");
+    validateUtf8(text);
+    require(LIBREOFFICEKIT_DOCUMENT_HAS(document_, setClipboard) && document_->pClass->setClipboard,
+        "Office text clipboard API is unavailable");
+    require(!resultsLost_.load(), "Office command notifications are incomplete");
+    // 当前 view 的 LOKClipboard，不触碰 Android 系统剪贴板。仅设置内容不算编辑完成。
+    const char* mime = "text/plain;charset=utf-8";
+    const char* data = text.data();
+    const std::size_t size = text.size();
+    require(document_->pClass->setClipboard(document_, 1, &mime, &size, &data) != 0,
+        "Office text clipboard rejected the content");
+    checkError("Office text clipboard preparation failed");
+    // 无内容参数的 Paste 走 SfxRequest::IsDone；有参数的 InsertText 与 doc_paste(bool)
+    // 不能提供同等完成证据。真正的完成仍由带身份的 UNO_RESULT 返回，而非此函数返回。
+    dispatchCommand(command, ".uno:Paste");
+}
+
+void Session::dispatchCommand(const std::string& command, const std::string& name) {
+    validateInvocation(command, name);
+    require(document_->pClass->getDocumentType(document_) == LOK_DOCTYPE_TEXT,
+        "Office command is not exposed for this document");
+    require(!resultsLost_.load(), "Office command notifications are incomplete");
+    document_->pClass->postUnoCommand(document_, command.c_str(), "{}", true);
+    checkError("Office command submission failed; outcome is unknown");
+}
+
+std::vector<std::string> Session::takeCommandResults() {
+    checkDocument();
+    std::lock_guard<std::mutex> guard(resultsMutex_);
+    require(!resultsLost_.load(), "Office command notifications are incomplete");
+    std::vector<std::string> results;
+    results.reserve(commandResults_.size());
+    while (!commandResults_.empty()) {
+        results.push_back(std::move(commandResults_.front()));
+        commandResults_.pop_front();
+    }
+    resultBytes_ = 0;
+    return results;
 }
 
 Description Session::open(const std::string& path, int expectedType) {
@@ -287,5 +370,9 @@ void Session::close() {
     api->destroy(document_);
     document_ = nullptr;
     sourceUrl_.clear();
+    std::lock_guard<std::mutex> guard(resultsMutex_);
+    commandResults_.clear();
+    resultBytes_ = 0;
+    resultsLost_.store(false);
 }
 }

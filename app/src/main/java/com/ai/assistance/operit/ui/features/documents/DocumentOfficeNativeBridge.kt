@@ -24,6 +24,9 @@ internal object DocumentOfficeNativeBridge : DocumentOfficeNativePort {
     override external fun describeNative(): LongArray
     override external fun setPartNative(part: Int): LongArray
     override external fun partNamesNative(): Array<ByteArray>
+    override external fun postCommandNative(command: ByteArray, arguments: ByteArray)
+    override external fun commitTextNative(command: ByteArray, text: ByteArray)
+    override external fun takeCommandResultsNative(): Array<ByteArray>
     override external fun inspectNative(path: ByteArray, type: Int): LongArray
     /** 仅写私有候选；true 不代表文件事务或用户目录交付已完成。 */
     override external fun saveNative(path: ByteArray, format: ByteArray): Boolean

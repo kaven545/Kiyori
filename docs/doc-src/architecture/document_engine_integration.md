@@ -136,11 +136,13 @@ Workspace 打开三格式时通过 `DocumentOfficeRuntime` 准备唯一 Engine�
   `DocumentOfficeArgument` 编码 UNO `type/value`，保留 string、boolean、short、long、float、double，
   其中 UNO long 对应 32 位 Int；固定源码不直接处理顶层 double，使用 `any` 包装交给反射解析。
   拒绝非有限浮点、无效命令/参数名及超限输入，最终 JSON 限制为 64 KiB。
-  能力发现、撤销状态、光标/选区和真实命令完成回调需由 bridge 接入后完成。bridge 的 execute
-  必须等到确定的命令完成结果，不能把仅已调用 postUnoCommand 当成编辑完成。
+  已审阅的 Writer 命令由 descriptor 公布；撤销可用状态与光标/选区投影仍待接入。bridge 的 execute
+  等待带调用身份的命令完成结果，不能把仅已调用 postUnoCommand 当成编辑完成。
   固定源码的 `DispatchResultListener::dispatchFinished` 在 DONTKNOW 时省略 `success`；该字段缺失
-  必须保持未知，不能推断成功。普通回调只有 commandName，没有宿主操作 ID，且部分命令在专用分支
-  提前返回；bridge 必须逐类验证回调与完成语义后才公布命令能力，不能只凭 UNO 名称放开所有操作。
+  必须保持未知，不能推断成功。宿主把随机身份附在类型化 URI query 中；标准 Sfx dispatch 按 URL Path
+  分发，结果保留完整 commandName。迟到的同名结果不能完成新调用。Session 回调队列最多 64 项、
+  每项 64 KiB、总计 256 KiB；丢失/溢出标记保持到关闭。15 秒无结果表示未知，不是成功或允许重放。
+  部分图表/公式上下文在专用分支提前返回，仍会明确停写，不能承诺所有上下文都可编辑。
 - 保存先原子进入 SAVING，禁止重复保存和新编辑，等待预约前已接收编辑的完成凭据再开始文件事务。
   等待的编辑在进入 native 前取消时，本次保存明确未开始并保留 READY，用户可核对内容后重新保存；
   native 编辑已经返回确定结果时，即使调用方随后取消，该结果仍纳入保存。编辑结果未知时，保存不得
@@ -202,7 +204,7 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 - `upstream/manifest.json` 记录三个原始头文件与 MPL 许可证的来源路径、固定 commit 和 SHA-256。
   CMake 对照原生 source lock 检查版本及每个文件摘要；文件变化会重新配置，不能以增量构建绕过校验。
   MPL 许可证随 APK 的 `assets/licenses/libreofficekit.MPL-2.0.txt` 保留。
-  桥仅导出 10 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
+  桥仅导出 13 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
   LOK 后续打包仍须核对共享运行时符号兼容，不能通过 pickFirst 随机选择另一版本。
 - bootstrap 直接调用 `libreofficekit_initialize`，false 或 JNI 异常阻止后续 hook；不用忽略该返回值
   的上游 Java wrapper。原生库加载/初始化进入后只允许一次尝试，失败需要重启所属进程。进程级 Office
@@ -212,13 +214,18 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
   不使用 JNI modified UTF-8 编码用户文件名。bootstrap 只接受 Android 私有运行时的 ASCII 路径。
 - Writer 页数来自有界页框，Calc 页数保持未知；part、几何与像素格式明确验证。使用 paintPartTile
   保留活动 part/view，避免后台预览切换用户选区；瓦片记录绘制开始时的失效修订。native callback 只
-  原子增加修订，不回调 JNI 或等待 UI；后端已通过 Engine 串行通道适配主动失效轮询，
-  可见视口驱动仍待接线。
+  原子增加修订，并将命令结果放入独立有界队列，不回调 JNI 或等待 UI；后端通过 Engine 串行通道
+  适配主动失效轮询，已由可见 STARTED 画布驱动。
 - 同格式 saveAs 不带 TakeOwnership，拒绝同工作路径；独立回读带 ReadOnly=true，完成或失败都释放
   回读文档并恢复活动 view。原生打开后验证失败仍保留句柄，直到明确 close，不能提前释放工作副本。
   JNI 原语返回不替代 DocumentOfficeFiles 的密封、格式校验和最终目录交付。
-- 尚未开放 UNO/键盘/输入法能力；命令完成、实时视口和对象编辑仍属后续工作。资源生成已提供独立入口。原生返回错误
-  只上报固定操作名，不将可能含私有正文/路径的 LOK 错误字符串写入日志。
+- 已开放的 Writer 格式命令仅限 `Bold`、`Italic`、`Underline`、`Undo`、`Redo`、`SelectAll`，每次 URI
+  带随机 `KiyoriInvocation` 身份并等待完整 UNO_RESULT。`InsertText` 明确未开放：固定上游的
+  `FN_INSERT_STRING` 不设置返回值，不能把失败回调解释成文字已经写入。
+- 已新增独立 `commitText` 原语：宿主先将已确认的 UTF-8 文本写入当前 LOK 私有 clipboard，再以带身份的
+  `.uno:Paste` dispatch 提交并等待完成；不使用 Android 系统剪贴板，不接受 NUL/孤立代理/超长文本。
+  组合输入、光标选择、撤销栈的 UI 接线和真实设备输入法验收仍待后续。资源生成已提供独立入口。
+  原生返回错误只上报固定操作名，不将可能含私有正文/路径的 LOK 错误字符串写入日志。
 
 `ci/test/test_office_native_bridge.py` 在 Linux g++/JDK 或显式 WSL 上编译真实 C++ 与 JNI，使用 LOK C
 函数表替身验证内存和调用合同，并以 `-Xcheck:jni` 验证符号与 bootstrap 失败传播。测试不会打开真实

@@ -8,6 +8,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <deque>
+#include <mutex>
 
 namespace kiyori::office {
 
@@ -39,6 +41,9 @@ public:
     Description describe();
     Description setPart(int part);
     std::vector<std::string> partNames();
+    void postCommand(const std::string& command, const std::string& arguments);
+    void commitText(const std::string& command, const std::string& text);
+    std::vector<std::string> takeCommandResults();
     Tile paint(const TileSpec& spec);
     bool save(const std::string& path, const std::string& format);
     Description inspect(const std::string& path, int expectedType);
@@ -51,8 +56,13 @@ private:
     const std::thread::id thread_;
     std::string sourceUrl_;
     std::atomic<std::uint64_t> revision_{0};
+    std::mutex resultsMutex_;
+    std::deque<std::string> commandResults_;
+    std::size_t resultBytes_ = 0;
+    std::atomic<bool> resultsLost_{false};
     void checkThread() const;
     void checkDocument() const;
+    void dispatchCommand(const std::string& command, const std::string& name);
     void checkError(const char* operation);
     void validateDocument(LibreOfficeKitDocument* document);
     Description describe(LibreOfficeKitDocument* document);

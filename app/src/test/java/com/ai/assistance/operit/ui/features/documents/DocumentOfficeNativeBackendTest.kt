@@ -1,12 +1,40 @@
 package com.ai.assistance.operit.ui.features.documents
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.TimeoutCancellationException
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class DocumentOfficeNativeBackendTest {
+    @Test fun `text uses explicit UTF8 commit and waits for its Paste completion`() = runTest {
+        val port = Port()
+        val backend = DocumentOfficeNativeBackend(port)
+        val descriptor = backend.open(source()) {}
+        assertTrue(descriptor.canCommitText)
+        assertFalse(descriptor.commands.contains(".uno:InsertText"))
+        assertFalse(descriptor.commands.contains(".uno:Paste"))
+        assertTrue(backend.commitText("中文😀\n确认输入").changed)
+        assertEquals(listOf("中文😀\n确认输入"), port.committedText)
+        assertTrue(port.submittedCommands.single().startsWith(".uno:Paste?KiyoriInvocation:string="))
+        backend.close()
+    }
+
+    @Test fun `text without completion times out once and invalid text never crosses JNI`() = runTest {
+        val port = Port()
+        val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        try { backend.commitText("\uD800"); fail("Expected invalid Unicode") } catch (_: IllegalArgumentException) { }
+        assertTrue(port.committedText.isEmpty())
+        port.acknowledge = false
+        try { backend.commitText("文字"); fail("Expected unknown result") } catch (_: TimeoutCancellationException) { }
+        assertEquals(listOf("文字"), port.committedText)
+        assertEquals(1, port.submittedCommands.size)
+        backend.close()
+    }
     // 真实 Writer 的 getParts 返回物理页框数，因此两页文档的 parts 必须是 2 而不是 1。
     private fun writer() = longArrayOf(0, 2, 0, 12000, 37000, 2, 0, 0, 12000, 18000, 0, 19000, 12000, 18000)
     private fun source() = DocumentOfficeSource("/private/中文😀.docx", DocumentKind.DOCX, "source", 0)
@@ -174,7 +202,7 @@ class DocumentOfficeNativeBackendTest {
     @Test fun `unsupported commands and other threads cannot touch native document`() = runBlocking {
         val port = Port(); val backend = DocumentOfficeNativeBackend(port)
         backend.open(source()) {}
-        rejected { runBlocking { backend.execute(DocumentOfficeCommand(4, ".uno:Bold")) } }
+        rejected { runBlocking { backend.execute(DocumentOfficeCommand(4, ".uno:Save")) } }
         val executor = Executors.newSingleThreadExecutor()
         try {
             assertTrue(executor.submit<Boolean> {
@@ -226,6 +254,43 @@ class DocumentOfficeNativeBackendTest {
         backend.close()
     }
 
+    @Test fun `native commands correlate full invocation and ignore delayed same-name result`() = runTest {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        val descriptor = backend.open(source()) {}
+        assertFalse(descriptor.commands.contains(".uno:InsertText"))
+        assertTrue(descriptor.canCommitText)
+        assertFalse(descriptor.commands.contains(".uno:Save"))
+        assertTrue(backend.execute(DocumentOfficeCommand(1, ".uno:Bold")).changed)
+        val earlier = port.submittedCommands.single()
+        port.commandResults = arrayOf(JSONObject().put("commandName", earlier).put("success", false).toString().toByteArray())
+        assertTrue(backend.execute(DocumentOfficeCommand(1, ".uno:Bold")).changed)
+        assertNotEquals(earlier, port.submittedCommands.last())
+        assertEquals(2, port.submittedCommands.size)
+        backend.close()
+    }
+
+    @Test fun `missing command result times out as unknown without resubmission`() = runTest {
+        val port = Port().also { it.acknowledge = false }; val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        var timeout = false
+        try { backend.execute(DocumentOfficeCommand(1, ".uno:Bold")) }
+        catch (_: TimeoutCancellationException) { timeout = true }
+        assertTrue(timeout)
+        assertEquals(1, port.submittedCommands.size)
+        backend.close()
+    }
+
+    @Test fun `duplicate current completion cannot quietly acknowledge an inconsistent stream`() = runTest {
+        val port = Port().also { it.acknowledgeTwice = true }; val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        var rejected = false
+        try { backend.execute(DocumentOfficeCommand(1, ".uno:Bold")) }
+        catch (_: IllegalStateException) { rejected = true }
+        assertTrue(rejected)
+        assertEquals(1, port.submittedCommands.size)
+        backend.close()
+    }
+
     private inner class Port : DocumentOfficeNativePort {
         var revision = 0L
         var geometry = writer()
@@ -245,6 +310,11 @@ class DocumentOfficeNativeBackendTest {
         var duringDescribe: (() -> Unit)? = null
         var selectedPart = 0
         var names: Array<ByteArray>? = null
+        val submittedCommands = mutableListOf<String>()
+        val committedText = mutableListOf<String>()
+        var commandResults: Array<ByteArray> = emptyArray()
+        var acknowledge = true
+        var acknowledgeTwice = false
         var lastPart = -1
         override fun revisionNative() = revision
         override fun openNative(path: ByteArray, type: Int): LongArray {
@@ -255,6 +325,20 @@ class DocumentOfficeNativeBackendTest {
         override fun describeNative(): LongArray { descriptions++; duringDescribe?.invoke(); return geometry.copyOf().also { if (it.size > 2) it[2] = selectedPart.toLong() } }
         override fun setPartNative(part: Int): LongArray { lastPart = part; selectedPart = part; return describeNative() }
         override fun partNamesNative(): Array<ByteArray> = names ?: Array(geometry[1].toInt()) { "工作表😀$it".toByteArray(Charsets.UTF_8) }
+        override fun postCommandNative(command: ByteArray, arguments: ByteArray) {
+            val uri = command.toString(Charsets.UTF_8)
+            submittedCommands += uri
+            if (acknowledge) {
+                val result = JSONObject().put("commandName", uri).put("success", true).toString().toByteArray(Charsets.UTF_8)
+                commandResults += result
+                if (acknowledgeTwice) commandResults += result
+            }
+        }
+        override fun commitTextNative(command: ByteArray, text: ByteArray) {
+            committedText += text.toString(Charsets.UTF_8)
+            postCommandNative(command, "{}".toByteArray())
+        }
+        override fun takeCommandResultsNative(): Array<ByteArray> = commandResults.also { commandResults = emptyArray() }
         override fun inspectNative(path: ByteArray, type: Int): LongArray {
             lastPath = path.toString(Charsets.UTF_8); lastType = type; return geometry.copyOf()
         }
