@@ -359,3 +359,36 @@ Debug 构建 3m 21s 成功，架构边界、正式准备、文档检查（535 �
 `doc_postUnoCommand`：DONTKNOW 结果省略 success，普通通知没有宿主操作 ID，部分专用分支提前返回。
 这些属于待接入 bridge 必须处理的真实约束，不能把 postUnoCommand 返回当成编辑完成；尚无 native
 命令、页面编辑、格式往返或设备证据。原生构建依赖安装仍待已提出的授权问题答复，总目标继续开放。
+
+## P3 Markdown 行内排版与链接
+
+2026-09-18，从已推送的 `6a39241519f68eed67fa782e7bad7770305f8db1` 继续。真实 C++ 宿主探针确认
+现有静态入口会将 `*`、`plain **`、`<br` 的尾部吞掉，`**unclosed` 的开头标记也已提前隐藏。
+因此不直接复用聊天流式解析器；聊天结束收尾缺陷保留为独立修复项，不把它视为静态文件解析合同。
+
+采用固定 `org.commonmark:commonmark:0.30.0` 的 AST 和 UTF-16 SourceSpan 派生行内视觉与原文映射，
+复用现有 Material Text、完整原文所有者、物理分段和书签。官方 Maven 元数据、源码包与许可证已核对，
+核心库无运行时传递依赖，Java 11/API 19 基线符合本项目；BSD-2-Clause 许可证随 APK assets 保留。
+相较另写分隔符解析器，这一路径能复用成熟的嵌套、转义、实体与未闭合语法规则。
+
+计划覆盖粗体、斜体、行内代码、链接标签与目标、转义/实体、跨分段样式和搜索定位。图片与 HTML
+保持静态源文字，不自动访问资源。链接需显式检查目标后交给既有浏览器，离开前保留未保存草稿。
+解析与投影限制结构复杂度和嵌套，超限明确报错；不截断后保存。验证真实 parser AST、恶意输入、
+源文映射与跳转事务，再串行 Debug 和 APK 依赖/许可证核验。回滚只撤销本阶段差异，不迁移用户数据。
+
+研究来源（2026-09-18）：[固定源码与 Android/Java 要求](https://github.com/commonmark/commonmark-java/tree/commonmark-parent-0.30.0)、
+[Maven 0.30.0 POM](https://repo.maven.apache.org/maven2/org/commonmark/commonmark/0.30.0/commonmark-0.30.0.pom)。
+官方 JAR SHA-256 为 `090F0A758AC2F4F51AA86DFF9DFF0FDF7403666D0EFD29F59886DC8E8B1EAC53`。
+
+本阶段 `*Document*Test` 最终 179 项，0 失败、0 错误、0 跳过（3m 22s）；其中新增行内解析 12 项，
+Workspace 31 项。覆盖真实 AST、600 组固定随机标点输入、未闭合语法、跨分段、数字实体、NUL、
+嵌套限制、地址策略与草稿失败不得导航。完整架构边界、正式准备、文档检查（535 文件、0 问题）通过。
+
+Debug 构建与依赖解析 2m 51s 成功，实际解析 CommonMark 0.30.0。2026-09-18 10:18:33 的 APK 为
+479405333 字节，`com.kiyori / 45 / 0.1.0`，minSdk 26、target 36；V2 签名与 16 KiB zipalign 通过。
+APK 中核实解析器 DEX、`org/commonmark/internal/util/entities.txt` 和 `assets/licenses/commonmark.LICENSE.txt`。
+SHA-256：`D39BF7C414A5F587CAEA1230F3967F40F79E07DB92725C50EB5450E409E6E0AC`。
+
+搜索仍匹配源文后投影高亮，未实现跨隐藏标记的可视文本检索。表格、公式、完整嵌套块、图片与书内
+锚点仍待后续；本阶段不是完整 Markdown 排版引擎。未安装 APK、操作设备或调用真实模型，触控选区、
+链接弹窗布局与跨页面返回仍待现场验收。原生 Office 后端及总 Goal 保持进行中。

@@ -69,6 +69,33 @@ class DocumentWorkspaceTest {
 
     private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
 
+    @Test fun `web navigation preserves the current document and waits for dirty draft`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.update("dirty")
+        val current = workspace.document
+        val opened = mutableListOf<String>()
+        workspace.openWebLink("https://example.test/path", opened::add)
+        assertTrue(opened.isEmpty())
+        assertTrue(workspace.visible)
+        scheduler.runCurrent()
+        assertEquals(listOf("https://example.test/path"), opened)
+        assertSame(current, workspace.document)
+        assertFalse(workspace.visible)
+        assertTrue(File(root, "document_workbench/draft.json").isFile)
+    }
+
+    @Test fun `failed draft and unsafe links never navigate away`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("dirty")
+        val opened = mutableListOf<String>()
+        workspace.openWebLink("javascript:alert(1)", opened::add); scheduler.runCurrent()
+        assertTrue(opened.isEmpty()); assertTrue(workspace.visible)
+        failDraft = true
+        workspace.openWebLink("https://example.test", opened::add); scheduler.runCurrent()
+        assertTrue(opened.isEmpty()); assertTrue(workspace.visible)
+        assertFalse(workspace.busy)
+        assertEquals("dirty", workspace.document!!.text)
+    }
+
     @Test fun `markdown revision refreshes real outline and rejects stale parsed sections`() = runTest(dispatcher) {
         val workspace = workspace(DocumentKind.MARKDOWN); open(workspace)
         val initial = workspace.document!!

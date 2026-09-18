@@ -23,6 +23,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.ClipEntry
+import android.content.ClipData
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -45,12 +48,16 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalMaterial3Api::class, kotlinx.coroutines.FlowPreview::class)
 @Composable
 internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Unit, onSave: () -> Unit,
-    onSettings: () -> Unit, onClose: () -> Unit, onOpenOffice: (() -> Unit)?, modifier: Modifier = Modifier) {
+    onSettings: () -> Unit, onClose: () -> Unit, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit,
+    modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
     var edit by rememberSaveable(document.id) { mutableStateOf(document.editable && (document.kind == DocumentKind.CODE || document.source.startsWith("draft:"))) }
     var panel by rememberSaveable(document.id) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
+    var pendingLink by remember(document.id, document.revision) { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboard.current
+    val linkScope = rememberCoroutineScope()
     var find by rememberSaveable(document.id) { mutableStateOf(false) }
     var goToLine by remember { mutableStateOf(false) }
     var interaction by remember(document.id) { mutableStateOf(EditorInteractionState()) }
@@ -240,7 +247,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
                                                 }
                                                 if (projection != null) DocumentMarkdownText(projection, workspace.fontSize,
                                                     workspace.editorPreferences.lineSpacing, text, search.takeIf { find },
-                                                    Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it })
+                                                    Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it }, onLink = { pendingLink = it })
                                                 else {
                                                     val highlight = MaterialTheme.colorScheme.tertiaryContainer
                                                     val styled = remember(text, search, find, highlight) { buildAnnotatedString {
@@ -280,6 +287,27 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
         if (!wide && panel == "ai") ModalBottomSheet(onDismissRequest = { workspace.cancelAi(); panel = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             DocumentAiPanel(workspace, section?.text.orEmpty(), interaction, onClose = { workspace.cancelAi(); panel = "" }, modifier = Modifier.fillMaxHeight(.88f))
         }
+    }
+    pendingLink?.let { target ->
+        val problem = remember(target) { runCatching { documentWebLink(target) }.exceptionOrNull()?.message }
+        AlertDialog(onDismissRequest = { pendingLink = null }, title = { Text("打开文档中的链接") }, text = {
+            Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                Text("请核对目标地址。打开后将在浏览器的新标签中查看，当前文档会保留。", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                SelectionContainer { Text(target.take(DOCUMENT_LINK_LIMIT), style = MaterialTheme.typography.bodySmall) }
+                problem?.let { Text(it, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error) }
+            }
+        }, confirmButton = { TextButton(enabled = problem == null && !workspace.busy, onClick = {
+            workspace.openWebLink(target, onOpenWebLink); pendingLink = null
+        }) { Text("打开链接") } }, dismissButton = {
+            Row {
+                TextButton(enabled = target.length <= DOCUMENT_LINK_LIMIT, onClick = {
+                    linkScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("链接", target))) }
+                    pendingLink = null
+                }) { Text("复制地址") }
+                TextButton(onClick = { pendingLink = null }) { Text("取消") }
+            }
+        })
     }
     if (info) AlertDialog(onDismissRequest = { info = false }, title = { Text("文件信息") }, text = { SelectionContainer { Text("${document.name}\n\n${document.kind.label}\n${document.snapshot.length()} 字节\n\n${document.source}\n\n${document.content.notice ?: "文本修改采用另存副本。"}", Modifier.verticalScroll(rememberScrollState())) } }, confirmButton = { TextButton(onClick = { info = false }) { Text("关闭") } })
     if (goToLine) {

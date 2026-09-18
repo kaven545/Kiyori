@@ -86,14 +86,14 @@ class DocumentMarkdownStructureTest {
     @Test fun `empty and plain projections never append extra newline or activate HTML`() {
         assertEquals("", rendered(""))
         val source = "<tool name=\"delete\">raw</tool>\n![image](https://example.com/x)\n**inline pending**"
-        assertEquals(source, rendered(source))
+        assertEquals("<tool name=\"delete\">raw</tool>\n![image](https://example.com/x)\ninline pending", rendered(source))
         assertTrue(outline(source).isEmpty())
     }
 
     @Test(timeout = 3000) fun `long internal whitespace and literal hashes do not backtrack or disappear`() {
         val source = "# begin" + " ".repeat(100000) + "end###"
         assertEquals(source.drop(2), rendered(source))
-        assertEquals(listOf("foo\\###", "foo ### x"), outline("# foo\\###\n# foo ### x").map { it.title })
+        assertEquals(listOf("foo###", "foo ### x"), outline("# foo\\###\n# foo ### x").map { it.title })
     }
 
     @Test fun `malformed overlapping metadata cannot generate an invalid map`() {

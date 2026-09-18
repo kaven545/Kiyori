@@ -29,7 +29,8 @@ internal enum class DocumentKind(val label: String, val editable: Boolean = fals
     }
 }
 
-internal data class DocumentSection(val title: String, val text: String, val markdown: List<DocumentMarkdownBlock> = emptyList())
+internal data class DocumentSection(val title: String, val text: String, val markdown: List<DocumentMarkdownBlock> = emptyList(),
+    val markdownChanges: List<DocumentMarkdownChange> = emptyList(), val markdownInlines: List<DocumentMarkdownSpan> = emptyList())
 internal data class DocumentOutlineEntry(val title: String, val section: Int?, val offset: Int = 0, val depth: Int = 0)
 internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null,
     val outline: List<DocumentOutlineEntry> = documentMarkdownOutline(sections))

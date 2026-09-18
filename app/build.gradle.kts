@@ -1368,6 +1368,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
     implementation(libs.jsoup)
+    implementation(libs.commonmark)
     implementation(libs.snakeyaml.engine)
 
     // DataStore dependencies

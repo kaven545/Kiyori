@@ -124,12 +124,23 @@ internal class DocumentWorkspace internal constructor(
     fun dismissError() { error = null; message = null }
     fun dismissMessage() { message = null }
     fun hide() {
+        hideAfter(null)
+    }
+    fun openWebLink(target: String, onOpen: (String) -> Unit) {
+        val url = try { documentWebLink(target) } catch (failure: IllegalArgumentException) { error = failure.message; return }
+        hideAfter { onOpen(url) }
+    }
+    private fun hideAfter(onHidden: (() -> Unit)?) {
         if (busy) return
         cancelAi()
-        if (document?.needsRecovery != true) { visible = false; return }
+        if (document?.needsRecovery != true) { visible = false; onHidden?.invoke(); return }
         busy = true
         persistDraft(immediate = true)
-        scope.launch { draftJob?.join(); if (draftWriteSucceeded) visible = false; busy = false }
+        scope.launch {
+            draftJob?.join()
+            busy = false
+            if (draftWriteSucceeded) { visible = false; onHidden?.invoke() }
+        }
     }
     fun clearDocument(discard: Boolean, hideAfter: Boolean = false) {
         if (busy) return

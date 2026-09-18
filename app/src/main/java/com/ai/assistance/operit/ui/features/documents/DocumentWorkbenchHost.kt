@@ -27,7 +27,8 @@ import kotlinx.coroutines.delay
 
 /** Shell 只挂载一个窗口；页面/面板是呈现状态，正文与事务仍由 Workspace 独占。 */
 @Composable
-internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, onFilesChanged: () -> Unit) {
+internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, onFilesChanged: () -> Unit,
+    onOpenWebLink: (String) -> Unit) {
     val context = LocalContext.current
     val workspace = remember { DocumentWorkspace.getInstance(context) }
     val latestFilesChanged by rememberUpdatedState(onFilesChanged)
@@ -58,7 +59,7 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
         KiyoriSettingsTheme {
             DocumentWindowStyle()
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                DocumentWorkbench(workspace, openOffice)
+                DocumentWorkbench(workspace, openOffice, onOpenWebLink)
             }
         }
     }
@@ -90,7 +91,7 @@ private fun DocumentWindowStyle() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?) {
+internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit) {
     val context = LocalContext.current
     var home by rememberSaveable { mutableStateOf(workspace.document == null) }
     var settings by rememberSaveable { mutableStateOf(false) }
@@ -142,7 +143,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
             } else {
                 DocumentEditorScreen(workspace, onHome = { home = true }, onSave = { save = true },
                     onSettings = { settings = true }, onClose = { if (current.dirty || current.saveUnknown) closeDocument = true else workspace.clearDocument(false) },
-                    onOpenOffice = onOpenOffice, modifier = Modifier.weight(1f))
+                    onOpenOffice = onOpenOffice, onOpenWebLink = onOpenWebLink, modifier = Modifier.weight(1f))
             }
             if (workspace.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())

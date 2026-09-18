@@ -4,11 +4,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontStyle
@@ -17,18 +22,26 @@ import androidx.compose.ui.unit.sp
 /** 安全投影，不复用会执行工具卡或自动加载远端图片的聊天渲染器。 */
 @Composable
 internal fun DocumentMarkdownText(projection: DocumentMarkdownProjection, size: Float, lineSpacing: Float,
-    source: String, search: DocumentSearch?, modifier: Modifier = Modifier, onTextLayout: (TextLayoutResult) -> Unit) {
+    source: String, search: DocumentSearch?, modifier: Modifier = Modifier, onTextLayout: (TextLayoutResult) -> Unit,
+    onLink: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val latestOnLink by rememberUpdatedState(onLink)
     val styled = remember(projection, size, lineSpacing, colors, source, search) { buildAnnotatedString {
         append(projection.text)
         projection.spans.forEach { span ->
             val style = when (span.style) {
                 DocumentMarkdownStyle.HEADING -> SpanStyle(fontSize = (size + (7 - span.level) * 1.5f).sp, fontWeight = FontWeight.Bold)
-                DocumentMarkdownStyle.CODE -> SpanStyle(fontFamily = FontFamily.Monospace, background = colors.surfaceContainerHighest)
+                DocumentMarkdownStyle.CODE, DocumentMarkdownStyle.INLINE_CODE -> SpanStyle(fontFamily = FontFamily.Monospace, background = colors.surfaceContainerHighest)
                 DocumentMarkdownStyle.QUOTE -> SpanStyle(fontStyle = FontStyle.Italic, color = colors.onSurfaceVariant)
+                DocumentMarkdownStyle.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
+                DocumentMarkdownStyle.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
+                DocumentMarkdownStyle.LINK -> SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)
                 DocumentMarkdownStyle.LIST, DocumentMarkdownStyle.FENCE -> SpanStyle()
             }
             addStyle(style, span.start, span.end)
+            span.target?.let { target ->
+                addLink(LinkAnnotation.Clickable(target, TextLinkStyles(style = style), { latestOnLink(target) }), span.start, span.end)
+            }
             if (span.style == DocumentMarkdownStyle.HEADING) {
                 addStyle(ParagraphStyle(lineHeight = ((size + (7 - span.level) * 1.5f) * lineSpacing).sp), span.start, span.end)
             }

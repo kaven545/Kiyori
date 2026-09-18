@@ -4,7 +4,7 @@ internal const val DOCUMENT_SECTION_LIMIT = 8192
 internal const val DOCUMENT_MARKDOWN_RANGE_LIMIT = 131072
 internal const val DOCUMENT_MARKDOWN_OUTLINE_LIMIT = 4096
 
-internal enum class DocumentMarkdownStyle { HEADING, CODE, QUOTE, LIST, FENCE }
+internal enum class DocumentMarkdownStyle { HEADING, CODE, QUOTE, LIST, FENCE, BOLD, ITALIC, INLINE_CODE, LINK }
 
 /** 坐标始终指向原分段的 UTF-16 字符；内容区以外是只在阅读视图隐藏的语法。 */
 internal data class DocumentMarkdownBlock(
@@ -101,7 +101,7 @@ internal fun documentMarkdownSections(text: String, sections: List<DocumentSecti
         }
         offset = if (newline < text.length) newline + 1 else text.length
     }
-    return sections.mapIndexed { index, section -> section.copy(markdown = blocks[index]) }
+    return documentMarkdownInlines(text, sections.mapIndexed { index, section -> section.copy(markdown = blocks[index]) })
 }
 
 /** 倒序扫描避免不可信长空白触发非锚定正则的二次回溯。 */
@@ -125,7 +125,8 @@ internal fun documentMarkdownOutline(sections: List<DocumentSection>): List<Docu
         } }
     }
 
-internal data class DocumentMarkdownSpan(val start: Int, val end: Int, val style: DocumentMarkdownStyle, val level: Int)
+internal data class DocumentMarkdownSpan(val start: Int, val end: Int, val style: DocumentMarkdownStyle, val level: Int,
+    val target: String? = null)
 
 internal class DocumentMarkdownProjection(
     val text: String,
@@ -141,25 +142,42 @@ internal fun projectDocumentMarkdown(section: DocumentSection): DocumentMarkdown
     val positions = IntArray(source.length + 1)
     val display = StringBuilder(source.length)
     val spans = mutableListOf<DocumentMarkdownSpan>()
-    var cursor = 0
-    fun copyUntil(end: Int, visible: Boolean) {
-        while (cursor < end) {
-            positions[cursor] = display.length
-            if (visible) display.append(source[cursor])
-            cursor++
-        }
-        positions[cursor] = display.length
-    }
+    val hidden = BooleanArray(source.length)
+    var previousBlockEnd = 0
     section.markdown.forEach { block ->
-        require(block.start >= cursor && block.start <= block.contentStart && block.contentStart <= block.contentEnd &&
+        require(block.start >= previousBlockEnd && block.start <= block.contentStart && block.contentStart <= block.contentEnd &&
             block.contentEnd <= block.end && block.end <= source.length) { "Markdown 阅读结构与正文不一致" }
-        copyUntil(block.start, true)
-        copyUntil(block.contentStart, false)
-        val start = display.length
-        copyUntil(block.contentEnd, true)
-        if (display.length > start) spans += DocumentMarkdownSpan(start, display.length, block.style, block.level)
-        copyUntil(block.end, false)
+        hidden.fill(true, block.start, block.contentStart)
+        hidden.fill(true, block.contentEnd, block.end)
+        previousBlockEnd = block.end
     }
-    copyUntil(source.length, true)
+    val replacements = section.markdownChanges.filter { it.replacement.isNotEmpty() }.sortedBy { it.start }
+    var replacementEnd = 0
+    replacements.forEach { require(it.start >= replacementEnd); replacementEnd = it.end }
+    section.markdownChanges.forEach {
+        require(it.start >= 0 && it.end >= it.start && it.end <= source.length) { "Markdown 行内映射越界" }
+        if (it.replacement.isEmpty()) hidden.fill(true, it.start, it.end)
+    }
+    var cursor = 0
+    var replacementIndex = 0
+    while (cursor < source.length) {
+        positions[cursor] = display.length
+        val replacement = replacements.getOrNull(replacementIndex)?.takeIf { it.start == cursor }
+        if (replacement != null) {
+            positions.fill(display.length, cursor, replacement.end)
+            display.append(replacement.replacement)
+            cursor = replacement.end; replacementIndex++
+        } else { if (!hidden[cursor]) display.append(source[cursor]); cursor++ }
+    }
+    positions[source.length] = display.length
+    section.markdown.forEach { block ->
+        val start = positions[block.contentStart]; val end = positions[block.contentEnd]
+        if (end > start) spans += DocumentMarkdownSpan(start, end, block.style, block.level)
+    }
+    section.markdownInlines.forEach { span ->
+        require(span.start in 0..span.end && span.end <= source.length)
+        val start = positions[span.start]; val end = positions[span.end]
+        if (end > start) spans += span.copy(start = start, end = end)
+    }
     return DocumentMarkdownProjection(display.toString(), spans, positions)
 }

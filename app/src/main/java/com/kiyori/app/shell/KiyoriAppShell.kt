@@ -842,6 +842,9 @@ internal fun KiyoriAppShell(
         DocumentWorkbenchHost(onOpenOffice = onOpenDocumentOffice, onFilesChanged = {
             fileManagerViewModel?.categoryCatalog?.invalidate()
             fileManagerViewModel?.refreshVisibleDirectories()
+        }, onOpenWebLink = { url ->
+            onOpenBookmarkInTab(url, true)
+            latestOnStateChange(latestState.openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME))
         })
     }
 }

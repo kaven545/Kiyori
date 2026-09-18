@@ -12,6 +12,10 @@ AI 修订归唯一 `DocumentWorkspace`，办公执行仍归 ToolPkg；见[文档
 原 Shell 状态并恢复文档工作台；独立于仅在抽屉打开时有效的选择回调。相应根哈希与精确 import
 同步，普通 AI 抽屉、设置和浏览器返回逻辑不变。
 
+同日 Markdown 链接接线经审阅后，Shell 归一化哈希由 `868593A9` 更新为 `62356CEE`：用户检查
+并确认地址、Workspace 完成草稿保留后，调用现有 `onOpenBookmarkInTab` 并切到原浏览器页面。
+不增加 Shell 状态、import 或运行时所有者；文档继续由原 Workspace 保留。
+
 2026-09-18 性能轮次经源码审查，将 Application 的后台职责偏好读取改为应用协程挂起读取，
 同步更新 `m03-application-normalized-sha256.txt`；原启用条件、服务所有者与失败日志保留。
 线程边界及验收见[运行性能专项](../../docs/TODO/runtime_performance_refinement/index.md)。
