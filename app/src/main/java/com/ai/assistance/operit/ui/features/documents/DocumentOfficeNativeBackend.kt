@@ -123,8 +123,16 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
     }
 
     override suspend fun describe(): DocumentOfficeDescriptor {
+        return geometry().descriptor
+    }
+
+    override suspend fun geometry(): DocumentOfficeGeometry {
         checkReady()
-        return descriptor(native.describeNative(), requireNotNull(format)).also { syncRevision() }
+        syncRevision()
+        return decodeDocumentOfficeGeometry(native.describeNative()).also {
+            check(it.descriptor.type == requireNotNull(format).type) { "原生办公格式与来源不一致" }
+            syncRevision()
+        }
     }
 
     override suspend fun pollInvalidations() { checkReady(); syncRevision() }

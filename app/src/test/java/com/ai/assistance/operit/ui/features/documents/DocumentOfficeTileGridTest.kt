@@ -76,6 +76,40 @@ class DocumentOfficeTileGridTest {
         grid.requests(1, 0, 0, 0, 0, 4, 4, maxTiles = 16).forEach { it.validate() }
     }
 
+    @Test(timeout = 3000) fun `huge visible grid allocates only a bounded frontier`() {
+        val grid = DocumentOfficeTileGrid(Int.MAX_VALUE, Int.MAX_VALUE, 256, 256.0)
+        val requests = grid.requests(1, 0, 0, 0, 0, Int.MAX_VALUE, Int.MAX_VALUE, 256)
+        assertEquals(256, requests.size)
+        assertEquals(256, requests.map { it.leftTwips to it.topTwips }.toSet().size)
+        requests.forEach { it.validate() }
+    }
+
+    @Test fun `bounded traversal matches exhaustive distance ordering across viewport edges and ties`() {
+        val random = java.util.Random(431)
+        repeat(300) {
+            val grid = DocumentOfficeTileGrid(1 + random.nextInt(500), 1 + random.nextInt(500), 16, 1.0)
+            val left = random.nextInt(600); val top = random.nextInt(600)
+            val width = 1 + random.nextInt(600); val height = 1 + random.nextInt(600)
+            val budget = 1 + random.nextInt(40)
+            val centerX = left + width / 2.0; val centerY = top + height / 2.0
+            val expected = (0 until grid.rows).flatMap { row -> (0 until grid.columns).map { col -> row to col } }
+                .filter { (row, col) ->
+                    col * 16 < left + width && (col + 1) * 16 > left &&
+                        row * 16 < top + height && (row + 1) * 16 > top &&
+                        left < grid.documentWidthTwips && top < grid.documentHeightTwips
+                }.sortedWith(compareBy<Pair<Int, Int>>({ (row, col) ->
+                    val dx = col * 16 + 8 - centerX; val dy = row * 16 + 8 - centerY
+                    dx * dx + dy * dy
+                }, { it.first }, { it.second })).take(budget)
+            val actual = grid.requests(1, 0, 0, left, top, width, height, budget)
+                .map { it.topTwips / 16 to it.leftTwips / 16 }
+            assertEquals("viewport $left,$top,$width,$height", expected, actual)
+        }
+        val grid = DocumentOfficeTileGrid(64, 64, 16, 1.0)
+        assertEquals(listOf(1 to 1, 1 to 2, 2 to 1, 2 to 2),
+            grid.requests(1, 0, 0, 0, 0, 64, 64, 4).map { it.topTwips / 16 to it.leftTwips / 16 })
+    }
+
     @Test fun `cache evicts least recently used tiles within its byte budget`() {
         val cache = DocumentOfficeTileCache<String>(maxBytes = 30) { it.length }
         cache.retain(1, 0)

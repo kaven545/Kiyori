@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.ui.features.documents
 
 import kotlin.math.roundToInt
+import kotlin.math.ceil
+import java.util.PriorityQueue
 
 /**
  * 瓦片缓存键只描述几何位置与缩放档位。代际与渲染修订不进入键：它们决定整批缓存是否作废，
@@ -71,23 +73,32 @@ internal class DocumentOfficeTileGrid(
         if (columnRange.isEmpty() || rowRange.isEmpty()) return emptyList()
         val centerX = leftTwips + widthTwips / 2.0
         val centerY = topTwips + heightTwips / 2.0
-        return rowRange.flatMap { row -> columnRange.map { column -> row to column } }
-            .sortedWith(
-                // 距离相同时按行列固定次序，保证同一视口每次产生一致的请求顺序。
-                compareBy({ (row, column) ->
-                    val tileX = column.toLong() * tileTwips + tileTwips / 2.0
-                    val tileY = row.toLong() * tileTwips + tileTwips / 2.0
-                    (tileX - centerX) * (tileX - centerX) + (tileY - centerY) * (tileY - centerY)
-                }, { it.first }, { it.second })
-            )
-            .take(maxTiles)
-            .map { (row, column) ->
+        // 从距离最小的格子向四邻域展开。距离在离开中心的每条轴上单调递增，因此堆顶始终
+        // 是尚未取出的最近块；中间集合最多 1+4*maxTiles，不能先枚举整张巨型网格再 take。
+        val pending = PriorityQueue(compareBy<Pair<Int, Int>>({ (row, column) ->
+            val tileX = column.toLong() * tileTwips + tileTwips / 2.0
+            val tileY = row.toLong() * tileTwips + tileTwips / 2.0
+            (tileX - centerX) * (tileX - centerX) + (tileY - centerY) * (tileY - centerY)
+        }, { it.first }, { it.second }))
+        val visited = HashSet<Pair<Int, Int>>()
+        fun offer(row: Int, column: Int) {
+            if (row in rowRange && column in columnRange && visited.add(row to column)) pending.add(row to column)
+        }
+        // 两块等距时选较小行列，与后续堆排序保持相同的稳定规则。
+        offer((ceil(centerY / tileTwips) - 1).toInt().coerceIn(rowRange),
+            (ceil(centerX / tileTwips) - 1).toInt().coerceIn(columnRange))
+        return buildList {
+            while (pending.isNotEmpty() && size < maxTiles) {
+                val (row, column) = pending.remove()
                 val (tileWidth, pixelWidth) = extent(column, documentWidthTwips)
                 val (tileHeight, pixelHeight) = extent(row, documentHeightTwips)
-                DocumentOfficeTileRequest(generation, renderRevision, part,
+                add(DocumentOfficeTileRequest(generation, renderRevision, part,
                     column * tileTwips, row * tileTwips, tileWidth, tileHeight, pixelWidth, pixelHeight)
-                    .also { it.validate() }
+                    .also { it.validate() })
+                offer(row - 1, column); offer(row + 1, column)
+                offer(row, column - 1); offer(row, column + 1)
             }
+        }
     }
 
     fun keyOf(part: Int, request: DocumentOfficeTileRequest): DocumentOfficeTileKey =

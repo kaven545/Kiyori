@@ -773,6 +773,87 @@ class DocumentOfficeEngineTest {
         assertEquals(2, backend.commandsAtSave.single())
     }
 
+    @Test fun `view publishes real canvas with matching generation revision and descriptor`() = runTest(dispatcher) {
+        open()
+        val view = requireNotNull(engine.refreshView(engine.state.value.generation))
+        assertEquals(12000, view.geometry.widthTwips)
+        assertEquals(56000, view.geometry.heightTwips)
+        assertEquals(view.generation, engine.state.value.generation)
+        assertEquals(view.renderRevision, engine.state.value.renderRevision)
+        assertEquals(view.geometry.descriptor, engine.state.value.descriptor)
+        assertSame(view, engine.state.value.view)
+        backend.geometryPages.clear()
+        assertEquals(3, view.geometry.pages.size)
+        backend.invalidations.last().invoke()
+        assertNull(engine.state.value.view)
+    }
+
+    @Test fun `geometry invalidated during query cannot be labelled with the new revision`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        backend.duringGeometry = { backend.invalidations.last().invoke() }
+        assertNull(engine.refreshView(generation))
+        assertNull(engine.state.value.view)
+        backend.duringGeometry = null
+        val view = requireNotNull(engine.refreshView(generation))
+        assertEquals(1L, view.renderRevision)
+    }
+
+    @Test fun `late geometry cannot publish after document replacement`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        val gate = CompletableDeferred<Unit>(); backend.geometryGate = gate
+        val pending = async { engine.refreshView(generation) }; scheduler.runCurrent()
+        engine.open(source("second")); scheduler.runCurrent()
+        assertNull(engine.state.value.view)
+        gate.complete(Unit); scheduler.runCurrent()
+        assertNull(pending.await())
+        assertEquals("second", engine.state.value.source?.identity)
+        assertNull(engine.state.value.view)
+        val calls = backend.calls.toList()
+        rejects { engine.refreshView(generation) }
+        assertEquals(calls, backend.calls)
+    }
+
+    @Test fun `geometry waits for active tile and cancelled queue never touches backend`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.tileGate = gate
+        val tile = async { engine.renderTile(tile()) }; scheduler.runCurrent()
+        val generation = engine.state.value.generation
+        val cancelled = launch { engine.refreshView(generation) }; scheduler.runCurrent()
+        cancelled.cancel(); scheduler.runCurrent()
+        val next = async { engine.refreshView(generation) }; scheduler.runCurrent()
+        assertFalse(backend.calls.contains("geometry"))
+        gate.complete(Unit); scheduler.runCurrent()
+        tile.await(); assertNotNull(next.await())
+        assertEquals(1, backend.calls.count { it == "geometry" })
+        assertEquals(1, backend.maxActive)
+    }
+
+    @Test fun `geometry query failure clears the previous view and stops rendering`() = runTest(dispatcher) {
+        open(); engine.refreshView(engine.state.value.generation)
+        backend.failGeometry = true
+        rejects { engine.refreshView(engine.state.value.generation) }
+        assertNull(engine.state.value.view)
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        rejects { engine.renderTile(tile()) }
+        engine.close().join()
+        assertEquals(DocumentOfficeEngineStatus.CLOSED, engine.state.value.status)
+    }
+
+    @Test fun `save holds geometry queries until its full transaction has returned`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        val gate = CompletableDeferred<Unit>(); backend.saveGate = gate
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        val view = async { engine.refreshView(generation) }; scheduler.runCurrent()
+        assertFalse(backend.calls.contains("geometry"))
+        gate.complete(Unit); scheduler.runCurrent()
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, saving.await().status)
+        assertNotNull(view.await())
+        assertTrue(backend.calls.indexOf("geometry") > backend.calls.indexOf("inspect"))
+    }
+
     private class FakeBackend : DocumentOfficeEngineBackend {
         val calls = mutableListOf<String>()
         val threads = mutableListOf<Thread>()
@@ -785,6 +866,10 @@ class DocumentOfficeEngineTest {
         var pollDelivers = 0
         var saveGate: CompletableDeferred<Unit>? = null
         var describeGate: CompletableDeferred<Unit>? = null
+        var geometryGate: CompletableDeferred<Unit>? = null
+        var duringGeometry: (() -> Unit)? = null
+        var failGeometry = false
+        val geometryPages = (0..2).map { DocumentOfficePageRectangle(0, it * 19000, 12000, 18000) }.toMutableList()
         var commandGate: CompletableDeferred<Unit>? = null
         var failCommand = false
         var afterCommandFailure: (() -> Unit)? = null
@@ -841,6 +926,12 @@ class DocumentOfficeEngineTest {
             DocumentOfficeCommandResult(commandChanged)
         }
         override suspend fun describe() = call("describe") { describeGate?.await(); descriptor }
+        override suspend fun geometry() = call("geometry") {
+            geometryGate?.await()
+            if (failGeometry) error("geometry unavailable")
+            duringGeometry?.invoke()
+            DocumentOfficeGeometry(descriptor, 0, 12000, 56000, geometryPages)
+        }
         override suspend fun save(request: DocumentOfficeWriteRequest) = call("save") {
             writes += request
             commandsAtSave += executedCommands.size

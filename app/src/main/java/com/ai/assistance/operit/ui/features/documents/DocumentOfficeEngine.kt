@@ -120,7 +120,36 @@ internal class DocumentOfficeEngine(
         }
         return rendered.takeIf {
             val latest = _state.value
-            latest.generation == request.generation && latest.renderRevision == request.renderRevision
+            latest.status == DocumentOfficeEngineStatus.READY && latest.generation == request.generation &&
+                latest.renderRevision == request.renderRevision
+        }
+    }
+
+    /**
+     * UI 只消费本 owner 发布的同修订几何。查询也可能触发布局失效；这种结果不能贴上较新的
+     * 修订号发布，否则新瓦片会按旧画布裁剪。返回 null 时由下一次可见视口更新重新查询。
+     */
+    suspend fun refreshView(generation: Long): DocumentOfficeView? = onOfficeLane {
+        checkCurrent(generation, DocumentOfficeEngineStatus.READY)
+        val source = requireNotNull(_state.value.source)
+        try {
+            backend.pollInvalidations()
+            val revision = _state.value.renderRevision
+            val geometry = backend.geometry().let {
+                it.copy(descriptor = it.descriptor.copy(commands = it.descriptor.commands.toSet()), pages = it.pages.toList())
+            }
+            require(geometry.descriptor.type == DocumentOfficeFormat.forKind(source.kind).type) { "办公页面类型与来源不一致" }
+            synchronized(stateLock) {
+                val current = _state.value
+                if (current.generation != generation || current.status != DocumentOfficeEngineStatus.READY ||
+                    current.renderRevision != revision) null
+                else DocumentOfficeView(generation, revision, geometry).also {
+                    _state.value = current.copy(descriptor = geometry.descriptor, view = it)
+                }
+            }
+        } catch (failure: Exception) {
+            failCurrent(generation, "办公页面几何同步失败，已停止渲染")
+            throw failure
         }
     }
 
@@ -224,7 +253,7 @@ internal class DocumentOfficeEngine(
                     }
                     caller.ensureActive()
                     val output = files.complete(sealed, inspected)
-                    updateCurrent(request.generation) { it.copy(descriptor = expected) }
+                    updateCurrent(request.generation) { it.copy(descriptor = expected, view = null) }
                     DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS, output = output)
                 }
             }
@@ -307,7 +336,7 @@ internal class DocumentOfficeEngine(
     private fun invalidate(generation: Long) = updateCurrent(generation) {
         when (it.status) {
             DocumentOfficeEngineStatus.LOADING, DocumentOfficeEngineStatus.READY, DocumentOfficeEngineStatus.SAVING ->
-                it.copy(renderRevision = it.renderRevision + 1)
+                it.copy(renderRevision = it.renderRevision + 1, view = null)
             else -> it
         }
     }
@@ -324,7 +353,7 @@ internal class DocumentOfficeEngine(
     }
 
     private fun failCurrent(generation: Long, message: String) = updateCurrent(generation) {
-        it.copy(status = DocumentOfficeEngineStatus.FAILED, error = message)
+        it.copy(status = DocumentOfficeEngineStatus.FAILED, error = message, view = null)
     }
 
     private suspend fun <T> onOfficeLane(block: suspend () -> T): T = operationLane.withLock {
@@ -343,6 +372,8 @@ internal interface DocumentOfficeEngineBackend {
     suspend fun pollInvalidations()
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult
     suspend fun describe(): DocumentOfficeDescriptor
+    /** 查询活动 part 的真实画布与页框；不能由宿主按纸张/工作表数量猜测。 */
+    suspend fun geometry(): DocumentOfficeGeometry
     /** 不传 TakeOwnership；只写宿主分配的候选路径，SUCCESS 仅代表 native 报告写入成功。 */
     suspend fun save(request: DocumentOfficeWriteRequest): DocumentOfficeSaveResult
     /** 用独立只读文档重新加载已密封输出并关闭，不替换活动 native 文档或执行宏/外链更新。 */
@@ -373,7 +404,11 @@ internal data class DocumentOfficeEngineState(
     val error: String? = null,
     val saveResult: DocumentOfficeSaveResult? = null,
     val renderRevision: Long = 0L,
+    val view: DocumentOfficeView? = null,
 )
+
+/** 与 Engine 状态原子发布的只读投影；失效后清除，不能独立推进修订。 */
+internal data class DocumentOfficeView(val generation: Long, val renderRevision: Long, val geometry: DocumentOfficeGeometry)
 
 internal enum class DocumentOfficeType { WRITER, CALC, IMPRESS, DRAW }
 

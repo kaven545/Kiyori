@@ -185,6 +185,20 @@ class DocumentOfficeNativeBackendTest {
         backend.close()
     }
 
+    @Test fun `geometry queries expose current canvas and deliver invalidation from the query`() = runBlocking {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port); var invalidations = 0
+        backend.open(source()) { invalidations++ }
+        port.geometry = writer().also { it[3] = 15000 }
+        port.duringDescribe = { port.revision++ }
+        val view = backend.geometry()
+        assertEquals(15000, view.widthTwips)
+        assertEquals(37000, view.heightTwips)
+        assertEquals(2, view.pages.size)
+        assertEquals(2, invalidations)
+        backend.close()
+        rejected { runBlocking { backend.geometry() } }
+    }
+
     private inner class Port : DocumentOfficeNativePort {
         var revision = 0L
         var geometry = writer()
@@ -201,13 +215,14 @@ class DocumentOfficeNativeBackendTest {
         var bytesDelta = 0
         var tileRevision: Long? = null
         var duringPaint: (() -> Unit)? = null
+        var duringDescribe: (() -> Unit)? = null
         override fun revisionNative() = revision
         override fun openNative(path: ByteArray, type: Int): LongArray {
             lastPath = path.toString(Charsets.UTF_8); lastType = type; revision++
             if (failOpen) error("native load failed after obtaining handle")
             return geometry.copyOf()
         }
-        override fun describeNative(): LongArray { descriptions++; return geometry.copyOf() }
+        override fun describeNative(): LongArray { descriptions++; duringDescribe?.invoke(); return geometry.copyOf() }
         override fun inspectNative(path: ByteArray, type: Int): LongArray {
             lastPath = path.toString(Charsets.UTF_8); lastType = type; return geometry.copyOf()
         }
