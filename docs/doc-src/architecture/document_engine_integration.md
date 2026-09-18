@@ -111,11 +111,22 @@ LibreOfficeKit 的 Android API 已覆盖：
 - descriptor 明确区分 Writer、Calc、Impress、Draw；未知纸张页数使用 null，不能把 Calc sheet 数
   当作打印页数。布局几何、part 名称和实际页框仍由后续 LOK bridge 提供。
 - 命令只接受当前 descriptor 公布的能力，参数在排队前复制；切换文档后丢弃旧命令结果。
+  接收命令与保存预约共用状态锁，最多保留 64 个尚未完成的编辑（包括旧代际）。每条编辑等待此前
+  同代际的全部完成凭据，不在 native 通道内等待；取消中间编辑不能使后继越过更早的操作。
+  已接收编辑可在 READY/SAVING 执行，保存预约后的新编辑明确拒绝。native 执行抛错即结果未知，
+  本代际进入 FAILED，后续编辑与保存禁止继续；不能自动重试命令。
   `DocumentOfficeArgument` 编码 UNO `type/value`，保留 string、boolean、short、long、float、double，
   其中 UNO long 对应 32 位 Int；固定源码不直接处理顶层 double，使用 `any` 包装交给反射解析。
   拒绝非有限浮点、无效命令/参数名及超限输入，最终 JSON 限制为 64 KiB。
-  能力发现、撤销状态、光标/选区和真实命令完成回调需由 bridge 接入后完成。
-- 保存先原子进入 SAVING，禁止重复保存和编辑。排队中取消可回到 READY；进入后端后异常或取消
+  能力发现、撤销状态、光标/选区和真实命令完成回调需由 bridge 接入后完成。bridge 的 execute
+  必须等到确定的命令完成结果，不能把仅已调用 postUnoCommand 当成编辑完成。
+  固定源码的 `DispatchResultListener::dispatchFinished` 在 DONTKNOW 时省略 `success`；该字段缺失
+  必须保持未知，不能推断成功。普通回调只有 commandName，没有宿主操作 ID，且部分命令在专用分支
+  提前返回；bridge 必须逐类验证回调与完成语义后才公布命令能力，不能只凭 UNO 名称放开所有操作。
+- 保存先原子进入 SAVING，禁止重复保存和新编辑，等待预约前已接收编辑的完成凭据再开始文件事务。
+  等待的编辑在进入 native 前取消时，本次保存明确未开始并保留 READY，用户可核对内容后重新保存；
+  native 编辑已经返回确定结果时，即使调用方随后取消，该结果仍纳入保存。编辑结果未知时，保存不得
+  继续或通过取消恢复 READY。保存自身在提交前取消仅能把仍为 SAVING 的状态恢复 READY；进入后端后异常或取消
   保留 UNKNOWN 并进入 FAILED，不允许直接重试。后端明确失败也保持可见，只有成功返回 READY。
   `DocumentOfficeSaveRequest` 只接受代际与 DOCX/XLSX/PPTX 枚举，不接受调用方提供的路径；
   当前只支持同格式另存。LOK `saveAs` 不得使用 `TakeOwnership`，保持活动文档身份。
@@ -126,6 +137,11 @@ LibreOfficeKit 的 Android API 已覆盖：
 宿主强制注入 `DocumentOfficeFiles`，其根目录必须由工作台的 noBackupFilesDir 私有目录派生。每次打开生成独立
 工作副本，后端不接触原快照路径；只有真实 `backend.close` 返回后才释放该工作副本。私有根目录
 最多保留 16 个输入/输出记录，超过时明确拒绝，不自动删除未确认输出。
+
+来源路径、格式、非空身份和非负修订在改变会话代际前同步校验；文件复制和包校验仍在 OfficeThread
+完成。新副本准备成功后才关闭旧后端；准备失败保留旧后端资源，但状态明确 FAILED，不隐式返回旧
+文档 READY。转交 native 前失败会清理新副本；一旦开始 native load，即使 load 失败也保留副本直到
+真实 close。预备失败不代表旧文档未保存的编辑已经持久化，关闭确认与恢复 UI 仍需在宿主接线时完成。
 
 保存前重新查询当前 native descriptor，避免插入工作表后仍按打开时的 part 数校验。保存事务如下：
 

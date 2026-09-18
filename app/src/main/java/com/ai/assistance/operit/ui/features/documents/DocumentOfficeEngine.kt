@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -34,6 +35,13 @@ internal class DocumentOfficeEngine(
     private val operationLane = Mutex()
     private var operationJob: Job? = null
     private var nextGeneration = 0L
+    private enum class EditOutcome { COMPLETED, NOT_APPLIED, UNKNOWN }
+    private class EditAdmission(val generation: Long) {
+        val completion = CompletableDeferred<EditOutcome>()
+    }
+    // 包含尚未真正返回的旧代际操作，不能在切换时清空而绕过预算。
+    private val pendingEdits = LinkedHashSet<EditAdmission>()
+    private class SaveNotStarted : IllegalStateException("先前排队的编辑已取消，保存未开始，请确认内容后重新保存")
     // 只在 OfficeThread 串行通道访问，必须等真实 backend.close 返回才能释放。
     private var workingCopy: DocumentOfficeWorkingCopy? = null
     private val _state = MutableStateFlow(DocumentOfficeEngineState())
@@ -41,7 +49,7 @@ internal class DocumentOfficeEngine(
 
     // 先登记惰性任务，退出状态锁后才启动。即时 dispatcher 下也不能持锁等待 native 的跨线程回调。
     fun open(source: DocumentOfficeSource): Job = synchronized(stateLock) {
-        require(source.path.isAbsolutePath()) { "办公引擎只接受绝对路径副本" }
+        source.validate()
         val generation = beginGeneration(DocumentOfficeEngineStatus.LOADING, source)
         operationJob?.cancel()
         scope.launch(start = CoroutineStart.LAZY) {
@@ -49,14 +57,29 @@ internal class DocumentOfficeEngine(
                 val caller = currentCoroutineContext()
                 val descriptor = onOfficeLane {
                     checkCurrent(generation, DocumentOfficeEngineStatus.LOADING)
-                    backend.close()
-                    workingCopy?.let(files::release)
-                    workingCopy = null
-                    val prepared = files.prepare(source).also { workingCopy = it }
-                    caller.ensureActive()
-                    backend.open(prepared.source) { invalidate(generation) }.also {
-                        require(it.type == DocumentOfficeFormat.forKind(source.kind).type) { "办公引擎识别出的文件类型不一致" }
-                    }.let { it.copy(commands = it.commands.toSet()) }
+                    val prepared = files.prepare(source)
+                    var transferred = false
+                    try {
+                        // 损坏输入不能提前销毁仍由 native 持有的旧文档；准备副本期间也可能切换代际。
+                        caller.ensureActive()
+                        checkCurrent(generation, DocumentOfficeEngineStatus.LOADING)
+                        backend.close()
+                        workingCopy?.let(files::release)
+                        workingCopy = null
+                        caller.ensureActive()
+                        checkCurrent(generation, DocumentOfficeEngineStatus.LOADING)
+                        workingCopy = prepared
+                        transferred = true
+                        // load 抛错也可能已持有文件句柄，转交后必须等待下一次真实 close 才释放。
+                        backend.open(prepared.source) { invalidate(generation) }.also {
+                            require(it.type == DocumentOfficeFormat.forKind(source.kind).type) { "办公引擎识别出的文件类型不一致" }
+                        }.let { it.copy(commands = it.commands.toSet()) }
+                    } catch (failure: Exception) {
+                        if (!transferred) {
+                            try { files.release(prepared) } catch (cleanup: Exception) { failure.addSuppressed(cleanup) }
+                        }
+                        throw failure
+                    }
                 }
                 updateCurrent(generation) { current ->
                     // load/initializeForRendering 内也可能回调；不能把这些失效修订重置为零。
@@ -102,33 +125,66 @@ internal class DocumentOfficeEngine(
     }
 
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult? {
-        val current = _state.value
-        require(current.status == DocumentOfficeEngineStatus.READY) { "办公引擎尚未就绪" }
-        require(command.generation == current.generation) { "命令属于已关闭的文档代际" }
-        require(current.descriptor?.commands?.contains(command.name) == true) {
-            "办公引擎不支持命令：${command.name}"
-        }
         val frozenCommand = command.copy(arguments = command.arguments.toMap())
         frozenCommand.toUnoArgumentsJson()
-        val result = onOfficeLane {
-            checkCurrent(command.generation, DocumentOfficeEngineStatus.READY)
-            backend.execute(frozenCommand).also {
-                // 在释放串行通道前推进修订，避免排队瓦片先于调用方收到命令结果而使用旧内容。
-                if (it.changed) invalidate(command.generation)
+        val (admission, predecessors) = synchronized(stateLock) {
+            val current = _state.value
+            require(current.status == DocumentOfficeEngineStatus.READY) { "办公引擎尚未就绪" }
+            require(command.generation == current.generation) { "命令属于已关闭的文档代际" }
+            require(current.descriptor?.commands?.contains(command.name) == true) {
+                "办公引擎不支持命令：${command.name}"
             }
+            check(pendingEdits.size < DocumentOfficeEngineLimits.maxPendingEdits) { "办公编辑队列已满，请等待当前操作完成" }
+            val earlier = pendingEdits.filter { it.generation == command.generation }.map { it.completion }
+            EditAdmission(command.generation).also { pendingEdits.add(it) } to earlier
         }
-        return result.takeIf { isCurrent(command.generation) }
+        var outcome = EditOutcome.NOT_APPLIED
+        try {
+            // 等待所有较早凭据，而非只等上一条；中间编辑取消也不能让后继越过仍在执行的编辑。
+            for (previous in predecessors) check(previous.await() != EditOutcome.UNKNOWN) { "先前办公编辑结果未知" }
+            val caller = currentCoroutineContext()
+            val result = onOfficeLane {
+                caller.ensureActive()
+                synchronized(stateLock) {
+                    val current = _state.value
+                    check(current.generation == admission.generation && admission in pendingEdits &&
+                        (current.status == DocumentOfficeEngineStatus.READY || current.status == DocumentOfficeEngineStatus.SAVING)) {
+                        "办公会话或操作状态已改变"
+                    }
+                }
+                outcome = EditOutcome.UNKNOWN
+                try {
+                    backend.execute(frozenCommand).also {
+                        // native 返回即已有确定结果；随后调用方取消不能把已执行命令当成未提交。
+                        outcome = EditOutcome.COMPLETED
+                        if (it.changed) invalidate(command.generation)
+                    }
+                } catch (failure: Exception) {
+                    failCurrent(command.generation, "办公编辑结果未知，已停止后续操作")
+                    throw failure
+                }
+            }
+            return result.takeIf { isCurrent(command.generation) }
+        } finally {
+            synchronized(stateLock) { pendingEdits.remove(admission) }
+            admission.completion.complete(outcome)
+        }
     }
 
     suspend fun save(request: DocumentOfficeSaveRequest): DocumentOfficeSaveResult {
         val caller = currentCoroutineContext()
-        synchronized(stateLock) {
+        val precedingEdits = synchronized(stateLock) {
             checkCurrent(request.generation, DocumentOfficeEngineStatus.READY)
             require(request.format.kind == _state.value.source?.kind) { "办公保存格式与当前文档不一致" }
             _state.value = _state.value.copy(status = DocumentOfficeEngineStatus.SAVING, saveResult = null)
+            pendingEdits.filter { it.generation == request.generation }.map { it.completion }
         }
         var submitted = false
         return try {
+            // 不占用 native 通道等编辑，否则保存与排队编辑会互相等待。
+            val outcomes = precedingEdits.map { it.await() }
+            check(EditOutcome.UNKNOWN !in outcomes) { "先前办公编辑结果未知，保存未开始" }
+            if (EditOutcome.NOT_APPLIED in outcomes) throw SaveNotStarted()
             val result = onOfficeLane {
                 checkCurrent(request.generation, DocumentOfficeEngineStatus.SAVING)
                 val source = requireNotNull(_state.value.source)
@@ -176,7 +232,9 @@ internal class DocumentOfficeEngine(
                     status = DocumentOfficeEngineStatus.FAILED,
                     error = "办公文档保存结果未知",
                     saveResult = DocumentOfficeSaveResult(DocumentOfficeSaveStatus.UNKNOWN, "办公文档保存结果未知"),
-                ) else it.copy(status = DocumentOfficeEngineStatus.READY)
+                ) else if (it.status == DocumentOfficeEngineStatus.SAVING) {
+                    it.copy(status = DocumentOfficeEngineStatus.READY)
+                } else it
             }
             throw cancelled
         } catch (failure: Exception) {
@@ -186,7 +244,9 @@ internal class DocumentOfficeEngine(
                     message = failure.message ?: if (submitted) "办公文档保存结果未知" else "办公保存准备失败",
                 )
             updateCurrent(request.generation) {
-                it.copy(status = DocumentOfficeEngineStatus.FAILED, error = result.message, saveResult = result)
+                if (failure is SaveNotStarted && it.status == DocumentOfficeEngineStatus.SAVING) {
+                    it.copy(status = DocumentOfficeEngineStatus.READY, error = result.message, saveResult = result)
+                } else it.copy(status = DocumentOfficeEngineStatus.FAILED, error = result.message, saveResult = result)
             }
             result
         }
@@ -278,7 +338,13 @@ internal data class DocumentOfficeSource(
     val kind: DocumentKind,
     val identity: String,
     val revision: Long,
-)
+) {
+    fun validate() {
+        require(path.isAbsolutePath()) { "办公引擎只接受绝对路径副本" }
+        DocumentOfficeFormat.forKind(kind)
+        require(identity.isNotBlank() && identity.length <= 4096 && revision >= 0) { "办公来源身份无效" }
+    }
+}
 
 internal enum class DocumentOfficeEngineStatus { IDLE, LOADING, READY, SAVING, FAILED, CLOSING, CLOSED }
 
@@ -358,6 +424,7 @@ internal data class DocumentOfficeSaveResult(val status: DocumentOfficeSaveStatu
     val output: DocumentOfficeExport? = null)
 
 internal object DocumentOfficeEngineLimits {
+    const val maxPendingEdits = 64
     const val maxTileDimension = 2048
     const val maxTilePixels = 2048L * 2048L
 }

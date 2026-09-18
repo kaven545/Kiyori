@@ -475,13 +475,246 @@ class DocumentOfficeEngineTest {
         assertFalse(files.storedTokens().any { it.startsWith("export-") })
     }
 
+    @Test fun `save includes an edit already admitted behind a blocked tile`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.tileGate = gate
+        val painting = async { engine.renderTile(tile()) }; scheduler.runCurrent()
+        val editing = async { runCatching { engine.execute(command()) } }; scheduler.runCurrent()
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        gate.complete(Unit); scheduler.runCurrent()
+        painting.await()
+        assertTrue("Accepted edit must complete before save", editing.await().isSuccess)
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, saving.await().status)
+        assertTrue(backend.calls.indexOf("command") in 0 until backend.calls.indexOf("save"))
+        assertEquals(1, backend.maxActive)
+    }
+
+    @Test fun `invalid replacement package leaves old backend and working file intact`() {
+        open()
+        val old = File(backend.sources.single().path)
+        val closes = backend.calls.count { it == "close" }
+        val replacement = source("invalid").also { File(it.path).writeText("invalid package") }
+        engine.open(replacement); scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertEquals(closes, backend.calls.count { it == "close" })
+        assertTrue(old.isFile)
+        assertEquals(1, files.storedTokens().size)
+        engine.close(); scheduler.runCurrent()
+        assertFalse(old.exists())
+    }
+
+    @Test fun `invalid source metadata is rejected before changing live generation`() {
+        open()
+        val before = engine.state.value
+        assertThrows(IllegalArgumentException::class.java) { engine.open(source().copy(kind = DocumentKind.TEXT)) }
+        assertThrows(IllegalArgumentException::class.java) { engine.open(source().copy(identity = "")) }
+        assertThrows(IllegalArgumentException::class.java) { engine.open(source().copy(revision = -1)) }
+        assertEquals(before, engine.state.value)
+    }
+
+    @Test fun `save waits for accepted edits in order and rejects later edits`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val first = async { engine.execute(command().copy(arguments = mapOf("Bold" to DocumentOfficeArgument.Flag(true)))) }
+        scheduler.runCurrent()
+        val second = async { engine.execute(command().copy(arguments = mapOf("Bold" to DocumentOfficeArgument.Flag(false)))) }
+        scheduler.runCurrent()
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        rejects { engine.execute(command()) }
+        assertEquals(1, backend.executedCommands.size)
+        assertTrue(backend.writes.isEmpty())
+        gate.complete(Unit); scheduler.runCurrent()
+        first.await(); second.await()
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, saving.await().status)
+        assertEquals(listOf(true, false), backend.executedCommands.map {
+            (it.arguments.getValue("Bold") as DocumentOfficeArgument.Flag).value
+        })
+        assertEquals(2, backend.commandsAtSave.single())
+        assertEquals(1, backend.maxActive)
+    }
+
+    @Test fun `cancelled middle edit cannot let successor overtake earlier running edit`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val first = async { engine.execute(command()) }; scheduler.runCurrent()
+        val middle = launch { engine.execute(command()) }; scheduler.runCurrent()
+        val last = async { engine.execute(command()) }; scheduler.runCurrent()
+        middle.cancel(); scheduler.runCurrent()
+        assertEquals(1, backend.executedCommands.size)
+        gate.complete(Unit); scheduler.runCurrent()
+        first.await(); middle.join(); last.await()
+        assertEquals(2, backend.executedCommands.size)
+        assertEquals(1, backend.maxActive)
+    }
+
+    @Test fun `cancelled queued edit aborts waiting save without discarding known edits`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val first = async { engine.execute(command()) }; scheduler.runCurrent()
+        val middle = launch { engine.execute(command()) }; scheduler.runCurrent()
+        val last = async { engine.execute(command()) }; scheduler.runCurrent()
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        middle.cancel(); scheduler.runCurrent()
+        assertTrue(backend.writes.isEmpty())
+        gate.complete(Unit); scheduler.runCurrent()
+        first.await(); last.await(); middle.join()
+        assertEquals(DocumentOfficeSaveStatus.FAILED, saving.await().status)
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertTrue(backend.writes.isEmpty())
+        assertEquals(2, backend.executedCommands.size)
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, engine.save(save()).status)
+        assertEquals(2, backend.commandsAtSave.single())
+    }
+
+    @Test fun `cancel after native edit started still allows save of its known result`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val editing = launch { engine.execute(command()) }; scheduler.runCurrent()
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        editing.cancel(); scheduler.runCurrent()
+        assertTrue(backend.writes.isEmpty())
+        gate.complete(Unit); scheduler.runCurrent(); editing.join()
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, saving.await().status)
+        assertEquals(1, backend.commandsAtSave.single())
+        assertEquals(1L, engine.state.value.renderRevision)
+    }
+
+    @Test fun `unknown edit stops queued edits and save without native replay`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate; backend.failCommand = true
+        val editing = async { runCatching { engine.execute(command()) } }; scheduler.runCurrent()
+        val queued = async { runCatching { engine.execute(command()) } }; scheduler.runCurrent()
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        gate.complete(Unit); scheduler.runCurrent()
+        assertTrue(editing.await().isFailure)
+        assertTrue(queued.await().isFailure)
+        assertEquals(DocumentOfficeSaveStatus.FAILED, saving.await().status)
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertTrue(engine.state.value.error!!.contains("编辑结果未知"))
+        assertTrue(backend.writes.isEmpty())
+        assertEquals(1, backend.executedCommands.size)
+        rejects { engine.execute(command()) }
+        rejects { engine.save(save()) }
+    }
+
+    @Test fun `cancelled waiting save cannot restore ready after an unknown edit`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate; backend.failCommand = true
+        val editing = async { runCatching { engine.execute(command()) } }; scheduler.runCurrent()
+        val saving = launch { engine.save(save()) }; scheduler.runCurrent()
+        // native 即将抛错时取消保存；异常发布和保存取消的 continuation 都必须保留 FAILED。
+        backend.afterCommandFailure = { saving.cancel() }
+        gate.complete(Unit); scheduler.runCurrent()
+        assertTrue(editing.await().isFailure); saving.join()
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertTrue(backend.writes.isEmpty())
+    }
+
+    @Test fun `edit admission budget releases cancelled slots`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val edits = (1..DocumentOfficeEngineLimits.maxPendingEdits).map {
+            launch { engine.execute(command()) }.also { scheduler.runCurrent() }
+        }
+        rejects { engine.execute(command()) }
+        edits[1].cancel(); scheduler.runCurrent()
+        val replacement = launch { engine.execute(command()) }; scheduler.runCurrent()
+        assertTrue(replacement.isActive)
+        rejects { engine.execute(command()) }
+        gate.complete(Unit); scheduler.runCurrent()
+        edits.forEach { it.join() }; replacement.join()
+        assertEquals(DocumentOfficeEngineLimits.maxPendingEdits, backend.executedCommands.size)
+        assertNotNull(engine.execute(command()))
+        assertEquals(DocumentOfficeEngineLimits.maxPendingEdits + 1, backend.executedCommands.size)
+    }
+
+    @Test fun `replacement isolates failures of old accepted edit and waiting save`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate; backend.failCommand = true
+        val editing = async { runCatching { engine.execute(command()) } }; scheduler.runCurrent()
+        val saving = async { engine.save(save()) }; scheduler.runCurrent()
+        engine.open(source("second")); scheduler.runCurrent()
+        gate.complete(Unit); scheduler.runCurrent()
+        assertTrue(editing.await().isFailure)
+        assertEquals(DocumentOfficeSaveStatus.FAILED, saving.await().status)
+        assertEquals("second", engine.state.value.source?.identity)
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertNull(engine.state.value.error)
+        assertTrue(backend.writes.isEmpty())
+    }
+
+    @Test fun `failed close releases only prepared replacement and keeps old file`() {
+        open()
+        val oldFile = File(backend.sources.single().path)
+        val oldTokens = files.storedTokens()
+        backend.failClose = true
+        engine.open(source("second")); scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertTrue(oldFile.isFile)
+        assertEquals(oldTokens, files.storedTokens())
+        assertEquals(1, backend.sources.size)
+    }
+
+    @Test fun `cancel during replacement close waits for native and releases untransferred copy`() {
+        open()
+        val oldFile = File(backend.sources.single().path)
+        val gate = CompletableDeferred<Unit>(); backend.closeGate = gate
+        val opening = engine.open(source("second")); scheduler.runCurrent()
+        assertEquals(2, files.storedTokens().size)
+        opening.cancel(); scheduler.runCurrent()
+        assertTrue(oldFile.isFile)
+        assertEquals(2, files.storedTokens().size)
+        gate.complete(Unit); scheduler.runCurrent()
+        assertFalse(oldFile.exists())
+        assertTrue(files.storedTokens().isEmpty())
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        assertEquals(1, backend.sources.size)
+    }
+
+    @Test fun `native load failure retains transferred copy until explicit real close`() {
+        open()
+        val oldFile = File(backend.sources.single().path)
+        backend.failOpen = true
+        engine.open(source("second")); scheduler.runCurrent()
+        val newFile = File(backend.sources.last().path)
+        assertFalse(oldFile.exists())
+        assertTrue(newFile.isFile)
+        assertEquals(1, files.storedTokens().size)
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+        engine.close(); scheduler.runCurrent()
+        assertFalse(newFile.exists())
+        assertTrue(files.storedTokens().isEmpty())
+    }
+
+    @Test fun `save cancellation leaves accepted edits eligible to finish`() = runTest(dispatcher) {
+        open()
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val first = async { engine.execute(command()) }; scheduler.runCurrent()
+        val next = async { engine.execute(command()) }; scheduler.runCurrent()
+        val saving = launch { engine.save(save()) }; scheduler.runCurrent()
+        saving.cancel(); scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        gate.complete(Unit); scheduler.runCurrent()
+        first.await(); next.await(); saving.join()
+        assertEquals(2, backend.executedCommands.size)
+        assertTrue(backend.writes.isEmpty())
+        assertEquals(DocumentOfficeSaveStatus.SUCCESS, engine.save(save()).status)
+        assertEquals(2, backend.commandsAtSave.single())
+    }
+
     private class FakeBackend : DocumentOfficeEngineBackend {
         val calls = mutableListOf<String>()
         val threads = mutableListOf<Thread>()
         var openGate: CompletableDeferred<Unit>? = null
+        var closeGate: CompletableDeferred<Unit>? = null
+        var failOpen = false
         var tileGate: CompletableDeferred<Unit>? = null
         var saveGate: CompletableDeferred<Unit>? = null
         var describeGate: CompletableDeferred<Unit>? = null
+        var commandGate: CompletableDeferred<Unit>? = null
+        var failCommand = false
+        var afterCommandFailure: (() -> Unit)? = null
+        val commandsAtSave = mutableListOf<Int>()
         var failSave = false
         var failClose = false
         var wrongTile = false
@@ -511,6 +744,7 @@ class DocumentOfficeEngineTest {
             if (invalidateOnLoad) onTilesInvalidated()
             invalidationExecutor?.submit { onTilesInvalidated() }?.get(5, TimeUnit.SECONDS)
             openGate?.await()
+            if (failOpen) error("load failed after acquiring handle")
             descriptor
         }
         override suspend fun renderTile(request: DocumentOfficeTileRequest) = call("tile") {
@@ -520,11 +754,17 @@ class DocumentOfficeEngineTest {
         }
         override suspend fun execute(command: DocumentOfficeCommand) = call("command") {
             executedCommands += command
+            commandGate?.await()
+            if (failCommand) {
+                afterCommandFailure?.invoke()
+                throw java.io.IOException("edit response lost")
+            }
             DocumentOfficeCommandResult(commandChanged)
         }
         override suspend fun describe() = call("describe") { describeGate?.await(); descriptor }
         override suspend fun save(request: DocumentOfficeWriteRequest) = call("save") {
             writes += request
+            commandsAtSave += executedCommands.size
             saveGate?.await()
             if (!omitOutput) writeOfficeFixture(File(request.targetPath), if (wrongFormat) DocumentOfficeFormat.XLSX else request.format)
             if (failSave) throw java.io.IOException("lost response")
@@ -535,6 +775,6 @@ class DocumentOfficeEngineTest {
             if (mutateAfterInspection) File(path).appendText("changed")
             inspected ?: descriptor
         }
-        override suspend fun close() = call("close") { if (failClose) error("destroy failed") }
+        override suspend fun close() = call("close") { closeGate?.await(); if (failClose) error("destroy failed") }
     }
 }

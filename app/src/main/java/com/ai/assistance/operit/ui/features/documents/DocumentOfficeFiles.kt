@@ -42,8 +42,8 @@ internal class DocumentOfficeFiles(privateRoot: File) {
     }
 
     fun prepare(source: DocumentOfficeSource): DocumentOfficeWorkingCopy {
+        source.validate()
         val format = DocumentOfficeFormat.forKind(source.kind)
-        require(source.identity.isNotBlank() && source.identity.length <= 4096 && source.revision >= 0) { "办公来源身份无效" }
         val original = File(source.path).toPath()
         require(original.isAbsolute) { "办公来源必须是绝对路径" }
         val directory = allocate("input")
@@ -67,8 +67,8 @@ internal class DocumentOfficeFiles(privateRoot: File) {
     }
 
     fun begin(source: DocumentOfficeSource, generation: Long, format: DocumentOfficeFormat): DocumentOfficeAttempt {
+        source.validate()
         require(generation >= 0 && DocumentOfficeFormat.forKind(source.kind) == format) { "办公保存格式与来源不一致" }
-        require(source.identity.isNotBlank() && source.identity.length <= 4096 && source.revision >= 0) { "办公来源身份无效" }
         val directory = allocate("export")
         val attempt = DocumentOfficeAttempt(directory.fileName.toString(), source, generation, format,
             directory.resolve("candidate.${format.extension}").toString())
