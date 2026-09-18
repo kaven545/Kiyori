@@ -1,0 +1,59 @@
+#pragma once
+
+#define LOK_USE_UNSTABLE_API
+#include "upstream/LibreOfficeKit.h"
+#include "upstream/LibreOfficeKitEnums.h"
+#include <atomic>
+#include <cstdint>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace kiyori::office {
+
+struct Rectangle { int left; int top; int width; int height; };
+struct Description {
+    int type;
+    int parts;
+    int currentPart;
+    int widthTwips;
+    int heightTwips;
+    // Writer 以真实页框计数；Calc 普通网格没有已计算的纸张页数。
+    int pageCount;
+    std::vector<Rectangle> pages;
+};
+struct TileSpec { int part; int left; int top; int width; int height; int pixelsWide; int pixelsHigh; };
+struct Tile { int mode; std::uint64_t revision; std::vector<unsigned char> pixels; };
+
+std::string fileUrl(const std::string& path);
+std::vector<Rectangle> pageRectangles(const std::string& text);
+
+// 调用者独占进程级 LOK 和专用线程；本对象只持有一个活动文档，不销毁进程级 Office。
+class Session final {
+public:
+    explicit Session(LibreOfficeKit* office);
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    Description open(const std::string& path, int expectedType);
+    Description describe();
+    Tile paint(const TileSpec& spec);
+    bool save(const std::string& path, const std::string& format);
+    Description inspect(const std::string& path, int expectedType);
+    void close();
+    std::uint64_t revision() const { return revision_.load(); }
+
+private:
+    LibreOfficeKit* office_;
+    LibreOfficeKitDocument* document_ = nullptr;
+    const std::thread::id thread_;
+    std::string sourceUrl_;
+    std::atomic<std::uint64_t> revision_{0};
+    void checkThread() const;
+    void checkDocument() const;
+    void checkError(const char* operation);
+    void validateDocument(LibreOfficeKitDocument* document);
+    Description describe(LibreOfficeKitDocument* document);
+    static void callback(int type, const char* payload, void* data) noexcept;
+};
+}

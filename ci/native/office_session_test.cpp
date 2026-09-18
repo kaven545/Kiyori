@@ -1,0 +1,213 @@
+#include "office_session.h"
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <future>
+#include <iostream>
+#include <stdexcept>
+
+using namespace kiyori::office;
+namespace {
+int assertions = 0;
+void expect(bool condition) {
+    ++assertions;
+    if (!condition) throw std::runtime_error("Native office assertion failed: " + std::to_string(assertions));
+}
+template<class Action> void rejected(Action action) {
+    bool failed = false;
+    try { action(); } catch (const std::runtime_error&) { failed = true; }
+    expect(failed);
+}
+struct Document {
+    LibreOfficeKitDocument base;
+    int type;
+    int view;
+    int part = 0;
+    LibreOfficeKitCallback callback = nullptr;
+    void* callbackData = nullptr;
+};
+struct Runtime {
+    LibreOfficeKitClass api{};
+    LibreOfficeKit office{&api};
+    LibreOfficeKitDocumentClass docApi{};
+    int nextType = LOK_DOCTYPE_TEXT;
+    int nextView = 10;
+    int currentView = -1;
+    int live = 0;
+    int paints = 0;
+    int saved = 0;
+    int freeErrors = 0;
+    int lastPaintPart = -1;
+    int tileMode = LOK_TILEMODE_BGRA;
+    bool failLoad = false;
+    bool failPaint = false;
+    bool saveSuccess = true;
+    bool badSize = false;
+    std::string error;
+    std::string lastUrl;
+    std::string lastOptions;
+    std::string lastFormat;
+    std::string rectangles = "0, 0, 12000, 18000; 0, 19000, 12000, 18000";
+    Document* active = nullptr;
+};
+Runtime* runtime;
+Document* doc(LibreOfficeKitDocument* p) { return reinterpret_cast<Document*>(p); }
+int parts(LibreOfficeKitDocument* p) { return doc(p)->type == LOK_DOCTYPE_TEXT ? 1 : 3; }
+void setup(Runtime& state) {
+    runtime = &state;
+    state.api.nSize = sizeof(state.api);
+    state.api.getError = [](LibreOfficeKit*) { return strdup(runtime->error.c_str()); };
+    state.api.freeError = [](char* p) { ++runtime->freeErrors; free(p); };
+    state.api.documentLoadWithOptions = [](LibreOfficeKit*, const char* url, const char* options) -> LibreOfficeKitDocument* {
+        runtime->lastUrl = url; runtime->lastOptions = options;
+        runtime->error.clear();
+        if (runtime->failLoad) return nullptr;
+        auto* loaded = new Document{{&runtime->docApi}, runtime->nextType, runtime->nextView++};
+        runtime->currentView = loaded->view;
+        if (!runtime->active) runtime->active = loaded;
+        ++runtime->live;
+        return &loaded->base;
+    };
+    auto& api = state.docApi;
+    api.nSize = sizeof(api);
+    api.destroy = [](LibreOfficeKitDocument* p) {
+        expect(doc(p)->callback == nullptr);
+        if (runtime->active == doc(p)) runtime->active = nullptr;
+        --runtime->live; delete doc(p);
+    };
+    api.saveAs = [](LibreOfficeKitDocument*, const char* url, const char* format, const char* options) {
+        expect(options == nullptr);
+        ++runtime->saved; runtime->lastUrl = url; runtime->lastFormat = format;
+        return runtime->saveSuccess ? 1 : 0;
+    };
+    api.getDocumentType = [](LibreOfficeKitDocument* p) { return doc(p)->type; };
+    api.getParts = parts;
+    api.getPart = [](LibreOfficeKitDocument* p) { return doc(p)->part; };
+    api.setPart = [](LibreOfficeKitDocument* p, int part) { doc(p)->part = part; };
+    api.getPartPageRectangles = [](LibreOfficeKitDocument*) { return strdup(runtime->rectangles.c_str()); };
+    api.getDocumentSize = [](LibreOfficeKitDocument*, long* width, long* height) {
+        runtime->error.clear(); *width = runtime->badSize ? -1 : 12000; *height = 37000;
+    };
+    api.initializeForRendering = [](LibreOfficeKitDocument* p, const char* options) {
+        expect(std::string(options) == "{}");
+        if (doc(p)->callback) doc(p)->callback(LOK_CALLBACK_INVALIDATE_TILES, "EMPTY", doc(p)->callbackData);
+    };
+    api.registerCallback = [](LibreOfficeKitDocument* p, LibreOfficeKitCallback cb, void* data) {
+        doc(p)->callback = cb; doc(p)->callbackData = data;
+    };
+    api.paintTile = [](LibreOfficeKitDocument*, unsigned char*, int, int, int, int, int, int) {
+        throw std::runtime_error("Use the part-preserving API");
+    };
+    api.paintPartTile = [](LibreOfficeKitDocument* p, unsigned char* buffer, int part, int mode,
+                          int w, int h, int x, int y, int tw, int th) {
+        expect(mode == 0 && x == 5 && y == 7 && tw == 100 && th == 200);
+        expect(part < parts(p));
+        ++runtime->paints; runtime->lastPaintPart = part;
+        std::memset(buffer, 0x5a, static_cast<std::size_t>(w) * h * 4);
+        runtime->error = runtime->failPaint ? "private content must not escape" : "";
+    };
+    api.getTileMode = [](LibreOfficeKitDocument*) { runtime->error.clear(); return runtime->tileMode; };
+    api.getView = [](LibreOfficeKitDocument* p) { return doc(p)->view; };
+    api.setView = [](LibreOfficeKitDocument*, int view) { runtime->currentView = view; runtime->error.clear(); };
+}
+}
+
+int main() {
+    try {
+        expect(fileUrl("/tmp/中文😀 #%.docx") == "file:///tmp/%E4%B8%AD%E6%96%87%F0%9F%98%80%20%23%25.docx");
+        rejected([] { fileUrl("relative"); });
+        for (const auto& invalid : {"/a/../b", "/a/.", "/a//b", "/a/", "/\xc0\x80", "/\xed\xa0\x80", "/\xf4\x90\x80\x80"})
+            rejected([&] { fileUrl(invalid); });
+        rejected([] { fileUrl(std::string("/tmp/ab\0cd", 10)); });
+        rejected([] { fileUrl("/" + std::string(4096, 'a')); });
+        expect(pageRectangles(" 0, 1, 2, 3; 4,5,6,7 ").size() == 2);
+        for (const auto& invalid : {"-1,0,1,1", "0,0,0,1", "0,0,1,1;", "0,0,1", "0,0,1,1x",
+                                   "2147483647,0,1,1", "99999999999999999,0,1,1"})
+            rejected([&] { pageRectangles(invalid); });
+        rejected([] { pageRectangles(std::string(1024 * 1024 + 1, ' ')); });
+        rejected([] { std::string pages; for (int index = 0; index < 8193; ++index) pages += "0,0,1,1;"; pageRectangles(pages); });
+        Runtime state; setup(state);
+        {
+            Session session(&state.office);
+            auto description = session.open("/input.docx", LOK_DOCTYPE_TEXT);
+            expect(description.parts == 1 && description.pageCount == 2 && description.pages.size() == 2);
+            expect(description.widthTwips == 12000 && session.revision() == 1);
+            expect(state.lastOptions.find("ReadOnly=false") != std::string::npos);
+            rejected([&] { session.open("/other.docx", LOK_DOCTYPE_TEXT); });
+            auto tile = session.paint({0, 5, 7, 100, 200, 8, 16});
+            expect(tile.mode == LOK_TILEMODE_BGRA && tile.pixels.size() == 512 && tile.pixels.back() == 0x5a);
+            expect(tile.revision == 1);
+            state.active->callback(LOK_CALLBACK_DOCUMENT_SIZE_CHANGED, "", state.active->callbackData);
+            expect(session.revision() == 2);
+            rejected([&] { session.paint({1, 5, 7, 100, 200, 8, 16}); });
+            rejected([&] { session.paint({0, 5, 7, 100, 200, 2049, 16}); });
+            rejected([&] { session.paint({0, INT_MAX, 7, 100, 200, 8, 16}); });
+            expect(state.paints == 1);
+            state.failPaint = true;
+            try { session.paint({0, 5, 7, 100, 200, 8, 16}); expect(false); }
+            catch (const std::runtime_error& error) { expect(std::string(error.what()) == "Office tile rendering failed"); }
+            state.failPaint = false;
+            const int view = state.currentView;
+            auto inspected = session.inspect("/sealed.docx", LOK_DOCTYPE_TEXT);
+            expect(inspected.pageCount == 2 && state.live == 1 && state.currentView == view);
+            expect(state.lastOptions.find("ReadOnly=true") != std::string::npos);
+            state.failLoad = true;
+            rejected([&] { session.inspect("/missing.docx", LOK_DOCTYPE_TEXT); });
+            expect(state.live == 1 && state.currentView == view);
+            state.failLoad = false;
+            state.badSize = true;
+            rejected([&] { session.inspect("/bad-size.docx", LOK_DOCTYPE_TEXT); });
+            expect(state.live == 1 && state.currentView == view);
+            state.badSize = false;
+            const auto oldRectangles = state.rectangles;
+            state.rectangles = "bad";
+            rejected([&] { session.inspect("/bad-geometry.docx", LOK_DOCTYPE_TEXT); });
+            expect(state.live == 1 && state.currentView == view);
+            state.rectangles = oldRectangles;
+            state.nextType = LOK_DOCTYPE_PRESENTATION;
+            rejected([&] { session.inspect("/wrong.pptx", LOK_DOCTYPE_TEXT); });
+            expect(state.live == 1 && state.currentView == view);
+            expect(session.save("/out.docx", "docx") && state.saved == 1 && state.lastFormat == "docx");
+            rejected([&] { session.save("/input.docx", "docx"); });
+            rejected([&] { session.save("/out.xlsx", "xlsx"); });
+            state.saveSuccess = false;
+            expect(!session.save("/out2.docx", "docx"));
+            auto wrongThread = std::async(std::launch::async, [&] {
+                try { session.describe(); return false; } catch (const std::runtime_error&) { return true; }
+            });
+            expect(wrongThread.get());
+            session.close(); session.close();
+            expect(state.live == 0 && state.freeErrors > 0);
+        }
+        setup(state); state.nextType = LOK_DOCTYPE_SPREADSHEET;
+        {
+            Session session(&state.office);
+            auto description = session.open("/input.xlsx", LOK_DOCTYPE_SPREADSHEET);
+            expect(description.pageCount == -1 && description.parts == 3 && description.pages.empty());
+            auto tile = session.paint({2, 5, 7, 100, 200, 4, 4});
+            expect(state.active->part == 0 && state.lastPaintPart == 2 && tile.pixels.size() == 64);
+            state.tileMode = -1;
+            rejected([&] { session.paint({2, 5, 7, 100, 200, 4, 4}); });
+            state.tileMode = LOK_TILEMODE_RGBA;
+            expect(session.paint({2, 5, 7, 100, 200, 4, 4}).mode == LOK_TILEMODE_RGBA);
+            session.close();
+        }
+        setup(state); state.nextType = LOK_DOCTYPE_PRESENTATION;
+        {
+            Session session(&state.office);
+            rejected([&] { session.open("/mismatch.docx", LOK_DOCTYPE_TEXT); });
+            expect(state.live == 1); // 错误打开仍持有资源，直到明确关闭。
+            session.close();
+        }
+        const auto size = state.api.nSize;
+        state.api.nSize = offsetof(LibreOfficeKitClass, freeError) + 1;
+        rejected([&] { Session session(&state.office); });
+        state.api.nSize = size;
+        expect(state.live == 0);
+        std::cout << assertions << " native office assertions PASS\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

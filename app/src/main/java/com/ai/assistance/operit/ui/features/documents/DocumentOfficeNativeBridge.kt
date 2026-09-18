@@ -1,0 +1,28 @@
+package com.ai.assistance.operit.ui.features.documents
+
+import android.content.res.AssetManager
+
+/**
+ * 固定 LOK C API 的 JNI 原语，不拥有会话、导航或保存事务。
+ *
+ * 原生核心、许可证和私有资源目录尚待打包接线；当前没有 UI 调用者。集成时必须先核验资源清单，
+ * 再在唯一 OfficeThread 显式 loadBridge/initialize；失败后不得换引擎或重试初始化。
+ * document paths 使用标准 UTF-8 字节，避免 JNI modified UTF-8 损坏非 BMP 文件名。
+ */
+internal object DocumentOfficeNativeBridge {
+    fun loadBridge() { System.loadLibrary("kiyori_office_bridge") }
+
+    external fun initializeNative(libraryDirectory: ByteArray, dataDirectory: ByteArray,
+        cacheDirectory: ByteArray, apkPath: ByteArray, assets: AssetManager)
+    /** type 与固定 LOK_DOCTYPE_* 对应；数组为 type/parts/currentPart/width/height/pages，随后是 Writer 页框。 */
+    external fun openNative(path: ByteArray, type: Int): LongArray
+    external fun describeNative(): LongArray
+    external fun inspectNative(path: ByteArray, type: Int): LongArray
+    /** 仅写私有候选；true 不代表文件事务或用户目录交付已完成。 */
+    external fun saveNative(path: ByteArray, format: ByteArray): Boolean
+    /** metadata 长度必须是 2，返回 LOK_TILEMODE 和绘制开始时的失效修订。 */
+    external fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int,
+        pixelWidth: Int, pixelHeight: Int, metadata: LongArray): ByteArray
+    external fun revisionNative(): Long
+    external fun closeNative()
+}

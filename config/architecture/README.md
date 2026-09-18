@@ -169,6 +169,11 @@ M-05A2 消费者 import 由 116 降至 114、生产消费者由 64 降至 63，�
 
 ## 临时例外
 
+2026-09-18 原生办公桥新增 `DocumentOfficeNativeBridge` 的一个 JNI 前缀宏和显式
+`System.loadLibrary("kiyori_office_bridge")`，对应稳定字面计数由 9/10 调整为 10/11；已有标识未改名。
+桥只提供原语，未新增 UI 状态或替代 Workspace/OfficeEngine；8 个导出符号由本地 version script 精确限制。
+完整架构检查须在实际源码和候选树上通过，计数更新不表示原生 LOK 或设备验收完成。
+
 首启检查以当前 `OnboardingProgressHeader` 的步骤来源、snapshot 可处理项和处理中选择锁定为
 契约；营销标题文字不属于架构不变量。更新这类检查时必须同时保留绕过真实 owner 的负例，
 不能仅修改文本或哈希取得通过。

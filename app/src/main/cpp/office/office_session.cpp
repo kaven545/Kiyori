@@ -1,0 +1,258 @@
+#include "office_session.h"
+#include <climits>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+
+namespace kiyori::office {
+namespace {
+constexpr std::size_t maximumPages = 8192;
+constexpr std::size_t maximumText = 1024 * 1024;
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+using OwnedText = std::unique_ptr<char, decltype(&std::free)>;
+bool formatMatches(int type, const std::string& format) {
+    return (type == LOK_DOCTYPE_TEXT && format == "docx") ||
+        (type == LOK_DOCTYPE_SPREADSHEET && format == "xlsx") ||
+        (type == LOK_DOCTYPE_PRESENTATION && format == "pptx");
+}
+}
+
+std::string fileUrl(const std::string& path) {
+    require(!path.empty() && path.front() == '/' && path.size() < 4096 &&
+        path.find('\0') == std::string::npos, "Office requires an absolute bounded file path");
+    std::size_t segment = 1;
+    while (segment <= path.size()) {
+        const auto end = path.find('/', segment);
+        const auto name = path.substr(segment, end == std::string::npos ? end : end - segment);
+        require(!name.empty() && name != "." && name != "..", "Office requires normalized path components");
+        if (end == std::string::npos) break;
+        segment = end + 1;
+    }
+    for (std::size_t index = 0; index < path.size();) {
+        const auto first = static_cast<unsigned char>(path[index++]);
+        if (first < 128) continue;
+        const int length = first >= 0xc2 && first <= 0xdf ? 1 : first >= 0xe0 && first <= 0xef ? 2 :
+            first >= 0xf0 && first <= 0xf4 ? 3 : -1;
+        require(length > 0 && index + length <= path.size(), "Office path is not UTF-8");
+        std::uint32_t point = first & ((1 << (6 - length)) - 1);
+        for (int tail = 0; tail < length; ++tail) {
+            const auto next = static_cast<unsigned char>(path[index++]);
+            require((next & 0xc0) == 0x80, "Office path is not UTF-8");
+            point = (point << 6) | (next & 0x3f);
+        }
+        require(point >= (length == 1 ? 0x80u : length == 2 ? 0x800u : 0x10000u) && point <= 0x10ffff &&
+            !(point >= 0xd800 && point <= 0xdfff), "Office path is not canonical UTF-8");
+    }
+    constexpr char hex[] = "0123456789ABCDEF";
+    std::string result = "file://";
+    for (unsigned char byte : path) {
+        if ((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+            (byte >= '0' && byte <= '9') || byte == '/' || byte == '-' || byte == '_' || byte == '.' || byte == '~')
+            result += static_cast<char>(byte);
+        else { result += '%'; result += hex[byte >> 4]; result += hex[byte & 15]; }
+    }
+    return result;
+}
+
+std::vector<Rectangle> pageRectangles(const std::string& text) {
+    require(text.size() <= maximumText, "Office page geometry exceeds budget");
+    std::vector<Rectangle> result;
+    std::size_t index = 0;
+    auto spaces = [&] { while (index < text.size() && text[index] == ' ') ++index; };
+    auto number = [&]() {
+        spaces();
+        require(index < text.size() && text[index] >= '0' && text[index] <= '9', "Invalid office page geometry");
+        std::int64_t value = 0;
+        while (index < text.size() && text[index] >= '0' && text[index] <= '9') {
+            value = value * 10 + text[index++] - '0';
+            require(value <= INT_MAX, "Office page coordinate overflow");
+        }
+        spaces();
+        return static_cast<int>(value);
+    };
+    auto separator = [&](char expected) {
+        require(index < text.size() && text[index++] == expected, "Invalid office page separator");
+    };
+    spaces();
+    while (index < text.size()) {
+        require(result.size() < maximumPages, "Office page count exceeds budget");
+        const int x = number(); separator(',');
+        const int y = number(); separator(',');
+        const int width = number(); separator(',');
+        const int height = number();
+        require(width > 0 && height > 0 && static_cast<std::int64_t>(x) + width <= INT_MAX &&
+            static_cast<std::int64_t>(y) + height <= INT_MAX, "Invalid office page extent");
+        result.push_back({x, y, width, height});
+        if (index == text.size()) break;
+        separator(';'); spaces();
+        require(index < text.size(), "Trailing office page separator");
+    }
+    return result;
+}
+
+Session::Session(LibreOfficeKit* office) : office_(office), thread_(std::this_thread::get_id()) {
+    require(office_ && office_->pClass, "Office initialization returned no API");
+    const auto* api = office_->pClass;
+    // nSize 必须覆盖整个字段，不能只比较字段起点然后读取截断的函数指针。
+    require(api->nSize >= offsetof(LibreOfficeKitClass, freeError) + sizeof(api->freeError) &&
+        api->documentLoadWithOptions && api->getError && api->freeError, "Office API version is incomplete");
+}
+
+Session::~Session() {
+    // 必须由专用线程显式 close 后释放；跨线程析构不能擅自调用 LOK。
+    if (document_ != nullptr) std::terminate();
+}
+
+void Session::checkThread() const { require(thread_ == std::this_thread::get_id(), "Office thread changed"); }
+void Session::checkDocument() const { checkThread(); require(document_ != nullptr, "No office document is open"); }
+void Session::checkError(const char* operation) {
+    char* error = office_->pClass->getError(office_);
+    const bool failed = error != nullptr && error[0] != '\0';
+    if (error) office_->pClass->freeError(error);
+    // 错误正文可能含文档内容和私有路径；向上提供固定操作名，不打印原文或 native 数据。
+    require(!failed, operation);
+}
+
+void Session::validateDocument(LibreOfficeKitDocument* document) {
+    require(document && document->pClass, "Office load returned no document");
+    const auto* api = document->pClass;
+    require(api->nSize >= offsetof(LibreOfficeKitDocumentClass, paintPartTile) + sizeof(api->paintPartTile) &&
+        api->destroy && api->saveAs && api->getDocumentType && api->getParts && api->getPart && api->setPart &&
+        api->paintTile && api->getTileMode && api->getDocumentSize && api->initializeForRendering &&
+        api->registerCallback && api->getPartPageRectangles && api->getView && api->setView && api->paintPartTile,
+        "Office document API version is incomplete");
+}
+
+void Session::callback(int type, const char*, void* data) noexcept {
+    // 回调可能来自 LOK 内部线程，不能调用 JNI、等待工作线程或触碰 Compose。
+    if (type == LOK_CALLBACK_INVALIDATE_TILES || type == LOK_CALLBACK_DOCUMENT_SIZE_CHANGED)
+        static_cast<Session*>(data)->revision_.fetch_add(1);
+}
+
+Description Session::open(const std::string& path, int expectedType) {
+    checkThread();
+    require(document_ == nullptr, "Close the previous office document before loading");
+    require(expectedType >= LOK_DOCTYPE_TEXT && expectedType <= LOK_DOCTYPE_PRESENTATION, "Unsupported office source type");
+    const auto url = fileUrl(path);
+    auto* loaded = office_->pClass->documentLoadWithOptions(office_, url.c_str(),
+        "EnableMacrosExecution=false,MacroSecurityLevel=3,ReadOnly=false");
+    require(loaded != nullptr, "Office could not load the working copy");
+    // 即使后续元数据校验失败，也保留句柄供明确 close，工作副本不可提前删除。
+    document_ = loaded;
+    sourceUrl_ = url;
+    validateDocument(document_);
+    document_->pClass->registerCallback(document_, callback, this);
+    document_->pClass->initializeForRendering(document_, "{}");
+    checkError("Office rendering initialization failed");
+    auto result = describe();
+    require(result.type == expectedType, "Office loaded a different document format");
+    return result;
+}
+
+Description Session::describe(LibreOfficeKitDocument* document) {
+    auto* api = document->pClass;
+    const int type = api->getDocumentType(document);
+    require(type >= LOK_DOCTYPE_TEXT && type <= LOK_DOCTYPE_DRAWING, "Unknown office document type");
+    const int parts = api->getParts(document);
+    require(parts > 0 && parts <= static_cast<int>(maximumPages), "Invalid office part count");
+    const int part = api->getPart(document);
+    require(part >= 0 && part < parts, "Invalid office current part");
+    long width = 0, height = 0;
+    api->getDocumentSize(document, &width, &height);
+    checkError("Office document size query failed");
+    require(width > 0 && height > 0 && width <= INT_MAX && height <= INT_MAX, "Invalid office document extent");
+    Description result{type, parts, part, static_cast<int>(width), static_cast<int>(height), -1, {}};
+    if (type == LOK_DOCTYPE_TEXT) {
+        OwnedText rectangles(api->getPartPageRectangles(document), std::free);
+        checkError("Office page geometry query failed");
+        require(rectangles != nullptr, "Missing office page geometry");
+        const auto length = strnlen(rectangles.get(), maximumText + 1);
+        require(length <= maximumText, "Office page geometry exceeds budget");
+        result.pages = pageRectangles(std::string(rectangles.get(), length));
+        require(!result.pages.empty(), "Writer has no page geometry");
+        result.pageCount = static_cast<int>(result.pages.size());
+    } else if (type == LOK_DOCTYPE_PRESENTATION || type == LOK_DOCTYPE_DRAWING) result.pageCount = parts;
+    return result;
+}
+
+Description Session::describe() { checkDocument(); return describe(document_); }
+
+Tile Session::paint(const TileSpec& spec) {
+    checkDocument();
+    require(spec.part >= 0 && spec.part < document_->pClass->getParts(document_), "Office tile part is invalid");
+    require(spec.left >= 0 && spec.top >= 0 && spec.width > 0 && spec.height > 0 &&
+        static_cast<std::int64_t>(spec.left) + spec.width <= INT_MAX &&
+        static_cast<std::int64_t>(spec.top) + spec.height <= INT_MAX, "Office tile coordinates overflow");
+    require(spec.pixelsWide > 0 && spec.pixelsWide <= 2048 && spec.pixelsHigh > 0 && spec.pixelsHigh <= 2048,
+        "Office tile exceeds pixel budget");
+    auto* api = document_->pClass;
+    const auto revision = revision_.load();
+    const int mode = api->getTileMode(document_);
+    require(mode == LOK_TILEMODE_RGBA || mode == LOK_TILEMODE_BGRA, "Unknown office pixel format");
+    Tile result{mode, revision, std::vector<unsigned char>(static_cast<std::size_t>(spec.pixelsWide) * spec.pixelsHigh * 4)};
+    // 专用绘制接口在内部保留活动 part/view，不能用 setPart 导致选区、光标和失效状态随预览跳动。
+    api->paintPartTile(document_, result.pixels.data(), spec.part, 0, spec.pixelsWide, spec.pixelsHigh,
+        spec.left, spec.top, spec.width, spec.height);
+    checkError("Office tile rendering failed");
+    return result;
+}
+
+bool Session::save(const std::string& path, const std::string& format) {
+    checkDocument();
+    require(formatMatches(document_->pClass->getDocumentType(document_), format), "Office save format mismatch");
+    const auto url = fileUrl(path);
+    require(url != sourceUrl_, "Office cannot overwrite its working input");
+    // 不传 TakeOwnership；原生成功只是后端返回，外部交付必须经过现有文件事务校验。
+    return document_->pClass->saveAs(document_, url.c_str(), format.c_str(), nullptr) != 0;
+}
+
+Description Session::inspect(const std::string& path, int expectedType) {
+    checkDocument();
+    const auto url = fileUrl(path);
+    require(url != sourceUrl_, "Inspect requires a separate sealed output");
+    const int view = document_->pClass->getView(document_);
+    require(view >= 0, "Active office view is unavailable");
+    LibreOfficeKitDocument* inspected = nullptr;
+    auto cleanup = [&] {
+        if (inspected) {
+            auto* api = inspected->pClass;
+            require(api && api->nSize >= offsetof(LibreOfficeKitDocumentClass, destroy) + sizeof(api->destroy) && api->destroy,
+                "Cannot release inspected office document");
+            api->destroy(inspected);
+            inspected = nullptr;
+        }
+        document_->pClass->setView(document_, view);
+    };
+    try {
+        inspected = office_->pClass->documentLoadWithOptions(office_, url.c_str(),
+            "EnableMacrosExecution=false,MacroSecurityLevel=3,ReadOnly=true");
+        validateDocument(inspected);
+        inspected->pClass->initializeForRendering(inspected, "{}");
+        checkError("Office output rendering initialization failed");
+        auto result = describe(inspected);
+        require(result.type == expectedType, "Office output has a different format");
+        cleanup();
+        checkError("Office active view restore failed");
+        return result;
+    } catch (...) {
+        cleanup();
+        throw;
+    }
+}
+
+void Session::close() {
+    checkThread();
+    if (!document_) return;
+    auto* api = document_->pClass;
+    require(api && api->nSize >= offsetof(LibreOfficeKitDocumentClass, destroy) + sizeof(api->destroy) && api->destroy,
+        "Office document cannot be released");
+    if (api->nSize >= offsetof(LibreOfficeKitDocumentClass, registerCallback) + sizeof(api->registerCallback) && api->registerCallback)
+        api->registerCallback(document_, nullptr, nullptr);
+    api->destroy(document_);
+    document_ = nullptr;
+    sourceUrl_.clear();
+}
+}

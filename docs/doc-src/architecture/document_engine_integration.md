@@ -180,6 +180,38 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 
 ## 当前状态
 
+### 已编译的 C API 与 JNI 原语
+
+`app/src/main/cpp/office/office_session` 使用固定上游 C ABI，`office_jni` 编译为
+`libkiyori_office_bridge.so`；`DocumentOfficeNativeBridge` 只声明这些原语，目前没有 UI 调用者，
+也尚未实现可用的 `DocumentOfficeEngineBackend`。桥接库可以编译和打包，不意味着 LOK 核心已存在。
+
+- `upstream/manifest.json` 记录三个原始头文件与 MPL 许可证的来源路径、固定 commit 和 SHA-256。
+  CMake 对照原生 source lock 检查版本及每个文件摘要；文件变化会重新配置，不能以增量构建绕过校验。
+  MPL 许可证随 APK 的 `assets/licenses/libreofficekit.MPL-2.0.txt` 保留。
+  桥仅导出 8 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
+  LOK 后续打包仍须核对共享运行时符号兼容，不能通过 pickFirst 随机选择另一版本。
+- bootstrap 直接调用 `libreofficekit_initialize`，false 或 JNI 异常阻止后续 hook；不用忽略该返回值
+  的上游 Java wrapper。原生库加载/初始化进入后只允许一次尝试，失败需要重启所属进程。进程级 Office
+  与库句柄保持生命周期，不执行 dlclose/reinitialize；真正进程宿主和资源清单验证仍待集成。
+- 原语在 JNI 入口互斥；Session 的打开/元数据/绘制/保存/回读/关闭必须来自创建它的同一线程。
+  标准 UTF-8 路径逐字节百分号编码为 file URL，拒绝 NUL、路径跳转、非规范 UTF-8 和超长输入，
+  不使用 JNI modified UTF-8 编码用户文件名。bootstrap 只接受 Android 私有运行时的 ASCII 路径。
+- Writer 页数来自有界页框，Calc 页数保持未知；part、几何与像素格式明确验证。使用 paintPartTile
+  保留活动 part/view，避免后台预览切换用户选区；瓦片记录绘制开始时的失效修订。native callback 只
+  原子增加修订，不回调 JNI 或等待 UI；后台失效轮询和现有 Engine 的代际接线尚待后端适配。
+- 同格式 saveAs 不带 TakeOwnership，拒绝同工作路径；独立回读带 ReadOnly=true，完成或失败都释放
+  回读文档并恢复活动 view。原生打开后验证失败仍保留句柄，直到明确 close，不能提前释放工作副本。
+  JNI 原语返回不替代 DocumentOfficeFiles 的密封、格式校验和最终目录交付。
+- 尚未开放 UNO/键盘/输入法能力；命令完成、实时视口、对象编辑和资源生成仍属后续工作。原生返回错误
+  只上报固定操作名，不将可能含私有正文/路径的 LOK 错误字符串写入日志。
+
+`ci/test/test_office_native_bridge.py` 在 Linux g++/JDK 或显式 WSL 上编译真实 C++ 与 JNI，使用 LOK C
+函数表替身验证内存和调用合同，并以 `-Xcheck:jni` 验证符号与 bootstrap 失败传播。测试不会打开真实
+Office 文件，不证明字体、格式往返、Android linker namespace、资源初始化或设备可用性。
+
+### 剩余引擎验收
+
 P4a 研究已完成一部分：源码、API、资源规模、MPL-2.0 和 ARM64 APK 静态证据已保存到忽略的
 `work/document-engine-research/`，没有安装或运行第三方 APK。P4b 已增加 Kotlin 宿主合同和 fake backend
 回归套件；P4a 构建接线、P4b JNI/LOK 后端与页面、P4c 真实样本和设备验收尚未完成，因此不能把当前

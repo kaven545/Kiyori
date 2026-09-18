@@ -56,11 +56,14 @@ Windows 使用仓库 `.venv` 启动，再通过 `--wsl-distribution` 调用已�
   配置来源。后续 Kiyori 资源生成必须保留对应来源与许可证，不能直接复制研究 APK。
 - `native_outputs` 是上游预期库清单，不是已生成、已验证或可直接打包的证明。ELF 16 KiB、
   C++ runtime 唯一性、资源隔离、source offer 和格式往返仍在原生集成验收范围内。
+- 应用的 `cpp/office/upstream/manifest.json` 另行固定 C ABI 头文件原始摘要；CMake 必须与本目录
+  source lock 的 commit 一致。`kiyori_office_bridge` 是已编译的调用桥，不包含 LOK 核心或字体资源。
 
 ## 验证
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_build
+.\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_bridge
 $env:KIYORI_OFFICE_TEST_WSL = 'Ubuntu-26.04'
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_build
 ```
@@ -69,3 +72,5 @@ $env:KIYORI_OFFICE_TEST_WSL = 'Ubuntu-26.04'
 测试覆盖真实临时 Git 仓库的补丁应用与幂等、无关修改保留、摘要/链接/模式错误、错误 NDK、
 缺失工具/库/许可证、路径边界、并行度及检查失败时拒绝配置。
 不会安装软件或开始 LibreOffice 编译。
+桥接套件需要 Linux g++/JDK（Windows 使用显式 WSL）；构建并运行 C++ C API 和独立 JVM 的 JNI
+错误路径检查，不启动真实 LibreOffice。源头文件/许可证摘要检查在所有平台执行。

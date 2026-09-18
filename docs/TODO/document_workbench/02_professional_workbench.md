@@ -439,3 +439,33 @@ PostCSS 8.5.23 → nanoid 3.3.19。TypeScript 检查与 Vite 构建通过（331 
 WebChat 生成 assets 同步后 Debug 35s 成功，正式准备及文档检查（535 文件、0 问题）通过。
 APK 内 7 个 WebChat 文件与 dist 逐字节一致，V2 验签与 16 KiB zipalign 通过；APK 大小和 SHA-256
 保持前阶段一致，证明这次开发依赖修复没有改变打包页面。远端告警状态以推送后读取为准。
+
+## P4b 实际 LOK C API 与 JNI 通路
+
+2026-09-18，从已推送的 `2d408a5ab1733031cb7b862559139914499e8e3e` 继续，工作区干净；远端
+Dependabot #3 已于 `2026-09-18T03:56:39Z` 自动标记 fixed。原生系统依赖安装问题仍待答复。
+
+下一增量实现固定 LOK C ABI 的真实调用与 JNI 边界：显式初始化返回核验、单办公线程、打开/关闭、
+页面与 part 元数据、RGBA/BGRA 瓦片、同格式保存和独立 ReadOnly 回读。固定头文件来自锁定上游 commit，
+保留 MPL 原文并核对摘要。上游 Java initializeNative 忽略 bootstrap 的 false 返回，本桥直接核验。
+源路径使用 UTF-8 字节和百分号编码 file URL，不能用 JNI modified UTF-8 损坏中文/非 BMP 文件名。
+
+该增量不在 UI 开放原生入口；库/资源打包与真实执行尚不具备。JNI 的可编译性和注入式 C API 测试
+只证明宿主协议与内存边界，不能证明 LOK 格式兼容。未验证的 UNO 完成协议不公布编辑能力。先完成
+核心 C API 的实际行为与错误路径，再接 JNI，最后按串行 Debug/ELF/符号及样本证据逐层验证。
+
+已实现 C API 核心、JNI 原语和 Kotlin 声明；没有新增 UI 原生入口。固定头文件摘要与 MPL 已纳入
+CMake 校验及 APK 许可证。真实 Linux 编译的 C API 套件 81 项断言在 ASan/UBSan 下通过；独立 JVM
+以 `-Xcheck:jni` 验证 11 项边界断言（包括失败 bootstrap 后禁止 hook 与禁止重试）。与构建输入套件
+合计 18 项 Python 测试通过。测试替身不等同于真实 LOK 或文档格式证据。
+
+反向产物检查发现父 CMake 默认静态 STL，已只对办公桥改为复用 APK 唯一 libc++_shared，并以
+version script 限制 8 个 JNI 导出。最终桥的 37 个 C++ 导入在实际打包运行时找到，两个退出注册
+符号由 API 26 libc 提供；3 个 LOAD 段均为 0x4000 对齐。桥 SHA-256：
+`DBFCD3F61E9CD8B9E60FE1C21992A0995F98527E382AC87757643EE16BB8CB02`。
+
+最终串行 Debug 51s 成功，APK 为 479847879 字节；SHA-256：
+`A12609F5EAE2EC5AD03E9B8A193638138BFE4554464D04D51B94E898661E1EED`。
+V2 验签、16 KiB zipalign、MPL 字节核对通过。新增 JNI 宏和 loadLibrary 经源码审阅后同步稳定计数，
+完整架构检查通过；正式准备与文档检查（535 文件、0 问题）通过。未执行原生 Office 核心编译、
+设备加载、输入法、实时视口和保存往返，发布状态仍未达成。

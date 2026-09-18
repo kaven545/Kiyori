@@ -1,0 +1,13 @@
+{
+    global:
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_initializeNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_openNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_describeNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_inspectNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_saveNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_paintNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_revisionNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_closeNative;
+    local:
+        *;
+};
