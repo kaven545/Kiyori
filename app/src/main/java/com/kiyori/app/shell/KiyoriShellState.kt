@@ -75,6 +75,7 @@ data class KiyoriShellState(
     val isHistoryDrawerOpen: Boolean = false,
     val isDownloadDrawerOpen: Boolean = false,
     val toolboxReturnToAi: Boolean = false,
+    val toolboxSearching: Boolean = false,
     val browserReturnTarget: KiyoriBrowserReturnTarget? = null,
     val browserExitPresentation: KiyoriBrowserExitPresentation =
         KiyoriBrowserExitPresentation.CLOSE,
@@ -87,6 +88,7 @@ data class KiyoriShellState(
         get() =
             child == null && settingsNavigation?.origin != KiyoriSettingsOrigin.FILE_MANAGER && !isAiDrawerOpen && !isBookmarkDrawerOpen && !isHistoryDrawerOpen &&
                 !isDownloadDrawerOpen &&
+                !(primaryDestination == PrimaryDestination.MINI_APP_HOME && (toolboxReturnToAi || toolboxSearching)) &&
                 primaryDestination != PrimaryDestination.BROWSER_HOME &&
                 (primaryDestination != PrimaryDestination.SOFTWARE_HOME ||
                     softwareHomePage == SoftwareHomePage.HOME)
@@ -94,6 +96,7 @@ data class KiyoriShellState(
     fun selectPrimary(destination: PrimaryDestination): KiyoriShellState =
         copy(
             toolboxReturnToAi = false,
+            toolboxSearching = false,
             primaryDestination = destination,
             softwareHomePage =
                 if (destination == PrimaryDestination.SOFTWARE_HOME) {
@@ -182,6 +185,7 @@ data class KiyoriShellState(
     fun showSoftwareHomePage(page: SoftwareHomePage): KiyoriShellState =
         copy(
             toolboxReturnToAi = false,
+            toolboxSearching = false,
             primaryDestination = PrimaryDestination.SOFTWARE_HOME,
             softwareHomePage = page,
             child = null,
@@ -438,6 +442,9 @@ data class KiyoriShellState(
     fun openToolbox(fromAi: Boolean): KiyoriShellState =
         selectPrimary(PrimaryDestination.MINI_APP_HOME).copy(toolboxReturnToAi = fromAi)
 
+    fun setToolboxSearching(searching: Boolean): KiyoriShellState =
+        if (primaryDestination == PrimaryDestination.MINI_APP_HOME) copy(toolboxSearching = searching) else this
+
     fun handleBack(): KiyoriShellBackTransition =
         when {
             isAiDrawerOpen ->
@@ -470,6 +477,8 @@ data class KiyoriShellState(
                     state = closeSettingsRoute(),
                     result = KiyoriShellBackResult.CONSUMED,
                 )
+            primaryDestination == PrimaryDestination.MINI_APP_HOME && toolboxSearching ->
+                KiyoriShellBackTransition(copy(toolboxSearching = false), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.MINI_APP_HOME && toolboxReturnToAi ->
                 KiyoriShellBackTransition(showSoftwareHomePage(SoftwareHomePage.AI_HOME), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
@@ -520,11 +529,13 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         fileManagerParentSettings?.presentation?.name.orEmpty(),
         fileManagerCategory?.name.orEmpty(),
         toolboxReturnToAi,
+        toolboxSearching,
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
     KiyoriShellState(
         toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,
+        toolboxSearching = values.getOrNull(21) as? Boolean ?: false,
         primaryDestination = PrimaryDestination.valueOf(values[0] as String),
         softwareHomePage = SoftwareHomePage.valueOf(values[1] as String),
         child =

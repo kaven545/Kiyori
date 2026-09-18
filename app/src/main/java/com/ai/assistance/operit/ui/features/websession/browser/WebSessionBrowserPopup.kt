@@ -141,7 +141,7 @@ internal fun WebSessionBrowserModalDialog(
     onDismissRequest: () -> Unit,
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
-) {
+) = com.kiyori.design.theme.KiyoriAccentTheme {
     Dialog(
         onDismissRequest = onDismissRequest,
         properties =

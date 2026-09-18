@@ -60,7 +60,8 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
         dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
         KiyoriSettingsTheme {
             DocumentWindowStyle()
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            // 外层负责系统栏安全区的底色，必须与工作台内容的 surface 一致。
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 DocumentWorkbench(workspace, openOffice, onOpenWebLink)
             }
         }
@@ -70,7 +71,7 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
 @Composable
 private fun DocumentWindowStyle() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-    val light = MaterialTheme.colorScheme.background.luminance() > .5f
+    val light = MaterialTheme.colorScheme.surface.luminance() > .5f
     SideEffect {
         window?.let {
             it.setDimAmount(0f)

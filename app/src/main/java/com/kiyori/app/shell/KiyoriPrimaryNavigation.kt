@@ -148,6 +148,8 @@ internal fun KiyoriPrimaryRootPage(
     onOpenTool: (NavigationEntrySpec) -> Unit,
     onToolboxBack: (() -> Unit)?,
     toolboxActive: Boolean,
+    toolboxSearching: Boolean,
+    onToolboxSearchChange: (Boolean) -> Unit,
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
@@ -168,6 +170,8 @@ internal fun KiyoriPrimaryRootPage(
                 onOpenSettings = onOpenMiniAppSettings,
                 onBack = onToolboxBack,
                 active = toolboxActive,
+                searching = toolboxSearching,
+                onSearchChange = onToolboxSearchChange,
                 modifier = modifier,
             )
             return

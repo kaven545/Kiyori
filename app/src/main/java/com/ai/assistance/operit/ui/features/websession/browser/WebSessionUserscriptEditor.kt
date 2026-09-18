@@ -89,7 +89,7 @@ internal fun WebSessionUserscriptEditorPage(
     onFormatDraft: (String) -> Unit,
     onApplyDraft: (String) -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = com.kiyori.design.theme.KiyoriAccentTheme {
     val editor = userscriptState.editors[draftId]
     val script =
         userscriptId?.let { scriptId ->

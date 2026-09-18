@@ -388,6 +388,8 @@ internal fun KiyoriAppShell(
                         onOpenTool = onOpenToolboxEntry,
                         onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
                         toolboxActive = state.settingsNavigation == null && state.child == null,
+                        toolboxSearching = state.toolboxSearching,
+                        onToolboxSearchChange = { onStateChange(state.setToolboxSearching(it)) },
                         onOpenMiniAppSettings = {
                             onStateChange(state.openSettings(
                                 origin = if (state.primaryDestination == PrimaryDestination.MINI_APP_HOME)

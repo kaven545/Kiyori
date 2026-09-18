@@ -1602,7 +1602,7 @@ private fun WebSessionBrowserDrawerContent(
     onSetSiteFeatureDisabled: (String, WebSessionSiteFeature, Boolean) -> Unit,
     onClearSiteSettings: (String) -> Unit,
     onSetSiteAdBlockingDisabled: (String, Boolean) -> Unit,
-) {
+) = com.kiyori.design.theme.KiyoriAccentTheme {
     when (sheetRoute) {
         WebSessionBrowserSheetRoute.DOWNLOADS ->
             WebSessionDownloadSheet(

@@ -150,7 +150,7 @@ internal fun WebSessionDownloadSheet(
     onMergeDownloadToMp4: (String) -> Unit,
     onOpenDownloadSettings: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = com.kiyori.design.theme.KiyoriAccentTheme {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settingsStore = remember(context) { BrowserDownloadSettingsStore.getInstance(context) }
