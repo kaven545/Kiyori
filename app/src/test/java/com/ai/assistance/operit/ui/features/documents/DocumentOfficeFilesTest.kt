@@ -80,6 +80,49 @@ class DocumentOfficeFilesTest {
         assertThrows(Exception::class.java) { recovered.verifiedExport(output.attempt.token) }
     }
 
+    @Test fun `delivery intent is durable before completion and cannot be replayed after restart`() {
+        val output = files.complete(preparedOutput(5), descriptor)
+        val delivery = files.beginDelivery(output.token, "content://provider/document/copy")
+        val directory = File(privateRoot, output.token)
+        assertTrue(File(directory, "delivery-intent.json").isFile)
+        assertFalse(File(directory, "delivered.json").exists())
+        val restored = DocumentOfficeFiles(privateRoot)
+        assertEquals(output, restored.verifiedExport(output.token))
+        assertThrows(java.nio.file.FileAlreadyExistsException::class.java) { restored.beginDelivery(output.token, delivery.target) }
+        files.completeDelivery(delivery)
+        assertTrue(File(directory, "delivered.json").isFile)
+        assertThrows(java.nio.file.FileAlreadyExistsException::class.java) { files.completeDelivery(delivery) }
+    }
+
+    @Test fun `delivery completion rejects changed destination intent or output`() {
+        val output = files.complete(preparedOutput(), descriptor)
+        val delivery = files.beginDelivery(output.token, "content://provider/copy")
+        assertThrows(IllegalStateException::class.java) { files.completeDelivery(delivery.copy(target = "content://provider/other")) }
+        File(output.path).appendText("changed")
+        assertThrows(IllegalStateException::class.java) { files.completeDelivery(delivery) }
+        assertFalse(File(privateRoot, "${output.token}/delivered.json").exists())
+    }
+
+    @Test fun `record listing distinguishes verified unknown delivered and incomplete without inventing success`() {
+        val ready = files.complete(preparedOutput(), descriptor)
+        val unknown = files.complete(preparedOutput(), descriptor)
+        files.beginDelivery(unknown.token, "content://provider/unknown")
+        val delivered = files.complete(preparedOutput(), descriptor)
+        files.completeDelivery(files.beginDelivery(delivered.token, "content://provider/delivered"))
+        val partial = preparedOutput()
+        val rows = DocumentOfficeFiles(privateRoot).exportRecords().associateBy { it.token }
+        assertEquals(DocumentOfficeDeliveryState.READY, rows.getValue(ready.token).state)
+        assertEquals(DocumentOfficeDeliveryState.UNCONFIRMED, rows.getValue(unknown.token).state)
+        assertEquals("content://provider/unknown", rows.getValue(unknown.token).target)
+        assertEquals(DocumentOfficeDeliveryState.DELIVERED, rows.getValue(delivered.token).state)
+        assertEquals(DocumentOfficeDeliveryState.INVALID, rows.getValue(partial.attempt.token).state)
+        assertNull(rows.getValue(partial.attempt.token).output)
+        File(privateRoot, "${delivered.token}/delivered.json").writeText("{}")
+        assertEquals(DocumentOfficeDeliveryState.INVALID, files.exportRecords().single { it.token == delivered.token }.state)
+        files.discardExport(partial.attempt.token)
+        assertEquals(3, files.exportRecords().size)
+    }
+
     @Test fun `tampered output and altered source intent both invalidate receipt`() {
         val first = files.complete(preparedOutput(), descriptor)
         File(first.path).appendText("modified")

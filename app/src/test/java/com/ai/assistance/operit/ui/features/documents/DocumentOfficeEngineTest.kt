@@ -121,6 +121,36 @@ class DocumentOfficeEngineTest {
         assertFalse(engine.state.value.editOutcomeUnknown)
     }
 
+    @Test fun `delivery uses sealed revision and second attempt never opens destination again`() = runTest(dispatcher) {
+        open()
+        val output = requireNotNull(engine.save(save()).output)
+        engine.execute(command())
+        var writes = 0
+        val delivered = engine.deliverExport(output.token, "content://provider/copy") { actual ->
+            writes++
+            assertEquals(0L, actual.contentRevision)
+            assertEquals(output, actual)
+        }
+        assertEquals(output, delivered)
+        try { engine.deliverExport(output.token, "content://provider/other") { writes++ }; fail("Expected replay rejection") }
+        catch (_: java.nio.file.FileAlreadyExistsException) { }
+        assertEquals(1, writes)
+        assertEquals(1, backend.writes.size)
+    }
+
+    @Test fun `uncertain transfer cannot replay and retains sealed output`() = runTest(dispatcher) {
+        open()
+        val output = requireNotNull(engine.save(save()).output)
+        try { engine.deliverExport(output.token, "content://provider/copy") { throw java.io.IOException("write lost") }; fail("Expected failure") }
+        catch (_: java.io.IOException) { }
+        assertEquals(output, engine.verifiedExport(output.token))
+        var writes = 0
+        try { engine.deliverExport(output.token, "content://provider/copy") { writes++ }; fail("Expected replay rejection") }
+        catch (_: java.nio.file.FileAlreadyExistsException) { }
+        assertEquals(0, writes)
+        assertEquals(1, backend.writes.size)
+    }
+
     @Test fun `open increments generation and closes the previous backend before loading`() {
         open()
         val generation = engine.state.value.generation

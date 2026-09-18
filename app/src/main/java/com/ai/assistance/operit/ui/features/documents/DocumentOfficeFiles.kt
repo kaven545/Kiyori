@@ -25,6 +25,10 @@ internal data class DocumentOfficeSealedOutput(val attempt: DocumentOfficeAttemp
 internal data class DocumentOfficeExport(val token: String, val path: String, val format: DocumentOfficeFormat,
     val identity: String, val sourceRevision: Long, val generation: Long, val bytes: Long, val sha256: String,
     val partCount: Int, val pageCount: Int?, val contentRevision: Long? = null)
+internal data class DocumentOfficeDelivery(val output: DocumentOfficeExport, val target: String)
+internal enum class DocumentOfficeDeliveryState { READY, UNCONFIRMED, DELIVERED, INVALID }
+internal data class DocumentOfficeExportRecord(val token: String, val output: DocumentOfficeExport?,
+    val state: DocumentOfficeDeliveryState, val target: String? = null)
 
 /**
  * 只持有工作副本和输出事务，不保存原始 URI 或另一份文档状态。
@@ -141,6 +145,59 @@ internal class DocumentOfficeFiles(privateRoot: File) {
         val value = record.opt("contentRevision")
         require(value is Int || value is Long) { "办公内容修订必须是整数" }
         return (value as Number).toLong().also { require(it >= 0) { "办公内容修订不能为负数" } }
+    }
+
+    /** 必须先落盘再打开外部目标；独占意图使崩溃后的未知交付不能被重复提交。 */
+    fun beginDelivery(token: String, target: String): DocumentOfficeDelivery {
+        require(target.startsWith("content://") && target.length <= 8192 && target.none { it.code < 32 }) { "办公导出目标无效" }
+        val output = verifiedExport(token)
+        writeRecord(directory(token).resolve("delivery-intent.json"), JSONObject().put("version", 1)
+            .put("target", target).put("bytes", output.bytes).put("sha256", output.sha256))
+        return DocumentOfficeDelivery(output, target)
+    }
+
+    /** 调用方须完成目标流关闭与回读核验；此处再次绑定密封输出和交付意图。 */
+    fun completeDelivery(delivery: DocumentOfficeDelivery) {
+        val output = verifiedExport(delivery.output.token)
+        check(output == delivery.output) { "办公导出副本在交付期间发生变化" }
+        val directory = directory(output.token)
+        val intentPath = directory.resolve("delivery-intent.json")
+        val intent = readRecord(intentPath)
+        check(intent.getInt("version") == 1 && intent.getString("target") == delivery.target &&
+            intent.getString("sha256") == output.sha256 && intent.getLong("bytes") == output.bytes) { "办公交付意图发生变化" }
+        writeRecord(directory.resolve("delivered.json"), JSONObject().put("version", 1)
+            .put("intentSha256", fingerprint(intentPath).second).put("sha256", output.sha256))
+    }
+
+    /** 只读取办公输出记录，不暴露或清理 native 仍可能持有的 input 工作副本。 */
+    fun exportRecords(): List<DocumentOfficeExportRecord> = storedTokens().filter { it.startsWith("export-") }.map { token ->
+        try {
+            val output = verifiedExport(token)
+            val directory = directory(token)
+            val intentPath = directory.resolve("delivery-intent.json")
+            val deliveredPath = directory.resolve("delivered.json")
+            if (!Files.exists(intentPath, NOFOLLOW_LINKS)) {
+                check(!Files.exists(deliveredPath, NOFOLLOW_LINKS)) { "办公交付缺少意图" }
+                DocumentOfficeExportRecord(token, output, DocumentOfficeDeliveryState.READY)
+            } else {
+                val intent = readRecord(intentPath)
+                val target = intent.getString("target")
+                check(intent.getInt("version") == 1 && target.startsWith("content://") && target.length <= 8192 &&
+                    target.none { it.code < 32 } && intent.getString("sha256") == output.sha256 && intent.getLong("bytes") == output.bytes) {
+                    "办公交付记录无效"
+                }
+                val state = if (Files.exists(deliveredPath, NOFOLLOW_LINKS)) {
+                    val delivered = readRecord(deliveredPath)
+                    check(delivered.getInt("version") == 1 && delivered.getString("sha256") == output.sha256 &&
+                        delivered.getString("intentSha256") == fingerprint(intentPath).second) { "办公交付完成记录无效" }
+                    DocumentOfficeDeliveryState.DELIVERED
+                } else DocumentOfficeDeliveryState.UNCONFIRMED
+                DocumentOfficeExportRecord(token, output, state, target)
+            }
+        } catch (_: Exception) {
+            // 单项损坏仍须可见；不能把它当作没有记录，也不能阻止用户管理其他已验证输出。
+            DocumentOfficeExportRecord(token, null, DocumentOfficeDeliveryState.INVALID)
+        }
     }
 
     /** 列出的只是私有记录 token，不代表成功。清理只由调用方显式发起，活动工作副本不得清理。 */

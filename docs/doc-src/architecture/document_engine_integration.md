@@ -182,11 +182,29 @@ Workspace 打开三格式时通过 `DocumentOfficeRuntime` 准备唯一 Engine�
 恢复或交付前调用 `verifiedExport`，完整记录和两个摘要都必须一致。没有完成记录、记录损坏或
 文件改变时明确失败，不根据候选文件存在推断成功，也不重放 native 保存。进入 native 后取消仍为
 UNKNOWN；残留文件保持隔离，显式检查/清理通过记录 token 操作。进程死亡后遗留工作副本的清理 UI、
-SAF/Linux 交付和原生服务恢复仍待接入，不把私有导出记录视为已经保存到用户选择的位置。
+Linux 交付和原生服务恢复仍待接入，不把私有导出记录视为已经保存到用户选择的位置。
 
 新意图与完成记录使用 schema 2，意图包含非负整数 `contentRevision`，完成记录绑定整个意图摘要。
 schema 1 继续只读验证，缺失的内容修订返回 null，不迁移原记录、不默认补为零；旧记录不能直接
 作为同修订打印证明。Engine 暴露重验已有输出的入口，沿用同一 Files owner，不重放 native 保存。
+
+### 系统位置的副本交付
+
+Workspace 先取得 Engine 的同格式已密封输出，再发出绑定 token、文档身份、代际、内容修订与格式的
+选择器票据。Host 使用 `ACTION_CREATE_DOCUMENT` 和对应 OOXML MIME；UI 不持有私有文件路径。
+返回时重新核对当前文档和内容修订，拒绝过期、重复票据以及已知原文件 URI，取消不会触发目标写入。
+
+Engine 复用唯一办公通道执行 `deliverExport`：Files 先重验密封输出，再以 CREATE_NEW 写入
+`delivery-intent.json`，之后才打开外部流。`DocumentOfficeTransfer` 有界流式复制并核对来源摘要，
+输出流关闭后回读 provider 目标，长度和 SHA-256 必须一致；最后 Files 重新核对输出与意图并写入
+`delivered.json`。意图已存在则拒绝重复提交，未完成交付保留为未知；不重新调用 native saveAs。
+事务进入后不会因 UI 协程取消而释放通道并开始另一次交付。Workspace 失败后禁止本会话重复写入，
+只提示已脱敏的异常类别。provider 的关闭和回读证据不证明掉电、远端同步或对象格式保真。
+
+Reader 的私有副本管理弹层只消费 Workspace 从同一 Files owner 查询的投影。逐项验证密封输出和
+交付记录，将 READY/UNCONFIRMED/DELIVERED/INVALID 分开呈现；历史 DELIVERED 不代表重新检查目标。
+未完成或损坏记录不能当作不存在或成功。删除必须由用户逐项确认，仅允许 `export-` token，
+保留 native 的 `input-` 工作副本；待选择器返回的 token 禁止清理。未确认交付不自动删除或重放。
 
 NIO 以 NOFOLLOW_LINKS 检查真实文件/目录，输出文件采用 CREATE_NEW；清理不跟随目录链接。
 该边界保护正常应用流程和不可信文件输入，不宣称防御同 UID 恶意代码并发替换私有目录；原生进程隔离

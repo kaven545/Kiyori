@@ -52,7 +52,7 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
     modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
     if (document.kind.office) {
-        DocumentOfficeReader(workspace, onHome, onSettings, onClose, onOpenOffice, modifier)
+        DocumentOfficeReader(workspace, onHome, onSave, onSettings, onClose, onOpenOffice, modifier)
         return
     }
     var edit by rememberSaveable(document.id) { mutableStateOf(document.editable && (document.kind == DocumentKind.CODE || document.source.startsWith("draft:"))) }

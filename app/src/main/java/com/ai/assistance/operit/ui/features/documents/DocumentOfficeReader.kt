@@ -48,11 +48,12 @@ private data class OfficeFrame(val generation: Long, val revision: Long, val til
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Unit,
+internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Unit, onSave: () -> Unit,
     onSettings: () -> Unit, onClose: () -> Unit, onOpenOffice: (() -> Unit)?, modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
     val engine = workspace.officeEngine
     var menu by remember { mutableStateOf(false) }
+    var exports by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         TopAppBar(title = { Column {
             Text(document.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
@@ -63,6 +64,14 @@ internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Un
             Box {
                 DocumentIconButton("更多文档操作", Icons.Outlined.MoreVert) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
+                    if (engine != null) {
+                        val state by engine.state.collectAsState()
+                        DropdownMenuItem(text = { Text("导出办公副本") }, enabled = !workspace.busy &&
+                            workspace.pendingOfficeExport == null && state.status == DocumentOfficeEngineStatus.READY && state.source?.identity == document.id,
+                            onClick = { menu = false; onSave() })
+                        DropdownMenuItem(text = { Text("管理私有办公副本") }, enabled = !workspace.busy && workspace.pendingOfficeExport == null,
+                            onClick = { menu = false; exports = true })
+                    }
                     DropdownMenuItem(text = { Text("工作台设置") }, onClick = { menu = false; onSettings() })
                     if (onOpenOffice != null) DropdownMenuItem(text = { Text("办公处理与转换") }, enabled = !workspace.busy,
                         onClick = { menu = false; onOpenOffice() })
@@ -93,6 +102,44 @@ internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Un
         Text("字体由随包字体和系统字体提供；缺少原字体时，分页与换行可能不同。",
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (exports) DocumentOfficeExportsDialog(workspace) { exports = false }
+}
+
+@Composable
+private fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss: () -> Unit) {
+    var discard by remember { mutableStateOf<DocumentOfficeExportRecord?>(null) }
+    LaunchedEffect(workspace) { workspace.refreshOfficeExports() }
+    AlertDialog(onDismissRequest = { if (!workspace.busy) onDismiss() }, title = { Text("私有办公副本") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("这里保留导出时的固定副本与记录。删除仅释放应用私有空间，不删除原文件或已选择的外部目标。")
+            if (workspace.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            workspace.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (!workspace.busy && workspace.officeExportRecords.isEmpty()) Text("没有保留的办公输出")
+            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(workspace.officeExportRecords, key = { _, row -> row.token }) { _, row ->
+                    Column {
+                        Text("${row.output?.format?.extension?.uppercase() ?: "未知格式"} · ${row.token.takeLast(8)}", style = MaterialTheme.typography.titleSmall)
+                        Text(when (row.state) {
+                            DocumentOfficeDeliveryState.READY -> "私有副本已核验，尚未交付"
+                            DocumentOfficeDeliveryState.UNCONFIRMED -> "交付结果未确认，请检查外部目标"
+                            DocumentOfficeDeliveryState.DELIVERED -> "曾完成交付与回读；未再次检查外部目标"
+                            DocumentOfficeDeliveryState.INVALID -> "记录未完成或已损坏，不能认定成功"
+                        }, style = MaterialTheme.typography.bodySmall)
+                        row.output?.let { Text("内容修订 ${it.contentRevision?.toString() ?: "未知"} · ${it.bytes} 字节", style = MaterialTheme.typography.bodySmall) }
+                        row.target?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
+                        TextButton(onClick = { discard = row }, enabled = !workspace.busy && workspace.pendingOfficeExport == null) { Text("删除私有副本") }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = onDismiss, enabled = !workspace.busy) { Text("关闭") } })
+    discard?.let { row ->
+        AlertDialog(onDismissRequest = { discard = null }, title = { Text("删除这个私有副本？") },
+            text = { Text("将永久删除 ${row.token.takeLast(8)} 对应的私有文件与交付记录。若交付结果未确认，请先检查外部目标；删除后无法从这里恢复。") },
+            confirmButton = { TextButton(onClick = { discard = null; workspace.discardOfficeExport(row.token) }, enabled = !workspace.busy) { Text("删除") } },
+            dismissButton = { TextButton(onClick = { discard = null }) { Text("取消") } })
     }
 }
 

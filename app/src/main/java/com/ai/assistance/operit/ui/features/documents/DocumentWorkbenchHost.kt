@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
 import android.content.Intent
+import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -101,6 +102,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
     var save by remember { mutableStateOf(false) }
     var exportIdentity by rememberSaveable { mutableStateOf<String?>(null) }
     var exportRevision by rememberSaveable { mutableLongStateOf(0) }
+    var officeExportToken by rememberSaveable { mutableStateOf<String?>(null) }
     val current = workspace.document
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -113,6 +115,27 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         val identity = exportIdentity
         exportIdentity = null
         if (uri != null && identity != null) workspace.exportCopy(uri, DocumentExportTicket(identity, exportRevision))
+    }
+    val officeExport = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val token = officeExportToken
+        officeExportToken = null
+        if (token != null) {
+            val uri = result.data?.data
+            if (result.resultCode == Activity.RESULT_OK && uri != null) workspace.exportOfficeCopy(uri, token)
+            else workspace.cancelOfficeExport(token)
+        }
+    }
+    val saveCurrent: () -> Unit = {
+        if (current?.kind?.office == true) workspace.prepareOfficeExport { ticket ->
+            officeExportToken = ticket.token
+            try {
+                officeExport.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(ticket.mimeType).putExtra(Intent.EXTRA_TITLE, ticket.suggestedName))
+            } catch (failure: Exception) {
+                officeExportToken = null
+                workspace.cancelOfficeExport(ticket.token, launchFailed = true)
+            }
+        } else save = true
     }
     val back: () -> Unit = {
         when {
@@ -141,7 +164,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
                 DocumentHomeScreen(workspace, onOpen = { picker.launch(arrayOf("*/*")) }, onCreate = { create = true },
                     onContinue = { home = false }, onOpenOffice = onOpenOffice, modifier = Modifier.weight(1f))
             } else {
-                DocumentEditorScreen(workspace, onHome = { home = true }, onSave = { save = true },
+                DocumentEditorScreen(workspace, onHome = { home = true }, onSave = saveCurrent,
                     onSettings = { settings = true }, onClose = { if (current.dirty || current.saveUnknown) closeDocument = true else workspace.clearDocument(false) },
                     onOpenOffice = onOpenOffice, onOpenWebLink = onOpenWebLink, modifier = Modifier.weight(1f))
             }

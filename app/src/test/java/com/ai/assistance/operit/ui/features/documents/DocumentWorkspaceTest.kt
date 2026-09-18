@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.ui.features.documents
 
 import android.content.Context
+import android.content.ContentResolver
+import android.net.Uri
 import android.util.AtomicFile
 import com.ai.assistance.operit.core.tools.FileOperationData
 import com.ai.assistance.operit.core.tools.ChatCallResultData
@@ -54,11 +56,14 @@ class DocumentWorkspaceTest {
     @After fun cleanup() { scope.cancel(); scheduler.runCurrent(); atomic.close(); Dispatchers.resetMain(); root.deleteRecursively() }
 
     private fun workspace(kind: DocumentKind = DocumentKind.TEXT, section: Int = 0,
+        nativeSource: Boolean = false,
         officeFactory: suspend () -> DocumentOfficeEngine = { error("unexpected office initialization") }) = DocumentWorkspace(context, dispatcher, loadOverride = { source, name, environment, _ ->
         readGate?.await()
         if (failRead) throw java.io.IOException("read failed")
         WorkspaceDocument(source, name ?: "note.txt", source, environment, kind,
-            File(root, "snapshot-${source.hashCode()}").apply { writeText("original") }, DocumentContent(listOf(DocumentSection("正文", "original")), "original"), section = section)
+            File(root, "snapshot-${source.hashCode()}").apply {
+                if (nativeSource) writeOfficeFixture(this, DocumentOfficeFormat.forKind(kind)) else writeText("original")
+            }, DocumentContent(listOf(DocumentSection("正文", "original")), "original"), section = section)
     }, executeTool = { tool ->
         calls += tool; saveGate?.await()
         if (failSave) throw java.io.IOException("result lost")
@@ -156,6 +161,129 @@ class DocumentWorkspaceTest {
     }
 
     private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
+
+    private class ExportBackend(private val format: DocumentOfficeFormat) : DocumentOfficeEngineBackend {
+        var saves = 0
+        private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1, setOf(".uno:Bold"))
+        override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = descriptor
+        override suspend fun describe() = descriptor
+        override suspend fun geometry() = DocumentOfficeGeometry(descriptor, 0, 12000, 18000, emptyList())
+        override suspend fun setPart(part: Int) = geometry()
+        override suspend fun pollInvalidations() = Unit
+        override suspend fun execute(command: DocumentOfficeCommand) = DocumentOfficeCommandResult(true)
+        override suspend fun commitText(text: String) = DocumentOfficeCommandResult(true)
+        override suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile = error("not used")
+        override suspend fun save(request: DocumentOfficeWriteRequest): DocumentOfficeSaveResult {
+            saves++; writeOfficeFixture(File(request.targetPath), format)
+            return DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS)
+        }
+        override suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat) = descriptor
+        override suspend fun close() = Unit
+    }
+
+    private fun targetUri(): Uri = mock<Uri>().also {
+        whenever(it.scheme).thenReturn("content"); whenever(it.authority).thenReturn("provider")
+        whenever(it.toString()).thenReturn("content://provider/document/copy")
+    }
+
+    @Test fun `office export saves once before picker and delivers verified bytes without rewriting source`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        val original = requireNotNull(workspace.document).snapshot.readBytes()
+        var ticket: DocumentOfficeExportTicket? = null
+        workspace.prepareOfficeExport { ticket = it }; scheduler.runCurrent()
+        val ready = requireNotNull(ticket)
+        assertEquals(1, backend.saves)
+        assertTrue(ready.suggestedName.endsWith(".docx"))
+        assertTrue(ready.mimeType.endsWith("wordprocessingml.document"))
+        assertEquals(0L, ready.contentRevision)
+        val uri = targetUri()
+        val resolver = mock<ContentResolver>()
+        whenever(context.contentResolver).thenReturn(resolver)
+        val target = java.io.ByteArrayOutputStream()
+        whenever(resolver.openOutputStream(uri, "wt")).thenReturn(target)
+        whenever(resolver.openInputStream(uri)).thenAnswer { target.toByteArray().inputStream() }
+        workspace.exportOfficeCopy(uri, ready.token); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertTrue(workspace.message.orEmpty().contains("回读核验"))
+        assertEquals(1, workspace.writeGeneration)
+        assertEquals(1, backend.saves)
+        assertArrayEquals(original, requireNotNull(workspace.document).snapshot.readBytes())
+        val output = engine.verifiedExport(ready.token)
+        assertArrayEquals(File(output.path).readBytes(), target.toByteArray())
+        workspace.exportOfficeCopy(uri, ready.token); scheduler.runCurrent()
+        verify(resolver, times(1)).openOutputStream(uri, "wt")
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun `office picker cancellation and stale content revision never open an external stream`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val cancelled = requireNotNull(workspace.pendingOfficeExport)
+        workspace.cancelOfficeExport(cancelled.token)
+        assertNull(workspace.pendingOfficeExport)
+        assertEquals(0, workspace.writeGeneration)
+        assertTrue(File(engine.verifiedExport(cancelled.token).path).exists())
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val stale = requireNotNull(workspace.pendingOfficeExport)
+        engine.execute(DocumentOfficeCommand(stale.generation, ".uno:Bold"))
+        val resolver = mock<ContentResolver>()
+        whenever(context.contentResolver).thenReturn(resolver)
+        workspace.exportOfficeCopy(targetUri(), stale.token); scheduler.runCurrent()
+        assertTrue(workspace.error.orEmpty().contains("文档已改变"))
+        verifyNoInteractions(resolver)
+        assertEquals(0, workspace.writeGeneration)
+    }
+
+    @Test fun `office provider failure retains private output and prevents another submission in session`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.XLSX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.XLSX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val ticket = requireNotNull(workspace.pendingOfficeExport)
+        assertTrue(ticket.mimeType.endsWith("spreadsheetml.sheet"))
+        val uri = targetUri()
+        val resolver = mock<ContentResolver>()
+        whenever(context.contentResolver).thenReturn(resolver)
+        whenever(resolver.openOutputStream(uri, "wt")).thenThrow(java.io.FileNotFoundException("provider unavailable"))
+        workspace.exportOfficeCopy(uri, ticket.token); scheduler.runCurrent()
+        assertTrue(workspace.error.orEmpty().contains("结果未确认"))
+        assertFalse(workspace.busy)
+        assertTrue(File(engine.verifiedExport(ticket.token).path).exists())
+        var reopened = false
+        workspace.prepareOfficeExport { reopened = true }; scheduler.runCurrent()
+        assertFalse(reopened)
+        assertEquals(1, backend.saves)
+        verify(resolver, times(1)).openOutputStream(uri, "wt")
+    }
+
+    @Test fun `private export management protects pending picker and deletes only explicitly selected output`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.PPTX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.PPTX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val ticket = requireNotNull(workspace.pendingOfficeExport)
+        assertTrue(ticket.mimeType.endsWith("presentationml.presentation"))
+        workspace.refreshOfficeExports(); scheduler.runCurrent()
+        assertEquals(1, workspace.officeExportRecords.size)
+        val output = engine.verifiedExport(ticket.token)
+        workspace.discardOfficeExport(ticket.token); scheduler.runCurrent()
+        assertTrue(File(output.path).exists())
+        workspace.cancelOfficeExport(ticket.token)
+        workspace.discardOfficeExport(ticket.token); scheduler.runCurrent()
+        assertFalse(File(output.path).exists())
+        assertTrue(workspace.officeExportRecords.isEmpty())
+        assertTrue(requireNotNull(workspace.document).snapshot.isFile)
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertEquals(0L, workspace.writeGeneration)
+    }
 
     @Test fun `web navigation preserves the current document and waits for dirty draft`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)

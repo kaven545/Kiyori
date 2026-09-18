@@ -43,6 +43,16 @@ internal enum class DocumentReadingCoordinate { CHARACTER, PIXEL }
 internal data class DocumentReadingTarget(val sequence: Long, val section: Int, val offset: Int,
     val coordinate: DocumentReadingCoordinate = DocumentReadingCoordinate.CHARACTER)
 
+internal data class DocumentOfficeExportTicket(val token: String, val identity: String, val generation: Long,
+    val contentRevision: Long, val kind: DocumentKind, val suggestedName: String) {
+    val mimeType: String get() = when (kind) {
+        DocumentKind.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        DocumentKind.XLSX -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        DocumentKind.PPTX -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        else -> error("不是办公导出格式")
+    }
+}
+
 /** 全应用唯一文档会话。UI 只投影该状态；文件管理器不再保有第二份可写文本。 */
 internal class DocumentWorkspace internal constructor(
     private val context: Context,
@@ -85,6 +95,9 @@ internal class DocumentWorkspace internal constructor(
     var recoveryAvailable by mutableStateOf(false); private set
     var writeGeneration by mutableStateOf(0L); private set
     var officeEngine by mutableStateOf<DocumentOfficeEngine?>(null); private set
+    var pendingOfficeExport by mutableStateOf<DocumentOfficeExportTicket?>(null); private set
+    var officeExportRecords by mutableStateOf<List<DocumentOfficeExportRecord>>(emptyList()); private set
+    private var officeDeliveryUnknown = false
     val canCancelRead: Boolean get() = busy && !writing && loadJob?.isActive == true
     val canUndo: Boolean get() = !busy && undo.isNotEmpty()
     val canRedo: Boolean get() = !busy && redo.isNotEmpty()
@@ -341,6 +354,7 @@ internal class DocumentWorkspace internal constructor(
                     ensureActive()
                     val previous = document?.snapshot
                     document = loaded; answer = null; proposal = null
+                    pendingOfficeExport = null; officeDeliveryUnknown = false
                     undo.clear(); redo.clear()
                     rememberRecent(loaded)
                     if (previous != null && previous != loaded.snapshot) withContext(ioDispatcher) { previous.delete() }
@@ -512,6 +526,116 @@ internal class DocumentWorkspace internal constructor(
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = "无法切换页面：${failure.message ?: failure.javaClass.simpleName}" }
             finally { busy = false }
+        }
+    }
+
+    /** 先取得引擎密封副本，再打开系统选择器；选择器状态不持有可写文档或路径。 */
+    fun prepareOfficeExport(onReady: (DocumentOfficeExportTicket) -> Unit) {
+        val current = document ?: return
+        val engine = officeEngine ?: return
+        val state = engine.state.value
+        if (busy || !current.kind.office || pendingOfficeExport != null) return
+        if (officeDeliveryUnknown) { error = "上次办公导出结果未确认，请先检查所选目标；本会话不再提交写入"; return }
+        if (state.source?.identity != current.id || state.status != DocumentOfficeEngineStatus.READY) {
+            error = "办公文档尚未就绪，无法导出"; return
+        }
+        busy = true; writing = true
+        scope.launch {
+            var ticket: DocumentOfficeExportTicket? = null
+            try {
+                val format = DocumentOfficeFormat.forKind(current.kind)
+                val result = engine.save(DocumentOfficeSaveRequest(state.generation, format))
+                check(result.status == DocumentOfficeSaveStatus.SUCCESS) { result.message ?: "办公副本保存未完成" }
+                val output = requireNotNull(result.output) { "办公引擎未返回已验证副本" }
+                val latest = engine.state.value
+                check(document?.id == current.id && latest.generation == state.generation && latest.status == DocumentOfficeEngineStatus.READY &&
+                    output.identity == current.id && output.generation == state.generation && output.format == format &&
+                    output.contentRevision == latest.contentRevision) { "办公副本不属于当前内容修订" }
+                val base = current.name.substringBeforeLast('.', current.name)
+                    .map { if (it == '/' || it == '\\' || it.code < 32 || it.code == 127) '_' else it }
+                    .joinToString("").take(140).ifBlank { "文档" }
+                ticket = DocumentOfficeExportTicket(output.token, current.id, state.generation,
+                    requireNotNull(output.contentRevision), current.kind, "$base - 副本.${format.extension}")
+                pendingOfficeExport = ticket
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = "无法准备办公导出：${failure.message ?: failure.javaClass.simpleName}" }
+            finally { busy = false; writing = false }
+            ticket?.let(onReady)
+        }
+    }
+
+    fun cancelOfficeExport(token: String, launchFailed: Boolean = false) {
+        if (pendingOfficeExport?.token != token) return
+        pendingOfficeExport = null
+        if (launchFailed) error = "无法打开系统保存选择器，已验证副本仍保留在应用私有目录"
+    }
+
+    fun refreshOfficeExports() {
+        val engine = officeEngine ?: return
+        if (busy) return
+        busy = true; officeExportRecords = emptyList()
+        scope.launch {
+            try { officeExportRecords = engine.exportRecords() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = "无法核验私有办公副本（${failure.javaClass.simpleName}）" }
+            finally { busy = false }
+        }
+    }
+
+    /** UI 明确确认后只删除选中的私有输出，不触碰原文件、用户目标或 native 工作副本。 */
+    fun discardOfficeExport(token: String) {
+        val engine = officeEngine ?: return
+        if (busy || pendingOfficeExport != null || officeExportRecords.none { it.token == token }) return
+        busy = true
+        scope.launch {
+            try {
+                engine.discardExport(token)
+                officeExportRecords = engine.exportRecords()
+                message = "私有副本已删除，原文件和外部目标未更改"
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = "私有副本清理未完成（${failure.javaClass.simpleName}）" }
+            finally { busy = false }
+        }
+    }
+
+    fun exportOfficeCopy(uri: Uri, token: String) {
+        val ticket = pendingOfficeExport
+        if (busy) {
+            if (ticket?.token == token) pendingOfficeExport = null
+            error = "当前文档正在操作，未写入目标文件；请完成后重新导出"; return
+        }
+        if (ticket == null || ticket.token != token) { error = "办公导出票据已失效，未写入目标文件"; return }
+        pendingOfficeExport = null
+        val current = document
+        val engine = officeEngine
+        val state = engine?.state?.value
+        if (current == null || engine == null || state == null || officeDeliveryUnknown ||
+            current.id != ticket.identity || state.source?.identity != ticket.identity ||
+            state.generation != ticket.generation || state.contentRevision != ticket.contentRevision ||
+            state.status != DocumentOfficeEngineStatus.READY || state.editOutcomeUnknown) {
+            error = "选择保存位置期间文档已改变，未写入目标；选择器创建的空文件可在目标位置移除"; return
+        }
+        if (uri.scheme != "content" || uri.authority.isNullOrBlank() || uri.toString() == current.source) {
+            error = "请为办公副本选择新的系统文件位置，未写入原文件"; return
+        }
+        busy = true; writing = true
+        scope.launch {
+            try {
+                engine.deliverExport(ticket.token, uri.toString()) { output ->
+                    check(output.identity == ticket.identity && output.generation == ticket.generation &&
+                        output.contentRevision == ticket.contentRevision && output.format.kind == ticket.kind) { "办公交付副本身份不一致" }
+                    withContext(ioDispatcher) {
+                        transferDocumentOfficeOutput(output,
+                            { requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "无法打开办公导出目标" } },
+                            { requireNotNull(context.contentResolver.openInputStream(uri)) { "无法回读办公导出目标" } })
+                    }
+                }
+                message = "办公副本已导出并回读核验；原文件保持不变"
+            } catch (failure: Exception) {
+                officeDeliveryUnknown = true
+                error = "办公导出结果未确认，请检查所选目标；已验证副本保留，本会话不再提交写入（${failure.javaClass.simpleName}）"
+                if (failure is CancellationException) throw failure
+            } finally { busy = false; writing = false; writeGeneration++ }
         }
     }
 
