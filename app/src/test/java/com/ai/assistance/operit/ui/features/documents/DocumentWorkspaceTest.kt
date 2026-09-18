@@ -580,6 +580,56 @@ class DocumentWorkspaceTest {
         assertFalse(workspace.visible)
     }
 
+    @Test fun `settings initialize without displaying workbench or creating office session`() = runTest(dispatcher) {
+        val workspace = workspace()
+        workspace.prepareSettings()
+        assertFalse(workspace.visible)
+        assertFalse(workspace.settingsReady)
+        workspace.setReadingPreferences(30f, false)
+        scheduler.runCurrent()
+        assertTrue(workspace.settingsReady)
+        assertFalse(workspace.visible)
+        assertNull(workspace.document)
+        assertNull(workspace.officeEngine)
+        assertEquals(18f, workspace.fontSize)
+        assertTrue(calls.isEmpty())
+        assertEquals(0, aiCalls)
+    }
+
+    @Test fun `settings and workbench share persisted preferences without reopening a document`() = runTest(dispatcher) {
+        val workspace = workspace()
+        workspace.prepareSettings(); scheduler.runCurrent()
+        workspace.setReadingPreferences(24f, false)
+        workspace.updateEditorPreferences(workspace.editorPreferences.copy(fontSize = 20, lineNumbers = false))
+        scheduler.runCurrent()
+        val restored = workspace()
+        restored.prepareSettings(); scheduler.runCurrent()
+        assertFalse(restored.visible)
+        assertEquals(24f, restored.fontSize)
+        assertFalse(restored.softWrap)
+        assertEquals(20, restored.editorPreferences.fontSize)
+        assertFalse(restored.editorPreferences.lineNumbers)
+        restored.show(); scheduler.runCurrent()
+        assertTrue(restored.visible)
+        assertEquals(24f, restored.fontSize)
+        assertNull(restored.document)
+    }
+
+    @Test fun `visiting preferences preserves office identity and does not reopen native document`() = runTest(dispatcher) {
+        val engine = office()
+        var factories = 0
+        val workspace = workspace(DocumentKind.DOCX, officeFactory = { factories++; engine })
+        open(workspace)
+        val current = workspace.document
+        workspace.hide(); scheduler.runCurrent()
+        repeat(2) { workspace.prepareSettings(); scheduler.runCurrent() }
+        assertFalse(workspace.visible)
+        assertSame(current, workspace.document)
+        assertSame(engine, workspace.officeEngine)
+        assertEquals(1, factories)
+        verify(engine, never()).close()
+    }
+
     @Test fun `preferences wait for initial persisted state`() = runTest(dispatcher) {
         val workspace = workspace(); workspace.show()
         workspace.setReadingPreferences(30f, false)

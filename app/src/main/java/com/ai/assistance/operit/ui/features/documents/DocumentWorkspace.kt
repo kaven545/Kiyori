@@ -93,6 +93,7 @@ internal class DocumentWorkspace internal constructor(
     var editorPreferences by mutableStateOf(DocumentEditorPreferences()); private set
     var bookmarks by mutableStateOf<List<DocumentBookmark>>(emptyList()); private set
     var recoveryAvailable by mutableStateOf(false); private set
+    var settingsReady by mutableStateOf(false); private set
     var writeGeneration by mutableStateOf(0L); private set
     var officeEngine by mutableStateOf<DocumentOfficeEngine?>(null); private set
     // 与当前文档生命周期绑定；关闭瞬时提示不能抹掉画布无法打开的原因。
@@ -111,6 +112,11 @@ internal class DocumentWorkspace internal constructor(
 
     fun show() {
         visible = true
+        prepareSettings()
+    }
+
+    /** 设置入口只读取原有持久状态，不显示工作台、不创建办公引擎或重新打开文档。 */
+    fun prepareSettings() {
         if (initialized) return
         initialized = true
         initializationJob = scope.launch {
@@ -138,6 +144,7 @@ internal class DocumentWorkspace internal constructor(
                     DocumentBookmark(row.getString("source"), row.optString("environment").takeIf(String::isNotBlank), row.optInt("section").coerceAtLeast(0), row.optInt("offset").coerceAtLeast(0), row.optString("title").take(120))
                 } }
                 recoveryAvailable = withContext(ioDispatcher) { File(root, "draft.json").isFile }
+                settingsReady = true
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { storageHealthy = false; error = "工作台记录无法读取；原记录保留。${failure.javaClass.simpleName}" }
         }

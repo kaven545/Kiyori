@@ -240,14 +240,14 @@ class KiyoriSettingsPagesTest {
         assertEquals(
             listOf(
                 "我的账号",
-                "AI助手",
+                "AI 助手",
                 "小程序",
                 "网页浏览器",
                 "文件下载器",
                 "文件管理器",
                 "视频播放器",
                 "音乐播放器",
-                "文档工作台",
+                "广告拦截器",
                 "界面定制",
                 "数据备份",
                 "更多功能",
@@ -264,7 +264,7 @@ class KiyoriSettingsPagesTest {
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
-            listOf("AI助手"),
+            listOf("AI 助手"),
             kiyoriSettingsHomeGroups
                 .flatten()
                 .filter { entry ->
@@ -276,8 +276,7 @@ class KiyoriSettingsPagesTest {
             listOf("小程序"),
             kiyoriSettingsHomeGroups
                 .flatten()
-                .filter { entry -> entry.title == "小程序" }
-                .filter { entry -> entry.action == KiyoriSettingsHomeAction.NONE }
+                .filter { entry -> entry.action == KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS }
                 .map(KiyoriSettingsHomeEntry::title),
         )
         assertEquals(
@@ -328,7 +327,7 @@ class KiyoriSettingsPagesTest {
             kiyoriSettingsHomeGroups
                 .flatten()
                 .none { entry ->
-                    entry.title in setOf("语音服务", "广告拦截器", "日志记录器", "开发手册")
+                    entry.title in setOf("语音服务", "文档工作台", "日志记录器", "开发手册")
                 },
         )
         assertEquals(
@@ -1118,13 +1117,11 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `browser settings expose only verified capabilities`() {
         assertEquals(
-            listOf(2, 4, 4, 3, 2, 1, 5, 3),
+            listOf(4, 4, 3, 2, 1, 5, 3),
             kiyoriBrowserSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
             listOf(
-                "广告拦截",
-                "广告拦截器管理",
                 "允许用户脚本",
                 "扩展中心",
                 "扩展权限与网站范围",
@@ -1154,10 +1151,6 @@ class KiyoriSettingsPagesTest {
         )
         assertEquals(
             mapOf(
-                "广告拦截" to
-                    KiyoriBrowserSettingsAction.TOGGLE_AD_BLOCKING,
-                "广告拦截器管理" to
-                    KiyoriBrowserSettingsAction.OPEN_AD_BLOCKER_SETTINGS,
                 "允许用户脚本" to
                     KiyoriBrowserSettingsAction.TOGGLE_USER_SCRIPTS_ALLOWED,
                 "扩展中心" to
@@ -1210,7 +1203,6 @@ class KiyoriSettingsPagesTest {
         )
         assertEquals(
             listOf(
-                "内容过滤",
                 "网页扩展与脚本",
                 "主页与导航",
                 "启动与窗口",
@@ -1244,19 +1236,14 @@ class KiyoriSettingsPagesTest {
         val browserSettings = WebSessionBrowserSettings(homeUrl = "https://example.com/home")
         val entries =
             kiyoriBrowserSettingsGroups.flatMap(KiyoriBrowserSettingsGroupSpec::entries)
-        assertEquals(24, entries.size)
+        assertEquals(22, entries.size)
         assertEquals(
-            listOf(2, 4, 4, 3, 2, 1, 5, 3),
+            listOf(4, 4, 3, 2, 1, 5, 3),
             kiyoriBrowserSettingsGroups.map { group -> group.entries.size },
         )
-        assertTrue(
-            browserSettingToggleValue(
-                entry = entries.single { entry -> entry.title == "广告拦截" },
-                settings = browserSettings,
-                userscriptState = WebSessionUserscriptUiState(),
-                adBlockState = BrowserAdBlockState(enabled = true),
-            ),
-        )
+        assertFalse(entries.any { it.title.contains("广告拦截") })
+        assertEquals(KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS,
+            kiyoriSettingsHomeGroups.flatten().single { it.title == "广告拦截器" }.action)
         assertTrue(
             browserSettingToggleValue(
                 entry = entries.single { entry -> entry.title == "长按网页元素菜单" },
@@ -1307,17 +1294,6 @@ class KiyoriSettingsPagesTest {
             browserSettingValue(
                 entries.single { entry -> entry.title == "扩展中心" },
                 browserSettings,
-            ),
-        )
-        assertEquals(
-            "全局已关闭",
-            browserSettingValue(
-                entry =
-                    entries.single {
-                        entry -> entry.title == "广告拦截器管理"
-                    },
-                settings = browserSettings,
-                adBlockState = BrowserAdBlockState(enabled = false),
             ),
         )
         assertEquals(

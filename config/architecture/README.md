@@ -181,3 +181,14 @@ M-05A2 消费者 import 由 116 降至 114、生产消费者由 64 降至 63，�
 不能仅修改文本或哈希取得通过。
 
 例外只在 `package-ownership.toml` 中按精确文件记录，必须包含规则、字面文件路径、原因、责任所有者及以 `M-` 开头的 `expires_after` 里程碑。通配符、重复记录和未使用记录均使检查失败；例外用于记录待偿还的架构问题，不是永久允许清单。
+
+## 小程序与文档设置入口（2026-09-18）
+
+审阅第三底栏文档卡片、共用文档偏好页、小程序来源返回和广告入口重排后，
+Shell 状态哈希由 `E020A458` 更新为 `F1C3574E`，Shell 归一化哈希由 `62356CEE`
+更新为 `45859168`。新增精确桥接为 `DocumentSettingsScreen`、`DocumentWorkspace`、
+`KiyoriMiniAppSettingsPage` 与主导航的 `KiyoriMiniAppsPage`。
+新小程序页登记为 `LocalKiyoriSettingsColors` 和 `KiyoriSemanticTone` 的消费者，
+语义色 import 精确计数增加一项；未改变主题所有者、文档存储格式或扩大包级豁免。
+设置偏好初始化不显示文档窗口，工作台仍由原 Host 挂载一次；验收见
+[文档工作台专项](../../docs/TODO/document_workbench/index.md)。

@@ -6,6 +6,7 @@ import java.util.UUID
 enum class KiyoriSettingsOrigin {
     BOTTOM_NAVIGATION,
     FILE_MANAGER,
+    MINI_APP_HOME,
     BROWSER_HOME,
     AI_HOST,
     EXTERNAL_BROWSER_PRESENTATION,
@@ -45,6 +46,7 @@ data class KiyoriSettingsNavigationState(
                 ) {
                     "Bottom navigation settings cannot use a source-overlay presentation"
                 }
+            KiyoriSettingsOrigin.MINI_APP_HOME,
             KiyoriSettingsOrigin.FILE_MANAGER,
             KiyoriSettingsOrigin.BROWSER_HOME,
             KiyoriSettingsOrigin.AI_HOST,
@@ -86,6 +88,7 @@ data class KiyoriSettingsNavigationState(
                 when (origin) {
                     KiyoriSettingsOrigin.BOTTOM_NAVIGATION ->
                         KiyoriSettingsPresentation.PRIMARY_ROOT
+                    KiyoriSettingsOrigin.MINI_APP_HOME,
                     KiyoriSettingsOrigin.FILE_MANAGER,
                     KiyoriSettingsOrigin.BROWSER_HOME,
                     KiyoriSettingsOrigin.AI_HOST,
@@ -110,6 +113,7 @@ data class KiyoriSettingsNavigationState(
                 when (origin) {
                     KiyoriSettingsOrigin.BOTTOM_NAVIGATION ->
                         KiyoriSettingsPresentation.PRIMARY_ROOT
+                    KiyoriSettingsOrigin.MINI_APP_HOME,
                     KiyoriSettingsOrigin.FILE_MANAGER,
                     KiyoriSettingsOrigin.BROWSER_HOME,
                     KiyoriSettingsOrigin.AI_HOST,

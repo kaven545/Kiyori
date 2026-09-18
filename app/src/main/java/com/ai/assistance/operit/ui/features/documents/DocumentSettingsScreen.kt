@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,14 +20,23 @@ import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsRowKind
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocumentSettingsScreen(workspace: DocumentWorkspace, onBack: () -> Unit, onOpenOffice: (() -> Unit)?) {
+internal fun DocumentSettingsScreen(workspace: DocumentWorkspace, onBack: () -> Unit, modifier: Modifier = Modifier) {
     var clearHistory by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
     val preferences = workspace.editorPreferences
-    Column {
-        TopAppBar(title = { Text("工作台设置") }, navigationIcon = { DocumentIconButton("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, onClick = onBack) })
+    LaunchedEffect(workspace) { workspace.prepareSettings() }
+    BackHandler(onBack = onBack)
+    Column(modifier) {
+        TopAppBar(title = { Text("文档工作台设置") }, windowInsets = WindowInsets(0, 0, 0, 0),
+            navigationIcon = { DocumentIconButton("返回", Icons.AutoMirrored.Outlined.ArrowBack, onClick = onBack) })
+        // 读取完成前不展示可写默认值；失败时保留原记录并明确呈现错误。
+        if (!workspace.settingsReady) {
+            if (workspace.error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(workspace.error ?: "正在读取文档设置…", Modifier.padding(20.dp))
+            return@Column
+        }
         LazyColumn(Modifier.fillMaxSize()) {
-            item { KiyoriSettingsGroupSection("阅读显示", "按你的阅读习惯调整正文") {
+            item { KiyoriSettingsGroupSection("阅读显示", "调整文本与结构化阅读；办公文档保留原版排版") {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                     Text("正文字号 · ${workspace.fontSize.toInt()}", style = MaterialTheme.typography.titleSmall)
                     Slider(workspace.fontSize, { workspace.setReadingPreferences(size = it) }, valueRange = 14f..30f, steps = 15)
@@ -52,7 +62,6 @@ internal fun DocumentSettingsScreen(workspace: DocumentWorkspace, onBack: () -> 
             } }
             item { KiyoriSettingsGroupSection("AI 与办公", "由现有模型配置和办公引擎提供能力") {
                 KiyoriSettingsRow("AI 发送范围", "默认当前章节，可选择选区或全文；每次发送前显示实际范围", KiyoriSettingsRowKind.NAVIGATION, value = "手动发送", enabled = false) {}
-                KiyoriSettingsRow("办公处理与转换", if (onOpenOffice != null) "打开已启用的办公套件" else "先在扩展中启用办公文档套件", KiyoriSettingsRowKind.NAVIGATION, enabled = onOpenOffice != null && workspace.document?.needsRecovery != true && !workspace.busy) { onOpenOffice?.invoke() }
                 KiyoriSettingsRow("格式与能力说明", "查看编码、大小、排版和保存边界", KiyoriSettingsRowKind.NAVIGATION) { about = true }
             } }
             item { Spacer(Modifier.height(24.dp)) }

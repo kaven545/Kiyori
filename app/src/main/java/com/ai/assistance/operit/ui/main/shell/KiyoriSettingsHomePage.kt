@@ -19,7 +19,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Audiotrack
@@ -84,7 +84,8 @@ internal enum class KiyoriSettingsHomeAction {
     OPEN_DOWNLOAD_SETTINGS,
     OPEN_PLAYER_SETTINGS,
     OPEN_FILE_MANAGER_SETTINGS,
-    OPEN_DOCUMENT_WORKBENCH,
+    OPEN_MINI_APP_SETTINGS,
+    OPEN_AD_BLOCK_SETTINGS,
     OPEN_APPEARANCE_SETTINGS,
     OPEN_DATA_SETTINGS,
     OPEN_MORE_FEATURES,
@@ -137,7 +138,7 @@ internal val kiyoriSettingsHomeGroups =
                 KiyoriSettingsHomeAction.OPEN_ACCOUNT_CONNECTIONS,
             ),
             KiyoriSettingsHomeEntry(
-                "AI助手",
+                "AI 助手",
                 Icons.Outlined.SmartToy,
                 KiyoriSettingsHomeIconPalette.AI_ASSISTANT,
                 KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT,
@@ -146,6 +147,7 @@ internal val kiyoriSettingsHomeGroups =
                 "小程序",
                 Icons.Outlined.Apps,
                 KiyoriSettingsHomeIconPalette.MINI_APP,
+                KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS,
             ),
         ),
         listOf(
@@ -181,10 +183,10 @@ internal val kiyoriSettingsHomeGroups =
                 KiyoriSettingsHomeIconPalette.MUSIC_PLAYER,
             ),
             KiyoriSettingsHomeEntry(
-                "文档工作台",
-                Icons.AutoMirrored.Outlined.MenuBook,
-                KiyoriSettingsHomeIconPalette.DOCUMENT_READER,
-                KiyoriSettingsHomeAction.OPEN_DOCUMENT_WORKBENCH,
+                "广告拦截器",
+                Icons.Outlined.Shield,
+                KiyoriSettingsHomeIconPalette.AD_BLOCKER,
+                KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS,
             ),
         ),
         listOf(
@@ -213,6 +215,8 @@ internal val kiyoriSettingsHomeGroups =
 internal fun KiyoriSettingsHomePage(
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenMiniAppSettings: () -> Unit,
+    onOpenAdBlockSettings: () -> Unit,
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
@@ -298,6 +302,8 @@ internal fun KiyoriSettingsHomePage(
                     entries = group,
                     onOpenAccountConnections = onOpenAccountConnections,
                     onOpenAiAssistant = onOpenAiAssistant,
+                    onOpenMiniAppSettings = onOpenMiniAppSettings,
+                    onOpenAdBlockSettings = onOpenAdBlockSettings,
                     onOpenBrowserSettings = onOpenBrowserSettings,
                     onOpenDownloadSettings = onOpenDownloadSettings,
                     onOpenPlayerSettings = onOpenPlayerSettings,
@@ -438,6 +444,8 @@ private fun KiyoriSettingsHomeGroupCard(
     entries: List<KiyoriSettingsHomeEntry>,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenMiniAppSettings: () -> Unit,
+    onOpenAdBlockSettings: () -> Unit,
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
@@ -454,6 +462,8 @@ private fun KiyoriSettingsHomeGroupCard(
                 entry = entry,
                 onOpenAccountConnections = onOpenAccountConnections,
                 onOpenAiAssistant = onOpenAiAssistant,
+                onOpenMiniAppSettings = onOpenMiniAppSettings,
+                onOpenAdBlockSettings = onOpenAdBlockSettings,
                 onOpenBrowserSettings = onOpenBrowserSettings,
                 onOpenDownloadSettings = onOpenDownloadSettings,
                 onOpenPlayerSettings = onOpenPlayerSettings,
@@ -480,6 +490,8 @@ private fun KiyoriSettingsHomeRow(
     entry: KiyoriSettingsHomeEntry,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenMiniAppSettings: () -> Unit,
+    onOpenAdBlockSettings: () -> Unit,
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
@@ -489,7 +501,6 @@ private fun KiyoriSettingsHomeRow(
     onOpenMoreFeatures: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val documentContext = LocalContext.current
     val iconColors = entry.iconPalette.resolveSettingsHomeIconColors()
     val isInteractive = entry.action != KiyoriSettingsHomeAction.NONE
     Row(
@@ -507,8 +518,8 @@ private fun KiyoriSettingsHomeRow(
                         KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS -> onOpenDownloadSettings()
                         KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS -> onOpenPlayerSettings()
                         KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS -> onOpenFileManagerSettings()
-                        KiyoriSettingsHomeAction.OPEN_DOCUMENT_WORKBENCH ->
-                            com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(documentContext).show()
+                        KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS -> onOpenMiniAppSettings()
+                        KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS -> onOpenAdBlockSettings()
                         KiyoriSettingsHomeAction.OPEN_APPEARANCE_SETTINGS ->
                             onOpenAppearanceSettings()
                         KiyoriSettingsHomeAction.OPEN_DATA_SETTINGS -> onOpenDataSettings()

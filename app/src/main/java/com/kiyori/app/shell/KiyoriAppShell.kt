@@ -66,6 +66,11 @@ import com.ai.assistance.operit.ui.main.shell.KiyoriNetworkProxySettingsPage
 import com.ai.assistance.operit.ui.main.shell.KiyoriPlayerSettingsPage
 import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
 import com.ai.assistance.operit.ui.features.documents.DocumentWorkbenchHost
+import com.ai.assistance.operit.ui.features.documents.DocumentSettingsScreen
+import com.ai.assistance.operit.ui.features.documents.DocumentWorkspace
+import com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppSettingsPage
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Surface
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import com.kiyori.design.theme.KiyoriBrowserTheme
@@ -366,6 +371,17 @@ internal fun KiyoriAppShell(
                     destination = state.primaryDestination,
                     onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
                     onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
+                    onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).show() },
+                    onOpenMiniAppSettings = {
+                        onStateChange(state.openSettings(
+                            origin = if (state.primaryDestination == PrimaryDestination.MINI_APP_HOME)
+                                KiyoriSettingsOrigin.MINI_APP_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                            initialRoute = KiyoriSettingsRoute.MINI_APPS,
+                        ))
+                    },
+                    onOpenAdBlockSettings = {
+                        onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
+                    },
                     onOpenBrowserSettings = onOpenBrowserSettingsFromKiyoriSettings,
                     onOpenFileManagerLocation = { path, environment ->
                         onStateChange(state.openFileManager(path, environment))
@@ -556,6 +572,12 @@ internal fun KiyoriAppShell(
                                 onOpenAccountConnections =
                                     onOpenAccountConnectionsFromKiyoriSettings,
                                 onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
+                                onOpenMiniAppSettings = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MINI_APPS))
+                                },
+                                onOpenAdBlockSettings = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
+                                },
                                 onOpenBrowserSettings = {
                                     onStateChange(
                                         state.openSettingsRoute(KiyoriSettingsRoute.BROWSER),
@@ -587,6 +609,22 @@ internal fun KiyoriAppShell(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 modifier = Modifier.fillMaxSize(),
                             )
+                        KiyoriSettingsRoute.MINI_APPS ->
+                            KiyoriMiniAppSettingsPage(
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
+                                onOpenDocumentSettings = {
+                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.DOCUMENT_WORKBENCH))
+                                },
+                            )
+                        KiyoriSettingsRoute.DOCUMENT_WORKBENCH ->
+                            // 先铺满不透明表面，再处理安全区，避免背景页面透出或接收空白处触摸。
+                            Surface(Modifier.fillMaxSize()) {
+                                DocumentSettingsScreen(
+                                    workspace = DocumentWorkspace.getInstance(catalogContext),
+                                    onBack = { onStateChange(state.closeSettingsRoute()) },
+                                    modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                                )
+                            }
                         KiyoriSettingsRoute.MORE_FEATURES ->
                             KiyoriMoreFeaturesSettingsPage(
                                 onOpenStoragePaths = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.STORAGE_PATHS)) },

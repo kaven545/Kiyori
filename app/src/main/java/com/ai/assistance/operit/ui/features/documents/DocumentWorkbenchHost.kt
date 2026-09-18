@@ -156,14 +156,14 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
     LaunchedEffect(workspace.message) { if (workspace.message != null) { delay(5000); workspace.dismissMessage() } }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if (settings) {
-            DocumentSettingsScreen(workspace, onBack = { settings = false }, onOpenOffice = onOpenOffice)
+            DocumentSettingsScreen(workspace, onBack = { settings = false })
         } else {
             workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
             workspace.message?.let { DocumentFeedback(it, error = false, onDismiss = workspace::dismissMessage) }
             if (home || current == null) {
                 TopAppBar(title = { Text("文档工作台") }, navigationIcon = {
                     DocumentIconButton("返回来源", Icons.AutoMirrored.Outlined.ArrowBack, enabled = !workspace.busy, onClick = back)
-                }, actions = { DocumentIconButton("工作台设置", Icons.Outlined.Settings) { settings = true } })
+                }, actions = { DocumentIconButton("文档工作台设置", Icons.Outlined.Settings) { settings = true } })
                 DocumentHomeScreen(workspace, onOpen = { picker.launch(arrayOf("*/*")) }, onCreate = { create = true },
                     onContinue = { home = false }, onOpenOffice = onOpenOffice, modifier = Modifier.weight(1f))
             } else {

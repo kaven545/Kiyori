@@ -51,6 +51,7 @@ import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSIO
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP
 import com.ai.assistance.operit.ui.main.shell.KiyoriFileManagementPage
 import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
+import com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppsPage
 import com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 
 private data class PrimaryDestinationVisual(
@@ -140,6 +141,9 @@ internal fun KiyoriPrimaryRootPage(
     destination: PrimaryDestination,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenMiniAppSettings: () -> Unit,
+    onOpenAdBlockSettings: () -> Unit,
+    onOpenDocumentWorkbench: () -> Unit,
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
@@ -153,6 +157,14 @@ internal fun KiyoriPrimaryRootPage(
     modifier: Modifier = Modifier,
 ) {
     when (destination) {
+        PrimaryDestination.MINI_APP_HOME -> {
+            KiyoriMiniAppsPage(
+                onOpenDocumentWorkbench = onOpenDocumentWorkbench,
+                onOpenSettings = onOpenMiniAppSettings,
+                modifier = modifier,
+            )
+            return
+        }
         PrimaryDestination.FILE_MANAGEMENT_HOME -> {
             KiyoriFileManagementPage(
                 onOpenFileManagerLocation = onOpenFileManagerLocation,
@@ -166,6 +178,8 @@ internal fun KiyoriPrimaryRootPage(
             KiyoriSettingsHomePage(
                 onOpenAccountConnections = onOpenAccountConnections,
                 onOpenAiAssistant = onOpenAiAssistant,
+                onOpenMiniAppSettings = onOpenMiniAppSettings,
+                onOpenAdBlockSettings = onOpenAdBlockSettings,
                 onOpenBrowserSettings = onOpenBrowserSettings,
                 onOpenDownloadSettings = onOpenDownloadSettings,
                 onOpenPlayerSettings = onOpenPlayerSettings,

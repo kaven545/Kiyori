@@ -6536,7 +6536,7 @@
 
     <string name="kiyori_shell_software_home">软件首页</string>
     <string name="kiyori_shell_browser_home">浏览器首页</string>
-    <string name="kiyori_shell_mini_app_home">小程序首页</string>
+    <string name="kiyori_shell_mini_app_home">小程序</string>
     <string name="kiyori_shell_file_management_home">文件管理首页</string>
     <string name="kiyori_shell_settings_home">设置首页</string>
     <string name="kiyori_shell_search_hint">搜索网页或输入网址</string>

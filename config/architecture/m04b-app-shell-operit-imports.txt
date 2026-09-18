@@ -4,7 +4,9 @@ com.ai.assistance.operit.ui.features.about.screens.KiyoriOpenSourceLicensesPage
 com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocument
 com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocumentScreen
 com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocumentsScreen
+com.ai.assistance.operit.ui.features.documents.DocumentSettingsScreen
 com.ai.assistance.operit.ui.features.documents.DocumentWorkbenchHost
+com.ai.assistance.operit.ui.features.documents.DocumentWorkspace
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerScreen
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.KiyoriFileManagerMinimizedIndicator
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.rememberFileManagerViewModel
@@ -19,6 +21,7 @@ com.ai.assistance.operit.ui.main.shell.KiyoriDownloadDrawerHost
 com.ai.assistance.operit.ui.main.shell.KiyoriDownloadSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriFileManagerSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriHistoryDrawerHost
+com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriMinusOnePage
 com.ai.assistance.operit.ui.main.shell.KiyoriMoreFeaturesSettingsPage
 com.ai.assistance.operit.ui.main.shell.KiyoriNetworkProxySettingsPage

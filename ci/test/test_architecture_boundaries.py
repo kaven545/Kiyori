@@ -2263,6 +2263,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriSettingsHomePage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                "KiyoriMiniAppsPage.kt",
+                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriSettingsUi.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriSettingsWorkspacePage.kt",
@@ -2541,7 +2543,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "packages/screens/PackageCategoryFilterRow.kt"
         )
-        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 6 - len(file_manager_paths)
+        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 7 - len(file_manager_paths)
         assistant_experience_path = (
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
@@ -2558,6 +2560,10 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
             "KiyoriMoreFeaturesSettingsPage.kt"
         )
+        mini_apps_path = (
+            "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+            "KiyoriMiniAppsPage.kt"
+        )
         production_paths = [player_path] + [
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             f"semantic/Consumer{index:02d}.kt"
@@ -2567,6 +2573,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             permission_presentation_path,
             network_proxy_path,
             more_features_path,
+            mini_apps_path,
         ] + file_manager_paths + [download_drawer_path, category_filter_path]
         test_paths = [
             "app/src/test/java/com/ai/assistance/operit/ui/semantic/"
@@ -2596,6 +2603,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 permission_presentation_path,
                 network_proxy_path,
                 more_features_path,
+                mini_apps_path,
             }:
                 imports_by_path[relative_path] = ["KiyoriSemanticTone"]
                 if Path(relative_path).name in {"FileManagerChrome.kt", "FileManagerStorageManagement.kt", "PackageCategoryFilterRow.kt"}:

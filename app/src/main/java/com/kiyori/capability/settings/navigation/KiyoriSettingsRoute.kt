@@ -2,6 +2,8 @@ package com.kiyori.capability.settings.navigation
 
 enum class KiyoriSettingsRoute {
     HOME,
+    MINI_APPS,
+    DOCUMENT_WORKBENCH,
     MORE_FEATURES,
     ONBOARDING_REVIEW,
     NETWORK_PROXY,

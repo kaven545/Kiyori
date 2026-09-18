@@ -319,6 +319,7 @@ data class KiyoriShellState(
                         KiyoriSettingsOrigin.EXTERNAL_BROWSER_PRESENTATION,
                         -> KiyoriBrowserReturnTarget.SOFTWARE_HOME
                         KiyoriSettingsOrigin.AI_HOST -> KiyoriBrowserReturnTarget.AI_HOME
+                        KiyoriSettingsOrigin.MINI_APP_HOME -> KiyoriBrowserReturnTarget.MINI_APP_HOME
                         KiyoriSettingsOrigin.FILE_MANAGER -> KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME
                     },
         )
@@ -335,6 +336,7 @@ data class KiyoriShellState(
                 KiyoriSettingsOrigin.EXTERNAL_BROWSER_PRESENTATION,
                 -> PrimaryDestination.BROWSER_HOME
                 KiyoriSettingsOrigin.AI_HOST -> PrimaryDestination.SOFTWARE_HOME
+                KiyoriSettingsOrigin.MINI_APP_HOME -> PrimaryDestination.MINI_APP_HOME
                 KiyoriSettingsOrigin.FILE_MANAGER -> PrimaryDestination.FILE_MANAGEMENT_HOME
             }
         return copy(
@@ -363,7 +365,10 @@ data class KiyoriShellState(
         // 从文件管理器直达专属设置时，根返回恢复原会话；权限子页仍按实际栈逐级返回。
         val returnToFileManager = navigation.origin == KiyoriSettingsOrigin.FILE_MANAGER &&
             navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.FILE_MANAGER)
-        if (navigation.canPopRoute && !returnToFileManager) {
+        // 小程序设置的来源是第三个底栏页，不在返回途中插入全局设置首页。
+        val returnToMiniApps = navigation.origin == KiyoriSettingsOrigin.MINI_APP_HOME &&
+            navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.MINI_APPS)
+        if (navigation.canPopRoute && !returnToFileManager && !returnToMiniApps) {
             return copy(settingsNavigation = navigation.popRoute())
         }
         return when (navigation.origin) {
@@ -373,6 +378,7 @@ data class KiyoriShellState(
             }
             KiyoriSettingsOrigin.BOTTOM_NAVIGATION ->
                 showSoftwareHomePage(SoftwareHomePage.HOME)
+            KiyoriSettingsOrigin.MINI_APP_HOME,
             KiyoriSettingsOrigin.BROWSER_HOME,
             KiyoriSettingsOrigin.AI_HOST,
             KiyoriSettingsOrigin.EXTERNAL_BROWSER_PRESENTATION,

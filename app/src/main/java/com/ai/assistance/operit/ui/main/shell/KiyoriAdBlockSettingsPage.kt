@@ -876,7 +876,7 @@ private fun KiyoriAdBlockOverviewStatus(
 ) {
     KiyoriSettingsGroupSection(
         title = "拦截状态",
-        description = "请求级网址过滤与页面元素隐藏共用此总开关",
+        description = "用于 Kiyori 内置浏览器的网页广告过滤，不影响其他应用；网址过滤与元素隐藏共用此开关",
     ) {
         KiyoriSettingsRow(
             title = "启用广告拦截",

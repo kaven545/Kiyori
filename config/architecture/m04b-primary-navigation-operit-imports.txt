@@ -9,3 +9,4 @@ com.ai.assistance.operit.ui.main.shell.KiyoriFileManagementPage
 com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
 com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 com.kiyori.capability.files.FileManagerCategory
+com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppsPage
