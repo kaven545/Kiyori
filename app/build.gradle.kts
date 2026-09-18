@@ -3,6 +3,7 @@ import com.kiyori.buildlogic.tasks.BuildNativeRipgrepTask
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
 import com.kiyori.buildlogic.tasks.PrepareMihomoRuntimeTask
+import com.kiyori.buildlogic.tasks.PrepareOfficeRuntimeTask
 import com.kiyori.buildlogic.tasks.VerifySingleDebugLauncherTask
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -27,6 +28,9 @@ plugins {
     alias(libs.plugins.kotlin.parcelize)
     id("io.objectbox")
 }
+
+// 原生办公候选包必须显式提供；正式默认接线随真实三格式画布验收推进。
+val officeRuntimeInput = providers.gradleProperty("kiyori.office.runtimeDirectory")
 
 val playerFfmpegSourceIdentity =
     "ffmpegkit-maintained/ffmpeg@62b07bf097baf26b416c815aea514e05c9ad6d63 + " +
@@ -554,6 +558,11 @@ android {
         
         jniLibs {
             useLegacyPackaging = true
+            if (officeRuntimeInput.isPresent) {
+                keepDebugSymbols += setOf("**/liblo-native-code.so", "**/libc++_shared.so", "**/libfreebl3.so",
+                    "**/libnspr4.so", "**/libnss3.so", "**/libnssckbi.so", "**/libnssdbm3.so", "**/libnssutil3.so",
+                    "**/libplc4.so", "**/libplds4.so", "**/libsmime3.so", "**/libsoftokn3.so", "**/libsqlite3.so", "**/libssl3.so")
+            }
             // These files are launched as standalone PIE executables. Stripping the packaged
             // files changes their verified bytes and breaks the runtime provenance contract.
             keepDebugSymbols +=
@@ -1036,10 +1045,26 @@ tasks.matching { task -> task.name == "assembleDebug" }.configureEach {
     )
 }
 
+    if (officeRuntimeInput.isPresent) {
+        // lo_apkentry 直接 mmap assets，必须 STORE；最终 APK 审计逐项验证。
+        androidResources.noCompress += listOf("xml", "xcd", "ui", "patch", "rdb", "svg", "sample", "LGPL", "MPL", "zip",
+            "COPYING", "LICENSE", "NOTICE", "bootstraprc", "fundamentalrc", "unorc", "versionrc", "empty",
+            "oox-drawingml-adj-names", "oox-drawingml-cs-presets", "vml-shape-types")
+    }
 //    aaptOptions {
 //        noCompress += "tflite"
 //    }
 }
+
+val prepareOfficeRuntime = if (officeRuntimeInput.isPresent) {
+    tasks.register<PrepareOfficeRuntimeTask>("prepareOfficeRuntime") {
+        runtimeDirectory.set(rootProject.layout.projectDirectory.dir(officeRuntimeInput.get()))
+        sourceLock.set(rootProject.layout.projectDirectory.file("tools/office_native_build/source_lock.json"))
+        playerArchive.set(layout.projectDirectory.file("libs/mpv-player-arm64.aar"))
+        assetsDirectory.set(layout.buildDirectory.dir("generated/officeRuntime/assets"))
+        librariesDirectory.set(layout.buildDirectory.dir("generated/officeRuntime/jniLibs"))
+    }
+} else null
 
 val buildNativeRipgrep =
     tasks.register<BuildNativeRipgrepTask>("buildNativeRipgrep") {
@@ -1121,6 +1146,9 @@ androidComponents {
         assets.addGeneratedSourceDirectory(buildShellIdentityLauncher) {
             it.outputDirectory
         }
+        prepareOfficeRuntime?.let { office ->
+            assets.addGeneratedSourceDirectory(office) { it.assetsDirectory }
+        }
         val jniLibs =
             requireNotNull(variant.sources.jniLibs) {
                 "Android variant ${variant.name} does not expose a JNI libs source directory."
@@ -1133,6 +1161,9 @@ androidComponents {
         }
         jniLibs.addGeneratedSourceDirectory(buildMihomoParentDeathLauncher) {
             it.outputDirectory
+        }
+        prepareOfficeRuntime?.let { office ->
+            jniLibs.addGeneratedSourceDirectory(office) { it.librariesDirectory }
         }
         val outputFileName =
             when (variant.buildType) {

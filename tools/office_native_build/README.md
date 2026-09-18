@@ -1,7 +1,7 @@
 # LibreOffice Android 构建输入
 
 本目录固定文档工作台原生办公路线的源码、补丁与工具链。提供只读预检、显式补丁、配置、核心编译及
-独立资源生成入口；完整 native 产物验收与 APK 接线尚未完成。产品边界见
+独立资源生成、ELF 闭包核验及显式候选 APK 接线。真实三格式页面与设备验收尚未完成。产品边界见
 [原生办公引擎集成](../../docs/doc-src/architecture/document_engine_integration.md)。
 
 ## 固定输入
@@ -55,7 +55,8 @@ Windows 使用仓库 `.venv` 启动，再通过 `--wsl-distribution` 调用已�
 最终 ELF 与 Kiyori APK 内唯一 `libc++_shared.so` 核验，源码补丁不能替代这项证据。
 
 这些是加载属性约束；NO_UPDATE 不能替代原生进程的网络隔离，也没有证明所有格式过滤器都不加载外部
-图片/嵌入资源。native 编译、真实宏/外链样本和设备观察未完成前，不将源码补丁标记为 APK 已生效。
+图片/嵌入资源。固定补丁已随真实核心进入显式候选 APK，但真实宏/外链样本和设备观察尚未完成，
+不能将源码策略与打包证据表述为运行时隔离验收通过。
 
 ## 资源与许可证
 
@@ -111,9 +112,44 @@ Kiyori 的 JNI `hook_2` 把 `UserInstallation` 固定在专用数据目录的 `p
 
 ## 验证
 
+### 原生候选包与最终 APK
+
+核心编译成功后运行 `native.py`，输入固定构建树、`resources.py` 输出目录、Kiyori 已有播放器
+AAR、NDK `llvm-readelf` 与 ARM64 API 26 stub 目录。它检查全部 14 个库的 ELF64/AArch64、
+SONAME、NEEDED、16 KiB LOAD、bootstrap 导出以及依赖图内的强符号与版本引用。
+系统符号必须来自 API 26。弱未定义符号允许为空，不用字符串存在性替代符号表。
+bootstrap 必需导出包含 `libreofficekit_set_javavm`：宿主使用 `dlopen` 不触发上游 `JNI_OnLoad`，
+桥接必须在调用 `libreofficekit_initialize` 前显式注册当前 JVM。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/office_native_build/native.py `
+  --wsl-distribution Ubuntu-26.04 --source /absolute/path/to/libreoffice-source `
+  --resources work/office-resources-candidate --player-aar app/libs/mpv-player-arm64.aar `
+  --readelf D:/path/to/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe `
+  --api-libraries D:/path/to/ndk/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/26 `
+  --output work/office-runtime-candidate
+.\gradlew.bat :app:assembleDebug '-Pkiyori.office.runtimeDirectory=work/office-runtime-candidate' --no-daemon --console=plain
+.\.venv\Scripts\python.exe -B tools/office_native_build/audit_apk.py `
+  --apk app/build/outputs/apk/debug/app-debug.apk --runtime work/office-runtime-candidate
+```
+
+输出含 `assets` 与 13 个 `jniLibs/arm64-v8a/*.so`；第 14 个 C++ 库仅消费播放器 AAR，
+不复制、不使用 `pickFirst`。`office/native-manifest.json` 绑定资源清单原始字节摘要、source commit、
+播放器 AAR 和最终实际库的摘要。原始构建树 C++ 库的摘要单独保留，不冒充 APK 中选定的运行时。
+此目录是忽略的本机构建产物，不提交到仓库，不构成外部发布或 source offer 已验收。
+
+Gradle `PrepareOfficeRuntimeTask` 核对清单、文件摘要、额外输入与唯一 C++ owner 后，复制到自己的
+生成目录；app 只配置任务和 Variant source 接线。办公库保留已验证字节，直接读取资源配置为 STORE。
+最终 `audit_apk.py` 再核对 APK 的实际内容、两个清单、14 库、全部资源与压缩方式。
+显式参数仅用于开发候选包；默认构建尚未启用原生办公产品入口。参数须作为单个带引号的 PowerShell
+参数传递。不得把候选包、ELF 审计或 `device_verified=false` 的清单宣称为真实文档/设备验收。
+
+### 定向回归
+
 ```powershell
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_build
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_resources
+.\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_package
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_bridge
 $env:KIYORI_OFFICE_TEST_WSL = 'Ubuntu-26.04'
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_build

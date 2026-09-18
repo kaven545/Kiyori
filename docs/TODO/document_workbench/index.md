@@ -9,6 +9,37 @@ status: verification_pending
 
 ## 任务契约
 
+### 生产初始化增量
+
+从 `1f7a216f4` 的 main 继续，保留上一轮 15 个已暂存文件。核心编译已经完成，复用已核验产物；在 documents 领域实现
+生产资源准备与进程级初始化 owner。它只持有一个办公线程、已验证运行时目录和既有 Engine，
+不创建另一份正文、导航或保存状态。资源/native 清单必须绑定，全部摘要与必需文件核验后才调用桥接。
+解包采用私有临时目录及完成后发布，fontconfig 缓存使用实际应用目录；native 初始化进入后失败不重试。
+本增量不在缺失真实核心时开放 UI。影响文件包括 documents 的 runtime/resources 类、原生包生成与审计、
+buildSrc 打包任务、app Variant 接线、相关测试与领域文档；
+以文件事务/清单错误路径回归、Kotlin 编译和最终 Debug 验证，真实加载仍须后续完整产物及设备验收。
+回滚为本增量精确差异，资源目录不存用户原文，工作副本与保存仍归 `DocumentOfficeFiles`。
+
+2026-09-18 已取得本增量的真实证据：固定源码核心 make 退出 0，14 个原生库全部生成；
+`liblo-native-code.so` 为 195,618,608 字节，SHA-256
+`0d82ab9417b0a65310f81d66bb7b40cb8d34f1618d17f8beddb6def0adad3e13`。
+资源生成得到 177 文件；`native.py` 对真实库的 ARM64、SONAME、依赖、16 KiB LOAD、bootstrap
+和 Android API 26 强符号/版本闭包审计通过。APK 选定播放器 AAR 的唯一 C++ 库，摘要
+`c4c2fe5cbcb1fba0003a31fc7ab29a9bb12df6cc187ec45a806462540e83d93b`；不打包构建树中第二份 C++ 库。
+本轮最终 Gradle 在 `work/office-final-build-20260918-resume.log` 记录 `BUILD SUCCESSFUL in 5m 55s`，
+使用 `work/office-runtime-20260918-vm`；此前 `office-final-build-20260918.log` 无终态的中断证据保留。
+RuntimeResources JVM 10 项无失败、无错误、无跳过，XML 时间为 `2026-09-18T08:02:27.453Z`；
+buildSrc 的 `PrepareOfficeRuntimeTaskTest` 显式 `--rerun` 后 5 项全部通过，XML 时间为
+`2026-09-18T08:03:18.514Z`。正式准备 PASS，文档检查 535 文件、0 问题。
+原生桥接、打包与 CI 分类合并回归 29 项通过，包含 WSL 实际 C++/JNI 编译与独立 JVM，
+但使用 C API 替身，不代表真实格式加载。
+最终 APK 为 576,083,642 字节，SHA-256
+`007e05d7faff3238344496a79759fbb22ceb8681e888add624fba180184a1721`。
+`audit_apk.py` 核对 14 库、177 资源、两份清单、实际字节、STORE 和唯一 C++ owner 通过；
+`aapt` 核对 `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36，V2 验签与 16 KiB ZIP 对齐通过。
+该产物替代此前中间候选作为本增量构建证据。三格式 UI 仍未接线，核心打开、编辑、保存重开、
+打印一致性与设备验收均保持 `verification_pending`，这不是专业办公目标完成。
+
 ### 2026-09-18 阶段 B 续接
 
 本次起点 `f6df70ce3607849354d1d4c811d0ebf367874b09`；本地、跟踪与远端 main 一致，工作区干净，

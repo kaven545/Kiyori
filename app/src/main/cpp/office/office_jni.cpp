@@ -80,9 +80,15 @@ extern "C" JNIEXPORT void JNICALL JNI_OFFICE(initializeNative)(JNIEnv* env, jobj
         if (!library) throw std::runtime_error("Office core or its dependencies could not be loaded");
         using Initialize = jboolean (*)(JNIEnv*, jstring, jstring, jstring, jobject);
         using Hook = LibreOfficeKit* (*)(const char*, const char*);
+        using SetJavaVm = void (*)(JavaVM*);
         const auto initialize = reinterpret_cast<Initialize>(dlsym(library, "libreofficekit_initialize"));
         const auto hook = reinterpret_cast<Hook>(dlsym(library, "libreofficekit_hook_2"));
-        if (!initialize || !hook) throw std::runtime_error("Office bootstrap symbols are missing");
+        const auto setJavaVm = reinterpret_cast<SetJavaVm>(dlsym(library, "libreofficekit_set_javavm"));
+        if (!initialize || !hook || !setJavaVm) throw std::runtime_error("Office bootstrap symbols are missing");
+        // dlopen 不会触发上游 JNI_OnLoad；必须显式注册当前 VM，否则核心的 Android 线程无法附着 JVM。
+        JavaVM* vm = nullptr;
+        if (env->GetJavaVM(&vm) != JNI_OK || !vm) throw std::runtime_error("Office Java VM is unavailable");
+        setJavaVm(vm);
         auto dataString = env->NewStringUTF(data.c_str());
         if (!dataString) throw std::runtime_error("Office bootstrap allocation failed");
         auto cacheString = env->NewStringUTF(cache.c_str());

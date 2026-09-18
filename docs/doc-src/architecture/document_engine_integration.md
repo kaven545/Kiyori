@@ -55,8 +55,8 @@ LibreOfficeKit 的 Android API 已覆盖：
 3. **资源完整。** LOK 初始化需要 `liblo-native-code.so`、`libc++_shared.so`、NSS 依赖、
    `share/` 配置、字体、registry/filter 数据和 bootstrap 资源。资源必须进入独立生成目录，
    不从用户可写路径加载，不覆盖 Kiyori 其他运行时。
-4. **唯一线程所有者。** LOK 文档调用不能在 Compose 主线程执行。每个文档会话拥有一个受控
-   `OfficeThread`，串行化 load、paint、input、UNO、save 和 destroy；回调以 document generation
+4. **唯一线程所有者。** LOK 文档调用不能在 Compose 主线程执行。进程级运行时拥有一个受控
+   `OfficeThread`，所有文档会话共用它串行化 load、paint、input、UNO、save 和 destroy；回调以 document generation
    发布，旧文档销毁后不能触碰新文档。
 5. **瓦片而非整页位图。** 页面依照 viewport 计算 tile，限制 tile 像素、缓存数量和总内存；
    只在 UI 线程上传当前 generation 的 Bitmap。保存、切页和窗口旋转都要取消或丢弃旧瓦片。
@@ -70,7 +70,8 @@ LibreOfficeKit 的 Android API 已覆盖：
 ### P4a：源码与构建
 
 - 输入入口为 [office_native_build](../../../tools/office_native_build/README.md)，固定 commit、NDK r29、
-  API 26 和上游 SDK 35；默认只读预检，显式配置仍需所有输入通过。该入口尚不代表 native 构建完成。
+  API 26 和上游 SDK 35；默认只读预检，显式配置仍需所有输入通过。核心已取得真实构建产物，
+  具体日期与验证边界见专项 TODO；只读预检本身不代表构建或设备初始化通过。
 - 固定 LibreOffice commit、NDK、API、ABI 和裁剪模块；建立可重复的 Gradle/CMake 生成任务。
 - 核对 `liblo-native-code.so` 和所有依赖的 ELF `PT_LOAD` 至少 16 KiB 对齐、符号加载和 APK 资源。
 - 将许可证、NOTICE、source offer、版本、补丁和构建 hash 纳入架构控制面；失败时不打包残缺引擎。
@@ -99,8 +100,9 @@ Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显�
 
 ## Kotlin 宿主合同
 
-`DocumentOfficeEngine` 是未接入 UI 的原生后端宿主合同，`DocumentOfficeEngineBackend` 是后续 JNI
-实现的入口；当前没有加载 native library，也没有提供可用的 Writer/Calc/Impress 页面。
+`DocumentOfficeEngine` 是尚未接入 UI 的原生后端宿主，`DocumentOfficeNativeBackend` 已适配 JNI
+原语；`DocumentOfficeRuntime` 提供显式资源准备与加载入口。当前产品尚未调用该入口，
+没有提供可用的 Writer/Calc/Impress 页面。
 
 - 宿主必须显式注入专用 `OfficeThread` dispatcher。互斥通道串行执行后端操作，不能用通用 IO 池
   替代 LOK 的线程亲和性。调用方必须在取消宿主 scope、释放 dispatcher 之前等待 `close()` 完成。
@@ -157,7 +159,8 @@ Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显�
 3. 将候选复制成独立密封文件，流式限制 64 MiB、复核文件身份/长度/时间并计算 SHA-256，文件 fsync。
 4. 检查 OOXML 包的唯一主文档关系、实际主内容类型、元数据合法性，以及所有 ZIP 条目的长度与 CRC。
 5. 强制调用后端 `inspectSavedDocument`，独立只读加载密封结果并关闭，比较类型、当前 part 数和
-   已知页面数；该调用不得替换活动文档、执行宏或更新外链。真实 JNI 实现仍待完成。
+   已知页面数；该调用不得替换活动文档、执行宏或更新外链。JNI 已实现独立回读原语，
+   真实格式保真仍须样本验收。
 6. 再验密封文件摘要，CREATE_NEW 写入完成记录，绑定意图摘要、文件摘要、大小及回读计数。
    只有此时宿主返回带 `DocumentOfficeExport` 的 SUCCESS。
 
@@ -184,7 +187,8 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 
 `app/src/main/cpp/office/office_session` 使用固定上游 C ABI，`office_jni` 编译为
 `libkiyori_office_bridge.so`；`DocumentOfficeNativeBridge` 只声明这些原语，目前没有 UI 调用者，
-也尚未实现可用的 `DocumentOfficeEngineBackend`。桥接库可以编译和打包，不意味着 LOK 核心已存在。
+`DocumentOfficeNativeBackend` 已实现打开、描述、绘制、失效同步、保存和回读适配。
+真实 LOK 核心已进入显式候选包；桥接编译与候选打包不证明设备可用。
 
 - `upstream/manifest.json` 记录三个原始头文件与 MPL 许可证的来源路径、固定 commit 和 SHA-256。
   CMake 对照原生 source lock 检查版本及每个文件摘要；文件变化会重新配置，不能以增量构建绕过校验。
@@ -193,17 +197,18 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
   LOK 后续打包仍须核对共享运行时符号兼容，不能通过 pickFirst 随机选择另一版本。
 - bootstrap 直接调用 `libreofficekit_initialize`，false 或 JNI 异常阻止后续 hook；不用忽略该返回值
   的上游 Java wrapper。原生库加载/初始化进入后只允许一次尝试，失败需要重启所属进程。进程级 Office
-  与库句柄保持生命周期，不执行 dlclose/reinitialize；真正进程宿主和资源清单验证仍待集成。
+  与库句柄保持生命周期，不执行 dlclose/reinitialize；进程宿主和资源清单验证见下文生产初始化合同。
 - 原语在 JNI 入口互斥；Session 的打开/元数据/绘制/保存/回读/关闭必须来自创建它的同一线程。
   标准 UTF-8 路径逐字节百分号编码为 file URL，拒绝 NUL、路径跳转、非规范 UTF-8 和超长输入，
   不使用 JNI modified UTF-8 编码用户文件名。bootstrap 只接受 Android 私有运行时的 ASCII 路径。
 - Writer 页数来自有界页框，Calc 页数保持未知；part、几何与像素格式明确验证。使用 paintPartTile
   保留活动 part/view，避免后台预览切换用户选区；瓦片记录绘制开始时的失效修订。native callback 只
-  原子增加修订，不回调 JNI 或等待 UI；后台失效轮询和现有 Engine 的代际接线尚待后端适配。
+  原子增加修订，不回调 JNI 或等待 UI；后端已通过 Engine 串行通道适配主动失效轮询，
+  可见视口驱动仍待接线。
 - 同格式 saveAs 不带 TakeOwnership，拒绝同工作路径；独立回读带 ReadOnly=true，完成或失败都释放
   回读文档并恢复活动 view。原生打开后验证失败仍保留句柄，直到明确 close，不能提前释放工作副本。
   JNI 原语返回不替代 DocumentOfficeFiles 的密封、格式校验和最终目录交付。
-- 尚未开放 UNO/键盘/输入法能力；命令完成、实时视口、对象编辑和资源生成仍属后续工作。原生返回错误
+- 尚未开放 UNO/键盘/输入法能力；命令完成、实时视口和对象编辑仍属后续工作。资源生成已提供独立入口。原生返回错误
   只上报固定操作名，不将可能含私有正文/路径的 LOK 错误字符串写入日志。
 
 `ci/test/test_office_native_bridge.py` 在 Linux g++/JDK 或显式 WSL 上编译真实 C++ 与 JNI，使用 LOK C
@@ -241,6 +246,34 @@ Office 文件，不证明字体、格式往返、Android linker namespace、资�
 不创建第二个定时器或后台线程：瓦片进行中它排队，保存事务期间它排队而非交错，旧代际与关闭后被拒绝。
 失效同步失败标记 `FAILED` 并停止渲染——无法证明瓦片新鲜度时继续绘制，等于把陈旧内容当作当前内容发布。
 
+### 生产资源初始化与候选打包
+
+`DocumentOfficeRuntime` 是进程级初始化 owner，持有唯一 `KiyoriOfficeThread` 和既有
+`DocumentOfficeEngine`。资源准备、native 初始化、后续 Engine 后端调用位于同一专用线程。
+初始化已进入后不因调用者取消重试，也不卸载核心；失败要求重启进程。文档身份、修订、
+临时副本、保存事务仍由 Workspace / Engine / Files 的原有职责持有。
+桥接通过 `dlopen` 加载核心，不会触发上游 `JNI_OnLoad`。因此在资源初始化之前取得当前
+`JavaVM` 并调用 `libreofficekit_set_javavm`；该导出也是 ELF 审计必需项。独立 JVM probe
+验证注册的 VM 身份、顺序和只调用一次，但不代表 Android 初始化已验收。
+
+`DocumentOfficeRuntimeResources` 消费 APK 内互相绑定的 `office/manifest.json` 和
+`office/native-manifest.json`，检查 source commit、资源清单摘要、全部库的实际长度/摘要、
+直接读取资源的唯一条目和 STORE。解包采用私有目录锁、独占 staging、写入同步和原子发布；
+已有 bundle 必须重新通过校验，损坏不自动覆盖。失败只删除本调用创建的 staging。
+目录在 `noBackupFilesDir/document_workbench/office-runtime`，不是文档正文仓库。
+版本路径由两份清单原始字节摘要决定；字体缓存配置改为该版本真实可写路径以兼容多用户安装。
+随包字体仍位于 `profile/user/fonts`；profile 与缓存不随 Compose 重组或文档关闭销毁。
+
+`tools/office_native_build/native.py` 校验 ARM64/SONAME/NEEDED/16 KiB LOAD、bootstrap
+导出、实际依赖图的强符号与符号版本，以及 Android API 26 系统 stub。唯一 C++ runtime
+来自现有播放器 AAR，办公包不复制第二份。Gradle `PrepareOfficeRuntimeTask` 再校验清单、
+固定补丁、摘要与额外文件，只向其生成目录发布输入。使用显式
+`-Pkiyori.office.runtimeDirectory=<目录>` 构建开发候选包；默认产品入口尚未切换。
+最终 APK 必须运行 `audit_apk.py` 核对实际库、资源、清单与压缩方式。具体入口见原生构建 README。
+
+这些初始化与打包检查不证明引擎已在 Android 设备打开文件，不能代替三格式实际画布、输入、
+格式往返或打印一致性。2026-09-18 首次真实核心编译和 ELF 闭包已通过，产物记录见专项 TODO。
+
 ### 剩余引擎验收
 
 资源生成入口为 `tools/office_native_build/resources.py`：按锁定上游规则生成 `assets/program/`、
@@ -250,7 +283,7 @@ Office 文件，不证明字体、格式往返、Android linker namespace、资�
 生成清单绑定源码、补丁、构建配置、来源摘要、长度及字体策略；缺少必要字体、RDB、过滤器、
 注册表或分发许可证时拒绝发布输出。固定版本的断词依赖 ICU 与链接的 `OpenOffice_dat`，上游
 资产列表残留的 `*.data` 按“存在则复制”处理，不能当作必需条件。它是资源产物，不构成可用引擎，
-`native_runtime_verified` 保持 false，生产初始化和最终 APK 核验仍须完成。
+`native_runtime_verified` 保持 false；生产初始化代码已有单元验证，实际设备初始化仍须完成。
 
 上游 `sal/android/lo-bootstrap.c:lo_apkentry` 直接读取 ZIP STORE 条目，压缩资源会被拒绝；
 APK 打包必须核对所有直接访问的办公条目的压缩方式，不能只核对其名称。解包前后的摘要、
@@ -265,9 +298,9 @@ fontconfig 可写缓存与系统 CJK 字体来源由初始化 owner 验证；宋
 
 P4a 研究已完成一部分：源码、API、资源规模、MPL-2.0 和 ARM64 APK 静态证据已保存到忽略的
 `work/document-engine-research/`，没有安装或运行第三方 APK。P4b 已增加 Kotlin 宿主合同和 fake backend
-回归套件；P4a 构建接线、P4b JNI/LOK 后端与页面、P4c 真实样本和设备验收尚未完成，因此不能把当前
-文档工作台或 Office ToolPkg 宣称为原生 WPS。开发机存在 WSL Ubuntu，可继续调查 Linux 源码构建路径；
-这项环境发现不等于 LibreOffice Android 已经构建成功。
+回归套件及 JNI/LOK 后端适配；P4a 默认产品打包、P4b 真实页面与编辑、P4c 真实样本和设备验收尚未完成，因此不能把当前
+文档工作台或 Office ToolPkg 宣称为原生 WPS。固定源码核心已经编译成功，真实设备初始化、
+页面显示、编辑、保存重开和打印一致性仍缺少验收证据。
 
 ## 依据
 
