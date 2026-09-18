@@ -2191,6 +2191,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         imports_by_consumer: dict[str, set[str]] = {}
         expected_import_consumers = {
             "KiyoriBrowserTheme": {
+                "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
@@ -2202,6 +2203,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "browser/WebSessionBrowserScreen.kt",
             },
             "KiyoriSettingsTheme": {
+                "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
@@ -2543,7 +2545,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "packages/screens/PackageCategoryFilterRow.kt"
         )
-        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 7 - len(file_manager_paths)
+        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths)
         assistant_experience_path = (
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
@@ -2564,6 +2566,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
             "KiyoriMiniAppsPage.kt"
         )
+        document_library_path = "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt"
         production_paths = [player_path] + [
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             f"semantic/Consumer{index:02d}.kt"
@@ -2574,6 +2577,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             network_proxy_path,
             more_features_path,
             mini_apps_path,
+            document_library_path,
         ] + file_manager_paths + [download_drawer_path, category_filter_path]
         test_paths = [
             "app/src/test/java/com/ai/assistance/operit/ui/semantic/"
@@ -2604,9 +2608,10 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 network_proxy_path,
                 more_features_path,
                 mini_apps_path,
+                document_library_path,
             }:
                 imports_by_path[relative_path] = ["KiyoriSemanticTone"]
-                if Path(relative_path).name in {"FileManagerChrome.kt", "FileManagerStorageManagement.kt", "PackageCategoryFilterRow.kt"}:
+                if Path(relative_path).name in {"FileManagerChrome.kt", "FileManagerStorageManagement.kt", "PackageCategoryFilterRow.kt", "DocumentLibraryScreen.kt"}:
                     imports_by_path[relative_path].append("resolveColors")
                 continue
             if index < stable_id_consumer_indices[0] or index == page_source_consumer_index:

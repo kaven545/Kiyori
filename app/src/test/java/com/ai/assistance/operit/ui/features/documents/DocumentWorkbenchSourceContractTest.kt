@@ -7,6 +7,19 @@ import java.io.File
 class DocumentWorkbenchSourceContractTest {
     private val root = File(System.getProperty("user.dir"), "src/main/java")
 
+    @Test fun `document settings own an opaque themed page and no caller adds a second safe area`() {
+        val settings = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt").readText()
+        assertTrue(settings.contains("KiyoriSettingsTheme {"))
+        assertTrue(settings.contains("Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background)"))
+        assertTrue(settings.contains("KiyoriCollapsingSettingsPage(title = \"文档工作台\""))
+        assertFalse(settings.contains("Slider("))
+        val shell = File(root, "com/kiyori/app/shell/KiyoriAppShell.kt").readText()
+        val route = shell.substringAfter("KiyoriSettingsRoute.DOCUMENT_WORKBENCH ->").substringBefore("KiyoriSettingsRoute.MORE_FEATURES ->")
+        assertFalse(route.contains("safeDrawingPadding"))
+        val host = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt").readText()
+        assertTrue(host.indexOf("if (settings) {") < host.indexOf("Column(Modifier.fillMaxSize().safeDrawingPadding()"))
+    }
+
     @Test fun `one shell host and a distinct office route preserve source without drawer gating`() {
         val shell = File(root, "com/kiyori/app/shell/KiyoriAppShell.kt").readText()
         val app = File(root, "com/kiyori/app/KiyoriApp.kt").readText()

@@ -407,6 +407,7 @@ M05A1_DECLARATION_OWNERS = {
 }
 M05A1_EXPECTED_IMPORT_CONSUMERS = {
     "KiyoriBrowserTheme": {
+        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
@@ -418,6 +419,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "browser/WebSessionBrowserScreen.kt",
     },
     "KiyoriSettingsTheme": {
+        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
@@ -537,9 +539,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 68
+M05A2_PRODUCTION_CONSUMER_COUNT = 69
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 4
-M05A2_CONSUMER_IMPORT_COUNT = 122
+M05A2_CONSUMER_IMPORT_COUNT = 124
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -94,6 +95,7 @@ private fun DocumentWindowStyle() {
 @Composable
 internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit) {
     val context = LocalContext.current
+    val pageState = rememberSaveableStateHolder()
     var home by rememberSaveable { mutableStateOf(workspace.document == null) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var create by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +113,8 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             catch (_: SecurityException) { /* 临时授权仍有效；最近记录失效会在打开时明确反馈。 */ }
-            workspace.open(uri.toString()); home = false
+            workspace.open(uri.toString())
+            if (workspace.document?.source == uri.toString() && workspace.document?.environment == null) home = false
         }
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -154,19 +157,20 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
     BackHandler(onBack = back)
     LaunchedEffect(current?.id) { if (current != null) home = false }
     LaunchedEffect(workspace.message) { if (workspace.message != null) { delay(5000); workspace.dismissMessage() } }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        if (settings) {
-            DocumentSettingsScreen(workspace, onBack = { settings = false })
-        } else {
-            workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
-            workspace.message?.let { DocumentFeedback(it, error = false, onDismiss = workspace::dismissMessage) }
+    if (settings) {
+        // 设置页面拥有自己的状态栏和背景；放入已消费安全区的列会重复计算顶部留白。
+        DocumentSettingsScreen(workspace, onBack = { settings = false })
+    } else {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             if (home || current == null) {
-                TopAppBar(title = { Text("文档工作台") }, navigationIcon = {
-                    DocumentIconButton("返回来源", Icons.AutoMirrored.Outlined.ArrowBack, enabled = !workspace.busy, onClick = back)
-                }, actions = { DocumentIconButton("文档工作台设置", Icons.Outlined.Settings) { settings = true } })
-                DocumentHomeScreen(workspace, onOpen = { picker.launch(arrayOf("*/*")) }, onCreate = { create = true },
-                    onContinue = { home = false }, onOpenOffice = onOpenOffice, modifier = Modifier.weight(1f))
+                pageState.SaveableStateProvider("document_home") {
+                    DocumentHomeScreen(workspace, onOpen = { picker.launch(arrayOf("*/*")) }, onCreate = { create = true },
+                        onContinue = { home = false }, onBack = back, onSettings = { settings = true },
+                        onOpenOffice = onOpenOffice, modifier = Modifier.weight(1f))
+                }
             } else {
+                workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
+                workspace.message?.let { DocumentFeedback(it, error = false, onDismiss = workspace::dismissMessage) }
                 DocumentEditorScreen(workspace, onHome = { home = true }, onSave = saveCurrent,
                     onSettings = { settings = true }, onClose = { if (needsRecovery) closeDocument = true else workspace.clearDocument(false) },
                     onOpenOffice = onOpenOffice, onOpenWebLink = onOpenWebLink, modifier = Modifier.weight(1f))
@@ -178,7 +182,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         }
     }
     if (create) DocumentCreateDialog(onDismiss = { create = false }, onCreate = { name, text ->
-        workspace.newDocument(name, text); create = false; home = false
+        workspace.newDocument(name, text); create = false
     })
     if (save && current != null) DocumentSaveDialog(current, workspace.busy,
         onDismiss = { save = false }, onSave = { workspace.saveCopy(it); save = false }, onExport = {

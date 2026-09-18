@@ -135,11 +135,9 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
             }
         }) {
             Column(Modifier.fillMaxSize()) {
-                TopAppBar(title = { Column {
-                    Text(document.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    Text(if (document.saveUnknown) "保存结果待确认" else if (document.dirty) "未保存修改" else document.kind.label,
-                        style = MaterialTheme.typography.labelSmall, color = if (document.saveUnknown) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                } }, navigationIcon = { DocumentIconButton("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, !workspace.busy, onHome) }, actions = {
+                DocumentTopBar(title = document.name, onBack = onHome, backEnabled = !workspace.busy,
+                    subtitle = if (document.saveUnknown) "保存结果待确认" else if (document.dirty) "未保存修改" else document.kind.label,
+                    actions = {
                     if (document.editable) DocumentIconButton("保存副本", Icons.Outlined.Save, !workspace.busy && !document.saveUnknown, onSave)
                     Box {
                         DocumentIconButton("更多文档操作", Icons.Outlined.MoreVert) { menu = true }

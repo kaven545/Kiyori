@@ -146,8 +146,25 @@ internal class DocumentWorkspace internal constructor(
                 recoveryAvailable = withContext(ioDispatcher) { File(root, "draft.json").isFile }
                 settingsReady = true
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { storageHealthy = false; error = "工作台记录无法读取；原记录保留。${failure.javaClass.simpleName}" }
+            catch (failure: Exception) {
+                storageHealthy = false
+                settingsError = "工作台记录无法读取；原记录保留。${failure.javaClass.simpleName}"
+                error = settingsError
+            }
         }
+    }
+
+    // 初始化错误独立于可关闭的操作提示，否则关闭提示后页面会永久显示“正在读取”。
+    var settingsError by mutableStateOf<String?>(null)
+        private set
+
+    fun retrySettings() {
+        if (settingsReady || initializationJob?.isActive == true || operationInProgress) return
+        initialized = false
+        settingsError = null
+        error = null
+        storageHealthy = true
+        prepareSettings()
     }
 
     fun dismissError() { error = null; message = null }
@@ -188,6 +205,7 @@ internal class DocumentWorkspace internal constructor(
             try {
                 // 清理完成前禁止建立新会话，否则旧删除操作可能删掉新文档的恢复记录。
                 initializationJob?.join()
+                check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 previousDraft?.join()
                 closeOffice()
                 withContext(ioDispatcher) { storageLock.withLock {
@@ -236,6 +254,7 @@ internal class DocumentWorkspace internal constructor(
             var handoff: DocumentOfficeHandoff? = null
             try {
                 initializationJob?.join()
+                check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 val sourceSnapshot = current.snapshot
                 check(sourceSnapshot.isFile && !java.nio.file.Files.isSymbolicLink(sourceSnapshot.toPath())) {
                     "当前文档快照不可用，请重新打开"
@@ -302,6 +321,7 @@ internal class DocumentWorkspace internal constructor(
         scope.launch {
             try {
                 initializationJob?.join()
+                check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 check(!recoveryAvailable) { "请先恢复并处理现有草稿" }
                 val kind = requireNotNull(DocumentKind.detect(name)); require(kind.editable)
                 require(name.isNotBlank() && name.none { it == '/' || it == '\\' || it.code < 32 }) { "文件名无效" }
@@ -335,6 +355,7 @@ internal class DocumentWorkspace internal constructor(
             var officeDocumentId: String? = null
             try {
                 initializationJob?.join()
+                check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 check(!recoveryAvailable || document != null) { "发现未保存草稿，请先恢复；关闭恢复后的文档可选择丢弃" }
                 val loaded = withContext(ioDispatcher) {
                     loadOverride?.let { return@withContext it(source, name, environment, forceText) }
@@ -680,27 +701,36 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun setReadingPreferences(size: Float = fontSize, wrap: Boolean = softWrap) {
-        if (initializationJob?.isActive == true) return
+        if (!settingsReady) return
         if (!size.isFinite()) return
         fontSize = size.coerceIn(14f, 30f); softWrap = wrap; persistState()
     }
 
     fun updateEditorPreferences(value: DocumentEditorPreferences) {
-        if (initializationJob?.isActive == true || !value.lineSpacing.isFinite()) return
+        if (!settingsReady || !value.lineSpacing.isFinite()) return
         editorPreferences = value.copy(fontSize = value.fontSize.coerceIn(12, 28), lineSpacing = value.lineSpacing.coerceIn(1.2f, 2.2f), readingWidth = value.readingWidth.coerceIn(480, 1000))
         persistState()
     }
 
     fun toggleFavorite(row: RecentDocument) {
+        if (!settingsReady) return
         recent = recent.map { if (it.source == row.source && it.environment == row.environment) it.copy(favorite = !it.favorite) else it }
         persistState()
     }
 
     fun removeRecent(row: RecentDocument) {
-        recent = recent.filterNot { it.source == row.source && it.environment == row.environment }; persistState()
+        removeRecentRecords(listOf(row))
     }
 
-    fun clearRecent() { recent = recent.filter { it.favorite }; persistState() }
+    /** 批量操作只提交一次快照，身份包含环境，不能误删同路径的另一个存储来源。 */
+    fun removeRecentRecords(rows: List<RecentDocument>) {
+        if (!settingsReady) return
+        val identities = rows.map { it.source to it.environment }.toSet()
+        recent = recent.filterNot { (it.source to it.environment) in identities }
+        persistState()
+    }
+
+    fun clearRecent() { if (!settingsReady) return; recent = recent.filter { it.favorite }; persistState() }
 
     fun addBookmark() {
         val current = document ?: return

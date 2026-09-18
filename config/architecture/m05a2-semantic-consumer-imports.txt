@@ -120,3 +120,5 @@ app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellStateTest.kt
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerCategoryChrome.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerCategoryChrome.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriMiniAppsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt	com.kiyori.design.theme.resolveColors

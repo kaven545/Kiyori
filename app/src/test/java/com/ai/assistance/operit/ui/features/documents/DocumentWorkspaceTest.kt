@@ -596,6 +596,41 @@ class DocumentWorkspaceTest {
         assertEquals(0, aiCalls)
     }
 
+    @Test fun `failed initialization stays observable after dismiss and retries original state`() = runTest(dispatcher) {
+        val state = File(root, "document_workbench/state.json")
+        state.parentFile!!.mkdirs(); state.writeText("broken")
+        val workspace = workspace()
+        workspace.prepareSettings(); scheduler.runCurrent()
+        assertFalse(workspace.settingsReady)
+        assertNotNull(workspace.settingsError)
+        workspace.dismissError()
+        assertNotNull(workspace.settingsError)
+        workspace.clearRecent(); workspace.removeRecentRecords(emptyList())
+        scheduler.runCurrent()
+        assertEquals("broken", state.readText())
+        state.writeText("{\"fontSize\":22}")
+        workspace.retrySettings(); scheduler.runCurrent()
+        assertTrue(workspace.settingsReady)
+        assertNull(workspace.settingsError)
+        assertEquals(22f, workspace.fontSize)
+        assertFalse(workspace.visible)
+    }
+
+    @Test fun `bulk remove preserves other environments and active document`() = runTest(dispatcher) {
+        val workspace = workspace()
+        workspace.open("/same", "a.txt", "android"); scheduler.runCurrent()
+        workspace.open("/same", "b.txt", "linux"); scheduler.runCurrent()
+        val current = workspace.document
+        assertEquals(2, workspace.recent.size)
+        workspace.toggleFavorite(workspace.recent.first())
+        workspace.removeRecentRecords(workspace.recent.filter { it.environment == "android" }); scheduler.runCurrent()
+        assertEquals("linux", workspace.recent.single().environment)
+        assertTrue(workspace.recent.single().favorite)
+        assertSame(current, workspace.document)
+        val restored = workspace(); restored.prepareSettings(); scheduler.runCurrent()
+        assertEquals(workspace.recent, restored.recent)
+    }
+
     @Test fun `settings and workbench share persisted preferences without reopening a document`() = runTest(dispatcher) {
         val workspace = workspace()
         workspace.prepareSettings(); scheduler.runCurrent()

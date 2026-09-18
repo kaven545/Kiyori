@@ -69,8 +69,6 @@ import com.ai.assistance.operit.ui.features.documents.DocumentWorkbenchHost
 import com.ai.assistance.operit.ui.features.documents.DocumentSettingsScreen
 import com.ai.assistance.operit.ui.features.documents.DocumentWorkspace
 import com.ai.assistance.operit.ui.main.shell.KiyoriMiniAppSettingsPage
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Surface
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import com.kiyori.design.theme.KiyoriBrowserTheme
@@ -617,14 +615,11 @@ internal fun KiyoriAppShell(
                                 },
                             )
                         KiyoriSettingsRoute.DOCUMENT_WORKBENCH ->
-                            // 先铺满不透明表面，再处理安全区，避免背景页面透出或接收空白处触摸。
-                            Surface(Modifier.fillMaxSize()) {
-                                DocumentSettingsScreen(
-                                    workspace = DocumentWorkspace.getInstance(catalogContext),
-                                    onBack = { onStateChange(state.closeSettingsRoute()) },
-                                    modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                                )
-                            }
+                            DocumentSettingsScreen(
+                                workspace = DocumentWorkspace.getInstance(catalogContext),
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         KiyoriSettingsRoute.MORE_FEATURES ->
                             KiyoriMoreFeaturesSettingsPage(
                                 onOpenStoragePaths = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.STORAGE_PATHS)) },
