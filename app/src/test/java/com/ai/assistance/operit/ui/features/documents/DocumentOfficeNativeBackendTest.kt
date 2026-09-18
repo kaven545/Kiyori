@@ -214,6 +214,18 @@ class DocumentOfficeNativeBackendTest {
         calcBackend.close()
     }
 
+    @Test fun `part names preserve unicode and reject invalid UTF8 or a mismatched count`() = runBlocking {
+        val port = Port().also { it.geometry = longArrayOf(1, 3, 0, 50000, 60000, -1) }
+        val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source().copy(path = "/private/book.xlsx", kind = DocumentKind.XLSX)) {}
+        assertEquals(listOf("工作表😀0", "工作表😀1", "工作表😀2"), backend.geometry().partNames)
+        port.names = arrayOf(byteArrayOf())
+        rejected { runBlocking { backend.geometry() } }
+        port.names = arrayOf(byteArrayOf(0xc0.toByte(), 0x80.toByte()), byteArrayOf(), byteArrayOf())
+        assertThrows(java.nio.charset.MalformedInputException::class.java) { runBlocking { backend.geometry() } }
+        backend.close()
+    }
+
     private inner class Port : DocumentOfficeNativePort {
         var revision = 0L
         var geometry = writer()
@@ -232,6 +244,7 @@ class DocumentOfficeNativeBackendTest {
         var duringPaint: (() -> Unit)? = null
         var duringDescribe: (() -> Unit)? = null
         var selectedPart = 0
+        var names: Array<ByteArray>? = null
         var lastPart = -1
         override fun revisionNative() = revision
         override fun openNative(path: ByteArray, type: Int): LongArray {
@@ -241,6 +254,7 @@ class DocumentOfficeNativeBackendTest {
         }
         override fun describeNative(): LongArray { descriptions++; duringDescribe?.invoke(); return geometry.copyOf().also { if (it.size > 2) it[2] = selectedPart.toLong() } }
         override fun setPartNative(part: Int): LongArray { lastPart = part; selectedPart = part; return describeNative() }
+        override fun partNamesNative(): Array<ByteArray> = names ?: Array(geometry[1].toInt()) { "工作表😀$it".toByteArray(Charsets.UTF_8) }
         override fun inspectNative(path: ByteArray, type: Int): LongArray {
             lastPath = path.toString(Charsets.UTF_8); lastType = type; return geometry.copyOf()
         }

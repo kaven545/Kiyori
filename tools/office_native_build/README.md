@@ -141,8 +141,27 @@ bootstrap 必需导出包含 `libreofficekit_set_javavm`：宿主使用 `dlopen`
 Gradle `PrepareOfficeRuntimeTask` 核对清单、文件摘要、额外输入与唯一 C++ owner 后，复制到自己的
 生成目录；app 只配置任务和 Variant source 接线。办公库保留已验证字节，直接读取资源配置为 STORE。
 最终 `audit_apk.py` 再核对 APK 的实际内容、两个清单、14 库、全部资源与压缩方式。
-显式参数仅用于开发候选包；默认构建尚未启用原生办公产品入口。参数须作为单个带引号的 PowerShell
+显式参数用于开发候选包；默认构建仍未打包原生办公运行时，三格式入口会明确报错，不能用文字替代。
+参数须作为单个带引号的 PowerShell
 参数传递。不得把候选包、ELF 审计或 `device_verified=false` 的清单宣称为真实文档/设备验收。
+
+### 可重复的真实格式验收输入
+
+`samples.py` 创建无用户数据的 DOCX/XLSX/PPTX 输入、彩色透明图片和带摘要的 `manifest.json`，
+不执行文档、不访问网络、不覆盖已有目录。它复用本机已安装的可选 SDK：本轮记录为
+python-docx 1.2.0、openpyxl 3.1.5、python-pptx 1.0.2、Pillow 12.3.0；不自动安装依赖。
+版本写入每次清单。ZIP 时间及文档时间固定，PPTX 图表内嵌工作簿也规范化。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/office_native_build/samples.py --output work/office-acceptance-candidate
+.\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_samples
+```
+
+样本覆盖中英文/字体替代、页眉页脚、页码、分页、合并表格、图片、透明度、两工作表、
+日期/百分比/错误公式、跨表依赖、图表、幻灯片主题/母版、形状/表格和备注。
+清单中的计算值是供真实引擎核验的期望，SDK 不替引擎计算；`engine_verified` 与 `device_verified`
+初始均为 false。生成器回读只能验证结构输入，真实显示、对象保真、保存往返与打印仍要单独实测。
+没有 SDK 的 CI 会明确跳过这组可选样本测试；常规 native 构建检查不因此新增依赖。
 
 ### 定向回归
 

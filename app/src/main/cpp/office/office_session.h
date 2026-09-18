@@ -38,6 +38,7 @@ public:
     Description open(const std::string& path, int expectedType);
     Description describe();
     Description setPart(int part);
+    std::vector<std::string> partNames();
     Tile paint(const TileSpec& spec);
     bool save(const std::string& path, const std::string& format);
     Description inspect(const std::string& path, int expectedType);

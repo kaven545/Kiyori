@@ -1,0 +1,34 @@
+package com.ai.assistance.operit.ui.features.documents
+
+/** 仅为呈现坐标，不持有正文或引擎修订。使用 Double 保留大型 Calc 画布的定位精度。 */
+internal data class DocumentOfficeViewport(val scale: Double, val left: Double = 0.0, val top: Double = 0.0) {
+    init { require(scale.isFinite() && scale > 0 && left.isFinite() && top.isFinite()) }
+
+    fun bounded(width: Int, height: Int, canvasWidth: Int, canvasHeight: Int) = copy(
+        left = left.coerceIn(0.0, (canvasWidth - width / scale).coerceAtLeast(0.0)),
+        top = top.coerceIn(0.0, (canvasHeight - height / scale).coerceAtLeast(0.0)),
+    )
+
+    fun transform(factor: Double, panX: Double, panY: Double, focusX: Double, focusY: Double,
+        minimumScale: Double, maximumScale: Double): DocumentOfficeViewport {
+        require(listOf(factor, panX, panY, focusX, focusY, minimumScale, maximumScale).all { it.isFinite() })
+        require(factor > 0 && minimumScale > 0 && maximumScale >= minimumScale)
+        val next = (scale * factor).coerceIn(minimumScale, maximumScale)
+        return DocumentOfficeViewport(next, left + focusX / scale - (focusX + panX) / next,
+            top + focusY / scale - (focusY + panY) / next)
+    }
+}
+
+/**
+ * LOK Cairo 瓦片是预乘 alpha；Android copyPixelsFromBuffer 接受 RGBA 原始字节。
+ * 只交换 BGRA 的红蓝通道，不经 setPixels 再次预乘而使透明对象变暗。
+ */
+internal fun DocumentOfficeTile.androidRgba(): ByteArray = pixels.copyOf().also { result ->
+    if (pixelFormat == DocumentOfficePixelFormat.BGRA8888) {
+        for (index in result.indices step 4) {
+            val blue = result[index]
+            result[index] = result[index + 2]
+            result[index + 2] = blue
+        }
+    }
+}

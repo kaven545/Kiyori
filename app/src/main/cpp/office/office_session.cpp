@@ -120,7 +120,7 @@ void Session::validateDocument(LibreOfficeKitDocument* document) {
     require(document && document->pClass, "Office load returned no document");
     const auto* api = document->pClass;
     require(api->nSize >= offsetof(LibreOfficeKitDocumentClass, paintPartTile) + sizeof(api->paintPartTile) &&
-        api->destroy && api->saveAs && api->getDocumentType && api->getParts && api->getPart && api->setPart &&
+        api->destroy && api->saveAs && api->getDocumentType && api->getParts && api->getPart && api->setPart && api->getPartName &&
         api->paintTile && api->getTileMode && api->getDocumentSize && api->initializeForRendering &&
         api->registerCallback && api->getPartPageRectangles && api->getView && api->setView && api->paintPartTile,
         "Office document API version is incomplete");
@@ -192,6 +192,25 @@ Description Session::setPart(int part) {
     auto result = describe();
     require(result.currentPart == part, "Office did not select the requested part");
     return result;
+}
+
+std::vector<std::string> Session::partNames() {
+    checkDocument();
+    require(document_->pClass->getDocumentType(document_) != LOK_DOCTYPE_TEXT, "Writer has no named parts");
+    const int count = document_->pClass->getParts(document_);
+    require(count > 0 && count <= static_cast<int>(maximumPages), "Invalid office part count");
+    std::vector<std::string> names;
+    std::size_t total = 0;
+    for (int index = 0; index < count; ++index) {
+        OwnedText text(document_->pClass->getPartName(document_, index), std::free);
+        checkError("Office part name query failed");
+        require(text != nullptr, "Missing office part name");
+        const auto length = strnlen(text.get(), 4097);
+        total += length;
+        require(length <= 4096 && total <= maximumText, "Office part names exceed budget");
+        names.emplace_back(text.get(), length);
+    }
+    return names;
 }
 
 Tile Session::paint(const TileSpec& spec) {

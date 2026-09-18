@@ -51,6 +51,7 @@ internal class DocumentWorkspace internal constructor(
     private val executeTool: suspend (AITool) -> com.ai.assistance.operit.data.model.ToolResult = { AIToolHandler.getInstance(context).executeTool(it) },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val callModel: suspend (AITool) -> com.ai.assistance.operit.data.model.ToolResult = { StandardChatManagerTool(context).callChatModel(it) },
+    private val officeFactory: suspend () -> DocumentOfficeEngine = { DocumentOfficeRuntime.engine(context) },
 ) {
     private val storageLock = Mutex()
     private val root get() = File(context.noBackupFilesDir, "document_workbench")
@@ -83,6 +84,7 @@ internal class DocumentWorkspace internal constructor(
     var bookmarks by mutableStateOf<List<DocumentBookmark>>(emptyList()); private set
     var recoveryAvailable by mutableStateOf(false); private set
     var writeGeneration by mutableStateOf(0L); private set
+    var officeEngine by mutableStateOf<DocumentOfficeEngine?>(null); private set
     val canCancelRead: Boolean get() = busy && !writing && loadJob?.isActive == true
     val canUndo: Boolean get() = !busy && undo.isNotEmpty()
     val canRedo: Boolean get() = !busy && redo.isNotEmpty()
@@ -157,6 +159,7 @@ internal class DocumentWorkspace internal constructor(
                 // 清理完成前禁止建立新会话，否则旧删除操作可能删掉新文档的恢复记录。
                 initializationJob?.join()
                 previousDraft?.join()
+                closeOffice()
                 withContext(ioDispatcher) { storageLock.withLock { AtomicFile(File(root, "draft.json")).delete(); snapshot?.delete() } }
                 recoveryAvailable = false
                 if (hideAfter) visible = false
@@ -258,6 +261,7 @@ internal class DocumentWorkspace internal constructor(
                 val kind = requireNotNull(DocumentKind.detect(name)); require(kind.editable)
                 require(name.isNotBlank() && name.none { it == '/' || it == '\\' || it.code < 32 }) { "文件名无效" }
                 validateEditableText(initialText)
+                closeOffice()
                 val snapshot = withContext(ioDispatcher) { root.mkdirs(); File.createTempFile("source-", ".snapshot", root) }
                 val old = document?.snapshot
                 document = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
@@ -280,6 +284,7 @@ internal class DocumentWorkspace internal constructor(
         loadJob?.cancel(); cancelAi(); error = null; message = null; busy = true
         loadJob = scope.launch {
             var snapshot: File? = null
+            var officeOpenStarted = false
             try {
                 initializationJob?.join()
                 check(!recoveryAvailable || document != null) { "发现未保存草稿，请先恢复；关闭恢复后的文档可选择丢弃" }
@@ -323,6 +328,7 @@ internal class DocumentWorkspace internal constructor(
                                 if (local.length() > DOCUMENT_EDIT_LIMIT) "超过 1 MiB：仅阅读，避免超大编辑缓冲区。" else null)
                         }
                         kind == DocumentKind.PDF -> DocumentContent(emptyList(), notice = "原页面阅读；扫描件不会自动 OCR。")
+                        kind.office -> DocumentContent(emptyList())
                         else -> DocumentArchiveReader(local).use { it.read(kind) }
                     }
                     val savedPosition = recent.firstOrNull { it.source == source && it.environment == environment }
@@ -331,13 +337,35 @@ internal class DocumentWorkspace internal constructor(
                         readingOffset = savedPosition?.offset ?: 0)
                 }
                 if (ticket == generation) {
+                    closeOffice()
+                    ensureActive()
                     val previous = document?.snapshot
                     document = loaded; answer = null; proposal = null
                     undo.clear(); redo.clear()
                     rememberRecent(loaded)
                     if (previous != null && previous != loaded.snapshot) withContext(ioDispatcher) { previous.delete() }
+                    if (loaded.kind.office) {
+                        val engine = officeEngine ?: officeFactory().also { officeEngine = it }
+                        ensureActive()
+                        officeOpenStarted = true
+                        engine.open(DocumentOfficeSource(loaded.snapshot.absolutePath, loaded.kind, loaded.id, loaded.revision)).join()
+                        check(engine.state.value.status == DocumentOfficeEngineStatus.READY) {
+                            engine.state.value.error ?: "办公文档尚未就绪"
+                        }
+                        engine.refreshView(engine.state.value.generation)
+                    }
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
+            } catch (cancelled: CancellationException) {
+                // Engine 的 native 作业属于进程 scope；取消读取不能当作它已退出或直接删副本。
+                if (officeOpenStarted) withContext(NonCancellable) {
+                    try { closeOffice() }
+                    catch (failure: Exception) {
+                        error = "取消后文档未能关闭，工作副本已保留，请重启应用"
+                        cancelled.addSuppressed(failure)
+                    }
+                }
+                throw cancelled
+            }
             catch (failure: Exception) { if (ticket == generation) error = "无法打开：${failure.message ?: failure.javaClass.simpleName}" }
             finally {
                 if (ticket == generation) busy = false
@@ -453,7 +481,38 @@ internal class DocumentWorkspace internal constructor(
 
     fun cancelLoading() {
         if (writing || loadJob?.isActive != true) return
-        generation++; loadJob?.cancel(); loadJob = null; busy = false
+        val cancelled = loadJob
+        generation++; cancelled?.cancel(); loadJob = null
+        scope.launch {
+            cancelled?.join()
+            busy = false
+            message = "读取已取消；原文件未改变"
+        }
+    }
+
+    /** 会话关闭由 Workspace 独占；首页/设置往返与 Composable 释放不关闭文档。 */
+    private suspend fun closeOffice() {
+        val engine = officeEngine ?: return
+        if (engine.state.value.status in setOf(DocumentOfficeEngineStatus.IDLE, DocumentOfficeEngineStatus.CLOSED)) return
+        engine.close().join()
+        check(engine.state.value.status == DocumentOfficeEngineStatus.CLOSED) {
+            "办公文档未能关闭，工作副本已保留，请重启应用后再打开"
+        }
+    }
+
+    fun selectOfficePart(part: Int) {
+        val current = document ?: return
+        val engine = officeEngine ?: return
+        val state = engine.state.value
+        if (busy || !current.kind.office || state.source?.identity != current.id ||
+            state.status != DocumentOfficeEngineStatus.READY) return
+        busy = true
+        scope.launch {
+            try { engine.setPart(state.generation, part) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = "无法切换页面：${failure.message ?: failure.javaClass.simpleName}" }
+            finally { busy = false }
+        }
     }
 
     fun setReadingPreferences(size: Float = fontSize, wrap: Boolean = softWrap) {
@@ -558,6 +617,7 @@ internal class DocumentWorkspace internal constructor(
         busy = true
         scope.launch {
             try {
+                closeOffice()
                 val restored = withContext(ioDispatcher) { storageLock.withLock {
                     // JSON 中控制字符最多展开为六字节；两份 1 MiB 缓冲区不能按原文本字节数设上限。
                     val json = JSONObject(AtomicFile(File(root, "draft.json")).openRead().use { String(readBounded(it, 14 * DOCUMENT_EDIT_LIMIT), Charsets.UTF_8) })

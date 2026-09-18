@@ -136,7 +136,7 @@ internal class DocumentOfficeEngine(
             backend.pollInvalidations()
             val revision = _state.value.renderRevision
             val geometry = backend.geometry().let {
-                it.copy(descriptor = it.descriptor.copy(commands = it.descriptor.commands.toSet()), pages = it.pages.toList())
+                it.copy(descriptor = it.descriptor.copy(commands = it.descriptor.commands.toSet()), pages = it.pages.toList(), partNames = it.partNames.toList())
             }
             require(geometry.descriptor.type == DocumentOfficeFormat.forKind(source.kind).type) { "办公页面类型与来源不一致" }
             synchronized(stateLock) {
@@ -166,7 +166,7 @@ internal class DocumentOfficeEngine(
             backend.pollInvalidations()
             val revision = _state.value.renderRevision
             val geometry = backend.geometry().let {
-                it.copy(descriptor = it.descriptor.copy(commands = it.descriptor.commands.toSet()), pages = it.pages.toList())
+                it.copy(descriptor = it.descriptor.copy(commands = it.descriptor.commands.toSet()), pages = it.pages.toList(), partNames = it.partNames.toList())
             }
             check(geometry.descriptor.type == descriptor.type && geometry.currentPart == part) {
                 "办公引擎未切换到请求的 part"

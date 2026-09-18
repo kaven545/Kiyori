@@ -114,6 +114,26 @@ extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(describeNative)(JNIEnv* env, 
 extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(setPartNative)(JNIEnv* env, jobject, jint part) {
     return invoke<jlongArray>(env, nullptr, [&] { return description(env, current().setPart(part)); });
 }
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_OFFICE(partNamesNative)(JNIEnv* env, jobject) {
+    return invoke<jobjectArray>(env, nullptr, [&] {
+        const auto names = current().partNames();
+        const auto bytesClass = env->FindClass("[B");
+        if (!bytesClass) throw std::runtime_error("Office part names allocation failed");
+        const auto result = env->NewObjectArray(static_cast<jsize>(names.size()), bytesClass, nullptr);
+        env->DeleteLocalRef(bytesClass);
+        if (!result) throw std::runtime_error("Office part names allocation failed");
+        for (std::size_t index = 0; index < names.size(); ++index) {
+            const auto& text = names[index];
+            const auto value = env->NewByteArray(static_cast<jsize>(text.size()));
+            if (!value) throw std::runtime_error("Office part name allocation failed");
+            env->SetByteArrayRegion(value, 0, static_cast<jsize>(text.size()), reinterpret_cast<const jbyte*>(text.data()));
+            env->SetObjectArrayElement(result, static_cast<jsize>(index), value);
+            env->DeleteLocalRef(value);
+            if (env->ExceptionCheck()) throw std::runtime_error("Office part name transfer failed");
+        }
+        return result;
+    });
+}
 extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(inspectNative)(JNIEnv* env, jobject, jbyteArray path, jint type) {
     return invoke<jlongArray>(env, nullptr, [&] { return description(env, current().inspect(bytes(env, path), type)); });
 }

@@ -8,6 +8,7 @@ internal interface DocumentOfficeNativePort {
     fun openNative(path: ByteArray, type: Int): LongArray
     fun describeNative(): LongArray
     fun setPartNative(part: Int): LongArray
+    fun partNamesNative(): Array<ByteArray>
     fun inspectNative(path: ByteArray, type: Int): LongArray
     fun saveNative(path: ByteArray, format: ByteArray): Boolean
     fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int,
@@ -19,7 +20,8 @@ internal interface DocumentOfficeNativePort {
 internal data class DocumentOfficePageRectangle(val left: Int, val top: Int, val width: Int, val height: Int)
 
 internal data class DocumentOfficeGeometry(val descriptor: DocumentOfficeDescriptor,
-    val currentPart: Int, val widthTwips: Int, val heightTwips: Int, val pages: List<DocumentOfficePageRectangle>)
+    val currentPart: Int, val widthTwips: Int, val heightTwips: Int, val pages: List<DocumentOfficePageRectangle>,
+    val partNames: List<String> = emptyList())
 
 /** 原生结果不能通过 toInt 截断变成合法状态；所有界限与 C API 预算一致。 */
 internal fun decodeDocumentOfficeGeometry(values: LongArray): DocumentOfficeGeometry {
@@ -130,7 +132,19 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
     override suspend fun geometry(): DocumentOfficeGeometry {
         checkReady()
         syncRevision()
-        return decodeDocumentOfficeGeometry(native.describeNative()).also {
+        return decodeDocumentOfficeGeometry(native.describeNative()).let { geometry ->
+            if (geometry.descriptor.type == DocumentOfficeType.WRITER) geometry else {
+                val names = native.partNamesNative()
+                require(names.size == geometry.descriptor.partCount && names.sumOf { it.size.toLong() } <= 1024 * 1024) {
+                    "原生办公名称数量或总长度无效"
+                }
+                geometry.copy(partNames = names.map { bytes ->
+                    require(bytes.size <= 4096) { "原生办公名称超出长度限制" }
+                    Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+                })
+            }
+        }.also {
             check(it.descriptor.type == requireNotNull(format).type) { "原生办公格式与来源不一致" }
             syncRevision()
         }

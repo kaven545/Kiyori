@@ -10,7 +10,9 @@ internal const val DOCUMENT_AI_LIMIT = 24000
 
 internal enum class DocumentKind(val label: String, val editable: Boolean = false) {
     TEXT("文本", true), CODE("代码", true), MARKDOWN("Markdown", true), EPUB("电子书"),
-    PDF("PDF"), DOCX("Word 结构阅读"), XLSX("工作表结构阅读"), PPTX("幻灯片结构阅读");
+    PDF("PDF"), DOCX("Word 文档"), XLSX("Excel 工作簿"), PPTX("PowerPoint 演示文稿");
+
+    val office: Boolean get() = this == DOCX || this == XLSX || this == PPTX
 
     companion object {
         fun detect(name: String): DocumentKind? = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {

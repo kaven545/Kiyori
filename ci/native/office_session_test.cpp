@@ -85,6 +85,7 @@ void setup(Runtime& state) {
     };
     api.getDocumentType = [](LibreOfficeKitDocument* p) { return doc(p)->type; };
     api.getParts = parts;
+    api.getPartName = [](LibreOfficeKitDocument*, int part) { return strdup((std::string("工作表😀") + std::to_string(part)).c_str()); };
     api.getPart = [](LibreOfficeKitDocument* p) { return doc(p)->part; };
     api.setPart = [](LibreOfficeKitDocument* p, int part) {
         if (!runtime->ignorePartSwitch) { doc(p)->part = part; runtime->selectedPart = part; }
@@ -139,6 +140,7 @@ int main() {
             expect(description.widthTwips == 12000 && session.revision() == 1);
             expect(state.lastOptions.find("ReadOnly=false") != std::string::npos);
             rejected([&] { session.setPart(0); });
+            rejected([&] { session.partNames(); });
             rejected([&] { session.open("/other.docx", LOK_DOCTYPE_TEXT); });
             auto tile = session.paint({0, 5, 7, 100, 200, 8, 16});
             expect(tile.mode == LOK_TILEMODE_BGRA && tile.pixels.size() == 512 && tile.pixels.back() == 0x5a);
@@ -190,6 +192,7 @@ int main() {
             Session session(&state.office);
             auto description = session.open("/input.xlsx", LOK_DOCTYPE_SPREADSHEET);
             expect(description.pageCount == -1 && description.parts == 3 && description.pages.empty());
+            expect(session.partNames() == std::vector<std::string>({"工作表😀0", "工作表😀1", "工作表😀2"}));
             auto switched = session.setPart(2);
             expect(switched.currentPart == 2 && state.selectedPart == 2);
             rejected([&] { session.setPart(3); });

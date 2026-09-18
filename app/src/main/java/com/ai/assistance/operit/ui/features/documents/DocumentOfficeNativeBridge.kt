@@ -5,7 +5,7 @@ import android.content.res.AssetManager
 /**
  * 固定 LOK C API 的 JNI 原语，不拥有会话、导航或保存事务。
  *
- * 原生核心、许可证和私有资源由 DocumentOfficeRuntime 准备；当前没有 UI 调用者。必须先核验资源清单，
+ * 原生核心、许可证和私有资源由 DocumentOfficeRuntime 准备；Workspace 持有产品调用入口。必须先核验资源清单，
  * 再在唯一 OfficeThread 显式 loadBridge/initialize；失败后不得换引擎或重试初始化。
  * document paths 使用标准 UTF-8 字节，避免 JNI modified UTF-8 损坏非 BMP 文件名。
  */
@@ -23,6 +23,7 @@ internal object DocumentOfficeNativeBridge : DocumentOfficeNativePort {
     override external fun openNative(path: ByteArray, type: Int): LongArray
     override external fun describeNative(): LongArray
     override external fun setPartNative(part: Int): LongArray
+    override external fun partNamesNative(): Array<ByteArray>
     override external fun inspectNative(path: ByteArray, type: Int): LongArray
     /** 仅写私有候选；true 不代表文件事务或用户目录交付已完成。 */
     override external fun saveNative(path: ByteArray, format: ByteArray): Boolean

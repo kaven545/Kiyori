@@ -8,6 +8,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.*
 import org.junit.Assert.*
 import org.mockito.MockedConstruction
@@ -52,7 +53,8 @@ class DocumentWorkspaceTest {
 
     @After fun cleanup() { scope.cancel(); scheduler.runCurrent(); atomic.close(); Dispatchers.resetMain(); root.deleteRecursively() }
 
-    private fun workspace(kind: DocumentKind = DocumentKind.TEXT, section: Int = 0) = DocumentWorkspace(context, dispatcher, loadOverride = { source, name, environment, _ ->
+    private fun workspace(kind: DocumentKind = DocumentKind.TEXT, section: Int = 0,
+        officeFactory: suspend () -> DocumentOfficeEngine = { error("unexpected office initialization") }) = DocumentWorkspace(context, dispatcher, loadOverride = { source, name, environment, _ ->
         readGate?.await()
         if (failRead) throw java.io.IOException("read failed")
         WorkspaceDocument(source, name ?: "note.txt", source, environment, kind,
@@ -65,7 +67,93 @@ class DocumentWorkspaceTest {
         aiCalls++
         aiGate?.await()
         ToolResult(tool.name, true, ChatCallResultData("AI replacement", emptyList(), aiFinish))
-    })
+    }, officeFactory = officeFactory)
+
+    private fun office(openGate: CompletableDeferred<Unit>? = null, closeGate: CompletableDeferred<Unit>? = null,
+        failClose: Boolean = false): DocumentOfficeEngine {
+        val engine = mock<DocumentOfficeEngine>()
+        val state = MutableStateFlow(DocumentOfficeEngineState())
+        whenever(engine.state).thenReturn(state)
+        whenever(engine.open(any())).thenAnswer { call ->
+            val source = call.arguments[0] as DocumentOfficeSource
+            state.value = DocumentOfficeEngineState(DocumentOfficeEngineStatus.LOADING, 1, source)
+            scope.launch {
+                openGate?.await()
+                if (state.value.status == DocumentOfficeEngineStatus.LOADING) state.value = state.value.copy(status = DocumentOfficeEngineStatus.READY)
+            }
+        }
+        whenever(engine.close()).thenAnswer {
+            state.value = state.value.copy(status = DocumentOfficeEngineStatus.CLOSING)
+            scope.launch { closeGate?.await(); state.value = DocumentOfficeEngineState(
+                if (failClose) DocumentOfficeEngineStatus.FAILED else DocumentOfficeEngineStatus.CLOSED, 2) }
+        }
+        return engine
+    }
+
+    @Test fun `office document survives hide and closes before its source snapshot is deleted`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val engine = office(closeGate = gate)
+        var factories = 0
+        val workspace = workspace(DocumentKind.DOCX, officeFactory = { factories++; engine })
+        open(workspace)
+        val snapshot = requireNotNull(workspace.document).snapshot
+        verify(engine).open(argThat { identity == "/storage/note.txt" && path == snapshot.absolutePath && kind == DocumentKind.DOCX })
+        workspace.hide(); workspace.show(); scheduler.runCurrent()
+        assertEquals(1, factories)
+        verify(engine, never()).close()
+        workspace.clearDocument(false); scheduler.runCurrent()
+        assertTrue(workspace.busy)
+        assertTrue(snapshot.exists())
+        workspace.newDocument("next.txt"); scheduler.runCurrent()
+        assertNull(workspace.document)
+        gate.complete(Unit); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertFalse(snapshot.exists())
+        assertEquals(DocumentOfficeEngineStatus.CLOSED, engine.state.value.status)
+    }
+
+    @Test fun `cancelling office open waits for native close before admitting another document`() = runTest(dispatcher) {
+        val opened = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        val engine = office(opened, closed)
+        val workspace = workspace(DocumentKind.XLSX, officeFactory = { engine })
+        open(workspace)
+        assertTrue(workspace.canCancelRead)
+        workspace.cancelLoading(); scheduler.runCurrent()
+        assertTrue(workspace.busy)
+        assertFalse(workspace.canCancelRead)
+        val before = workspace.document
+        workspace.open("/new.xlsx"); scheduler.runCurrent()
+        assertSame(before, workspace.document)
+        closed.complete(Unit); opened.complete(Unit); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertEquals(DocumentOfficeEngineStatus.CLOSED, engine.state.value.status)
+    }
+
+    @Test fun `missing office runtime leaves an explicit error and never substitutes editable text`() = runTest(dispatcher) {
+        val workspace = workspace(DocumentKind.PPTX, officeFactory = { error("runtime missing") })
+        open(workspace)
+        assertFalse(workspace.busy)
+        assertFalse(requireNotNull(workspace.document).editable)
+        assertTrue(workspace.error.orEmpty().contains("runtime missing"))
+        assertNull(workspace.officeEngine)
+        workspace.update("replacement"); workspace.saveCopy("copy.pptx")
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun `native close failure during cancellation is visible and preserves the snapshot`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val engine = office(openGate = gate, failClose = true)
+        val workspace = workspace(DocumentKind.DOCX, officeFactory = { engine })
+        open(workspace)
+        val snapshot = requireNotNull(workspace.document).snapshot
+        workspace.cancelLoading(); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertTrue(workspace.error.orEmpty().contains("未能关闭"))
+        assertTrue(snapshot.exists())
+        gate.complete(Unit); scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+    }
 
     private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
 

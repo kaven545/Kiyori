@@ -1,7 +1,7 @@
 # 原生办公引擎集成边界
 
-本文记录“真正达到原生 WPS 水平”的技术与交付边界。当前文档工作台的结构文字阅读不满足
-本文的完成条件。实现必须先通过引擎选型、许可证、构建、线程、格式回读和真机验收。
+本文记录专业原生办公的技术与交付边界。三格式已接入真实引擎的只读瓦片画布，
+源码接线不构成本文的完成条件；仍须通过真实显示、编辑、格式回读、打印与真机验收。
 
 ## 参照截图转成可验证能力
 
@@ -100,9 +100,10 @@ Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显�
 
 ## Kotlin 宿主合同
 
-`DocumentOfficeEngine` 是尚未接入 UI 的原生后端宿主，`DocumentOfficeNativeBackend` 已适配 JNI
-原语；`DocumentOfficeRuntime` 提供显式资源准备与加载入口。当前产品尚未调用该入口，
-没有提供可用的 Writer/Calc/Impress 页面。
+`DocumentOfficeEngine` 是原生后端宿主，`DocumentOfficeNativeBackend` 适配 JNI 原语；
+Workspace 打开三格式时通过 `DocumentOfficeRuntime` 准备唯一 Engine，等待真实 load 返回。
+`DocumentOfficeReader` 消费其几何与瓦片，不读取结构文字作为替代画布。
+当前仅开放只读预览与 part 导航；设备可用性、编辑和打印仍未验收。
 
 - 宿主必须显式注入专用 `OfficeThread` dispatcher。互斥通道串行执行后端操作，不能用通用 IO 池
   替代 LOK 的线程亲和性。调用方必须在取消宿主 scope、释放 dispatcher 之前等待 `close()` 完成。
@@ -113,7 +114,8 @@ Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显�
 - 瓦片明确分开 `left/top/width/heightTwips` 与 `pixelWidth/pixelHeight`，前者是 LOK 文档单位，
   后者是位图尺寸。像素限制单边 2048、总数 2048×2048；twips 端点以 Long 校验后限制在 LOK Int 范围。
   part 必须在当前文档范围内，返回请求必须匹配。像素格式显式区分 RGBA/BGRA，不把 native 字节直接
-  当作 Android ARGB；缓冲区验证精确长度，颜色转换、视口调度和缓存仍待接入。
+  当作 Android ARGB；缓冲区验证精确长度。画布只交换 BGRA 的红蓝通道，再以预乘 RGBA 原始字节
+  上传 Bitmap，不通过 `setPixels` 重复预乘透明对象。
 - generation 标识文档生命周期，`renderRevision` 标识同文档内的图像失效。后端每次打开获得绑定代际
   的失效回调，加载时回调也保留；回调不等待 OfficeThread。瓦片入队、获得通道和返回时均核对修订。
   已修改的命令在释放通道前推进修订。当前按整份文档失效处理，区域缓存优化需在实际视口集成时完成。
@@ -122,7 +124,8 @@ Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显�
   renderRevision 原子发布 `DocumentOfficeView` 与 descriptor；UI 应消费当前 state 中的 view。
   查询期间修订变化或会话已切换则返回 null，不把旧几何标成新修订；下一次视口更新可重新查询。
   失效、关闭、失败和保存后的描述刷新会清除旧 view。Calc/Impress 的 `setPart` 已通过同一通道
-  切换并重新发布几何；Writer 明确拒绝把物理页框当作可切换 part。part 名称与完整 UI 导航仍待接入。
+  切换并重新发布几何；Writer 明确拒绝把物理页框当作可切换 part。名称来自 `getPartName`，
+  以标准 UTF-8 字节跨 JNI 传递并严格解码；每项 4096 字节、总量 1 MiB，数量与 descriptor 一致。
   切换前显式推进渲染修订并清空 view，不依赖上游是否发出回调；随后同步失效，再查询几何。
   查询期间失效则丢弃结果。native 未实际选中请求 part 时明确失败，不保留陈旧画布继续渲染。
 - 命令只接受当前 descriptor 公布的能力，参数在排队前复制；切换文档后丢弃旧命令结果。
@@ -192,14 +195,14 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 ### 已编译的 C API 与 JNI 原语
 
 `app/src/main/cpp/office/office_session` 使用固定上游 C ABI，`office_jni` 编译为
-`libkiyori_office_bridge.so`；`DocumentOfficeNativeBridge` 只声明这些原语，目前没有 UI 调用者，
+`libkiyori_office_bridge.so`；`DocumentOfficeNativeBridge` 只声明这些原语，UI 经 Workspace 与 Engine 调用，
 `DocumentOfficeNativeBackend` 已实现打开、描述、绘制、失效同步、保存和回读适配。
 真实 LOK 核心已进入显式候选包；桥接编译与候选打包不证明设备可用。
 
 - `upstream/manifest.json` 记录三个原始头文件与 MPL 许可证的来源路径、固定 commit 和 SHA-256。
   CMake 对照原生 source lock 检查版本及每个文件摘要；文件变化会重新配置，不能以增量构建绕过校验。
   MPL 许可证随 APK 的 `assets/licenses/libreofficekit.MPL-2.0.txt` 保留。
-  桥仅导出 9 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
+  桥仅导出 10 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
   LOK 后续打包仍须核对共享运行时符号兼容，不能通过 pickFirst 随机选择另一版本。
 - bootstrap 直接调用 `libreofficekit_initialize`，false 或 JNI 异常阻止后续 hook；不用忽略该返回值
   的上游 Java wrapper。原生库加载/初始化进入后只允许一次尝试，失败需要重启所属进程。进程级 Office
@@ -275,10 +278,11 @@ Office 文件，不证明字体、格式往返、Android linker namespace、资�
 导出、实际依赖图的强符号与符号版本，以及 Android API 26 系统 stub。唯一 C++ runtime
 来自现有播放器 AAR，办公包不复制第二份。Gradle `PrepareOfficeRuntimeTask` 再校验清单、
 固定补丁、摘要与额外文件，只向其生成目录发布输入。使用显式
-`-Pkiyori.office.runtimeDirectory=<目录>` 构建开发候选包；默认产品入口尚未切换。
+`-Pkiyori.office.runtimeDirectory=<目录>` 构建开发候选包；默认打包输入仍待闭合，
+不含运行时的安装包打开三格式会明确报错，不自动恢复结构文字模式。
 最终 APK 必须运行 `audit_apk.py` 核对实际库、资源、清单与压缩方式。具体入口见原生构建 README。
 
-这些初始化与打包检查不证明引擎已在 Android 设备打开文件，不能代替三格式实际画布、输入、
+这些初始化与打包检查不证明引擎已在 Android 设备打开文件，不能代替三格式实际显示、输入、
 格式往返或打印一致性。2026-09-18 首次真实核心编译和 ELF 闭包已通过，产物记录见专项 TODO。
 
 ### 剩余引擎验收

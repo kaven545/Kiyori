@@ -51,6 +51,10 @@ internal fun DocumentEditorScreen(workspace: DocumentWorkspace, onHome: () -> Un
     onSettings: () -> Unit, onClose: () -> Unit, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit,
     modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
+    if (document.kind.office) {
+        DocumentOfficeReader(workspace, onHome, onSettings, onClose, onOpenOffice, modifier)
+        return
+    }
     var edit by rememberSaveable(document.id) { mutableStateOf(document.editable && (document.kind == DocumentKind.CODE || document.source.startsWith("draft:"))) }
     var panel by rememberSaveable(document.id) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }

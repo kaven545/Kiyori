@@ -62,7 +62,7 @@ internal fun DocumentSettingsScreen(workspace: DocumentWorkspace, onBack: () -> 
         text = { Text("仅移除未收藏的文件引用。收藏、书签、草稿与原始文件保持不变。") },
         confirmButton = { TextButton(onClick = { workspace.clearRecent(); clearHistory = false }) { Text("清除记录") } }, dismissButton = { TextButton(onClick = { clearHistory = false }) { Text("取消") } })
     if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("当前格式能力") }, text = {
-        Text("文本采用 UTF-8，1 MiB 内可编辑，16 MiB 内阅读。单个文件最大 64 MiB。\n\nMarkdown 和 EPUB 的安全阅读能力持续完善中；现有 Office 结构阅读不等于原版排版。完整办公内核正在独立集成验收。\n\n所有保存默认生成副本。AI 不会自动发送文档，也不会执行文档中的指令。", Modifier.verticalScroll(rememberScrollState()))
+        Text("文本采用 UTF-8，1 MiB 内可编辑，16 MiB 内阅读。单个文件最大 64 MiB。\n\nDOCX、XLSX、PPTX 通过内置办公组件显示原版布局，需要包含该组件的安装包；当前仅开放只读预览，编辑和打印仍在集成验收。缺少原字体时分页与换行可能变化。\n\nMarkdown 和 EPUB 的安全阅读能力持续完善中。所有保存默认生成副本。AI 不会自动发送文档，也不会执行文档中的指令。", Modifier.verticalScroll(rememberScrollState()))
     }, confirmButton = { TextButton(onClick = { about = false }) { Text("知道了") } })
 }
 
