@@ -17,6 +17,15 @@ internal data class DocumentOfficeViewport(val scale: Double, val left: Double =
         return DocumentOfficeViewport(next, left + focusX / scale - (focusX + panX) / next,
             top + focusY / scale - (focusY + panY) / next)
     }
+
+    fun selectionRequest(view: DocumentOfficeView, edge: DocumentOfficeSelectionEdge,
+        screenX: Double, screenY: Double): DocumentOfficeSelectionRequest? {
+        if (!screenX.isFinite() || !screenY.isFinite() || screenX < 0 || screenY < 0) return null
+        val x = left + screenX / scale
+        val y = top + screenY / scale
+        if (x < 0 || y < 0 || x >= view.geometry.widthTwips || y >= view.geometry.heightTwips) return null
+        return DocumentOfficeSelectionRequest(view.generation, view.renderRevision, edge, x.toInt(), y.toInt())
+    }
 }
 
 /**

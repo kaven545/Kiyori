@@ -14,6 +14,8 @@ internal interface DocumentOfficeNativePort {
     fun postCommandNative(command: ByteArray, arguments: ByteArray)
     fun commitTextNative(command: ByteArray, text: ByteArray)
     fun takeCommandResultsNative(): Array<ByteArray>
+    fun interactionNative(): Array<ByteArray>
+    fun selectTextNative(type: Int, x: Int, y: Int)
     fun inspectNative(path: ByteArray, type: Int): LongArray
     fun saveNative(path: ByteArray, format: ByteArray): Boolean
     fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int,
@@ -91,6 +93,7 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
     private var ready = false
     private var format: DocumentOfficeFormat? = null
     private var invalidate: (() -> Unit)? = null
+    private var lastInteraction: DocumentOfficeInteraction? = null
 
     private fun checkThread() { check(Thread.currentThread() === thread) { "原生办公调用离开专用线程" } }
     private fun checkReady() { checkThread(); check(ready && acquired) { "原生办公文档尚未就绪" } }
@@ -109,7 +112,8 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
         DocumentOfficeFormat.XLSX -> 1
         DocumentOfficeFormat.PPTX -> 2
     }
-    private fun capabilities(value: DocumentOfficeDescriptor) = value.copy(canCommitText = value.type == DocumentOfficeType.WRITER, commands =
+    private fun capabilities(value: DocumentOfficeDescriptor) = value.copy(canCommitText = value.type == DocumentOfficeType.WRITER,
+        canSelectText = value.type == DocumentOfficeType.WRITER, commands =
         if (value.type == DocumentOfficeType.WRITER) DocumentOfficeInvocation.writerCommands else emptySet())
 
     private fun descriptor(values: LongArray, expected: DocumentOfficeFormat): DocumentOfficeDescriptor =
@@ -126,6 +130,7 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
         format = expected
         acquired = true
         ready = false
+        lastInteraction = null
         // 一旦提交 native open，失败也可能已持有工作副本；仅真实 close 成功后释放 acquired。
         return descriptor(native.openNative(path, nativeType(expected)), expected).also {
             syncRevision()
@@ -135,6 +140,29 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
 
     override suspend fun describe(): DocumentOfficeDescriptor {
         return geometry().descriptor
+    }
+
+    override suspend fun interaction(): DocumentOfficeInteraction {
+        checkReady()
+        return decodeDocumentOfficeInteraction(native.interactionNative()).also { next ->
+            lastInteraction?.let { previous ->
+                check(next.viewId == previous.viewId && next.revision >= previous.revision &&
+                    (next.revision != previous.revision || next == previous)) { "办公选区身份或修订不一致" }
+            }
+            lastInteraction = next
+        }
+    }
+
+    override suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int) {
+        checkReady()
+        require(format == DocumentOfficeFormat.DOCX) { "此格式尚未开放文字选择" }
+        val revision = lastRevision
+        check(syncRevision() == revision) { "文字选择前页面已失效" }
+        val geometry = geometry()
+        check(syncRevision() == revision) { "文字选择前页面已失效" }
+        require(x in 0 until geometry.widthTwips && y in 0 until geometry.heightTwips) { "选择位置超出文档" }
+        native.selectTextNative(edge.nativeValue, x, y)
+        syncRevision()
     }
 
     override suspend fun geometry(): DocumentOfficeGeometry {
@@ -250,6 +278,7 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
         acquired = false
         invalidate = null
         format = null
+        lastInteraction = null
         syncRevision()
     }
 }

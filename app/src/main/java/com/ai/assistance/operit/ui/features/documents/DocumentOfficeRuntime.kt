@@ -7,10 +7,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -22,24 +18,21 @@ internal object DocumentOfficeRuntime {
         Thread(task, "KiyoriOfficeThread")
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + officeDispatcher)
-    private val initializationLane = Mutex()
-    private var engine: DocumentOfficeEngine? = null
-    private var attempted = false
+    private val initialization = DocumentOfficeInitialization<DocumentOfficeEngine>()
+    val state get() = initialization.state
 
-    suspend fun engine(context: Context): DocumentOfficeEngine = initializationLane.withLock {
-        currentCoroutineContext().ensureActive()
-        engine?.let { return@withLock it }
-        check(!attempted) { "办公引擎初始化未完成，请重启应用后再打开文档" }
+    suspend fun engine(context: Context): DocumentOfficeEngine = initialization.get { report ->
         val application = context.applicationContext
         // 调用方取消不能中断已进入的 native 初始化，也不能释放它仍在使用的资源或再试一次。
         withContext(NonCancellable + officeDispatcher) {
-            attempted = true
             val prepared = DocumentOfficeRuntimeResources(
                 File(application.noBackupFilesDir, "document_workbench/office-runtime"),
+                report,
                 application.assets::open,
             ).prepare(File(application.applicationInfo.sourceDir), File(application.applicationInfo.nativeLibraryDir))
-            try { DocumentOfficeNativeBridge.loadBridge() }
-            catch (failure: LinkageError) { throw IllegalStateException("办公组件无法加载，请重启应用并检查安装包", failure) }
+            report(DocumentOfficeStartupStage.BRIDGE)
+            DocumentOfficeNativeBridge.loadBridge()
+            report(DocumentOfficeStartupStage.BOOTSTRAP)
             DocumentOfficeNativeBridge.initializeNative(
                 documentOfficeUtf8Path(prepared.libraries.canonicalPath),
                 documentOfficeUtf8Path(prepared.data.canonicalPath),
@@ -47,9 +40,9 @@ internal object DocumentOfficeRuntime {
                 documentOfficeUtf8Path(application.applicationInfo.sourceDir),
                 application.assets,
             )
+            report(DocumentOfficeStartupStage.BACKEND)
             DocumentOfficeEngine(DocumentOfficeNativeBridge.backendAfterInitialization(), scope, officeDispatcher,
                 DocumentOfficeFiles(File(application.noBackupFilesDir, "document_workbench/office-documents")))
-                .also { engine = it }
         }
     }
 }

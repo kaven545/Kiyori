@@ -95,6 +95,8 @@ internal class DocumentWorkspace internal constructor(
     var recoveryAvailable by mutableStateOf(false); private set
     var writeGeneration by mutableStateOf(0L); private set
     var officeEngine by mutableStateOf<DocumentOfficeEngine?>(null); private set
+    // 与当前文档生命周期绑定；关闭瞬时提示不能抹掉画布无法打开的原因。
+    var officeOpenError by mutableStateOf<String?>(null); private set
     var pendingOfficeExport by mutableStateOf<DocumentOfficeExportTicket?>(null); private set
     var officeExportRecords by mutableStateOf<List<DocumentOfficeExportRecord>>(emptyList()); private set
     private var officeDeliveryUnknown = false
@@ -165,7 +167,7 @@ internal class DocumentWorkspace internal constructor(
         val previousDraft = draftJob
         previousDraft?.cancel()
         val snapshot = document?.snapshot
-        document = null; answer = null; proposal = null
+        document = null; answer = null; proposal = null; officeOpenError = null
         undo.clear(); redo.clear()
         scope.launch {
             try {
@@ -279,6 +281,7 @@ internal class DocumentWorkspace internal constructor(
                 val old = document?.snapshot
                 document = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
                     kind, snapshot, DocumentContent(documentTextSections(initialText, kind == DocumentKind.MARKDOWN), ""), text = initialText)
+                officeOpenError = null
                 undo.clear(); redo.clear()
                 answer = null; proposal = null; message = "新文档使用导出副本选择保存位置"
                 if (initialText.isNotEmpty()) persistDraft(immediate = true)
@@ -298,6 +301,7 @@ internal class DocumentWorkspace internal constructor(
         loadJob = scope.launch {
             var snapshot: File? = null
             var officeOpenStarted = false
+            var officeDocumentId: String? = null
             try {
                 initializationJob?.join()
                 check(!recoveryAvailable || document != null) { "发现未保存草稿，请先恢复；关闭恢复后的文档可选择丢弃" }
@@ -354,11 +358,13 @@ internal class DocumentWorkspace internal constructor(
                     ensureActive()
                     val previous = document?.snapshot
                     document = loaded; answer = null; proposal = null
+                    officeOpenError = null
                     pendingOfficeExport = null; officeDeliveryUnknown = false
                     undo.clear(); redo.clear()
                     rememberRecent(loaded)
                     if (previous != null && previous != loaded.snapshot) withContext(ioDispatcher) { previous.delete() }
                     if (loaded.kind.office) {
+                        officeDocumentId = loaded.id
                         val engine = officeEngine ?: officeFactory().also { officeEngine = it }
                         ensureActive()
                         officeOpenStarted = true
@@ -380,7 +386,10 @@ internal class DocumentWorkspace internal constructor(
                 }
                 throw cancelled
             }
-            catch (failure: Exception) { if (ticket == generation) error = "无法打开：${failure.message ?: failure.javaClass.simpleName}" }
+            catch (failure: Exception) { if (ticket == generation) {
+                error = "无法打开：${failure.message ?: failure.javaClass.simpleName}"
+                if (officeDocumentId != null && document?.id == officeDocumentId) officeOpenError = error
+            } }
             finally {
                 if (ticket == generation) busy = false
                 if (document?.snapshot != snapshot) withContext(NonCancellable + ioDispatcher) { snapshot?.delete() }

@@ -12,6 +12,8 @@ public final class DocumentOfficeNativeBridge {
     private native void postCommandNative(byte[] command, byte[] arguments);
     private native void commitTextNative(byte[] command, byte[] text);
     private native byte[][] takeCommandResultsNative();
+    private native byte[][] interactionNative();
+    private native void selectTextNative(int type, int x, int y);
     private native long[] inspectNative(byte[] path, int type);
     private native boolean saveNative(byte[] path, byte[] format);
     private native byte[] paintNative(int part, int left, int top, int width, int height, int pw, int ph, long[] metadata);
@@ -37,6 +39,8 @@ public final class DocumentOfficeNativeBridge {
         rejects("not initialized", () -> bridge.partNamesNative());
         rejects("not initialized", () -> bridge.postCommandNative(bytes(".uno:Bold?KiyoriInvocation:string=abc"), bytes("{}")));
         rejects("not initialized", () -> bridge.takeCommandResultsNative());
+        rejects("not initialized", () -> bridge.interactionNative());
+        rejects("not initialized", () -> bridge.selectTextNative(2, 10, 10));
         rejects("not initialized", () -> bridge.commitTextNative(bytes(".uno:Paste?KiyoriInvocation:string=abc"), bytes("中文😀")));
         rejects("not initialized", () -> bridge.inspectNative(path, 0));
         rejects("not initialized", () -> bridge.saveNative(path, bytes("docx")));

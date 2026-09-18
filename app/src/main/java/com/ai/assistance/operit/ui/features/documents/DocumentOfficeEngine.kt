@@ -139,12 +139,13 @@ internal class DocumentOfficeEngine(
                 it.copy(descriptor = it.descriptor.copy(commands = it.descriptor.commands.toSet()), pages = it.pages.toList(), partNames = it.partNames.toList())
             }
             require(geometry.descriptor.type == DocumentOfficeFormat.forKind(source.kind).type) { "办公页面类型与来源不一致" }
+            val interaction = if (geometry.descriptor.canSelectText) backend.interaction() else null
             synchronized(stateLock) {
                 val current = _state.value
                 if (current.generation != generation || current.status != DocumentOfficeEngineStatus.READY ||
                     current.renderRevision != revision) null
                 else DocumentOfficeView(generation, revision, geometry).also {
-                    _state.value = current.copy(descriptor = geometry.descriptor, view = it)
+                    _state.value = current.copy(descriptor = geometry.descriptor, view = it, interaction = interaction)
                 }
             }
         } catch (failure: Exception) {
@@ -191,6 +192,13 @@ internal class DocumentOfficeEngine(
             checkCurrent(generation, DocumentOfficeEngineStatus.READY)
             try {
                 backend.pollInvalidations()
+                if (_state.value.descriptor?.canSelectText == true) {
+                    val revision = _state.value.renderRevision
+                    val interaction = backend.interaction()
+                    updateCurrent(generation) { current ->
+                        if (current.renderRevision == revision && current.view != null) current.copy(interaction = interaction) else current
+                    }
+                }
             } catch (failure: Exception) {
                 // 同步失效计数失败后无法再证明瓦片新鲜度，继续绘制会把陈旧内容当作当前内容发布。
                 failCurrent(generation, "办公失效同步失败，已停止渲染")
@@ -218,6 +226,19 @@ internal class DocumentOfficeEngine(
         }) { backend.commitText(text) }
     }
 
+    suspend fun selectText(request: DocumentOfficeSelectionRequest): DocumentOfficeCommandResult? =
+        edit(request.generation, { current ->
+            require(current.descriptor?.canSelectText == true) { "当前文档不支持文字选择" }
+            val view = requireNotNull(current.view) { "页面正在更新，请稍后选择" }
+            require(request.renderRevision == current.renderRevision && view.renderRevision == request.renderRevision) { "选择位置来自已失效的页面" }
+            require(request.x in 0 until view.geometry.widthTwips && request.y in 0 until view.geometry.heightTwips) { "选择位置超出文档" }
+        }) {
+            backend.selectText(request.edge, request.x, request.y)
+            val interaction = backend.interaction()
+            updateCurrent(request.generation) { it.copy(interaction = interaction) }
+            DocumentOfficeCommandResult(changed = false)
+        }
+
     /** 文字、格式与撤销复用同一准入队列；保存不能越过尚未确认的文字提交。 */
     private suspend fun edit(generation: Long, validate: (DocumentOfficeEngineState) -> Unit,
         action: suspend () -> DocumentOfficeCommandResult): DocumentOfficeCommandResult? {
@@ -243,6 +264,8 @@ internal class DocumentOfficeEngine(
                         (current.status == DocumentOfficeEngineStatus.READY || current.status == DocumentOfficeEngineStatus.SAVING)) {
                         "办公会话或操作状态已改变"
                     }
+                    // 排队期间内容可能已经改变；特别是选区坐标不能作用于新一轮画布。
+                    validate(current)
                 }
                 outcome = EditOutcome.UNKNOWN
                 try {
@@ -251,7 +274,7 @@ internal class DocumentOfficeEngine(
                         outcome = EditOutcome.COMPLETED
                         if (it.changed) updateCurrent(generation) { current ->
                             current.copy(contentRevision = Math.addExact(current.contentRevision, 1L),
-                                renderRevision = current.renderRevision + 1, view = null)
+                                renderRevision = current.renderRevision + 1, view = null, interaction = null)
                         }
                     }
                 } catch (failure: Exception) {
@@ -405,7 +428,7 @@ internal class DocumentOfficeEngine(
     private fun invalidate(generation: Long) = updateCurrent(generation) {
         when (it.status) {
             DocumentOfficeEngineStatus.LOADING, DocumentOfficeEngineStatus.READY, DocumentOfficeEngineStatus.SAVING ->
-                it.copy(renderRevision = it.renderRevision + 1, view = null)
+                it.copy(renderRevision = it.renderRevision + 1, view = null, interaction = null)
             else -> it
         }
     }
@@ -441,6 +464,8 @@ internal interface DocumentOfficeEngineBackend {
     suspend fun pollInvalidations()
     suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult
     suspend fun commitText(text: String): DocumentOfficeCommandResult
+    suspend fun interaction(): DocumentOfficeInteraction
+    suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int)
     suspend fun describe(): DocumentOfficeDescriptor
     /** 查询活动 part 的真实画布与页框；不能由宿主按纸张/工作表数量猜测。 */
     suspend fun geometry(): DocumentOfficeGeometry
@@ -480,6 +505,7 @@ internal data class DocumentOfficeEngineState(
     val contentRevision: Long = 0L,
     val lastSealedRevision: Long? = null,
     val editOutcomeUnknown: Boolean = false,
+    val interaction: DocumentOfficeInteraction? = null,
 )
 
 /** 与 Engine 状态原子发布的只读投影；失效后清除，不能独立推进修订。 */
@@ -494,6 +520,7 @@ internal data class DocumentOfficeDescriptor(
     val pageCount: Int?,
     val commands: Set<String>,
     val canCommitText: Boolean = false,
+    val canSelectText: Boolean = false,
 ) {
     init {
         require(partCount >= 1) { "办公文档至少包含一个 part" }

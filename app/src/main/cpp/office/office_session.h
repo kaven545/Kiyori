@@ -10,6 +10,7 @@
 #include <vector>
 #include <deque>
 #include <mutex>
+#include <array>
 
 namespace kiyori::office {
 
@@ -44,6 +45,8 @@ public:
     void postCommand(const std::string& command, const std::string& arguments);
     void commitText(const std::string& command, const std::string& text);
     std::vector<std::string> takeCommandResults();
+    void selectText(int type, int x, int y);
+    std::vector<std::string> interaction();
     Tile paint(const TileSpec& spec);
     bool save(const std::string& path, const std::string& format);
     Description inspect(const std::string& path, int expectedType);
@@ -60,6 +63,10 @@ private:
     std::deque<std::string> commandResults_;
     std::size_t resultBytes_ = 0;
     std::atomic<bool> resultsLost_{false};
+    std::mutex interactionMutex_;
+    std::array<std::string, 5> interaction_{{"", "", "", "", "true"}};
+    std::uint64_t interactionRevision_ = 0;
+    std::atomic<bool> interactionLost_{false};
     void checkThread() const;
     void checkDocument() const;
     void dispatchCommand(const std::string& command, const std::string& name);

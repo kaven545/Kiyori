@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <sys/stat.h>
 #include <climits>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -94,7 +95,15 @@ extern "C" JNIEXPORT void JNICALL JNI_OFFICE(initializeNative)(JNIEnv* env, jobj
         if (lstat(core.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) throw std::runtime_error("Office core is not packaged");
         initializationAttempted = true;
         library = dlopen(core.c_str(), RTLD_NOW | RTLD_LOCAL);
-        if (!library) throw std::runtime_error("Office core or its dependencies could not be loaded");
+        if (!library) {
+            // linker 原文可能带应用安装路径，只跨 JNI 提供可操作的固定分类。
+            const auto* error = dlerror();
+            if (error && std::strstr(error, "not accessible for the namespace")) throw std::runtime_error("Office core load failed: namespace");
+            if (error && std::strstr(error, "cannot locate symbol")) throw std::runtime_error("Office core load failed: symbol");
+            if (error && std::strstr(error, "not found")) throw std::runtime_error("Office core load failed: dependency");
+            if (error && (std::strstr(error, "ELF") || std::strstr(error, "e_machine"))) throw std::runtime_error("Office core load failed: ELF");
+            throw std::runtime_error("Office core or its dependencies could not be loaded");
+        }
         using Initialize = jboolean (*)(JNIEnv*, jstring, jstring, jstring, jobject);
         using Hook = LibreOfficeKit* (*)(const char*, const char*);
         using SetJavaVm = void (*)(JavaVM*);
@@ -139,6 +148,12 @@ extern "C" JNIEXPORT void JNICALL JNI_OFFICE(postCommandNative)(JNIEnv* env, job
 }
 extern "C" JNIEXPORT jobjectArray JNICALL JNI_OFFICE(takeCommandResultsNative)(JNIEnv* env, jobject) {
     return invoke<jobjectArray>(env, nullptr, [&] { return byteStrings(env, current().takeCommandResults()); });
+}
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_OFFICE(interactionNative)(JNIEnv* env, jobject) {
+    return invoke<jobjectArray>(env, nullptr, [&] { return byteStrings(env, current().interaction()); });
+}
+extern "C" JNIEXPORT void JNICALL JNI_OFFICE(selectTextNative)(JNIEnv* env, jobject, jint type, jint x, jint y) {
+    invoke(env, false, [&] { current().selectText(type, x, y); return true; });
 }
 extern "C" JNIEXPORT void JNICALL JNI_OFFICE(commitTextNative)(JNIEnv* env, jobject, jbyteArray command, jbyteArray text) {
     invoke(env, false, [&] { current().commitText(bytes(env, command, 256), bytes(env, text, 65536)); return true; });

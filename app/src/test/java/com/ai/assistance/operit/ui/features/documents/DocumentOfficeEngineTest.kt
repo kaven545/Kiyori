@@ -50,6 +50,46 @@ class DocumentOfficeEngineTest {
         } catch (_: IllegalStateException) { }
     }
 
+    @Test fun `selection publishes native cursor without changing content revision`() = runTest(dispatcher) {
+        backend.descriptor = backend.descriptor.copy(canSelectText = true)
+        open()
+        val view = requireNotNull(engine.refreshView(engine.state.value.generation))
+        val request = DocumentOfficeSelectionRequest(view.generation, view.renderRevision, DocumentOfficeSelectionEdge.RESET, 100, 200)
+        assertFalse(requireNotNull(engine.selectText(request)).changed)
+        assertEquals(0L, engine.state.value.contentRevision)
+        assertEquals(DocumentOfficeInteractionRectangle(100, 200, 0, 240), engine.state.value.interaction?.cursor)
+        rejects { engine.selectText(request.copy(generation = view.generation + 1)) }
+        rejects { engine.selectText(request.copy(renderRevision = view.renderRevision + 1)) }
+        rejects { engine.selectText(request.copy(x = -1)) }
+        assertEquals(1, backend.selections.size)
+    }
+
+    @Test fun `selection queued behind content edit cannot use stale canvas coordinates`() = runTest(dispatcher) {
+        backend.descriptor = backend.descriptor.copy(canSelectText = true, canCommitText = true)
+        open()
+        val view = requireNotNull(engine.refreshView(engine.state.value.generation))
+        val gate = CompletableDeferred<Unit>(); backend.commandGate = gate
+        val edit = async { engine.commitText(view.generation, "new") }; scheduler.runCurrent()
+        val selecting = async { rejects { engine.selectText(DocumentOfficeSelectionRequest(view.generation,
+            view.renderRevision, DocumentOfficeSelectionEdge.END, 100, 200)) } }
+        scheduler.runCurrent(); gate.complete(Unit); edit.await(); selecting.await()
+        assertTrue(backend.selections.isEmpty())
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertFalse(engine.state.value.editOutcomeUnknown)
+    }
+
+    @Test fun `polled selection belongs to current view and is cleared on document replacement`() = runTest(dispatcher) {
+        backend.descriptor = backend.descriptor.copy(canSelectText = true)
+        open(); val generation = engine.state.value.generation
+        engine.refreshView(generation)
+        backend.interaction = DocumentOfficeInteraction(2, 0, cursor = DocumentOfficeInteractionRectangle(1, 2, 0, 40))
+        engine.pollInvalidations(generation)
+        assertEquals(2L, engine.state.value.interaction?.revision)
+        engine.open(source("second")); scheduler.runCurrent()
+        assertNull(engine.state.value.interaction)
+        rejects { engine.selectText(DocumentOfficeSelectionRequest(generation, 0, DocumentOfficeSelectionEdge.RESET, 1, 2)) }
+    }
+
     @Test fun `text and formatting share edit order and save waits for both`() = runTest(dispatcher) {
         backend.descriptor = backend.descriptor.copy(canCommitText = true)
         open()
@@ -1001,6 +1041,13 @@ class DocumentOfficeEngineTest {
     }
 
     private class FakeBackend : DocumentOfficeEngineBackend {
+        var interaction = DocumentOfficeInteraction()
+        val selections = mutableListOf<Triple<DocumentOfficeSelectionEdge, Int, Int>>()
+        override suspend fun interaction() = interaction
+        override suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int) {
+            selections += Triple(edge, x, y)
+            interaction = interaction.copy(revision = interaction.revision + 1, cursor = DocumentOfficeInteractionRectangle(x, y, 0, 240))
+        }
         val calls = mutableListOf<String>()
         val threads = mutableListOf<Thread>()
         var openGate: CompletableDeferred<Unit>? = null

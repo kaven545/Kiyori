@@ -142,6 +142,11 @@ class DocumentWorkspaceTest {
         assertFalse(requireNotNull(workspace.document).editable)
         assertTrue(workspace.error.orEmpty().contains("runtime missing"))
         assertNull(workspace.officeEngine)
+        val failure = workspace.officeOpenError
+        assertTrue(failure.orEmpty().contains("runtime missing"))
+        workspace.dismissError()
+        assertNull(workspace.error)
+        assertEquals(failure, workspace.officeOpenError)
         workspace.update("replacement"); workspace.saveCopy("copy.pptx")
         assertTrue(calls.isEmpty())
     }
@@ -170,6 +175,8 @@ class DocumentWorkspaceTest {
         override suspend fun geometry() = DocumentOfficeGeometry(descriptor, 0, 12000, 18000, emptyList())
         override suspend fun setPart(part: Int) = geometry()
         override suspend fun pollInvalidations() = Unit
+        override suspend fun interaction() = DocumentOfficeInteraction()
+        override suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int) = Unit
         override suspend fun execute(command: DocumentOfficeCommand) = DocumentOfficeCommandResult(true)
         override suspend fun commitText(text: String) = DocumentOfficeCommandResult(true)
         override suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile = error("not used")

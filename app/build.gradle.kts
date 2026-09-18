@@ -29,9 +29,6 @@ plugins {
     id("io.objectbox")
 }
 
-// 原生办公候选包必须显式提供；正式默认接线随真实三格式画布验收推进。
-val officeRuntimeInput = providers.gradleProperty("kiyori.office.runtimeDirectory")
-
 val playerFfmpegSourceIdentity =
     "ffmpegkit-maintained/ffmpeg@62b07bf097baf26b416c815aea514e05c9ad6d63 + " +
         "FFmpeg@n9.0.1/bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa + " +
@@ -421,6 +418,12 @@ if (localPropertiesFile.exists()) {
     localProperties.load(FileInputStream(localPropertiesFile))
 }
 
+// 每个安装包必须包含办公核心；缺失输入在构建时失败，不能交付只有桥接库的空画布。
+// -P 优先，其次是本机 local.properties，最后是约定的离线产物目录；不自动下载或编译核心。
+val officeRuntimeInput = providers.gradleProperty("kiyori.office.runtimeDirectory")
+    .orElse(providers.provider { localProperties.getProperty("kiyori.office.runtimeDirectory") })
+    .orElse("app/libs/office-runtime-arm64")
+
 android {
     namespace = "com.ai.assistance.operit"
     compileSdk = 37
@@ -558,11 +561,9 @@ android {
         
         jniLibs {
             useLegacyPackaging = true
-            if (officeRuntimeInput.isPresent) {
-                keepDebugSymbols += setOf("**/liblo-native-code.so", "**/libc++_shared.so", "**/libfreebl3.so",
-                    "**/libnspr4.so", "**/libnss3.so", "**/libnssckbi.so", "**/libnssdbm3.so", "**/libnssutil3.so",
-                    "**/libplc4.so", "**/libplds4.so", "**/libsmime3.so", "**/libsoftokn3.so", "**/libsqlite3.so", "**/libssl3.so")
-            }
+            keepDebugSymbols += setOf("**/liblo-native-code.so", "**/libc++_shared.so", "**/libfreebl3.so",
+                "**/libnspr4.so", "**/libnss3.so", "**/libnssckbi.so", "**/libnssdbm3.so", "**/libnssutil3.so",
+                "**/libplc4.so", "**/libplds4.so", "**/libsmime3.so", "**/libsoftokn3.so", "**/libsqlite3.so", "**/libssl3.so")
             // These files are launched as standalone PIE executables. Stripping the packaged
             // files changes their verified bytes and breaks the runtime provenance contract.
             keepDebugSymbols +=
@@ -1045,18 +1046,16 @@ tasks.matching { task -> task.name == "assembleDebug" }.configureEach {
     )
 }
 
-    if (officeRuntimeInput.isPresent) {
-        // lo_apkentry 直接 mmap assets，必须 STORE；最终 APK 审计逐项验证。
-        androidResources.noCompress += listOf("xml", "xcd", "ui", "patch", "rdb", "svg", "sample", "LGPL", "MPL", "zip",
-            "COPYING", "LICENSE", "NOTICE", "bootstraprc", "fundamentalrc", "unorc", "versionrc", "empty",
-            "oox-drawingml-adj-names", "oox-drawingml-cs-presets", "vml-shape-types")
-    }
+    // lo_apkentry 直接 mmap assets，必须 STORE；最终 APK 审计逐项验证。
+    androidResources.noCompress += listOf("xml", "xcd", "ui", "patch", "rdb", "svg", "sample", "LGPL", "MPL", "zip",
+        "COPYING", "LICENSE", "NOTICE", "bootstraprc", "fundamentalrc", "unorc", "versionrc", "empty",
+        "oox-drawingml-adj-names", "oox-drawingml-cs-presets", "vml-shape-types")
 //    aaptOptions {
 //        noCompress += "tflite"
 //    }
 }
 
-val prepareOfficeRuntime = if (officeRuntimeInput.isPresent) {
+val prepareOfficeRuntime =
     tasks.register<PrepareOfficeRuntimeTask>("prepareOfficeRuntime") {
         runtimeDirectory.set(rootProject.layout.projectDirectory.dir(officeRuntimeInput.get()))
         sourceLock.set(rootProject.layout.projectDirectory.file("tools/office_native_build/source_lock.json"))
@@ -1064,7 +1063,6 @@ val prepareOfficeRuntime = if (officeRuntimeInput.isPresent) {
         assetsDirectory.set(layout.buildDirectory.dir("generated/officeRuntime/assets"))
         librariesDirectory.set(layout.buildDirectory.dir("generated/officeRuntime/jniLibs"))
     }
-} else null
 
 val buildNativeRipgrep =
     tasks.register<BuildNativeRipgrepTask>("buildNativeRipgrep") {
@@ -1146,9 +1144,7 @@ androidComponents {
         assets.addGeneratedSourceDirectory(buildShellIdentityLauncher) {
             it.outputDirectory
         }
-        prepareOfficeRuntime?.let { office ->
-            assets.addGeneratedSourceDirectory(office) { it.assetsDirectory }
-        }
+        assets.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.assetsDirectory }
         val jniLibs =
             requireNotNull(variant.sources.jniLibs) {
                 "Android variant ${variant.name} does not expose a JNI libs source directory."
@@ -1162,9 +1158,7 @@ androidComponents {
         jniLibs.addGeneratedSourceDirectory(buildMihomoParentDeathLauncher) {
             it.outputDirectory
         }
-        prepareOfficeRuntime?.let { office ->
-            jniLibs.addGeneratedSourceDirectory(office) { it.librariesDirectory }
-        }
+        jniLibs.addGeneratedSourceDirectory(prepareOfficeRuntime) { it.librariesDirectory }
         val outputFileName =
             when (variant.buildType) {
                 "nightly" -> "app-nightly.apk"

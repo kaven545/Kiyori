@@ -83,7 +83,10 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 - Native、Gradle 和构建输入：运行 assemble、JVM unit tests 与 Android lint
 - `buildSrc/**`：进入完整 Android lane；任务行为测试由 `:buildSrc:test` 执行，应用注册和 Variant 接线由 APK 构建验证
 - `tools/office_native_build/**`：进入完整 Android lane，源码锁影响办公桥 CMake 输入；Python 测试验证
-  构建入口和资源事务。CI Android 构建不等于已经编译、集成或验收真实 LOK 核心。
+  构建入口和资源事务。所有 Variant 都要求预先准备经清单核验的办公产物，使用
+  `kiyori.office.runtimeDirectory` 或约定的 `app/libs/office-runtime-arm64` 目录；具体生成入口见
+  [办公原生构建](../tools/office_native_build/README.md)。缺少输入必须阻断 APK 构建，不能发布缺组件的包。
+  远端 runner 的大型办公产物供应尚待配置和实跑；本地构建不等于远端 CI 或真实 LOK 设备验收。
 - `tools/localization/**`：进入本地化检查；环境软链接检查在 `tools/environment`，不自动修复 checkout
 - player dependency preparer：进入 full Android lane，物化 AAR 后执行
   `verifyPlayerNativeInputs`

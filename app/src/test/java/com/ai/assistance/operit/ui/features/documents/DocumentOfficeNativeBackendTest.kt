@@ -10,6 +10,34 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class DocumentOfficeNativeBackendTest {
+    @Test fun `selection snapshots reject rollback mutation and another view but reset on reopen`() = runTest {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        backend.open(source()) {}
+        assertEquals(0L, backend.interaction().revision)
+        port.interactionValues[0] = "2".toByteArray()
+        assertEquals(2L, backend.interaction().revision)
+        port.interactionValues[0] = "1".toByteArray()
+        rejected { runBlocking { backend.interaction() } }
+        port.interactionValues[0] = "2".toByteArray(); port.interactionValues[2] = "1,2,0,40".toByteArray()
+        rejected { runBlocking { backend.interaction() } }
+        port.interactionValues[0] = "3".toByteArray(); port.interactionValues[1] = "2".toByteArray()
+        rejected { runBlocking { backend.interaction() } }
+        backend.close(); backend.open(source()) {}
+        port.interactionValues[0] = "0".toByteArray()
+        assertEquals(0L, backend.interaction().revision)
+    }
+
+    @Test fun `selection validates document coordinates and native invalidation before submitting`() = runTest {
+        val port = Port(); val backend = DocumentOfficeNativeBackend(port)
+        assertTrue(backend.open(source()) {}.canSelectText)
+        backend.selectText(DocumentOfficeSelectionEdge.RESET, 100, 200)
+        assertEquals(listOf(Triple(2, 100, 200)), port.selections)
+        rejected { runBlocking { backend.selectText(DocumentOfficeSelectionEdge.END, -1, 200) } }
+        port.revision++
+        rejected { runBlocking { backend.selectText(DocumentOfficeSelectionEdge.END, 100, 200) } }
+        assertEquals(1, port.selections.size)
+    }
+
     @Test fun `text uses explicit UTF8 commit and waits for its Paste completion`() = runTest {
         val port = Port()
         val backend = DocumentOfficeNativeBackend(port)
@@ -292,6 +320,10 @@ class DocumentOfficeNativeBackendTest {
     }
 
     private inner class Port : DocumentOfficeNativePort {
+        var interactionValues = arrayOf("0", "1", "", "", "", "", "true").map { it.toByteArray() }.toTypedArray()
+        val selections = mutableListOf<Triple<Int, Int, Int>>()
+        override fun interactionNative() = interactionValues
+        override fun selectTextNative(type: Int, x: Int, y: Int) { selections += Triple(type, x, y) }
         var revision = 0L
         var geometry = writer()
         var lastPath = ""

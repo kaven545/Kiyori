@@ -42,6 +42,11 @@ Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB �
 当前应用 APK 只打包 `arm64-v8a`。Debug 构建、静态 APK 审计和自动化测试不能替代真机、
 Release 签名、商店发布或用户验收。
 
+办公运行时是所有 Variant 的必需本地输入。按 [原生办公构建入口](../../../tools/office_native_build/README.md)
+准备固定源码与资源产物，使用 `-Pkiyori.office.runtimeDirectory=<目录>` 或在本机 `local.properties`
+设置同名键；未设置时读取 `app/libs/office-runtime-arm64`。缺失或不符清单会阻止构建，
+不再生成缺少办公组件的 APK。本地与 CI 均须准备该产物，Gradle 不自动下载或重新编译核心。
+
 `app/src/main/cpp/fileops/` 的最小文件提交 JNI 通过既有 CMake 入口生成 `libkiyori_fileops.so`，
 跟随 APK 打包并使用 16 KB ELF 页面对齐；不需要手动物化预编译库。它只提供原子不覆盖提交，
 具体文件系统支持与行为必须在 Android 现场验收。

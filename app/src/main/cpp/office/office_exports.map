@@ -7,6 +7,8 @@
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_partNamesNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_postCommandNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_commitTextNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_interactionNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_selectTextNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_takeCommandResultsNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_inspectNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_saveNative;

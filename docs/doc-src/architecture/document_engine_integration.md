@@ -230,7 +230,7 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 - `upstream/manifest.json` 记录三个原始头文件与 MPL 许可证的来源路径、固定 commit 和 SHA-256。
   CMake 对照原生 source lock 检查版本及每个文件摘要；文件变化会重新配置，不能以增量构建绕过校验。
   MPL 许可证随 APK 的 `assets/licenses/libreofficekit.MPL-2.0.txt` 保留。
-  桥仅导出 13 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
+  桥仅导出 15 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
   LOK 后续打包仍须核对共享运行时符号兼容，不能通过 pickFirst 随机选择另一版本。
 - bootstrap 直接调用 `libreofficekit_initialize`，false 或 JNI 异常阻止后续 hook；不用忽略该返回值
   的上游 Java wrapper。原生库加载/初始化进入后只允许一次尝试，失败需要重启所属进程。进程级 Office
@@ -291,10 +291,26 @@ Office 文件，不证明字体、格式往返、Android linker namespace、资�
 
 ### 生产资源初始化与候选打包
 
+Writer 文字定位通过同步 `setTextSelection` 完成，普通异步鼠标事件不作为已定位证明。
+Session 将光标、选择矩形、起终点和可见性五类回调合并为最新快照，保留独立递增序号；
+光标/选区单项上限 512 KiB、端点/布尔上限 4 KiB，整体 1 MiB 并预留元数据空间。
+越界/丢失会保持错误至 close；NativeBackend 校验 view 身份、序号不倒退和同序号内容一致。
+固定上游的 JSON 光标 `viewId` 是十进制字符串，解析后核对身份，丢弃 hyperlink 等非几何信息。
+Engine 复用有界编辑准入，在入队与实际执行前两次校验当前画布修订及坐标；选择不推进内容修订。
+UI 的“浏览／定位光标／选区起点／选区终点”复用同一视口和瓦片，仅用回调矩形绘制光标、高亮和端点，
+不根据点击位置猜字形边界。每次只提交一个点击，连续点击不产生无界任务；当前仍未开放正文输入。
+
 `DocumentOfficeRuntime` 是进程级初始化 owner，持有唯一 `KiyoriOfficeThread` 和既有
 `DocumentOfficeEngine`。资源准备、native 初始化、后续 Engine 后端调用位于同一专用线程。
 初始化已进入后不因调用者取消重试，也不卸载核心；失败要求重启进程。文档身份、修订、
 临时副本、保存事务仍由 Workspace / Engine / Files 的原有职责持有。
+初始化内部通过 `DocumentOfficeInitialization` 串行化并保留首次失败；`O01` 至 `O07` 分别定位
+清单、组件文件、APK 资源、私有目录、桥加载、核心启动和后端连接。界面只显示阶段及固定错误类别，
+不泄漏 linker 原始路径或文档正文；同进程再次请求返回原失败，不能静默重试。
+Workspace 将打开错误绑定当前文档，Reader 在失败画布持续提供可选择复制的错误信息，
+关闭瞬时提示不清除该错误；初始化过程显示真实阶段。
+显式设置 `KIYORI_OFFICE_TEST_APK` 可让 `DocumentOfficePackagedRuntimeTest` 使用生产资源准备代码
+核对真实 APK 解包与再次打开；这仍是宿主资源验证，不执行 Android linker 或真实文档排版。
 桥接通过 `dlopen` 加载核心，不会触发上游 `JNI_OnLoad`。因此在资源初始化之前取得当前
 `JavaVM` 并调用 `libreofficekit_set_javavm`；该导出也是 ELF 审计必需项。独立 JVM probe
 验证注册的 VM 身份、顺序和只调用一次，但不代表 Android 初始化已验收。
@@ -310,9 +326,10 @@ Office 文件，不证明字体、格式往返、Android linker namespace、资�
 `tools/office_native_build/native.py` 校验 ARM64/SONAME/NEEDED/16 KiB LOAD、bootstrap
 导出、实际依赖图的强符号与符号版本，以及 Android API 26 系统 stub。唯一 C++ runtime
 来自现有播放器 AAR，办公包不复制第二份。Gradle `PrepareOfficeRuntimeTask` 再校验清单、
-固定补丁、摘要与额外文件，只向其生成目录发布输入。使用显式
-`-Pkiyori.office.runtimeDirectory=<目录>` 构建开发候选包；默认打包输入仍待闭合，
-不含运行时的安装包打开三格式会明确报错，不自动恢复结构文字模式。
+固定补丁、摘要与额外文件，只向其生成目录发布输入。全部 Variant 必须消费该任务，运行时目录依次读取
+`-Pkiyori.office.runtimeDirectory=<目录>`、本机 `local.properties` 中同名键和约定路径
+`app/libs/office-runtime-arm64`。缺失或损坏在构建时失败，不再生成缺少核心与资源的候选包；
+不会自动下载、换引擎或重编核心。本机和 CI 必须预先按原生构建入口准备同一锁定版本的产物。
 最终 APK 必须运行 `audit_apk.py` 核对实际库、资源、清单与压缩方式。具体入口见原生构建 README。
 
 这些初始化与打包检查不证明引擎已在 Android 设备打开文件，不能代替三格式实际显示、输入、

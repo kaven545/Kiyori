@@ -27,11 +27,13 @@ internal data class DocumentOfficeRuntimePaths(val data: File, val cache: File, 
  */
 internal class DocumentOfficeRuntimeResources(
     private val privateRoot: File,
+    private val report: (DocumentOfficeStartupStage) -> Unit = {},
     private val openAsset: (String) -> InputStream,
 ) {
     private data class Entry(val path: String, val bytes: Long, val hash: String, val unpack: Boolean)
 
     fun prepare(apk: File, nativeLibraryDirectory: File): DocumentOfficeRuntimePaths {
+        report(DocumentOfficeStartupStage.MANIFEST)
         val resourceBytes = openAsset("office/manifest.json").use { readBounded(it, 8 * 1024 * 1024) }
         val nativeBytes = openAsset("office/native-manifest.json").use { readBounded(it, 128 * 1024) }
         val resources = JSONObject(resourceBytes.toString(Charsets.UTF_8))
@@ -50,6 +52,7 @@ internal class DocumentOfficeRuntimeResources(
         require(entries.any { it.path.startsWith("unpack/profile/user/fonts/Liberation") } &&
             entries.any { it.path == "unpack/profile/user/fonts/opens___.ttf" }) { "办公随包字体缺失" }
 
+        report(DocumentOfficeStartupStage.LIBRARIES)
         val nativeRoot = nativeLibraryDirectory.toPath()
         require(nativeRoot.isAbsolute && Files.isDirectory(nativeRoot, NOFOLLOW_LINKS)) { "办公库目录无效" }
         libraries.forEach { entry ->
@@ -58,6 +61,7 @@ internal class DocumentOfficeRuntimeResources(
             Files.newInputStream(path, NOFOLLOW_LINKS).use { verifyStream(it, entry) }
         }
         // LOK 从 base APK 直接 mmap 读取，而非通过 AssetManager 解压；STORE 是实际启动要求。
+        report(DocumentOfficeStartupStage.APK_ASSETS)
         ZipFile(apk).use { zip ->
             val wanted = entries.filterNot { it.unpack }.map { "assets/${it.path}" }.toSet()
             val counts = zip.entries().asSequence().filter { it.name in wanted }.groupingBy { it.name }.eachCount()
@@ -71,6 +75,7 @@ internal class DocumentOfficeRuntimeResources(
             }
         }
 
+        report(DocumentOfficeStartupStage.EXTRACT)
         require(privateRoot.isAbsolute) { "办公资源目录必须为绝对路径" }
         val requestedRoot = privateRoot.toPath().normalize()
         Files.createDirectories(requestedRoot)

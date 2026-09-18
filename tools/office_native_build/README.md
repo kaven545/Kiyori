@@ -141,9 +141,19 @@ bootstrap 必需导出包含 `libreofficekit_set_javavm`：宿主使用 `dlopen`
 Gradle `PrepareOfficeRuntimeTask` 核对清单、文件摘要、额外输入与唯一 C++ owner 后，复制到自己的
 生成目录；app 只配置任务和 Variant source 接线。办公库保留已验证字节，直接读取资源配置为 STORE。
 最终 `audit_apk.py` 再核对 APK 的实际内容、两个清单、14 库、全部资源与压缩方式。
-显式参数用于开发候选包；默认构建仍未打包原生办公运行时，三格式入口会明确报错，不能用文字替代。
-参数须作为单个带引号的 PowerShell
+每个 Variant 必须包含办公运行时；输入优先级为 `-Pkiyori.office.runtimeDirectory`、
+本机 `local.properties` 中同名键、最后 `app/libs/office-runtime-arm64`。本机可设置
+`kiyori.office.runtimeDirectory=work/office-runtime-candidate` 后直接运行标准 `assembleDebug`。
+路径相对仓库根目录，也可使用绝对路径；本机配置与生成产物不提交。缺少产物时 Gradle 输入校验失败，
+不得恢复过去“无办公核心也成功生成 APK”的行为。CI 同样需要预先准备固定源码产物，
+此接线不自动下载或重新编译核心，也没有上传/发布运行时产物。
+显式参数须作为单个带引号的 PowerShell
 参数传递。不得把候选包、ELF 审计或 `device_verified=false` 的清单宣称为真实文档/设备验收。
+
+设置 `KIYORI_OFFICE_TEST_APK` 为候选 APK 绝对路径后，可运行
+`:app:testDebugUnitTest --tests '*DocumentOfficePackagedRuntimeTest'`，让生产资源准备代码验证实际
+APK 的首次解包和再次打开；不设置时该专项显式跳过。它不执行 Android linker 或打开真实文档，
+不能替代手机上的初始化、排版与格式往返。
 
 ### 可重复的真实格式验收输入
 

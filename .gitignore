@@ -62,6 +62,7 @@ tools/github/issues_*.md
 tools/localization/chinese_strings_detailed.txt
 
 # Local scratch and task checkpoints
+/app/libs/office-runtime-arm64/
 /work/
 /classes.jar
 tmp/

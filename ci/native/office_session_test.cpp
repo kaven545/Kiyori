@@ -100,6 +100,11 @@ void setup(Runtime& state) {
         runtime->clipboardText.assign(data[0], sizes[0]);
         return runtime->clipboardSuccess ? 1 : 0;
     };
+    api.setTextSelection = [](LibreOfficeKitDocument* p, int type, int x, int y) {
+        expect(type >= 0 && type <= 2 && x == 100 && y == 200);
+        runtime->error.clear();
+        doc(p)->callback(LOK_CALLBACK_INVALIDATE_VISIBLE_CURSOR, "100, 200, 0, 240", doc(p)->callbackData);
+    };
     api.getPartName = [](LibreOfficeKitDocument*, int part) { return strdup((std::string("工作表😀") + std::to_string(part)).c_str()); };
     api.getPart = [](LibreOfficeKitDocument* p) { return doc(p)->part; };
     api.setPart = [](LibreOfficeKitDocument* p, int part) {
@@ -246,10 +251,38 @@ int main() {
             rejected([&] { session.takeCommandResults(); });
             session.close();
         }
+        setup(state); state.nextType = LOK_DOCTYPE_TEXT;
+        {
+            Session session(&state.office);
+            session.open("/selection.docx", LOK_DOCTYPE_TEXT);
+            expect(session.interaction().size() == 7 && session.interaction()[0] == "0");
+            session.selectText(LOK_SETTEXTSELECTION_RESET, 100, 200);
+            expect(session.interaction()[2] == "100, 200, 0, 240");
+            rejected([&] { session.selectText(3, 100, 200); });
+            rejected([&] { session.selectText(2, -1, 200); });
+            rejected([&] { session.selectText(2, 12000, 200); });
+            auto callback = state.active->callback;
+            auto data = state.active->callbackData;
+            auto producer = std::async(std::launch::async, [&] {
+                for (int i = 0; i < 10000; ++i) callback(LOK_CALLBACK_TEXT_SELECTION, "1,2,3,4", data);
+                callback(LOK_CALLBACK_CURSOR_VISIBLE, "false", data);
+            });
+            producer.get();
+            auto interaction = session.interaction();
+            expect(interaction[0] == "10002" && interaction[3] == "1,2,3,4" && interaction[6] == "false");
+            callback(LOK_CALLBACK_TEXT_SELECTION, std::string(524289, 'x').c_str(), data);
+            rejected([&] { session.interaction(); });
+            callback(LOK_CALLBACK_TEXT_SELECTION, "", data);
+            rejected([&] { session.selectText(2, 100, 200); });
+            session.close(); session.open("/fresh.docx", LOK_DOCTYPE_TEXT);
+            expect(session.interaction()[0] == "0" && session.interaction()[3].empty());
+            session.close();
+        }
         setup(state); state.nextType = LOK_DOCTYPE_SPREADSHEET;
         {
             Session session(&state.office);
             auto description = session.open("/input.xlsx", LOK_DOCTYPE_SPREADSHEET);
+            rejected([&] { session.selectText(2, 100, 200); });
             expect(description.pageCount == -1 && description.parts == 3 && description.pages.empty());
             expect(session.partNames() == std::vector<std::string>({"工作表😀0", "工作表😀1", "工作表😀2"}));
             auto switched = session.setPart(2);

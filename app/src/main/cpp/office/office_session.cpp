@@ -141,6 +141,22 @@ void Session::callback(int type, const char* payload, void* data) noexcept {
     auto* session = static_cast<Session*>(data);
     if (type == LOK_CALLBACK_INVALIDATE_TILES || type == LOK_CALLBACK_DOCUMENT_SIZE_CHANGED)
         session->revision_.fetch_add(1);
+    if (type >= LOK_CALLBACK_INVALIDATE_VISIBLE_CURSOR && type <= LOK_CALLBACK_CURSOR_VISIBLE) {
+        try {
+            const auto length = payload ? strnlen(payload, 524289) : 524289;
+            std::lock_guard<std::mutex> guard(session->interactionMutex_);
+            const auto index = static_cast<std::size_t>(type - LOK_CALLBACK_INVALIDATE_VISIBLE_CURSOR);
+            std::size_t total = length;
+            for (std::size_t i = 0; i < session->interaction_.size(); ++i) if (i != index) total += session->interaction_[i].size();
+            // 元数据也占 JNI/Kotlin 快照预算；端点与布尔字段不应消耗正文大小的空间。
+            if (length > (index <= 1 ? 524288u : 4096u) || total > 1048576 - 128) {
+                session->interactionLost_.store(true); return;
+            }
+            session->interaction_[index].assign(payload, length);
+            ++session->interactionRevision_;
+        } catch (...) { session->interactionLost_.store(true); }
+        return;
+    }
     if (type != LOK_CALLBACK_UNO_COMMAND_RESULT) return;
     try {
         const auto length = payload ? strnlen(payload, 65537) : 0;
@@ -213,6 +229,34 @@ std::vector<std::string> Session::takeCommandResults() {
     }
     resultBytes_ = 0;
     return results;
+}
+
+void Session::selectText(int type, int x, int y) {
+    checkDocument();
+    require(document_->pClass->getDocumentType(document_) == LOK_DOCTYPE_TEXT && document_->pClass->setTextSelection,
+        "Office text selection is not supported");
+    require(type >= LOK_SETTEXTSELECTION_START && type <= LOK_SETTEXTSELECTION_RESET,
+        "Office text selection edge is invalid");
+    const auto revision = revision_.load();
+    const auto geometry = describe();
+    require(revision == revision_.load(), "Office text selection geometry changed");
+    require(x >= 0 && y >= 0 && x < geometry.widthTwips && y < geometry.heightTwips,
+        "Office text selection is outside the document");
+    require(!interactionLost_.load(), "Office interaction notifications are incomplete");
+    document_->pClass->setTextSelection(document_, type, x, y);
+    checkError("Office text selection failed");
+}
+
+std::vector<std::string> Session::interaction() {
+    checkDocument();
+    const auto view = document_->pClass->getView(document_);
+    checkError("Office view query failed");
+    require(view >= 0, "Office view identity is invalid");
+    std::lock_guard<std::mutex> guard(interactionMutex_);
+    require(!interactionLost_.load(), "Office interaction notifications are incomplete");
+    std::vector<std::string> result{std::to_string(interactionRevision_), std::to_string(view)};
+    result.insert(result.end(), interaction_.begin(), interaction_.end());
+    return result;
 }
 
 Description Session::open(const std::string& path, int expectedType) {
@@ -374,5 +418,9 @@ void Session::close() {
     commandResults_.clear();
     resultBytes_ = 0;
     resultsLost_.store(false);
+    std::lock_guard<std::mutex> interactionGuard(interactionMutex_);
+    interaction_ = {{"", "", "", "", "true"}};
+    interactionRevision_ = 0;
+    interactionLost_.store(false);
 }
 }
