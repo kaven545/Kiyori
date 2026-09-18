@@ -3,6 +3,7 @@
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_initializeNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_openNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_describeNative;
+        Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_setPartNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_inspectNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_saveNative;
         Java_com_ai_assistance_operit_ui_features_documents_DocumentOfficeNativeBridge_paintNative;

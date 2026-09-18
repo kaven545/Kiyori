@@ -121,7 +121,10 @@ Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显�
   当作打印页数。`refreshView` 在既有办公通道先同步失效，再查询真实几何，以相同 generation /
   renderRevision 原子发布 `DocumentOfficeView` 与 descriptor；UI 应消费当前 state 中的 view。
   查询期间修订变化或会话已切换则返回 null，不把旧几何标成新修订；下一次视口更新可重新查询。
-  失效、关闭、失败和保存后的描述刷新会清除旧 view。真实 part 切换和名称仍待接入。
+  失效、关闭、失败和保存后的描述刷新会清除旧 view。Calc/Impress 的 `setPart` 已通过同一通道
+  切换并重新发布几何；Writer 明确拒绝把物理页框当作可切换 part。part 名称与完整 UI 导航仍待接入。
+  切换前显式推进渲染修订并清空 view，不依赖上游是否发出回调；随后同步失效，再查询几何。
+  查询期间失效则丢弃结果。native 未实际选中请求 part 时明确失败，不保留陈旧画布继续渲染。
 - 命令只接受当前 descriptor 公布的能力，参数在排队前复制；切换文档后丢弃旧命令结果。
   接收命令与保存预约共用状态锁，最多保留 64 个尚未完成的编辑（包括旧代际）。每条编辑等待此前
   同代际的全部完成凭据，不在 native 通道内等待；取消中间编辑不能使后继越过更早的操作。
@@ -196,7 +199,7 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 - `upstream/manifest.json` 记录三个原始头文件与 MPL 许可证的来源路径、固定 commit 和 SHA-256。
   CMake 对照原生 source lock 检查版本及每个文件摘要；文件变化会重新配置，不能以增量构建绕过校验。
   MPL 许可证随 APK 的 `assets/licenses/libreofficekit.MPL-2.0.txt` 保留。
-  桥仅导出 8 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
+  桥仅导出 9 个 JNI 符号，单目标使用 APK 已核验的 libc++_shared，不静态携带第二份办公 C++ 运行时；
   LOK 后续打包仍须核对共享运行时符号兼容，不能通过 pickFirst 随机选择另一版本。
 - bootstrap 直接调用 `libreofficekit_initialize`，false 或 JNI 异常阻止后续 hook；不用忽略该返回值
   的上游 Java wrapper。原生库加载/初始化进入后只允许一次尝试，失败需要重启所属进程。进程级 Office

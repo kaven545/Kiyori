@@ -153,6 +153,38 @@ internal class DocumentOfficeEngine(
         }
     }
 
+    /** Calc/Impress part 切换与几何读取必须属于同一 native 操作和渲染修订。 */
+    suspend fun setPart(generation: Long, part: Int): DocumentOfficeView? = onOfficeLane {
+        checkCurrent(generation, DocumentOfficeEngineStatus.READY)
+        val descriptor = requireNotNull(_state.value.descriptor)
+        require(descriptor.type != DocumentOfficeType.WRITER) { "Writer 页码不是可切换的 part" }
+        require(part in 0 until descriptor.partCount) { "办公 part 越界" }
+        try {
+            // 即使上游不发失效回调，也要在操作之前废弃视图和排队旧瓦片。
+            invalidate(generation)
+            backend.setPart(part)
+            backend.pollInvalidations()
+            val revision = _state.value.renderRevision
+            val geometry = backend.geometry().let {
+                it.copy(descriptor = it.descriptor.copy(commands = it.descriptor.commands.toSet()), pages = it.pages.toList())
+            }
+            check(geometry.descriptor.type == descriptor.type && geometry.currentPart == part) {
+                "办公引擎未切换到请求的 part"
+            }
+            synchronized(stateLock) {
+                val current = _state.value
+                if (current.generation != generation || current.status != DocumentOfficeEngineStatus.READY ||
+                    current.renderRevision != revision) null
+                else DocumentOfficeView(generation, revision, geometry).also {
+                    _state.value = current.copy(descriptor = geometry.descriptor, view = it)
+                }
+            }
+        } catch (failure: Exception) {
+            failCurrent(generation, "办公 part 切换失败，已停止渲染")
+            throw failure
+        }
+    }
+
     /** 可见视口主动刷新 native 失效；复用同一通道，不让独立定时器在 close/save 期间访问文档。 */
     suspend fun pollInvalidations(generation: Long): Long? {
         onOfficeLane {
@@ -374,6 +406,8 @@ internal interface DocumentOfficeEngineBackend {
     suspend fun describe(): DocumentOfficeDescriptor
     /** 查询活动 part 的真实画布与页框；不能由宿主按纸张/工作表数量猜测。 */
     suspend fun geometry(): DocumentOfficeGeometry
+    /** Calc/Impress 的真实工作表或幻灯片切换；Writer 必须拒绝。 */
+    suspend fun setPart(part: Int): DocumentOfficeGeometry
     /** 不传 TakeOwnership；只写宿主分配的候选路径，SUCCESS 仅代表 native 报告写入成功。 */
     suspend fun save(request: DocumentOfficeWriteRequest): DocumentOfficeSaveResult
     /** 用独立只读文档重新加载已密封输出并关闭，不替换活动 native 文档或执行宏/外链更新。 */

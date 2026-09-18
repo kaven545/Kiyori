@@ -180,6 +180,20 @@ Description Session::describe(LibreOfficeKitDocument* document) {
 
 Description Session::describe() { checkDocument(); return describe(document_); }
 
+Description Session::setPart(int part) {
+    checkDocument();
+    const auto type = document_->pClass->getDocumentType(document_);
+    // Writer 的 part 数是物理页框数，但正文只有一个坐标系；切换页码不能改变活动画布。
+    require(type != LOK_DOCTYPE_TEXT, "Writer pages do not expose switchable parts");
+    const int count = document_->pClass->getParts(document_);
+    require(part >= 0 && part < count, "Office part is out of range");
+    document_->pClass->setPart(document_, part);
+    checkError("Office part switch failed");
+    auto result = describe();
+    require(result.currentPart == part, "Office did not select the requested part");
+    return result;
+}
+
 Tile Session::paint(const TileSpec& spec) {
     checkDocument();
     require(spec.part >= 0 && spec.part < document_->pClass->getParts(document_), "Office tile part is invalid");

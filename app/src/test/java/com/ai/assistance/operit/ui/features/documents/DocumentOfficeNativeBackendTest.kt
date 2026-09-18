@@ -199,6 +199,21 @@ class DocumentOfficeNativeBackendTest {
         rejected { runBlocking { backend.geometry() } }
     }
 
+    @Test fun `Writer rejects page switch while Calc preserves the selected part`() = runBlocking {
+        val writerPort = Port(); val writerBackend = DocumentOfficeNativeBackend(writerPort)
+        writerBackend.open(source()) {}
+        rejected { runBlocking { writerBackend.setPart(1) } }
+        writerBackend.close()
+        val calcPort = Port().also { it.geometry = longArrayOf(1, 3, 1, 50000, 60000, -1) }
+        val calcBackend = DocumentOfficeNativeBackend(calcPort)
+        calcBackend.open(source().copy(path = "/private/book.xlsx", kind = DocumentKind.XLSX)) {}
+        calcPort.selectedPart = 2
+        val geometry = calcBackend.setPart(2)
+        assertEquals(2, geometry.currentPart)
+        assertEquals(2, calcPort.lastPart)
+        calcBackend.close()
+    }
+
     private inner class Port : DocumentOfficeNativePort {
         var revision = 0L
         var geometry = writer()
@@ -216,13 +231,16 @@ class DocumentOfficeNativeBackendTest {
         var tileRevision: Long? = null
         var duringPaint: (() -> Unit)? = null
         var duringDescribe: (() -> Unit)? = null
+        var selectedPart = 0
+        var lastPart = -1
         override fun revisionNative() = revision
         override fun openNative(path: ByteArray, type: Int): LongArray {
             lastPath = path.toString(Charsets.UTF_8); lastType = type; revision++
             if (failOpen) error("native load failed after obtaining handle")
             return geometry.copyOf()
         }
-        override fun describeNative(): LongArray { descriptions++; duringDescribe?.invoke(); return geometry.copyOf() }
+        override fun describeNative(): LongArray { descriptions++; duringDescribe?.invoke(); return geometry.copyOf().also { if (it.size > 2) it[2] = selectedPart.toLong() } }
+        override fun setPartNative(part: Int): LongArray { lastPart = part; selectedPart = part; return describeNative() }
         override fun inspectNative(path: ByteArray, type: Int): LongArray {
             lastPath = path.toString(Charsets.UTF_8); lastType = type; return geometry.copyOf()
         }

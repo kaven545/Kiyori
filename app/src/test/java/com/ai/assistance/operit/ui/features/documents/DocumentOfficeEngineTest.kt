@@ -788,6 +788,51 @@ class DocumentOfficeEngineTest {
         assertNull(engine.state.value.view)
     }
 
+    private fun openCalc() {
+        val file = File(root, "book.xlsx"); writeOfficeFixture(file, DocumentOfficeFormat.XLSX)
+        backend.descriptor = DocumentOfficeDescriptor(DocumentOfficeType.CALC, 3, null, emptySet())
+        engine.open(DocumentOfficeSource(file.absolutePath, DocumentKind.XLSX, "calc", 0)); scheduler.runCurrent()
+    }
+
+    @Test fun `part switch publishes selected geometry and rejects old tiles without native invalidation`() = runTest(dispatcher) {
+        openCalc()
+        val generation = engine.state.value.generation
+        val old = tile()
+        val view = requireNotNull(engine.setPart(generation, 1))
+        assertEquals(1, view.geometry.currentPart)
+        assertTrue(view.renderRevision > old.renderRevision)
+        assertSame(view, engine.state.value.view)
+        assertEquals(listOf("close", "open:calc", "setPart", "poll", "geometry"), backend.calls)
+        rejects { engine.renderTile(old) }
+        rejects { engine.setPart(generation, 3) }
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertSame(view, engine.state.value.view)
+    }
+
+    @Test fun `Writer part request never enters native or damages current view`() = runTest(dispatcher) {
+        open(); val view = engine.refreshView(engine.state.value.generation)
+        val calls = backend.calls.toList()
+        rejects { engine.setPart(engine.state.value.generation, 1) }
+        assertEquals(calls, backend.calls); assertSame(view, engine.state.value.view)
+    }
+
+    @Test fun `part geometry invalidation cannot be relabelled as a newer revision`() = runTest(dispatcher) {
+        openCalc(); backend.duringGeometry = { backend.invalidations.last().invoke() }
+        assertNull(engine.setPart(engine.state.value.generation, 1))
+        assertNull(engine.state.value.view)
+    }
+
+    @Test fun `late part switch cannot publish into replacement document`() = runTest(dispatcher) {
+        openCalc(); val gate = CompletableDeferred<Unit>(); backend.partGate = gate
+        val switching = async { engine.setPart(engine.state.value.generation, 1) }; scheduler.runCurrent()
+        engine.open(requireNotNull(engine.state.value.source).copy(identity = "second")); scheduler.runCurrent()
+        gate.complete(Unit); scheduler.runCurrent()
+        assertNull(switching.await())
+        assertEquals("second", engine.state.value.source?.identity)
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertNull(engine.state.value.view)
+    }
+
     @Test fun `geometry invalidated during query cannot be labelled with the new revision`() = runTest(dispatcher) {
         open()
         val generation = engine.state.value.generation
@@ -867,6 +912,8 @@ class DocumentOfficeEngineTest {
         var saveGate: CompletableDeferred<Unit>? = null
         var describeGate: CompletableDeferred<Unit>? = null
         var geometryGate: CompletableDeferred<Unit>? = null
+        var partGate: CompletableDeferred<Unit>? = null
+        var currentPart = 0
         var duringGeometry: (() -> Unit)? = null
         var failGeometry = false
         val geometryPages = (0..2).map { DocumentOfficePageRectangle(0, it * 19000, 12000, 18000) }.toMutableList()
@@ -930,7 +977,13 @@ class DocumentOfficeEngineTest {
             geometryGate?.await()
             if (failGeometry) error("geometry unavailable")
             duringGeometry?.invoke()
-            DocumentOfficeGeometry(descriptor, 0, 12000, 56000, geometryPages)
+            DocumentOfficeGeometry(descriptor, currentPart, 12000, 56000, geometryPages)
+        }
+        override suspend fun setPart(part: Int) = call("setPart") {
+            partGate?.await()
+            require(part in 0 until descriptor.partCount)
+            currentPart = part
+            DocumentOfficeGeometry(descriptor, part, 12000, 56000, geometryPages)
         }
         override suspend fun save(request: DocumentOfficeWriteRequest) = call("save") {
             writes += request

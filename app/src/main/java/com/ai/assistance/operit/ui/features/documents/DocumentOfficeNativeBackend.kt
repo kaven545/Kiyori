@@ -7,6 +7,7 @@ import java.nio.charset.CodingErrorAction
 internal interface DocumentOfficeNativePort {
     fun openNative(path: ByteArray, type: Int): LongArray
     fun describeNative(): LongArray
+    fun setPartNative(part: Int): LongArray
     fun inspectNative(path: ByteArray, type: Int): LongArray
     fun saveNative(path: ByteArray, format: ByteArray): Boolean
     fun paintNative(part: Int, left: Int, top: Int, width: Int, height: Int,
@@ -133,6 +134,16 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
             check(it.descriptor.type == requireNotNull(format).type) { "原生办公格式与来源不一致" }
             syncRevision()
         }
+    }
+
+    override suspend fun setPart(part: Int): DocumentOfficeGeometry {
+        checkReady()
+        require(format != DocumentOfficeFormat.DOCX) { "Writer 使用单一坐标系，不支持按页切换 part" }
+        val geometry = decodeDocumentOfficeGeometry(native.setPartNative(part))
+        syncRevision()
+        check(geometry.descriptor.type == requireNotNull(format).type) { "原生办公格式与来源不一致" }
+        check(geometry.currentPart == part) { "原生办公引擎未切换到请求的 part" }
+        return geometry
     }
 
     override suspend fun pollInvalidations() { checkReady(); syncRevision() }

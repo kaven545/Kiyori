@@ -7,6 +7,7 @@ public final class DocumentOfficeNativeBridge {
     private native void initializeNative(byte[] libs, byte[] data, byte[] cache, byte[] apk, Object assets);
     private native long[] openNative(byte[] path, int type);
     private native long[] describeNative();
+    private native long[] setPartNative(int part);
     private native long[] inspectNative(byte[] path, int type);
     private native boolean saveNative(byte[] path, byte[] format);
     private native byte[] paintNative(int part, int left, int top, int width, int height, int pw, int ph, long[] metadata);
@@ -28,6 +29,7 @@ public final class DocumentOfficeNativeBridge {
         byte[] path = bytes("/tmp/中文😀.docx");
         rejects("not initialized", () -> bridge.openNative(path, 0));
         rejects("not initialized", () -> bridge.describeNative());
+        rejects("not initialized", () -> bridge.setPartNative(1));
         rejects("not initialized", () -> bridge.inspectNative(path, 0));
         rejects("not initialized", () -> bridge.saveNative(path, bytes("docx")));
         rejects("not initialized", () -> bridge.revisionNative());

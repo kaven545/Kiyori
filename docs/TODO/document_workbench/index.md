@@ -23,6 +23,29 @@ status: verification_pending
 4. 定向 JVM 回归及含真实核心的串行 Debug/APK 审计通过后，继续真实 part 切换、Workspace
    生命周期和可见瓦片画布。此增量不宣称真实格式/设备显示已验收，不操作设备。
 
+2026-09-18，该增量已提交为 `94817d7b57396f8a2a91f9357c20f12812c77fe3` 并推送，
+本地、跟踪与远端 main 已核对一致。Debug 构建成功（6m37s），APK 578,405,943 字节，
+SHA-256 `e3ddc5f652c38dc741df33694ee0435dfdcd474d86da0113e326c3cb78ba6e27`。
+14 库、177 资源、V2 签名、16 KiB ZIP 对齐及新鲜克隆检查通过；这些是历史增量证据。
+
+### 真实 part 切换增量
+
+在几何增量 `94817d7b5` 基线上继续，LOK 的 `setPart` 已接入 C++ Session、JNI、NativeBackend
+和 Engine。Calc/Impress 切换后重新取得当前 part 的画布；Writer 因单一坐标系拒绝按物理页框切换。
+这一步只提供原生状态合同，不开放 UI；part 名称、工作表/幻灯片导航、Workspace 打开生命周期、
+真实样本和设备显示仍待后续。验证必须覆盖 C++ ABI、JNI、Kotlin 状态代际和失败后停止渲染。
+
+2026-09-18，本轮 Office JVM 共 128 项（Engine 70、NativeBackend 16、Files 13、
+Command 8、RuntimeResources 10、TileGrid 11），0 失败、0 错误、0 跳过；XML 时间为
+`09:32:29Z` 至 `09:32:36Z`。原生桥接与打包回归 11 项通过，含 C API 替身与独立 JVM。
+最终日志 `work/office-part-verified-20260918.log` 为 `BUILD SUCCESSFUL in 6m 12s`；
+APK 578,407,860 字节，SHA-256
+`6cf5dab26e67b7b3fc740f8be8a5dd1f39ae03c825dc342eabdd87ff37c8f530`。
+APK 清单绑定的 14 库、177 资源、STORE、唯一 C++、`com.kiyori / 45 / 0.1.0`、V2 签名
+及 16 KiB ZIP 对齐通过。此前测试编译失败源于中断遗留的 `classes.jar` 缺少 ZIP END header；
+重建 `bundleDebugClassesToCompileJar` 后校验 ZIP 全部条目并完成本轮验证，没有降低源码断言。
+本轮仍未安装 APK 或操作设备，真实引擎显示、编辑和打印保持 `verification_pending`。
+
 ### 生产初始化增量
 
 从 `1f7a216f4` 的 main 继续，保留上一轮 15 个已暂存文件。核心编译已经完成，复用已核验产物；在 documents 领域实现

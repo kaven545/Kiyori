@@ -39,11 +39,13 @@ struct Runtime {
     int saved = 0;
     int freeErrors = 0;
     int lastPaintPart = -1;
+    int selectedPart = 0;
     int tileMode = LOK_TILEMODE_BGRA;
     bool failLoad = false;
     bool failPaint = false;
     bool saveSuccess = true;
     bool badSize = false;
+    bool ignorePartSwitch = false;
     std::string error;
     std::string lastUrl;
     std::string lastOptions;
@@ -84,7 +86,9 @@ void setup(Runtime& state) {
     api.getDocumentType = [](LibreOfficeKitDocument* p) { return doc(p)->type; };
     api.getParts = parts;
     api.getPart = [](LibreOfficeKitDocument* p) { return doc(p)->part; };
-    api.setPart = [](LibreOfficeKitDocument* p, int part) { doc(p)->part = part; };
+    api.setPart = [](LibreOfficeKitDocument* p, int part) {
+        if (!runtime->ignorePartSwitch) { doc(p)->part = part; runtime->selectedPart = part; }
+    };
     api.getPartPageRectangles = [](LibreOfficeKitDocument*) { return strdup(runtime->rectangles.c_str()); };
     api.getDocumentSize = [](LibreOfficeKitDocument*, long* width, long* height) {
         runtime->error.clear(); *width = runtime->badSize ? -1 : 12000; *height = 37000;
@@ -134,6 +138,7 @@ int main() {
             expect(description.parts == 1 && description.pageCount == 2 && description.pages.size() == 2);
             expect(description.widthTwips == 12000 && session.revision() == 1);
             expect(state.lastOptions.find("ReadOnly=false") != std::string::npos);
+            rejected([&] { session.setPart(0); });
             rejected([&] { session.open("/other.docx", LOK_DOCTYPE_TEXT); });
             auto tile = session.paint({0, 5, 7, 100, 200, 8, 16});
             expect(tile.mode == LOK_TILEMODE_BGRA && tile.pixels.size() == 512 && tile.pixels.back() == 0x5a);
@@ -185,8 +190,14 @@ int main() {
             Session session(&state.office);
             auto description = session.open("/input.xlsx", LOK_DOCTYPE_SPREADSHEET);
             expect(description.pageCount == -1 && description.parts == 3 && description.pages.empty());
+            auto switched = session.setPart(2);
+            expect(switched.currentPart == 2 && state.selectedPart == 2);
+            rejected([&] { session.setPart(3); });
+            state.ignorePartSwitch = true;
+            rejected([&] { session.setPart(1); });
+            state.ignorePartSwitch = false;
             auto tile = session.paint({2, 5, 7, 100, 200, 4, 4});
-            expect(state.active->part == 0 && state.lastPaintPart == 2 && tile.pixels.size() == 64);
+            expect(state.active->part == 2 && state.lastPaintPart == 2 && tile.pixels.size() == 64);
             state.tileMode = -1;
             rejected([&] { session.paint({2, 5, 7, 100, 200, 4, 4}); });
             state.tileMode = LOK_TILEMODE_RGBA;

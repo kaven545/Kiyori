@@ -111,6 +111,9 @@ extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(openNative)(JNIEnv* env, jobj
 extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(describeNative)(JNIEnv* env, jobject) {
     return invoke<jlongArray>(env, nullptr, [&] { return description(env, current().describe()); });
 }
+extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(setPartNative)(JNIEnv* env, jobject, jint part) {
+    return invoke<jlongArray>(env, nullptr, [&] { return description(env, current().setPart(part)); });
+}
 extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(inspectNative)(JNIEnv* env, jobject, jbyteArray path, jint type) {
     return invoke<jlongArray>(env, nullptr, [&] { return description(env, current().inspect(bytes(env, path), type)); });
 }
