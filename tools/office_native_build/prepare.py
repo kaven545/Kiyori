@@ -26,7 +26,7 @@ class Host:
         self.distribution = distribution
 
     def run(self, arguments: list[str], cwd: str | None = None,
-            input_bytes: bytes | None = None) -> subprocess.CompletedProcess[str]:
+            input_bytes: bytes | None = None, *, stream: bool = False) -> subprocess.CompletedProcess[str]:
         prefix = []
         if self.distribution:
             prefix = ["wsl.exe", "--distribution", self.distribution]
@@ -40,11 +40,11 @@ class Host:
         # 路径与参数始终分离；不通过 PowerShell/bash 字符串插值执行外部源码。
         result = subprocess.run(
             prefix + arguments, cwd=None if self.distribution else cwd,
-            input=input_bytes, capture_output=True, check=False,
+            input=input_bytes, capture_output=not stream, check=False,
         )
         # 补丁必须逐字节送到 git，不经过 Windows 文本流的 CRLF 转换。
         return subprocess.CompletedProcess(result.args, result.returncode,
-            result.stdout.decode("utf-8", errors="replace"), result.stderr.decode("utf-8", errors="replace"))
+            (result.stdout or b"").decode("utf-8", errors="replace"), (result.stderr or b"").decode("utf-8", errors="replace"))
 
 
 def absolute_directory(value: str) -> str:
@@ -64,22 +64,33 @@ def load_lock(path: Path) -> dict:
         raise BuildInputError("NDK 必须固定完整版本")
     if lock.get("android_api") != 26 or lock.get("sdk_platform") != 35:
         raise BuildInputError("Android API/SDK 与已审阅构建不符")
-    patch = lock.get("source_patch", {})
-    for key in ("sha256", "upstream_sha256", "patched_sha256"):
-        if not re.fullmatch(r"[0-9a-f]{64}", patch.get(key, "")):
-            raise BuildInputError("原生加载补丁与前后源码必须固定 SHA-256")
+    patches = source_patches(lock)
+    for patch in patches:
+        for key in ("sha256", "upstream_sha256", "patched_sha256"):
+            if not re.fullmatch(r"[0-9a-f]{64}", patch.get(key, "")):
+                raise BuildInputError("原生补丁与前后源码必须固定 SHA-256")
+        for key in ("path", "source_path"):
+            value = patch.get(key, "")
+            if not value or PurePosixPath(value).is_absolute() or any(
+                    part in ("", ".", "..") for part in value.split("/")) or re.search(r"[\\\s:]", value):
+                raise BuildInputError("补丁路径必须是无跳转的相对路径")
+        if patch["upstream_sha256"] == patch["patched_sha256"]:
+            raise BuildInputError("补丁前后摘要不能相同")
     for key in ("path", "source_path"):
-        value = patch.get(key, "")
-        if not value or PurePosixPath(value).is_absolute() or any(
-                part in ("", ".", "..") for part in value.split("/")) or re.search(r"[\\\s:]", value):
-            raise BuildInputError("补丁路径必须是无跳转的相对路径")
-    if patch["upstream_sha256"] == patch["patched_sha256"]:
-        raise BuildInputError("补丁前后摘要不能相同")
+        if len({patch[key] for patch in patches}) != len(patches):
+            raise BuildInputError("锁定补丁不能重复修改同一文件或复用补丁路径")
     return lock
 
 
+def source_patches(lock: dict) -> list[dict]:
+    return [lock.get("source_patch", {})] + lock.get("additional_patches", [])
+
+
 def locked_patch(lock: dict, directory: Path | None = None) -> bytes:
-    patch = lock["source_patch"]
+    return b"".join(locked_patch_file(patch, directory) for patch in source_patches(lock))
+
+
+def locked_patch_file(patch: dict, directory: Path | None = None) -> bytes:
     base = (directory or Path(__file__).parent).resolve()
     path = base / patch["path"]
     if path.is_symlink() or not path.resolve().is_relative_to(base):
@@ -95,6 +106,11 @@ def locked_patch(lock: dict, directory: Path | None = None) -> bytes:
 
 
 def source_patch_state(host: Host, lock: dict, source: str) -> str:
+    states = source_patch_states(host, lock, source)
+    return "applied" if all(state == "applied" for state in states.values()) else "required"
+
+
+def source_patch_states(host: Host, lock: dict, source: str) -> dict[str, str]:
     """允许精确基线或完整锁定补丁，绝不以忽略脏文件的方式放行配置。"""
     def read(arguments: list[str]) -> str:
         result = host.run(arguments)
@@ -104,35 +120,43 @@ def source_patch_state(host: Host, lock: dict, source: str) -> str:
 
     if read(["git", "-C", source, "rev-parse", "HEAD"]).strip() != lock["commit"]:
         raise BuildInputError("源码 commit 不匹配")
-    patch = lock["source_patch"]
-    relative = patch["source_path"]
+    patches = source_patches(lock)
     changed = set(filter(None, read(["git", "-C", source, "diff", "HEAD", "--name-only", "-z", "--"]).split("\0")))
-    if changed - {relative}:
+    if changed - {patch["source_path"] for patch in patches}:
         raise BuildInputError("源码有锁定补丁以外的已跟踪改动")
     if read(["git", "-C", source, "diff", "HEAD", "--summary", "--"]):
         raise BuildInputError("源码包含文件模式或路径变化")
     # git 的内容 diff 不足以排除工作文件被同内容链接替换。
-    parts = PurePosixPath(relative).parts
-    for index in range(1, len(parts) + 1):
-        result = host.run(["test", "-L", f"{source}/{'/'.join(parts[:index])}"])
-        if result.returncode != 1:
-            raise BuildInputError("补丁目标及其父目录不能是符号链接")
-    output = read(["sha256sum", "--", f"{source}/{relative}"]).split()
-    if not output or not re.fullmatch(r"[0-9a-f]{64}", output[0]):
-        raise BuildInputError("无法获取补丁目标的 SHA-256")
-    fingerprint = output[0]
-    if fingerprint == patch["patched_sha256"] and changed == {relative}:
-        return "applied"
-    if fingerprint == patch["upstream_sha256"] and not changed:
-        return "required"
-    raise BuildInputError("原生源码不是完整基线或锁定补丁，拒绝覆盖")
+    states = {}
+    for patch in patches:
+        relative = patch["source_path"]
+        parts = PurePosixPath(relative).parts
+        for index in range(1, len(parts) + 1):
+            result = host.run(["test", "-L", f"{source}/{'/'.join(parts[:index])}"])
+            if result.returncode != 1:
+                raise BuildInputError("补丁目标及其父目录不能是符号链接")
+        output = read(["sha256sum", "--", f"{source}/{relative}"]).split()
+        if not output or not re.fullmatch(r"[0-9a-f]{64}", output[0]):
+            raise BuildInputError("无法获取补丁目标的 SHA-256")
+        fingerprint = output[0]
+        if fingerprint == patch["patched_sha256"] and relative in changed:
+            states[relative] = "applied"
+        elif fingerprint == patch["upstream_sha256"] and relative not in changed:
+            states[relative] = "required"
+        else:
+            raise BuildInputError("原生源码不是完整基线或锁定补丁，拒绝覆盖")
+    return states
 
 
 def apply_source_patch(host: Host, lock: dict, source: str) -> str:
+    # 先验证全部补丁，再一次性应用尚未应用的完整补丁，允许从旧锁的已审阅状态续接。
     content = locked_patch(lock)
-    state = source_patch_state(host, lock, source)
-    if state == "applied":
-        return state
+    states = source_patch_states(host, lock, source)
+    if all(state == "applied" for state in states.values()):
+        return "applied"
+    if any(state == "applied" for state in states.values()):
+        content = b"".join(locked_patch_file(patch) for patch in source_patches(lock)
+                           if states[patch["source_path"]] == "required")
     arguments = ["git", "-C", source, "apply", "--whitespace=error-all"]
     checked = host.run(arguments + ["--check", "-"], input_bytes=content)
     if checked.returncode != 0:
@@ -190,7 +214,9 @@ def build_arguments(jobs: int) -> list[str]:
     """configure 产生的顶层 Makefile 才是真实构建入口；这里不重复上游目标定义。"""
     if jobs not in range(1, 65):
         raise BuildInputError("并行度必须在 1 到 64 之间")
-    return ["/usr/bin/make", f"-j{jobs}"]
+    # 上游默认 all 还启动 Viewer 的独立 Gradle/签名/UI；Kiyori 只消费 link-so 核心及资源。
+    # Make 命令行变量向递归 make 和 recipe 环境传递，覆盖 config_host.mk 的空默认值。
+    return ["/usr/bin/make", f"-j{jobs}", "ENABLE_ANDROID_LOK=TRUE"]
 
 
 def configure_arguments(lock: dict, ndk: str, sdk: str, jobs: int) -> list[str]:
@@ -233,7 +259,8 @@ def main() -> int:
         for requested, command in ((args.configure, arguments), (args.build, build_arguments(args.jobs))):
             if not requested:
                 continue
-            result = host.run(command, cwd=source)
+            # 长构建逐步写入调用者日志，不把数十分钟的编译输出一直留在内存、结束时才发布。
+            result = host.run(command, cwd=source, stream=True)
             print(result.stdout, end="")
             print(result.stderr, end="", file=sys.stderr)
             # configure 失败时不得继续 make，否则会在陈旧配置上产出无法追溯的产物。

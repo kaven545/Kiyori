@@ -57,6 +57,14 @@ class ScopeClassificationTest(unittest.TestCase):
         self.assertTrue(plan.android_full)
         self.assertFalse(plan.android_jvm)
 
+    def test_office_build_inputs_select_full_android_lane(self) -> None:
+        for path in ("tools/office_native_build/source_lock.json", "tools/office_native_build/resources.py",
+                     "tools/office_native_build/patches/0002-shared-cxx-runtime.patch"):
+            with self.subTest(path=path):
+                plan = classify_paths([path])
+                self.assertTrue(plan.android_full)
+                self.assertFalse(plan.android_jvm)
+
     def test_default_strings_use_jvm_lane(self) -> None:
         plan = classify_paths(["app/src/main/res/values/strings.xml"])
 

@@ -1,7 +1,7 @@
 # LibreOffice Android 构建输入
 
-本目录固定文档工作台原生办公路线的源码、加载策略补丁与工具链。当前提供只读预检、显式补丁与配置入口，
-尚未完成 native 构建、资源打包或 APK 接线。产品边界见
+本目录固定文档工作台原生办公路线的源码、补丁与工具链。提供只读预检、显式补丁、配置、核心编译及
+独立资源生成入口；完整 native 产物验收与 APK 接线尚未完成。产品边界见
 [原生办公引擎集成](../../docs/doc-src/architecture/document_engine_integration.md)。
 
 ## 固定输入
@@ -28,7 +28,10 @@ Windows 使用仓库 `.venv` 启动，再通过 `--wsl-distribution` 调用已�
 不等于 configure、编译或运行成功。`--apply-patches` 在工具链预检前应用已审阅补丁，随后仍汇总缺失依赖；
 此时退出码非零不代表补丁未应用，应检查 JSON 的 `facts.source_patch`。重复执行完整已应用补丁没有副作用。
 加入 `--configure` 后，只有预检通过才在指定源码目录运行
-`autogen.sh`，写入其正常配置产物；`--jobs` 默认为 8。它不执行 `make`、安装 APK 或复制 `.so`。
+`autogen.sh`，写入其正常配置产物；`--jobs` 默认为 8。单独配置不执行 `make`。
+加入 `--build` 后执行顶层 `make -j8 ENABLE_ANDROID_LOK=TRUE`（并行度来自 `--jobs`），
+跳过上游 Viewer APK/独立 Gradle/Lint，只生成 LOK 核心及其构建输入，不安装 APK 或复制 `.so`。
+配置与编译持续输出到调用者的日志；失败以实际退出码返回。configure 失败时不继续 make。
 构建调用使用参数数组和 WSL `--exec`，路径不会交给 shell 二次解释。
 
 ## 固定加载策略
@@ -42,6 +45,14 @@ Windows 使用仓库 `.venv` 启动，再通过 `--wsl-distribution` 调用已�
 目标及父目录符号链接，以二进制 stdin 执行 `git apply --check` 后再应用；不更改 index，不使用三方合并、
 部分应用或自动回滚。恢复采用审阅后的反向补丁或另一份固定 checkout，不能重置未知工作。
 补丁延续上游 MPL-2.0，随分发来源一起保留。
+
+`additional_patches` 固定 `0002-shared-cxx-runtime.patch`：上游链接命令原先显式加入
+`-lc++_static -lc++abi`，会在 Kiyori 已有共享运行时以外再嵌入静态实现；改为
+`-nostdlib++ -lc++_shared` 并显式要求 16 KiB LOAD 对齐。NDK 和上游源码版本不变。
+多补丁入口逐文件验证完整原版/完整补丁摘要，允许旧的加载补丁已应用而新增链接补丁尚待应用；
+一次性 `git apply --check` 后只应用未应用的完整补丁，拒绝部分修改与额外差异。
+不能在该源码树的编译进程仍运行时应用新补丁。共享运行时是否真正满足核心所有导入，仍须用
+最终 ELF 与 Kiyori APK 内唯一 `libc++_shared.so` 核验，源码补丁不能替代这项证据。
 
 这些是加载属性约束；NO_UPDATE 不能替代原生进程的网络隔离，也没有证明所有格式过滤器都不加载外部
 图片/嵌入资源。native 编译、真实宏/外链样本和设备观察未完成前，不将源码补丁标记为 APK 已生效。
@@ -59,10 +70,50 @@ Windows 使用仓库 `.venv` 启动，再通过 `--wsl-distribution` 调用已�
 - 应用的 `cpp/office/upstream/manifest.json` 另行固定 C ABI 头文件原始摘要；CMake 必须与本目录
   source lock 的 commit 一致。`kiyori_office_bridge` 是已编译的调用桥，不包含 LOK 核心或字体资源。
 
+### 生成独立资源
+
+`resources.py` 镜像固定上游 `copyAssets` / `copyUnpackAssets` 规则，使用已校验 SHA-256 的
+`android/mobile-config.py` 裁剪注册表。调用该上游脚本仍使用当前仓库 Python。
+Windows 经只读 WSL UNC 读取构建文件，不在上游树中写入资源，不使用下载的第三方 APK。
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/office_native_build/resources.py `
+  --wsl-distribution Ubuntu-26.04 `
+  --source /absolute/path/to/libreoffice-source `
+  --output work/office-resources-candidate
+```
+
+输出必须是新目录。`assets/program/`、`assets/share/` 存放直接访问的资源，`assets/unpack/` 供后续
+启动 owner 解包到专用数据目录。上游 `cppuhelper/source/paths.cxx` 和
+`desktop/source/app/appinit.cxx` 写死 `file:///assets/program/unorc`，不能仅改 bootstrap URL
+就把资源移到子目录；合并进 APK 时必须核对路径冲突。生成器核对 Android ARM64、
+API 26、NDK、application ID 和编辑配置，校验必要字体/RDB/registry/filter/许可证是否完整，
+逐文件记录来源、长度与 SHA-256。发布目录前复核输入与源码，失败只清理本调用创建的临时目录。
+已有输出和用户文件不覆盖，构建树内部生成链接可读取，越出构建树的输入链接明确拒绝。
+
+`assets/office/manifest.json` 记录 source commit、全部固定补丁、资源规则及输入摘要，含随包字体清单与
+中文字体限制；完整 LICENSE/NOTICE/COPYING 和修改补丁在 `assets/office/licenses/` 保留。该资源产物显式标记
+`native_runtime_verified=false`，不能独立当作可加载运行时。真实 native 资源、许可证完整性及
+设备加载仍需验收；最终打包后还必须逐项比对清单。
+
+上游 `sal/android/lo-bootstrap.c:lo_apkentry` 拒绝压缩 ZIP 条目，因此最终 APK 中由 LOK
+直接访问的办公资源必须使用 STORE，而不是只保证文件存在。解包使用 AssetManager 的输入另行核验。
+fontconfig 将 `@@APPLICATION_ID@@` 替换为 `com.kiyori`，初始化 owner 必须建立可写 fontconfig
+缓存目录。随包沿用上游拉丁字体，中文来自 `/system/fonts`，不分发无授权宋体；字体替代可能改变分页。
+Kiyori 的 JNI `hook_2` 把 `UserInstallation` 固定在专用数据目录的 `profile`，而
+`vcl/unx/generic/fontmanager/helper.cxx:psp::getFontPath` 在其后追加 `user/fonts`，因此随包字体
+输出到 `unpack/profile/user/fonts`。不能照搬上游未指定独立 profile 时的 `unpack/user/fonts`。
+
+固定 26.2 的断词由 ICU 与 `Library_i18npool.mk` 链接的 `OpenOffice_dat` 提供，
+`breakiterator_unicode.cxx` 使用 `udata_setAppData`。上游 Android 资产规则中残留的 `*.data`
+仅按“存在则复制”处理，不作为必需文件；`CustomTarget_breakiterator.mk` 当前生成 `.brk` 和 C
+源码，而非这些历史 `.data`。相关三份源码摘要也纳入资源规则锁，实际中文断词仍须核心与设备验收。
+
 ## 验证
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_build
+.\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_resources
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_bridge
 $env:KIYORI_OFFICE_TEST_WSL = 'Ubuntu-26.04'
 .\.venv\Scripts\python.exe -B -m unittest ci.test.test_office_native_build

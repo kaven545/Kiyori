@@ -537,3 +537,56 @@ part”，`paintPartTile` 对 text 不切换 part。夹具同步改为 `parts = 
 
 原生核心编译、资源与字体生成、ELF/符号/16 KiB 核验、三格式真实显示与设备验收仍未完成，
 `packaging_status` 保持 `not_integrated`。
+
+## P4a 资源生成与共享运行时续接
+
+2026-09-18，从干净的 `f6df70ce3` 继续，三方 main 与 terminal gitlink 已现场核对。
+恢复的唯一 Linux make 先结束约 600 MiB 依赖下载，进入真实 ARM64 编译；核心 `.so` 尚未生成。
+随后发现上游 `android/Bootstrap/Makefile.shared` 的合并核心命令显式使用
+`-lc++_static -lc++abi`，与最终共享运行时合同不符。受控停止原进程并确认其所有编译子进程退出，
+保留已生成中间文件后，应用锁定的 `0002-shared-cxx-runtime.patch`；真实 WSL 预检再次
+`ready=true`、补丁状态 `applied`、无错误。该补丁仍为 MPL-2.0 修改，随资源来源提供。
+
+- 核心链接使用 `-nostdlib++ -lc++_shared` 和显式 16 KiB LOAD 对齐。`--build` 传入
+  `ENABLE_ANDROID_LOK=TRUE`，避开不由 Kiyori 使用的上游 Viewer APK、独立 Gradle 和 Lint。
+  最终共享运行时的符号闭包仍需真实核心产物证明，当前不能宣称已完成。
+- 构建入口支持多份逐文件锁定补丁，仅应用尚未应用的完整补丁；已有加载补丁不重放，部分补丁、
+  额外差异、模式变化与链接仍拒绝。长构建改为持续输出日志，避免结束时才看到编译错误。
+- 新增 `resources.py`，按固定上游资产规则生成直接访问/待解包两类资源及 bootstrap，
+  记录输入/输出 SHA-256、尺寸、配置、字体与许可证；缺项和输入变化明确失败。
+  第一次读取实际构建树时字体尚未生成，脚本明确拒绝且未产生输出目录。
+- 上游 `lo_apkentry` 拒绝压缩条目，确定后续直接访问资源必须以 ZIP STORE 打入 APK；
+  该要求已进入正式集成合同，尚未接入 Gradle 资源打包或生产初始化。
+- 四张 WPS 截图已实际查看，仍作为真实纸张、网格、幻灯片和触控编辑的验收参照；没有将资源
+  生成器或测试夹具计入 DOCX/XLSX/PPTX 的显示、编辑、保存或打印能力。
+
+本增量定向 `ci.test.test_office_native_build` 与 `ci.test.test_office_resources` 合计 34 项通过，
+显式 `KIYORI_OFFICE_TEST_WSL=Ubuntu-26.04`，无跳过。资源的 11 项测试使用真实临时文件和 Python
+子进程，覆盖确定性清单、摘要、字体/许可证缺失、配置错误、生成中输入变化、输出保护、内部/越界链接
+与失败清理；不构成真实 LOK 打开文档的证据。文档 535 个文件 0 问题，正式准备 PASS。
+完整核心、最终资源包、ELF/符号、生产初始化、三格式视图、编辑和打印均保持待完成。
+
+串行 `:app:assembleDebug --no-daemon --console=plain` 用时 1m39s 成功；重新配置 CMake 后 APK
+保持原 482148493 字节、SHA-256 `C35DDA01B952D40112955BF2AB33B4256D388DAEAFB713154D820442398A8E5D`，
+本轮核验 `com.kiyori / 45 / 0.1.0`、V2 签名与 16 KiB ZIP 对齐通过。相同 APK 说明本增量没有
+新增运行时能力，不能作为资源已接入证据。办公构建目录已补入 CI full Android 范围，覆盖源码锁、
+资源脚本和链接补丁变化；相关分类回归单独验证。随后从既有中间产物按新规则续编核心，日志位于
+忽略的 `work/office-build-shared-20260918.log`，不与 Gradle 并行重编译。
+
+候选审阅时修正了链接补丁的末尾上下文表示，避免 Git 把非 EOF hunk 当作文件结尾。
+真实 WSL 的反向 `git apply --check` 通过，新增真实临时 Git 正反向应用回归；补丁后的源码摘要
+没有变化，不影响正在编译的源文件。Windows 回归显式固定 `core.autocrlf=false`，按字节核验。
+
+进一步追踪初始化发现 `cppuhelper/source/paths.cxx` 和 `desktop/source/app/appinit.cxx` 写死
+`file:///assets/program/unorc`，因此在推送前纠正了最初把全部资产放入 `office/` 的设计。
+生产资源保持 `program/share/unpack`，只有清单与许可证放在 `office/`；当前源码 assets 不占用
+这些路径，最终 APK 合并仍须核对第三方资产。修订后资源回归通过。
+
+真实构建树第二次探测报缺 breakiterator `.data`，后续源码核验确认该项是生成器的新缺陷：
+当前 `CustomTarget_breakiterator.mk` 只生成 `.brk` 和 `OpenOffice_dat.c`，后者由
+`Library_i18npool.mk` 链接，运行时 `udata_setAppData` 和 ICU 提供断词；Android Gradle 仍残留
+历史通配复制项。已改为上游“存在则复制”语义并锁定三份依据源码，新增无历史 `.data` 回归。
+再次探测进入真实必需项检查，当前尚缺 `instdir/program/services/services.rdb`，未生成输出目录。
+进一步对齐现有 JNI 独立 profile：上游 `psp::getFontPath` 使用 `UserInstallation/user/fonts`，
+故生成器将随包字体放入 `unpack/profile/user/fonts`，与 `hook_2(data/profile)` 及 bootstrap 一致；
+回归同时验证旧路径不存在，避免资源有字节但运行时找不到字体。

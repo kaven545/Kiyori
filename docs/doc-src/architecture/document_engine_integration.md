@@ -243,6 +243,26 @@ Office 文件，不证明字体、格式往返、Android linker namespace、资�
 
 ### 剩余引擎验收
 
+资源生成入口为 `tools/office_native_build/resources.py`：按锁定上游规则生成 `assets/program/`、
+`assets/share/` 与待解包的 `assets/unpack/`；清单和许可证单独位于 `assets/office/`。
+`cppuhelper/source/paths.cxx` 与 `desktop/source/app/appinit.cxx` 写死 `/assets/program/unorc`，
+因此保留上游目录是初始化要求，不能仅改 bootstrap URL 把全部资源移到子目录。最终 APK 合并必须核对冲突。
+生成清单绑定源码、补丁、构建配置、来源摘要、长度及字体策略；缺少必要字体、RDB、过滤器、
+注册表或分发许可证时拒绝发布输出。固定版本的断词依赖 ICU 与链接的 `OpenOffice_dat`，上游
+资产列表残留的 `*.data` 按“存在则复制”处理，不能当作必需条件。它是资源产物，不构成可用引擎，
+`native_runtime_verified` 保持 false，生产初始化和最终 APK 核验仍须完成。
+
+上游 `sal/android/lo-bootstrap.c:lo_apkentry` 直接读取 ZIP STORE 条目，压缩资源会被拒绝；
+APK 打包必须核对所有直接访问的办公条目的压缩方式，不能只核对其名称。解包前后的摘要、
+fontconfig 可写缓存与系统 CJK 字体来源由初始化 owner 验证；宋体等缺少 metric 兼容字体
+可能改变分页，不能用上游拉丁字体包宣称中文版式无差异。
+现有 JNI 为 `hook_2` 传入 `data/profile`，上游 `psp::getFontPath` 从 UserInstallation 拼接
+`user/fonts`，所以随包字体必须解包到 `data/profile/user/fonts`；仅放在 `data/user/fonts` 会被漏读。
+
+固定链接补丁将上游显式 `-lc++_static/-lc++abi` 改为共享运行时并要求 16 KiB 对齐；
+核心编译入口使用 `ENABLE_ANDROID_LOK=TRUE` 跳过 Viewer APK。最终 ELF 导入与 APK 实际共享
+运行时必须再核对，不能因为只有一个同名 `.so` 就忽略核心内部嵌入的静态运行时。
+
 P4a 研究已完成一部分：源码、API、资源规模、MPL-2.0 和 ARM64 APK 静态证据已保存到忽略的
 `work/document-engine-research/`，没有安装或运行第三方 APK。P4b 已增加 Kotlin 宿主合同和 fake backend
 回归套件；P4a 构建接线、P4b JNI/LOK 后端与页面、P4c 真实样本和设备验收尚未完成，因此不能把当前

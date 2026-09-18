@@ -36,11 +36,12 @@ class FakeHost:
         elif arguments[0] == "cat":
             default = "Pkg.Revision = 29.0.14206865\n"
         elif arguments[0] == "sha256sum":
-            default = LOCK["source_patch"]["patched_sha256"] + "  init.cxx"
+            patch = next(p for p in prepare.source_patches(LOCK) if arguments[-1].endswith(p["source_path"]))
+            default = patch["patched_sha256"] + "  source"
         elif arguments[0:2] == ["test", "-L"]:
             default_code = 1
         elif "--name-only" in arguments:
-            default = LOCK["source_patch"]["source_path"] + "\0"
+            default = "".join(p["source_path"] + "\0" for p in prepare.source_patches(LOCK))
         code, output = self.overrides.get(key, (default_code, default))
         return subprocess.CompletedProcess(arguments, code, output, "")
 
@@ -103,10 +104,57 @@ class OfficeNativeBuildTest(TestCase):
         self.assertNotIn("shell", run.call_args.kwargs)
 
     def test_build_uses_the_configured_makefile_and_bounded_parallelism(self):
-        self.assertEqual(["/usr/bin/make", "-j8"], prepare.build_arguments(8))
+        self.assertEqual(["/usr/bin/make", "-j8", "ENABLE_ANDROID_LOK=TRUE"], prepare.build_arguments(8))
         for jobs in (0, -1, 65):
             with self.subTest(jobs=jobs), self.assertRaises(prepare.BuildInputError):
                 prepare.build_arguments(jobs)
+
+    def test_long_build_streams_output_without_changing_exit_status(self):
+        with mock.patch.object(prepare.subprocess, "run", return_value=subprocess.CompletedProcess([], 7, None, None)) as run:
+            result = prepare.Host("Ubuntu-26.04").run(prepare.build_arguments(8), cwd="/source", stream=True)
+        self.assertFalse(run.call_args.kwargs["capture_output"])
+        self.assertEqual(7, result.returncode)
+        self.assertEqual("", result.stdout)
+
+    def test_new_patch_is_required_without_reapplying_the_existing_patch(self):
+        new = self.lock["additional_patches"][0]
+        host = FakeHost({
+            ("git", "-C", "/source", "diff", "HEAD", "--name-only", "-z", "--"): (0, self.lock["source_patch"]["source_path"] + "\0"),
+            ("sha256sum", "--", "/source/" + new["source_path"]): (0, new["upstream_sha256"] + "  source"),
+        })
+        states = prepare.source_patch_states(host, self.lock, "/source")
+        self.assertEqual("applied", states[self.lock["source_patch"]["source_path"]])
+        self.assertEqual("required", states[new["source_path"]])
+        # 校验拒绝仅应用了一半的单份补丁，不能借支持多补丁续接放行任意工作树。
+        host.overrides[("sha256sum", "--", "/source/" + new["source_path"])] = (0, "0" * 64 + "  source")
+        with self.assertRaises(prepare.BuildInputError):
+            prepare.source_patch_states(host, self.lock, "/source")
+
+    def test_duplicate_patch_targets_are_rejected(self):
+        invalid = dict(self.lock, additional_patches=[self.lock["source_patch"]])
+        with mock.patch.object(Path, "read_text", return_value=json.dumps(invalid)):
+            with self.assertRaises(prepare.BuildInputError):
+                prepare.load_lock(Path("unused"))
+
+    def test_link_patch_is_accepted_by_real_git_away_from_end_of_file(self):
+        # Make recipe 的 context 前有空格+Tab；重写补丁表示时不能把中间 hunk 误做 EOF hunk。
+        patch = prepare.locked_patch_file(self.lock["additional_patches"][0])
+        lines = patch.splitlines(keepends=True)
+        header = next(index for index, line in enumerate(lines) if line.startswith(b"@@"))
+        body = lines[header + 1:]
+        before = b"".join(line[1:] for line in body if line.startswith((b" ", b"-")))
+        after = b"".join(line[1:] for line in body if line.startswith((b" ", b"+")))
+        prefix = b"# preceding make rule\n" * 59
+        suffix = b"\t# following recipe must remain\n"
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / self.lock["additional_patches"][0]["source_path"]
+            target.parent.mkdir(parents=True)
+            target.write_bytes(prefix + before + suffix)
+            for reverse, expected in ((False, after), (True, before)):
+                arguments = ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=error-all"] + (["--reverse"] if reverse else [])
+                result = subprocess.run(arguments + ["-"], input=patch, cwd=temp, capture_output=True)
+                self.assertEqual(0, result.returncode, result.stderr.decode())
+                self.assertEqual(prefix + expected + suffix, target.read_bytes())
 
     def test_wsl_calls_pin_a_linux_path_so_windows_tools_cannot_change_configure(self):
         # PATH 中出现 mingw64 会让 configure.ac 误判为 Windows 构建并索要 strawberry-perl。
@@ -150,7 +198,8 @@ class OfficeNativeBuildTest(TestCase):
     def test_unpatched_source_needs_explicit_action_and_does_not_write(self):
         patch = self.lock["source_patch"]
         report, host = self.inspect({
-            ("git", "-C", "/source", "diff", "HEAD", "--name-only", "-z", "--"): (0, ""),
+            ("git", "-C", "/source", "diff", "HEAD", "--name-only", "-z", "--"): (0,
+                "".join(p["source_path"] + "\0" for p in self.lock["additional_patches"])),
             ("sha256sum", "--", "/source/" + patch["source_path"]): (0, patch["upstream_sha256"] + "  source"),
         })
         self.assertFalse(report["ready"])
@@ -219,7 +268,7 @@ class OfficeNativeBuildTest(TestCase):
                 result = host.run(["git", "-C", temp] + arguments)
                 self.assertEqual(0, result.returncode, result.stderr)
             patch = b"diff --git a/desktop/source/lib/init.cxx b/desktop/source/lib/init.cxx\n--- a/desktop/source/lib/init.cxx\n+++ b/desktop/source/lib/init.cxx\n@@ -1,3 +1,3 @@\n first\n-old\n+new\n last\n"
-            lock = dict(self.lock, commit=host.run(["git", "-C", temp, "rev-parse", "HEAD"]).stdout.strip(),
+            lock = dict(self.lock, additional_patches=[], commit=host.run(["git", "-C", temp, "rev-parse", "HEAD"]).stdout.strip(),
                 source_patch=dict(self.lock["source_patch"], upstream_sha256=hashlib.sha256(original).hexdigest(),
                     patched_sha256=hashlib.sha256(modified).hexdigest()))
             with mock.patch.object(prepare, "locked_patch", return_value=patch):

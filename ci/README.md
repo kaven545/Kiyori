@@ -82,6 +82,8 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 - Kotlin/Java 和普通 Android 资源：运行 JVM unit tests 与 Android lint
 - Native、Gradle 和构建输入：运行 assemble、JVM unit tests 与 Android lint
 - `buildSrc/**`：进入完整 Android lane；任务行为测试由 `:buildSrc:test` 执行，应用注册和 Variant 接线由 APK 构建验证
+- `tools/office_native_build/**`：进入完整 Android lane，源码锁影响办公桥 CMake 输入；Python 测试验证
+  构建入口和资源事务。CI Android 构建不等于已经编译、集成或验收真实 LOK 核心。
 - `tools/localization/**`：进入本地化检查；环境软链接检查在 `tools/environment`，不自动修复 checkout
 - player dependency preparer：进入 full Android lane，物化 AAR 后执行
   `verifyPlayerNativeInputs`
