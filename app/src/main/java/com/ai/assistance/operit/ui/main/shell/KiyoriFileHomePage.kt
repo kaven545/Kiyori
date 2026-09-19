@@ -2,8 +2,6 @@ package com.ai.assistance.operit.ui.main.shell
 
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
-import android.content.Intent
-import android.provider.MediaStore
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerScreen
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerShortcutScope
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerShortcutRoots
@@ -301,28 +299,14 @@ private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFi
 internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry, containerSize: Dp = 32.dp, iconSize: Dp = 20.dp) {
     val context = LocalContext.current
     val shortcut = entry.shortcut
-    // 默认入口只借用对应系统应用图标；点击仍由快捷目录索引处理，绝不启动应用。
+    // 内置目录使用统一功能图形；只有用户添加的应用快捷入口显示原始品牌图。
     val bitmap by key(shortcut?.target, entry.id) {
         produceState<androidx.compose.ui.graphics.ImageBitmap?>(null) {
+            if (shortcut?.application != true) return@produceState
             value = withContext(Dispatchers.IO) {
-                val pm = context.packageManager
-                val intent = when (entry.id) {
-                    "downloads" -> Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
-                    "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-                    "screenshots" -> Intent(Intent.ACTION_VIEW).setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
-                    "documents" -> Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    else -> null
-                }
                 try {
-                    val drawable = if (shortcut?.application == true) pm.getApplicationIcon(shortcut.target)
-                    else intent?.let { candidate ->
-                        val apps = pm.queryIntentActivities(candidate, 0).filter {
-                            it.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
-                        }
-                        val preferred = pm.resolveActivity(candidate, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-                        (apps.firstOrNull { it.activityInfo.packageName == preferred?.activityInfo?.packageName } ?: apps.firstOrNull())?.loadIcon(pm)
-                    }
-                    drawable?.toBitmap(96, 96)?.asImageBitmap()
+                    val drawable = context.packageManager.getApplicationIcon(shortcut.target)
+                    drawable.toBitmap(96, 96).asImageBitmap()
                 } catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
             }
         }

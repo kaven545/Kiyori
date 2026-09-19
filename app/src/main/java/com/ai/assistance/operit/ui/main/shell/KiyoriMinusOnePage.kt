@@ -40,7 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -73,7 +73,7 @@ internal data class KiyoriMinusOneDataItem(
 
 internal data class KiyoriMinusOneQuickTool(
     val title: String,
-    val iconResId: Int,
+    val icon: ImageVector,
     val tone: WebSessionBrowserMenuTone,
 )
 
@@ -112,42 +112,42 @@ internal val kiyoriMinusOneQuickTools =
     listOf(
         KiyoriMinusOneQuickTool(
             "新版",
-            R.drawable.ic_kiyori_minus_one_new,
+            KiyoriActionIcons.update,
             WebSessionBrowserMenuTone.PAGE_SOURCE,
         ),
         KiyoriMinusOneQuickTool(
             "手册",
-            R.drawable.ic_kiyori_minus_one_manual,
+            KiyoriActionIcons.reader,
             WebSessionBrowserMenuTone.DIAGNOSTICS,
         ),
         KiyoriMinusOneQuickTool(
             "版本",
-            R.drawable.ic_kiyori_minus_one_version,
+            KiyoriActionIcons.information,
             WebSessionBrowserMenuTone.PLUGINS,
         ),
         KiyoriMinusOneQuickTool(
             "搜索",
-            R.drawable.ic_kiyori_minus_one_search,
+            KiyoriActionIcons.search,
             WebSessionBrowserMenuTone.AI_DIALOGUE,
         ),
         KiyoriMinusOneQuickTool(
             "工具箱",
-            R.drawable.ic_kiyori_minus_one_toolbox,
+            KiyoriActionIcons.toolbox,
             WebSessionBrowserMenuTone.TOOLBOX,
         ),
         KiyoriMinusOneQuickTool(
             "清理",
-            R.drawable.ic_kiyori_minus_one_clean,
+            KiyoriActionIcons.clean,
             WebSessionBrowserMenuTone.AD_MARKING,
         ),
         KiyoriMinusOneQuickTool(
             "备份",
-            R.drawable.ic_kiyori_minus_one_backup,
+            KiyoriActionIcons.backup,
             WebSessionBrowserMenuTone.DOWNLOADS,
         ),
         KiyoriMinusOneQuickTool(
             "退出",
-            R.drawable.ic_kiyori_minus_one_exit,
+            KiyoriActionIcons.exit,
             WebSessionBrowserMenuTone.EXIT_BROWSER,
         ),
     )
@@ -355,7 +355,7 @@ private fun KiyoriMinusOneQuickToolsSection() {
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 WebSessionBrowserMenuIconBadge(
-                                    painter = painterResource(tool.iconResId),
+                                    imageVector = tool.icon,
                                     tone = tool.tone,
                                     contentDescription = tool.title,
                                     containerSize = 40.dp,

@@ -2284,6 +2284,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "FloatingWindowTheme.kt",
             },
         }
+        expected_import_consumers["resolveKiyoriColorScheme"] = {"app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingDesign.kt"}
         for symbol, consumers in expected_import_consumers.items():
             for relative_path in consumers:
                 imports_by_consumer.setdefault(relative_path, set()).add(symbol)
@@ -2455,25 +2456,25 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "        when (tone) {\n"
             "            KiyoriSemanticTone.BLUE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF1E88E5), Color(0xFFE8F3FE))\n"
+            "Color(0xFF256DB0), Color(0xFFE8F3FE))\n"
             "            KiyoriSemanticTone.GREEN ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF1B8D5F), Color(0xFFE6F5EE))\n"
+            "Color(0xFF16734F), Color(0xFFE6F5EE))\n"
             "            KiyoriSemanticTone.PURPLE ->\n"
             "                KiyoriSemanticColors("
             "Color(0xFF7056D9), Color(0xFFF0ECFF))\n"
             "            KiyoriSemanticTone.ORANGE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFC66A13), Color(0xFFFFF0DF))\n"
+            "Color(0xFFA85A12), Color(0xFFFFF0DF))\n"
             "            KiyoriSemanticTone.RED ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFD64545), Color(0xFFFDEAEA))\n"
+            "Color(0xFFBA3A42), Color(0xFFFDEAEA))\n"
             "            KiyoriSemanticTone.CYAN ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF168CA7), Color(0xFFE4F5F8))\n"
+            "Color(0xFF17768B), Color(0xFFE4F5F8))\n"
             "            KiyoriSemanticTone.PINK ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFC8467D), Color(0xFFFCEAF2))\n"
+            "Color(0xFFAE3B6D), Color(0xFFFCEAF2))\n"
             "        }\n"
             "    }\n\n"
             "internal val KiyoriBottomNavigationSelectedFillColor = "
@@ -2531,9 +2532,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-        player_path = next(
-            iter(M05A2_EXPECTED_QUALIFIED_REFERENCES["KiyoriSemanticColors"])
-        )
+        player_path = "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt"
         # 文件设置与入口管理消费既有语义色，不引入新的颜色所有者。
         file_manager_paths = [
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/" + name
@@ -2551,7 +2550,13 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/main/shell/" + name
             for name in ("KiyoriFileHomePage.kt", "KiyoriFileHomeManager.kt", "KiyoriFileSearchPage.kt")
         ]
-        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths) - len(file_home_paths)
+        color_text_paths = {
+            "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/ToolDisplayComponents.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserDiagnosticSheet.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogModels.kt": ["KiyoriSemanticTone"],
+            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt": ["kiyoriSemanticToneForStableId"],
+        }
+        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths) - len(file_home_paths) - len(color_text_paths)
         assistant_experience_path = (
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
@@ -2633,6 +2638,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             if index == navigation_consumer_index:
                 symbols.append("kiyoriWeatherSunColor")
             imports_by_path[relative_path] = symbols
+        imports_by_path.update(color_text_paths)
         for relative_path in test_paths:
             imports_by_path[relative_path] = ["KiyoriSemanticTone"]
 
@@ -2656,7 +2662,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 for symbol in symbols
             ]
             body = ""
-            if relative_path == player_path:
+            if relative_path in M05A2_EXPECTED_QUALIFIED_REFERENCES["KiyoriSemanticColors"]:
                 body = (
                     "val direct = "
                     "com.kiyori.design.theme.KiyoriSemanticColors::class\n"
@@ -7022,13 +7028,7 @@ class KiyoriPathsTest {
                 encoding="utf-8",
             )
 
-            player_path = next(
-                iter(
-                    M05A2_EXPECTED_QUALIFIED_REFERENCES[
-                        "KiyoriSemanticColors"
-                    ]
-                )
-            )
+            player_path = "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt"
             player = root / player_path
             player.write_text(
                 player.read_text(encoding="utf-8")

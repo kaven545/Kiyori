@@ -64,8 +64,8 @@
   --chat-action-primary-fg: var(--chat-on-primary);
   --chat-action-queued-bg: var(--chat-secondary);
   --chat-action-queued-fg: var(--chat-on-secondary);
-  --chat-action-danger-bg: #e06e7f;
-  --chat-action-danger-fg: #fef8f9;
+  --chat-action-danger-bg: var(--kiyori-status-error);
+  --chat-action-danger-fg: #482b30;
   --chat-safe-bottom: max(8px, env(safe-area-inset-bottom));
 }
 

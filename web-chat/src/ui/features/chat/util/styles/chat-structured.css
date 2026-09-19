@@ -286,7 +286,7 @@
 }
 
 .xml-canvas-tool-result-arrow.is-error {
-  color: color-mix(in srgb, #ff6f7b 76%, transparent);
+  color: color-mix(in srgb, var(--kiyori-status-error) 76%, transparent);
 }
 
 .xml-canvas-tool-result-status.is-success {
@@ -294,7 +294,7 @@
 }
 
 .xml-canvas-tool-result-status.is-error {
-  color: #ff6f7b;
+  color: var(--kiyori-status-error);
 }
 
 .xml-canvas-tool-result-text {
@@ -311,7 +311,7 @@
 }
 
 .xml-canvas-tool-result-text.is-error {
-  color: color-mix(in srgb, #ff6f7b 84%, var(--chat-text-main));
+  color: color-mix(in srgb, var(--kiyori-status-error) 84%, var(--chat-text-main));
 }
 
 .xml-canvas-tool-result-copy {
@@ -433,15 +433,15 @@
 }
 
 .structured-inline-status.is-success {
-  background: color-mix(in srgb, #28a745 74%, transparent);
+  background: color-mix(in srgb, var(--kiyori-status-success) 74%, transparent);
 }
 
 .structured-inline-status.is-error {
-  background: color-mix(in srgb, #dc3545 74%, transparent);
+  background: color-mix(in srgb, var(--kiyori-status-error) 74%, transparent);
 }
 
 .structured-inline-status.is-warning {
-  background: color-mix(in srgb, #ff9800 78%, transparent);
+  background: color-mix(in srgb, var(--kiyori-status-warning) 78%, transparent);
 }
 
 .structured-warning-row {
@@ -461,13 +461,13 @@
   width: 2px;
   height: 16px;
   border-radius: 999px;
-  background: color-mix(in srgb, #ff6f7b 72%, transparent);
+  background: color-mix(in srgb, var(--kiyori-status-error) 72%, transparent);
   flex: 0 0 auto;
 }
 
 .structured-warning-text {
   min-width: 0;
-  color: color-mix(in srgb, #ff6f7b 90%, var(--chat-text-main));
+  color: color-mix(in srgb, var(--kiyori-status-error) 90%, var(--chat-text-main));
   font-size: 12px;
   line-height: 1.45;
 }
@@ -561,7 +561,7 @@
 }
 
 .structured-modal-title-icon.is-error {
-  color: #ff6f7b;
+  color: var(--kiyori-status-error);
 }
 
 .structured-modal-header strong {
@@ -632,7 +632,7 @@
 
 .structured-modal-surface.is-result.is-error {
   padding: 12px;
-  background: color-mix(in srgb, #ff6f7b 16%, transparent);
+  background: color-mix(in srgb, var(--kiyori-status-error) 16%, transparent);
 }
 
 .structured-modal-surface.is-diff {
@@ -712,7 +712,7 @@
 }
 
 .structured-diff-row.is-deletion {
-  background: color-mix(in srgb, #ff6f7b 16%, transparent);
+  background: color-mix(in srgb, var(--kiyori-status-error) 16%, transparent);
 }
 
 .structured-diff-row.is-hunk {
@@ -734,7 +734,7 @@
 }
 
 .structured-diff-row.is-deletion .structured-diff-text {
-  color: #ff6f7b;
+  color: var(--kiyori-status-error);
 }
 
 .structured-diff-row.is-hunk .structured-diff-text {

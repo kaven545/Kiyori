@@ -30,6 +30,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +71,7 @@ internal fun WebSessionBrowserMenuDrawer(
     onOpenReaderMode: () -> Unit,
     onOpenToolbox: () -> Unit,
     incognitoEnabled: Boolean,
+    isIncognito: Boolean,
     onToggleIncognito: () -> Unit,
     onOpenPageSource: () -> Unit,
     onOpenAdMarking: () -> Unit,
@@ -134,35 +139,38 @@ internal fun WebSessionBrowserMenuDrawer(
                                         R.string.web_session_add_bookmark_tool
                                     },
                                 ),
-                            iconResId = R.drawable.ic_kiyori_tool_bookmark_add,
+                            icon = if (isBookmarked) KiyoriActionIcons.bookmarked else KiyoriActionIcons.addBookmark,
+                            selected = isBookmarked,
                             onClick = onAddBookmark,
                             enabled = canAddBookmark,
                             tone = WebSessionBrowserMenuTone.ADD_BOOKMARK,
                         ),
-                        MenuAction(stringResource(R.string.web_session_bookmarks), R.drawable.ic_kiyori_tool_bookmarks, onOpenBookmarks, tone = WebSessionBrowserMenuTone.BOOKMARKS),
-                        MenuAction(stringResource(R.string.web_session_history), R.drawable.ic_kiyori_tool_history, onOpenHistory, tone = WebSessionBrowserMenuTone.HISTORY),
-                        MenuAction(stringResource(R.string.web_session_downloads), R.drawable.ic_kiyori_tool_download, onOpenDownloads, tone = WebSessionBrowserMenuTone.DOWNLOADS),
-                        MenuAction(stringResource(R.string.web_session_plugins), R.drawable.ic_kiyori_tool_plugin, onOpenPlugins, tone = WebSessionBrowserMenuTone.PLUGINS),
+                        MenuAction(stringResource(R.string.web_session_bookmarks), KiyoriActionIcons.bookmarks, onOpenBookmarks, tone = WebSessionBrowserMenuTone.BOOKMARKS),
+                        MenuAction(stringResource(R.string.web_session_history), KiyoriActionIcons.history, onOpenHistory, tone = WebSessionBrowserMenuTone.HISTORY),
+                        MenuAction(stringResource(R.string.web_session_downloads), KiyoriActionIcons.download, onOpenDownloads, tone = WebSessionBrowserMenuTone.DOWNLOADS),
+                        MenuAction(stringResource(R.string.web_session_plugins), KiyoriActionIcons.extensions, onOpenPlugins, tone = WebSessionBrowserMenuTone.PLUGINS),
                     )
                     MenuRow(
-                        MenuAction(stringResource(R.string.web_session_user_agent), R.drawable.ic_kiyori_tool_ua, onOpenUserAgent, tone = WebSessionBrowserMenuTone.USER_AGENT),
-                        MenuAction(stringResource(R.string.web_session_floating_sniffer), R.drawable.ic_kiyori_tool_sniffer, onOpenFloatingSniffer, tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER),
-                        MenuAction(stringResource(R.string.web_session_network_log), R.drawable.ic_kiyori_tool_network_log, onOpenNetworkLog, tone = WebSessionBrowserMenuTone.NETWORK_LOG),
-                        MenuAction(stringResource(R.string.web_session_diagnostics), R.drawable.ic_kiyori_tool_diagnostics, onOpenDiagnosticLog, tone = WebSessionBrowserMenuTone.DIAGNOSTICS),
-                        MenuAction(stringResource(R.string.web_session_browser_toolbox), R.drawable.ic_kiyori_browser_bottom_toolbox, onOpenToolbox, tone = WebSessionBrowserMenuTone.TOOLBOX),
+                        MenuAction(stringResource(R.string.web_session_user_agent), KiyoriActionIcons.userAgent, onOpenUserAgent, tone = WebSessionBrowserMenuTone.USER_AGENT),
+                        MenuAction(stringResource(R.string.web_session_floating_sniffer), KiyoriActionIcons.mediaDiscovery, onOpenFloatingSniffer, tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER),
+                        MenuAction(stringResource(R.string.web_session_network_log), KiyoriActionIcons.networkLog, onOpenNetworkLog, tone = WebSessionBrowserMenuTone.NETWORK_LOG),
+                        MenuAction(stringResource(R.string.web_session_diagnostics), KiyoriActionIcons.diagnostics, onOpenDiagnosticLog, tone = WebSessionBrowserMenuTone.DIAGNOSTICS),
+                        MenuAction(stringResource(R.string.web_session_browser_toolbox), KiyoriActionIcons.toolbox, onOpenToolbox, tone = WebSessionBrowserMenuTone.TOOLBOX),
                     )
                     MenuRow(
                         MenuAction(
                             stringResource(R.string.web_session_incognito_mode),
-                            R.drawable.ic_kiyori_tool_incognito,
+                            KiyoriActionIcons.incognito,
                             onToggleIncognito,
                             enabled = incognitoEnabled,
+                            selected = isIncognito,
+                            stateLabel = stringResource(if (isIncognito) R.string.enabled else R.string.disabled),
                             tone = WebSessionBrowserMenuTone.INCOGNITO,
                         ),
-                        MenuAction(stringResource(R.string.web_session_reader_mode), R.drawable.ic_kiyori_tool_reader, onOpenReaderMode, tone = WebSessionBrowserMenuTone.READER_MODE),
-                        MenuAction(stringResource(R.string.web_session_page_source), R.drawable.ic_kiyori_tool_view_source, onOpenPageSource, tone = WebSessionBrowserMenuTone.PAGE_SOURCE),
-                        MenuAction(stringResource(R.string.web_session_ad_marking), R.drawable.ic_kiyori_tool_ad_block, onOpenAdMarking, tone = WebSessionBrowserMenuTone.AD_MARKING),
-                        MenuAction(stringResource(R.string.web_session_site_config), R.drawable.ic_kiyori_tool_site_config, onOpenSiteConfig, tone = WebSessionBrowserMenuTone.SITE_CONFIG),
+                        MenuAction(stringResource(R.string.web_session_reader_mode), KiyoriActionIcons.reader, onOpenReaderMode, tone = WebSessionBrowserMenuTone.READER_MODE),
+                        MenuAction(stringResource(R.string.web_session_page_source), KiyoriActionIcons.source, onOpenPageSource, tone = WebSessionBrowserMenuTone.PAGE_SOURCE),
+                        MenuAction(stringResource(R.string.web_session_ad_marking), KiyoriActionIcons.adMarking, onOpenAdMarking, tone = WebSessionBrowserMenuTone.AD_MARKING),
+                        MenuAction(stringResource(R.string.web_session_site_config), KiyoriActionIcons.siteSettings, onOpenSiteConfig, tone = WebSessionBrowserMenuTone.SITE_CONFIG),
                     )
                     Row(
                         modifier =
@@ -226,10 +234,12 @@ internal fun WebSessionBrowserMenuDrawer(
 
 private data class MenuAction(
     val title: String,
-    val iconResId: Int,
+    val icon: ImageVector,
     val onClick: () -> Unit,
     val enabled: Boolean = true,
     val tone: WebSessionBrowserMenuTone,
+    val selected: Boolean? = null,
+    val stateLabel: String? = null,
 )
 
 @Composable
@@ -258,18 +268,21 @@ private fun RowScope.MenuCell(action: MenuAction) {
             .semantics(mergeDescendants = true) {
                 contentDescription = action.title
                 role = Role.Button
+                action.selected?.let { selected = it }
+                action.stateLabel?.let { stateDescription = it }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP.dp),
     ) {
         WebSessionBrowserMenuIconBadge(
-            painter = painterResource(action.iconResId),
+            imageVector = action.icon,
             tone = action.tone,
             contentDescription = null,
             containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp,
             iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp,
             shape = KiyoriUiShapes.control,
             enabled = action.enabled,
+            selected = action.selected == true,
         )
         Text(
             text = action.title,

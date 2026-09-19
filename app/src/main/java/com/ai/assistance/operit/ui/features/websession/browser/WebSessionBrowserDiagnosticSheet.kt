@@ -48,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveColors
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -412,12 +414,12 @@ private fun DiagnosticSearchField(
 @Composable
 private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
     val locale = LocalConfiguration.current.locales[0]
-    val levelColor =
+    val levelColors =
         when (entry.level) {
-            BrowserDiagnosticLevel.INFO -> Color(0xFF2563EB)
-            BrowserDiagnosticLevel.WARNING -> Color(0xFFB45309)
-            BrowserDiagnosticLevel.ERROR -> Color(0xFFDC2626)
-        }
+            BrowserDiagnosticLevel.INFO -> KiyoriSemanticTone.BLUE
+            BrowserDiagnosticLevel.WARNING -> KiyoriSemanticTone.ORANGE
+            BrowserDiagnosticLevel.ERROR -> KiyoriSemanticTone.RED
+        }.resolveColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
@@ -427,11 +429,11 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = entry.level.name,
-                    color = levelColor,
+                    color = levelColors.icon,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .background(levelColor.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+                        .background(levelColors.container, RoundedCornerShape(5.dp))
                         .padding(horizontal = 5.dp, vertical = 2.dp),
                 )
                 Text(

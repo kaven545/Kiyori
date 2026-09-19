@@ -501,6 +501,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
     },
     "resolveKiyoriColorScheme": {
         M05A1_OLD_COLOR_RESOLVER_PATH,
+        "app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingDesign.kt",
     },
 }
 M05A1_FORBIDDEN_DESIGN_TOKENS = (
@@ -541,9 +542,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 71
+M05A2_PRODUCTION_CONSUMER_COUNT = 75
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 4
-M05A2_CONSUMER_IMPORT_COUNT = 125
+M05A2_CONSUMER_IMPORT_COUNT = 131
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -576,19 +577,19 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
     "FF173942",
     "FFF49AC0",
     "FF452336",
-    "FF1E88E5",
+    "FF256DB0",
     "FFE8F3FE",
-    "FF1B8D5F",
+    "FF16734F",
     "FFE6F5EE",
     "FF7056D9",
     "FFF0ECFF",
-    "FFC66A13",
+    "FFA85A12",
     "FFFFF0DF",
-    "FFD64545",
+    "FFBA3A42",
     "FFFDEAEA",
-    "FF168CA7",
+    "FF17768B",
     "FFE4F5F8",
-    "FFC8467D",
+    "FFAE3B6D",
     "FFFCEAF2",
     "FFFFC153",
     "FFFFD166",
@@ -596,6 +597,8 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
 )
 M05A2_EXPECTED_QUALIFIED_REFERENCES = {
     "KiyoriSemanticColors": {
+        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogModels.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
         "PlayerScreen.kt",
     },
@@ -8114,7 +8117,7 @@ def check_m05a2_semantic_design(
             actual_paths.extend(
                 relative_path for _ in range(code.count(new_reference))
             )
-        if actual_paths != sorted(expected_paths):
+        if sorted(actual_paths) != sorted(expected_paths):
             errors.append(
                 f"ARCH041 M-05A2 qualified reference differs for {symbol}: "
                 f"expected {sorted(expected_paths)}, found {actual_paths}"

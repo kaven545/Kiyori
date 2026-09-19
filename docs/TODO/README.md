@@ -26,7 +26,7 @@
 | 领域 | 专项入口 | 关注点 |
 | --- | --- | --- |
 | 工程基线 | [正式开发准备](formal_development_readiness/index.md) | 五份准备清单、构建、设备和发行边界 |
-| 图标与色彩 | [全软件图标配色](icon_color_refinement/index.md) | 图标清单、功能身份、明暗对比度与状态色 |
+| 图标与色彩 | [全软件图标配色](icon_color_refinement/index.md) | 图标/颜色/资源清单、全局对比度与状态色；保留布局和空点击入口 |
 | 运行性能 | [全页面运行性能优化](runtime_performance_refinement/index.md) | 大目录、启动、AI 渲染、浏览器与设置热路径 |
 | 文件管理 | [内置文件管理器](mt_file_manager_replica/index.md) | 原创交互、可靠操作、存储与专业工具 |
 | 文档 | [统一文档工作台](document_workbench/index.md) | 文本/代码编辑、阅读、AI 修订与办公衔接 |

@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
-import kotlin.math.abs
+import com.kiyori.design.theme.kiyoriIconRole
 
 private const val PACKAGE_OTHER_CATEGORY = "Other"
 private const val PACKAGE_NAME_DIGIT_SORT_INDEX = 26
@@ -148,205 +148,102 @@ internal val PACKAGE_CATEGORY_PRESET_LABELS =
 private val PACKAGE_CATEGORY_PRESET_LABELS_BY_KEY =
     PACKAGE_CATEGORY_PRESET_LABELS.associateBy { label -> label.lowercase(Locale.ROOT) }
 
+private fun categoryIconPalette(icon: PackageCategoryIcon): PackageCategoryPalette {
+    val role = checkNotNull(kiyoriIconRole(icon.toImageVector().name))
+    return PackageCategoryPalette(role.lightIcon, role.lightContainer, role.darkIcon, role.darkContainer)
+}
+
 private val PACKAGE_CATEGORY_PRESETS =
     mapOf(
         "academic" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.MENU_BOOK,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF00695C),
-                        lightContainer = Color(0xFFD9F3EE),
-                        darkIcon = Color(0xFF78D9C8),
-                        darkContainer = Color(0xFF173A35),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.MENU_BOOK),
             ),
         "automatic" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.AUTO_MODE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFFA95D00),
-                        lightContainer = Color(0xFFFFF0D7),
-                        darkIcon = Color(0xFFFFB86A),
-                        darkContainer = Color(0xFF3E2A13),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.AUTO_MODE),
             ),
         "chat" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.FORUM,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF207F50),
-                        lightContainer = Color(0xFFE4F3E9),
-                        darkIcon = Color(0xFF7AD29C),
-                        darkContainer = Color(0xFF19372A),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.FORUM),
             ),
         "development" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.CODE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF4458B8),
-                        lightContainer = Color(0xFFE9EDFC),
-                        darkIcon = Color(0xFFAEB9FF),
-                        darkContainer = Color(0xFF252C49),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.CODE),
             ),
         "draw" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.PALETTE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF6D4BC8),
-                        lightContainer = Color(0xFFEFEAFF),
-                        darkIcon = Color(0xFFBCA9FF),
-                        darkContainer = Color(0xFF2F254B),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.PALETTE),
             ),
         "experimental" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.SCIENCE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFFB43A78),
-                        lightContainer = Color(0xFFFBE7F1),
-                        darkIcon = Color(0xFFF49BC4),
-                        darkContainer = Color(0xFF432337),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.SCIENCE),
             ),
         "file" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.FOLDER,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF956500),
-                        lightContainer = Color(0xFFFFF3D4),
-                        darkIcon = Color(0xFFF0C669),
-                        darkContainer = Color(0xFF3A3015),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.FOLDER),
             ),
         "life" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.FAVORITE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFFB74764),
-                        lightContainer = Color(0xFFFCE8ED),
-                        darkIcon = Color(0xFFF2A1B0),
-                        darkContainer = Color(0xFF43252D),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.FAVORITE),
             ),
         "media" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.PLAY_CIRCLE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFFC44839),
-                        lightContainer = Color(0xFFFBE9E6),
-                        darkIcon = Color(0xFFFF9D91),
-                        darkContainer = Color(0xFF452721),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.PLAY_CIRCLE),
             ),
         "memory" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.MEMORY,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF7A4A99),
-                        lightContainer = Color(0xFFF2EAF6),
-                        darkIcon = Color(0xFFD1A7E8),
-                        darkContainer = Color(0xFF34263E),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.MEMORY),
             ),
         "network" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.LANGUAGE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF087D96),
-                        lightContainer = Color(0xFFE2F3F6),
-                        darkIcon = Color(0xFF69CFE0),
-                        darkContainer = Color(0xFF18383F),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.LANGUAGE),
             ),
         "other" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.WIDGETS,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF52677A),
-                        lightContainer = Color(0xFFEAF0F4),
-                        darkIcon = Color(0xFFB3C5D4),
-                        darkContainer = Color(0xFF27343E),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.WIDGETS),
             ),
         "search" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.SEARCH,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF176FC0),
-                        lightContainer = Color(0xFFE6F1FB),
-                        darkIcon = Color(0xFF8FC8FF),
-                        darkContainer = Color(0xFF163147),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.SEARCH),
             ),
         "system" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.SETTINGS,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFFA4374A),
-                        lightContainer = Color(0xFFF8E8EC),
-                        darkIcon = Color(0xFFED92A2),
-                        darkContainer = Color(0xFF40252B),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.SETTINGS),
             ),
         "toolpkg" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.EXTENSION,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF87513A),
-                        lightContainer = Color(0xFFF7EBE6),
-                        darkIcon = Color(0xFFE3AD97),
-                        darkContainer = Color(0xFF3A2922),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.EXTENSION),
             ),
         "ui_automation" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.SMART_TOY,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF5263C2),
-                        lightContainer = Color(0xFFEAEDFC),
-                        darkIcon = Color(0xFFAEB8FF),
-                        darkContainer = Color(0xFF262D4A),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.SMART_TOY),
             ),
         "utility" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.TUNE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF637C16),
-                        lightContainer = Color(0xFFF0F5DD),
-                        darkIcon = Color(0xFFB9D86C),
-                        darkContainer = Color(0xFF2D3818),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.TUNE),
             ),
         "workflow" to
             PackageCategoryPreset(
                 icon = PackageCategoryIcon.ACCOUNT_TREE,
-                palette =
-                    PackageCategoryPalette(
-                        lightIcon = Color(0xFF00786E),
-                        lightContainer = Color(0xFFE1F3F0),
-                        darkIcon = Color(0xFF6BD0C5),
-                        darkContainer = Color(0xFF173935),
-                    ),
+                palette = categoryIconPalette(PackageCategoryIcon.ACCOUNT_TREE),
             ),
     )
 
@@ -375,7 +272,7 @@ internal fun resolvePackageCategoryVisual(categoryLabel: String): PackageCategor
     return PackageCategoryVisual(
         categoryLabel = normalizedLabel,
         icon = PackageCategoryIcon.APPS,
-        palette = generatedPackageCategoryPalette(categoryKey),
+        palette = categoryIconPalette(PackageCategoryIcon.APPS),
     )
 }
 
@@ -626,43 +523,4 @@ private fun resolveHanPinyinInitial(
     }
 
     return null
-}
-
-private fun generatedPackageCategoryPalette(categoryKey: String): PackageCategoryPalette {
-    val hash = categoryKey.hashCode()
-    val hue = Math.floorMod(hash, 360).toFloat()
-    val saturationAdjustment = Math.floorMod(hash ushr 8, 13) / 100f
-    return PackageCategoryPalette(
-        lightIcon = hslColor(hue, 0.56f + saturationAdjustment, 0.38f),
-        lightContainer = hslColor(hue, 0.28f, 0.93f),
-        darkIcon = hslColor(hue, 0.52f, 0.74f),
-        darkContainer = hslColor(hue, 0.36f, 0.22f),
-    )
-}
-
-private fun hslColor(
-    hue: Float,
-    saturation: Float,
-    lightness: Float,
-): Color {
-    val normalizedHue = ((hue % 360f) + 360f) % 360f
-    val chroma = (1f - abs(2f * lightness - 1f)) * saturation
-    val hueSection = normalizedHue / 60f
-    val secondary = chroma * (1f - abs(hueSection % 2f - 1f))
-    val (redBase, greenBase, blueBase) =
-        when {
-            hueSection < 1f -> Triple(chroma, secondary, 0f)
-            hueSection < 2f -> Triple(secondary, chroma, 0f)
-            hueSection < 3f -> Triple(0f, chroma, secondary)
-            hueSection < 4f -> Triple(0f, secondary, chroma)
-            hueSection < 5f -> Triple(secondary, 0f, chroma)
-            else -> Triple(chroma, 0f, secondary)
-        }
-    val match = lightness - chroma / 2f
-    return Color(
-        red = redBase + match,
-        green = greenBase + match,
-        blue = blueBase + match,
-        alpha = 1f,
-    )
 }

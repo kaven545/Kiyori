@@ -111,8 +111,8 @@ val KiyoriBrowserDarkColorScheme =
 
 val KiyoriLightColorScheme =
     KiyoriBrowserLightColorScheme.copy(
-        primary = Color(0xFF1E88E5),
-        onPrimary = Color(0xFF0A1929),
+        primary = Color(0xFF256DB0),
+        onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFFD8ECFF),
         onPrimaryContainer = Color(0xFF12324A),
         inversePrimary = Color(0xFF90CAF9),
@@ -136,7 +136,7 @@ val KiyoriDarkColorScheme =
         onPrimary = Color(0xFF0A2638),
         primaryContainer = Color(0xFF0B5F94),
         onPrimaryContainer = Color(0xFFD8ECFF),
-        inversePrimary = Color(0xFF1E88E5),
+        inversePrimary = Color(0xFF256DB0),
         secondary = Color(0xFFB9CBD4),
         onSecondary = Color(0xFF20343D),
         secondaryContainer = Color(0xFF374D57),

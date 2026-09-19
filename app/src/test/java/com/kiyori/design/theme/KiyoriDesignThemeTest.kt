@@ -35,8 +35,8 @@ class KiyoriDesignThemeTest {
     @Test
     fun `light palette uses the accessible Kiyori accent contract`() {
         with(KiyoriLightColorScheme) {
-            assertEquals(Color(0xFF1E88E5), primary)
-            assertEquals(Color(0xFF0A1929), onPrimary)
+            assertEquals(Color(0xFF256DB0), primary)
+            assertEquals(Color(0xFFFFFFFF), onPrimary)
             assertEquals(Color(0xFFD8ECFF), primaryContainer)
             assertEquals(Color(0xFF12324A), onPrimaryContainer)
             assertEquals(Color(0xFF536D79), secondary)
@@ -106,7 +106,7 @@ class KiyoriDesignThemeTest {
             assertEquals(Color(0xFF6E747C), secondaryText)
             assertEquals(Color(0xFF9AA2AC), mutedIcon)
             assertEquals(Color(0xFFE9EDF2), divider)
-            assertEquals(Color(0xFF1E88E5), accent)
+            assertEquals(Color(0xFF256DB0), accent)
             assertEquals(Color.White, accentContent)
             assertEquals(Color(0xFFD5DAE1), disabledTrack)
             assertEquals(Color(0x73000000), scrim)

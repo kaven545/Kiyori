@@ -48,19 +48,19 @@ internal fun resolveKiyoriSemanticColors(
     } else {
         when (tone) {
             KiyoriSemanticTone.BLUE ->
-                KiyoriSemanticColors(Color(0xFF1E88E5), Color(0xFFE8F3FE))
+                KiyoriSemanticColors(Color(0xFF256DB0), Color(0xFFE8F3FE))
             KiyoriSemanticTone.GREEN ->
-                KiyoriSemanticColors(Color(0xFF1B8D5F), Color(0xFFE6F5EE))
+                KiyoriSemanticColors(Color(0xFF16734F), Color(0xFFE6F5EE))
             KiyoriSemanticTone.PURPLE ->
                 KiyoriSemanticColors(Color(0xFF7056D9), Color(0xFFF0ECFF))
             KiyoriSemanticTone.ORANGE ->
-                KiyoriSemanticColors(Color(0xFFC66A13), Color(0xFFFFF0DF))
+                KiyoriSemanticColors(Color(0xFFA85A12), Color(0xFFFFF0DF))
             KiyoriSemanticTone.RED ->
-                KiyoriSemanticColors(Color(0xFFD64545), Color(0xFFFDEAEA))
+                KiyoriSemanticColors(Color(0xFFBA3A42), Color(0xFFFDEAEA))
             KiyoriSemanticTone.CYAN ->
-                KiyoriSemanticColors(Color(0xFF168CA7), Color(0xFFE4F5F8))
+                KiyoriSemanticColors(Color(0xFF17768B), Color(0xFFE4F5F8))
             KiyoriSemanticTone.PINK ->
-                KiyoriSemanticColors(Color(0xFFC8467D), Color(0xFFFCEAF2))
+                KiyoriSemanticColors(Color(0xFFAE3B6D), Color(0xFFFCEAF2))
         }
     }
 

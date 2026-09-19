@@ -22,7 +22,7 @@ export const kiyoriIconPalette = {
   tools: ['#B36D32', '#EBC194'],
   backup: ['#5862A9', '#B7BEF1'],
   network: ['#21828A', '#8ED5DA'],
-  warning: ['#A77513', '#E8CE83'],
+  warning: ['#96640F', '#E8CE83'],
   danger: ['#BA4851', '#F1A1AA'],
   success: ['#328048', '#A2DCA8'],
   favorite: ['#9A7920', '#E1CC8C'],
@@ -31,7 +31,18 @@ export const kiyoriIconPalette = {
   automation: ['#7462A0', '#C9BAE5'],
 } as const;
 
+export const kiyoriStatusPalette = {
+  info: ['#256DB0', '#90CAF9'],
+  success: ['#16734F', '#67D7A5'],
+  warning: ['#A85A12', '#FFB76A'],
+  error: ['#BA3A42', '#FF8A8A'],
+} as const;
+
 export function kiyoriIconThemeStyle(isLight: boolean): Record<string, string> {
-  return Object.fromEntries(Object.entries(kiyoriIconPalette).map(([role, colors]) =>
-    [`--kiyori-icon-${role}`, colors[isLight ? 0 : 1]]));
+  return Object.fromEntries([
+    ...Object.entries(kiyoriIconPalette).map(([role, colors]) =>
+      [`--kiyori-icon-${role}`, colors[isLight ? 0 : 1]]),
+    ...Object.entries(kiyoriStatusPalette).map(([role, colors]) =>
+      [`--kiyori-status-${role}`, colors[isLight ? 0 : 1]])
+  ]);
 }

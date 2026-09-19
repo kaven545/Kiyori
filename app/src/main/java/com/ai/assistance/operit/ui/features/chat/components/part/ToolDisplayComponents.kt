@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveColors
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -217,11 +219,13 @@ internal fun CodeContentWithLineNumbers(
 /** XML语法高亮文本 - 异步计算高亮以避免阻塞主线程 */
 @Composable
 internal fun FormattedXmlText(text: String, textColor: Color, modifier: Modifier = Modifier) {
-    // 使用状态保存格式化后的文本
-    var formattedText by remember(text) { mutableStateOf<AnnotatedString?>(null) }
-    
-    // 异步计算语法高亮
-    LaunchedEffect(text) {
+    val punctuation = KiyoriSemanticTone.PURPLE.resolveColors().icon
+    val attribute = KiyoriSemanticTone.GREEN.resolveColors().icon
+    val tag = KiyoriSemanticTone.BLUE.resolveColors().icon
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // 主题变化必须重算已有 span，不能只更新外层 Text 的颜色。
+    var formattedText by remember(text, punctuation, attribute, tag, muted) { mutableStateOf<AnnotatedString?>(null) }
+    LaunchedEffect(text, punctuation, attribute, tag, muted) {
         val result = withContext(Dispatchers.Default) {
             buildAnnotatedString {
                 val displayText = text.trimEnd()
@@ -245,25 +249,25 @@ internal fun FormattedXmlText(text: String, textColor: Color, modifier: Modifier
                             when {
                                 char == '<' -> {
                                     inTag = true
-                                    withStyle(SpanStyle(color = Color(0xFF9C27B0))) { // 紫色
+                                    withStyle(SpanStyle(color = punctuation)) { // 紫色
                                         append(char)
                                     }
                                 }
                                 char == '>' -> {
                                     inTag = false
-                                    withStyle(SpanStyle(color = Color(0xFF9C27B0))) { // 紫色
+                                    withStyle(SpanStyle(color = punctuation)) { // 紫色
                                         append(char)
                                     }
                                 }
                                 char == '=' -> {
                                     inAttr = true
-                                    withStyle(SpanStyle(color = Color(0xFF757575))) { // 灰色
+                                    withStyle(SpanStyle(color = muted)) { // 灰色
                                         append(char)
                                     }
                                 }
                                 char == '"' -> {
                                     if (inAttr) {
-                                        withStyle(SpanStyle(color = Color(0xFF4CAF50))) { // 绿色
+                                        withStyle(SpanStyle(color = attribute)) { // 绿色
                                             append(char)
                                         }
                                     } else {
@@ -272,12 +276,12 @@ internal fun FormattedXmlText(text: String, textColor: Color, modifier: Modifier
                                     inAttr = !inAttr
                                 }
                                 inTag && char.isLetterOrDigit() -> {
-                                    withStyle(SpanStyle(color = Color(0xFF2196F3))) { // 蓝色
+                                    withStyle(SpanStyle(color = tag)) { // 蓝色
                                         append(char)
                                     }
                                 }
                                 inAttr -> {
-                                    withStyle(SpanStyle(color = Color(0xFF4CAF50))) { // 绿色
+                                    withStyle(SpanStyle(color = attribute)) { // 绿色
                                         append(char)
                                     }
                                 }

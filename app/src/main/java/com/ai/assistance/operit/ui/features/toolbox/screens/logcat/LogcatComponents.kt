@@ -26,19 +26,14 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.*
-import kotlin.math.abs
+import androidx.compose.ui.graphics.luminance
+import com.kiyori.design.theme.KiyoriSemanticColors
+import com.kiyori.design.theme.kiyoriSemanticToneForStableId
+import com.kiyori.design.theme.resolveKiyoriSemanticColors
 
-/** 从字符串生成颜色 */
-fun generateColorFromString(input: String): Color {
-    val hash = abs(input.hashCode())
-
-    // 使用固定的饱和度和亮度，只变化色相，确保颜色适合阅读
-    val hue = (hash % 360).toFloat()
-    val saturation = 0.75f // 提高饱和度，使颜色更鲜明
-    val brightness = 0.65f // 降低亮度，提高对比度
-
-    return Color.hsl(hue, saturation, brightness)
-}
+/** 使用有限的可读语义色对，避免 HSL 黄色标签低对比度和 abs(Int.MIN_VALUE) 溢出。 */
+internal fun resolveLogTagColors(input: String, isDark: Boolean): KiyoriSemanticColors =
+    resolveKiyoriSemanticColors(kiyoriSemanticToneForStableId(input), isDark)
 
 /** 日志记录项目 - 紧凑版带tag高亮 */
 @Composable
@@ -46,23 +41,20 @@ fun LogRecordItem(record: LogRecord) {
     val dateFormatter = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()) }
     val formattedDate = remember(record) { dateFormatter.format(Date(record.timestamp)) }
 
-    // 为tag生成颜色 - 修复remember内部不能调用Composable的问题
-    val tagColor =
-            if (record.tag != null) {
-                generateColorFromString(record.tag)
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val levelColors = resolveLogLevelColors(record.level, isDark)
+    val tagColors = resolveLogTagColors(record.tag.orEmpty(), isDark)
+    val tagColor = tagColors.icon
 
     Card(
             modifier = Modifier.fillMaxWidth(),
             colors =
                     CardDefaults.cardColors(
-                            containerColor = record.level.color.copy(alpha = 0.04f)
+                            containerColor = levelColors.icon.copy(alpha = 0.04f)
                     ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(1.dp, record.level.color.copy(alpha = 0.2f))
+            border = BorderStroke(1.dp, levelColors.icon.copy(alpha = 0.2f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 日志头部 - 更紧凑的设计
@@ -75,13 +67,13 @@ fun LogRecordItem(record: LogRecord) {
                         modifier =
                                 Modifier.size(14.dp)
                                         .clip(CircleShape)
-                                        .background(record.level.color.copy(alpha = 0.2f)),
+                                        .background(levelColors.container),
                         contentAlignment = Alignment.Center
                 ) {
                     Text(
                             text = record.level.symbol,
                             style = MaterialTheme.typography.labelSmall,
-                            color = record.level.color,
+                            color = levelColors.icon,
                             fontWeight = FontWeight.Bold,
                             fontSize = 8.sp
                     )
@@ -93,7 +85,7 @@ fun LogRecordItem(record: LogRecord) {
                             modifier =
                                     Modifier.padding(start = 6.dp)
                                             .background(
-                                                    color = tagColor.copy(alpha = 0.25f), // 增加背景透明度，使标签更清晰
+                                                    color = tagColors.container,
                                                     shape = RoundedCornerShape(4.dp)
                                             )
                                             .padding(horizontal = 6.dp, vertical = 2.dp)

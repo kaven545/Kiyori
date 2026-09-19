@@ -1014,6 +1014,7 @@ internal fun WebSessionBrowserScreen(
                     onOpenDiagnosticLog = { onHostStateChange { it.copy(sheetRoute = WebSessionBrowserSheetRoute.DIAGNOSTICS) } },
                     onOpenReaderMode = { dismissSheet(); pageTools.open(BrowserPageTool.READER) },
                     onOpenToolbox = { onHostStateChange { it.copy(sheetRoute = WebSessionBrowserSheetRoute.TOOLBOX) } },
+                    isIncognito = browserState.defaultSessionProfile == WebSessionProfile.INCOGNITO,
                     incognitoEnabled =
                         browserState.defaultSessionProfile == WebSessionProfile.INCOGNITO ||
                             browserState.incognitoAvailability.isAvailable,

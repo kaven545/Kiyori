@@ -1,10 +1,14 @@
 package com.kiyori.integration.operit.onboarding
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.kiyori.design.theme.resolveKiyoriColorScheme
+import com.kiyori.design.theme.resolveKiyoriSettingsColors
+import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.resolveKiyoriIconColors
 
 @Immutable
 internal data class KiyoriOnboardingColors(
@@ -47,51 +51,33 @@ internal object KiyoriOnboardingMetrics {
     const val BottomScrimHeight = 18
 }
 
+// 重看引导必须遵循应用手动主题，不能重新读取系统明暗覆盖宿主选择。
 @Composable
 internal fun currentKiyoriOnboardingColors(): KiyoriOnboardingColors =
-    if (isSystemInDarkTheme()) {
-        KiyoriOnboardingColors(
-            background = Color(0xFF0E1116),
-            surface = Color(0xFF171B22),
-            info = Color(0xFF152033),
-            onSurface = Color(0xFFE8EDF4),
-            onSurfaceVariant = Color(0xFF98A2B3),
-            outline = Color(0xFF252B35),
-            primary = Color(0xFF5E8DFF),
-            onPrimary = Color(0xFF0B1220),
-            primaryWeak = Color(0xFF1B2740),
-            success = Color(0xFF43C08C),
-            warning = Color(0xFFE0A44A),
-            tones =
-                listOf(
-                    KiyoriOnboardingToneColors(Color(0xFF7BA4FF), Color(0xFF17233A)),
-                    KiyoriOnboardingToneColors(Color(0xFFA995FF), Color(0xFF221E3A)),
-                    KiyoriOnboardingToneColors(Color(0xFF4FC392), Color(0xFF122A21)),
-                    KiyoriOnboardingToneColors(Color(0xFFE0A44A), Color(0xFF2C2314)),
-                ),
-        )
-    } else {
-        KiyoriOnboardingColors(
-            background = Color(0xFFF3F5F8),
-            surface = Color(0xFFFFFFFF),
-            info = Color(0xFFE9F0FE),
-            onSurface = Color(0xFF0F172A),
-            onSurfaceVariant = Color(0xFF667085),
-            outline = Color(0xFFE5E9F0),
-            primary = Color(0xFF2F6BFF),
-            onPrimary = Color(0xFFFFFFFF),
-            primaryWeak = Color(0xFFE8F0FF),
-            success = Color(0xFF12855A),
-            warning = Color(0xFFB4700A),
-            tones =
-                listOf(
-                    KiyoriOnboardingToneColors(Color(0xFF2F6BFF), Color(0xFFE8F0FF)),
-                    KiyoriOnboardingToneColors(Color(0xFF6B4FE0), Color(0xFFEDE9FE)),
-                    KiyoriOnboardingToneColors(Color(0xFF12855A), Color(0xFFE2F4EC)),
-                    KiyoriOnboardingToneColors(Color(0xFFB4700A), Color(0xFFFBEFD8)),
-                ),
-        )
+    resolveKiyoriOnboardingColors(MaterialTheme.colorScheme.background.luminance() < 0.5f)
+
+internal fun resolveKiyoriOnboardingColors(isDark: Boolean): KiyoriOnboardingColors {
+    val scheme = resolveKiyoriColorScheme(isDark)
+    val settings = resolveKiyoriSettingsColors(isDark)
+    fun tone(role: KiyoriIconRole) = resolveKiyoriIconColors(role, isDark).let {
+        KiyoriOnboardingToneColors(it.icon, it.container)
     }
+    return KiyoriOnboardingColors(
+        background = settings.pageBackground,
+        surface = settings.cardBackground,
+        info = scheme.primaryContainer,
+        onSurface = settings.primaryText,
+        onSurfaceVariant = settings.secondaryText,
+        outline = settings.divider,
+        primary = scheme.primary,
+        onPrimary = scheme.onPrimary,
+        primaryWeak = scheme.primaryContainer,
+        success = tone(KiyoriIconRole.SUCCESS).foreground,
+        warning = tone(KiyoriIconRole.WARNING).foreground,
+        tones = listOf(KiyoriIconRole.BROWSER, KiyoriIconRole.AI,
+            KiyoriIconRole.SUCCESS, KiyoriIconRole.WARNING).map(::tone),
+    )
+}
 
 @Composable
 internal fun KiyoriOnboardingTheme(content: @Composable () -> Unit) {

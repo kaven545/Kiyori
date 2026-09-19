@@ -1,9 +1,11 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.logcat
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+
+import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.KiyoriSemanticColors
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveKiyoriIconColors
+import com.kiyori.design.theme.resolveKiyoriSemanticColors
 
 /** 日志记录数据类 */
 data class LogRecord(
@@ -15,14 +17,22 @@ data class LogRecord(
         val tid: String? = null
 )
 
-/** 日志级别 */
-enum class LogLevel(val displayName: String, val symbol: String, val color: Color) {
-    VERBOSE("详细", "V", Color(0xFF9E9E9E)),
-    DEBUG("调试", "D", Color(0xFF2196F3)),
-    INFO("信息", "I", Color(0xFF4CAF50)),
-    WARNING("警告", "W", Color(0xFFFFC107)),
-    ERROR("错误", "E", Color(0xFFF44336)),
-    FATAL("致命", "F", Color(0xFF9C27B0)),
-    SILENT("静默", "S", Color(0xFF607D8B)),
-    UNKNOWN("未知", "?", Color(0xFF9E9E9E))
+/** 日志级别只持有身份；前景/容器通过宿主主题成对解析。 */
+enum class LogLevel(val displayName: String, val symbol: String) {
+    VERBOSE("详细", "V"), DEBUG("调试", "D"), INFO("信息", "I"),
+    WARNING("警告", "W"), ERROR("错误", "E"), FATAL("致命", "F"),
+    SILENT("静默", "S"), UNKNOWN("未知", "?")
+}
+
+internal fun resolveLogLevelColors(level: LogLevel, isDark: Boolean): KiyoriSemanticColors {
+    val tone = when (level) {
+        LogLevel.DEBUG -> KiyoriSemanticTone.BLUE
+        LogLevel.INFO -> KiyoriSemanticTone.GREEN
+        LogLevel.WARNING -> KiyoriSemanticTone.ORANGE
+        LogLevel.ERROR -> KiyoriSemanticTone.RED
+        LogLevel.FATAL -> KiyoriSemanticTone.PURPLE
+        else -> null
+    }
+    return if (tone == null) resolveKiyoriIconColors(KiyoriIconRole.NEUTRAL, isDark)
+        else resolveKiyoriSemanticColors(tone, isDark)
 }

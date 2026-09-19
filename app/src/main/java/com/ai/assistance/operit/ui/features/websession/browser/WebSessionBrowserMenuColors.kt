@@ -5,6 +5,7 @@ import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.design.theme.KiyoriIconRole
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -34,17 +35,17 @@ internal enum class WebSessionBrowserMenuTone(
     HISTORY(0, 2, KiyoriIconRole.HISTORY),
     DOWNLOADS(0, 3, KiyoriIconRole.DOWNLOAD),
     PLUGINS(0, 4, KiyoriIconRole.EXTENSION),
-    FLOATING_SNIFFER(1, 1, KiyoriIconRole.LINK),
-    USER_AGENT(1, 0, KiyoriIconRole.TERMINAL),
+    FLOATING_SNIFFER(1, 1, KiyoriIconRole.NETWORK),
+    USER_AGENT(1, 0, KiyoriIconRole.ACCOUNT),
     NETWORK_LOG(1, 2, KiyoriIconRole.NETWORK),
     AI_DIALOGUE(-1, 0, KiyoriIconRole.AI),
     TOOLBOX(1, 4, KiyoriIconRole.TOOLS),
-    DIAGNOSTICS(1, 3, KiyoriIconRole.CODE),
+    DIAGNOSTICS(1, 3, KiyoriIconRole.TOOLS),
     INCOGNITO(2, 0, KiyoriIconRole.SECURITY),
     READER_MODE(2, 1, KiyoriIconRole.READING),
     PAGE_SOURCE(2, 2, KiyoriIconRole.CODE),
     AD_MARKING(2, 3, KiyoriIconRole.DANGER),
-    SITE_CONFIG(2, 4, KiyoriIconRole.STORAGE),
+    SITE_CONFIG(2, 4, KiyoriIconRole.TOOLS),
     EXIT_BROWSER(3, 0, KiyoriIconRole.DANGER),
     COLLAPSE(3, 1, KiyoriIconRole.NEUTRAL),
     SETTINGS(3, 2, KiyoriIconRole.NEUTRAL),
@@ -82,6 +83,7 @@ internal fun WebSessionBrowserMenuIconBadge(
     iconSize: Dp = 22.dp,
     shape: Shape = KiyoriUiShapes.control,
     enabled: Boolean = true,
+    selected: Boolean = false,
 ) {
     val colors = if (tone.role != KiyoriIconRole.DANGER) {
         com.ai.assistance.operit.ui.components.kiyoriIconColors(imageVector).let {
@@ -92,6 +94,7 @@ internal fun WebSessionBrowserMenuIconBadge(
     Surface(
         modifier = modifier.size(containerSize),
         shape = shape,
+        border = if (selected) BorderStroke(1.dp, colors.icon.copy(alpha = alpha)) else null,
         color = colors.container.copy(alpha = alpha),
         contentColor = colors.icon.copy(alpha = alpha),
         tonalElevation = 0.dp,

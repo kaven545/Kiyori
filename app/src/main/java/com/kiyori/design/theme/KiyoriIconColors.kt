@@ -30,7 +30,7 @@ internal enum class KiyoriIconRole(
     TOOLS(Color(0xFFB36D32), Color(0xFFFAEFE3), Color(0xFFEBC194), Color(0xFF423426)),
     BACKUP(Color(0xFF5862A9), Color(0xFFECEEFA), Color(0xFFB7BEF1), Color(0xFF2D3248)),
     NETWORK(Color(0xFF21828A), Color(0xFFE4F3F4), Color(0xFF8ED5DA), Color(0xFF203B3E)),
-    WARNING(Color(0xFFA77513), Color(0xFFFCF2D9), Color(0xFFE8CE83), Color(0xFF40371F)),
+    WARNING(Color(0xFF96640F), Color(0xFFFCF2D9), Color(0xFFE8CE83), Color(0xFF40371F)),
     DANGER(Color(0xFFBA4851), Color(0xFFFBEAED), Color(0xFFF1A1AA), Color(0xFF482B30)),
     SUCCESS(Color(0xFF328048), Color(0xFFE8F5E9), Color(0xFFA2DCA8), Color(0xFF263C2A)),
     FAVORITE(Color(0xFF9A7920), Color(0xFFF9F2DB), Color(0xFFE1CC8C), Color(0xFF3D3624)),
@@ -48,7 +48,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "FindInPage", "Language", "OpenInBrowser", "Public", "Search",
     "SearchOff", "Web" -> KiyoriIconRole.BROWSER
     "Link", "LinkOff", "QrCode2", "QrCodeScanner", "Share" -> KiyoriIconRole.LINK
-    "AccountCircle", "AssignmentInd", "Contacts", "Face", "Group",
+    "Badge", "AccountCircle", "AssignmentInd", "Contacts", "Face", "Group",
     "Groups", "People", "Person", "Portrait" -> KiyoriIconRole.ACCOUNT
     "CloudDownload", "Download", "FileDownload", "SaveAlt" -> KiyoriIconRole.DOWNLOAD
     "CloudUpload", "FileUpload", "Upload", "UploadFile" -> KiyoriIconRole.UPLOAD
@@ -74,7 +74,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "AccessibilityNew", "Fingerprint", "Key", "Lock", "LockOpen",
     "Policy", "PrivacyTip", "Security", "Shield", "VpnKey" -> KiyoriIconRole.SECURITY
     "CalendarToday", "DateRange", "History", "HourglassBottom", "HourglassEmpty",
-    "PendingActions", "Schedule", "Update" -> KiyoriIconRole.HISTORY
+    "SystemUpdate", "PendingActions", "Schedule", "Update" -> KiyoriIconRole.HISTORY
     "AutoFixHigh", "Brightness4", "Brightness6", "BrightnessAuto", "Brush",
     "ColorLens", "DarkMode", "FormatSize", "LightMode", "Palette" -> KiyoriIconRole.APPEARANCE
     "BugReport", "Build", "DriveFileRenameOutline", "Edit", "EditNote",
@@ -83,7 +83,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "SaveAs", "Unarchive" -> KiyoriIconRole.BACKUP
     "Bluetooth", "Cloud", "CloudOff", "CloudQueue", "DesktopWindows",
     "DeviceHub", "Devices", "Dns", "Hub", "NetworkCheck",
-    "PhoneAndroid", "Router", "Sensors", "SettingsEthernet", "Smartphone",
+    "Radar", "PhoneAndroid", "Router", "Sensors", "SettingsEthernet", "Smartphone",
     "Wifi", "WifiOff" -> KiyoriIconRole.NETWORK
     "FlashOn", "Notifications", "NotificationsActive", "PriorityHigh", "Warning",
     "WarningAmber", "WbSunny", "Whatshot" -> KiyoriIconRole.WARNING
@@ -91,7 +91,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Error", "ErrorOutline", "FolderOff", "PictureAsPdf" -> KiyoriIconRole.DANGER
     "Android", "CheckCircle", "CheckCircleOutline", "PlaylistAddCheck", "RestoreFromTrash",
     "TableChart", "TableView", "ThumbUp" -> KiyoriIconRole.SUCCESS
-    "Bookmark", "BookmarkAdd", "BookmarkBorder", "Favorite", "PushPin",
+    "BookmarkAdded", "Bookmarks", "Bookmark", "BookmarkAdd", "BookmarkBorder", "Favorite", "PushPin",
     "Star", "StarOutline" -> KiyoriIconRole.FAVORITE
     "Class", "CreditCard", "Label", "SdCard", "Storage",
     "Tag", "Token" -> KiyoriIconRole.STORAGE
@@ -111,7 +111,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Help", "HelpOutline", "Home", "Info", "InstallMobile",
     "KeyboardArrowDown", "KeyboardArrowLeft", "KeyboardArrowRight", "KeyboardArrowUp", "Launch",
     "Layers", "List", "LocationOff", "LocationOn", "Login",
-    "Logout", "Menu", "Minimize", "MoreHoriz", "MoreVert",
+    "ExitToApp", "Logout", "Menu", "Minimize", "MoreHoriz", "MoreVert",
     "NavigateBefore", "NavigateNext", "NewReleases", "OpenInFull", "OpenInNew",
     "Pause", "Phone", "PictureInPictureAlt", "PlayArrow", "RadioButtonUnchecked",
     "Redo", "Refresh", "Remove", "RemoveCircleOutline", "Reply",

@@ -34,8 +34,8 @@ private val LightSettingsColors =
         secondaryText = Color(0xFF6E747C),
         mutedIcon = Color(0xFF9AA2AC),
         divider = Color(0xFFE9EDF2),
-        accent = Color(0xFF1E88E5),
-        accentContent = Color(0xFFFFFFFF),
+        accent = KiyoriLightColorScheme.primary,
+        accentContent = KiyoriLightColorScheme.onPrimary,
         disabledTrack = Color(0xFFD5DAE1),
         scrim = Color(0x73000000),
     )
@@ -48,8 +48,8 @@ private val DarkSettingsColors =
         secondaryText = Color(0xFFAAB2BC),
         mutedIcon = Color(0xFF7F8995),
         divider = Color(0xFF2A3037),
-        accent = Color(0xFF90CAF9),
-        accentContent = Color(0xFF0A2638),
+        accent = KiyoriDarkColorScheme.primary,
+        accentContent = KiyoriDarkColorScheme.onPrimary,
         disabledTrack = Color(0xFF444B54),
         scrim = Color(0x99000000),
     )

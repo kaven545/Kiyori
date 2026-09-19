@@ -116,8 +116,23 @@ function resolveReadableTextColor(
     return light;
   }
 
-  const luminance = (0.299 * rgb.red + 0.587 * rgb.green + 0.114 * rgb.blue) / 255;
-  return luminance > 0.58 ? dark : light;
+  // Compare actual WCAG contrast, not gamma-encoded brightness. Mid-tone blue and
+  // red otherwise select a light foreground even when the dark one is clearer.
+  const luminance = (value: { red: number; green: number; blue: number }) => {
+    const linear = (channel: number) => {
+      const s = channel / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(value.red) + 0.7152 * linear(value.green) + 0.0722 * linear(value.blue);
+  };
+  const background = luminance(rgb);
+  const contrast = (candidate: string) => {
+    const parsed = parseRgb(candidate);
+    if (!parsed) return 0;
+    const foreground = luminance(parsed);
+    return (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
+  };
+  return contrast(dark) >= contrast(light) ? dark : light;
 }
 
 export function buildChatThemeStyle(theme: WebThemeSnapshot | null): ThemeStyle {
@@ -246,15 +261,15 @@ export function buildChatThemeStyle(theme: WebThemeSnapshot | null): ThemeStyle 
     '--chat-scroll-button-bg': toRgba(surfaceContainerHighColor, 0.62) ?? surfaceContainerHighColor,
     '--chat-panel-bg': panelSurfaceStrong,
     '--chat-code-block-bg': toRgba(surfaceVariantColor, isLight ? 0.54 : 0.42) ?? surfaceVariantColor,
-    '--chat-scrim': toRgba(palette.on_surface_color, isLight ? 0.14 : 0.38) ?? palette.on_surface_color,
-    '--chat-dialog-scrim':
-      toRgba(palette.on_surface_color, isLight ? 0.22 : 0.5) ?? palette.on_surface_color,
+    // A scrim dims the page in both themes; onSurface is near-white in dark mode.
+    '--chat-scrim': 'rgba(0, 0, 0, 0.32)',
+    '--chat-dialog-scrim': 'rgba(0, 0, 0, 0.32)',
     '--chat-action-primary-bg': primary,
     '--chat-action-primary-fg': onPrimaryColor,
     '--chat-action-queued-bg': secondary,
     '--chat-action-queued-fg': onSecondaryColor,
-    '--chat-action-danger-bg': isLight ? '#d35d6d' : '#e06e7f',
-    '--chat-action-danger-fg': '#fef8f9'
+    '--chat-action-danger-bg': 'var(--kiyori-status-error)',
+    '--chat-action-danger-fg': isLight ? '#ffffff' : '#482b30'
   };
 }
 

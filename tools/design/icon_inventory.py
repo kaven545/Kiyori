@@ -91,6 +91,9 @@ def inventory(roles):
                 for match in re.finditer(r'R\.(drawable|mipmap)\.(\w+)', line):
                     rows.append(['resource_reference', match[1] + '/' + match[2], relative, line_number,
                                  'RESOURCE_OR_SYSTEM', 'consumer tint / original content'])
+                for match in re.finditer(r'KiyoriActionIcons\.(\w+)', line):
+                    rows.append(['action_reference', match[1], relative, line_number,
+                                 'SHARED_ACTION', 'KiyoriActionIcons glyph / shared functional palette'])
             elif path.suffix == '.xml':
                 for match in re.finditer(r'@(?:android:)?(?:drawable|mipmap)/[\w.]+', line):
                     rows.append(['xml_reference', match[0], relative, line_number, 'RESOURCE_OR_SYSTEM',
@@ -119,11 +122,26 @@ def outputs():
     ts += 'export const kiyoriIconPalette = {\n'
     for role, (light, _, dark, _) in colors.items():
         ts += f"  {role.lower()}: ['#{light}', '#{dark}'],\n"
+    ts += '} as const;\n\n'
+    semantic = (ROOT / OWNER.parent / 'KiyoriSemanticColors.kt').read_text(encoding='utf-8')
+    semantic_pairs = collections.defaultdict(list)
+    for tone, foreground in re.findall(
+        r'KiyoriSemanticTone\.(\w+) ->\s+KiyoriSemanticColors\(Color\(0xFF([A-F0-9]{6})\)', semantic
+    ):
+        semantic_pairs[tone].append(foreground)
+    ts += 'export const kiyoriStatusPalette = {\n'
+    for status, tone in [('info', 'BLUE'), ('success', 'GREEN'), ('warning', 'ORANGE'), ('error', 'RED')]:
+        dark, light = semantic_pairs[tone]
+        ts += f"  {status}: ['#{light}', '#{dark}'],\n"
     ts += '''} as const;
 
 export function kiyoriIconThemeStyle(isLight: boolean): Record<string, string> {
-  return Object.fromEntries(Object.entries(kiyoriIconPalette).map(([role, colors]) =>
-    [`--kiyori-icon-${role}`, colors[isLight ? 0 : 1]]));
+  return Object.fromEntries([
+    ...Object.entries(kiyoriIconPalette).map(([role, colors]) =>
+      [`--kiyori-icon-${role}`, colors[isLight ? 0 : 1]]),
+    ...Object.entries(kiyoriStatusPalette).map(([role, colors]) =>
+      [`--kiyori-status-${role}`, colors[isLight ? 0 : 1]])
+  ]);
 }
 '''
     css = '/* Generated from KiyoriIconColors.kt; only functional SVGs opt in. */\n'

@@ -3,30 +3,21 @@ package com.ai.assistance.operit.ui.features.packages.screens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import com.kiyori.design.theme.kiyoriIconRole
 
 class PackageCategoryUiPolicyTest {
     @Test
-    fun `preset categories have unique icons and light dark palettes`() {
+    fun `preset categories retain distinct glyphs and share functional colors`() {
         val visuals = PACKAGE_CATEGORY_PRESET_LABELS.map(::resolvePackageCategoryVisual)
 
         assertEquals(visuals.size, visuals.map { visual -> visual.icon }.toSet().size)
-        assertEquals(
-            visuals.size,
-            visuals.map { visual -> visual.palette.lightIcon }.toSet().size,
-        )
-        assertEquals(
-            visuals.size,
-            visuals.map { visual -> visual.palette.lightContainer }.toSet().size,
-        )
-        assertEquals(
-            visuals.size,
-            visuals.map { visual -> visual.palette.darkIcon }.toSet().size,
-        )
-        assertEquals(
-            visuals.size,
-            visuals.map { visual -> visual.palette.darkContainer }.toSet().size,
-        )
-        assertEquals(visuals.size, visuals.map { visual -> visual.palette }.toSet().size)
+        visuals.forEach { visual ->
+            val role = checkNotNull(kiyoriIconRole(visual.icon.toImageVector().name))
+            assertEquals(role.lightIcon, visual.palette.lightIcon)
+            assertEquals(role.lightContainer, visual.palette.lightContainer)
+            assertEquals(role.darkIcon, visual.palette.darkIcon)
+            assertEquals(role.darkContainer, visual.palette.darkContainer)
+        }
     }
 
     @Test
@@ -72,14 +63,15 @@ class PackageCategoryUiPolicyTest {
     }
 
     @Test
-    fun `custom category identity is stable and distinct by category key`() {
+    fun `custom category Apps identity is stable without random hues`() {
         val research = resolvePackageCategoryVisual("Research")
         val researchCaseVariant = resolvePackageCategoryVisual(" research ")
         val translation = resolvePackageCategoryVisual("Translation")
 
         assertEquals(PackageCategoryIcon.APPS, research.icon)
         assertEquals(research.palette, researchCaseVariant.palette)
-        assertNotEquals(research.palette, translation.palette)
+        assertEquals(research.palette, translation.palette)
+        assertNotEquals(research.categoryLabel, translation.categoryLabel)
     }
 
     @Test
