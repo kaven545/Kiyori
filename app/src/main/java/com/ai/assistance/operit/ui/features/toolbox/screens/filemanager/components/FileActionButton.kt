@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -39,7 +41,7 @@ fun FileActionButton(icon: ImageVector, text: String, onClick: () -> Unit) {
             Surface(
                 modifier = Modifier.size(40.dp),
                 shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                color = com.ai.assistance.operit.ui.components.kiyoriIconColors(icon).container
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -48,7 +50,7 @@ fun FileActionButton(icon: ImageVector, text: String, onClick: () -> Unit) {
                     Icon(
                         imageVector = icon,
                         contentDescription = text,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(icon),
                         modifier = Modifier.size(20.dp)
                     )
                 }

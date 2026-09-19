@@ -27,19 +27,18 @@ fun KiyoriSemanticIconBadge(
     shape: Shape = RoundedCornerShape(12.dp),
     enabled: Boolean = true,
 ) {
-    val colors = tone.resolveColors()
+    val colors = kiyoriIconColors(imageVector, tone)
     val alpha = if (enabled) 1f else 0.38f
     Surface(
         modifier = modifier.size(containerSize),
         shape = shape,
-        color = if (com.ai.assistance.operit.ui.components.isKiyoriFolderIcon(imageVector))
-            com.kiyori.design.theme.kiyoriFolderColors().container.copy(alpha = alpha) else colors.container.copy(alpha = alpha),
+        color = colors.container.copy(alpha = alpha),
         contentColor = colors.icon.copy(alpha = alpha),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            KiyoriFolderIcon(
+            Icon(
                 imageVector = imageVector,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),

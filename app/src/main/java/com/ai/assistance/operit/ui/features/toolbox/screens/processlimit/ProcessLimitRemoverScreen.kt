@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.processlimit
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -406,7 +408,7 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
                     Icon(
                         imageVector = Icons.Default.History,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        tint = kiyoriIconColor(Icons.Default.History).copy(alpha = 0.6f),
                         modifier = Modifier.size(72.dp)
                     )
                     

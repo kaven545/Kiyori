@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.bubble
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -702,7 +704,7 @@ fun BubbleUserMessageComposable(
                             Icon(
                                 imageVector = Icons.Default.Image,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = kiyoriIconColor(Icons.Default.Image)
                             )
                             Text(
                                 text = stringResource(R.string.image_preview),

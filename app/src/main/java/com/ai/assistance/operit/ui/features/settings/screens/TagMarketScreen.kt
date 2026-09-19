@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -157,7 +159,7 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                     imageVector = preset.icon,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = kiyoriIconColor(preset.icon)
                 )
                 Text(
                     text = preset.getLocalizedName(context),

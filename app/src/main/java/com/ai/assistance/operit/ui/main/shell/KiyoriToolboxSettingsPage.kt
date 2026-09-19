@@ -60,7 +60,7 @@ internal fun KiyoriToolboxSettingsPage(onBack: () -> Unit, onOpenDocumentSetting
         onDismissRequest = { if (!preferences.saving) clearColors = false },
         title = { Text("清除所有自定义颜色？") },
         text = { androidx.compose.foundation.layout.Column {
-            Text("所有工具恢复默认中性灰，常用、分组和顺序保持不变。")
+            Text("所有工具恢复默认功能配色，常用、分组和顺序保持不变。")
             preferences.error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
         } },
         confirmButton = { TextButton(enabled = !preferences.saving, onClick = { scope.launch {

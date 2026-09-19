@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.ui.components.KiyoriToolbarAction
 import com.ai.assistance.operit.ui.components.KiyoriActionRole
@@ -102,7 +104,7 @@ fun FileManagerTopBar(
                     .padding(vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp)
                     .heightIn(min = KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onOpenStorageDrawer, modifier = Modifier.padding(start = 4.dp).requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)) {
-                        Icon(Icons.Rounded.Storage, "切换存储位置", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.Storage, "切换存储位置", tint = kiyoriIconColor(Icons.Rounded.Storage))
                     }
                     // 点击区域随紧凑栏高布局，避免 clickable Surface 的默认最小高度将第二栏撑回 48dp。
                     Column(Modifier.weight(1f).heightIn(min = KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)

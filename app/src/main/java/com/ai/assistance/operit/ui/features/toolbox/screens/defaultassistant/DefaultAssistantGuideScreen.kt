@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.defaultassistant
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -266,7 +268,7 @@ private fun HeaderSection() {
                 imageVector = Icons.Default.Assistant,
                 contentDescription = null,
                 modifier = Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = kiyoriIconColor(Icons.Default.Assistant)
             )
         }
 
@@ -363,7 +365,7 @@ private fun GuideStepCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = kiyoriIconColor(icon),
                     modifier = Modifier.size(28.dp)
                 )
 

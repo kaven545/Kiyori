@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -642,16 +644,14 @@ private fun AttachmentOption(icon: ImageVector, label: String, onClick: () -> Un
                         Modifier.size(56.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                        MaterialTheme.colorScheme.secondaryContainer.copy(
-                                                alpha = 0.7f
-                                        )
+                                        com.ai.assistance.operit.ui.components.kiyoriIconColors(icon).container
                                 ),
                 contentAlignment = Alignment.Center
         ) {
             Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = kiyoriIconColor(icon),
                     modifier = Modifier.size(24.dp)
             )
         }
@@ -793,7 +793,7 @@ fun PackageSelectorDialog(
                                         Icon(
                                                 imageVector = Icons.Outlined.AutoAwesome,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = kiyoriIconColor(Icons.Outlined.AutoAwesome),
                                                 modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))

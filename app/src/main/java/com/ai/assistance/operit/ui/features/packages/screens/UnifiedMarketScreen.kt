@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.kiyoriSurfaceColors
@@ -1016,7 +1018,7 @@ private fun MarketAccountCard(
                     imageVector = Icons.Default.AccountCircle,
                     contentDescription = null,
                     modifier = Modifier.size(52.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = kiyoriIconColor(Icons.Default.AccountCircle)
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -1055,7 +1057,7 @@ private fun MarketAccountCard(
                         imageVector = Icons.Default.AccountCircle,
                         contentDescription = null,
                         modifier = Modifier.size(44.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.AccountCircle)
                     )
                     Column {
                         Text(

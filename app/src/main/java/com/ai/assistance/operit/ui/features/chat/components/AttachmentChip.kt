@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.net.Uri
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -106,7 +108,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = kiyoriIconColor(icon),
                 )
 
                 Spacer(modifier = Modifier.width(4.dp))

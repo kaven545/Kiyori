@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.logcat
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
@@ -70,7 +72,7 @@ fun LogcatScreen(navController: NavController? = null) {
                         imageVector = Icons.Default.Description,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.Description)
                     )
                     Text(
                         text = stringResource(R.string.logcat_management),

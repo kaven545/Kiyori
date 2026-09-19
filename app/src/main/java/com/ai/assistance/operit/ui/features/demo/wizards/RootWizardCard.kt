@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.demo.wizards
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,7 +73,7 @@ fun RootWizardCard(
                                                 imageVector = Icons.Default.Lock,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
-                                                tint = MaterialTheme.colorScheme.primary
+                                                tint = kiyoriIconColor(Icons.Default.Lock)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(

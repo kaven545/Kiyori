@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.kiyori.capability.files.FileManagerCategory
 
 import androidx.compose.foundation.background
@@ -198,7 +200,7 @@ internal fun FileManagerCategorySearchDrawer(category: FileManagerCategory, quer
         FileManagerFormSection("名称或路径", "匹配当前范围及子文件夹中的${label}，不区分大小写。")
         OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), singleLine = true, shape = KiyoriUiShapes.field,
             label = { Text("名称或路径包含") }, placeholder = { Text(if (label == "文件") "例如文件名或 Download" else "例如名称或 .${category.formats.first()}") },
-            leadingIcon = { Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.primary) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, tint = kiyoriIconColor(Icons.Outlined.Search)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (submit == null) { submit = draft.trim(); dismiss() } }))
         Text("使用已建立的${label}索引，并保留当前筛选条件。留空后应用可清除搜索；返回不保存修改。",

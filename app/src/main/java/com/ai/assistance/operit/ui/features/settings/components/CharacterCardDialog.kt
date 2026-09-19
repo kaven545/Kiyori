@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -383,7 +385,7 @@ fun CharacterCardDialog(
                                     imageVector = Icons.Default.Translate,
                                     contentDescription = stringResource(R.string.character_card_translate_opening_statement),
                                     modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = kiyoriIconColor(Icons.Default.Translate)
                                 )
                             }
                         }
@@ -865,7 +867,7 @@ fun CharacterCardDialog(
                                     imageVector = Icons.Outlined.Tune,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = kiyoriIconColor(Icons.Outlined.Tune)
                                 )
                             }
                         }

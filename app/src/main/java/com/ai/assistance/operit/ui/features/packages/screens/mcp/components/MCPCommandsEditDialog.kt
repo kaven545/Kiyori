@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.screens.mcp.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -72,7 +74,7 @@ fun MCPCommandsEditDialog(
                     Icon(
                             imageVector = Icons.Default.Code,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = kiyoriIconColor(Icons.Default.Code)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(

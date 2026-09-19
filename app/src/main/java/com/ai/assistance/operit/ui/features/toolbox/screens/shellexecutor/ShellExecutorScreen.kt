@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.shellexecutor
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -160,7 +162,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                                 Icon(
                                     imageVector = Icons.Filled.Terminal,
                                     contentDescription = stringResource(R.string.shell_executor_command),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = kiyoriIconColor(Icons.Filled.Terminal)
                                 )
                             },
                             trailingIcon = {
@@ -401,7 +403,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                     Icon(
                         imageVector = Icons.Default.Code,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        tint = kiyoriIconColor(Icons.Default.Code).copy(alpha = 0.6f),
                         modifier = Modifier.size(72.dp)
                     )
                     
@@ -573,7 +575,7 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
                     Icon(
                         imageVector = Icons.Filled.Terminal,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Filled.Terminal),
                         modifier = Modifier.size(20.dp)
                     )
                 }

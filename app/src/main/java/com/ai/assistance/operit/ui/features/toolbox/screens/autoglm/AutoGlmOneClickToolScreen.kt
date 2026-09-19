@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.autoglm
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -245,7 +247,7 @@ private fun AutoGlmOneClickScreen(
             Icon(
                 imageVector = Icons.Default.AutoMode,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = kiyoriIconColor(Icons.Default.AutoMode)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -426,7 +428,7 @@ private fun AutoGlmOneClickScreen(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.CheckCircle)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.sections
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
@@ -378,7 +380,7 @@ fun ModelParametersSection(
                 Icon(
                         imageVector = Icons.Outlined.Tune,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Outlined.Tune)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -1202,7 +1204,7 @@ private fun ParameterItem(
                                     imageVector = Icons.Outlined.Edit,
                                     contentDescription = stringResource(R.string.edit_custom_parameter),
                                     modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = kiyoriIconColor(Icons.Outlined.Edit)
                             )
                         }
                         IconButton(

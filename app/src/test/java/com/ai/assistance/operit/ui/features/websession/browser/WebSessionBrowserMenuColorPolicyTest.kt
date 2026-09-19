@@ -59,19 +59,25 @@ class WebSessionBrowserMenuColorPolicyTest {
     }
 
     @Test
-    fun `every menu action has a unique light and dark color pair`() {
+    fun `menu colors distinguish identities while related actions share their function`() {
         val tones = WebSessionBrowserMenuTone.entries
         val lightColors =
             tones.map { tone -> resolveWebSessionBrowserMenuColors(tone, isDark = false) }
         val darkColors =
             tones.map { tone -> resolveWebSessionBrowserMenuColors(tone, isDark = true) }
 
-        assertEquals(tones.size, lightColors.toSet().size)
-        assertEquals(tones.size, darkColors.toSet().size)
-        assertEquals(tones.size, lightColors.map { colors -> colors.icon }.toSet().size)
-        assertEquals(tones.size, lightColors.map { colors -> colors.container }.toSet().size)
-        assertEquals(tones.size, darkColors.map { colors -> colors.icon }.toSet().size)
-        assertEquals(tones.size, darkColors.map { colors -> colors.container }.toSet().size)
+        val identities = tones.map { it.role }.toSet().size
+        assertEquals(identities, lightColors.toSet().size)
+        assertEquals(identities, darkColors.toSet().size)
+        assertEquals(identities, lightColors.map { colors -> colors.icon }.toSet().size)
+        assertEquals(identities, darkColors.map { colors -> colors.icon }.toSet().size)
+        for (dark in listOf(false, true)) {
+            assertEquals(resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.ADD_BOOKMARK, dark),
+                resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.BOOKMARKS, dark))
+            val download = com.kiyori.design.theme.resolveKiyoriIconColors(com.kiyori.design.theme.KiyoriIconRole.DOWNLOAD, dark)
+            assertEquals(download.icon, resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.DOWNLOADS, dark).icon)
+            assertEquals(download.container, resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.DOWNLOADS, dark).container)
+        }
         assertTrue(lightColors.zip(darkColors).all { (light, dark) -> light != dark })
     }
 

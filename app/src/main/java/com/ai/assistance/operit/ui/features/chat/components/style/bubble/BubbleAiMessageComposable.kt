@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.bubble
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -304,7 +306,7 @@ fun BubbleAiMessageComposable(
                                 imageVector = Icons.Default.Assistant,
                                 contentDescription = "AI Avatar",
                                 modifier = avatarModifier,
-                                tint = MaterialTheme.colorScheme.secondary,
+                                tint = kiyoriIconColor(Icons.Default.Assistant),
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -494,7 +496,7 @@ fun BubbleAiMessageComposable(
                     imageVector = Icons.Default.Assistant,
                     contentDescription = "AI Avatar",
                     modifier = avatarModifier,
-                    tint = MaterialTheme.colorScheme.secondary
+                    tint = kiyoriIconColor(Icons.Default.Assistant)
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))

@@ -1,3 +1,4 @@
+import { kiyoriIconThemeStyle } from './iconPalette';
 import type { CSSProperties } from 'react';
 import type { WebThemeSnapshot } from './chatTypes';
 
@@ -121,7 +122,7 @@ function resolveReadableTextColor(
 
 export function buildChatThemeStyle(theme: WebThemeSnapshot | null): ThemeStyle {
   if (!theme) {
-    return {};
+    return kiyoriIconThemeStyle(false);
   }
 
   const backgroundOpacity = clampOpacity(theme.background.opacity);
@@ -175,6 +176,7 @@ export function buildChatThemeStyle(theme: WebThemeSnapshot | null): ThemeStyle 
       : 'transparent';
 
   return {
+    ...kiyoriIconThemeStyle(isLight),
     '--chat-primary': primary,
     '--chat-secondary': secondary,
     '--chat-primary-container': primaryContainerColor,

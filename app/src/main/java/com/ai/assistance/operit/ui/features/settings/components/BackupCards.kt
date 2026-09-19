@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -264,7 +266,7 @@ fun StatChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = kiyoriIconColor(icon)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
@@ -295,12 +297,12 @@ fun SectionHeader(
     ) {
         Surface(
             shape = KiyoriUiShapes.field,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            color = com.ai.assistance.operit.ui.components.kiyoriIconColors(icon).container
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = kiyoriIconColor(icon),
                 modifier = Modifier.padding(10.dp)
             )
         }

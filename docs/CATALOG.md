@@ -314,6 +314,12 @@
 | --- | --- |
 | [index.md](TODO/home_pager_gesture_consistency/index.md) | 三页首页横向手势一致性修复 |
 
+## docs/TODO/icon_color_refinement
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/icon_color_refinement/index.md) | 全软件图标语义配色优化 |
+
 ## docs/TODO/issue_767_avatar_config_persistence
 
 | 文档 | 用途或标题 |

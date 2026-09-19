@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.webview.workspace
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.annotation.SuppressLint
 import android.net.Uri
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
@@ -1576,7 +1578,7 @@ fun CommandButtonsView(
             imageVector = Icons.Default.Terminal,
             contentDescription = null,
             modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.primary
+            tint = kiyoriIconColor(Icons.Default.Terminal)
         )
         
         Text(

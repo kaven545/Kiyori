@@ -403,7 +403,7 @@ private fun KiyoriAiDrawerQuickAction(
 ) {
     val uiTokens = rememberKiyoriUiTokens()
     val tone = resolveKiyoriAiDrawerTone(entry)
-    val colors = tone.resolveColors()
+    val colors = com.ai.assistance.operit.ui.components.kiyoriIconColors(entry.icon, tone)
     Surface(
         onClick = onClick,
         modifier = modifier.height(AI_DRAWER_QUICK_ACTION_HEIGHT_DP.dp),
@@ -495,7 +495,7 @@ private fun KiyoriAiDrawerNavigationRow(
 ) {
     val uiTokens = rememberKiyoriUiTokens()
     val tone = resolveKiyoriAiDrawerTone(entry)
-    val colors = tone.resolveColors()
+    val colors = com.ai.assistance.operit.ui.components.kiyoriIconColors(entry.icon, tone)
     Surface(
         onClick = onClick,
         modifier =

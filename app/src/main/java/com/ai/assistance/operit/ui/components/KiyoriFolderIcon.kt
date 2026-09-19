@@ -9,14 +9,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.kiyori.design.theme.kiyoriFolderColors
 
 private val folderIconNames = setOf(
-    "Folder", "FolderOpen", "FolderOff", "FolderCopy", "FolderSpecial",
+    "Folder", "FolderOpen", "FolderCopy", "FolderSpecial",
     "CreateNewFolder", "SnippetFolder", "DriveFileMove",
 )
 
 internal fun isKiyoriFolderIcon(icon: ImageVector): Boolean =
     icon.name.substringAfterLast('.') in folderIconNames
 
-/** 动态条目可传普通图标；仅文件夹图形统一颜色，保留调用方的禁用透明度。 */
+/** 普通目录统一金色；FolderOff 是失败状态，必须保留调用方错误色。 */
 @Composable
 internal fun KiyoriFolderIcon(
     imageVector: ImageVector,

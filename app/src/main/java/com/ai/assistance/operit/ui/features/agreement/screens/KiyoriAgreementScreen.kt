@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.agreement.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
@@ -552,7 +554,7 @@ private fun AgreementHighlights() {
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.Security, null, tint = kiyoriIconColor(Icons.Default.Security))
                 Text("开始前，了解这三件事", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             }
             listOf(

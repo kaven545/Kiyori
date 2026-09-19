@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.about.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.compose.foundation.clickable
@@ -93,7 +95,7 @@ internal fun KiyoriOpenSourceLicensesPage(
                     Icon(
                         imageVector = Icons.Default.Code,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Default.Code),
                     )
                     Text(
                         text = "Kiyori 开源组成",
@@ -210,14 +212,14 @@ private fun OpenSourceLicenseRow(
                     Icon(
                         imageVector = Icons.Default.Policy,
                         contentDescription = "查看许可证正文",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Default.Policy),
                     )
                 }
                 IconButton(onClick = onOpenProject) {
                     Icon(
                         imageVector = Icons.Default.OpenInBrowser,
                         contentDescription = "打开项目主页",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Default.OpenInBrowser),
                     )
                 }
             }

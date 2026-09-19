@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.demo.wizards
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,7 +71,7 @@ fun OperitTerminalWizardCard(
                         imageVector = Icons.Default.Terminal,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.Terminal)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(

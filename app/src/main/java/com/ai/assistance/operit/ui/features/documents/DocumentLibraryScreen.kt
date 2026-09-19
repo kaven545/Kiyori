@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -25,9 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.resolveColors
 import com.ai.assistance.operit.ui.components.KiyoriActionRole
 import com.ai.assistance.operit.ui.components.KiyoriToolbarAction
 import kotlinx.coroutines.launch
@@ -192,7 +192,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
 @Composable
 internal fun DocumentLibraryTool(label: String, icon: ImageVector, active: Boolean, enabled: Boolean, modifier: Modifier = Modifier,
     role: KiyoriActionRole = KiyoriActionRole.SELECT, onClick: () -> Unit) {
-    val ink = role.tone.resolveColors().icon
+    val ink = if (role == KiyoriActionRole.ERROR) MaterialTheme.colorScheme.error else kiyoriIconColor(icon)
     Surface(onClick, modifier = modifier.semantics { selected = active }, enabled = enabled, shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f)) {
         Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp).heightIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -207,14 +207,7 @@ internal fun DocumentLibraryTool(label: String, icon: ImageVector, active: Boole
 
 @Composable
 internal fun DocumentFormatIcon(kind: DocumentKind?, modifier: Modifier = Modifier) {
-    val colors = when (kind) {
-        DocumentKind.XLSX -> KiyoriSemanticTone.GREEN
-        DocumentKind.PPTX -> KiyoriSemanticTone.ORANGE
-        DocumentKind.PDF -> KiyoriSemanticTone.RED
-        DocumentKind.EPUB -> KiyoriSemanticTone.PURPLE
-        DocumentKind.CODE -> KiyoriSemanticTone.CYAN
-        else -> KiyoriSemanticTone.BLUE
-    }.resolveColors()
+    val colors = com.ai.assistance.operit.ui.components.kiyoriIconColors(documentIcon(kind))
     Surface(modifier.size(44.dp), color = colors.container, shape = KiyoriUiShapes.control) {
         Box(contentAlignment = Alignment.Center) { Icon(documentIcon(kind), null, Modifier.size(26.dp), tint = colors.icon) }
     }
@@ -237,7 +230,7 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!selecting) {
-                if (row.favorite) Icon(Icons.Outlined.Star, "已收藏", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                if (row.favorite) Icon(Icons.Outlined.Star, "已收藏", Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.Star))
                 DocumentIconButton("${row.name} 的更多操作", Icons.Outlined.MoreVert, onClick = onMenu)
             }
         }
@@ -257,7 +250,7 @@ private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument
                 DocumentFirstPage(workspace, row)
                 if (selecting) Checkbox(checked, null, Modifier.align(Alignment.TopEnd))
                 else if (row.favorite) Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = KiyoriUiShapes.control) {
-                    Icon(Icons.Outlined.Star, "已收藏", Modifier.padding(6.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Outlined.Star, "已收藏", Modifier.padding(6.dp).size(18.dp), tint = kiyoriIconColor(Icons.Outlined.Star))
                 }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {

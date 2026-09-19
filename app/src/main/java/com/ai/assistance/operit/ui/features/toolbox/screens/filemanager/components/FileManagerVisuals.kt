@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
+import com.ai.assistance.operit.ui.components.kiyoriIconColors
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.*
 
@@ -40,16 +41,16 @@ internal fun FileManagerFileKind.iconTone(): KiyoriSemanticTone = when (this) {
     FileManagerFileKind.CODE -> KiyoriSemanticTone.CYAN
 }
 
-/** 与设置详情共用已有浅深色板，图标颜色和容器颜色始终成对消费。 */
+/** 文件与其他入口共用功能身份；选中时前景与容器成对切换，不能再被文件夹色覆盖。 */
 @Composable
 fun FileManagerIconBadge(icon: ImageVector, tone: KiyoriSemanticTone, size: Dp = 40.dp, selected: Boolean = false) {
-    val colors = tone.resolveSettingsIconColors()
+    val colors = kiyoriIconColors(icon, tone)
     Surface(
         modifier = Modifier.size(size), shape = KiyoriUiShapes.control,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else if (com.ai.assistance.operit.ui.components.isKiyoriFolderIcon(icon)) kiyoriFolderColors().container else colors.container,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else colors.container,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else colors.icon,
     ) {
-        KiyoriFolderIcon(icon, null, Modifier.padding(size * if (size <= 30.dp) 0.15f else 0.24f))
+        Icon(icon, null, Modifier.padding(size * if (size <= 30.dp) 0.15f else 0.24f))
     }
 }
 

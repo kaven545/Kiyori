@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.demo.wizards
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,7 +70,7 @@ fun AccessibilityWizardCard(
                         imageVector = Icons.Default.TouchApp,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.TouchApp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -130,7 +132,7 @@ fun AccessibilityWizardCard(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = kiyoriIconColor(Icons.Default.CheckCircle),
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))

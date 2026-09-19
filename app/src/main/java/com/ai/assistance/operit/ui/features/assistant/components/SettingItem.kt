@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.assistant.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,7 +64,7 @@ fun SettingItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = kiyoriIconColor(icon),
                 modifier = Modifier.size(18.dp)
             )
             

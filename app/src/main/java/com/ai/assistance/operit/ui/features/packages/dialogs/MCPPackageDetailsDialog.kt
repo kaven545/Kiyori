@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.dialogs
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -130,7 +132,7 @@ fun MCPPackageDetailsDialog(
                         imageVector = Icons.Default.Extension,
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.Extension)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -398,7 +400,7 @@ private fun MCPToolExecutionDialog(
                         imageVector = Icons.Default.Code,
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.Code)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {

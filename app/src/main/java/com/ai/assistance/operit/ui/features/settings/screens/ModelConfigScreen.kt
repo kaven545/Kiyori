@@ -2,6 +2,8 @@
 
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.annotation.SuppressLint
 import androidx.compose.animation.*
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -1451,7 +1453,7 @@ private fun ContextSummarySettingsSection(
                     Icon(
                         imageVector = Icons.Default.Analytics,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.Analytics)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(

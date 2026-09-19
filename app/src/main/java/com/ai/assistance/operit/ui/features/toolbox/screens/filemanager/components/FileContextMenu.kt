@@ -140,7 +140,7 @@ fun FileContextMenu(
                                             modifier = Modifier.weight(1f).alpha(if (action.enabled) 1f else 0.38f)) {
                                             Column(Modifier.padding(horizontal = WEB_SESSION_BROWSER_MENU_CELL_HORIZONTAL_PADDING_DP.dp,
                                                 vertical = WEB_SESSION_BROWSER_MENU_CELL_VERTICAL_PADDING_DP.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                WebSessionBrowserMenuIconBadge(imageVector = action.icon, tone = action.tone, contentDescription = null, containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp, iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp, useFolderColor = false)
+                                                WebSessionBrowserMenuIconBadge(imageVector = action.icon, tone = action.tone, contentDescription = null, containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp, iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
                                                 Spacer(Modifier.height(WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP.dp))
                                                 Text(action.label, Modifier.fillMaxWidth().height(WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp),
                                                     style = MaterialTheme.typography.labelSmall,

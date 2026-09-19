@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -655,7 +657,7 @@ private fun ModelNameTag(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = kiyoriIconColor(Icons.Default.CheckCircle)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(

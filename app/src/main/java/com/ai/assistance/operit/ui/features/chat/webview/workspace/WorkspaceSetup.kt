@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.webview.workspace
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -326,7 +328,7 @@ fun WorkspaceSetup(chatId: String, isVisible: Boolean = true, onBindWorkspace: s
                 imageVector = Icons.Default.Widgets, // 使用更通用的图标
                 contentDescription = null,
                 modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = kiyoriIconColor(Icons.Default.Widgets)
             )
             
             Spacer(modifier = Modifier.height(24.dp))

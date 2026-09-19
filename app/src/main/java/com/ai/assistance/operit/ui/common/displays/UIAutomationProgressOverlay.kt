@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.common.displays
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
@@ -461,7 +463,7 @@ private fun ProgressCard(
                     Icon(
                         imageVector = Icons.Filled.Smartphone,
                         contentDescription = stringResource(R.string.common_phone_agent),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Filled.Smartphone),
                         modifier = Modifier.size(20.dp)
                     )
                     Column(

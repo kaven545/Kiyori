@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -189,7 +191,7 @@ private fun MarketAuthorHeaderCard(
                     imageVector = Icons.Default.AccountCircle,
                     contentDescription = null,
                     modifier = Modifier.size(58.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = kiyoriIconColor(Icons.Default.AccountCircle)
                 )
             }
 

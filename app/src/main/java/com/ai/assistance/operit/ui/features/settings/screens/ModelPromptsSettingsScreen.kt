@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -1125,7 +1127,7 @@ fun ModelPromptsSettingsScreen(
                         Icon(
                             imageVector = Icons.Outlined.FileDownload,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = kiyoriIconColor(Icons.Outlined.FileDownload),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.sections
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
@@ -1478,7 +1480,7 @@ internal fun SettingsSectionHeader(
         Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = kiyoriIconColor(icon),
                 modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))

@@ -22,7 +22,7 @@ Kiyori 尚未正式发布，因此本轮不保留旧全局自定义颜色方案�
 - 亮色应用 primary 使用 Material Blue 600 `#1E88E5`，onPrimary 使用深色 `#0A1929`；secondary 使用低饱和蓝灰 `#536D79`，onSecondary 使用 `#FFFFFF`
 - `#1E88E5` 与 `#0A1929` 的对比度为 `4.821:1`；白色与该蓝色只有 `3.679:1`，因此 primary 上不使用白色普通文字。暗色 primary/secondary 分别使用 `#90CAF9` 与 `#B9CBD4`
 - 默认 AI 顶栏继续使用 background 与 onBackground，并保留细分隔线；蓝色进入发送按钮、用户消息容器、活动工具、选择态和设置控件，不形成全宽蓝色头部
-- `KiyoriSemanticTone` 为设置详情、应用壳、AI 支持页和浏览器内容工具提供蓝、绿、紫、橙、红、青和粉色的固定浅深主题图标容器；设置首页的 12 个固定入口由 `KiyoriSettingsHomeIconPalette` 提供 12 组互不重复且与功能对应的浅深色图标容器；设置页面继续由 `KiyoriSettingsTheme` 提供亮色灰白/白卡和暗色近黑/分层深灰表面
+- `KiyoriSemanticTone` 保留蓝、绿、紫、橙、红、青和粉色的固定状态与强调语义；2026-09-20 功能图标统一由 `KiyoriIconRole` 按实际图形解析，设置首页的 12 个入口各有独立身份，详见[图标规范](../architecture/kiyori_iconography.md)。`KiyoriSettingsHomeIconPalette` 保留工具箱十二色自选的持久 ID；设置页面继续由 `KiyoriSettingsTheme` 提供亮色灰白/白卡和暗色近黑/分层深灰表面
 - 删除全局自定义 primary/secondary、on-color、透明工具栏、自定义 AppBar 和强制 AppBar 前景色的 UI、DataStore 消费、角色主题绑定与 WebChat 顶层字段，不保留运行时回退
 - AI 背景媒体只在 `AIChatScreen` 内渲染；气泡、头像、聊天头部、输入区和局部字体继续由现有 AI 外观偏好及角色绑定拥有
 - Browser Home、实际网页宿主、普通地址栏、全屏搜索、底栏、窗口页、菜单和浏览器子抽屉使用固定中性色表面；菜单工具、内容对象、状态和弹窗标题可以使用小面积语义色，不改变 chrome 或网页

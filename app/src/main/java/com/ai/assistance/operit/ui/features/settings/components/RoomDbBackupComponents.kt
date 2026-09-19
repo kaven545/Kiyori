@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -71,7 +73,7 @@ fun RoomDbBackupListItem(
             Icon(
                 imageVector = Icons.Default.Storage,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = kiyoriIconColor(Icons.Default.Storage)
             )
 
             Column(modifier = Modifier.weight(1f)) {

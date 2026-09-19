@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -545,7 +547,7 @@ private fun XmlTagItem(
                 Icon(
                     Icons.Outlined.Code,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = kiyoriIconColor(Icons.Outlined.Code),
                     modifier = Modifier.size(18.dp)
                 )
 
@@ -700,7 +702,7 @@ private fun TagEditorDialog(
                             Icon(
                                 Icons.Outlined.Tag,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = kiyoriIconColor(Icons.Outlined.Tag),
                                 modifier = Modifier.size(20.dp)
                             )
                         }

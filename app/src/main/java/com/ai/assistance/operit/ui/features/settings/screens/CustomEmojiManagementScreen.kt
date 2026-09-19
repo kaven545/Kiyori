@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -127,7 +129,7 @@ fun CustomEmojiManagementScreen(
                     Icon(
                         Icons.Default.Link,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Default.Link),
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -413,7 +415,7 @@ private fun CategorySelector(
                                     Icons.Default.Star,
                                     contentDescription = stringResource(R.string.custom),
                                     modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = kiyoriIconColor(Icons.Default.Star)
                                 )
                             }
                         }

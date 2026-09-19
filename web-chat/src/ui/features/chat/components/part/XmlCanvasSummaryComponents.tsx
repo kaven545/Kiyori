@@ -80,6 +80,11 @@ export function resolveToolIconName(toolName: string): StructuredIconName {
   return 'arrow';
 }
 
+// Only content/tool identities opt in; result arrows, checkmarks and controls keep state colors.
+const ICON_ROLES: Partial<Record<StructuredIconName, string>> = {
+  file: 'document', search: 'browser', terminal: 'terminal', code: 'code', web: 'browser', difference: 'code'
+};
+
 export function StructuredIcon({
   name,
   size = 16,
@@ -93,6 +98,7 @@ export function StructuredIcon({
     <svg
       aria-hidden="true"
       className={className}
+      data-icon-role={ICON_ROLES[name]}
       fill="currentColor"
       height={size}
       viewBox="0 0 24 24"

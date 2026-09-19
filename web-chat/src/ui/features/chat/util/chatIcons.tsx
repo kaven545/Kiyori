@@ -28,7 +28,7 @@ function IconBase({
 
 export function HistoryIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="history" {...props}>
       <path d="M3 12a9 9 0 1 0 3-6.7" />
       <path d="M3 4v5h5" />
       <path d="M12 7v5l3 2" />
@@ -38,7 +38,7 @@ export function HistoryIcon(props: IconProps) {
 
 export function LinkIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="link" {...props}>
       <path d="M10 13a5 5 0 0 1 0-7l1.2-1.2a5 5 0 0 1 7.1 7.1L17 13" />
       <path d="M14 11a5 5 0 0 1 0 7l-1.2 1.2a5 5 0 0 1-7.1-7.1L7 11" />
     </IconBase>
@@ -47,7 +47,7 @@ export function LinkIcon(props: IconProps) {
 
 export function SaveIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="backup" {...props}>
       <path d="M5 4h11l3 3v13H5z" />
       <path d="M9 4v6h6V4" />
       <path d="M9 18h6" />
@@ -57,7 +57,7 @@ export function SaveIcon(props: IconProps) {
 
 export function KeyIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="security" {...props}>
       <circle cx="8" cy="15" r="4" />
       <path d="M11 15h10" />
       <path d="M17 15v-3" />
@@ -68,7 +68,7 @@ export function KeyIcon(props: IconProps) {
 
 export function PictureInPictureIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="neutral" {...props}>
       <rect height="14" rx="2.5" width="18" x="3" y="5" />
       <rect height="5" rx="1.4" width="6" x="12" y="11" />
     </IconBase>
@@ -102,7 +102,7 @@ export function StopIcon(props: IconProps) {
 
 export function MicIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="audio" {...props}>
       <rect height="10" rx="4" width="8" x="8" y="3" />
       <path d="M5 10a7 7 0 0 0 14 0" />
       <path d="M12 17v4" />
@@ -123,7 +123,7 @@ export function FullscreenIcon(props: IconProps) {
 
 export function SearchIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="browser" {...props}>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
     </IconBase>
@@ -132,7 +132,7 @@ export function SearchIcon(props: IconProps) {
 
 export function SearchOffIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="browser" {...props}>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
       <path d="M4 4 20 20" />
@@ -142,7 +142,7 @@ export function SearchOffIcon(props: IconProps) {
 
 export function PencilIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="tools" {...props}>
       <path d="m4 20 4.2-1L19 8.2 15.8 5 5 15.8 4 20Z" />
       <path d="m13.5 6.5 4 4" />
     </IconBase>
@@ -151,7 +151,7 @@ export function PencilIcon(props: IconProps) {
 
 export function TrashIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="danger" {...props}>
       <path d="M4 7h16" />
       <path d="M9 7V4h6v3" />
       <path d="m7 7 1 13h8l1-13" />
@@ -206,7 +206,7 @@ export function DragHandleIcon(props: IconProps) {
 
 export function TuneIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="tools" {...props}>
       <path d="M4 7h10" />
       <path d="M18 7h2" />
       <path d="M14 7a2 2 0 1 0 0 0Z" />
@@ -229,7 +229,7 @@ export function InfoIcon(props: IconProps) {
 
 export function DataObjectIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="code" {...props}>
       <path d="M7 6.5h10" />
       <path d="M6 10.5h12" />
       <path d="M7 14.5h10" />
@@ -288,7 +288,7 @@ export function BackIcon(props: IconProps) {
 
 export function FolderIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="folder" {...props}>
       <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5Z" />
     </IconBase>
   );
@@ -296,7 +296,7 @@ export function FolderIcon(props: IconProps) {
 
 export function ImageAttachmentIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="image" {...props}>
       <rect x="4" y="5" width="16" height="14" rx="2.5" />
       <circle cx="9" cy="10" r="1.6" />
       <path d="m7 16 3.5-3.5 2.6 2.6 2.4-2.4L17 14.2" />
@@ -306,7 +306,7 @@ export function ImageAttachmentIcon(props: IconProps) {
 
 export function AudioAttachmentIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="audio" {...props}>
       <path d="M11 7 8.2 9.8H5v4.4h3.2L11 17Z" />
       <path d="M15 9.5a4 4 0 0 1 0 5" />
       <path d="M17.8 7.2a7 7 0 0 1 0 9.6" />
@@ -316,7 +316,7 @@ export function AudioAttachmentIcon(props: IconProps) {
 
 export function VideoAttachmentIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="video" {...props}>
       <rect x="4" y="6" width="12" height="12" rx="2.5" />
       <path d="m16 10 4-2.2v8.4L16 14" />
     </IconBase>
@@ -325,7 +325,7 @@ export function VideoAttachmentIcon(props: IconProps) {
 
 export function ScreenshotMonitorIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="image" {...props}>
       <rect x="4" y="5" width="16" height="11" rx="2.4" />
       <path d="M12 16v3" />
       <path d="M8.5 20h7" />
@@ -336,7 +336,7 @@ export function ScreenshotMonitorIcon(props: IconProps) {
 
 export function CodeAttachmentIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="code" {...props}>
       <path d="m9 8-4 4 4 4" />
       <path d="m15 8 4 4-4 4" />
       <path d="m13 6-2 12" />
@@ -346,7 +346,7 @@ export function CodeAttachmentIcon(props: IconProps) {
 
 export function DescriptionAttachmentIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="document" {...props}>
       <path d="M8 4.5h6l4 4V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z" />
       <path d="M14 4.5V9h4" />
       <path d="M9 13h6" />
@@ -357,7 +357,7 @@ export function DescriptionAttachmentIcon(props: IconProps) {
 
 export function PersonIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="account" {...props}>
       <circle cx="12" cy="8" r="3.2" />
       <path d="M5.5 19a6.5 6.5 0 0 1 13 0" />
     </IconBase>
@@ -366,7 +366,7 @@ export function PersonIcon(props: IconProps) {
 
 export function GroupIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="account" {...props}>
       <circle cx="9" cy="9" r="2.5" />
       <circle cx="16" cy="10" r="2.2" />
       <path d="M4.5 19a5 5 0 0 1 9 0" />
@@ -377,7 +377,7 @@ export function GroupIcon(props: IconProps) {
 
 export function StarOutlineIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="favorite" {...props}>
       <path d="m12 3.5 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.9l6.1-.9Z" />
     </IconBase>
   );
@@ -386,6 +386,7 @@ export function StarOutlineIcon(props: IconProps) {
 export function StarFilledIcon(props: IconProps) {
   return (
     <svg
+      data-icon-role="favorite"
       fill="currentColor"
       height={props.size ?? 18}
       viewBox="0 0 24 24"
@@ -418,7 +419,7 @@ export function SwapIcon(props: IconProps) {
 
 export function LockIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="security" {...props}>
       <rect x="5" y="10" width="14" height="10" rx="2.5" />
       <path d="M8 10V7.8A4 4 0 0 1 12 4a4 4 0 0 1 4 3.8V10" />
     </IconBase>
@@ -427,7 +428,7 @@ export function LockIcon(props: IconProps) {
 
 export function BranchIcon(props: IconProps) {
   return (
-    <IconBase {...props}>
+    <IconBase data-icon-role="automation" {...props}>
       <circle cx="7" cy="6" r="2" />
       <circle cx="17" cy="18" r="2" />
       <circle cx="17" cy="6" r="2" />

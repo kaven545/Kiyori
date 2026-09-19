@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,7 +37,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
     val actualScope = if (document.kind == DocumentKind.PDF) "第 ${document.section + 1} 页" else if (revise && rangeKind != "选区") "全文" else rangeKind
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Outlined.AutoAwesome, null, tint = kiyoriIconColor(Icons.Outlined.AutoAwesome))
             Text("文档 AI", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
             DocumentIconButton("关闭 AI 面板", Icons.Outlined.Close, onClick = onClose)
         }

@@ -1,0 +1,67 @@
+package com.kiyori.design.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import org.junit.Assert.*
+import org.junit.Test
+
+class KiyoriIconColorsTest {
+    @Test
+    fun `all roles are distinguishable and readable on badges and plain surfaces`() {
+        for (dark in listOf(false, true)) {
+            val pairs = KiyoriIconRole.entries.map { resolveKiyoriIconColors(it, dark) }
+            assertEquals(pairs.size, pairs.map { it.icon }.toSet().size)
+            assertEquals(pairs.size, pairs.map { it.container }.toSet().size)
+            pairs.forEach { colors ->
+                val surfaces = if (dark) listOf(Color(0xFF121212), Color(0xFF303134))
+                    else listOf(Color.White, Color(0xFFE8EAED))
+                (surfaces + colors.container).forEach { surface ->
+                    val contrast = (maxOf(colors.icon.luminance(), surface.luminance()) + .05f) /
+                        (minOf(colors.icon.luminance(), surface.luminance()) + .05f)
+                    assertTrue("$colors on $surface: $contrast", contrast >= 3f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `glyph variants share identity and unknown plugin glyphs remain caller owned`() {
+        for (name in listOf("Download", "Folder", "SmartToy", "Extension", "Language", "MusicNote")) {
+            val expected = kiyoriIconRole(name)
+            assertNotNull(expected)
+            for (prefix in listOf("Filled", "Outlined", "Rounded", "Sharp", "TwoTone", "AutoMirrored.Filled")) {
+                assertEquals(expected, kiyoriIconRole("$prefix.$name"))
+            }
+        }
+        assertNull(kiyoriIconRole("Plugin.CustomLogo"))
+    }
+
+    @Test
+    fun `related file and content glyphs keep cross surface identities`() {
+        listOf("Download" to "FileDownload", "Folder" to "FolderOpen", "AudioFile" to "MusicNote",
+            "VideoFile" to "PlayCircle", "Code" to "DataObject", "Description" to "InsertDriveFile",
+            "Bookmark" to "BookmarkAdd").forEach { (first, second) ->
+            assertEquals(kiyoriIconRole(first), kiyoriIconRole(second))
+        }
+        assertEquals(KiyoriIconRole.NEUTRAL, kiyoriIconRole("ArrowBack"))
+        assertEquals(KiyoriIconRole.DANGER, kiyoriIconRole("FolderOff"))
+        assertNotEquals(kiyoriIconRole("Folder"), kiyoriIconRole("FolderOff"))
+    }
+
+    @Test
+    fun `settings home functional glyphs have twelve distinct identities`() {
+        val names = listOf("AccountCircle", "SmartToy", "Apps", "Language", "Download", "Folder",
+            "PlayCircle", "Audiotrack", "Shield", "Palette", "Backup", "Widgets")
+        assertEquals(12, names.map(::kiyoriIconRole).toSet().size)
+        for (dark in listOf(false, true)) {
+            assertEquals(12, names.map { resolveKiyoriIconColors(requireNotNull(kiyoriIconRole(it)), dark).icon }.toSet().size)
+        }
+    }
+
+    @Test
+    fun `settings detail no longer forks generic semantic colors`() {
+        for (dark in listOf(false, true)) for (tone in KiyoriSemanticTone.entries) {
+            assertEquals(resolveKiyoriSemanticColors(tone, dark), resolveKiyoriSettingsIconColors(tone, dark))
+        }
+    }
+}

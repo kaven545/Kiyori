@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.apppermissions
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -434,7 +436,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                             imageVector = Icons.Default.SearchOff,
                                             contentDescription = null,
                                             modifier = Modifier.size(72.dp),
-                                            tint = colorScheme.primary.copy(alpha = 0.6f)
+                                            tint = kiyoriIconColor(Icons.Default.SearchOff).copy(alpha = 0.6f)
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
@@ -531,7 +533,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                                 imageVector = Icons.Default.Android,
                                                 contentDescription = selectedApp?.name,
                                                 modifier = Modifier.size(40.dp),
-                                                tint = colorScheme.primary
+                                                tint = kiyoriIconColor(Icons.Default.Android)
                                         )
 
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -667,7 +669,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                             imageVector = Icons.Default.Shield,
                                             contentDescription = null,
                                             modifier = Modifier.size(96.dp).padding(8.dp),
-                                            tint = colorScheme.primary.copy(alpha = 0.6f)
+                                            tint = kiyoriIconColor(Icons.Default.Shield).copy(alpha = 0.6f)
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
@@ -906,7 +908,7 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
                             imageVector = Icons.Default.Android,
                             contentDescription = app.name,
                             modifier = Modifier.size(32.dp),
-                            tint = colorScheme.primary
+                            tint = kiyoriIconColor(Icons.Default.Android)
                     )
                 }
             }

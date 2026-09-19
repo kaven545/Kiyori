@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.market
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
@@ -843,7 +845,7 @@ private fun UnifiedMarketDetailSectionCard(
                     Icon(
                         imageVector = section.icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(section.icon),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -916,7 +918,7 @@ private fun UnifiedMarketDetailMetadataRow(
             Icon(
                 imageVector = row.icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = kiyoriIconColor(row.icon),
                 modifier = Modifier.size(18.dp).padding(top = 2.dp)
             )
         }

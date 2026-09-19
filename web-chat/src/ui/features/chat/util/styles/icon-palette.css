@@ -1,0 +1,33 @@
+/* Generated from KiyoriIconColors.kt; only functional SVGs opt in. */
+[data-icon-role="neutral"] { color: var(--kiyori-icon-neutral); }
+[data-icon-role="browser"] { color: var(--kiyori-icon-browser); }
+[data-icon-role="link"] { color: var(--kiyori-icon-link); }
+[data-icon-role="account"] { color: var(--kiyori-icon-account); }
+[data-icon-role="download"] { color: var(--kiyori-icon-download); }
+[data-icon-role="upload"] { color: var(--kiyori-icon-upload); }
+[data-icon-role="ai"] { color: var(--kiyori-icon-ai); }
+[data-icon-role="extension"] { color: var(--kiyori-icon-extension); }
+[data-icon-role="folder"] { color: var(--kiyori-icon-folder); }
+[data-icon-role="document"] { color: var(--kiyori-icon-document); }
+[data-icon-role="code"] { color: var(--kiyori-icon-code); }
+[data-icon-role="terminal"] { color: var(--kiyori-icon-terminal); }
+[data-icon-role="image"] { color: var(--kiyori-icon-image); }
+[data-icon-role="video"] { color: var(--kiyori-icon-video); }
+[data-icon-role="audio"] { color: var(--kiyori-icon-audio); }
+[data-icon-role="security"] { color: var(--kiyori-icon-security); }
+[data-icon-role="history"] { color: var(--kiyori-icon-history); }
+[data-icon-role="appearance"] { color: var(--kiyori-icon-appearance); }
+[data-icon-role="tools"] { color: var(--kiyori-icon-tools); }
+[data-icon-role="backup"] { color: var(--kiyori-icon-backup); }
+[data-icon-role="network"] { color: var(--kiyori-icon-network); }
+[data-icon-role="warning"] { color: var(--kiyori-icon-warning); }
+[data-icon-role="danger"] { color: var(--kiyori-icon-danger); }
+[data-icon-role="success"] { color: var(--kiyori-icon-success); }
+[data-icon-role="favorite"] { color: var(--kiyori-icon-favorite); }
+[data-icon-role="storage"] { color: var(--kiyori-icon-storage); }
+[data-icon-role="reading"] { color: var(--kiyori-icon-reading); }
+[data-icon-role="automation"] { color: var(--kiyori-icon-automation); }
+
+/* Disabled controls retain their parent's state color rather than an enabled identity. */
+button:disabled [data-icon-role],
+[aria-disabled="true"] [data-icon-role] { color: inherit; }

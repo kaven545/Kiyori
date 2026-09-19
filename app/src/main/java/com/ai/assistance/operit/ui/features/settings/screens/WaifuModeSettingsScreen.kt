@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -133,7 +135,7 @@ fun WaifuModeSettingsScreen(
                         Icon(
                             Icons.Default.Face,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = kiyoriIconColor(Icons.Default.Face),
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -169,7 +171,7 @@ fun WaifuModeSettingsScreen(
                     Icon(
                         Icons.Default.Link,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Default.Link),
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))

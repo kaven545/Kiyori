@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.speechtotext
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -80,7 +82,7 @@ fun SpeechToTextScreen(navController: NavController) {
                 imageVector = Icons.Default.Mic,
                 contentDescription = null,
                 modifier = Modifier.size(72.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = kiyoriIconColor(Icons.Default.Mic)
             )
             
             Spacer(modifier = Modifier.height(16.dp))

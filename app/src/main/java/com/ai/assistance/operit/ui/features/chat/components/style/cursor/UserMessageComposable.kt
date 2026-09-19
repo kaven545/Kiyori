@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.cursor
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.graphics.Bitmap
 import android.util.Base64
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -345,7 +347,7 @@ fun UserMessageComposable(
                             Icon(
                                 imageVector = Icons.Default.Image,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = kiyoriIconColor(Icons.Default.Image)
                             )
                             Text(
                                 text = stringResource(R.string.image_preview),

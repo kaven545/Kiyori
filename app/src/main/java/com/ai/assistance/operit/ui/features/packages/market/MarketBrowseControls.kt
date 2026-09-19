@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.market
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -89,7 +91,7 @@ fun MarketStatsSummary(
                 Icons.Outlined.Download,
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = kiyoriIconColor(Icons.Outlined.Download)
             )
             Text(
                 text = stringResource(R.string.market_stat_downloads_short, downloads),

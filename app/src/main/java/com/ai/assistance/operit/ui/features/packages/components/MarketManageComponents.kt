@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
@@ -464,7 +466,7 @@ fun RowScope.MarketManagePrimaryActionButton(
             imageVector = icon,
             contentDescription = label,
             modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.primary
+            tint = kiyoriIconColor(icon)
         )
     }
 }

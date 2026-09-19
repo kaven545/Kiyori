@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Context
 import android.net.Uri
 import com.ai.assistance.operit.util.AppLogger
@@ -132,7 +134,7 @@ private fun PlatformButton(
                 shape = RoundedCornerShape(8.dp),
                 colors =
                         CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                                containerColor = com.ai.assistance.operit.ui.components.kiyoriIconColors(icon).container
                         )
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -140,7 +142,7 @@ private fun PlatformButton(
                         imageVector = icon,
                         contentDescription = text,
                         modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(icon)
                 )
             }
         }

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components.attachments
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -215,7 +217,7 @@ fun AttachmentViewerDialog(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = kiyoriIconColor(icon)
                         )
                         Text(
                             text = attachment.filename,

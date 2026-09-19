@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.sections
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
@@ -639,7 +641,7 @@ private fun ApiKeyItem(
         Icon(
             imageVector = Icons.Default.Key,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = kiyoriIconColor(Icons.Default.Key),
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -671,7 +673,7 @@ private fun ApiKeyItem(
             Icon(
                 Icons.Outlined.Edit,
                 contentDescription = stringResource(R.string.edit_api_key), 
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = kiyoriIconColor(Icons.Outlined.Edit),
                 modifier = Modifier.size(16.dp)
             )
         }

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -173,7 +175,7 @@ fun LanguageItem(
         Icon(
             imageVector = Icons.Default.Language,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
+            tint = kiyoriIconColor(Icons.Default.Language)
         )
         
         Column(

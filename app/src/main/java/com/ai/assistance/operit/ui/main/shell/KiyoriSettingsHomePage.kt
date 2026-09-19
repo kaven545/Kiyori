@@ -502,7 +502,7 @@ private fun KiyoriSettingsHomeRow(
     onOpenMoreFeatures: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val iconColors = entry.iconPalette.resolveSettingsHomeIconColors()
+    val iconColors = com.ai.assistance.operit.ui.components.kiyoriIconColors(entry.icon)
     val isInteractive = entry.action != KiyoriSettingsHomeAction.NONE
     Row(
         modifier =
@@ -540,8 +540,7 @@ private fun KiyoriSettingsHomeRow(
             modifier =
                 Modifier
                     .size(34.dp)
-                    .background(if (com.ai.assistance.operit.ui.components.isKiyoriFolderIcon(entry.icon))
-                        com.kiyori.design.theme.kiyoriFolderColors().container else iconColors.container, KiyoriUiShapes.control),
+                    .background(iconColors.container, KiyoriUiShapes.control),
             contentAlignment = Alignment.Center,
         ) {
             KiyoriFolderIcon(

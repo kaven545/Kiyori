@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components.part
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,7 +81,7 @@ fun FileDiffDisplay(diff: FileDiff) {
             Icon(
                 imageVector = Icons.Default.Difference,
                 contentDescription = "File Diff",
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                tint = kiyoriIconColor(Icons.Default.Difference).copy(alpha = 0.7f),
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))

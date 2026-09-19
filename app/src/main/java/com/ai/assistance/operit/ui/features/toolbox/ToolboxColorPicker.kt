@@ -49,7 +49,7 @@ internal fun ToolboxColorPicker(tool: ToolboxItem, preferences: ToolboxPreferenc
                     ).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ToolboxToolIcon(tool, color?.let { mapOf(tool.id to it.name) }.orEmpty(), compact = true)
-                        Text(color?.let(toolboxColorLabels::getValue) ?: "默认 · 中性灰", Modifier.weight(1f))
+                        Text(color?.let(toolboxColorLabels::getValue) ?: "默认 · 功能配色", Modifier.weight(1f))
                         RadioButton(selected = selected, onClick = null, enabled = !preferences.saving)
                     }
                 }

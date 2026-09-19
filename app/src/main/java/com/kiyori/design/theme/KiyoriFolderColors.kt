@@ -5,9 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
-/** 使用用户参考图主体的黄色；浅深主题保持原色，只调整承托背景。 */
+/** 金色文件夹在浅色表面使用深金前景，暗色表面使用亮金，保证小图标轮廓可读。 */
 internal fun resolveKiyoriFolderColors(isDark: Boolean): KiyoriSemanticColors =
-    KiyoriSemanticColors(Color(0xFFFFDA72), if (isDark) Color(0xFF3C3015) else Color(0xFFFFF4CE))
+    resolveKiyoriIconColors(KiyoriIconRole.FOLDER, isDark)
 
 @Composable
 internal fun kiyoriFolderColors(): KiyoriSemanticColors =

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.dialogs
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.ai.assistance.operit.util.AppLogger
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -76,7 +78,7 @@ fun ScriptExecutionDialog(
                         imageVector = Icons.Default.Code,
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.Code)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {

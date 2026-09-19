@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.sections
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -139,7 +141,7 @@ internal fun ThemeSettingsCharacterBindingInfoCard(
             Icon(
                 Icons.Default.Link,
                 contentDescription = stringResource(R.string.bind),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = kiyoriIconColor(Icons.Default.Link),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -2901,7 +2903,7 @@ internal fun ThemeSettingsSectionTitle(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = kiyoriIconColor(icon),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(

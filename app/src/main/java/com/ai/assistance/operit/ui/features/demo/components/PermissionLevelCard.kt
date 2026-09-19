@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.demo.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -260,7 +262,7 @@ fun PermissionLevelCard(
                         Icon(
                                 Icons.Default.CheckCircle,
                                 contentDescription = stringResource(R.string.current_level_in_use),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = kiyoriIconColor(Icons.Default.CheckCircle),
                                 modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1265,7 +1267,7 @@ private fun RootPermissionSection(
                 Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = kiyoriIconColor(Icons.Default.Lock),
                         modifier = Modifier.size(16.dp)
                 )
 

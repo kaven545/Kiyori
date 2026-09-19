@@ -2623,8 +2623,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 continue
             if index < stable_id_consumer_indices[0] or index == page_source_consumer_index:
                 symbols.append("KiyoriSemanticTone")
-            # 统一工具箱删除一个只引用 stable-id tone 的旧卡片消费者，双引用消费者数量不变。
-            if index < stable_id_consumer_indices[0] - 5 or index == page_source_consumer_index:
+            # 图标身份解析收敛到共享组件；旧页面移除五项 import，共享组件增加两项。
+            if index < stable_id_consumer_indices[0] - 6 or index == page_source_consumer_index:
                 symbols.append("resolveColors")
             if index in stable_id_consumer_indices:
                 symbols.append("kiyoriSemanticToneForStableId")

@@ -485,7 +485,7 @@ private fun KiyoriPermissionRow(
     val context = LocalContext.current
     val colors = LocalKiyoriSettingsColors.current
     val metadata = kiyoriPermissionMetadata(permissionId)
-    val iconColors = metadata.tone.resolveSettingsIconColors()
+    val iconColors = com.ai.assistance.operit.ui.components.kiyoriIconColors(metadata.icon, metadata.tone)
     val statusColors = kiyoriPermissionStatusTone(status).resolveSettingsIconColors()
     val action =
         resolveKiyoriPermissionAction(

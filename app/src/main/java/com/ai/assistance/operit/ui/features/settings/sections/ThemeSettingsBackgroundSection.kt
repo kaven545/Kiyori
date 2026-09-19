@@ -2,6 +2,8 @@
 
 package com.ai.assistance.operit.ui.features.settings.sections
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Context
 import android.net.Uri
 import android.view.LayoutInflater
@@ -231,7 +233,7 @@ internal fun ThemeSettingsBackgroundSection(
                                 Icon(
                                     imageVector = Icons.Default.Crop,
                                     contentDescription = stringResource(R.string.theme_recrop),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = kiyoriIconColor(Icons.Default.Crop),
                                 )
                             }
                         } else {

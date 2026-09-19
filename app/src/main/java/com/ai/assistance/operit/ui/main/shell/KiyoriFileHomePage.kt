@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Intent
 import android.provider.MediaStore
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerScreen
@@ -211,7 +213,7 @@ internal fun KiyoriFileManagementPage(
                     else -> {
                         KiyoriCollapsingSettingsHeader("文件管理", {}, KiyoriSettingsNavigationIcon.BACK,
                             headerAction = { Row {
-                                IconButton({ onPage("search") }) { Icon(Icons.Outlined.Search, "搜索文件", tint = MaterialTheme.colorScheme.primary) }
+                                IconButton({ onPage("search") }) { Icon(Icons.Outlined.Search, "搜索文件", tint = kiyoriIconColor(Icons.Outlined.Search)) }
                                 IconButton(onOpenSettings) { Icon(Icons.Outlined.Settings, "文件管理器设置",
                                     tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon) }
                             } }, headerActionWidth = 96.dp, statusBarHeight = 0.dp,

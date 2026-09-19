@@ -6,10 +6,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
 /**
- * 设置首页固定十二入口的产品语义色。
+ * 工具箱十二种自选颜色的稳定存储标识。
  *
- * 这里不复用七色通用语义枚举，因为设置首页需要让每个入口在同一屏内保持可区分性；
- * 浅色和深色分别定义，避免仅靠透明度或同色深浅制造难以识别的重复入口。
+ * 枚举名称作为工具箱已保存颜色 ID 保持兼容；实际颜色统一由功能身份色板解析。
+ * 保留已存储颜色的色相含义；设置首页按真实图形解析功能身份。
  */
 internal enum class KiyoriSettingsHomeIconPalette {
     ACCOUNT_CONNECTION,
@@ -30,61 +30,23 @@ internal fun resolveKiyoriSettingsHomeIconColors(
     palette: KiyoriSettingsHomeIconPalette,
     isDark: Boolean,
 ): KiyoriSemanticColors =
-    if (isDark) {
+    resolveKiyoriIconColors(
         when (palette) {
-            KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION ->
-                KiyoriSemanticColors(Color(0xFF67D7A5), Color(0xFF17382D))
-            KiyoriSettingsHomeIconPalette.AI_ASSISTANT ->
-                KiyoriSemanticColors(Color(0xFFB7A7FF), Color(0xFF2D254A))
-            KiyoriSettingsHomeIconPalette.MINI_APP ->
-                KiyoriSemanticColors(Color(0xFF66D9C8), Color(0xFF153B36))
-            KiyoriSettingsHomeIconPalette.BROWSER ->
-                KiyoriSemanticColors(Color(0xFF90CAF9), Color(0xFF163044))
-            KiyoriSettingsHomeIconPalette.VIDEO_PLAYER ->
-                KiyoriSemanticColors(Color(0xFFFF8A8A), Color(0xFF472323))
-            KiyoriSettingsHomeIconPalette.MUSIC_PLAYER ->
-                KiyoriSemanticColors(Color(0xFFFFD166), Color(0xFF493B16))
-            KiyoriSettingsHomeIconPalette.AD_BLOCKER ->
-                KiyoriSemanticColors(Color(0xFFD7A86E), Color(0xFF44311F))
-            KiyoriSettingsHomeIconPalette.DOWNLOADS ->
-                KiyoriSemanticColors(Color(0xFFFFB76A), Color(0xFF432B16))
-            KiyoriSettingsHomeIconPalette.FILE_MANAGER ->
-                KiyoriSemanticColors(Color(0xFFB5CC75), Color(0xFF323A1C))
-            KiyoriSettingsHomeIconPalette.APPEARANCE ->
-                KiyoriSemanticColors(Color(0xFFF49AC0), Color(0xFF452336))
-            KiyoriSettingsHomeIconPalette.DATA_BACKUP ->
-                KiyoriSemanticColors(Color(0xFF9FA8FF), Color(0xFF252D4A))
-            KiyoriSettingsHomeIconPalette.MORE_FEATURES ->
-                KiyoriSemanticColors(Color(0xFF62DDE4), Color(0xFF17373B))
-        }
-    } else {
-        when (palette) {
-            KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION ->
-                KiyoriSemanticColors(Color(0xFF1B8D5F), Color(0xFFE6F5EE))
-            KiyoriSettingsHomeIconPalette.AI_ASSISTANT ->
-                KiyoriSemanticColors(Color(0xFF7056D9), Color(0xFFF0ECFF))
-            KiyoriSettingsHomeIconPalette.MINI_APP ->
-                KiyoriSemanticColors(Color(0xFF00897B), Color(0xFFE2F5F2))
-            KiyoriSettingsHomeIconPalette.BROWSER ->
-                KiyoriSemanticColors(Color(0xFF1E88E5), Color(0xFFE8F3FE))
-            KiyoriSettingsHomeIconPalette.VIDEO_PLAYER ->
-                KiyoriSemanticColors(Color(0xFFD64545), Color(0xFFFDEAEA))
-            KiyoriSettingsHomeIconPalette.MUSIC_PLAYER ->
-                KiyoriSemanticColors(Color(0xFFB77900), Color(0xFFFFF5D6))
-            KiyoriSettingsHomeIconPalette.AD_BLOCKER ->
-                KiyoriSemanticColors(Color(0xFF8D5A2B), Color(0xFFF8EEE5))
-            KiyoriSettingsHomeIconPalette.DOWNLOADS ->
-                KiyoriSemanticColors(Color(0xFFC66A13), Color(0xFFFFF0DF))
-            KiyoriSettingsHomeIconPalette.FILE_MANAGER ->
-                KiyoriSemanticColors(Color(0xFF708238), Color(0xFFF0F4DF))
-            KiyoriSettingsHomeIconPalette.APPEARANCE ->
-                KiyoriSemanticColors(Color(0xFFC8467D), Color(0xFFFCEAF2))
-            KiyoriSettingsHomeIconPalette.DATA_BACKUP ->
-                KiyoriSemanticColors(Color(0xFF4055B5), Color(0xFFE9ECFF))
-            KiyoriSettingsHomeIconPalette.MORE_FEATURES ->
-                KiyoriSemanticColors(Color(0xFF00838F), Color(0xFFE2F5F6))
-        }
-    }
+            KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION -> KiyoriIconRole.ACCOUNT
+            KiyoriSettingsHomeIconPalette.AI_ASSISTANT -> KiyoriIconRole.AI
+            KiyoriSettingsHomeIconPalette.MINI_APP -> KiyoriIconRole.DOWNLOAD
+            KiyoriSettingsHomeIconPalette.BROWSER -> KiyoriIconRole.BROWSER
+            KiyoriSettingsHomeIconPalette.DOWNLOADS -> KiyoriIconRole.TOOLS
+            KiyoriSettingsHomeIconPalette.FILE_MANAGER -> KiyoriIconRole.SECURITY
+            KiyoriSettingsHomeIconPalette.VIDEO_PLAYER -> KiyoriIconRole.DANGER
+            KiyoriSettingsHomeIconPalette.MUSIC_PLAYER -> KiyoriIconRole.FAVORITE
+            KiyoriSettingsHomeIconPalette.AD_BLOCKER -> KiyoriIconRole.HISTORY
+            KiyoriSettingsHomeIconPalette.APPEARANCE -> KiyoriIconRole.AUDIO
+            KiyoriSettingsHomeIconPalette.DATA_BACKUP -> KiyoriIconRole.BACKUP
+            KiyoriSettingsHomeIconPalette.MORE_FEATURES -> KiyoriIconRole.NETWORK
+        },
+        isDark,
+    )
 
 @Composable
 internal fun KiyoriSettingsHomeIconPalette.resolveSettingsHomeIconColors(): KiyoriSemanticColors {

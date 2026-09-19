@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.startup.screens
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import android.content.Context
 import com.ai.assistance.operit.util.AppLogger
 import androidx.compose.animation.AnimatedContent
@@ -416,7 +418,7 @@ fun PluginStatusItem(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription =
                                     stringResource(id = R.string.plugin_loading_success),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = kiyoriIconColor(Icons.Default.CheckCircle),
                             modifier = Modifier.size(24.dp)
                     )
                 }

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.floating.ui.window.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -201,16 +203,14 @@ private fun AttachmentOption(icon: ImageVector, label: String, onClick: () -> Un
                 .size(50.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(
-                    MaterialTheme.colorScheme.secondaryContainer.copy(
-                        alpha = 0.7f
-                    )
+                    com.ai.assistance.operit.ui.components.kiyoriIconColors(icon).container
                 ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = kiyoriIconColor(icon),
                 modifier = Modifier.size(22.dp)
             )
         }

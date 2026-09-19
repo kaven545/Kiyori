@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -176,7 +178,7 @@ internal fun ToolboxPage(
                     headerAction = {
                         Row {
                             IconButton(onClick = { onSearchChange(true) }) {
-                                Icon(Icons.Outlined.Search, "搜索工具", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.Search, "搜索工具", tint = kiyoriIconColor(Icons.Outlined.Search))
                             }
                             IconButton(onClick = onOpenSettings) {
                                 Icon(Icons.Outlined.Settings, "工具箱设置",
@@ -215,7 +217,7 @@ internal fun ToolboxPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (matches.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 32.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(Icons.Outlined.SearchOff, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.SearchOff, null, Modifier.size(40.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff))
                                 Text("未找到相关工具", style = MaterialTheme.typography.titleMedium)
                                 Text("试试更短的名称，或输入 PDF、朗读等用途。", style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -289,7 +291,6 @@ internal fun ToolboxPage(
                         onClick = { if (!preferences.saving) { afterDismiss = { open(tool) }; dismiss() } })
                     val favorite = tool.id in preferences.value?.favorites.orEmpty()
                     ToolboxMenuAction(if (favorite) "移出常用" else "添加到常用", if (favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
-                        tone = KiyoriSettingsHomeIconPalette.MUSIC_PLAYER,
                         enabled = preferences.value != null && !preferences.saving,
                         onClick = { scope.launch {
                             if (preferences.save { updateFavorites { if (tool.id in it) it - tool.id else it + tool.id } }) dismiss()
@@ -301,13 +302,7 @@ internal fun ToolboxPage(
                         Triple(ToolboxMove.PREVIOUS, "前移", Icons.Outlined.ArrowUpward),
                         Triple(ToolboxMove.NEXT, "后移", Icons.Outlined.ArrowDownward),
                     ).forEach { (move, label, icon) ->
-                        val tone = when (move) {
-                            ToolboxMove.FIRST -> KiyoriSettingsHomeIconPalette.MINI_APP
-                            ToolboxMove.LAST -> KiyoriSettingsHomeIconPalette.DATA_BACKUP
-                            ToolboxMove.PREVIOUS -> KiyoriSettingsHomeIconPalette.DOWNLOADS
-                            ToolboxMove.NEXT -> KiyoriSettingsHomeIconPalette.APPEARANCE
-                        }
-                        ToolboxMenuAction(label, icon, tone,
+                        ToolboxMenuAction(label, icon,
                             enabled = preferences.value != null && !preferences.saving && moveToolboxItem(groupIds, tool.id, move) != groupIds,
                             onClick = { scope.launch {
                                 // 在 DataStore 原子事务内重新解析顺序，不使用打开菜单时的过期下标。
@@ -327,10 +322,9 @@ internal fun ToolboxPage(
                         enabled = preferences.value != null && !preferences.saving,
                         onClick = { afterDismiss = { movingId = tool.id }; dismiss() })
                     ToolboxMenuAction("设置颜色", Icons.Outlined.Palette,
-                        tone = KiyoriSettingsHomeIconPalette.APPEARANCE,
                         enabled = preferences.value != null && !preferences.saving,
                         onClick = { afterDismiss = { coloringId = tool.id }; dismiss() })
-                    ToolboxMenuAction("工具说明", Icons.Outlined.Info, tone = KiyoriSettingsHomeIconPalette.MORE_FEATURES, enabled = !preferences.saving,
+                    ToolboxMenuAction("工具说明", Icons.Outlined.Info, enabled = !preferences.saving,
                         onClick = { if (!preferences.saving) { afterDismiss = { details = tool }; dismiss() } })
                     ToolboxPreferenceNotice(preferences)
                     TextButton(onClick = dismiss, enabled = !preferences.saving, modifier = Modifier.fillMaxWidth(),
@@ -351,7 +345,7 @@ internal fun ToolboxPage(
 private fun ToolboxChips(tools: List<ToolboxItem>, palette: Map<String, String>, onOpen: (ToolboxItem) -> Unit, onMenu: (ToolboxItem) -> Unit) {
     FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         tools.forEach { tool -> key(tool.id) {
-            val colors = toolboxColors(tool.id, palette)
+            val colors = toolboxColors(tool, palette)
             // 胶囊视觉约 38dp，独立触控区域至少 48dp；不牺牲大字体与无障碍来提高密度。
             Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).combinedClickable(role = Role.Button, onClick = { onOpen(tool) },
                 onLongClickLabel = "${tool.title}的更多操作", onLongClick = { onMenu(tool) }), contentAlignment = Alignment.Center) {
@@ -400,25 +394,22 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
 
 @Composable
 internal fun ToolboxToolIcon(tool: ToolboxItem, palette: Map<String, String>, compact: Boolean = false) {
-    val colors = toolboxColors(tool.id, palette)
+    val colors = toolboxColors(tool, palette)
     Surface(shape = MaterialTheme.shapes.medium, color = colors.container) {
         Icon(tool.icon, null, Modifier.padding(if (compact) 7.dp else 10.dp).size(if (compact) 18.dp else 22.dp), tint = colors.icon)
     }
 }
 
 @Composable
-internal fun toolboxColors(id: String, assignments: Map<String, String>) =
-    KiyoriSettingsHomeIconPalette.entries.firstOrNull { it.name == assignments[id] }
+internal fun toolboxColors(tool: ToolboxItem, assignments: Map<String, String>) =
+    KiyoriSettingsHomeIconPalette.entries.firstOrNull { it.name == assignments[tool.id] }
         ?.resolveSettingsHomeIconColors()
-        ?: KiyoriSettingsHomeIconPalette.BROWSER.resolveSettingsHomeIconColors().copy(
-            icon = MaterialTheme.colorScheme.onSurfaceVariant,
-            container = MaterialTheme.colorScheme.surfaceVariant,
-        )
+        ?: com.ai.assistance.operit.ui.components.kiyoriIconColors(tool.icon)
 
 @Composable
-private fun ToolboxMenuAction(label: String, icon: ImageVector, tone: KiyoriSettingsHomeIconPalette = KiyoriSettingsHomeIconPalette.BROWSER,
+private fun ToolboxMenuAction(label: String, icon: ImageVector,
     enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = tone.resolveSettingsHomeIconColors()
+    val colors = com.ai.assistance.operit.ui.components.kiyoriIconColors(icon)
     TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.dialogs
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.util.AppLogger
 import androidx.compose.foundation.rememberScrollState
@@ -257,7 +259,7 @@ fun PackageDetailsDialog(
                             imageVector = Icons.Default.Extension,
                             contentDescription = null,
                             modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = kiyoriIconColor(Icons.Default.Extension)
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -836,7 +838,7 @@ private fun ToolPkgPluginConfigCard(
                         imageVector = Icons.Outlined.Tune,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Outlined.Tune)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -889,7 +891,7 @@ private fun ToolPkgWorkflowTemplatesCard(
                         imageVector = Icons.Default.AccountTree,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.AccountTree)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {

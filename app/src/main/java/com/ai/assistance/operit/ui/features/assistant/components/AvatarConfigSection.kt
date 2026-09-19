@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.assistant.components
 
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -167,7 +169,7 @@ fun AvatarConfigSection(
                     Icon(
                         imageVector = Icons.Default.AddPhotoAlternate,
                         contentDescription = stringResource(R.string.import_model),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = kiyoriIconColor(Icons.Default.AddPhotoAlternate)
                     )
                 }
             }
