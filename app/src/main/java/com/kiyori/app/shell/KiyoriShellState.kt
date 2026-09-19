@@ -488,7 +488,7 @@ data class KiyoriShellState(
             primaryDestination == PrimaryDestination.MINI_APP_HOME && toolboxSearching ->
                 KiyoriShellBackTransition(copy(toolboxSearching = false), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME && fileHomePage != null ->
-                KiyoriShellBackTransition(copy(fileHomePage = null), KiyoriShellBackResult.CONSUMED)
+                KiyoriShellBackTransition(copy(fileHomePage = if (fileHomePage.startsWith("quick-files:")) "quick" else null), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.MINI_APP_HOME && toolboxReturnToAi ->
                 KiyoriShellBackTransition(showSoftwareHomePage(SoftwareHomePage.AI_HOME), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
@@ -547,7 +547,7 @@ internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
     KiyoriShellState(
         toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,
         toolboxSearching = values.getOrNull(21) as? Boolean ?: false,
-        fileHomePage = (values.getOrNull(22) as? String)?.takeIf { it in setOf("search", "types", "quick", "storage") },
+        fileHomePage = (values.getOrNull(22) as? String)?.takeIf { it in setOf("search", "types", "quick", "storage") || it.startsWith("files:") || it.startsWith("quick-files:") },
         primaryDestination = PrimaryDestination.valueOf(values[0] as String),
         softwareHomePage = SoftwareHomePage.valueOf(values[1] as String),
         child =

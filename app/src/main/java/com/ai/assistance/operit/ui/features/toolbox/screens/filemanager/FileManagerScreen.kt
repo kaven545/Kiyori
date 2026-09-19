@@ -110,21 +110,26 @@ fun FileManagerScreen(
     onOpenAiDialogue: () -> Unit,
     onOpenBrowser: (() -> Unit)? = null,
     onOpenBrowserUrl: ((String) -> Unit)? = null,
+    shortcutStart: com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerShortcutScope? = null,
 ) {
     // 与设置页相同的主题必须包住全部弹层，避免兄弟弹层回到外层主题。
     KiyoriSettingsTheme {
         val manager = sessionViewModel ?: rememberFileManagerViewModel(LocalContext.current)
-        if (categoryStart != null && !manager.categoryCatalog.showingLocation) {
-            androidx.compose.runtime.LaunchedEffect(categoryStart) { manager.categoryCatalog.enter(categoryStart) }
-            androidx.compose.runtime.key(categoryStart) {
-                if (manager.categoryCatalog.category == categoryStart)
+        if ((categoryStart != null || shortcutStart != null) && !manager.categoryCatalog.showingLocation) {
+            androidx.compose.runtime.LaunchedEffect(categoryStart, shortcutStart) {
+                if (shortcutStart != null) manager.categoryCatalog.enterShortcut(shortcutStart)
+                else if (categoryStart != null) manager.categoryCatalog.enter(categoryStart)
+            }
+            androidx.compose.runtime.key(categoryStart, shortcutStart) {
+                if (shortcutStart != null && manager.categoryCatalog.shortcut == shortcutStart ||
+                    shortcutStart == null && manager.categoryCatalog.shortcut == null && manager.categoryCatalog.category == categoryStart)
                     FileManagerCategoryScreen(manager, onBack, onOpenSettings, modifier, onOpenAiDialogue, onOpenBrowser)
             }
         } else {
             FileManagerContent(
-                onBack = { if (categoryStart != null) manager.categoryCatalog.showingLocation = false else onBack() },
+                onBack = { if (categoryStart != null || shortcutStart != null) manager.categoryCatalog.showingLocation = false else onBack() },
                 onOpenSettings, modifier, manager, onOpenAiDialogue, onOpenBrowser, onOpenBrowserUrl,
-                returnToCategory = categoryStart != null,
+                returnToCategory = categoryStart != null || shortcutStart != null,
             )
         }
     }

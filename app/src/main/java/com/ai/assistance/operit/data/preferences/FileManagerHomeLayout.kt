@@ -33,7 +33,8 @@ data class FileManagerHomeLayout(val order: List<String> = emptyList(), val hidd
 
 /** 稳定身份与目标分离；改名/排序不影响入口指向。目录和应用不执行任意 URI 或 shell 命令。 */
 @Serializable
-data class FileManagerHomeShortcut(val id: String, val title: String, val target: String, val application: Boolean = false)
+data class FileManagerHomeShortcut(val id: String, val title: String, val target: String, val application: Boolean = false,
+    val directories: List<String> = emptyList())
 
 fun FileManagerSettings.homeLayout(group: String): FileManagerHomeLayout = homeLayouts[group] ?: FileManagerHomeLayout()
 

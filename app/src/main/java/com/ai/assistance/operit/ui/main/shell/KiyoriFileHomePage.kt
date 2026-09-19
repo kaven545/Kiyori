@@ -1,6 +1,10 @@
 package com.ai.assistance.operit.ui.main.shell
 
 import android.content.Intent
+import android.provider.MediaStore
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerScreen
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerShortcutScope
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerShortcutRoots
 import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +44,6 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import kotlinx.coroutines.*
-import java.io.File
 
 internal data class KiyoriFileHomeEntry(val id: String, val title: String, val detail: String,
     val icon: ImageVector, val tone: KiyoriSemanticTone, val shortcut: FileManagerHomeShortcut? = null)
@@ -75,6 +78,7 @@ internal fun KiyoriFileManagementPage(
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var opening by remember { mutableStateOf(false) }
+    var configureApplication by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
     var capacityRefresh by remember { mutableIntStateOf(0) }
     val root = remember { Environment.getExternalStorageDirectory().absolutePath }
     val capacity = rememberDeviceStorageCapacity(root, capacityRefresh,
@@ -108,8 +112,13 @@ internal fun KiyoriFileManagementPage(
                 else -> it.count }, it.icon, it.tone)
     }
     val quick = shortcuts.map { entry -> KiyoriFileHomeEntry(entry.id, entry.title,
-        if (entry.application) "应用" else "目录", if (entry.application) Icons.Outlined.Apps else Icons.Outlined.Folder,
-        if (entry.application) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.ORANGE, entry) }
+        if (entry.application) "应用文件" else "目录文件", when (entry.id) {
+            "downloads" -> Icons.Outlined.Download
+            "camera" -> Icons.Outlined.PhotoCamera
+            "screenshots" -> Icons.Outlined.Screenshot
+            "documents" -> Icons.Outlined.Description
+            else -> if (entry.application) Icons.Outlined.Apps else Icons.Outlined.Folder
+        }, if (entry.application) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.ORANGE, entry) }
     val locations = storage.map { KiyoriFileHomeEntry(it.kind.name, it.title,
         when (it.kind) {
             KiyoriFileStorageKind.INTERNAL -> capacity.compactLabel()
@@ -121,16 +130,15 @@ internal fun KiyoriFileManagementPage(
         opening = true
         scope.launch {
             try {
-                if (entry.application) {
-                    val intent = withContext(Dispatchers.IO) { context.packageManager.getLaunchIntentForPackage(entry.target) }
-                    checkNotNull(intent) { "应用已卸载或没有可用的启动入口，请在快捷访问中移除或重新添加。" }
-                    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (entry.application && entry.directories.isEmpty()) {
+                    configureApplication = entry
                 } else {
-                    withContext(Dispatchers.IO) {
-                        val folder = File(entry.target)
-                        check(folder.isDirectory && folder.canRead()) { "目录不存在或没有读取权限，请检查路径或文件访问权限。" }
+                    val paths = withContext(Dispatchers.IO) {
+                        validateFileShortcutDirectories(root, if (entry.application) entry.directories else listOf(entry.target))
                     }
-                    onOpenFileManagerLocation(entry.target, null)
+                    checkNotNull(manager) { "文件索引尚未就绪，请稍后重试" }
+                    manager.categoryCatalog.enterShortcut(FileManagerShortcutScope(entry.id, entry.title, fileManagerShortcutRoots(root, paths)))
+                    onPage("${if (page == "quick") "quick-files:" else "files:"}${entry.id}")
                 }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (failure: Exception) { error = failure.message ?: "无法打开快捷入口"
@@ -155,10 +163,25 @@ internal fun KiyoriFileManagementPage(
             else LocalKiyoriSettingsColors.current.pageBackground) {
             // 管理页自行绘制顶部安全区，避免外层先留出灰色状态栏；首页与搜索保留原 inset 契约。
             val managing = page in setOf("types", "quick", "storage")
-            Column(Modifier.fillMaxSize().windowInsetsPadding(if (page == "search") WindowInsets(0, 0, 0, 0) else if (managing)
+            val browsingShortcut = page?.startsWith("files:") == true || page?.startsWith("quick-files:") == true
+            Column(Modifier.fillMaxSize().windowInsetsPadding(if (page == "search" || browsingShortcut) WindowInsets(0, 0, 0, 0) else if (managing)
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
                 else WindowInsets.safeDrawing)) {
-                when (page) {
+                if (browsingShortcut) {
+                    val entry = shortcuts.firstOrNull { it.id == page.substringAfter(':') }
+                    val paths = entry?.let { if (it.application) it.directories else listOf(it.target) }.orEmpty()
+                    val shortcutScope = remember(entry, root) {
+                        runCatching { entry?.let { FileManagerShortcutScope(it.id, it.title, fileManagerShortcutRoots(root, paths)) } }.getOrNull()
+                    }
+                    if (shortcutScope != null && manager != null && active) FileManagerScreen(
+                        onBack = { onPage(if (page.startsWith("quick-files:")) "quick" else null) },
+                        onOpenSettings = onOpenSettings, sessionViewModel = manager, shortcutStart = shortcutScope,
+                        onOpenAiDialogue = onOpenAiDialogue, onOpenBrowser = onOpenBrowser, onOpenBrowserUrl = onOpenBrowserUrl)
+                    else if (shortcutScope == null || manager == null) Column(Modifier.statusBarsPadding().padding(16.dp)) {
+                        Text("快捷入口已移除或尚未设置保存目录")
+                        TextButton({ onPage("quick") }) { Text("返回快捷访问") }
+                    }
+                } else when (page) {
                     "search" -> if (manager != null) KiyoriFileSearchPage(manager, active, { onPage(null) },
                         onOpenSettings, onOpenFileManagerLocation, onOpenBrowserUrl, onOpenAiDialogue, onOpenBrowser)
                     "types", "quick", "storage" -> {
@@ -197,6 +220,12 @@ internal fun KiyoriFileManagementPage(
                 }
             }
         }
+        configureApplication?.let { entry -> FileHomeShortcutEditor(entry, shortcuts,
+            { configureApplication = null }) { updated ->
+            preferences.update { current -> current.copy(homeShortcuts = current.homeShortcuts.map { if (it.id == updated.id) updated else it }) }
+            configureApplication = null
+            openQuick(updated)
+        } }
         error?.let { message -> AlertDialog(onDismissRequest = { error = null }, title = { Text("无法打开") },
             text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("知道了") } }) }
     }
@@ -256,13 +285,30 @@ private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFi
 @Composable
 internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry, containerSize: Dp = 32.dp, iconSize: Dp = 20.dp) {
     val context = LocalContext.current
-    val target = entry.shortcut?.takeIf { it.application }?.target
-    // 网格排序会复用位置；目标改变时同时重建状态，防止目录保留上一个应用的图标。
-    val bitmap by key(target) {
+    val shortcut = entry.shortcut
+    // 默认入口只借用对应系统应用图标；点击仍由快捷目录索引处理，绝不启动应用。
+    val bitmap by key(shortcut?.target, entry.id) {
         produceState<androidx.compose.ui.graphics.ImageBitmap?>(null) {
-            if (target != null) value = withContext(Dispatchers.IO) {
-                try { context.packageManager.getApplicationIcon(target).toBitmap(96, 96).asImageBitmap() }
-                catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
+            value = withContext(Dispatchers.IO) {
+                val pm = context.packageManager
+                val intent = when (entry.id) {
+                    "downloads" -> Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
+                    "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                    "screenshots" -> Intent(Intent.ACTION_VIEW).setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
+                    "documents" -> Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    else -> null
+                }
+                try {
+                    val drawable = if (shortcut?.application == true) pm.getApplicationIcon(shortcut.target)
+                    else intent?.let { candidate ->
+                        val apps = pm.queryIntentActivities(candidate, 0).filter {
+                            it.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+                        }
+                        val preferred = pm.resolveActivity(candidate, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                        (apps.firstOrNull { it.activityInfo.packageName == preferred?.activityInfo?.packageName } ?: apps.firstOrNull())?.loadIcon(pm)
+                    }
+                    drawable?.toBitmap(96, 96)?.asImageBitmap()
+                } catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
             }
         }
     }

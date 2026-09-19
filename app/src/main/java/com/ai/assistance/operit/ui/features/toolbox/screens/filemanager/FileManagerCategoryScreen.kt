@@ -68,7 +68,15 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
     val preferences = remember(context) { FileManagerPreferences.getInstance(context) }
     val settings by preferences.state.collectAsState()
     val category = catalog.category
-    val view = settings.categoryView(category)
+    val shortcut = catalog.shortcut
+    val label = catalog.fileLabel
+    val viewKey = catalog.sessionKey
+    val view = if (shortcut == null) settings.categoryView(category)
+        else settings.categoryViews[viewKey] ?: com.ai.assistance.operit.data.preferences.FileManagerCategoryView()
+    fun updateView(value: com.ai.assistance.operit.data.preferences.FileManagerCategoryView) {
+        preferences.update { if (shortcut == null) it.withCategoryView(category, value)
+            else it.copy(categoryViews = it.categoryViews + (viewKey to value)) }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var searchDrawer by remember { mutableStateOf(false) }
     var filterDrawer by remember { mutableStateOf(false) }
@@ -83,7 +91,8 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
     var busyExit by remember { mutableStateOf(false) }
     val selection = catalog.selectedFiles()
     val selectionMode = catalog.selectionMode
-    val canAct = selection.isNotEmpty() && !manager.isWriting
+    val canBrowse = !manager.isWriting && !catalog.loading && catalog.error == null
+    val canAct = selection.isNotEmpty() && canBrowse
 
     // 快照归 ViewModel：分类页只声明可见，离开不再取消扫描，返回也不重新索引。
     LaunchedEffect(catalog, lifecycle, settings.showHiddenFiles, settings.showManuallyHiddenFiles, settings.manuallyHiddenFiles) {
@@ -93,11 +102,12 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         }
     }
     val directory = if (view.folders) catalog.directory else null
-    val scopeLabel = directory?.takeIf { it.isNotEmpty() }?.let { "内部存储 / $it" } ?: "内部存储"
+    val scopeLabel = directory?.takeIf { it.isNotEmpty() }?.let { "内部存储 / $it" }
+        ?: shortcut?.roots?.joinToString("、") { it.ifEmpty { "内部存储" } } ?: "内部存储"
     val snapshot = catalog.index
     val query = catalog.query
     // 范围变更时不显示旧范围的文件；同范围排序可以保留内容，避免选中屏幕上已过期的对象。
-    val projectionState = key(category, directory, query, catalog.filter, ReferentialKey(snapshot)) {
+    val projectionState = key(viewKey, directory, query, catalog.filter, ReferentialKey(snapshot)) {
         produceState<FileManagerCategoryProjection?>(null, view.sort, view.descending) {
             value = withContext(Dispatchers.Default) { fileManagerCategoryProjection(snapshot, directory, query,
                 view.sort, view.descending, catalog.filter) { ensureActive() } }
@@ -119,10 +129,10 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
                 if (selectionMode) FileManagerCategorySelectionTopBar(selection.size,
-                    onSelectAll = { catalog.select(catalog.matchingFiles(directory)) }, onCancel = ::leaveSelection)
+                    onSelectAll = { catalog.select(catalog.matchingFiles(directory)) }, onCancel = ::leaveSelection, canSelectAll = canBrowse && projection != null)
                 else FileManagerCategoryBrowseTopBar(category, view.grid, catalog.query.isNotEmpty(), catalog.hasFilter,
                     onBack = ::back, onSearch = { searchDrawer = true }, onFilter = { filterDrawer = true },
-                    onSort = { sortDrawer = true }, onToggleView = { preferences.update { it.withCategoryView(category, view.copy(grid = !view.grid)) } })
+                    onSort = { sortDrawer = true }, onToggleView = { updateView(view.copy(grid = !view.grid)) }, label = catalog.label)
             },
             bottomBar = {
                 if (selectionMode) FileManagerCategorySelectionBar(listOf(
@@ -134,8 +144,8 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                 ))
             }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
-                FileManagerCategoryScopeTabs(category, view.folders) { folders ->
-                    preferences.update { it.withCategoryView(category, view.copy(folders = folders)) }; leaveSelection()
+                FileManagerCategoryScopeTabs(category, view.folders, label = label) { folders ->
+                    updateView(view.copy(folders = folders)); leaveSelection()
                 }
                 val content = projection
                 val countLabel = when {
@@ -144,7 +154,11 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                     else -> "${content.files.size} 项"
                 }
                 // 选择跨目录保留：路径跳转与进入文件夹都不清除已选，退出选择态才归零。
-                FileManagerCategoryPathBar(directory.orEmpty(), countLabel) { catalog.directory = it }
+                val base = catalog.baseDirectory
+                val relativeDirectory = directory.orEmpty().removePrefix(base).trimStart('/')
+                FileManagerCategoryPathBar(relativeDirectory, countLabel, rootLabel = shortcut?.title ?: "内部存储") {
+                    catalog.directory = listOf(base, it).filter(String::isNotEmpty).joinToString("/")
+                }
                 if (catalog.query.isNotEmpty() || catalog.hasFilter) Row(Modifier.fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (catalog.query.isNotEmpty()) FileManagerCategoryScopeChip("搜索：${catalog.query}") { catalog.query = ""; leaveSelection() }
@@ -159,7 +173,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    val scrollKey = "${view.folders}|$directory|${view.grid}|${catalog.query}|${view.sort}|${view.descending}"
+                    val scrollKey = "$viewKey|${view.folders}|$directory|${view.grid}|${catalog.query}|${view.sort}|${view.descending}"
                     key(scrollKey, catalog.filter) {
                         val position = remember(scrollKey) { catalog.scrollPosition(scrollKey) }
                         val gridState = rememberLazyGridState(position.index, position.offset)
@@ -172,12 +186,12 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                 modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 items(content?.folders.orEmpty(), key = { "folder:${it.path}" }, span = { GridItemSpan(maxLineSpan) }) { folder ->
-                                    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { catalog.directory = folder.path },
+                                    Row(Modifier.fillMaxWidth().combinedClickable(enabled = canBrowse, onClick = { catalog.directory = folder.path },
                                         onLongClick = { folderMenu = folder }).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         FileManagerIconBadge(Icons.Rounded.Folder, com.kiyori.design.theme.KiyoriSemanticTone.ORANGE)
                                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                             Text(folder.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text("${folder.count} 项${category.label}（含子文件夹）", style = MaterialTheme.typography.bodySmall,
+                                            Text("${folder.count} 项${label}（含子文件夹）", style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Icon(Icons.Rounded.ChevronRight, "进入文件夹", tint = MaterialTheme.colorScheme.primary)
@@ -194,10 +208,10 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                 if (content?.files.isNullOrEmpty() && content?.folders.isNullOrEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                                     Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) {
                                         Text(when {
-                                            catalog.error != null -> "未取得可用${category.label}索引"
-                                            content == null || catalog.loading && !catalog.loaded -> "正在整理内部存储的${category.label}…"
-                                            catalog.query.isNotBlank() || catalog.hasFilter -> "没有符合当前搜索或筛选条件的${category.label}"
-                                            else -> "此范围没有可访问的${category.label}，下拉可重新扫描"
+                                            catalog.error != null -> "未取得可用${label}索引"
+                                            content == null || catalog.loading && !catalog.loaded -> "正在整理内部存储的${label}…"
+                                            catalog.query.isNotBlank() || catalog.hasFilter -> "没有符合当前搜索或筛选条件的${label}"
+                                            else -> "此范围没有可访问的${label}，下拉可重新扫描"
                                         }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -213,10 +227,10 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         }
         folderMenu?.let { folder ->
             AlertDialog(onDismissRequest = { folderMenu = null }, title = { Text(folder.name) },
-                text = { Text("此视图只展示${category.label}。选择其中${category.label}会加入当前索引中该文件夹及其子文件夹的${category.label}，并遵循当前搜索与筛选范围；其他类型文件保持原样。") },
-                confirmButton = { TextButton(onClick = {
+                text = { Text("选择其中${label}会加入当前范围内该文件夹及子文件夹的匹配文件，并遵循当前搜索与筛选条件；文件夹本身不会被移动或删除。") },
+                confirmButton = { TextButton(enabled = canBrowse, onClick = {
                     catalog.addAll(catalog.matchingFiles(folder.path)); folderMenu = null
-                }) { Text("选择其中${category.label}") } }, dismissButton = { TextButton(enabled = !manager.isWriting, onClick = {
+                }) { Text("选择其中${label}") } }, dismissButton = { TextButton(enabled = !manager.isWriting, onClick = {
                     manager.locateIndexedFile(folder.path, directory = true); folderMenu = null
                 }) { Text("打开实际目录") } })
         }
@@ -231,24 +245,24 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         FileManagerActionDialog(manager.actionState, !manager.isWriting, manager::dismissAction, manager::updateActionName,
             manager::confirmContextAction, manager::readActionInspection, manager::stopActionAfterCurrent,
             onOpenRecycleBin = { manager.openActionRecycleBin(); manager.showCategoryLocation() },
-            onCopyText = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("${category.label}信息", it)) })
-        if (searchDrawer) FileManagerCategorySearchDrawer(category, catalog.query, scopeLabel, { searchDrawer = false }) {
+            onCopyText = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("${label}信息", it)) })
+        if (searchDrawer) FileManagerCategorySearchDrawer(category, catalog.query, scopeLabel, { searchDrawer = false }, label = label) {
             catalog.query = it; catalog.exitSelection()
         }
-        if (filterDrawer) FileManagerCategoryFilterDrawer(category, catalog.filterDraft, scopeLabel, { filterDrawer = false }) { draft ->
+        if (filterDrawer) FileManagerCategoryFilterDrawer(category, catalog.filterDraft, scopeLabel, { filterDrawer = false }, mixed = shortcut != null) { draft ->
             catalog.applyFilter(draft)
         }
-        if (sortDrawer) FileManagerCategorySortDrawer(category, view.sort, view.descending, { sortDrawer = false }) { mode, descending ->
-            preferences.update { it.withCategoryView(category, view.copy(sort = mode, descending = descending)) }
+        if (sortDrawer) FileManagerCategorySortDrawer(category, view.sort, view.descending, { sortDrawer = false }, label = label) { mode, descending ->
+            updateView(view.copy(sort = mode, descending = descending))
         }
         // 完整菜单的范围统计只在展开时计算，避免浏览和选择每次重组都遍历整份索引。
         if (moreMenu) FileContextMenu(
             showMenu = moreMenu, onDismissRequest = { moreMenu = false },
             contextMenuFile = selection.firstOrNull(), fullPath = selection.singleOrNull()?.fullPath
                 ?: "内部存储${directory?.takeIf { it.isNotEmpty() }?.let { " / $it" }.orEmpty()}",
-            environmentLabel = "内部存储", indexedFiles = true, indexedLabel = category.label,
+            environmentLabel = "内部存储", indexedFiles = true, indexedLabel = label,
             allArchives = selection.singleOrNull()?.let(::fileManagerCategoryCanExtract) == true, selectionCount = selection.size,
-            writing = manager.isWriting, localActions = true,
+            writing = !canBrowse, localActions = true,
             onExit = { if (manager.isWriting) busyExit = true else { leaveSelection(); onBack() } }, onSettings = onSettings,
             onSelect = {}, onOpen = { openWith = selection.singleOrNull() },
             onCopy = { transfer = selection to false }, onMove = { transfer = selection to true },
@@ -375,7 +389,8 @@ private fun CategorySelectionMark(selected: Boolean, modifier: Modifier = Modifi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: () -> Unit, onChoose: (String) -> Unit) {
+internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: () -> Unit,
+    title: String = if (move) "选择移动目标" else "选择复制目标", confirmLabel: String = "选择此文件夹", onChoose: (String) -> Unit) {
     var path by rememberSaveable { mutableStateOf(root) }
     var directories by remember { mutableStateOf<List<File>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -401,12 +416,12 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
         BackHandler(onBack = ::up)
         Surface(Modifier.fillMaxSize()) {
             Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
-                TopAppBar(title = { Text(if (move) "选择移动目标" else "选择复制目标") }, navigationIcon = {
+                TopAppBar(title = { Text(title) }, navigationIcon = {
                     IconButton(onClick = ::up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (path == root) "取消选择目标" else "返回上一级", tint = MaterialTheme.colorScheme.onSurface) }
                 })
             }, bottomBar = { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("取消") }
-                Button(enabled = !loading && error == null, onClick = { onChoose(path) }) { Text("选择此文件夹") }
+                Button(enabled = !loading && error == null, onClick = { onChoose(path) }) { Text(confirmLabel) }
             } }) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
                     FileManagerCategoryPathBar(path.removePrefix(root).trim('/'),

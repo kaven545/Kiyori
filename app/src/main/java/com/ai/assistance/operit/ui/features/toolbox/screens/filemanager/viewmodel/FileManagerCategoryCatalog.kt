@@ -20,9 +20,25 @@ class FileManagerCategoryCatalog(
 ) {
     var allIndex by mutableStateOf(FileManagerCategoryIndex(root)); private set
     var category by mutableStateOf(FileManagerCategory.IMAGE); private set
-    val index by derivedStateOf { allIndex.copy(files = allIndex.byCategory[category].orEmpty()) }
+    var shortcut by mutableStateOf<FileManagerShortcutScope?>(null); private set
+    val sessionKey get() = shortcut?.let { "shortcut:${it.id}" } ?: category.name
+    val label get() = shortcut?.title ?: category.label
+    val fileLabel get() = if (shortcut != null) "文件" else category.label
+    val baseDirectory get() = shortcut?.baseDirectory.orEmpty()
+    val index by derivedStateOf {
+        val scope = shortcut
+        if (scope == null) allIndex.copy(files = allIndex.byCategory[category].orEmpty(), directories = emptyList())
+        else allIndex.copy(files = allIndex.files.filter { scope.contains(it.name) },
+            directories = allIndex.directories.filter { scope.contains(it.name) || it.name in scope.roots })
+    }
     val counts by derivedStateOf { allIndex.byCategory.mapValues { it.value.size } }
-    fun enter(category: FileManagerCategory) { this.category = category; showingLocation = false }
+    fun enter(category: FileManagerCategory) { shortcut = null; this.category = category; showingLocation = false }
+    fun enterShortcut(scope: FileManagerShortcutScope) {
+        val previous = shortcutScopes.put(scope.id, scope)
+        shortcut = scope
+        if (previous != scope) shortcutSessions[scope.id] = Session().apply { directory = scope.baseDirectory }
+        showingLocation = false
+    }
     private class Session {
         var selection by mutableStateOf(Selection())
         var directory by mutableStateOf("")
@@ -31,7 +47,9 @@ class FileManagerCategoryCatalog(
         var filter by mutableStateOf(FileManagerFilter())
     }
     private val sessions = FileManagerCategory.entries.associateWith { Session() }
-    private val session get() = sessions.getValue(category)
+    private val shortcutSessions = mutableMapOf<String, Session>()
+    private val shortcutScopes = mutableMapOf<String, FileManagerShortcutScope>()
+    private val session get() = shortcut?.let { shortcutSessions.getValue(it.id) } ?: sessions.getValue(category)
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     var loaded by mutableStateOf(false); private set
@@ -45,7 +63,11 @@ class FileManagerCategoryCatalog(
     fun exitSelection() { selection = Selection() }
     var directory: String
         get() = session.directory
-        set(value) { session.directory = value }
+        set(value) {
+            val base = baseDirectory
+            require(base.isEmpty() || value == base || value.startsWith("$base/")) { "不能离开快捷访问目录" }
+            session.directory = value
+        }
     var query: String
         get() = session.query
         set(value) { session.query = value }
@@ -65,7 +87,7 @@ class FileManagerCategoryCatalog(
     fun navigateBack(folders: Boolean): Boolean {
         when {
             selectionMode -> exitSelection()
-            folders && directory.isNotEmpty() -> directory = directory.substringBeforeLast('/', "")
+            folders && directory != baseDirectory -> directory = directory.substringBeforeLast('/', "")
             query.isNotEmpty() -> query = ""
             hasFilter -> applyFilter(FileManagerFilterDraft())
             else -> return false
@@ -88,7 +110,8 @@ class FileManagerCategoryCatalog(
         if (requestedPolicy != policy || accessKey != permissionKey) {
             requestedPolicy = policy; accessKey = permissionKey
             // 权限/隐藏策略缩小后不能继续展示旧范围的内容。
-            allIndex = FileManagerCategoryIndex(root); loaded = false; sessions.values.forEach { it.selection = Selection() }; dirty = true
+            allIndex = FileManagerCategoryIndex(root); loaded = false
+            (sessions.values + shortcutSessions.values).forEach { it.selection = Selection() }; dirty = true
             if (loading) cancel()
         }
         if (dirty && !loading) refresh()
@@ -100,9 +123,9 @@ class FileManagerCategoryCatalog(
         if (active && !loading) refresh()
     }
     private val scrollPositions = linkedMapOf<String, FileManagerScrollPosition>()
-    fun scrollPosition(key: String) = scrollPositions["${category.name}|$key"] ?: FileManagerScrollPosition()
+    fun scrollPosition(key: String) = scrollPositions["$sessionKey|$key"] ?: FileManagerScrollPosition()
     fun saveScroll(key: String, position: FileManagerScrollPosition) {
-        scrollPositions["${category.name}|$key"] = position
+        scrollPositions["$sessionKey|$key"] = position
         if (scrollPositions.size > 64) scrollPositions.remove(scrollPositions.keys.first())
     }
     private var generation = 0L
@@ -124,6 +147,15 @@ class FileManagerCategoryCatalog(
                 sessions.forEach { (kind, state) ->
                     val files = result.byCategory[kind].orEmpty()
                     while (state.directory.isNotEmpty() && files.none { it.name.startsWith("${state.directory}/") }) {
+                        state.directory = state.directory.substringBeforeLast('/', "")
+                    }
+                    state.selection = state.selection.copy(names = state.selection.names.intersect(files.mapTo(hashSetOf()) { it.name }))
+                }
+                shortcutSessions.forEach { (id, state) ->
+                    val scope = shortcutScopes.getValue(id)
+                    val files = result.files.filter { scope.contains(it.name) }
+                    while (state.directory != scope.baseDirectory &&
+                        result.directories.none { it.name == state.directory } && files.none { it.name.startsWith("${state.directory}/") }) {
                         state.directory = state.directory.substringBeforeLast('/', "")
                     }
                     state.selection = state.selection.copy(names = state.selection.names.intersect(files.mapTo(hashSetOf()) { it.name }))

@@ -1,5 +1,24 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-19 快捷访问目录与应用文件浏览
+
+状态：实现与本地验证完成，设备 `verification_pending`。基线 `main@90eae05b70a343a3f515bd8acda04c4fe488c5bb`，起点干净，沿用本任务提交推送授权。
+
+- 目标：快捷访问复用分类页，提供“全部文件 / 文件夹”，按关联目录递归聚合所有格式；应用入口不再启动应用。
+- 方案：同一分类索引增加目录记录，按入口根目录投影；偏好、选择、搜索与滚动按入口隔离，文件操作仍由原 ViewModel 校验范围并执行。
+- 应用目录：读取可访问的应用专属目录及 MediaStore 的应用归属路径，添加前确认并允许补充；旧应用入口首次打开时补充目录。无法读取的私有目录不声称已索引。
+- 图标：应用使用 PackageManager 真实图标；预置下载、相机、截屏、文档尝试系统对应应用，无可用应用时使用语义图标。
+- 阶段：范围与数据契约 → 分类页/导航复用 → 应用目录与图标 → 定向回归、Debug、文档、精确提交推送。
+- 风险与验证：路径边界、重叠根去重、空文件夹、旧偏好兼容、入口间选择隔离、返回来源及权限受限；设备视觉、真实应用目录和触摸保持待验。
+- 非目标与回滚：不新增文件后端、依赖或全盘扫描，不改存储协议，不操作设备；以本轮提交逆向回滚，新增偏好字段保持向后兼容默认值。
+- 实现：快捷入口直接挂载原分类页面和文件管理会话，列表/网格、长按菜单与目录定位同源；`files:` / `quick-files:` 保留首页/管理页返回来源。原入口启动 Intent 已移除。
+- 边界修复：范围按路径段匹配，合并重叠根；单根面包屑不能越界，多根中的空根目录仍可进入；原分类不显示无对应文件的空目录。刷新或索引失败时禁用旧结果批量入口。
+- 定向验证：六套件共 63 项，0 失败/错误/跳过，覆盖路径逃逸与相似前缀、混合文件操作越界拒绝、目录/应用旧配置、六类分类、选择/滚动隔离、空目录、返回与恢复。首轮两个失败来自夹具默认隐藏策略与无关根顺序假设，按实际偏好契约修正后通过。
+- 最终命令：`./gradlew.bat :app:testDebugUnitTest`（定向 FileManagerShortcutScopeTest、FileManagerCategoryIndexTest、FileManagerCategoryActionsTest、FileManagerCategoriesTest、FileManagerHomeLayoutTest、KiyoriFileHomeNavigationTest）与 `:app:assembleDebug --no-daemon --console=plain` 串行同进程成功，245 tasks。
+- `check_architecture_boundaries.py --repository . --require-main` 与 `check_formal_readiness.py --repository . --require-main` 通过；`check_documentation.py --repository . --base 90eae05b70a343a3f515bd8acda04c4fe488c5bb`：537 文件、0 问题。Shell 状态两处恢复/返回分支经审阅后同步哈希；Manifest 和权限保持不变。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 21:21:58（Asia/Shanghai），583,685,083 bytes；SHA-256 `679C72EB41090DF182A158263860857106E80FBACDB319BB4370BC67535445F9`。单签名 V2 与 16 KB zipalign 验证通过；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a。
+- 待设备验收：真实系统应用图标、MediaStore 应用归属与系统限制、添加/编辑多目录、全部文件/文件夹切换、长按与实际文件操作、设置/浏览器及实际目录返回。没有设备操作或远端 CI 成功声明。
+
 ## 2026-09-19 文件管理视觉与交互补充修正
 
 状态：实现、源码核验与 Debug 验证完成；设备 `verification_pending`。基线 `main@eb2bca39e1d8456ef8cebeb0e0f5bfbf7d9ea28b`，起点干净；沿用本任务提交推送授权。

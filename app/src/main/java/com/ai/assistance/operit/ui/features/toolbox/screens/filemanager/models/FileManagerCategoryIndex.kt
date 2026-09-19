@@ -17,6 +17,7 @@ data class FileManagerCategoryIndex(
     val root: String,
     val files: List<FileItem> = emptyList(),
     val unreadableCount: Int = 0,
+    val directories: List<FileItem> = emptyList(),
 ) {
     /** 由扫描线程一次分组；切换分类和首页计数只取派生分组，不反复遍历整盘快照。 */
     val byCategory: Map<FileManagerCategory, List<FileItem>> by lazy {
@@ -26,10 +27,10 @@ data class FileManagerCategoryIndex(
     }
 }
 
-data class FileManagerCategoryFolder(val path: String, val name: String, val count: Int, val cover: FileItem)
+data class FileManagerCategoryFolder(val path: String, val name: String, val count: Int, val cover: FileItem?)
 data class FileManagerCategoryProjection(val folders: List<FileManagerCategoryFolder>, val files: List<FileItem>)
 
-private class CategoryFolderAccumulator(var count: Int, var cover: FileItem)
+private class CategoryFolderAccumulator(var count: Int, var cover: FileItem?)
 
 fun fileManagerCategoryProjection(index: FileManagerCategoryIndex, directory: String?, query: String,
     sort: FileManagerSortMode, descending: Boolean, filter: FileManagerFilter = FileManagerFilter(),
@@ -50,10 +51,17 @@ fun fileManagerCategoryProjection(index: FileManagerCategoryIndex, directory: St
             if (previous == null) folders[name] = CategoryFolderAccumulator(1, file)
             else {
                 previous.count++
-                if (file.lastModified > previous.cover.lastModified) previous.cover = file
+                if (file.lastModified > (previous.cover?.lastModified ?: 0)) previous.cover = file
             }
         }
         else direct.add(file)
+    }
+    // 快捷范围保留真实空目录；分类页不传 directories，维持按匹配文件生成目录的语义。
+    if (directory != null && normalizedQuery.isEmpty() && !filter.active) index.directories.forEachIndexed { index, folder ->
+        if (index % 256 == 0) checkActive()
+        if (directory.isNotEmpty() && !folder.name.startsWith(prefix)) return@forEachIndexed
+        val rest = folder.name.removePrefix(prefix)
+        if (rest.isNotEmpty()) folders.putIfAbsent(rest.substringBefore('/'), CategoryFolderAccumulator(0, null))
     }
     val comparator = when (sort) {
         FileManagerSortMode.SIZE -> compareBy<FileItem> { it.size }
@@ -85,6 +93,7 @@ suspend fun scanFileManagerCategories(root: Path, settings: FileManagerSettings)
     val canonicalRoot = root.toRealPath()
     check(Files.isDirectory(canonicalRoot) && Files.isReadable(canonicalRoot)) { "无法读取内部存储，请检查文件访问权限" }
     val files = mutableListOf<FileItem>()
+    val directories = mutableListOf<FileItem>()
     var unreadable = 0
     Files.walkFileTree(canonicalRoot, object : SimpleFileVisitor<Path>() {
         override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
@@ -92,6 +101,8 @@ suspend fun scanFileManagerCategories(root: Path, settings: FileManagerSettings)
             if (dir == canonicalRoot) return FileVisitResult.CONTINUE
             val relative = canonicalRoot.relativize(dir).toString().replace('\\', '/')
             if (dir.fileName.toString() == ".kiyori-recycle-bin" || hidden(relative)) return FileVisitResult.SKIP_SUBTREE
+            directories.add(FileItem(relative, true, lastModified = attrs.lastModifiedTime().toMillis(),
+                fullPath = root.resolve(relative).toString(), displayName = dir.fileName.toString()))
             return FileVisitResult.CONTINUE
         }
         fun hidden(relative: String): Boolean =
@@ -122,5 +133,5 @@ suspend fun scanFileManagerCategories(root: Path, settings: FileManagerSettings)
             return FileVisitResult.CONTINUE
         }
     })
-    return FileManagerCategoryIndex(root.toString(), files.toList(), unreadable)
+    return FileManagerCategoryIndex(root.toString(), files.toList(), unreadable, directories.toList())
 }

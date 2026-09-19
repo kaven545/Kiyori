@@ -58,6 +58,8 @@ fun FileManagerFilterDrawer(pane: FileManagerPane, state: FileManagerPaneState, 
 internal fun FileManagerFilterFormDrawer(title: String, location: String, initial: FileManagerFilterDraft,
     filesOnly: Boolean, onDismiss: () -> Unit, onApply: (FileManagerFilterDraft) -> Unit,
     categoryFormats: List<String> = emptyList(),
+    allowNoExtension: Boolean = !filesOnly,
+    scopeDescription: String? = null,
 ) {
     var draft by remember { mutableStateOf(initial) }
     var confirmed by remember { mutableStateOf<FileManagerFilterDraft?>(null) }
@@ -91,7 +93,7 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
         }
         OutlinedTextField(draft.formats, { draft = draft.copy(formats = it) }, Modifier.fillMaxWidth(),
             label = { Text("扩展名，用逗号分隔") }, placeholder = { Text("例如 ${categoryFormats.take(2).joinToString().ifEmpty { "pdf, tar.gz" }}") }, singleLine = true)
-        if (!filesOnly) Row(Modifier.fillMaxWidth().toggleable(draft.noExtension, role = Role.Checkbox,
+        if (allowNoExtension) Row(Modifier.fillMaxWidth().toggleable(draft.noExtension, role = Role.Checkbox,
             onValueChange = { draft = draft.copy(noExtension = it) }), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(draft.noExtension, null); Text("包含无扩展名文件")
         }
@@ -117,7 +119,7 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
             OutlinedTextField(draft.to, { draft = draft.copy(to = it) }, Modifier.fillMaxWidth(),
                 label = { Text("结束日期（包含当天）") }, placeholder = { Text("yyyy-MM-dd，留空不限") }, singleLine = true)
         }
-        Text(if (filesOnly) "只筛选当前分类已索引的文件，不重新扫描或修改文件。" else "只改变当前列的显示范围；文件大小和格式条件不匹配文件夹。",
+        Text(scopeDescription ?: if (filesOnly) "只筛选当前分类已索引的文件，不重新扫描或修改文件。" else "只改变当前列的显示范围；文件大小和格式条件不匹配文件夹。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

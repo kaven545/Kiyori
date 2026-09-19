@@ -54,9 +54,12 @@ class FileManagerHomeLayoutTest {
         val old = Json.decodeFromString<FileManagerSettings>("{\"showHiddenFiles\":false}")
         assertTrue(old.homeLayouts.isEmpty()); assertTrue(old.homeShortcuts.isEmpty())
         val configured = old.copy(homeLayouts = mapOf("storage" to FileManagerHomeLayout(listOf("LINUX"), setOf("INTERNAL"))),
-            homeShortcuts = listOf(FileManagerHomeShortcut("app:sample", "示例", "org.example", true)))
+            homeShortcuts = listOf(FileManagerHomeShortcut("app:sample", "示例", "org.example", true,
+                listOf("/storage/emulated/0/Android/media/org.example", "/storage/emulated/0/Download/example"))))
         assertEquals(configured, Json.decodeFromString<FileManagerSettings>(Json.encodeToString(configured)))
         assertEquals(configured.homeShortcuts, configured.resetBrowsing().homeShortcuts)
         assertEquals(configured.homeLayouts, configured.resetBrowsing().homeLayouts)
+        val legacy = Json.decodeFromString<FileManagerHomeShortcut>("""{"id":"app:old","title":"旧入口","target":"org.example","application":true}""")
+        assertTrue(legacy.directories.isEmpty())
     }
 }

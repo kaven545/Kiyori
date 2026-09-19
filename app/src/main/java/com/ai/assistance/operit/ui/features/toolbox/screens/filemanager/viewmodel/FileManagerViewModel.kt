@@ -163,7 +163,8 @@ class FileManagerViewModel(
     fun locateIndexedFile(relativePath: String, directory: Boolean = false) {
         if (isWriting) return
         if (directory) {
-            if (categoryCatalog.index.files.none { it.name.startsWith("$relativePath/") }) return
+            if (categoryCatalog.index.files.none { it.name.startsWith("$relativePath/") } &&
+                categoryCatalog.index.directories.none { it.name == relativePath }) return
         } else if (indexedFiles(listOf(FileItem(relativePath, false))).isEmpty()) return
         val path = fileManagerJoinPath(initialStoragePath, relativePath)
         navigateToPath(if (directory) path else path.substringBeforeLast('/'), null)

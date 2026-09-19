@@ -57,6 +57,19 @@ class FileManagerCategoryActionsTest {
     }.also { store.put("manager", it); it.categoryCatalog.refresh(); dispatcher.scheduler.runCurrent(); requests.clear() }
     private fun AITool.parameter(name: String) = parameters.single { it.name == name }.value
 
+    @Test fun `shortcut mixed transfer keeps root scope and rejects a batch containing outside file`() = runTest(dispatcher) {
+        val document = FileItem("A/notes.txt", false, 4, 12, "/storage/test/A/notes.txt", displayName = "notes.txt")
+        val model = model(images + document)
+        model.categoryCatalog.enterShortcut(FileManagerShortcutScope("app", "App", listOf("A")))
+        model.prepareCategoryTransfer(listOf(images[0], document), "/storage/test/target", false)
+        assertEquals(setOf("A/same.jpg", "A/notes.txt"), model.pendingCopy!!.files.map { it.name }.toSet())
+        model.dismissPaste()
+        model.prepareCategoryTransfer(listOf(images[0], images[1]), "/storage/test/target", false)
+        assertNull(model.pendingCopy)
+        assertNotNull(model.openError)
+        assertEquals(0, writes)
+    }
+
     @Test fun `single indexed rename stays in original parent and uses no replace`() = runTest(dispatcher) {
         val model = model(); model.navigateToPath("/workspace", "linux"); runCurrent()
         model.categoryCatalog.select(images)

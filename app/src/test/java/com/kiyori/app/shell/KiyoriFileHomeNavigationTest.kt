@@ -6,11 +6,11 @@ import org.junit.Test
 
 class KiyoriFileHomeNavigationTest {
     @Test fun `home subpages own fullscreen back and process restoration`() {
-        listOf("search", "types", "quick", "storage").forEach { page ->
+        listOf("search", "types", "quick", "storage", "files:downloads", "quick-files:app:org.example").forEach { page ->
             val home = KiyoriShellState().selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME)
             val state = home.copy(fileHomePage = page)
             assertFalse(state.showsBottomBar)
-            assertEquals(home, state.handleBack().state)
+            assertEquals(if (page.startsWith("quick-files:")) home.copy(fileHomePage = "quick") else home, state.handleBack().state)
             assertEquals(state, restoreKiyoriShellState(state.toKiyoriShellSaveableValues()))
             assertNull(state.selectPrimary(PrimaryDestination.SETTINGS_HOME).fileHomePage)
         }

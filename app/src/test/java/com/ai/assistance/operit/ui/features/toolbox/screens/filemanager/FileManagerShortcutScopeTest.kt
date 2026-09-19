@@ -1,0 +1,107 @@
+package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager
+
+import com.ai.assistance.operit.data.preferences.FileManagerSettings
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerCategoryCatalog
+import com.kiyori.capability.files.FileManagerCategory
+import java.nio.file.Files
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class FileManagerShortcutScopeTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private fun file(name: String) = FileItem(name, false, 10, 100, displayName = name.substringAfterLast('/'))
+
+    @Test fun `roots reject sibling prefix traversal and relative paths and merge overlapping roots`() {
+        val root = temporary.newFolder("internal").toPath()
+        assertEquals(setOf("Download", "Pictures"), fileManagerShortcutRoots(root.toString(),
+            listOf(root.resolve("Download/app").toString(), root.resolve("Pictures").toString(),
+                root.resolve("Download").toString(), root.resolve("Download").toString())).toSet())
+        listOf(root.resolve("../outside").toString(), root.toString() + "-other/files", "Download").forEach { invalid ->
+            assertThrows(IllegalArgumentException::class.java) { fileManagerShortcutRoots(root.toString(), listOf(invalid)) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { FileManagerShortcutScope("a", "A", emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { FileManagerShortcutScope("a", "A", listOf("../secret")) }
+    }
+
+    @Test fun `shortcut includes mixed formats but never similarly named sibling or other roots`() = runTest {
+        val files = listOf(file("App/a.jpg"), file("App/b.mp4"), file("App/sub/source.kt"), file("App2/secret.jpg"), file("Else/a.jpg"))
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->
+            FileManagerCategoryIndex(root, files)
+        }
+        catalog.attach(); runCurrent()
+        catalog.enterShortcut(FileManagerShortcutScope("app", "应用", listOf("App")))
+        assertEquals(files.take(3), catalog.index.files)
+        catalog.select(catalog.matchingFiles())
+        assertEquals(files.take(3), catalog.selectedFiles())
+        catalog.enter(FileManagerCategory.IMAGE)
+        assertEquals(listOf(files[0], files[3], files[4]), catalog.index.files)
+        assertFalse(catalog.selectionMode)
+    }
+
+    @Test fun `shortcut sessions isolate filters selection scroll and cannot navigate above root`() = runTest {
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() })
+        val first = FileManagerShortcutScope("a", "A", listOf("Download/A"))
+        catalog.enterShortcut(first)
+        catalog.applyFilter(FileManagerFilterDraft(noExtension = true))
+        catalog.query = "notes"; catalog.toggle("Download/A/notes")
+        catalog.saveScroll("list", FileManagerScrollPosition(8, 20))
+        catalog.enterShortcut(FileManagerShortcutScope("b", "B", listOf("Download/B")))
+        assertFalse(catalog.hasFilter); assertFalse(catalog.selectionMode); assertEquals("", catalog.query)
+        assertEquals(FileManagerScrollPosition(), catalog.scrollPosition("list"))
+        catalog.enterShortcut(first)
+        assertTrue(catalog.hasFilter); assertEquals("notes", catalog.query)
+        assertEquals(setOf("Download/A/notes"), catalog.selected)
+        assertEquals(FileManagerScrollPosition(8, 20), catalog.scrollPosition("list"))
+        catalog.exitSelection(); catalog.query = ""; catalog.applyFilter(FileManagerFilterDraft())
+        assertFalse(catalog.navigateBack(true))
+        assertEquals("Download/A", catalog.directory)
+        assertThrows(IllegalArgumentException::class.java) { catalog.directory = "Download" }
+    }
+
+    @Test fun `changing roots invalidates selection and refresh removes deleted folders without leaving base`() = runTest {
+        var files = listOf(file("App/child/a.txt"))
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->
+            FileManagerCategoryIndex(root, files)
+        }
+        catalog.attach(); runCurrent()
+        catalog.enterShortcut(FileManagerShortcutScope("app", "App", listOf("App")))
+        catalog.directory = "App/child"; catalog.select(files)
+        files = emptyList(); catalog.refresh(); runCurrent()
+        assertEquals("App", catalog.directory); assertTrue(catalog.selected.isEmpty())
+        catalog.enterShortcut(FileManagerShortcutScope("app", "App", listOf("New")))
+        assertFalse(catalog.selectionMode); assertEquals("New", catalog.directory)
+    }
+
+    @Test fun `scan includes empty folders but excludes hidden and trash from folder projection`() = runTest {
+        val root = temporary.newFolder("folders").toPath()
+        listOf("App/empty", "App/child", "App/.private", "App/.kiyori-recycle-bin").forEach { Files.createDirectories(root.resolve(it)) }
+        Files.write(root.resolve("App/child/main.kt"), byteArrayOf(1))
+        val index = scanFileManagerCategories(root, FileManagerSettings(showHiddenFiles = false))
+        val projection = fileManagerCategoryProjection(index, "App", "", FileManagerSortMode.NAME, false)
+        assertEquals(listOf("App/child", "App/empty"), projection.folders.map { it.path })
+        assertEquals(listOf(1, 0), projection.folders.map { it.count })
+        assertTrue(fileManagerCategoryProjection(index, "App", "", FileManagerSortMode.NAME, false,
+            FileManagerFilter(formats = setOf("jpg"))).folders.isEmpty())
+        assertEquals(listOf("App/child"), fileManagerCategoryProjection(index, "App", "main", FileManagerSortMode.NAME, false).folders.map { it.path })
+    }
+
+    @Test fun `multiple roots retain an empty selected directory without including its sibling`() = runTest {
+        val directories = listOf("Download/Empty", "Pictures/App", "Download/Other").map { name ->
+            FileItem(name, true, displayName = name.substringAfterLast('/'))
+        }
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->
+            FileManagerCategoryIndex(root, directories = directories)
+        }
+        catalog.attach(); runCurrent()
+        catalog.enterShortcut(FileManagerShortcutScope("app", "App", listOf("Download/Empty", "Pictures/App")))
+        val projection = fileManagerCategoryProjection(catalog.index, "Download", "", FileManagerSortMode.NAME, false)
+        assertEquals(listOf("Download/Empty"), projection.folders.map { it.path })
+        assertEquals(0, projection.folders.single().count)
+    }
+}

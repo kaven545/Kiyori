@@ -147,10 +147,7 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
         if (group == "storage") item { Column(Modifier.padding(top = 4.dp)) { storageExtras() } }
     }
     if (addApps) FileHomeApplicationPicker(entries.mapNotNull { it.shortcut?.takeIf { it.application }?.target }.toSet(),
-        { addApps = false }) { shortcut -> preferences.update { current ->
-            if (current.homeShortcuts.any { it.application && it.target == shortcut.target }) current
-            else current.copy(homeShortcuts = current.homeShortcuts + shortcut)
-        } }
+        { addApps = false }) { shortcut -> addApps = false; editing = shortcut }
     if (addFolder || editing != null) FileHomeShortcutEditor(editing, entries.mapNotNull { it.shortcut },
         { addFolder = false; editing = null }) { shortcut ->
         preferences.update { current -> current.copy(homeShortcuts =
@@ -170,34 +167,64 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
 }
 
 @Composable
-private fun FileHomeShortcutEditor(initial: FileManagerHomeShortcut?, existing: List<FileManagerHomeShortcut>,
+internal fun FileHomeShortcutEditor(initial: FileManagerHomeShortcut?, existing: List<FileManagerHomeShortcut>,
     onDismiss: () -> Unit, onSave: (FileManagerHomeShortcut) -> Unit) {
+    val context = LocalContext.current
+    val root = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }
+    val application = initial?.application == true
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var path by rememberSaveable(initial?.id) { mutableStateOf(initial?.target.orEmpty()) }
+    var path by rememberSaveable(initial?.id) { mutableStateOf(
+        if (application) initial.directories.joinToString("\n") else initial?.target.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var discovering by remember { mutableStateOf(false) }
+    var pickDirectory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val application = initial?.application == true
-    AlertDialog(onDismissRequest = { if (!saving) onDismiss() }, title = { Text(if (initial == null) "添加目录" else "编辑快捷入口") },
+    LaunchedEffect(initial?.id) {
+        if (!application || path.isNotBlank()) return@LaunchedEffect
+        discovering = true
+        try {
+            val found = discoverFileApplicationDirectories(context, root, initial.target)
+            if (path.isBlank()) path = found.joinToString("\n")
+        } catch (cancelled: CancellationException) { throw cancelled
+        } catch (failure: Exception) {
+            com.ai.assistance.operit.util.AppLogger.e("FileHomeShortcutEditor", "查找应用保存目录失败", failure)
+            error = "未能查找保存目录，请手动选择。"
+        } finally { discovering = false }
+    }
+    if (pickDirectory) com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.CategoryDestinationPicker(
+        root, false, { pickDirectory = false }, title = "选择文件保存目录", confirmLabel = "使用此目录", onChoose = { selected ->
+            path = if (application) (path.lines().filter(String::isNotBlank) + selected).distinct().joinToString("\n") else selected
+            error = null; pickDirectory = false
+        })
+    else AlertDialog(onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(if (application) "应用文件目录" else if (initial == null) "添加目录" else "编辑快捷入口") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(title, { title = it; error = null }, label = { Text("名称") }, singleLine = true, enabled = !saving)
-            if (!application) OutlinedTextField(path, { path = it; error = null }, label = { Text("绝对目录路径") },
-                placeholder = { Text("/storage/emulated/0/Download") }, enabled = !saving)
-            Text(if (application) "应用：${initial.target}" else "目录须已存在且可读取；不会自动创建目录。", style = MaterialTheme.typography.bodySmall)
+            if (application) Text("应用：${initial.target}", style = MaterialTheme.typography.bodySmall)
+            if (discovering) LinearProgressIndicator(Modifier.fillMaxWidth())
+            OutlinedTextField(path, { path = it; error = null }, label = { Text(if (application) "保存目录（每行一个）" else "绝对目录路径") },
+                placeholder = { Text("/storage/emulated/0/Download") }, enabled = !saving && !discovering,
+                minLines = if (application) 2 else 1, maxLines = 5)
+            TextButton({ pickDirectory = true }, enabled = !saving && !discovering) {
+                KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (application) "选择并添加保存目录" else "选择目录")
+            }
+            Text(if (application) "请确认这些目录属于此应用。快捷入口汇总其中所有格式的文件，不会启动应用。共享目录可能包含其他应用的文件；系统限制的私有目录无法读取。"
+                else "索引此目录及子文件夹的全部文件；目录须位于内部存储且可读取，不会自动创建。", style = MaterialTheme.typography.bodySmall)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        } }, confirmButton = { TextButton(enabled = !saving && title.isNotBlank() && path.isNotBlank(), onClick = {
+        } }, confirmButton = { TextButton(enabled = !saving && !discovering && title.isNotBlank() && path.isNotBlank(), onClick = {
             saving = true
             scope.launch {
                 try {
                     require(title.trim().length <= 40 && title.none { it.isISOControl() }) { "名称最多 40 个字符，不能含控制字符" }
-                    val target = if (application) path else withContext(Dispatchers.IO) {
-                        require(validFileManagerStartPath(path.trim())) { "请输入绝对目录路径，不使用 . 或 .." }
-                        val folder = File(path.trim())
-                        check(folder.isDirectory && folder.canRead()) { "目录不存在或没有读取权限" }
-                        folder.canonicalPath
+                    val directories = withContext(Dispatchers.IO) {
+                        validateFileShortcutDirectories(root, if (application) path.lines().map(String::trim).filter(String::isNotEmpty) else listOf(path.trim()))
                     }
+                    val target = if (application) initial.target else directories.single()
                     require(existing.none { it.id != initial?.id && it.application == application && it.target.trimEnd('/') == target.trimEnd('/') }) { "此目标已在快捷访问中" }
-                    onSave(FileManagerHomeShortcut(initial?.id ?: UUID.randomUUID().toString(), title.trim(), target, application))
+                    onSave(FileManagerHomeShortcut(initial?.id ?: UUID.randomUUID().toString(), title.trim(), target, application,
+                        if (application) directories else emptyList()))
                 } catch (cancelled: CancellationException) { throw cancelled
                 } catch (failure: Exception) { error = failure.message ?: "无法保存入口"
                 } finally { saving = false }
@@ -221,9 +248,12 @@ private fun FileHomeApplicationPicker(added: Set<String>, onDismiss: () -> Unit,
                     .distinctBy { it.target }.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }
             }
         } catch (cancelled: CancellationException) { throw cancelled
-        } catch (_: Exception) { error = "无法读取可启动应用，请关闭后重试。" }
+        } catch (failure: Exception) {
+            com.ai.assistance.operit.util.AppLogger.e("FileHomeApplicationPicker", "无法读取应用列表", failure)
+            error = "无法读取应用列表，请关闭后重试。"
+        }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("添加应用") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("添加应用文件") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("搜索应用名称或包名") })
             when {
