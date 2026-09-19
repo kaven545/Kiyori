@@ -1,19 +1,18 @@
 package com.ai.assistance.operit.ui.main.shell
 
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
+import com.ai.assistance.operit.data.preferences.FileManagerHomeLayout
 import com.kiyori.app.shell.KiyoriShellState
 import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriFileStorageTest {
-    private val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/custom/workspace")
+    private val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/custom/workspace", "/projects")
     private val linux = rows.single { it.kind == KiyoriFileStorageKind.LINUX }
-    private val workspace = rows.single { it.kind == KiyoriFileStorageKind.WORKSPACE }
+    private val workspace = rows.single { it.kind == KiyoriFileStorageKind.ANDROID_WORKSPACE }
 
     @Test fun `old removal cannot delete either fixed workspace but explicit visibility still applies`() {
-        for (environment in listOf("android", "linux")) {
-            val entry = kiyoriFileStorageRowItems("/storage/emulated/0", "/workspace", environment)
-                .single { it.kind == KiyoriFileStorageKind.WORKSPACE }
+        for (entry in rows.filter { it.isWorkspace }) {
             val removed = FileManagerSettings(drawerRemoved = setOf(entry.storageId))
             assertTrue(kiyoriFileStorageRowVisible(entry, removed))
             assertFalse(kiyoriFileStorageRowVisible(entry, removed.copy(drawerHidden = setOf(entry.storageId))))
@@ -21,10 +20,11 @@ class KiyoriFileStorageTest {
     }
 
     @Test
-    fun `all four targets carry the exact path and environment including internal storage`() {
-        assertEquals(listOf("/storage/emulated/0", "/", "/custom/workspace", "/回收站"), rows.map { it.path })
-        assertEquals(listOf(null, "linux", null, "recycle"), rows.map { it.environment })
+    fun `all five targets carry the exact path and environment including both workspaces`() {
+        assertEquals(listOf("/storage/emulated/0", "/", "/custom/workspace", "/projects", "/回收站"), rows.map { it.path })
+        assertEquals(listOf(null, "linux", null, "linux", "recycle"), rows.map { it.environment })
         assertEquals("default-workspace", workspace.storageId)
+        assertEquals("linux-workspace", rows.single { it.kind == KiyoriFileStorageKind.LINUX_WORKSPACE }.storageId)
     }
 
     @Test
@@ -51,7 +51,7 @@ class KiyoriFileStorageTest {
         val old = FileManagerSettings(drawerRemoved = setOf(linux.storageId), showWorkspaces = false,
             defaultWorkspacePath = "/custom/workspace", drawerNames = mapOf(linux.storageId to "Linux 名称"))
         val migrated = old.withMigratedFileHomeStorage(rows)
-        assertEquals(setOf("LINUX", "WORKSPACE"), migrated.homeLayouts.getValue("storage").hidden)
+        assertEquals(setOf("LINUX", "ANDROID_WORKSPACE", "LINUX_WORKSPACE"), migrated.homeLayouts.getValue("storage").hidden)
         assertEquals(old, migrated.copy(homeLayouts = emptyMap()))
         val customized = migrated.copy(homeLayouts = mapOf("storage" to
             com.ai.assistance.operit.data.preferences.FileManagerHomeLayout(listOf("RECYCLE_BIN"), setOf("INTERNAL"))))
@@ -74,15 +74,38 @@ class KiyoriFileStorageTest {
             assertThrows(IllegalArgumentException::class.java) { KiyoriDeviceStorageCapacity(total, available) }
         }
     }
-    @Test fun `workspace selection changes environment path and identity without adding a fifth row`() {
-        val selected = kiyoriFileStorageRowItems("/storage/emulated/0", "/projects", "linux")
-        assertEquals(4, selected.size)
-        val workspace = selected.single { it.kind == KiyoriFileStorageKind.WORKSPACE }
-        assertEquals("Linux工作区", workspace.title)
-        assertEquals("linux", workspace.environment)
-        assertEquals("/projects", workspace.path)
-        assertEquals("linux-workspace", workspace.storageId)
-        assertEquals(rows.filter { it.kind != KiyoriFileStorageKind.WORKSPACE }, selected.filter { it.kind != KiyoriFileStorageKind.WORKSPACE })
+    @Test fun `old workspace order and hiding follow the selected environment exactly once`() {
+        for ((environment, selected, other) in listOf(
+            Triple("android", "ANDROID_WORKSPACE", "LINUX_WORKSPACE"),
+            Triple("linux", "LINUX_WORKSPACE", "ANDROID_WORKSPACE"))) {
+            val old = FileManagerSettings(homeWorkspaceEnvironment = environment, homeLayouts = mapOf(
+                "storage" to FileManagerHomeLayout(listOf("WORKSPACE", "RECYCLE_BIN", "LINUX", "INTERNAL"), setOf("WORKSPACE", "LINUX")),
+                "quick" to FileManagerHomeLayout(listOf("downloads"), setOf("camera"))))
+            val migrated = old.withMigratedFileHomeStorage(rows)
+            val layout = migrated.homeLayouts.getValue("storage")
+            assertEquals(listOf(selected, other, "RECYCLE_BIN", "LINUX", "INTERNAL"), layout.order)
+            assertEquals(setOf(selected, "LINUX"), layout.hidden)
+            assertEquals(old.homeLayouts["quick"], migrated.homeLayouts["quick"])
+            assertEquals(old, migrated.copy(homeLayouts = old.homeLayouts))
+            assertEquals(migrated, migrated.withMigratedFileHomeStorage(rows))
+            assertEquals(listOf(other, "RECYCLE_BIN", "INTERNAL"), layout.visible(rows.map { it.kind.name }))
+        }
+    }
+
+    @Test fun `hidden only legacy workspace migrates without a saved order`() {
+        val settings = FileManagerSettings(homeWorkspaceEnvironment = "linux", homeLayouts = mapOf(
+            "storage" to FileManagerHomeLayout(hidden = setOf("WORKSPACE"))))
+        val layout = settings.withMigratedFileHomeStorage(rows).homeLayouts.getValue("storage")
+        assertEquals(setOf("LINUX_WORKSPACE"), layout.hidden)
+        assertEquals(listOf("INTERNAL", "LINUX", "ANDROID_WORKSPACE", "RECYCLE_BIN"), layout.visible(rows.map { it.kind.name }))
+    }
+
+    @Test fun `workspace paths can change independently without changing layout identities`() {
+        val changed = kiyoriFileStorageRowItems("/storage/emulated/0", "/new/android", "/new/linux")
+        assertEquals(rows.map { it.kind to it.storageId }, changed.map { it.kind to it.storageId })
+        assertEquals(listOf("/new/android", "/new/linux"), changed.filter { it.isWorkspace }.map { it.path })
+        val layout = FileManagerHomeLayout(listOf("LINUX_WORKSPACE", "ANDROID_WORKSPACE"), setOf("ANDROID_WORKSPACE"))
+        assertEquals("LINUX_WORKSPACE", layout.visible(changed.map { it.kind.name }).first())
     }
 
 }

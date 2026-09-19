@@ -1488,34 +1488,34 @@ class KiyoriSettingsPagesTest {
 
     @Test
     fun `file page storage rows expose internal storage Linux workspace and recycle bin in order`() {
-        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori/workspace")
+        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori/workspace", "/workspace")
         assertEquals(
             listOf(
                 KiyoriFileStorageKind.INTERNAL, KiyoriFileStorageKind.LINUX,
-                KiyoriFileStorageKind.WORKSPACE, KiyoriFileStorageKind.RECYCLE_BIN,
+                KiyoriFileStorageKind.ANDROID_WORKSPACE, KiyoriFileStorageKind.LINUX_WORKSPACE, KiyoriFileStorageKind.RECYCLE_BIN,
             ),
             rows.map(KiyoriFileStorageRowItem::kind),
         )
-        assertEquals(listOf("内部存储", "Linux", "Android工作区", "回收站"), rows.map(KiyoriFileStorageRowItem::title))
-        assertEquals(listOf(true, false, false, true), rows.map(KiyoriFileStorageRowItem::fixed))
+        assertEquals(listOf("内部存储", "Linux", "Android 工作区", "Linux 工作区", "回收站"), rows.map(KiyoriFileStorageRowItem::title))
+        assertEquals(listOf(true, false, false, false, true), rows.map(KiyoriFileStorageRowItem::fixed))
         assertEquals(rows.size, rows.map(KiyoriFileStorageRowItem::storageId).toSet().size)
     }
 
     @Test
     fun `fixed storage rows survive hiding while Linux and workspace can be toggled off and back on`() {
-        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori/workspace")
+        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori/workspace", "/workspace")
         val linux = rows.single { it.kind == KiyoriFileStorageKind.LINUX }
-        val workspace = rows.single { it.kind == KiyoriFileStorageKind.WORKSPACE }
+        val workspaces = rows.filter { it.isWorkspace }
 
         assertEquals(rows, kiyoriVisibleFileStorageRowItems(rows, FileManagerSettings()))
 
         val linuxHidden = kiyoriVisibleFileStorageRowItems(rows, FileManagerSettings(drawerHidden = setOf(linux.storageId)))
         assertEquals(
-            listOf(KiyoriFileStorageKind.INTERNAL, KiyoriFileStorageKind.WORKSPACE, KiyoriFileStorageKind.RECYCLE_BIN),
+            listOf(KiyoriFileStorageKind.INTERNAL, KiyoriFileStorageKind.ANDROID_WORKSPACE, KiyoriFileStorageKind.LINUX_WORKSPACE, KiyoriFileStorageKind.RECYCLE_BIN),
             linuxHidden.map(KiyoriFileStorageRowItem::kind),
         )
 
-        val everyoneHidden = kiyoriVisibleFileStorageRowItems(rows, FileManagerSettings(drawerHidden = setOf(linux.storageId, workspace.storageId)))
+        val everyoneHidden = kiyoriVisibleFileStorageRowItems(rows, FileManagerSettings(drawerHidden = workspaces.map { it.storageId }.toSet() + linux.storageId))
         assertEquals(
             listOf(KiyoriFileStorageKind.INTERNAL, KiyoriFileStorageKind.RECYCLE_BIN),
             everyoneHidden.map(KiyoriFileStorageRowItem::kind),

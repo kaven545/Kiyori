@@ -2,6 +2,7 @@ package com.ai.assistance.operit.ui.main.shell
 
 import android.content.Intent
 import android.os.Environment
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,7 +11,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.ai.assistance.operit.data.preferences.*
@@ -71,10 +73,9 @@ internal fun KiyoriFileManagementPage(
     var capacityRefresh by remember { mutableIntStateOf(0) }
     val root = remember { Environment.getExternalStorageDirectory().absolutePath }
     val capacity = rememberDeviceStorageCapacity(root, capacityRefresh, page == "storage")
-    val workspace = if (settings.homeWorkspaceEnvironment == "linux") settings.linuxWorkspacePath
-        else kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, "$root/Download/Kiyori/workspace")
-    val storage = remember(root, workspace, settings.homeWorkspaceEnvironment) {
-        kiyoriFileStorageRowItems(root, workspace, settings.homeWorkspaceEnvironment)
+    val workspace = kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, "$root/Download/Kiyori/workspace")
+    val storage = remember(root, workspace, settings.linuxWorkspacePath) {
+        kiyoriFileStorageRowItems(root, workspace, settings.linuxWorkspacePath)
     }
     // 旧首页和侧栏共享开关；首次迁移保留已隐藏项目，之后首页布局由同一偏好库的独立分组配置持有。
     val homeSettings = settings.withMigratedFileHomeStorage(storage)
@@ -117,7 +118,7 @@ internal fun KiyoriFileManagementPage(
         opening = true
         scope.launch {
             try {
-                if (item.kind == KiyoriFileStorageKind.WORKSPACE) prepareFileManagerWorkspace(context, item.path, item.environment)
+                if (item.isWorkspace) prepareFileManagerWorkspace(context, item.path, item.environment)
                 onOpenFileManagerLocation(item.path, item.environment)
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (failure: Exception) { error = failure.message ?: "无法打开位置"
@@ -126,28 +127,24 @@ internal fun KiyoriFileManagementPage(
     }
     KiyoriSettingsTheme {
         Surface(modifier.fillMaxSize(), color = LocalKiyoriSettingsColors.current.pageBackground) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            // 管理页自行绘制顶部安全区，避免外层先留出灰色状态栏；首页与搜索保留原 inset 契约。
+            val managing = page in setOf("types", "quick", "storage")
+            Column(Modifier.fillMaxSize().windowInsetsPadding(if (managing)
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                else WindowInsets.safeDrawing)) {
                 when (page) {
                     "search" -> if (manager != null) KiyoriFileSearchPage(manager, active, { onPage(null) },
                         onOpenSettings, onOpenFileManagerLocation, onOpenBrowserUrl)
                     "types", "quick", "storage" -> {
                         val entries = when (page) { "types" -> types; "quick" -> quick; else -> locations }
-                        KiyoriFileHomeManager(page, entries, preferences, homeSettings, { onPage(null) },
+                        key(page) { KiyoriFileHomeManager(page, entries, preferences, homeSettings, { onPage(null) },
                             onOpen = { entry -> when (page) {
                                 "types" -> onOpenCategory(FileManagerCategory.valueOf(entry.id))
                                 "quick" -> entry.shortcut?.let(::openQuick)
                                 else -> openLocation(entry.id)
                             } }, storageExtras = {
                                 KiyoriFileStorageCapacityCard(capacity) { capacityRefresh++ }
-                                Text("首页工作区", style = MaterialTheme.typography.titleSmall)
-                                listOf("android" to "Android 工作区", "linux" to "Linux 工作区").forEach { (value, title) ->
-                                    Row(Modifier.fillMaxWidth().clickable { preferences.update { it.copy(homeWorkspaceEnvironment = value) } },
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(settings.homeWorkspaceEnvironment == value, { preferences.update { it.copy(homeWorkspaceEnvironment = value) } })
-                                        Text(title)
-                                    }
-                                }
-                            })
+                            }) }
                     }
                     else -> {
                         KiyoriCollapsingSettingsHeader("文件管理", {}, KiyoriSettingsNavigationIcon.BACK,
@@ -157,14 +154,14 @@ internal fun KiyoriFileManagementPage(
                                     tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon) }
                             } }, headerActionWidth = 96.dp, statusBarHeight = 0.dp,
                             frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false)
-                        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.weight(1f)) {
+                        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                             item("types") { FileHomeSection("文件类型", "types", types, settings, 8, onPage,
                                 { onOpenCategory(FileManagerCategory.valueOf(it.id)) }) }
                             item("quick") { FileHomeSection("快捷访问", "quick", quick, settings, 8, onPage,
                                 { it.shortcut?.let(::openQuick) }, !opening) }
                             item("storage") { FileHomeSection("存储位置", "storage", locations, homeSettings, Int.MAX_VALUE, onPage,
-                                { openLocation(it.id) }, !opening) }
+                                { openLocation(it.id) }, !opening, listLayout = true) }
                             manager?.categoryCatalog?.error?.let { message -> item("error") {
                                 Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = manager.categoryCatalog::refresh) { Text("重新统计") }
@@ -181,22 +178,42 @@ internal fun KiyoriFileManagementPage(
 
 @Composable
 private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFileHomeEntry>, settings: FileManagerSettings,
-    limit: Int, onPage: (String?) -> Unit, onOpen: (KiyoriFileHomeEntry) -> Unit, enabled: Boolean = true) {
+    limit: Int, onPage: (String?) -> Unit, onOpen: (KiyoriFileHomeEntry) -> Unit, enabled: Boolean = true,
+    listLayout: Boolean = false) {
     val shown = settings.homeLayout(group).visible(entries.map { it.id }, limit).map { id -> entries.first { it.id == id } }
-    Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).semantics { heading() })
-            TextButton({ onPage(group) }) { Text("全部"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理$title", Modifier.size(18.dp)) }
-        }
-        KiyoriSettingsGroupCard {
-            if (shown.isEmpty()) TextButton({ onPage(group) }, Modifier.fillMaxWidth().heightIn(min = 80.dp)) { Text("添加或显示$title") }
-            else Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shown.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth()) {
+    KiyoriSettingsGroupCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).height(18.dp).background(MaterialTheme.colorScheme.primary))
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() })
+                TextButton({ onPage(group) }, contentPadding = PaddingValues(start = 12.dp, end = 0.dp)) {
+                    Text("全部", style = MaterialTheme.typography.bodySmall)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理$title", Modifier.size(18.dp))
+                }
+            }
+            if (shown.isEmpty()) TextButton({ onPage(group) }, Modifier.fillMaxWidth()) { Text("添加或显示$title") }
+            else if (listLayout) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                shown.forEach { entry -> Row(Modifier.fillMaxWidth().clip(KiyoriUiShapes.card)
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "打开${entry.title}") { onOpen(entry) }
+                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FileHomeEntryIcon(entry, 32.dp, 20.dp)
+                    Text(entry.title, Modifier.weight(1f).padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                } }
+            }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { entry -> Column(Modifier.weight(1f).clip(KiyoriUiShapes.card)
-                        .clickable(enabled = enabled, role = Role.Button) { onOpen(entry) }.padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        FileHomeEntryIcon(entry)
-                        Text(entry.title, maxLines = 2, minLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        .clickable(enabled = enabled, role = Role.Button) { onOpen(entry) },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        FileHomeEntryIcon(entry, 36.dp, 16.dp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         if (entry.detail.isNotEmpty()) Text(entry.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -207,16 +224,19 @@ private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFi
 }
 
 @Composable
-internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry) {
+internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry, containerSize: Dp = 32.dp, iconSize: Dp = 20.dp) {
     val context = LocalContext.current
     val target = entry.shortcut?.takeIf { it.application }?.target
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, target) {
-        if (target != null) value = withContext(Dispatchers.IO) {
-            try { context.packageManager.getApplicationIcon(target).toBitmap(96, 96).asImageBitmap() }
-            catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
+    // 网格排序会复用位置；目标改变时同时重建状态，防止目录保留上一个应用的图标。
+    val bitmap by key(target) {
+        produceState<androidx.compose.ui.graphics.ImageBitmap?>(null) {
+            if (target != null) value = withContext(Dispatchers.IO) {
+                try { context.packageManager.getApplicationIcon(target).toBitmap(96, 96).asImageBitmap() }
+                catch (_: android.content.pm.PackageManager.NameNotFoundException) { null }
+            }
         }
     }
     val icon = bitmap
-    if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(40.dp).clip(KiyoriUiShapes.card))
-    else KiyoriSemanticIconBadge(entry.icon, entry.tone, null, containerSize = 40.dp, iconSize = 23.dp)
+    if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(containerSize).clip(KiyoriUiShapes.card))
+    else KiyoriSemanticIconBadge(entry.icon, entry.tone, null, containerSize = containerSize, iconSize = iconSize)
 }

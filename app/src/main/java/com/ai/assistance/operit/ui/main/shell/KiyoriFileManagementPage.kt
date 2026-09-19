@@ -80,8 +80,8 @@ internal val kiyoriFileCategoryItems =
 internal fun kiyoriFileCategoryItems(counts: Map<FileManagerCategory, Int>): List<KiyoriFileEntryItem> =
     kiyoriFileCategoryItems.map { it.copy(count = "${counts[it.category] ?: 0}项") }
 
-/** 首页四个内置存储候选，身份独立于工作区路径及显示名称。 */
-internal enum class KiyoriFileStorageKind { INTERNAL, LINUX, WORKSPACE, RECYCLE_BIN }
+/** 双工作区各有稳定身份，修改路径或名称不改变首页显示和排序。 */
+internal enum class KiyoriFileStorageKind { INTERNAL, LINUX, ANDROID_WORKSPACE, LINUX_WORKSPACE, RECYCLE_BIN }
 
 internal data class KiyoriFileStorageRowItem(
     val kind: KiyoriFileStorageKind,
@@ -89,19 +89,23 @@ internal data class KiyoriFileStorageRowItem(
     val path: String,
     val environment: String?,
     val storageId: String,
-    /** 固定入口不能被隐藏，也不在管理页展示开关。 */
+    /** 仅用于迁移旧侧栏规则；首页管理页允许所有入口独立隐藏。 */
     val fixed: Boolean,
-)
+) {
+    val isWorkspace: Boolean get() = kind == KiyoriFileStorageKind.ANDROID_WORKSPACE ||
+        kind == KiyoriFileStorageKind.LINUX_WORKSPACE
+}
 
-/** 四个内置候选的身份与文件侧栏一致；不合并网络、书签或授权目录。 */
+/** 五个内置候选的目标与文件侧栏一致；不合并网络、书签或授权目录。 */
 internal fun kiyoriFileStorageRowItems(
     internalStoragePath: String,
-    workspacePath: String,
-    workspaceEnvironment: String = "android",
+    androidWorkspacePath: String,
+    linuxWorkspacePath: String,
 ): List<KiyoriFileStorageRowItem> {
     val internalEntry = FileManagerStorageEntry("内部存储", internalStoragePath)
     val linuxEntry = FileManagerStorageEntry("Linux", "/", environment = "linux")
-    val workspaceEntry = FileManagerStorageEntry(if (workspaceEnvironment == "linux") "Linux工作区" else "Android工作区", workspacePath, environment = workspaceEnvironment.takeIf { it == "linux" }, category = "工作区")
+    val androidWorkspace = FileManagerStorageEntry("Android工作区", androidWorkspacePath, category = "工作区")
+    val linuxWorkspace = FileManagerStorageEntry("Linux工作区", linuxWorkspacePath, environment = "linux", category = "工作区")
     return listOf(
         KiyoriFileStorageRowItem(
             KiyoriFileStorageKind.INTERNAL, internalEntry.title, internalEntry.path,
@@ -112,8 +116,12 @@ internal fun kiyoriFileStorageRowItems(
             linuxEntry.environment, linuxEntry.storageId, fixed = false,
         ),
         KiyoriFileStorageRowItem(
-            KiyoriFileStorageKind.WORKSPACE, workspaceEntry.title, workspaceEntry.path,
-            workspaceEntry.environment, workspaceEntry.storageId, fixed = false,
+            KiyoriFileStorageKind.ANDROID_WORKSPACE, "Android 工作区", androidWorkspace.path,
+            androidWorkspace.environment, androidWorkspace.storageId, fixed = false,
+        ),
+        KiyoriFileStorageRowItem(
+            KiyoriFileStorageKind.LINUX_WORKSPACE, "Linux 工作区", linuxWorkspace.path,
+            linuxWorkspace.environment, linuxWorkspace.storageId, fixed = false,
         ),
         KiyoriFileStorageRowItem(
             KiyoriFileStorageKind.RECYCLE_BIN, "回收站", "/回收站",
@@ -124,8 +132,8 @@ internal fun kiyoriFileStorageRowItems(
 
 internal fun kiyoriFileStorageRowVisible(item: KiyoriFileStorageRowItem, settings: FileManagerSettings): Boolean =
     item.fixed || (item.storageId !in settings.drawerHidden &&
-        (item.kind == KiyoriFileStorageKind.WORKSPACE || item.storageId !in settings.drawerRemoved) &&
-        (item.kind != KiyoriFileStorageKind.WORKSPACE || settings.showWorkspaces))
+        (item.isWorkspace || item.storageId !in settings.drawerRemoved) &&
+        (!item.isWorkspace || settings.showWorkspaces))
 
 /** 与侧栏使用相同的隐藏、移除和分类偏好，避免首页显示已被移除的入口。 */
 internal fun kiyoriVisibleFileStorageRowItems(
@@ -133,10 +141,24 @@ internal fun kiyoriVisibleFileStorageRowItems(
     settings: FileManagerSettings,
 ): List<KiyoriFileStorageRowItem> = items.filter { kiyoriFileStorageRowVisible(it, settings) }
 
-/** 只在没有首页配置时迁移旧可见性，之后侧栏修改不能覆盖用户的首页布局。 */
-internal fun FileManagerSettings.withMigratedFileHomeStorage(entries: List<KiyoriFileStorageRowItem>): FileManagerSettings =
-    if ("storage" in homeLayouts) this else copy(homeLayouts = homeLayouts + ("storage" to FileManagerHomeLayout(
-        hidden = entries.filterNot { kiyoriFileStorageRowVisible(it, this) }.mapTo(mutableSetOf()) { it.kind.name })))
+/** 旧单工作区的排序/隐藏只转交此前选中的环境；另一环境作为新入口显示，迁移可重复执行。 */
+internal fun FileManagerSettings.withMigratedFileHomeStorage(entries: List<KiyoriFileStorageRowItem>): FileManagerSettings {
+    val previous = homeLayouts["storage"]
+    val migrated = if (previous == null) FileManagerHomeLayout(
+        hidden = entries.filterNot { kiyoriFileStorageRowVisible(it, this) }.mapTo(mutableSetOf()) { it.kind.name })
+    else {
+        if ("WORKSPACE" !in previous.order && "WORKSPACE" !in previous.hidden) return this
+        val selected = if (homeWorkspaceEnvironment == "linux") KiyoriFileStorageKind.LINUX_WORKSPACE
+            else KiyoriFileStorageKind.ANDROID_WORKSPACE
+        val other = if (selected == KiyoriFileStorageKind.LINUX_WORKSPACE) KiyoriFileStorageKind.ANDROID_WORKSPACE
+            else KiyoriFileStorageKind.LINUX_WORKSPACE
+        previous.copy(
+            order = previous.order.flatMap { if (it == "WORKSPACE") listOf(selected.name, other.name) else listOf(it) }.distinct(),
+            hidden = previous.hidden.mapTo(mutableSetOf()) { if (it == "WORKSPACE") selected.name else it },
+        )
+    }
+    return copy(homeLayouts = homeLayouts + ("storage" to migrated))
+}
 
 /**
  * 首页与真实文件管理器共享同一个默认工作区路径来源，管理页开关才会同时对两处生效。
@@ -148,14 +170,14 @@ internal fun kiyoriDefaultWorkspacePath(configuredPath: String, fallbackPath: St
 internal fun kiyoriFileStorageIcon(kind: KiyoriFileStorageKind): ImageVector = when (kind) {
     KiyoriFileStorageKind.INTERNAL -> Icons.Filled.Smartphone
     KiyoriFileStorageKind.LINUX -> Icons.Rounded.Terminal
-    KiyoriFileStorageKind.WORKSPACE -> Icons.Rounded.Workspaces
+    KiyoriFileStorageKind.ANDROID_WORKSPACE, KiyoriFileStorageKind.LINUX_WORKSPACE -> Icons.Rounded.Workspaces
     KiyoriFileStorageKind.RECYCLE_BIN -> Icons.Rounded.RestoreFromTrash
 }
 
 internal fun kiyoriFileStorageTone(kind: KiyoriFileStorageKind): KiyoriSemanticTone = when (kind) {
     KiyoriFileStorageKind.INTERNAL -> KiyoriSemanticTone.BLUE
     KiyoriFileStorageKind.LINUX -> KiyoriSemanticTone.GREEN
-    KiyoriFileStorageKind.WORKSPACE -> KiyoriSemanticTone.PURPLE
+    KiyoriFileStorageKind.ANDROID_WORKSPACE, KiyoriFileStorageKind.LINUX_WORKSPACE -> KiyoriSemanticTone.PURPLE
     KiyoriFileStorageKind.RECYCLE_BIN -> KiyoriSemanticTone.RED
 }
 

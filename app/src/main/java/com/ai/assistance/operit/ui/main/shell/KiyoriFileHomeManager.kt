@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.preferences.*
@@ -24,7 +29,6 @@ import kotlinx.coroutines.*
 import java.io.File
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEntry>, preferences: FileManagerPreferences,
     settings: FileManagerSettings, onBack: () -> Unit, onOpen: (KiyoriFileHomeEntry) -> Unit,
@@ -38,48 +42,69 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
     var addFolder by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
     var reset by remember { mutableStateOf(false) }
-    TopAppBar(title = { Text(title) }, windowInsets = WindowInsets(0, 0, 0, 0),
-        navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回文件管理") } },
-        actions = { TextButton({ reset = true }) { Text("重置布局") } })
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(if (group == "storage") "设置首页入口的显示和顺序，不影响侧栏或实际文件。"
-            else "首页按顺序显示前 8 个已开启入口。可关闭暂时不用的项目，或用箭头调整顺序。",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (group == "quick") item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton({ addApps = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.Add, null); Text("添加应用") }
-            OutlinedButton({ addFolder = true }, Modifier.weight(1f)) { Text("添加目录") }
+    // 白色/深色表面先绘制，安全区再进入内容，状态栏与 48dp 紧凑顶栏形成完整背景。
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回文件管理") }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            TextButton({ reset = true }, Modifier.padding(end = 4.dp)) { Text("重置", style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+    LazyColumn(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { Text(if (group == "storage") "独立显示两个工作区；更多菜单可调整顺序。"
+            else "首页显示前 8 个已开启入口；更多菜单可调整顺序。",
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (group == "quick") item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ addApps = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加应用") }
+            TextButton({ addFolder = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.CreateNewFolder, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加目录") }
         } }
-        items(ordered, key = { it.id }) { entry ->
+        itemsIndexed(ordered, key = { _, entry -> entry.id }) { index, entry ->
+            var menu by remember { mutableStateOf(false) }
             KiyoriSettingsGroupCard {
-                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FileHomeEntryIcon(entry)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp).clickable { onOpen(entry) }) {
-                        Text(entry.title, style = MaterialTheme.typography.titleSmall)
-                        Text(entry.shortcut?.target ?: "点击打开", maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "打开${entry.title}") { onOpen(entry) }
+                        .heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FileHomeEntryIcon(entry)
+                        Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
+                            Text(entry.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            entry.shortcut?.let { Text(it.target, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
                     }
                     Switch(entry.id !in layout.hidden, { show -> preferences.update { current ->
                         current.withHomeLayout(group) { it.copy(hidden = if (show) it.hidden - entry.id else it.hidden + entry.id) }
-                    } })
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val index = ordered.indexOf(entry)
-                    Text("${index + 1}", Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.labelMedium)
-                    val custom = settings.homeShortcuts.firstOrNull { it.id == entry.id }
-                    if (custom != null) {
-                        IconButton({ editing = custom }) { Icon(Icons.Outlined.Edit, "编辑${entry.title}") }
-                        IconButton({ removing = custom }) { Icon(Icons.Outlined.DeleteOutline, "移除${entry.title}") }
-                    }
-                    IconButton({ preferences.update { it.withHomeLayout(group) { value -> value.move(ids, entry.id, -1) } } }, enabled = index > 0) {
-                        Icon(Icons.Outlined.ArrowUpward, "向前移动${entry.title}")
-                    }
-                    IconButton({ preferences.update { it.withHomeLayout(group) { value -> value.move(ids, entry.id, 1) } } }, enabled = index < ordered.lastIndex) {
-                        Icon(Icons.Outlined.ArrowDownward, "向后移动${entry.title}")
+                    } }, modifier = Modifier.semantics { contentDescription = "在首页显示${entry.title}" })
+                    Box {
+                        IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "${entry.title}的更多操作", Modifier.size(20.dp)) }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("向前移动") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) },
+                                enabled = index > 0, onClick = {
+                                    menu = false
+                                    preferences.update { it.withHomeLayout(group) { value -> value.move(ids, entry.id, -1) } }
+                                })
+                            DropdownMenuItem(text = { Text("向后移动") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) },
+                                enabled = index < ordered.lastIndex, onClick = {
+                                    menu = false
+                                    preferences.update { it.withHomeLayout(group) { value -> value.move(ids, entry.id, 1) } }
+                                })
+                            settings.homeShortcuts.firstOrNull { group == "quick" && it.id == entry.id }?.let { custom ->
+                                HorizontalDivider()
+                                DropdownMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                    onClick = { menu = false; editing = custom })
+                                DropdownMenuItem(text = { Text("移除快捷入口", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = { menu = false; removing = custom })
+                            }
+                        }
                     }
                 }
             }
         }
-        if (group == "storage") item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { storageExtras() } }
+        if (group == "storage") item { Column(Modifier.padding(top = 4.dp)) { storageExtras() } }
     }
     if (addApps) FileHomeApplicationPicker(entries.mapNotNull { it.shortcut?.takeIf { it.application }?.target }.toSet(),
         { addApps = false }) { shortcut -> preferences.update { current ->

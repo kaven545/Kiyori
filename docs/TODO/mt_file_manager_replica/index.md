@@ -1,5 +1,29 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-19 首页紧凑布局与双工作区修订
+
+状态：实现与本地自动验证完成，设备 `verification_pending`。基线 `main@ad4f22eb9de1c07a24e2ae0be1001573ec253ba4`，起点干净；用户授权提交推送。
+
+- 目标：三组标题和“全部”移入卡片；文件类型、快捷访问恢复原版四列网格几何；存储位置改成五个逐行入口，同时显示 Android/Linux 工作区。
+- 管理页：统一紧凑单行列表，保留显示开关、打开及排序；更多菜单容纳移动和自定义入口编辑/移除。顶栏表面覆盖状态栏，正文单独保留安全区。
+- 兼容：原 `WORKSPACE` 布局身份迁移到此前选中的环境，新增另一工作区；旧侧栏可见性只在无首页布局时迁移。路径和文件会话保持原所有者。
+- 实施顺序：存储身份与迁移 → 卡片和管理页布局 → 文档与反向审查 → 定向测试和串行 Debug 构建 → 精确清单审计、候选克隆与 main 推送。
+- 风险与回滚：重点验证双环境导航、旧隐藏/排序、重复迁移以及窄屏/大字号；回滚以本轮提交为单位，不移动目录或重置偏好。
+- 非目标：不修改文件后端、搜索语义或依赖，不安装/操作设备。状态栏实机效果、触控、大字号现场验收保持 `verification_pending`。
+- 验证计划：存储/偏好/导航 JVM 测试，文档和正式准备检查，`./gradlew.bat :app:assembleDebug --no-daemon --console=plain`，APK 身份/签名/对齐及远端 ref。
+
+### 修订结果与本地证据
+
+- 标题行已置于卡片内部，沿用工具箱标记与标题层级。网格恢复 36/16 dp 徽标与图标、5 dp 图文距、8 dp 行距、6 dp 列距、单行半粗名称；卡片间距收为 10 dp。
+- 存储五项逐行，行高至少 48 dp；两个工作区分别消费原有路径和明确环境。旧 `WORKSPACE` 隐藏/排序仅迁移至原先选中的环境，重复执行不改变新配置。
+- 管理页顶栏至少 48 dp、条目至少 56 dp，去除每项第二操作行；更多菜单保留排序与自建入口编辑/移除。顶栏背景覆盖顶部安全区，左右避让刘海，开关与按钮保留触控尺寸。
+- 修复网格重排复用应用图标状态的问题；图标状态按目标重建。不同分组的临时菜单/弹窗状态隔离；首页保留底栏避让，不压缩可点击安全区。
+- 最终定向 `:app:testDebugUnitTest`：`KiyoriFileStorageTest`、`FileManagerHomeLayoutTest`、`FileManagerPreferencesTest`、`KiyoriSettingsPagesTest`、`KiyoriFileHomeNavigationTest`、`KiyoriFileManagerSettingsNavigationTest`，6 个套件、58 项，0 失败/错误/跳过。
+- `check_documentation.py --repository . --base ad4f22eb9de1c07a24e2ae0be1001573ec253ba4`：537 个文件、0 问题；`check_formal_readiness.py --repository . --require-main` 与 `check_architecture_boundaries.py --repository . --require-main` 均 PASS。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL；APK 生成于 2026-09-19 17:17:48（Asia/Shanghai），586,192,658 bytes，`com.kiyori / 45 / 0.1.0`，targetSdk 36、compileSdk 37。
+  SHA-256 `DBF396734A257161D754E5918BDE032DF3F0216E7560B6A0CDE6076CC070B98A`；单 Android Debug V2 signer 与 `zipalign -c -P 16 4` 均通过。
+- 本轮范围 9 个文件，权威说明同步到文件管理架构契约与文件/工作区用户指南；未修改子模块。候选提交新鲜克隆与远端 ref 在 Git 交付阶段核验；真机状态栏、横屏/大字号、触摸和 Linux 环境打开保留 `verification_pending`。
+
 ## 2026-09-19 首页、全屏搜索与快捷访问
 
 状态：实现与本地自动验证完成，设备 `verification_pending`。基线 `main@00f1e2d5080e65f5883c05c7c54d97e3f9695f13`，起点工作区干净；用户授权本轮完整提交推送。
