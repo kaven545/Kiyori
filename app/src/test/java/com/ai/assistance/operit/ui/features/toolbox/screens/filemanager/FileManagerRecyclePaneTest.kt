@@ -50,6 +50,28 @@ class FileManagerRecyclePaneTest {
         }
     }
 
+    @Test fun `home summary counts top level records without navigating either pane`() = runTest(dispatcher) {
+        seed()
+        val source = folder.newFolder("recycled-folder").toPath()
+        Files.writeString(source.resolve("nested.txt"), "nested")
+        LocalFileRecycleBin.recycle(source, fileRecycleRoots(context).first(), inspectManagedTree(source).fingerprint) { from, to -> Files.move(from, to) }
+        val model = model()
+        val left = model.leftPaneState
+        val right = model.rightPaneState
+        assertEquals(FileManagerRecycleSummary(1, 2, 0), model.readRecycleSummary())
+        assertEquals("文件夹: 1 文件: 2", model.readRecycleSummary().label)
+        assertEquals(left, model.leftPaneState)
+        assertEquals(right, model.rightPaneState)
+    }
+
+    @Test fun `broken recycle records are reported instead of counted as files or a zero bin`() = runTest(dispatcher) {
+        val root = fileRecycleRoots(context).first()
+        Files.createDirectories(root.resolve("broken"))
+        val summary = model().readRecycleSummary()
+        assertEquals(FileManagerRecycleSummary(0, 0, 1), summary)
+        assertEquals("统计不完整，请检查", summary.label)
+    }
+
     @Test fun `both storage roots share one pane with unique selection identities`() = runTest(dispatcher) {
         seed(); val model = model(); model.openRecycleBin(); scheduler.runCurrent()
         assertEquals("/回收站", model.currentPath)

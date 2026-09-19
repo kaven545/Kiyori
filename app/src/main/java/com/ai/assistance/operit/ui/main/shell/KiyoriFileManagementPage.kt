@@ -224,12 +224,22 @@ internal data class KiyoriDeviceStorageCapacity(val totalBytes: Long, val availa
     }
     val usedBytes: Long get() = totalBytes - availableBytes
     val usedFraction: Float get() = (usedBytes.toDouble() / totalBytes).toFloat()
+    fun compactLabel(): String {
+        fun gb(bytes: Long) = java.math.BigDecimal.valueOf(bytes).divide(java.math.BigDecimal.valueOf(1_000_000_000L),
+            2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        return "可用 ${gb(availableBytes)} GB/共${gb(totalBytes)} GB"
+    }
 }
 
 internal data class KiyoriDeviceStorageCapacityState(
     val loading: Boolean = true,
     val capacity: KiyoriDeviceStorageCapacity? = null,
 ) {
+    fun compactLabel(): String = when {
+        loading -> "读取中…"
+        capacity == null -> "容量暂不可用"
+        else -> capacity.compactLabel()
+    }
     fun label(context: Context): String = when {
         loading -> "正在读取容量…"
         capacity == null -> "容量暂不可用"
@@ -242,6 +252,7 @@ internal fun rememberDeviceStorageCapacity(
     path: String,
     refreshKey: Int,
     locationsPageVisible: Boolean,
+    writing: Boolean = false,
 ): KiyoriDeviceStorageCapacityState {
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumeKey by remember { mutableStateOf(0) }
@@ -253,7 +264,8 @@ internal fun rememberDeviceStorageCapacity(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // 查询目标共享卷，而不是 filesDir 所在卷；在 IO 线程执行，重试/恢复/进页取消旧查询的发布。
-    val state by produceState(KiyoriDeviceStorageCapacityState(), path, refreshKey, resumeKey, locationsPageVisible) {
+    val state by produceState(KiyoriDeviceStorageCapacityState(), path, refreshKey, resumeKey, locationsPageVisible, writing) {
+        if (!locationsPageVisible || writing) return@produceState
         value = KiyoriDeviceStorageCapacityState()
         value = withContext(Dispatchers.IO) {
             try {

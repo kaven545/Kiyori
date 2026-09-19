@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriFileStorageTest {
+    @Test fun `compact capacity label uses actual decimal GB and never invents capacity when unavailable`() {
+        assertEquals("可用 74.44 GB/共492 GB", KiyoriDeviceStorageCapacity(492_000_000_000L, 74_440_000_000L).compactLabel())
+        assertEquals("可用 0 GB/共1 GB", KiyoriDeviceStorageCapacity(1_000_000_000L, 0).compactLabel())
+        assertEquals("容量暂不可用", KiyoriDeviceStorageCapacityState(loading = false).compactLabel())
+        assertEquals("读取中…", KiyoriDeviceStorageCapacityState().compactLabel())
+    }
+
     private val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/custom/workspace", "/projects")
     private val linux = rows.single { it.kind == KiyoriFileStorageKind.LINUX }
     private val workspace = rows.single { it.kind == KiyoriFileStorageKind.ANDROID_WORKSPACE }

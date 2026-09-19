@@ -4,12 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -22,12 +24,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -37,10 +43,11 @@ import com.ai.assistance.operit.data.preferences.FileManagerSortMode
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerContentHost
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.*
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
-import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.getFileIcon
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
 import com.ai.assistance.operit.util.ReferentialKey
 import com.kiyori.capability.files.FileManagerCategory
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -51,7 +58,7 @@ import java.util.Date
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean, onBack: () -> Unit,
-    onSettings: () -> Unit, onLocation: (String, String?) -> Unit, onBrowser: (String) -> Unit) {
+    onSettings: () -> Unit, onLocation: (String, String?) -> Unit, onBrowser: (String) -> Unit) = FileManagerCategoryTheme {
     val context = LocalContext.current
     val catalog = manager.categoryCatalog
     val preferences = remember(context) { FileManagerPreferences.getInstance(context) }
@@ -68,6 +75,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     var sortOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selecting by rememberSaveable { mutableStateOf(false) }
+    var selectionNotice by remember { mutableStateOf(false) }
     var busyExit by remember { mutableStateOf(false) }
     var sortDraft by remember { mutableStateOf(sort) }
     var descendingDraft by remember { mutableStateOf(descending) }
@@ -100,83 +108,115 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         }
     }
     val files = results.orEmpty()
-    LaunchedEffect(query, type, filter) { selected = emptySet(); selecting = false }
-    LaunchedEffect(ReferentialKey(snapshot)) { selected = selected.intersect(snapshot.files.mapTo(hashSetOf()) { it.name }) }
+    LaunchedEffect(query, type, filter) { selected = emptySet(); selecting = false; selectionNotice = false }
+    LaunchedEffect(results?.let(::ReferentialKey)) {
+        if (results != null && fileHomeSearchSelection(results, selected) == null) {
+            selected = emptySet(); selecting = false; selectionNotice = true
+        }
+    }
     val listState = rememberLazyListState()
     val requestKey = Json.encodeToString(listOf(query, type.orEmpty(), sort.name, descending.toString(), Json.encodeToString(filter)))
     var previousRequestKey by rememberSaveable { mutableStateOf(requestKey) }
     LaunchedEffect(requestKey) {
         if (previousRequestKey != requestKey) { listState.scrollToItem(0); previousRequestKey = requestKey }
     }
-    val selection = remember(ReferentialKey(snapshot), selected) { snapshot.files.filter { it.name in selected } }
-    val canAct = selection.isNotEmpty() && !manager.isWriting
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextField(query, { query = it }, Modifier.weight(1f).focusRequester(requester), singleLine = true,
-                placeholder = { Text("搜索文件名称或路径") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }) { Icon(Icons.Outlined.Close, "清空搜索") } },
-                shape = RoundedCornerShape(28.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                colors = TextFieldDefaults.colors(focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-            TextButton(::close) { Text(if (selecting) "完成" else "取消") }
+    // 结果重算期间不允许对上一组可见文件执行操作；索引变化也不能悄悄截取部分已选文件。
+    val selection = remember(results?.let(::ReferentialKey), selected) { fileHomeSearchSelection(results, selected) }
+    val canAct = !selection.isNullOrEmpty() && !manager.isWriting
+    val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    if (active) KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field,
+                color = MaterialTheme.colorScheme.background, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Row(Modifier.heightIn(min = 48.dp).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    BasicTextField(query, { query = it }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp).focusRequester(requester),
+                        singleLine = true, textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                        decorationBox = { inner -> Box {
+                            if (query.isEmpty()) Text("搜索文件名称或路径", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            inner()
+                        } })
+                    if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }) {
+                        Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
+                    }
+                }
+            }
+            TextButton(::close, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                Text(if (selecting) "完成" else "取消", style = MaterialTheme.typography.bodySmall)
+            }
         }
         val tabs = listOf<String?>(null) + listOf(FileManagerCategory.IMAGE, FileManagerCategory.VIDEO, FileManagerCategory.DOCUMENT,
             FileManagerCategory.AUDIO, FileManagerCategory.PACKAGE, FileManagerCategory.ARCHIVE).map { it.name }
-        PrimaryScrollableTabRow(tabs.indexOf(type).coerceAtLeast(0), edgePadding = 16.dp, divider = {}) {
+        PrimaryScrollableTabRow(tabs.indexOf(type).coerceAtLeast(0), edgePadding = 8.dp, minTabWidth = 52.dp,
+            containerColor = MaterialTheme.colorScheme.background, divider = {}) {
             tabs.forEach { value -> Tab(type == value, { type = value; focus.clearFocus() }, text = {
-                Text(value?.let { FileManagerCategory.valueOf(it).label } ?: "全部", maxLines = 1)
+                Text(value?.let { FileManagerCategory.valueOf(it).label } ?: "全部", maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall, fontWeight = if (type == value) FontWeight.SemiBold else FontWeight.Normal)
             }) }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ sortDraft = sort; descendingDraft = descending; sortOpen = true; focus.clearFocus() }) {
-                Text(when (sort) { FileManagerSortMode.NAME -> "名称排序"; FileManagerSortMode.SIZE -> "大小排序"; FileManagerSortMode.MODIFIED -> "时间排序"; else -> "格式排序" })
-                Icon(if (descending) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward, if (descending) "降序" else "升序", Modifier.size(18.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ sortDraft = sort; descendingDraft = descending; sortOpen = true; focus.clearFocus() },
+                contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(when (sort) { FileManagerSortMode.NAME -> "名称"; FileManagerSortMode.SIZE -> "大小"; FileManagerSortMode.MODIFIED -> "时间"; else -> "格式" },
+                    style = MaterialTheme.typography.labelLarge)
+                Icon(if (descending) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward, if (descending) "降序" else "升序", Modifier.size(16.dp))
             }
-            TextButton({ filterOpen = true; focus.clearFocus() }) { Text(if (filter.active) "筛选 · 已启用" else "筛选"); Icon(Icons.Outlined.FilterList, null, Modifier.size(18.dp)) }
-            Spacer(Modifier.weight(1f))
+            TextButton({ filterOpen = true; focus.clearFocus() }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(if (filter.active) "已筛选" else "筛选", style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp))
+            }
+            Text(when { catalog.loading -> "扫描中"; results == null -> "查找中"
+                selecting -> "已选 ${selected.size}"; else -> "${files.size} 项" },
+                Modifier.weight(1f).padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(catalog::refresh, enabled = !catalog.loading && !manager.isWriting) {
-                Icon(Icons.Outlined.Refresh, "刷新文件索引")
+                Icon(Icons.Outlined.Refresh, "刷新文件索引", Modifier.size(20.dp))
             }
-            IconButton({ selecting = !selecting; selected = emptySet(); focus.clearFocus() }, enabled = files.isNotEmpty()) {
-                Icon(if (selecting) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, if (selecting) "退出多选" else "选择文件")
+            IconButton({ selecting = !selecting; selected = emptySet(); selectionNotice = false; focus.clearFocus() }, enabled = files.isNotEmpty()) {
+                Icon(if (selecting) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, if (selecting) "退出多选" else "选择文件", Modifier.size(20.dp))
             }
         }
-        Text(when { catalog.loading -> "正在扫描内部存储…"; results == null -> "正在查找…"
-            selecting -> "已选择 ${selected.size} 项"
-            else -> "找到 ${files.size} 项文件" }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (catalog.loading || results == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("内部存储 · 按名称或路径搜索", Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+        if (catalog.loading || results == null) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        else HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        Text("内部存储 · 名称或路径", Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        catalog.error?.let { message -> Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (selectionNotice) Text("结果已变化，已清除过期选择。", Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        catalog.error?.let { message -> Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             TextButton(catalog::refresh) { Text("重试") }; TextButton(onSettings) { Text("权限设置") }
         } }
         if (snapshot.unreadableCount > 0) Text("${snapshot.unreadableCount} 个位置无法读取，结果可能不完整。",
-            Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (selecting) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton({ selected = files.mapTo(linkedSetOf()) { it.name } }) { Text("全选") }
+            TextButton({ selected = files.mapTo(linkedSetOf()) { it.name } }, enabled = results != null && !manager.isWriting) { Text("全选") }
             TextButton({ selected = emptySet() }) { Text("全不选") }
-            TextButton({ manager.shareIndexedFiles(selection, acrossCategories = true) }, enabled = canAct) { Text("分享") }
-            TextButton({ manager.beginCategoryAction(selection, FileManagerActionKind.DELETE, acrossCategories = true) }, enabled = canAct) { Text("删除") }
+            TextButton({ manager.shareIndexedFiles(selection.orEmpty(), acrossCategories = true) }, enabled = canAct) { Text("分享") }
+            TextButton({ manager.beginCategoryAction(selection.orEmpty(), FileManagerActionKind.DELETE, acrossCategories = true) }, enabled = canAct) { Text("删除") }
         }
         if (results != null && files.isEmpty() && !catalog.loading && catalog.error == null) Column(Modifier.fillMaxWidth().weight(1f).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Outlined.SearchOff, null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("未找到文件", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
-            Text("试试更短的关键词，或切换类型、清除筛选。", style = MaterialTheme.typography.bodyMedium)
+            Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("未找到文件", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            Text("试试更短的关键词，或切换类型、清除筛选。", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (filter.active) TextButton({ filterDraft = FileManagerFilterDraft(); filter = FileManagerFilter() }) { Text("清除筛选") }
         } else LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 20.dp)) {
             items(files, key = { it.name }) { file ->
                 Row(Modifier.fillMaxWidth().combinedClickable(enabled = !manager.isWriting,
                     onClick = { focus.clearFocus(); if (selecting) selected = if (file.name in selected) selected - file.name else selected + file.name
                         else manager.openIndexedFile(file, acrossCategories = true) },
-                    onLongClick = { focus.clearFocus(); selecting = true; selected = selected + file.name }).padding(horizontal = 20.dp, vertical = 14.dp),
+                    onLongClick = { focus.clearFocus(); selecting = true; selected = selected + file.name; selectionNotice = false }).padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (selecting) Checkbox(file.name in selected, { checked -> selected = if (checked) selected + file.name else selected - file.name })
+                    if (selecting) Checkbox(file.name in selected, null)
                     else FileSearchThumbnail(file)
-                    Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         val highlight = MaterialTheme.colorScheme.primary
                         val name = remember(file.displayName, query, highlight) { buildAnnotatedString {
                             append(file.displayName)
@@ -187,14 +227,14 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                                     start = file.displayName.indexOf(term, start + term.length, ignoreCase = true) }
                             }
                         } }
-                        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                        Text("${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(file.lastModified))} · ${android.text.format.Formatter.formatFileSize(context, file.size)}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                        Text("${dateFormat.format(Date(file.lastModified))} · ${android.text.format.Formatter.formatFileSize(context, file.size)}",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(file.name.substringBeforeLast('/', "内部存储"), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!selecting) IconButton({ focus.clearFocus(); onLocation(File(file.fullPath ?: "${snapshot.root}/${file.name}").parent ?: snapshot.root, null) }) {
-                        Icon(Icons.Outlined.FolderOpen, "打开${file.displayName}所在目录", Modifier.size(21.dp))
+                        Icon(Icons.Outlined.FolderOpen, "打开${file.displayName}所在目录", Modifier.size(20.dp))
                     }
                 }
             }
@@ -224,14 +264,21 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
 private inline fun <reified T : Any> fileSearchStateSaver(): Saver<T, String> =
     Saver(save = { Json.encodeToString(it) }, restore = { Json.decodeFromString<T>(it) })
 
+/** null 表示结果未就绪或选择已过期；不能将一组已选文件静默缩成当前仍存在的子集。 */
+internal fun fileHomeSearchSelection(results: List<FileItem>?, selected: Set<String>): List<FileItem>? {
+    if (results == null) return null
+    if (selected.isEmpty()) return emptyList()
+    return results.filter { it.name in selected }.takeIf { it.size == selected.size }
+}
+
 @Composable
 private fun FileSearchThumbnail(file: FileItem) {
     val kind = FileManagerCategory.from(file)
-    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-        Icon(getFileIcon(file), null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.primary)
+    Box(Modifier.size(36.dp).clip(MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+        FileManagerFileBadge(file, size = 36.dp)
         if (kind == FileManagerCategory.IMAGE || kind == FileManagerCategory.VIDEO) {
             val context = LocalContext.current
-            coil.compose.AsyncImage(model = coil.request.ImageRequest.Builder(context).data(File(requireNotNull(file.fullPath)))
+            coil.compose.AsyncImage(model = coil.request.ImageRequest.Builder(context).data(file.fullPath?.let(::File))
                 .memoryCacheKey("${file.fullPath}:${file.lastModified}:${file.size}").size(120).build(), contentDescription = null,
                 modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }

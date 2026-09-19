@@ -213,6 +213,11 @@ class FileManagerViewModel(
 
     fun openRecycleBin() = navigateToPath("/回收站", "recycle")
 
+    /** 首页与回收站消费同一投影，不切换窗格位置，也不受浏览筛选影响。 */
+    suspend fun readRecycleSummary(): FileManagerRecycleSummary = withContext(directoryDispatcher) {
+        FileManagerRecycleSummary.from(readRecycleEntries())
+    }
+
     /** 存储入口撤销后同时清理两栏历史与剪贴板，避免另一栏继续使用已经释放的授权。 */
     fun detachStorageEnvironment(environment: String?) {
         if (environment == null || isWriting) return

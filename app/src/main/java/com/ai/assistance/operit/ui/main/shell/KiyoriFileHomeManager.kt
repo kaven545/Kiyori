@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -17,14 +18,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.preferences.*
 import com.kiyori.design.theme.KiyoriSemanticTone
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.UUID
@@ -36,7 +42,22 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
     val title = when (group) { "types" -> "文件类型"; "quick" -> "快捷访问"; else -> "存储位置" }
     val layout = settings.homeLayout(group)
     val ids = entries.map { it.id }
-    val ordered = layout.ordered(ids).map { id -> entries.first { it.id == id } }
+    var draft by remember { mutableStateOf<FileManagerHomeLayout?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    val latestIds by rememberUpdatedState(ids)
+    val latestLayout by rememberUpdatedState(layout)
+    val ordered = (draft ?: layout).ordered(ids).map { id -> entries.first { it.id == id } }
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        val current = draft ?: latestLayout
+        val moved = current.moveTo(latestIds, from.key as? String ?: return@rememberReorderableLazyListState,
+            to.key as? String ?: return@rememberReorderableLazyListState)
+        if (moved != current) {
+            draft = moved
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     var addApps by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
     var addFolder by rememberSaveable { mutableStateOf(false) }
@@ -46,26 +67,43 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回文件管理") }
+            IconButton(onBack, enabled = !dragging) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回文件管理") }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            TextButton({ reset = true }, Modifier.padding(end = 4.dp)) { Text("重置", style = MaterialTheme.typography.labelLarge) }
+            TextButton({ reset = true }, Modifier.padding(end = 4.dp), enabled = !dragging) { Text("重置", style = MaterialTheme.typography.labelLarge) }
         }
     }
-    LazyColumn(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    LazyColumn(state = listState, modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { Text(if (group == "storage") "独立显示两个工作区；更多菜单可调整顺序。"
-            else "首页显示前 8 个已开启入口；更多菜单可调整顺序。",
+        item("hint") { Text(if (group == "storage") "长按条目拖动排序，松手自动保存。"
+            else "长按条目拖动排序；首页显示前 8 个已开启入口。",
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (group == "quick") item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton({ addApps = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加应用") }
-            TextButton({ addFolder = true }, Modifier.weight(1f)) { Icon(Icons.Outlined.CreateNewFolder, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加目录") }
+        if (group == "quick") item("add") { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ addApps = true }, Modifier.weight(1f), enabled = !dragging) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加应用") }
+            TextButton({ addFolder = true }, Modifier.weight(1f), enabled = !dragging) { Icon(Icons.Outlined.CreateNewFolder, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加目录") }
         } }
         itemsIndexed(ordered, key = { _, entry -> entry.id }) { index, entry ->
             var menu by remember { mutableStateOf(false) }
-            KiyoriSettingsGroupCard {
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "打开${entry.title}") { onOpen(entry) }
+            ReorderableItem(reorderState, key = entry.id) { isDragging ->
+                Surface(shape = MaterialTheme.shapes.medium,
+                    color = if (isDragging) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                    shadowElevation = if (isDragging) 4.dp else 0.dp) {
+                Row(Modifier.fillMaxWidth().longPressDraggableHandle(enabled = ordered.size > 1,
+                    onDragStarted = {
+                        draft = latestLayout
+                        dragging = true
+                        menu = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }, onDragStopped = {
+                        // 移动过程中只更新展示草稿，松手仅保存一次，避免持续写 SharedPreferences。
+                        draft?.let { value -> preferences.update { current ->
+                            current.withHomeLayout(group) { it.withOrder(latestIds, value.order) }
+                        } }
+                        draft = null
+                        dragging = false
+                    }).semantics { stateDescription = "第 ${index + 1} 项，共 ${ordered.size} 项，长按拖动排序" }
+                    .padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable(enabled = !dragging, role = Role.Button, onClickLabel = "打开${entry.title}") { onOpen(entry) }
                         .heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         FileHomeEntryIcon(entry)
                         Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
@@ -77,9 +115,9 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
                     }
                     Switch(entry.id !in layout.hidden, { show -> preferences.update { current ->
                         current.withHomeLayout(group) { it.copy(hidden = if (show) it.hidden - entry.id else it.hidden + entry.id) }
-                    } }, modifier = Modifier.semantics { contentDescription = "在首页显示${entry.title}" })
+                    } }, enabled = !dragging, modifier = Modifier.semantics { contentDescription = "在首页显示${entry.title}" })
                     Box {
-                        IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "${entry.title}的更多操作", Modifier.size(20.dp)) }
+                        IconButton({ menu = true }, enabled = !dragging) { Icon(Icons.Outlined.MoreVert, "${entry.title}的更多操作", Modifier.size(20.dp)) }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text("向前移动") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) },
                                 enabled = index > 0, onClick = {
@@ -101,6 +139,7 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
                             }
                         }
                     }
+                }
                 }
             }
         }

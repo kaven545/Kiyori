@@ -1,5 +1,28 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-19 首页统计、拖拽排序与搜索精修
+
+状态：实现与本地自动验证完成，设备 `verification_pending`。基线 `main@ba9fc366d62d8cd946507972ba401550e1d1d6f8`，起点干净，用户授权提交推送。
+
+- 目标：内部存储同行右侧显示真实可用/总量，回收站同行显示文件夹/文件数量；三个分组的“全部”页支持长按拖拽、边缘自动滚动及持久排序。
+- 搜索：对照当前浏览器 `WebSessionBrowserSearchScreen` 的紧凑描边输入框，以及 `FileManagerCategoryScreen` 的白色背景、语义图标和列表密度；保留名称/路径搜索、类型、排序、筛选、多选与真实文件操作。
+- 数据与边界：容量读取共享卷，回收数量由原 ViewModel 的回收列表投影计算，不另建回收后端；加载/失败不伪装为零。返回首页、前台恢复及文件写入完成后更新。
+- 交互风险：拖拽按稳定 ID 操作，松手一次保存，保留开关/隐藏及菜单排序；搜索过滤或索引变化时拒绝过期选择，键盘、返回及模态行为保持唯一所有者。
+- 阶段：数据与排序模型 → 首页及管理页接线 → 紧凑搜索与反向审查 → 风险相关 JVM 测试、文档/正式准备、串行 Debug 构建 → 精确提交审计、候选克隆、推送核验。
+- 非目标：不新增依赖、索引或文件后端，不改工作区路径，不安装/操作设备；真机手势、键盘、状态栏、字号验收保持 `verification_pending`。回滚以本轮提交为单位，不变更真实文件或回收记录。
+
+### 交付结果与验证证据
+
+- 内部存储靠右箭头显示真实容量，十进制 GB 保留最多两位小数；回收站显示顶层文件夹/文件数量，损坏、不可读或加载状态不显示虚假零值。
+- 分组长按拖拽复用既有 Reorderable 组件，含拖动高亮、触觉反馈、边缘滚动、稳定 ID 排序和松手一次保存；原显示开关及菜单排序保留。
+- 搜索使用分类页白色/深色主题，背景延伸至系统栏；描边输入区稳定 48 dp，类型/工具/统计行紧凑，结果使用 36 dp 语义图标、bodyMedium 文件名与 labelSmall 元信息。
+- 反向审查：查询代际未就绪禁用批量动作；已选身份失效清除整组并提示；有效排序保留选择。缩略图不强制解包可空路径；回收摘要测试确认左右窗格状态不变。
+- `:app:testDebugUnitTest` 定向运行 `FileManagerHomeLayoutTest`、`KiyoriFileStorageTest`、`KiyoriFileSearchSelectionTest`、`FileManagerRecyclePaneTest`、`FileManagerCategoryActionsTest`、`FileManagerCategoryIndexTest`、`KiyoriFileHomeNavigationTest`、`KiyoriFileManagerSettingsNavigationTest`：8 个套件、68 项，0 失败/错误/跳过。
+- `check_documentation.py --repository . --base ba9fc366d62d8cd946507972ba401550e1d1d6f8`：537 个文件、0 问题；`check_formal_readiness.py --repository . --require-main` 与 `check_architecture_boundaries.py --repository . --require-main` 均 PASS。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL；APK 生成于 2026-09-19 17:49:28（Asia/Shanghai），586,205,751 bytes，`com.kiyori / 45 / 0.1.0`，targetSdk 36、compileSdk 37。
+  SHA-256 `F986721A67FAD42F256DCD179E3B025A4BB7A36C6F3A9903C4D8D238CDAEC069`；单 Android Debug V2 signer 与 `zipalign -c -P 16 4` 均通过。
+- 精确范围 14 个文件，无依赖/子模块变更；候选克隆、文档链接与远端 ref 在 Git 交付阶段核验。设备拖拽/边缘滚动、白色搜索/状态栏、键盘、大字号与真实文件操作仍待现场验收。
+
 ## 2026-09-19 首页紧凑布局与双工作区修订
 
 状态：实现与本地自动验证完成，设备 `verification_pending`。基线 `main@ad4f22eb9de1c07a24e2ae0be1001573ec253ba4`，起点干净；用户授权提交推送。

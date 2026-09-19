@@ -6,6 +6,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FileManagerHomeLayoutTest {
+    @Test fun `drag moves by stable identity in both directions and ignores header targets`() {
+        val ids = listOf("a", "b", "c", "d")
+        val layout = FileManagerHomeLayout(hidden = setOf("b"))
+        val moved = layout.moveTo(ids, "a", "d")
+        assertEquals(listOf("b", "c", "d", "a"), moved.order)
+        assertEquals(ids, moved.moveTo(ids, "a", "b").order)
+        assertEquals(layout.hidden, moved.hidden)
+        assertEquals(moved, moved.moveTo(ids, "a", "hint"))
+        assertEquals(moved, moved.moveTo(ids, "missing", "a"))
+    }
+
+    @Test fun `drop reconciles removed and added entries without overwriting visibility`() {
+        val current = FileManagerHomeLayout(listOf("a", "b", "c", "new"), setOf("c"))
+        val dropped = current.withOrder(listOf("a", "c", "new"), listOf("c", "b", "a", "c"))
+        assertEquals(listOf("c", "a", "new"), dropped.order)
+        assertEquals(setOf("c"), dropped.hidden)
+        assertEquals(dropped, Json.decodeFromString<FileManagerHomeLayout>(Json.encodeToString(dropped)))
+    }
+
     @Test fun `search filters roundtrip with frozen time boundaries`() {
         val draft = com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerFilterDraft(days = 7, formats = "PDF,txt", minimum = "1")
         val filter = draft.compile(now = 1789800000000L)

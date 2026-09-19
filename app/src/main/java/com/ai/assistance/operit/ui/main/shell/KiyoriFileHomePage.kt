@@ -25,6 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.data.preferences.*
 import com.ai.assistance.operit.ui.components.KiyoriSemanticIconBadge
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.prepareFileManagerWorkspace
@@ -72,7 +75,22 @@ internal fun KiyoriFileManagementPage(
     var opening by remember { mutableStateOf(false) }
     var capacityRefresh by remember { mutableIntStateOf(0) }
     val root = remember { Environment.getExternalStorageDirectory().absolutePath }
-    val capacity = rememberDeviceStorageCapacity(root, capacityRefresh, page == "storage")
+    val capacity = rememberDeviceStorageCapacity(root, capacityRefresh,
+        active && (page == null || page == "storage"), manager?.isWriting == true)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val recycleLabel by produceState("统计中…", manager, lifecycle, active && page == null, manager?.isWriting) {
+        if (manager == null || !active || page != null || manager.isWriting) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            value = "统计中…"
+            value = try { manager.readRecycleSummary().label }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: Exception) {
+                    com.ai.assistance.operit.util.AppLogger.e("KiyoriFileHome", "无法统计回收站", failure)
+                    "统计暂不可用"
+                }
+            awaitCancellation()
+        }
+    }
     val workspace = kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, "$root/Download/Kiyori/workspace")
     val storage = remember(root, workspace, settings.linuxWorkspacePath) {
         kiyoriFileStorageRowItems(root, workspace, settings.linuxWorkspacePath)
@@ -90,7 +108,12 @@ internal fun KiyoriFileManagementPage(
     val quick = shortcuts.map { entry -> KiyoriFileHomeEntry(entry.id, entry.title,
         if (entry.application) "应用" else "目录", if (entry.application) Icons.Outlined.Apps else Icons.Outlined.Folder,
         if (entry.application) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.ORANGE, entry) }
-    val locations = storage.map { KiyoriFileHomeEntry(it.kind.name, it.title, "", kiyoriFileStorageIcon(it.kind), kiyoriFileStorageTone(it.kind)) }
+    val locations = storage.map { KiyoriFileHomeEntry(it.kind.name, it.title,
+        when (it.kind) {
+            KiyoriFileStorageKind.INTERNAL -> capacity.compactLabel()
+            KiyoriFileStorageKind.RECYCLE_BIN -> recycleLabel
+            else -> ""
+        }, kiyoriFileStorageIcon(it.kind), kiyoriFileStorageTone(it.kind)) }
     fun openQuick(entry: FileManagerHomeShortcut) {
         if (opening) return
         opening = true
@@ -126,10 +149,11 @@ internal fun KiyoriFileManagementPage(
         }
     }
     KiyoriSettingsTheme {
-        Surface(modifier.fillMaxSize(), color = LocalKiyoriSettingsColors.current.pageBackground) {
+        Surface(modifier.fillMaxSize(), color = if (page == "search") MaterialTheme.colorScheme.surface
+            else LocalKiyoriSettingsColors.current.pageBackground) {
             // 管理页自行绘制顶部安全区，避免外层先留出灰色状态栏；首页与搜索保留原 inset 契约。
             val managing = page in setOf("types", "quick", "storage")
-            Column(Modifier.fillMaxSize().windowInsetsPadding(if (managing)
+            Column(Modifier.fillMaxSize().windowInsetsPadding(if (page == "search") WindowInsets(0, 0, 0, 0) else if (managing)
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
                 else WindowInsets.safeDrawing)) {
                 when (page) {
@@ -199,8 +223,12 @@ private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFi
                     .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     FileHomeEntryIcon(entry, 32.dp, 20.dp)
-                    Text(entry.title, Modifier.weight(1f).padding(horizontal = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(entry.title, Modifier.weight(1f).padding(start = 12.dp, end = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (entry.detail.isNotEmpty()) Text(entry.detail, Modifier.weight(1.8f).padding(end = 4.dp),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 } }
