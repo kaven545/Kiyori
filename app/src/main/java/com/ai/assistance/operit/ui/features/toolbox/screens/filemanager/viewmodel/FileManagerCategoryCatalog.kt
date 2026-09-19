@@ -100,8 +100,10 @@ class FileManagerCategoryCatalog(
 
     /** 浏览页在可见期间置位；只有可见时才立即重扫，后台失效等到下一次进入分类或首页统计。 */
     var active by mutableStateOf(false); private set
-    fun attach(permissionKey: String = "") { active = true; ensureLoaded(permissionKey) }
-    fun detach() { active = false }
+    private var attachedPages = 0
+    // 模态文档搜索与其来源文件页可同时订阅；任一页面退出不能停掉另一个页面的刷新。
+    fun attach(permissionKey: String = "") { attachedPages++; active = true; ensureLoaded(permissionKey) }
+    fun detach() { attachedPages = (attachedPages - 1).coerceAtLeast(0); active = attachedPages > 0 }
 
     /** 页面切换只订阅同一快照；仅影响扫描范围的设置和权限变化令它失效。 */
     fun ensureLoaded(permissionKey: String = "") {

@@ -26,12 +26,13 @@ import com.ai.assistance.operit.ui.main.navigation.LocalAppNavigationModel
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import kotlinx.coroutines.delay
-import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerCategoryCatalog
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
 
 /** Shell 只挂载一个窗口；页面/面板是呈现状态，正文与事务仍由 Workspace 独占。 */
 @Composable
 internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, onFilesChanged: () -> Unit,
-    onOpenWebLink: (String) -> Unit, categoryCatalog: FileManagerCategoryCatalog?) {
+    onOpenWebLink: (String) -> Unit, fileManager: FileManagerViewModel?,
+    onFileLocation: (String, String?) -> Unit, onOpenAiDialogue: () -> Unit, onOpenBrowser: () -> Unit) {
     val context = LocalContext.current
     val workspace = remember { DocumentWorkspace.getInstance(context) }
     val latestFilesChanged by rememberUpdatedState(onFilesChanged)
@@ -64,7 +65,7 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
             DocumentWindowStyle()
             // 外层负责系统栏安全区的底色，必须与工作台内容的 surface 一致。
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                DocumentWorkbench(workspace, openOffice, onOpenWebLink, categoryCatalog)
+                DocumentWorkbench(workspace, openOffice, onOpenWebLink, fileManager, onFileLocation, onOpenAiDialogue, onOpenBrowser)
             }
         }
     }
@@ -111,7 +112,8 @@ private fun DocumentWindowStyle() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit,
-    categoryCatalog: FileManagerCategoryCatalog?) {
+    fileManager: FileManagerViewModel?, onFileLocation: (String, String?) -> Unit,
+    onOpenAiDialogue: () -> Unit, onOpenBrowser: () -> Unit) {
     val context = LocalContext.current
     val pageState = rememberSaveableStateHolder()
     var home by rememberSaveable { mutableStateOf(workspace.presentationRequest <= 0 || workspace.document == null) }
@@ -189,8 +191,12 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             val continueDocument: () -> Unit = { home = false; search = false; windows = false }
             if (search) {
-                DocumentSearchScreen(workspace, categoryCatalog, onBack = { if (workspace.canCancelRead) workspace.cancelLoading() else search = false }, onContinue = continueDocument,
-                    onWindows = { search = false; windows = true }, modifier = Modifier.weight(1f))
+                pageState.SaveableStateProvider("document_search") {
+                DocumentSearchScreen(workspace, fileManager, onBack = { if (workspace.canCancelRead) workspace.cancelLoading() else search = false }, onContinue = continueDocument,
+                    onWindows = { search = false; windows = true }, onSettings = { settings = true },
+                    onFileLocation = onFileLocation, onOpenWebLink = onOpenWebLink,
+                    onOpenAiDialogue = onOpenAiDialogue, onOpenBrowser = onOpenBrowser, modifier = Modifier.weight(1f))
+                }
             } else if (windows) {
                 DocumentWindowsScreen(workspace, onBack = { if (workspace.canCancelRead) workspace.cancelLoading() else windows = false }, onContinue = continueDocument,
                     onCreate = { create = true }, modifier = Modifier.weight(1f))
@@ -199,7 +205,8 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
                     DocumentHomeScreen(workspace, onOpen = { if (needsRecovery || workspace.recoveryAvailable && current == null) windows = true else picker.launch(arrayOf("*/*")) },
                         onCreate = { if (needsRecovery || workspace.recoveryAvailable && current == null) windows = true else create = true },
                         onContinue = continueDocument, onBack = back, onSettings = { settings = true },
-                        onSearch = { search = true }, onWindows = { windows = true }, modifier = Modifier.weight(1f))
+                        onSearch = { pageState.removeState("document_search"); search = true }, onWindows = { windows = true },
+                        onFileLocation = onFileLocation, modifier = Modifier.weight(1f))
                 }
             } else {
                 workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }

@@ -98,6 +98,20 @@ class FileManagerCategoryIndexTest {
         catalog.invalidate(); runCurrent()
         assertEquals(3, scans)
     }
+    @Test fun `closing a document overlay keeps the source catalog subscribed`() = runTest {
+        var scans = 0
+        val catalog = FileManagerCategoryCatalog("/storage/test", backgroundScope, StandardTestDispatcher(testScheduler), { FileManagerSettings() }) { root, _ ->
+            scans++; FileManagerCategoryIndex(root, listOf(image("a.jpg")))
+        }
+        catalog.attach(); catalog.attach(); runCurrent()
+        assertEquals(1, scans)
+        catalog.detach(); catalog.invalidate(); runCurrent()
+        assertTrue(catalog.active)
+        assertEquals(2, scans)
+        catalog.detach(); catalog.invalidate(); runCurrent()
+        assertFalse(catalog.active)
+        assertEquals(2, scans)
+    }
     @Test fun `hidden policy change discards the old range and reindexes once`() = runTest {
         var scans = 0
         var hidden = false

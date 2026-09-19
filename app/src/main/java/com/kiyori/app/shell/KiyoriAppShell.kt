@@ -913,9 +913,13 @@ internal fun KiyoriAppShell(
             onEntrySelected = onAiDrawerEntrySelected,
             modifier = Modifier.fillMaxSize().zIndex(40f),
         )
-        DocumentWorkbenchHost(onOpenOffice = onOpenDocumentOffice, categoryCatalog = fileManagerViewModel?.categoryCatalog, onFilesChanged = {
+        DocumentWorkbenchHost(onOpenOffice = onOpenDocumentOffice, fileManager = fileManagerViewModel, onFilesChanged = {
             fileManagerViewModel?.categoryCatalog?.invalidate()
             fileManagerViewModel?.refreshVisibleDirectories()
+        }, onFileLocation = { path, environment ->
+            latestOnStateChange(latestState.openFileManager(path, environment))
+        }, onOpenAiDialogue = onOpenAiHome, onOpenBrowser = {
+            latestOnStateChange(latestState.openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME))
         }, onOpenWebLink = { url ->
             onOpenBookmarkInTab(url, true)
             latestOnStateChange(latestState.openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME))

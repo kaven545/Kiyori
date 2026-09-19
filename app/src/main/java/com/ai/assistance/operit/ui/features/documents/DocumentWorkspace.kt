@@ -215,7 +215,7 @@ internal class DocumentWorkspace internal constructor(
             if (draftWriteSucceeded) { visible = false; onHidden?.invoke() }
         }
     }
-    fun clearDocument(discard: Boolean, hideAfter: Boolean = false) {
+    fun clearDocument(discard: Boolean, hideAfter: Boolean = false, closeAll: Boolean = false) {
         if (operationInProgress) return
         if (!discard && needsRecovery) { error = "请先保存或明确放弃修改；保存结果待确认时请先检查目标文件"; return }
         busy = true
@@ -230,6 +230,8 @@ internal class DocumentWorkspace internal constructor(
                 initializationJob?.join()
                 check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 previousDraft?.join()
+                // 逐个确认后台快照已清理再移除窗口；中途失败时保留尚未关闭的会话。
+                if (closeAll) parked.toList().forEach { closeParked(it.document.id) }
                 closeOffice()
                 withContext(ioDispatcher) { storageLock.withLock {
                     val draft = File(root, "draft.json")
@@ -255,6 +257,12 @@ internal class DocumentWorkspace internal constructor(
 
     fun clearRecentlyClosed() { if (settingsReady) { recentlyClosed = emptyList(); persistState() } }
 
+    fun removeRecentlyClosed(row: RecentDocument) {
+        if (!settingsReady) return
+        recentlyClosed = recentlyClosed.filterNot { it.recordKey() == row.recordKey() }
+        persistState()
+    }
+
     private fun rememberClosed(current: WorkspaceDocument) {
         if (!current.source.startsWith("draft:")) {
             val row = RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset)
@@ -266,20 +274,25 @@ internal class DocumentWorkspace internal constructor(
     fun closeOpened(id: String) {
         if (operationInProgress) return
         if (document?.id == id) { clearDocument(false); return }
-        val closing = parked.firstOrNull { it.document.id == id } ?: return
+        if (parked.none { it.document.id == id }) return
         busy = true
         scope.launch {
             try {
-                withContext(ioDispatcher) {
-                    check(!closing.document.snapshot.exists() || closing.document.snapshot.delete()) { "文档快照无法清理" }
-                }
-                parked = parked.filterNot { it.document.id == id }
-                rememberClosed(closing.document)
+                closeParked(id)
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 error = "关闭未完成，已保留文档窗口"
             } finally { busy = false }
         }
+    }
+
+    private suspend fun closeParked(id: String) {
+        val closing = parked.firstOrNull { it.document.id == id } ?: return
+        withContext(ioDispatcher) {
+            check(!closing.document.snapshot.exists() || closing.document.snapshot.delete()) { "文档快照无法清理" }
+        }
+        parked = parked.filterNot { it.document.id == id }
+        rememberClosed(closing.document)
     }
 
     private fun checkWindowCapacity(resuming: Boolean = false, incoming: WorkspaceDocument? = null) {
@@ -803,6 +816,13 @@ internal class DocumentWorkspace internal constructor(
     fun toggleFavorite(row: RecentDocument) {
         if (!settingsReady) return
         recent = recent.map { if (it.source == row.source && it.environment == row.environment) it.copy(favorite = !it.favorite) else it }
+        persistState()
+    }
+
+    fun setRecordsFavorite(rows: List<RecentDocument>, favorite: Boolean) {
+        if (!settingsReady) return
+        val identities = rows.map { it.recordKey() }.toSet()
+        recent = recent.map { if (it.recordKey() in identities) it.copy(favorite = favorite) else it }
         persistState()
     }
 

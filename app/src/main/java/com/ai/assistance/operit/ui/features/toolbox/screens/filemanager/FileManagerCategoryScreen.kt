@@ -231,6 +231,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                     manager.locateIndexedFile(folder.path, directory = true); folderMenu = null
                 }) { Text("打开实际目录") } })
         }
+        if (!com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(context).visible) {
         transfer?.let { (files, move) ->
             CategoryDestinationPicker(manager.initialPath, move, onDismiss = { transfer = null }, onChoose = {
                 manager.prepareCategoryTransfer(files, it, move); transfer = null
@@ -302,6 +303,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             { location -> manager.navigateToPath(location.path, location.environment); manager.showCategoryLocation() }) }
         FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
         FileManagerContentHost(manager)
+        }
     }
 }
 

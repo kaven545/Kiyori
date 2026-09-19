@@ -9,6 +9,40 @@ status: verification_pending
 
 ## 任务契约
 
+### 窗口与管理交互优化（2026-09-19）
+
+- 目标：窗口页参考 `WebSessionBrowserTabOverview` 的页签、编号卡片与固定底栏；最近/收藏、选择、筛选、排序、视图及更多操作参考文件管理抽屉。
+- 范围：复用 Workspace、预览缓存和共享抽屉骨架；补充真实记录支持的名称/来源筛选、排序方向、批量收藏及窗口管理。保留前轮全屏搜索改动，一起交付。
+- 非目标：不新增索引或办公引擎，不修改原文件，不安装或操作设备，不改根 README。
+- 计划：对照源码 → 页面与抽屉实现 → 投影/会话保护验证 → 串行 Debug 构建 → 精确暂存审计 → 提交推送并核对 main。
+- 风险与回滚：重点检查抽屉退场、隐藏选择、来源身份及未保存保护；基线为 `96db88fc1b7a79f52c9f5c101557a647da3c4a44`，前轮未提交搜索保留。提交后可按明确授权回退本次提交。
+- 实现：下划线数量页签、编号窗口卡片、固定底栏及关闭全部；最近/收藏列表与双列预览；选择、筛选、排序、视图草稿抽屉；批量收藏、分组更多菜单、详情与文件位置导航。
+- 验证（2026-09-20，Asia/Shanghai）：相关 6 组 JVM 测试共 94 项，0 失败/错误/跳过；首次新增测试混淆辅助函数的 Linux 来源，修正输入后全部通过。覆盖来源身份、不可见选择、批量关闭保护及部分清理失败。
+- 检查：正式准备 PASS、完整架构边界 PASS（phase=m03）、文档 537 文件/0 问题、`git diff --check` PASS。Shell hash 沿用前轮已审阅的搜索接线结果，本轮没有新增 Shell 改动。
+- 构建：`:app:assembleDebug --no-daemon --console=plain` 成功（1m 16s）；`app/build/outputs/apk/debug/app-debug.apk`，586,336,489 bytes，生成于 2026-09-20 00:05:19 +08:00。包身份 `com.kiyori / 45 / 0.1.0`，V2 签名与 16 KB zipalign 核验通过。
+- APK SHA-256：`7611506D9F67E6587F8BC41E059423BC1A6E077013970E978A5B38B604DF97DF`。
+- 未验证：没有安装或操作设备；抽屉动画、窄屏/横屏、大字号、多选触控与实际来源跳转保留 `verification_pending`。本地测试与构建不代表现场或远端 CI 验收。
+
+### 复用文件管理全屏搜索（2026-09-19）
+
+- 目标：首页搜索入口改为黑边框，点击复用文件管理全屏搜索；横向分类按全部、Word、演示、表格、PDF、文本、代码、电子书、其他排列。
+- 基线与回滚点：`96db88fc1b7a79f52c9f5c101557a647da3c4a44`，干净 `main`；只保留本地差异，不提交、不推送。
+- 范围：搜索页、格式投影、工作台及 Shell 接线、入口边框和相应文档；复用同一文件索引、操作后端与 Workspace，不改办公引擎、依赖或持久格式。
+- 阶段：复用搜索组件与分类；检查返回、打开和未保存保护；定向 JVM、架构与文档检查；串行构建 Debug 并核验产物。
+- 风险：全屏模态安全区重复、旧 Office 分类遗漏、后台查询过期、跨页操作绕过未保存保护；使用原有投影取消、操作保护与单次安全区消费。
+- 验收：搜索范围和分类行为回归通过、原文件搜索回归通过、Debug APK 实物生成；设备视觉、键盘与触摸保持 `verification_pending`。
+- 当前状态：实现与本地验证完成，设备交互 `verification_pending`；未提交、未推送，等待用户后续指令。
+
+本轮验证（2026-09-19，Asia/Shanghai）：
+
+- 定向 `:app:testDebugUnitTest`：`DocumentSearchCategoryTest`、`DocumentWorkbenchSourceContractTest`、`KiyoriFileSearchSelectionTest`、`FileManagerCategoryIndexTest`、`FileManagerCategoriesTest`、`FileManagerCategoryActionsTest`，6 套件共 61 项，0 失败、0 错误、0 跳过；1m 57s。
+- 正式准备 PASS；完整架构 `phase=m03` PASS。Shell 仅增加原文件会话与来源导航接线，审阅差异后同步 ARCH024 精确哈希；没有放宽检查。
+- `check_documentation.py --base 96db88fc1b7a79f52c9f5c101557a647da3c4a44`：537 个 Markdown，0 问题；`git diff --check` 通过。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m 30s`，单启动器及运行时打包验证通过。
+- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，583,685,083 字节，生成于 `2026-09-19 22:37:45 Asia/Shanghai`；`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 验签和 `zipalign -c -P 16 4` 通过。
+- SHA-256：`DD9C839FBCAF054B98DDB4E5B071063E3FB893F239BF0A007143DF9515303E2F`。
+- 未安装 APK、未操作设备；视觉、输入法、横向分类滑动、多选和实际文件操作等待现场验收。未形成候选提交，不运行新鲜克隆检查。
+
 ### 首页、索引搜索与文档窗口（2026-09-19）
 
 - 基线与回滚点：`d18a42ec6701f968b50057c2ca44279d1e82a925`，干净 `main`。

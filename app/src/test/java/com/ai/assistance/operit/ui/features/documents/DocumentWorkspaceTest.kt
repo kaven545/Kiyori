@@ -175,6 +175,60 @@ class DocumentWorkspaceTest {
         assertTrue(workspace.recent.last().favorite)
     }
 
+    @Test fun `close all requires explicit discard and closes every snapshot without removing favorites`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        val snapshots = workspace.openedDocuments.map { it.snapshot }
+        workspace.setRecordsFavorite(workspace.recent, true)
+        workspace.update("unsaved")
+        workspace.clearDocument(discard = false, closeAll = true); scheduler.runCurrent()
+        assertEquals(2, workspace.openedDocuments.size)
+        assertTrue(snapshots.all { it.exists() })
+        workspace.clearDocument(discard = true, closeAll = true)
+        workspace.newDocument("blocked.txt")
+        assertTrue(workspace.busy)
+        scheduler.runCurrent()
+        assertTrue(workspace.openedDocuments.isEmpty())
+        assertTrue(snapshots.none { it.exists() })
+        assertEquals(2, workspace.recentlyClosed.size)
+        assertTrue(workspace.recent.all { it.favorite })
+        assertFalse(File(root, "document_workbench/draft.json").exists())
+    }
+
+    @Test fun `partial close all keeps current dirty session when recovery cleanup fails`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val parked = workspace.document!!
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        workspace.update("recoverable")
+        workspace.hide(); scheduler.runCurrent(); workspace.show(); scheduler.runCurrent()
+        val active = workspace.document
+        failDraftDelete = true
+        workspace.clearDocument(discard = true, closeAll = true); scheduler.runCurrent()
+        assertSame(active, workspace.document)
+        assertTrue(active!!.snapshot.exists())
+        assertEquals(listOf(active), workspace.openedDocuments)
+        assertEquals(parked.source, workspace.recentlyClosed.single().source)
+        assertNotNull(workspace.error)
+        assertFalse(workspace.busy)
+    }
+
+    @Test fun `bulk favorites and closed record removal preserve source environment identity`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.clearDocument(discard = false); scheduler.runCurrent()
+        workspace.open("/storage/note.txt"); scheduler.runCurrent()
+        val local = workspace.recent.single { it.environment == null }
+        workspace.setRecordsFavorite(listOf(local), true); scheduler.runCurrent()
+        assertTrue(workspace.recent.single { it.environment == null }.favorite)
+        assertFalse(workspace.recent.single { it.environment == "linux" }.favorite)
+        workspace.clearDocument(discard = false, closeAll = true); scheduler.runCurrent()
+        workspace.removeRecentlyClosed(local); scheduler.runCurrent()
+        assertEquals("linux", workspace.recentlyClosed.single().environment)
+        assertEquals(2, workspace.recent.size)
+        val restored = workspace(); restored.prepareSettings(); scheduler.runCurrent()
+        assertEquals(workspace.recent, restored.recent)
+        assertEquals(workspace.recentlyClosed, restored.recentlyClosed)
+    }
+
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
         root = java.nio.file.Files.createTempDirectory("document-session-").toFile()

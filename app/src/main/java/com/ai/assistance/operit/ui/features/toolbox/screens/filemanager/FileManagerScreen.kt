@@ -489,6 +489,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         settingsOwner.update { it.copy(drawerOrder = it.drawerOrder.filterNot { id -> id in ids } + ids) }
         sortedCategory = null
     } }
+    // 工作台复用同一文件会话；后台页不能重复消费分享请求或再挂一组操作弹窗。
+    if (com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(context).visible) return
     FileManagerContentHost(viewModel, onOpenBrowserUrl)
     pendingStorageRemoval?.let { entry ->
         AlertDialog(onDismissRequest = { if (!removingStorage) pendingStorageRemoval = null }, title = { Text("移除${entry.title}？") },

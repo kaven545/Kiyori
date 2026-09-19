@@ -33,4 +33,30 @@ class DocumentListPolicyTest {
         assertNotEquals(rows[0].recordKey(), rows[1].recordKey())
         assertEquals("Linux 文件", rows[1].sourceLabel())
     }
+
+    @Test fun `source filters are disjoint and compose with query format and favorites`() {
+        val all = rows + listOf(RecentDocument("picked.pdf", "content://docs/1", null, 0),
+            RecentDocument("remote.pdf", "/same", "sftp:host", 0))
+        all.forEach { row -> assertEquals(1, DocumentListSource.entries.count { it != DocumentListSource.ALL && it.matches(row) }) }
+        assertEquals(listOf(all[7]), projectDocumentRecords(all, "PICK", false, DocumentListFilter.PDF,
+            DocumentListSort.NAME, DocumentListSource.PICKER))
+        assertTrue(projectDocumentRecords(all, "", true, DocumentListFilter.ALL,
+            DocumentListSort.RECENT, DocumentListSource.LINUX).isEmpty())
+    }
+
+    @Test fun `reverse order and visible selection never change underlying records or include hidden identities`() {
+        assertEquals(rows.reversed(), projectDocumentRecords(rows, "", false, DocumentListFilter.ALL, DocumentListSort.RECENT, reverse = true))
+        val visible = projectDocumentRecords(rows, "", false, DocumentListFilter.ALL, DocumentListSort.NAME, DocumentListSource.LINUX)
+        assertEquals(setOf(rows[1].recordKey()), visibleDocumentSelection(rows.map { it.recordKey() }.toSet(), visible))
+        assertTrue(visibleDocumentSelection(setOf("removed"), visible).isEmpty())
+        val types = projectDocumentRecords(rows, "", false, DocumentListFilter.ALL, DocumentListSort.TYPE)
+        assertEquals(listOf("a.docx", "book.epub", "notes.md", "paper.pdf", "slides.pptx", "script.py", "Budget.XLSX"), types.map { it.name })
+    }
+
+    @Test fun `file location does not invent a folder for provider uri or drafts`() {
+        assertNull(RecentDocument("a.pdf", "content://provider/document/primary:Docs/a.pdf", null, 0).parentLocation())
+        assertNull(RecentDocument("draft.txt", "draft:123", null, 0).parentLocation())
+        assertEquals("/", rows[0].parentLocation())
+        assertEquals("/home/user", RecentDocument("a.txt", "/home/user/a.txt", "linux", 0).parentLocation())
+    }
 }

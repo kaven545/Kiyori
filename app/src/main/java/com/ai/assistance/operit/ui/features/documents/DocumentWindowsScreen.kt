@@ -3,17 +3,24 @@ package com.ai.assistance.operit.ui.features.documents
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
 
@@ -23,6 +30,8 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
     var closed by rememberSaveable { mutableStateOf(false) }
     var closing by remember { mutableStateOf<WorkspaceDocument?>(null) }
     var clearHistory by remember { mutableStateOf(false) }
+    var closeAll by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<RecentDocument?>(null) }
     var discardDraft by remember { mutableStateOf(false) }
     val opened = workspace.openedDocuments
     val history = workspace.recentlyClosed
@@ -30,18 +39,22 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
     val operating = workspace.busy || protection.operating
     val needsRecovery = workspace.document?.needsRecovery == true || protection.requiresConfirmation
     val recovery = workspace.document == null && workspace.recoveryAvailable
+    // 两个范围分别保存滚动位置，关闭卡片不会把另一个页签的列表顶走。
+    val openedScroll = rememberLazyGridState()
+    val closedScroll = rememberLazyGridState()
     BackHandler(onBack = onBack)
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            WindowTab("已打开", opened.size + if (recovery) 1 else 0, !closed, { closed = false }, Modifier.weight(1f))
-            WindowTab("最近关闭", history.size, closed, { closed = true }, Modifier.weight(1f))
+            DocumentScopeTab("已打开", opened.size + if (recovery) 1 else 0, !closed, { closed = false }, Modifier.weight(1f))
+            DocumentScopeTab("最近关闭", history.size, closed, { closed = true }, Modifier.weight(1f))
         }
         workspace.error?.let { DocumentFeedback(it, true, workspace::dismissError) }
         workspace.message?.let { DocumentFeedback(it, false, workspace::dismissMessage) }
         if (needsRecovery) Text("带未保存或待确认状态的文档仍保留在已打开中。切换前请先处理修改。",
             Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(18.dp),
+        LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.weight(1f).fillMaxWidth(), state = if (closed) closedScroll else openedScroll,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!closed && recovery) item(span = { GridItemSpan(maxLineSpan) }) {
                 Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -56,20 +69,16 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                 }
             }
             if ((!closed && opened.isEmpty() && !recovery) || (closed && history.isEmpty())) item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(if (closed) Icons.Outlined.History else Icons.Outlined.Description, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.outline)
-                    Text(if (closed) "暂无最近关闭的文档" else "暂无已打开的文档", style = MaterialTheme.typography.titleMedium)
-                    Text(if (closed) "关闭记录可重新读取源文件，不恢复已丢弃修改。" else "返回工作台搜索、打开或新建文档。",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                DocumentEmptyState(if (closed) Icons.Outlined.History else Icons.Outlined.Description,
+                    if (closed) "暂无最近关闭的文档" else "暂无已打开的文档",
+                    if (closed) "关闭记录可重新读取源文件，不恢复已丢弃修改。" else "返回工作台搜索、打开或新建文档。")
             }
-            if (closed) items(history, key = { it.recordKey() }) { row ->
-                WindowCard(workspace, row, null, false, "重新打开", enabled = !operating, onClick = {
+            if (closed) itemsIndexed(history, key = { _, row -> row.recordKey() }) { index, row ->
+                WindowCard(workspace, row, null, index + 1, false, "重新打开", enabled = !operating && workspace.settingsReady, onClick = {
                     workspace.open(row.source, row.name, row.environment)
                     if (workspace.document?.source == row.source && workspace.document?.environment == row.environment) onContinue()
-                })
-            } else items(opened, key = { it.id }) { document ->
+                }, onClose = { removing = row }, closeLabel = "移除 ${row.name} 的关闭记录")
+            } else itemsIndexed(opened, key = { _, document -> document.id }) { index, document ->
                 val active = workspace.document?.id == document.id
                 val label = when {
                     document.saveUnknown || active && protection.uncertain -> "保存结果待确认"
@@ -79,7 +88,7 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                     else -> "已打开"
                 }
                 WindowCard(workspace, RecentDocument(document.name, document.source, document.environment, document.section), document,
-                    active, label, !operating, onClick = {
+                    index + 1, active, label, !operating, onClick = {
                         if (active) onContinue() else workspace.open(document.source, document.name, document.environment)
                     }, onClose = {
                         if (active && needsRecovery) closing = document else workspace.closeOpened(document.id)
@@ -87,13 +96,28 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
             }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBack) { Text("返回工作台") }
-            if (closed) DocumentIconButton("清空最近关闭", Icons.Outlined.DeleteSweep, history.isNotEmpty() && !operating) { clearHistory = true }
-            else DocumentIconButton("新建文档", Icons.Outlined.Add, !operating && !needsRecovery && !recovery && workspace.settingsReady) { onCreate() }
+            WindowBottomAction("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, true, onBack)
+            WindowBottomAction("新建文档", Icons.Outlined.Add, !operating && !needsRecovery && !recovery && workspace.settingsReady, onCreate, prominent = true)
+            WindowBottomAction(if (closed) "清空最近关闭" else "关闭全部窗口", Icons.Outlined.DeleteSweep,
+                (if (closed) history.isNotEmpty() else opened.isNotEmpty()) && !operating && workspace.settingsReady,
+                { if (closed) clearHistory = true else closeAll = true }, destructive = true)
         }
     }
+    if (closeAll) AlertDialog(onDismissRequest = { closeAll = false }, title = { Text("关闭全部 ${opened.size} 个窗口？") },
+        text = { Text(if (needsRecovery) "当前文档有未保存修改或待确认操作。放弃并关闭会丢弃这些修改；最近关闭只能重新读取原文件。" else
+            "关闭后可以从最近关闭重新打开源文件，原文件和收藏保持不变。") },
+        confirmButton = { TextButton({ workspace.clearDocument(discard = needsRecovery, closeAll = true); closeAll = false }, enabled = !operating) {
+            Text(if (needsRecovery) "放弃并关闭全部" else "关闭全部", color = MaterialTheme.colorScheme.error)
+        } }, dismissButton = { Row {
+            if (needsRecovery) TextButton({ closeAll = false; onContinue() }) { Text("继续处理") }
+            TextButton({ closeAll = false }) { Text("取消") }
+        } })
+    removing?.let { row -> AlertDialog(onDismissRequest = { removing = null }, title = { Text("移除关闭记录？") },
+        text = { Text("${row.name}\n仅移除此关闭记录，原文件、最近打开和收藏保持不变。") },
+        confirmButton = { TextButton({ workspace.removeRecentlyClosed(row); removing = null }) { Text("移除记录") } },
+        dismissButton = { TextButton({ removing = null }) { Text("取消") } }) }
     closing?.let { document ->
         AlertDialog(onDismissRequest = { closing = null }, title = { Text("关闭 ${document.name}？") },
             text = { Text("此文档有未保存修改或待确认操作。关闭将放弃当前会话；原文件保持不变，最近关闭只能重新读取源文件。") },
@@ -114,34 +138,66 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
 }
 
 @Composable
-private fun WindowTab(title: String, count: Int, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    Surface(onClick = onClick, modifier = modifier, shape = KiyoriUiShapes.control,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text("$count 份文档", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun DocumentScopeTab(title: String, count: Int, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier.selectable(selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).padding(top = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = tint)
+        }
+        Box(Modifier.width(48.dp).height(if (selected) 3.dp else 2.dp).background(tint.copy(alpha = if (selected) 1f else .32f), CircleShape))
+    }
+}
+
+@Composable
+private fun WindowCard(workspace: DocumentWorkspace, row: RecentDocument, document: WorkspaceDocument?, number: Int, active: Boolean,
+    label: String, enabled: Boolean, onClick: () -> Unit, onClose: () -> Unit, closeLabel: String = "关闭 ${row.name}") {
+    Surface(modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        shape = KiyoriUiShapes.card, color = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = .42f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+        Column {
+            Box {
+                DocumentFirstPage(workspace, row, document)
+                Surface(Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp), shape = CircleShape,
+                    color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
+                    Box(contentAlignment = Alignment.Center) { Text(number.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
+                }
+                Surface(Modifier.align(Alignment.TopEnd).padding(4.dp).size(48.dp), shape = CircleShape,
+                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = .9f), contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
+                    IconButton(onClose, enabled = enabled) { Icon(Icons.Outlined.Close, closeLabel, Modifier.size(20.dp)) }
+                }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = if (document?.needsRecovery == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                Text(row.sourceLabel(), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
-private fun WindowCard(workspace: DocumentWorkspace, row: RecentDocument, document: WorkspaceDocument?, active: Boolean,
-    label: String, enabled: Boolean, onClick: () -> Unit, onClose: (() -> Unit)? = null) {
-    Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-        Column {
-            Box(Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)) {
-                DocumentFirstPage(workspace, row, document)
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 10.dp)) {
-                    Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = if (document?.needsRecovery == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (onClose != null) DocumentIconButton("关闭 ${row.name}", Icons.Outlined.Close, enabled, onClose)
-                else Spacer(Modifier.width(12.dp))
-            }
+internal fun DocumentEmptyState(icon: ImageVector, title: String, description: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+            Icon(icon, null, Modifier.padding(16.dp).size(34.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(description, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun WindowBottomAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit,
+    prominent: Boolean = false, destructive: Boolean = false) {
+    val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Surface(Modifier.size(48.dp), shape = CircleShape,
+        color = if (prominent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (prominent) BorderStroke(1.dp, tint.copy(alpha = .56f)) else null, shadowElevation = if (prominent && enabled) 4.dp else 0.dp) {
+        IconButton(onClick, enabled = enabled) { Icon(icon, label, tint = tint.copy(alpha = if (enabled) 1f else .38f)) }
     }
 }
