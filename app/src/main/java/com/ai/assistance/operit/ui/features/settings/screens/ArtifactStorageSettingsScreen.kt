@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
@@ -134,7 +135,7 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
                                 focus.clearFocus()
                                 try { picker.launch(null) } catch (failure: Exception) { error = observableResources.getString(R.string.artifact_storage_picker_error) }
                             }) {
-                                Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
+                                KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(stringResource(R.string.artifact_storage_choose))
                             }

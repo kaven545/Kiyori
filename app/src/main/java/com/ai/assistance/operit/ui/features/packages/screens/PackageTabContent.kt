@@ -167,7 +167,7 @@ private fun PackageListItemWithTag(
                     shape = RoundedCornerShape(1.5.dp)
                 ) {}
                 Spacer(modifier = Modifier.width(6.dp))
-                Icon(
+                com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                     imageVector = categoryVisual.icon.toImageVector(),
                     contentDescription = null,
                     tint = categoryColors.icon,

@@ -262,7 +262,7 @@ internal fun WebSessionMinimizedIndicator(
                     ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                 imageVector = if (activeDownloadCount > 0) Icons.Outlined.Download else idleIcon,
                 contentDescription = null,
                 tint = primaryColor.copy(alpha = 0.76f),

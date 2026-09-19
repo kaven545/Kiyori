@@ -60,6 +60,8 @@ internal fun KiyoriFileManagementPage(
     manager: FileManagerViewModel?, page: String?, onPage: (String?) -> Unit, active: Boolean,
     onOpenSettings: () -> Unit, modifier: Modifier = Modifier,
     onOpenBrowserUrl: (String) -> Unit,
+    onOpenAiDialogue: () -> Unit,
+    onOpenBrowser: () -> Unit,
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { FileManagerPreferences.getInstance(context) }
@@ -158,7 +160,7 @@ internal fun KiyoriFileManagementPage(
                 else WindowInsets.safeDrawing)) {
                 when (page) {
                     "search" -> if (manager != null) KiyoriFileSearchPage(manager, active, { onPage(null) },
-                        onOpenSettings, onOpenFileManagerLocation, onOpenBrowserUrl)
+                        onOpenSettings, onOpenFileManagerLocation, onOpenBrowserUrl, onOpenAiDialogue, onOpenBrowser)
                     "types", "quick", "storage" -> {
                         val entries = when (page) { "types" -> types; "quick" -> quick; else -> locations }
                         key(page) { KiyoriFileHomeManager(page, entries, preferences, homeSettings, { onPage(null) },

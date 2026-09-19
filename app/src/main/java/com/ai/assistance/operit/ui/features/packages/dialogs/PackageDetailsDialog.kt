@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.packages.dialogs
 
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.util.AppLogger
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -935,7 +936,7 @@ private fun ToolPkgWorkspaceTemplatesCard(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
+                    KiyoriFolderIcon(
                         imageVector = Icons.Default.FolderCopy,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),

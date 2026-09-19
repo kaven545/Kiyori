@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +40,7 @@ internal fun FileManagerDirectoryError(path: String, detail: String, onRetry: ()
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Outlined.FolderOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+        KiyoriFolderIcon(Icons.Outlined.FolderOff, contentDescription = null, tint = MaterialTheme.colorScheme.error)
         Text("无法读取目录", style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
         Text("请重新读取；若仍失败，可查看详情并检查存储权限。",

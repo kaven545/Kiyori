@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.packTool.PackageManager as ToolPackageManager
@@ -419,7 +419,7 @@ private fun MentionSuggestionPackageRow(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(
+        KiyoriFolderIcon(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
@@ -481,7 +481,7 @@ private fun MentionSuggestionFileRow(
                 .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
+        KiyoriFolderIcon(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,

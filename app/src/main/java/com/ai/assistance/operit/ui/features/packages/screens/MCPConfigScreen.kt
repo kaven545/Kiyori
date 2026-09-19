@@ -3,6 +3,7 @@ package com.ai.assistance.operit.ui.features.packages.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.provider.OpenableColumns
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
 import android.annotation.SuppressLint
 import android.content.Context
@@ -756,7 +757,7 @@ fun MCPConfigScreen(
                                         Toast.makeText(context, context.getString(R.string.mcp_zip_selection_failed), Toast.LENGTH_LONG).show()
                                     }
                                 }) {
-                                    Icon(Icons.Outlined.Folder, contentDescription = stringResource(R.string.select_file))
+                                    KiyoriFolderIcon(Icons.Outlined.Folder, contentDescription = stringResource(R.string.select_file))
                                 }
                             }
                         }
@@ -869,7 +870,7 @@ fun MCPConfigScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+                                KiyoriFolderIcon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(stringResource(R.string.mcp_open_config_file), fontSize = 12.sp)
                             }

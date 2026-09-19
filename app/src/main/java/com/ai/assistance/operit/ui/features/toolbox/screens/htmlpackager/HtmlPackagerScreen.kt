@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
@@ -137,7 +138,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Folder, contentDescription = "Step 1", modifier = Modifier.size(32.dp))
+                        KiyoriFolderIcon(Icons.Default.Folder, contentDescription = "Step 1", modifier = Modifier.size(32.dp))
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(stringResource(R.string.htmlpackager_step1_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }

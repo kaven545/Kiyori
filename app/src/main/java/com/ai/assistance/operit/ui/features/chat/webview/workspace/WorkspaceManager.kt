@@ -2,6 +2,7 @@ package com.ai.assistance.operit.ui.features.chat.webview.workspace
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.util.AppLogger
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -1452,7 +1453,7 @@ fun ExpandableFabMenu(
                     leadingIcon = { Icon(Icons.Default.AutoFixHigh, null) }, onClick = { onToggle(); onFormatClick() })
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text(stringResource(R.string.files)) },
-                    leadingIcon = { Icon(Icons.Default.Folder, null) }, onClick = { onToggle(); onFileManagerClick() })
+                    leadingIcon = { KiyoriFolderIcon(Icons.Default.Folder, null) }, onClick = { onToggle(); onFileManagerClick() })
                 if (exportEnabled) DropdownMenuItem(text = { Text(stringResource(R.string.export)) },
                     leadingIcon = { Icon(Icons.Default.Upload, null) }, onClick = { onToggle(); onExportClick() })
                 if (renameEnabled) DropdownMenuItem(text = { Text(stringResource(R.string.workspace_rename_action)) },

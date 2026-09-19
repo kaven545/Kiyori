@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
@@ -163,7 +164,7 @@ private fun FolderRow(path: String, count: Int, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Outlined.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            KiyoriFolderIcon(Icons.Outlined.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             Text(
                 path.substringAfterLast('/'), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -188,7 +189,7 @@ private fun EmptyFolderNotice(searching: Boolean, onCreateFolder: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
+        KiyoriFolderIcon(
             if (searching) Icons.Outlined.Home else Icons.Outlined.Folder, null,
             Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -419,6 +419,10 @@ internal fun KiyoriAppShell(
                             onQueueForegroundBrowserUrl(url)
                             latestOnStateChange(latestState.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME))
                         },
+                        onFileHomeAiDialogue = onOpenAiHome,
+                        onFileHomeBrowser = {
+                            latestOnStateChange(latestState.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME))
+                        },
                         onOpenDownloadSettings = {
                             onStateChange(
                                 state.openSettings(

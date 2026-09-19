@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
 import android.content.Context
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.util.AppLogger
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -295,7 +296,7 @@ private fun FolderTreeItem(
         Spacer(modifier = Modifier.width(8.dp))
         
         // 文件夹图标
-        Icon(
+        KiyoriFolderIcon(
             imageVector = if (isExpanded && hasChildren) {
                 Icons.Default.FolderOpen
             } else {

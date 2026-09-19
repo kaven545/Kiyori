@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.packages.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
@@ -480,7 +481,7 @@ private fun MarketCategoryCard(
                         .padding(8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    KiyoriFolderIcon(
                         imageVector = marketCategoryIcon(category.id),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer

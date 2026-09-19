@@ -161,6 +161,8 @@ internal fun KiyoriPrimaryRootPage(
     onFileHomePage: (String?) -> Unit,
     fileHomeActive: Boolean = true,
     onFileHomeBrowserUrl: (String) -> Unit,
+    onFileHomeAiDialogue: () -> Unit,
+    onFileHomeBrowser: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
     onOpenFileManagerSettings: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
@@ -193,6 +195,8 @@ internal fun KiyoriPrimaryRootPage(
                 active = fileHomeActive,
                 onOpenSettings = onOpenFileManagerSettings,
                 onOpenBrowserUrl = onFileHomeBrowserUrl,
+                onOpenAiDialogue = onFileHomeAiDialogue,
+                onOpenBrowser = onFileHomeBrowser,
                 modifier = modifier,
             )
             return
@@ -389,7 +393,8 @@ private fun KiyoriBottomNavigationIcon(
                     painter = painterResource(visual.selectedFillResId),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
-                    tint = KiyoriBottomNavigationSelectedFillColor,
+                    tint = if (visual.iconResId == R.drawable.ic_kiyori_nav_folder)
+                        com.kiyori.design.theme.kiyoriFolderColors().icon else KiyoriBottomNavigationSelectedFillColor,
                 )
                 Icon(
                     painter = painterResource(visual.selectedDetailResId),
@@ -403,7 +408,8 @@ private fun KiyoriBottomNavigationIcon(
                 painter = painterResource(visual.iconResId),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (visual.iconResId == R.drawable.ic_kiyori_nav_folder)
+                    com.kiyori.design.theme.kiyoriFolderColors().icon else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

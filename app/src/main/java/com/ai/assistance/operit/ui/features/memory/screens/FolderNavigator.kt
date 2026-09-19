@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.paneTitle
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.kiyori.design.theme.KiyoriUiShapes
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -470,7 +471,7 @@ private fun FolderItem(
         }
 
         // 文件夹图标
-        Icon(
+        KiyoriFolderIcon(
             imageVector = if (hasChildren && isExpanded) Icons.Default.FolderOpen else Icons.Default.Folder,
             contentDescription = null,
             tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -558,7 +559,7 @@ private fun FolderContextMenu(
         KiyoriDrawerScaffold(stringResource(R.string.memory_folder_operations), dismiss) {
             Text(folderPath, style = MaterialTheme.typography.bodyMedium)
             ListItem(headlineContent = { Text(stringResource(R.string.library_folder_new_child)) },
-                leadingContent = { Icon(Icons.Outlined.CreateNewFolder, null) },
+                leadingContent = { KiyoriFolderIcon(Icons.Outlined.CreateNewFolder, null) },
                 modifier = Modifier.clickable { action = FolderMenuAction.CREATE_CHILD; dismiss() })
             ListItem(headlineContent = { Text(stringResource(R.string.memory_rename_folder)) },
                 leadingContent = { Icon(Icons.Outlined.Edit, null) },

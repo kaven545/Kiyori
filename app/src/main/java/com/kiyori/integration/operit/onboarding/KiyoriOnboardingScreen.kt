@@ -1132,7 +1132,7 @@ private fun OnboardingFeatureCardSurface(
                 contentColor = colors.foreground,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
+                    com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                         imageVector = card.icon,
                         contentDescription = null,
                         modifier = Modifier.size(KiyoriOnboardingMetrics.IconSize.dp),
@@ -2200,7 +2200,7 @@ private fun PermissionPreviewRow(
                         .background(tone.background),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
+                com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                     imageVector = kiyoriPermissionMetadata(permissionId).icon,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),

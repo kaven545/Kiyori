@@ -20,6 +20,8 @@ import com.kiyori.design.theme.resolveColors
 /** 功能语义统一，颜色使用主题解析后的图标色，动态色和深浅主题沿用唯一主题所有者。 */
 internal enum class KiyoriActionRole(val tone: KiyoriSemanticTone) {
     NAVIGATE(KiyoriSemanticTone.BLUE),
+    SELECT(KiyoriSemanticTone.BLUE),
+    VIEW(KiyoriSemanticTone.PURPLE),
     ORGANIZE(KiyoriSemanticTone.ORANGE),
     /** 排序改变的是排列而不是范围；与筛选同色会让相邻的两个图标看起来是一组同义按钮。 */
     ARRANGE(KiyoriSemanticTone.CYAN),
@@ -63,7 +65,7 @@ internal fun KiyoriToolbarAction(
             BadgedBox(badge = { if (badge) Badge() }) {
                 // 进行中的动作必须给出可见反馈：只禁用按钮会让人以为点击没有生效。
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = ink)
-                else Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
+                else KiyoriFolderIcon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
             }
         }
     }

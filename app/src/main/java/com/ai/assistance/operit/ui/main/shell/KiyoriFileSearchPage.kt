@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.text.BasicTextField
@@ -30,7 +29,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +62,8 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean, onBack: () -> Unit,
-    onSettings: () -> Unit, onLocation: (String, String?) -> Unit, onBrowser: (String) -> Unit) = FileManagerCategoryTheme {
+    onSettings: () -> Unit, onLocation: (String, String?) -> Unit, onBrowser: (String) -> Unit,
+    onOpenAiDialogue: () -> Unit, onOpenBrowser: () -> Unit) = FileManagerCategoryTheme {
     val context = LocalContext.current
     val catalog = manager.categoryCatalog
     val preferences = remember(context) { FileManagerPreferences.getInstance(context) }
@@ -80,10 +79,11 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     var filter by rememberSaveable(stateSaver = fileSearchStateSaver<FileManagerFilter>()) { mutableStateOf(FileManagerFilter()) }
     var filterOpen by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
-    var statusOpen by remember { mutableStateOf(false) }
-    var settingsAfterStatus by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
-    var afterMore by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var openWith by remember { mutableStateOf<FileItem?>(null) }
+    var showToolbox by remember { mutableStateOf(false) }
+    var showHiddenDrawer by remember { mutableStateOf(false) }
+    var taskPage by remember { mutableStateOf<Boolean?>(null) }
     var transfer by remember { mutableStateOf<Pair<List<FileItem>, Boolean>?>(null) }
     // 全选可能包含大量路径，不能塞进 SavedState Bundle；重建时模式与集合一起归零。
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -160,7 +160,6 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         focus.clearFocus()
         onLocation(File(file.fullPath ?: "${snapshot.root}/${file.name}").parent ?: snapshot.root, null)
     }
-    val scanIssue = catalog.error != null || snapshot.unreadableCount > 0
     val formatLabel = fileHomeSearchFormatLabel(filter)
     if (active) KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
@@ -199,19 +198,13 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 }) }
             }
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "查看搜索与扫描状态") {
-                    focus.clearFocus(); statusOpen = true
-                }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(when {
-                        catalog.loading -> "扫描中 · $formatLabel"
-                        results == null -> "查找中 · $formatLabel"
-                        else -> "${files.size} 项 · $formatLabel"
-                    }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (scanIssue) Icon(Icons.Outlined.Info, "扫描结果不完整，点击查看详情", Modifier.padding(start = 2.dp).size(16.dp),
-                        tint = MaterialTheme.colorScheme.error)
-                }
-                KiyoriToolbarAction(Icons.Outlined.Checklist, if (selecting) "退出选择" else "选择文件", KiyoriActionRole.ORGANIZE,
+                Text(when {
+                    catalog.loading -> "扫描中 · $formatLabel"
+                    results == null -> "查找中 · $formatLabel"
+                    else -> "${files.size} 项 · $formatLabel"
+                }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                KiyoriToolbarAction(Icons.Outlined.Checklist, if (selecting) "退出选择" else "选择文件", KiyoriActionRole.SELECT,
                     enabled = selecting || canSelect, selected = selecting) { focus.clearFocus(); if (selecting) leaveSelection() else selecting = true }
                 KiyoriToolbarAction(Icons.Outlined.Tune, "筛选文件", KiyoriActionRole.ORGANIZE, enabled = !manager.isWriting,
                     selected = filter.active, badge = filter.active) { focus.clearFocus(); filterOpen = true }
@@ -219,7 +212,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                     focus.clearFocus(); sortDraft = sort; descendingDraft = descending; sortOpen = true
                 }
                 KiyoriToolbarAction(if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                    if (grid) "视图：切换到列表" else "视图：切换到四列图标", KiyoriActionRole.ARRANGE, selected = grid) {
+                    if (grid) "视图：切换到列表" else "视图：切换到四列图标", KiyoriActionRole.VIEW, selected = grid) {
                     focus.clearFocus(); grid = !grid
                 }
             }
@@ -234,7 +227,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 if (files.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(if (scanIssue) Icons.Outlined.Info else Icons.Outlined.SearchOff, null,
+                        Icon(if (catalog.error != null) Icons.Outlined.Info else Icons.Outlined.SearchOff, null,
                             Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(when {
                             catalog.loading || results == null -> "正在查找文件…"
@@ -242,9 +235,9 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                             else -> "未找到文件"
                         }, style = MaterialTheme.typography.bodyMedium)
                         if (!catalog.loading && results != null) {
-                            Text(if (scanIssue) "扫描未完整完成，可查看详情、检查权限后重试。" else "试试更短的关键词，或切换类型、清除筛选。",
+                            Text(catalog.error ?: "试试更短的关键词，或切换类型、清除筛选。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (scanIssue) TextButton({ statusOpen = true }) { Text("查看扫描详情") }
+                            if (catalog.error != null) TextButton({ catalog.refresh() }, enabled = !manager.isWriting) { Text("重新扫描") }
                             if (filter.active) TextButton({ filterDraft = FileManagerFilterDraft(); filter = FileManagerFilter() }) { Text("清除筛选") }
                         }
                     }
@@ -289,36 +282,45 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         FileManagerCopyConflictDialog(manager.copyConflict, manager.transferState.destination, manager::resolveTransferConflict,
             manager::stopTransferAfterCurrent, manager.transferState.move)
         FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
-        if (moreOpen) FileManagerBrowseDrawer("文件操作", "已选择 ${selected.size} 项", onDismiss = {
-            moreOpen = false
-            // 等抽屉退场再打开确认/目标窗口，避免两个模态争夺焦点与 Back。
-            val action = afterMore; afterMore = null; action?.invoke()
-        }) { dismiss ->
-            fun runAfterClose(action: () -> Unit) { afterMore = action; dismiss() }
-            FileManagerActionRow("全选", icon = Icons.Outlined.SelectAll, tone = KiyoriSemanticTone.BLUE, enabled = canSelect) { runAfterClose(::selectAll) }
-            FileManagerActionRow("全不选", icon = Icons.Outlined.CheckBoxOutlineBlank, tone = KiyoriSemanticTone.BLUE,
-                enabled = selected.isNotEmpty() && !manager.isWriting) { runAfterClose { selected = emptySet() } }
-            FileManagerActionRow("反选", icon = Icons.Outlined.FlipToBack, tone = KiyoriSemanticTone.BLUE, enabled = canSelect) {
-                runAfterClose { selected = files.mapTo(linkedSetOf()) { it.name } - selected }
-            }
-            FileManagerActionRow(if (selected.size > 1) "批量改名" else "重命名", icon = Icons.Outlined.DriveFileRenameOutline,
-                tone = KiyoriSemanticTone.PURPLE, enabled = canAct) {
-                runAfterClose { manager.beginRenameIndexedFiles(selection.orEmpty(), acrossCategories = true) }
-            }
-            FileManagerActionRow("属性", icon = Icons.Outlined.Info, tone = KiyoriSemanticTone.BLUE, enabled = canAct) {
-                runAfterClose { manager.beginCategoryAction(selection.orEmpty(), FileManagerActionKind.PROPERTIES, acrossCategories = true) }
-            }
-            FileManagerActionRow("打开文件", icon = Icons.Outlined.OpenInBrowser, tone = KiyoriSemanticTone.GREEN, enabled = canAct && single != null) {
-                runAfterClose { single?.let { manager.openIndexedFile(it, acrossCategories = true) } }
-            }
-            FileManagerActionRow("所在目录", icon = Icons.Outlined.FolderOpen, tone = KiyoriSemanticTone.ORANGE, enabled = canAct && single != null) {
-                runAfterClose { single?.let(::location) }
-            }
-            if (manager.transferState.results.isNotEmpty() || manager.transferState.running)
-                FileManagerActionRow("复制 / 移动进度", icon = Icons.Outlined.PendingActions, tone = KiyoriSemanticTone.BLUE) {
-                    runAfterClose { manager.showTransferDetails = true }
-                }
+        if (moreOpen) FileContextMenu(
+            showMenu = true, onDismissRequest = { moreOpen = false },
+            contextMenuFile = selection?.firstOrNull(), fullPath = single?.fullPath ?: "当前搜索结果",
+            environmentLabel = "内部存储", indexedFiles = true, indexedLabel = "搜索",
+            allArchives = single?.let(::fileManagerCategoryCanExtract) == true,
+            selectionCount = selection?.size ?: 0, writing = manager.isWriting || !ready, localActions = true,
+            onExit = { if (manager.isWriting) busyExit = true else { leaveSelection(); onBack() } },
+            onSettings = onSettings, onSelect = {}, onOpen = { openWith = single },
+            onCopy = { transfer = selection.orEmpty() to false }, onMove = { transfer = selection.orEmpty() to true },
+            onDelete = { manager.beginCategoryAction(selection.orEmpty(), FileManagerActionKind.DELETE, acrossCategories = true) },
+            onProperties = { manager.beginCategoryAction(selection.orEmpty(), FileManagerActionKind.PROPERTIES, acrossCategories = true) },
+            onShare = { manager.shareIndexedFiles(selection.orEmpty(), acrossCategories = true) },
+            onInvertSelection = { selected = files.mapTo(linkedSetOf()) { it.name } - selected },
+            allSelected = files.isNotEmpty() && selection?.size == files.size,
+            canSelect = canSelect, onClearSelection = { selected = emptySet() }, onSelectAll = ::selectAll,
+            onPaste = {}, canPaste = false,
+            onRename = { manager.beginRenameIndexedFiles(selection.orEmpty(), acrossCategories = true) },
+            onTools = { showToolbox = true }, onZip = {}, onBookmark = {}, onWorkspace = {},
+            onExtract = { single?.let { manager.extractIndexedArchive(it, acrossCategories = true) } },
+        )
+        openWith?.let { file ->
+            AlertDialog(onDismissRequest = { openWith = null }, title = { Text("打开方式") },
+                text = { Column {
+                    FileManagerActionRow("内置文件管理器", "打开该文件所在位置", Icons.Outlined.FolderOpen,
+                        KiyoriSemanticTone.ORANGE, enabled = ready && !manager.isWriting,
+                        onClick = { openWith = null; location(file) })
+                    FileManagerActionRow(fileManagerCategoryOpenLabel(file), file.displayName,
+                        com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.getFileIcon(file),
+                        fileManagerFileKind(file).iconTone(), enabled = ready && !manager.isWriting,
+                        onClick = { openWith = null; manager.openIndexedFile(file, acrossCategories = true) })
+                } }, confirmButton = { TextButton(onClick = { openWith = null }) { Text("取消") } })
         }
+        if (showToolbox) FileManagerToolboxDrawer(manager, { showToolbox = false }, onOpenAiDialogue, onOpenBrowser,
+            onHiddenFiles = { showHiddenDrawer = true }, onTasks = { taskPage = it })
+        if (showHiddenDrawer) FileManagerHiddenDrawer(manager) { showHiddenDrawer = false }
+        taskPage?.let { recent -> FileManagerTaskDrawer(recent, manager.history.tasks, manager.transferState,
+            manager.actionState, manager.isWriting, manager.copyConflict != null, manager.historyError, { taskPage = null },
+            { manager.showTransferDetails = true }, manager::removeTaskRecord,
+            { target -> taskPage = null; onLocation(target.path, target.environment) }) }
         if (filterOpen) FileManagerFilterFormDrawer("筛选文件", "内部存储 · ${type?.let { FileManagerCategory.valueOf(it).label } ?: "全部文件"}",
             filterDraft, true, { filterOpen = false }, { filterDraft = it; filter = it.compile() },
             type?.let { FileManagerCategory.valueOf(it).formats }.orEmpty())
@@ -328,22 +330,6 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 Button({ sort = sortDraft; descending = descendingDraft; dismiss() }, Modifier.weight(1f)) { Text("应用排序") }
             }
         }) { FileManagerSortOptions(sortDraft, descendingDraft, { sortDraft = it }, { descendingDraft = it }) }
-        if (statusOpen) FileManagerBrowseDrawer("搜索与扫描状态", "内部存储", {
-            statusOpen = false
-            if (settingsAfterStatus) { settingsAfterStatus = false; onSettings() }
-        }) { dismiss ->
-            Text("按文件名称或相对路径搜索；范围遵循文件管理器隐藏设置，不包含 Linux、网络、SAF 或文件正文。",
-                style = MaterialTheme.typography.bodySmall)
-            Text(when {
-                catalog.loading -> "正在刷新文件索引…"
-                catalog.error != null -> "读取失败：${catalog.error}"
-                snapshot.unreadableCount > 0 -> "${snapshot.unreadableCount} 个位置无法读取，结果可能不完整。"
-                else -> "扫描完成，当前范围未发现读取错误。"
-            }, style = MaterialTheme.typography.bodyMedium, color = if (scanIssue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            if (filter.active) Text("当前筛选：$formatLabel；多个条件同时满足才会显示。", style = MaterialTheme.typography.bodySmall)
-            TextButton({ catalog.refresh() }, enabled = !catalog.loading && !manager.isWriting) { Text("重新扫描") }
-            TextButton({ settingsAfterStatus = true; dismiss() }, enabled = !manager.isWriting) { Text("设置与权限") }
-        }
         if (busyExit) AlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
             text = { Text("请等待当前操作结束，或在进度窗口中停止后再退出搜索。") },
             confirmButton = { TextButton({ busyExit = false }) { Text("继续等待") } })

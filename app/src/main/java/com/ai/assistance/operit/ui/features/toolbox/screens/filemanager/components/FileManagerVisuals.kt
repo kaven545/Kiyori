@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.getFileIcon
 import com.kiyori.design.theme.*
@@ -44,10 +45,10 @@ fun FileManagerIconBadge(icon: ImageVector, tone: KiyoriSemanticTone, size: Dp =
     val colors = tone.resolveSettingsIconColors()
     Surface(
         modifier = Modifier.size(size), shape = KiyoriUiShapes.control,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else colors.container,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else if (com.ai.assistance.operit.ui.components.isKiyoriFolderIcon(icon)) kiyoriFolderColors().container else colors.container,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else colors.icon,
     ) {
-        Icon(icon, null, Modifier.padding(size * if (size <= 30.dp) 0.15f else 0.24f))
+        KiyoriFolderIcon(icon, null, Modifier.padding(size * if (size <= 30.dp) 0.15f else 0.24f))
     }
 }
 

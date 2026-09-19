@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.chat.webview.createAndGetDefaultWorkspace
 import androidx.compose.foundation.BorderStroke
@@ -413,7 +414,7 @@ fun ProjectTypeCard(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    KiyoriFolderIcon(
                         imageVector = icon,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
@@ -482,7 +483,7 @@ fun WorkspaceOption(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
+            KiyoriFolderIcon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),

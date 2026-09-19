@@ -513,7 +513,7 @@ private fun KiyoriPermissionRow(
                     ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
+            com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                 imageVector = metadata.icon,
                 contentDescription = null,
                 tint = iconColors.icon,

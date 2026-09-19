@@ -423,7 +423,7 @@ private fun ToolboxMenuAction(label: String, icon: ImageVector, tone: KiyoriSett
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
         Surface(shape = MaterialTheme.shapes.small, color = colors.container.copy(alpha = if (enabled) 1f else 0.38f)) {
-            Icon(icon, null, Modifier.padding(6.dp).size(20.dp), tint = colors.icon.copy(alpha = if (enabled) 1f else 0.38f))
+            com.ai.assistance.operit.ui.components.KiyoriFolderIcon(icon, null, Modifier.padding(6.dp).size(20.dp), tint = colors.icon.copy(alpha = if (enabled) 1f else 0.38f))
         }
         Spacer(Modifier.width(12.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

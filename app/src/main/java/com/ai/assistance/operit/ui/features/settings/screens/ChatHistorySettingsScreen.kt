@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.OperitPaths
 import android.widget.Toast
@@ -783,7 +784,7 @@ private fun StatChip(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
+            KiyoriFolderIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
@@ -1617,7 +1618,7 @@ private fun ChatHistoryBatchSelectorCard(
                     maxLines = 1,
                     label = { Text(stringResource(R.string.target_group_optional)) },
                     placeholder = { Text(stringResource(R.string.enter_group_name_hint)) },
-                    leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                    leadingIcon = { KiyoriFolderIcon(Icons.Default.Folder, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
@@ -1922,7 +1923,7 @@ private fun SectionHeader(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
     ) {
-        Icon(
+        KiyoriFolderIcon(
             imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -2161,7 +2162,7 @@ private fun UnboundWorkspaceRow(
                 )
             }
         }
-        Icon(
+        KiyoriFolderIcon(
             imageVector = if (workspaceInfo.location == stringResource(R.string.chathistory_internal_storage)) Icons.Default.Folder else Icons.Default.FolderOpen,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,

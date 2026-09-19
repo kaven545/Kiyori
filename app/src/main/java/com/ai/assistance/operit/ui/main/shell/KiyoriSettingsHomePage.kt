@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
@@ -539,10 +540,11 @@ private fun KiyoriSettingsHomeRow(
             modifier =
                 Modifier
                     .size(34.dp)
-                    .background(iconColors.container, KiyoriUiShapes.control),
+                    .background(if (com.ai.assistance.operit.ui.components.isKiyoriFolderIcon(entry.icon))
+                        com.kiyori.design.theme.kiyoriFolderColors().container else iconColors.container, KiyoriUiShapes.control),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
+            KiyoriFolderIcon(
                 imageVector = entry.icon,
                 contentDescription = entry.title,
                 tint = iconColors.icon,

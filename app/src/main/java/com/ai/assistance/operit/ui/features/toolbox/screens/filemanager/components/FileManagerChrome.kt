@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.ui.components.KiyoriToolbarAction
 import com.ai.assistance.operit.ui.components.KiyoriActionRole
 import android.os.Environment
@@ -233,7 +234,7 @@ fun FileManagerStorageDrawer(
                             LeadingEllipsisPath(entry.subtitle ?: entry.path)
                             if (category == "本地" && entry.environment.isNullOrBlank()) StorageUsageIndicator(entry.path)
                         },
-                        leadingContent = { Icon(when (category) {
+                        leadingContent = { KiyoriFolderIcon(when (category) {
                             "网络" -> Icons.Rounded.Cloud
                             "书签" -> Icons.Rounded.Bookmark
                             "工作区" -> Icons.Rounded.Workspaces

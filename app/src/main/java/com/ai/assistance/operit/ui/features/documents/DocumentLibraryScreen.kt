@@ -84,7 +84,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
             if (selecting) { selecting = false; selected = emptySet() } else onBack()
         }, backEnabled = !operating || selecting, actions = {
             if (selecting) {
-                KiyoriToolbarAction(Icons.Outlined.SelectAll, "全选或取消全选", KiyoriActionRole.ORGANIZE) {
+                KiyoriToolbarAction(Icons.Outlined.SelectAll, "全选或取消全选", KiyoriActionRole.SELECT) {
                     selected = if (selected.size == records.size) emptySet() else records.map { it.recordKey() }.toSet()
                 }
                 KiyoriToolbarAction(Icons.Outlined.DeleteOutline, "移除所选记录", KiyoriActionRole.ORGANIZE, enabled = selected.isNotEmpty()) {
@@ -115,7 +115,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
         if (!selecting) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${records.size} 项 · ${filter.label}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                KiyoriToolbarAction(Icons.Outlined.Checklist, "选择记录", KiyoriActionRole.ORGANIZE, enabled = records.isNotEmpty()) { selecting = true }
+                KiyoriToolbarAction(Icons.Outlined.Checklist, "选择记录", KiyoriActionRole.SELECT, enabled = records.isNotEmpty()) { selecting = true }
                 KiyoriToolbarAction(Icons.Outlined.Tune, "筛选格式", KiyoriActionRole.ORGANIZE, selected = filter != DocumentListFilter.ALL) {
                     sheet = KiyoriSettingsSelection("筛选格式", filter.label, DocumentListFilter.entries.map { value -> KiyoriSettingsSelectionOption(value.label, selected = filter == value) { filter = value } })
                 }
@@ -123,7 +123,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                     sheet = KiyoriSettingsSelection("排列文档", sort.label, DocumentListSort.entries.map { value -> KiyoriSettingsSelectionOption(value.label, selected = sort == value) { sort = value } })
                 }
                 KiyoriToolbarAction(if (workspace.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                    if (workspace.gridView) "视图：切换到列表" else "视图：切换到双列预览", KiyoriActionRole.ARRANGE,
+                    if (workspace.gridView) "视图：切换到列表" else "视图：切换到双列预览", KiyoriActionRole.VIEW,
                     selected = workspace.gridView) { workspace.updateGridView(!workspace.gridView) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

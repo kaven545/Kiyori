@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.components.rememberDelayedLoading
 import com.ai.assistance.operit.data.model.Memory
@@ -115,7 +116,7 @@ internal fun MemoryLibraryContent(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // 当前目录由下方面包屑负责，这里只表达“在哪个空间”，两处不再重复同一路径。
                 TextButton(onClick = onFolders, enabled = !busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Icon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp))
+                    KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start) {
                         Text(stringResource(R.string.library_space), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(spaceName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -257,7 +258,7 @@ internal fun MemoryLibraryContent(
                         onClick = { addMenu = false; create() },
                     )
                     DropdownMenuItem(text = { Text(stringResource(R.string.foldernav_new_folder)) },
-                        leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) }, onClick = { addMenu = false; showCreateFolder = true })
+                        leadingIcon = { KiyoriFolderIcon(Icons.Outlined.CreateNewFolder, null) }, onClick = { addMenu = false; showCreateFolder = true })
                 }
             }
         }

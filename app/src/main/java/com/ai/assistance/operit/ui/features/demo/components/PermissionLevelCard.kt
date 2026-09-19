@@ -1465,7 +1465,7 @@ private fun FeatureItem(name: String, isSupported: Boolean, modifier: Modifier =
                         else -> Icons.Default.CheckCircle
                     }
 
-            Icon(
+            com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                     imageVector = if (isSupported) icon else Icons.Default.Lock,
                     contentDescription = if (isSupported) context.getString(R.string.supported) else context.getString(R.string.not_supported),
                     tint =

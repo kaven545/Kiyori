@@ -75,6 +75,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.ui.features.chat.viewmodel.ChatHistoryDisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -232,7 +233,7 @@ private fun HistoryQuickScrollButton(
             enabled = enabled,
             modifier = Modifier.width(16.dp).height(48.dp)
         ) {
-            Icon(
+            KiyoriFolderIcon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(14.dp),
@@ -563,7 +564,7 @@ private fun HistoryStatusPlaceholder(
         if (showProgress) {
             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
         } else if (icon != null) {
-            Icon(
+            KiyoriFolderIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
@@ -613,7 +614,7 @@ private fun HistoryActionRow(
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        KiyoriFolderIcon(
             imageVector = icon,
             contentDescription = null,
             tint = iconColor.copy(alpha = if (enabled) 1f else 0.38f),
@@ -1593,7 +1594,7 @@ fun ChatHistorySelector(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
+                        KiyoriFolderIcon(
                             imageVector = Icons.Outlined.Folder,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1773,7 +1774,7 @@ fun ChatHistorySelector(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
+                        KiyoriFolderIcon(
                             imageVector = Icons.Outlined.Folder,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2389,7 +2390,7 @@ fun ChatHistorySelector(
                 modifier = Modifier.size(40.dp),
                 shape = KiyoriUiShapes.control
             ) {
-                Icon(
+                KiyoriFolderIcon(
                     imageVector = Icons.Outlined.CreateNewFolder,
                     contentDescription = stringResource(R.string.new_group),
                     modifier = Modifier.size(20.dp)
@@ -2699,7 +2700,7 @@ fun ChatHistorySelector(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(
+                                        KiyoriFolderIcon(
                                             imageVector = Icons.Outlined.Folder,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,

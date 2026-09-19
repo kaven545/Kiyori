@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.formatFileSize
 import java.text.SimpleDateFormat
@@ -88,7 +89,7 @@ fun FileManagerActionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = !write || finished),
-        icon = { Icon(when {
+        icon = { KiyoriFolderIcon(when {
             state.completed -> Icons.Rounded.CheckCircleOutline
             finished -> Icons.Rounded.Info
             purge -> Icons.Rounded.DeleteForever

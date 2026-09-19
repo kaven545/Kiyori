@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.data.preferences.categoryView
 import com.ai.assistance.operit.util.ReferentialKey
 import com.ai.assistance.operit.data.preferences.withCategoryView
@@ -185,7 +186,10 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                 items(content?.files.orEmpty(), key = { "file:${it.name}" }) { file ->
                                     CategoryCatalogItem(file, view.grid, selectionMode, file.name in catalog.selected,
                                         onClick = { if (selectionMode) catalog.toggle(file.name) else manager.openIndexedFile(file) },
-                                        onLongClick = { catalog.toggle(file.name) })
+                                        onLongClick = { catalog.toggle(file.name) },
+                                        enabled = !manager.isWriting && !catalog.loading && catalog.error == null && content != null,
+                                        query = catalog.query,
+                                        onLocation = { manager.locateIndexedFile(file.name) })
                                 }
                                 if (content?.files.isNullOrEmpty() && content?.folders.isNullOrEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                                     Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) {
@@ -330,8 +334,19 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
             if (selectionMode) CategorySelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
     }
+    @Composable fun locationButton(modifier: Modifier = Modifier) {
+        if (!selectionMode && onLocation != null) IconButton(onClick = onLocation, enabled = enabled,
+            modifier = modifier.size(48.dp), colors = IconButtonDefaults.iconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            )) {
+            KiyoriFolderIcon(Icons.Rounded.FolderOpen, "打开${file.displayName}所在目录", Modifier.size(20.dp))
+        }
+    }
     if (grid) Column(modifier.padding(1.dp)) {
-        thumbnail(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small))
+        Box {
+            thumbnail(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small))
+            locationButton(Modifier.align(Alignment.BottomEnd))
+        }
         Text(name, Modifier.padding(vertical = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
     } else Row(modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         thumbnail(Modifier.size(56.dp).clip(MaterialTheme.shapes.small))
@@ -342,9 +357,7 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
             Text(file.name.substringBeforeLast('/', "内部存储"), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (!selectionMode && onLocation != null) IconButton(onClick = onLocation, enabled = enabled) {
-            Icon(Icons.Rounded.FolderOpen, "打开${file.displayName}所在目录", Modifier.size(20.dp))
-        }
+        locationButton()
     }
 }
 

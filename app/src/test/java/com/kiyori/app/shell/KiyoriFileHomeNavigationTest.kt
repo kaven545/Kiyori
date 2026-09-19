@@ -29,4 +29,12 @@ class KiyoriFileHomeNavigationTest {
         val home = KiyoriShellState()
         assertNull(restoreKiyoriShellState(home.toKiyoriShellSaveableValues().take(22)).fileHomePage)
     }
+
+    @Test fun `search toolbox browser returns to fullscreen search`() {
+        val search = KiyoriShellState().selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME).copy(fileHomePage = "search")
+        val browser = search.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME)
+        assertEquals("search", browser.fileHomePage)
+        assertEquals(search, browser.exitBrowser())
+        assertFalse(browser.exitBrowser().showsBottomBar)
+    }
 }

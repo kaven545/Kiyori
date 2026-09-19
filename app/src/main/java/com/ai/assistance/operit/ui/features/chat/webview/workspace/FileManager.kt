@@ -43,6 +43,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.DirectoryListingData
@@ -884,7 +885,7 @@ private fun QuickPathChip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
+                KiyoriFolderIcon(
                     imageVector = entry.icon,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
@@ -972,7 +973,7 @@ private fun FileListItem(
                             .padding(vertical = 8.dp, horizontal = 12.dp), // 减少垂直边距
             verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
+        KiyoriFolderIcon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp), // 缩小图标

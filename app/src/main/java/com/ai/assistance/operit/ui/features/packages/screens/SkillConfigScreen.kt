@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.skill.SkillPackage
 import com.ai.assistance.operit.data.preferences.SkillVisibilityPreferences
@@ -486,7 +487,7 @@ fun SkillConfigScreen(
                                     enabled = !isImporting,
                                     onClick = { zipPicker.launch("application/zip") }
                                 ) {
-                                    Icon(
+                                    KiyoriFolderIcon(
                                         imageVector = Icons.Outlined.Folder,
                                         contentDescription = stringResource(R.string.select_file)
                                     )

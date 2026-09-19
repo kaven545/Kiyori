@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.data.preferences.*
 import com.kiyori.design.theme.KiyoriSemanticTone
 import sh.calvin.reorderable.ReorderableItem
@@ -80,7 +81,7 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (group == "quick") item("add") { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton({ addApps = true }, Modifier.weight(1f), enabled = !dragging) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加应用") }
-            TextButton({ addFolder = true }, Modifier.weight(1f), enabled = !dragging) { Icon(Icons.Outlined.CreateNewFolder, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加目录") }
+            TextButton({ addFolder = true }, Modifier.weight(1f), enabled = !dragging) { KiyoriFolderIcon(Icons.Outlined.CreateNewFolder, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("添加目录") }
         } }
         itemsIndexed(ordered, key = { _, entry -> entry.id }) { index, entry ->
             var menu by remember { mutableStateOf(false) }

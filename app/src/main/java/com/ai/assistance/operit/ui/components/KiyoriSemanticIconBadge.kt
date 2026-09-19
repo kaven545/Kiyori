@@ -32,13 +32,14 @@ fun KiyoriSemanticIconBadge(
     Surface(
         modifier = modifier.size(containerSize),
         shape = shape,
-        color = colors.container.copy(alpha = alpha),
+        color = if (com.ai.assistance.operit.ui.components.isKiyoriFolderIcon(imageVector))
+            com.kiyori.design.theme.kiyoriFolderColors().container.copy(alpha = alpha) else colors.container.copy(alpha = alpha),
         contentColor = colors.icon.copy(alpha = alpha),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
+            KiyoriFolderIcon(
                 imageVector = imageVector,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),

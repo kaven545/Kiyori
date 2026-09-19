@@ -416,7 +416,7 @@ internal fun PackageCategoryIconBadge(
         color = colors.container,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
+            com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                 imageVector = visual.icon.toImageVector(),
                 contentDescription = contentDescription,
                 tint = colors.icon,
