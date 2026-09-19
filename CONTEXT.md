@@ -29,7 +29,7 @@
 | 播放器 | 主进程 `PlayerSession`；非导出的 `:player` 进程持有 mpv，Surface 通过 lease 交接 | [播放器架构](docs/doc-src/dev-core/PLAYER_ARCHITECTURE.md) |
 | 应用代理 | 主进程 `KiyoriNetworkProxyManager`、一个加密配置、一个 Mihomo；各请求按统一路由执行 | [网络路由](docs/doc-src/contracts/network_proxy.md) |
 | 设置 | 产品设置与 AI 助手设置各有领域所有者，共用来源保持的设置会话 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
-| 工具箱 | Shell 持有底栏与 AI 抽屉共用入口和来源返回；`ToolboxCatalog` 投影注册目录，`ToolboxPreferences` 持有常用、分类顺序与折叠；执行沿用各工具 owner | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
+| 工具箱 | Shell 持有底栏与 AI 抽屉共用入口和来源返回；`ToolboxCatalog` 投影注册目录，`ToolboxPreferences` 持有常用、用途分组、归属、顺序、折叠与稳定颜色；执行沿用各工具 owner | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
 | AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |

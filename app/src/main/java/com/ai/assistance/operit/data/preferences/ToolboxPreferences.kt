@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
 
 private val Context.toolboxDataStore by preferencesDataStore(name = "kiyori_toolbox")
 
@@ -19,6 +20,8 @@ internal data class ToolboxDisplayPreferences(
     val favorites: List<String> = defaultToolboxFavorites,
     val collapsed: Set<String> = emptySet(),
     val categoryOrders: Map<String, List<String>> = emptyMap(),
+    val colors: Map<String, String> = emptyMap(),
+    val layout: ToolboxLayout = ToolboxLayout(),
 )
 
 /** 常用、分类顺序与折叠共用一个持久来源；新增键缺省为空，兼容原有设置。 */
@@ -27,6 +30,10 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val favoritesKey = stringPreferencesKey("favorites")
     private val collapsedKey = stringSetPreferencesKey("collapsed")
     private val categoryOrdersKey = stringPreferencesKey("category_orders")
+    private val colorsKey = stringPreferencesKey("tool_colors")
+    private val layoutKey = stringPreferencesKey("layout_v1")
+    private fun readLayout(values: Preferences): ToolboxLayout =
+        values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
     val data = store.data.map { values ->
         ToolboxDisplayPreferences(
             favorites = values[favoritesKey]?.let { Json.decodeFromString<List<String>>(it).distinct() } ?: defaultToolboxFavorites,
@@ -34,7 +41,86 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             categoryOrders = values[categoryOrdersKey]?.let {
                 Json.decodeFromString<Map<String, List<String>>>(it).mapValues { (_, ids) -> ids.distinct() }
             }.orEmpty(),
+            colors = values[colorsKey]?.let { Json.decodeFromString<Map<String, String>>(it) }.orEmpty(),
+            layout = readLayout(values),
         )
+    }
+
+    /** 颜色以稳定名称保存，不能保存会随色板排序变化的 ordinal。null 表示恢复默认。 */
+    suspend fun setToolColor(id: String, color: String?) {
+        require(id.isNotBlank())
+        require(color == null || color.isNotBlank())
+        store.edit { values ->
+            val colors = values[colorsKey]?.let { Json.decodeFromString<Map<String, String>>(it) }.orEmpty()
+            values[colorsKey] = Json.encodeToString(if (color == null) colors - id else colors + (id to color))
+        }
+    }
+
+    suspend fun clearToolColors() {
+        store.edit { it.remove(colorsKey) }
+    }
+
+    suspend fun createGroup(title: String) {
+        store.edit { values ->
+            val current = readLayout(values)
+            val name = normalizeToolboxGroupName(title)
+            require(toolboxGroupNameError(name, current.groups) == null)
+            val group = ToolboxGroup("custom:${UUID.randomUUID()}", name)
+            values[layoutKey] = Json.encodeToString(current.copy(groups = current.groups + group))
+        }
+    }
+
+    suspend fun renameGroup(id: String, title: String) {
+        store.edit { values ->
+            val current = readLayout(values)
+            require(current.groups.any { it.id == id })
+            val name = normalizeToolboxGroupName(title)
+            require(toolboxGroupNameError(name, current.groups.filter { it.id != id }) == null)
+            values[layoutKey] = Json.encodeToString(current.copy(groups = current.groups.map {
+                if (it.id == id) it.copy(title = name) else it
+            }))
+        }
+    }
+
+    suspend fun updateGroupOrder(transform: (List<String>) -> List<String>) {
+        store.edit { values ->
+            val current = readLayout(values)
+            val ids = current.orderedGroups().map { it.id }
+            val moved = transform(ids)
+            require(moved.size == ids.size && moved.toSet() == ids.toSet())
+            values[layoutKey] = Json.encodeToString(current.copy(order = moved))
+        }
+    }
+
+    /** 归属与顺序一起提交，避免移动成功后仍残留在旧组或目标组出现两次。 */
+    suspend fun moveToolsToGroup(ids: Set<String>, group: String, visibleTargetIds: List<String>) {
+        require(ids.isNotEmpty() && ids.all { it.isNotBlank() })
+        store.edit { values ->
+            val current = readLayout(values)
+            require(current.orderedGroups().any { it.id == group })
+            val orders = values[categoryOrdersKey]?.let { Json.decodeFromString<Map<String, List<String>>>(it) }.orEmpty()
+                .mapValues { (_, stored) -> stored.filter { it !in ids }.distinct() }.toMutableMap()
+            orders[group] = (orders[group].orEmpty() + visibleTargetIds.filter { it !in ids } + ids).distinct()
+            values[layoutKey] = Json.encodeToString(current.copy(assignments = current.assignments + ids.associateWith { group }))
+            values[categoryOrdersKey] = Json.encodeToString(orders)
+        }
+    }
+
+    suspend fun deleteGroup(id: String) {
+        store.edit { values ->
+            val current = readLayout(values)
+            require(current.groups.any { it.id == id }) { "只能删除自定义分组" }
+            val orders = values[categoryOrdersKey]?.let { Json.decodeFromString<Map<String, List<String>>>(it) }.orEmpty()
+            val members = current.assignments.filterValues { it == id }.keys
+            val remaining = orders - id
+            values[categoryOrdersKey] = Json.encodeToString(remaining + (TOOLBOX_UNGROUPED to
+                (remaining[TOOLBOX_UNGROUPED].orEmpty() + orders[id].orEmpty().filter { it in members } + members).distinct()))
+            values[layoutKey] = Json.encodeToString(current.copy(
+                groups = current.groups.filter { it.id != id }, order = current.order - id,
+                assignments = current.assignments.mapValues { (_, group) -> if (group == id) TOOLBOX_UNGROUPED else group },
+            ))
+            values[collapsedKey] = values[collapsedKey].orEmpty() - id
+        }
     }
 
     suspend fun updateFavorites(transform: (List<String>) -> List<String>) {

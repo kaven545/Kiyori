@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +70,112 @@ class ToolboxPreferencesTest {
         preferences.updateFavorites { emptyList() }
         preferences.updateCategoryOrder("CONTENT") { listOf("a") }
         assertTrue(ToolboxPreferences(store).data.first().favorites.isEmpty())
+    }
+
+    @Test fun `colors survive owner recreation and independent membership or ordering changes`() = runBlocking {
+        assertTrue(preferences.data.first().colors.isEmpty())
+        preferences.setToolColor("tool:one", "BROWSER")
+        preferences.setToolColor("tool:two", "BROWSER")
+        preferences.updateFavorites { listOf("tool:new") }
+        preferences.updateCategoryOrder("CONTENT") { listOf("tool:new", "tool:one") }
+        preferences.toggleCategory("CONTENT")
+        val restored = ToolboxPreferences(store).data.first()
+        assertEquals(mapOf("tool:one" to "BROWSER", "tool:two" to "BROWSER"), restored.colors)
+        assertEquals(listOf("tool:new"), restored.favorites)
+    }
+
+    @Test fun `resetting one color or all colors preserves unrelated display preferences`() = runBlocking {
+        preferences.setToolColor("a", "BROWSER")
+        preferences.setToolColor("disabled", "AI_ASSISTANT")
+        preferences.setToolColor("a", null)
+        assertEquals(mapOf("disabled" to "AI_ASSISTANT"), preferences.data.first().colors)
+        preferences.updateFavorites { listOf("disabled", "a") }
+        preferences.clearToolColors()
+        assertTrue(preferences.data.first().colors.isEmpty())
+        assertEquals(listOf("disabled", "a"), preferences.data.first().favorites)
+    }
+
+    @Test fun `custom groups preserve stable identity through rename reorder and owner recreation`() = runBlocking {
+        preferences.createGroup("  我的工具  ")
+        val id = preferences.data.first().layout.groups.single().id
+        preferences.renameGroup(id, "日常使用")
+        preferences.updateGroupOrder { listOf(id) + (it - id) }
+        val state = ToolboxPreferences(store).data.first()
+        assertEquals("日常使用", state.layout.groups.single().title)
+        assertEquals(id, state.layout.orderedGroups().first().id)
+        assertTrue(id.startsWith("custom:"))
+        assertEquals("未分组", state.layout.orderedGroups().first { it.id == "EXTENSION" }.title)
+    }
+
+    @Test fun `moving tools atomically updates ownership and appends after existing and hidden target tools`() = runBlocking {
+        preferences.createGroup("收藏分类")
+        val id = preferences.data.first().layout.groups.single().id
+        preferences.updateCategoryOrder("CONTENT") { listOf("a", "old-hidden", "b") }
+        preferences.updateCategoryOrder(id) { listOf("target-hidden") }
+        preferences.updateFavorites { listOf("b", "a") }
+        preferences.setToolColor("a", "BROWSER")
+        preferences.moveToolsToGroup(linkedSetOf("a", "b"), id, listOf("target-new"))
+        val state = preferences.data.first()
+        assertEquals(mapOf("a" to id, "b" to id), state.layout.assignments)
+        assertEquals(listOf("old-hidden"), state.categoryOrders["CONTENT"])
+        assertEquals(listOf("target-hidden", "target-new", "a", "b"), state.categoryOrders[id])
+        assertEquals(listOf("b", "a"), state.favorites)
+        assertEquals("BROWSER", state.colors["a"])
+    }
+
+    @Test fun `deleting populated group moves hidden members into ungrouped and removes only its display metadata`() = runBlocking {
+        preferences.createGroup("待整理")
+        val id = preferences.data.first().layout.groups.single().id
+        preferences.moveToolsToGroup(linkedSetOf("hidden", "a"), id, emptyList())
+        preferences.toggleCategory(id)
+        preferences.updateCategoryOrder("EXTENSION") { listOf("existing") }
+        preferences.deleteGroup(id)
+        val state = preferences.data.first()
+        assertTrue(state.layout.groups.isEmpty())
+        assertEquals(mapOf("hidden" to "EXTENSION", "a" to "EXTENSION"), state.layout.assignments)
+        assertEquals(listOf("existing", "hidden", "a"), state.categoryOrders["EXTENSION"])
+        assertFalse(id in state.categoryOrders)
+        assertFalse(id in state.collapsed)
+    }
+
+    @Test fun `invalid and duplicate group operations leave persisted layout intact`() = runBlocking {
+        preferences.createGroup("PDF")
+        val original = preferences.data.first()
+        suspend fun rejected(action: suspend () -> Unit) {
+            try { action(); fail("Expected validation failure") } catch (_: IllegalArgumentException) { }
+            assertEquals(original, preferences.data.first())
+        }
+        rejected { preferences.createGroup("ｐｄｆ") }
+        rejected { preferences.createGroup("内容处理") }
+        rejected { preferences.createGroup(" ") }
+        rejected { preferences.deleteGroup("CONTENT") }
+        rejected { preferences.moveToolsToGroup(setOf("a"), "missing", emptyList()) }
+        rejected { preferences.updateGroupOrder { it + it.first() } }
+    }
+
+    @Test fun `concurrent duplicate group creation commits only one stable identity`() = runBlocking {
+        val results = listOf(" Daily ", "Ｄａｉｌｙ").map { title ->
+            async(Dispatchers.Default) { runCatching { preferences.createGroup(title) }.isSuccess }
+        }.awaitAll()
+        assertEquals(1, results.count { it })
+        assertEquals(1, preferences.data.first().layout.groups.size)
+    }
+
+    @Test fun `malformed layout cannot be overwritten by a group operation`() = runBlocking {
+        val key = stringPreferencesKey("layout_v1")
+        val raw = "{broken"
+        store.edit { it[key] = raw }
+        try { preferences.createGroup("new"); fail("Expected malformed schema") } catch (_: IllegalArgumentException) { }
+        assertEquals(raw, store.data.first()[key])
+    }
+
+    @Test fun `unsupported layout is reported without overwriting the original bytes`() = runBlocking {
+        val key = stringPreferencesKey("layout_v1")
+        val raw = "{\"version\":2}"
+        store.edit { it[key] = raw }
+        try { preferences.data.first(); fail("Expected unsupported schema") } catch (_: IllegalArgumentException) { }
+        try { preferences.createGroup("new"); fail("Expected unsupported schema") } catch (_: IllegalArgumentException) { }
+        assertEquals(raw, store.data.first()[key])
     }
 
     @Test fun `successful save exposes committed order before interactions unlock`() = runBlocking {

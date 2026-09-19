@@ -4,6 +4,11 @@
 
 ## 文件职责
 
+2026-09-19 插件用途分类：`AppRouteCatalog` 仅将包管理器的可选 `category` 原值投影到
+既有 `NavigationEntrySpec`，不新增路由、包管理器实例、import 或生命周期所有者。
+审阅这一接线后更新 `m04c-route-catalog-sha256.txt`（`1DB48A8A` → `052A3513`）；
+完整边界检查和 M-04C 正反夹具继续校验唯一所有权与源码漂移。
+
 2026-09-19 工具箱布局统一：`ToolboxPage` 复用设置首页 Header、分组 Card 及灰色箭头，
 新增 `KiyoriSettingsTheme`、`LocalKiyoriSettingsColors` 两项精确消费者登记。
 它们替换目录原有 AccentTheme 包裹，不引入新色板、显示偏好或运行时 owner。

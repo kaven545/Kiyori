@@ -69,7 +69,8 @@ object AppRouteCatalog {
                             )
                         },
                     kind = NavigationEntryKind.PLUGIN,
-                    ownerPackageName = entry.containerPackageName
+                    ownerPackageName = entry.containerPackageName,
+                    category = entry.category,
                 )
             }
 

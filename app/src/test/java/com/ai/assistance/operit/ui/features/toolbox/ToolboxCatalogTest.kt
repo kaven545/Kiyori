@@ -4,10 +4,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.ai.assistance.operit.ui.main.navigation.NavigationSurface
+import com.ai.assistance.operit.data.preferences.ToolboxDisplayPreferences
+import com.ai.assistance.operit.data.preferences.ToolboxLayout
+import com.ai.assistance.operit.data.preferences.ToolboxGroup
 import org.junit.Assert.*
 import org.junit.Test
 
 class ToolboxCatalogTest {
+    @Test fun `declared plugin purposes are explicit and never override saved grouping`() {
+        val declared = entry("toolpkg:test:run").copy(category = " Content ")
+        val tools = buildToolboxCatalog(listOf(declared, entry("toolpkg:unknown:run").copy(category = "Research")))
+        assertEquals(ToolboxCategory.CONTENT, tools[1].category)
+        assertEquals(ToolboxCategory.EXTENSION, tools[2].category)
+        val prefs = ToolboxDisplayPreferences(layout = ToolboxLayout(assignments = mapOf(declared.entryId to "EXTENSION")))
+        assertEquals("EXTENSION", toolboxGroupId(tools[1], prefs))
+        assertEquals("EXTENSION", toolboxGroupId(tools[1].copy(category = ToolboxCategory.AI), prefs))
+        assertEquals(ToolboxCategory.DEVELOPMENT,
+            buildToolboxCatalog(listOf(entry("toolbox.terminal").copy(category = "content"))).last().category)
+    }
+
     private fun entry(id: String, surface: NavigationSurface = NavigationSurface.TOOLBOX) =
         NavigationEntrySpec(id, "route:$id", surface, "插件测试", "转换文件", Icons.Outlined.Build)
 
@@ -62,13 +77,9 @@ class ToolboxCatalogTest {
     @Test fun `category order ignores foreign and unavailable ids and appends newly registered tools`() {
         val tools = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolbox.logcat"), entry("toolbox.sql_viewer")))
         assertEquals(listOf("toolbox.logcat", "toolbox.terminal", "toolbox.sql_viewer"),
-            orderedToolboxCategory(tools, ToolboxCategory.DEVELOPMENT,
+            orderedToolboxGroup(tools, ToolboxCategory.DEVELOPMENT.name, ToolboxDisplayPreferences(),
                 listOf("unavailable", DOCUMENT_TOOL_ID, "toolbox.logcat", "toolbox.logcat")).map { it.id })
-        assertEquals(listOf(DOCUMENT_TOOL_ID), orderedToolboxCategory(tools, ToolboxCategory.CONTENT, emptyList()).map { it.id })
-    }
-
-    private fun syntheticTools(count: Int): List<ToolboxItem> = (0 until count).map {
-        ToolboxItem("tool:$it", "工具$it", "", Icons.Outlined.Build, ToolboxCategory.entries[it % ToolboxCategory.entries.size])
+        assertEquals(listOf(DOCUMENT_TOOL_ID), orderedToolboxGroup(tools, ToolboxCategory.CONTENT.name, ToolboxDisplayPreferences()).map { it.id })
     }
 
     @Test fun `search reflects saved category order without adding duplicate favorites or changing sort scope`() {
@@ -76,52 +87,9 @@ class ToolboxCatalogTest {
         val original = listOf("toolbox.terminal", "toolbox.logcat", "toolbox.sql_viewer")
         val moved = moveToolboxItem(original, "toolbox.sql_viewer", ToolboxMove.FIRST)
         val orders = mapOf(ToolboxCategory.DEVELOPMENT.name to moved)
-        assertEquals(listOf(DOCUMENT_TOOL_ID) + moved, searchToolboxItems(tools, orders, "").map { it.id })
-        assertEquals(listOf("toolbox.sql_viewer"), searchToolboxItems(tools, orders, "数据库").map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID) + moved, searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "").map { it.id })
+        assertEquals(listOf("toolbox.sql_viewer"), searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "数据库").map { it.id })
         assertEquals(moved, orders[ToolboxCategory.DEVELOPMENT.name])
-    }
-
-    @Test fun `every small category and overlapping favorites have distinct random colors`() {
-        val tools = syntheticTools(40)
-        for (seed in 0 until 100) for (count in listOf(0, 1, 5, 12, 13, 35)) {
-            val favorites = tools.take(count).map { it.id }
-            val colors = buildToolboxPaletteAssignments(tools, favorites + "disabled", seed, 12)
-            assertEquals(tools.map { it.id }.toSet(), colors.keys)
-            ToolboxCategory.entries.forEach { category ->
-                val ids = tools.filter { it.category == category }.map { it.id }
-                assertEquals(ids.size, ids.map { colors.getValue(it) }.toSet().size)
-            }
-            if (count <= 12) assertEquals(count, favorites.map { colors.getValue(it) }.toSet().size)
-            assertTrue(colors.values.all { it in 0..11 })
-        }
-    }
-
-    @Test fun `palette assignments ignore sorting but change with session seed`() {
-        val tools = syntheticTools(40)
-        val favorites = tools.take(12).map { it.id }
-        val first = buildToolboxPaletteAssignments(tools, favorites, 1234, 12)
-        assertEquals(first, buildToolboxPaletteAssignments(tools.reversed(), favorites.reversed(), 1234, 12))
-        assertNotEquals(first, buildToolboxPaletteAssignments(tools, favorites, 5678, 12))
-    }
-
-    @Test fun `whole catalog uses unique colors when it fits and oversize categories balance reuse`() {
-        val small = syntheticTools(12)
-        assertEquals(12, buildToolboxPaletteAssignments(small, small.take(6).map { it.id }, 1234, 12).values.toSet().size)
-        val large = syntheticTools(30).map { it.copy(category = ToolboxCategory.EXTENSION) }
-        val colors = buildToolboxPaletteAssignments(large, large.take(12).map { it.id }, 1234, 12)
-        val counts = colors.values.groupingBy { it }.eachCount().values
-        assertEquals(12, counts.size)
-        assertTrue(counts.max() - counts.min() <= 1)
-    }
-
-    @Test fun `palette constraints hold after favorites and dynamic catalog membership changes`() {
-        val tools = syntheticTools(40)
-        val favorites = tools.take(13).map { it.id }
-        val changed = tools.drop(1) + syntheticTools(41).last()
-        val colors = buildToolboxPaletteAssignments(changed, favorites, 100, 12)
-        assertEquals(12, favorites.drop(1).map { colors.getValue(it) }.toSet().size)
-        assertFalse(tools.first().id in colors)
-        assertTrue(buildToolboxPaletteAssignments(emptyList(), favorites, 100, 12).isEmpty())
     }
 
     @Test fun `quick actions move within visible order and preserve disabled slots`() {
@@ -140,5 +108,19 @@ class ToolboxCatalogTest {
             assertEquals(listOf("a"), moveToolboxItem(listOf("a"), "a", it))
             assertTrue(moveToolboxItem(emptyList(), "a", it).isEmpty())
         }
+    }
+
+    @Test fun `user grouping overrides defaults and search follows group order without losing tools`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolpkg:test:run")))
+        val group = ToolboxGroup("custom:daily", "日常")
+        val preferences = ToolboxDisplayPreferences(
+            layout = ToolboxLayout(groups = listOf(group), order = listOf(group.id),
+                assignments = mapOf("toolbox.terminal" to group.id, "toolpkg:test:run" to "CONTENT")),
+        )
+        assertEquals(listOf("toolbox.terminal"), orderedToolboxGroup(tools, group.id, preferences).map { it.id })
+        assertTrue(orderedToolboxGroup(tools, "DEVELOPMENT", preferences).isEmpty())
+        assertEquals(listOf("toolbox.terminal", DOCUMENT_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools, preferences, "").map { it.id })
+        assertEquals(group.id, toolboxGroupId(tools[1].copy(title = "重命名"), preferences))
+        assertEquals(listOf(DOCUMENT_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools.filter { it.id != "toolbox.terminal" }, preferences, "").map { it.id })
     }
 }

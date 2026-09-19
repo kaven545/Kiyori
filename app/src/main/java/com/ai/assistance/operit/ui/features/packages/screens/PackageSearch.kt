@@ -44,6 +44,7 @@ fun pluginMatchesSearch(
             add(details.packageName)
             add(details.displayName)
             add(details.description)
+            add(details.category)
             add(details.version)
             add(details.apiVersion)
             details.requires.forEach { requirement ->

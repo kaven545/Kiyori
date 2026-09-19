@@ -214,6 +214,7 @@ windows_control.toolpkg (ZIP 压缩包)
 | `main` | string | 是 | ToolPkg 主入口脚本路径（相对于 ZIP 根目录），用于执行注册函数 |
 | `display_name` | LocalizedText | 否 | 包的显示名称，支持多语言 |
 | `description` | LocalizedText | 否 | 包的描述信息，支持多语言 |
+| `category` | string | 否 | 插件用途分类；省略或空白显示“未分类”。建议使用 `content`、`ai`、`development`、`device`，分别对应工具箱的内容处理、AI 助手、开发调试、设备管理 |
 | `logo` | string | 否 | 指向 `resources[].key` 的包内图片资源；支持 SVG、PNG、JPEG、WebP |
 | `subpackages` | array | 否 | 子包列表，每个子包是一个独立的工具集 |
 | `resources` | array | 否 | 资源文件列表，可以是任意类型的文件 |
@@ -221,6 +222,12 @@ windows_control.toolpkg (ZIP 压缩包)
 | `workflow_templates` | array | 否 | 注册到宿主“工作流”入口的工作流模板列表 |
 | `workspace_templates` | array | 否 | 注册到宿主“工作区创建”入口的工作区模板列表 |
 | `distribution` | object | schema v2 是 | 制品分发规则；当前只包含必需的 `include` 路径模式列表 |
+
+`category` 是向后兼容的可选展示元数据，不改变安装、启停、权限或技术类型。
+插件页按声明分类筛选；其他非空标签也可作为插件分类。工具箱仅识别上述四个用途值
+及对应中文名称（忽略英文大小写及首尾空白）；缺省或未知标签进入“未分组”。
+同包工具入口继承包的用途，用户可分别移动到其他分组；已保存的用户归属始终优先。
+宿主不根据市场标签、包名或首个子脚本猜测用途，也不会因新标签自动创建工具箱分组。
 
 #### Distribution include（schema v2）
 

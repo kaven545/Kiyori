@@ -74,7 +74,8 @@ data class NavigationEntrySpec(
     val routeArgs: Map<String, Any?> = emptyMap(),
     val action: NavigationEntryActionSpec? = null,
     val kind: NavigationEntryKind = NavigationEntryKind.HOST,
-    val ownerPackageName: String? = null
+    val ownerPackageName: String? = null,
+    val category: String = "",
 )
 
 fun NavigationEntrySpec.matchesNavigationRoot(

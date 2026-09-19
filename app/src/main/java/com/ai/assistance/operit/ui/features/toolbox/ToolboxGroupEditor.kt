@@ -11,7 +11,6 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -28,13 +27,11 @@ import com.kiyori.design.theme.KiyoriAccentTheme
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import kotlin.random.Random
 
 /** 设置入口与首页标题共用编辑器，不维护第二份常用列表。 */
 @Composable
 internal fun ToolboxFavoritesEditor(tools: List<ToolboxItem>, preferences: ToolboxPreferenceState, onDismiss: () -> Unit) {
-    val seed = rememberSaveable { Random.nextInt() }
-    val palette = rememberToolboxPalette(tools, preferences.value?.favorites.orEmpty(), seed)
+    val palette = preferences.value?.colors.orEmpty()
     ToolboxGroupEditor(tools, preferences, TOOLBOX_FAVORITES_GROUP, palette, onDismiss)
 }
 
@@ -43,14 +40,15 @@ internal fun ToolboxGroupEditor(
     tools: List<ToolboxItem>,
     preferences: ToolboxPreferenceState,
     group: String,
-    palette: Map<String, Int>,
+    palette: Map<String, String>,
     onDismiss: () -> Unit,
 ) = KiyoriAccentTheme {
     val isFavorites = group == TOOLBOX_FAVORITES_GROUP
-    val category = ToolboxCategory.entries.firstOrNull { it.name == group }
+    val display = preferences.value ?: com.ai.assistance.operit.data.preferences.ToolboxDisplayPreferences()
+    val category = display.layout.orderedGroups().firstOrNull { it.id == group }
     val title = if (isFavorites) "常用工具" else category?.title ?: return@KiyoriAccentTheme
     val storedItems = if (isFavorites) orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
-        else orderedToolboxCategory(tools, category!!, preferences.value?.categoryOrders?.get(group).orEmpty())
+        else orderedToolboxGroup(tools, group, display)
     val storedIds = storedItems.map { it.id }
     var draft by remember(group) { mutableStateOf<List<String>?>(null) }
     var dragging by remember(group) { mutableStateOf(false) }

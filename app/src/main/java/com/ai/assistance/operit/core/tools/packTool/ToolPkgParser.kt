@@ -193,7 +193,8 @@ internal data class ToolPkgContainerRuntime(
     val promptEstimateFinalizeHooks: List<ToolPkgFunctionHookRuntime>,
     val summaryGenerateHooks: List<ToolPkgFunctionHookRuntime>,
     val aiProviders: List<ToolPkgAiProviderRuntime>,
-    val logoResource: ToolPkgResourceRuntime? = null
+    val logoResource: ToolPkgResourceRuntime? = null,
+    val category: String = "",
 )
 
 internal data class ToolPkgLoadResult(
@@ -227,6 +228,7 @@ internal data class ToolPkgManifest(
     @SerialName("workspace_templates")
     val workspaceTemplates: List<ToolPkgManifestWorkspaceTemplate> = emptyList(),
     val distribution: ToolPkgManifestDistribution? = null,
+    val category: String = "",
 ) {
     val logo: String?
         get() =
@@ -1495,7 +1497,8 @@ internal object ToolPkgArchiveParser {
                 promptEstimateFinalizeHooks = promptEstimateFinalizeHooks,
                 summaryGenerateHooks = summaryGenerateHooks,
                 aiProviders = aiProviders,
-                logoResource = logoResource
+                logoResource = logoResource,
+                category = manifest.category.trim(),
             )
 
         return ToolPkgLoadResult(

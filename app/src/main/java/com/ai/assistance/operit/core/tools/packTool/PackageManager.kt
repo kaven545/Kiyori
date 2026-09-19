@@ -143,7 +143,8 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         val logoResourceKey: String? = null,
         val logoMimeType: String? = null,
         val apiVersion: String = ToolPkgApiCompatibility.LEGACY_API_VERSION,
-        val requires: List<ToolPkgManifestRequirement> = emptyList()
+        val requires: List<ToolPkgManifestRequirement> = emptyList(),
+        val category: String = "",
     )
 
     data class ToolPkgLogoBytes(
@@ -231,7 +232,8 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         val description: String,
         val action: ToolPkgNavigationActionHook? = null,
         val icon: String?,
-        val order: Int
+        val order: Int,
+        val category: String = "",
     )
 
     data class ToolPkgNavigationActionHook(

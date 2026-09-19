@@ -5,12 +5,16 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.ai.assistance.operit.ui.main.navigation.NavigationSurface
+import com.ai.assistance.operit.data.preferences.ToolboxDisplayPreferences
+import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
+import java.util.Locale
 
 internal const val DOCUMENT_TOOL_ID = "kiyori.document_workbench"
 internal const val TOOLBOX_FAVORITES_GROUP = "favorites"
 
-internal enum class ToolboxCategory(val title: String) {
-    CONTENT("内容处理"), AI("AI 助手"), DEVELOPMENT("开发调试"), DEVICE("设备管理"), EXTENSION("扩展工具")
+internal enum class ToolboxCategory {
+    CONTENT, AI, DEVELOPMENT, DEVICE, EXTENSION;
+    val title: String get() = defaultToolboxGroups.first { it.id == name }.title
 }
 
 internal data class ToolboxItem(
@@ -56,23 +60,36 @@ internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<Toolb
             .distinctBy { it.entryId }.map { entry ->
                 val presentation = presentations[entry.entryId]
                 ToolboxItem(entry.entryId, presentation?.title ?: entry.title, entry.description.orEmpty(), entry.icon,
-                    presentation?.category ?: ToolboxCategory.EXTENSION, entry, presentation?.keywords.orEmpty())
+                    presentation?.category ?: declaredToolboxCategory(entry.category), entry, presentation?.keywords.orEmpty())
             }
+
+/** 仅接受明确的用途声明；未知标签不猜测归属，也不自动创建用户分组。 */
+internal fun declaredToolboxCategory(category: String): ToolboxCategory = when (category.trim().lowercase(Locale.ROOT)) {
+    "content", "内容处理" -> ToolboxCategory.CONTENT
+    "ai", "ai 助手" -> ToolboxCategory.AI
+    "development", "开发调试" -> ToolboxCategory.DEVELOPMENT
+    "device", "设备管理" -> ToolboxCategory.DEVICE
+    else -> ToolboxCategory.EXTENSION
+}
 
 internal fun orderedToolboxFavorites(items: List<ToolboxItem>, ids: List<String>): List<ToolboxItem> {
     val byId = items.associateBy { it.id }
     return ids.distinct().mapNotNull(byId::get)
 }
 
-internal fun orderedToolboxCategory(items: List<ToolboxItem>, category: ToolboxCategory, ids: List<String>): List<ToolboxItem> {
-    val available = items.filter { it.category == category }
+internal fun toolboxGroupId(tool: ToolboxItem, preferences: ToolboxDisplayPreferences): String =
+    preferences.layout.assignments[tool.id] ?: tool.category.name
+
+internal fun orderedToolboxGroup(items: List<ToolboxItem>, group: String, preferences: ToolboxDisplayPreferences,
+    ids: List<String> = preferences.categoryOrders[group].orEmpty()): List<ToolboxItem> {
+    val available = items.filter { toolboxGroupId(it, preferences) == group }
     val ordered = orderedToolboxFavorites(available, ids)
     val known = ids.toSet()
     return ordered + available.filter { it.id !in known }
 }
 
-internal fun searchToolboxItems(items: List<ToolboxItem>, categoryOrders: Map<String, List<String>>, query: String): List<ToolboxItem> =
-    ToolboxCategory.entries.flatMap { orderedToolboxCategory(items, it, categoryOrders[it.name].orEmpty()) }
+internal fun searchToolboxItems(items: List<ToolboxItem>, preferences: ToolboxDisplayPreferences, query: String): List<ToolboxItem> =
+    preferences.layout.orderedGroups().flatMap { orderedToolboxGroup(items, it.id, preferences) }
         .filter { it.matches(query) }
 
 /** 可见槽位按新顺序填回；停用扩展占据的隐藏槽位不被擦除，新工具追加。 */
@@ -107,35 +124,4 @@ internal fun moveToolboxItem(ids: List<String>, id: String, move: ToolboxMove): 
         ToolboxMove.NEXT -> (index + 1).coerceAtMost(unique.lastIndex)
     }
     return moveToolboxItem(unique, id, unique[target])
-}
-
-/** 分类互斥，常用是跨分类子集。先满足可无重复的常用，再为各分类分配未用色。 */
-internal fun buildToolboxPaletteAssignments(
-    items: List<ToolboxItem>, favoriteIds: List<String>, seed: Int, paletteSize: Int,
-): Map<String, Int> {
-    require(paletteSize > 0)
-    val assignments = mutableMapOf<String, Int>()
-    fun assign(group: String, ids: List<String>) {
-        // 与显示顺序解耦：拖拽、快捷排序和注册表次序变化都不会使工具换色。
-        val orderedIds = ids.distinct().sorted()
-        val palette = (0 until paletteSize).shuffled(kotlin.random.Random(seed.toLong() xor group.hashCode().toLong()))
-        val uses = IntArray(paletteSize)
-        orderedIds.mapNotNull(assignments::get).forEach { uses[it]++ }
-        orderedIds.filter { it !in assignments }.forEach { id ->
-            val color = palette.minBy { uses[it] }
-            assignments[id] = color
-            uses[color]++
-        }
-    }
-    val allIds = items.map { it.id }.distinct()
-    if (allIds.size <= paletteSize) {
-        assign("all", allIds)
-    } else {
-        val favorites = orderedToolboxFavorites(items, favoriteIds).map { it.id }
-        if (favorites.size <= paletteSize) assign(TOOLBOX_FAVORITES_GROUP, favorites)
-        ToolboxCategory.entries.forEach { category ->
-            assign(category.name, items.filter { it.category == category }.map { it.id })
-        }
-    }
-    return assignments
 }

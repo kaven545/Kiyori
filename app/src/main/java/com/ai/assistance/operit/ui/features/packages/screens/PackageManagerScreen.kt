@@ -183,6 +183,12 @@ fun PackageManagerScreen(
         if (!isLoading) selectedScriptCategoryKey = effectiveScriptCategoryKey
     }
     var pluginSearchInput by rememberSaveable { mutableStateOf("") }
+    var selectedPluginCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val pluginCategories = remember(pluginContainers.value) { buildPluginCategories(pluginContainers.value) }
+    val effectivePluginCategoryKey = selectedPluginCategoryKey?.takeIf { key -> pluginCategories.any { it.key == key } }
+    LaunchedEffect(pluginCategories, isLoading) {
+        if (!isLoading) selectedPluginCategoryKey = effectivePluginCategoryKey
+    }
     var pluginSearchQuery by rememberSaveable { mutableStateOf("") }
     var filteredPluginContainers by remember {
         mutableStateOf<Map<String, PackageManager.ToolPkgContainerDetails>>(emptyMap())
@@ -799,6 +805,13 @@ fun PackageManagerScreen(
                     selectedCategoryKey = effectiveScriptCategoryKey,
                     onCategorySelected = { selectedScriptCategoryKey = it },
                 )
+            } else if (selectedTab == PackageTab.PLUGINS) {
+                PackageCategoryFilterRow(
+                    allPackageCount = pluginContainers.value.size,
+                    categories = pluginCategories,
+                    selectedCategoryKey = effectivePluginCategoryKey,
+                    onCategorySelected = { selectedPluginCategoryKey = it },
+                )
             }
 
             if (
@@ -818,10 +831,10 @@ fun PackageManagerScreen(
                 when (selectedTab) {
                     PackageTab.PLUGINS -> {
                         PluginTabContent(
-                            plugins = filteredPluginContainers,
+                            plugins = filterPluginsByCategory(filteredPluginContainers, effectivePluginCategoryKey),
                             enabledPackageNames = visibleImportedPackages.value,
                             isLoading = isLoading,
-                            isSearchActive = pluginSearchQuery.isNotBlank(),
+                            isSearchActive = pluginSearchQuery.isNotBlank() || effectivePluginCategoryKey != null,
                             onPluginClick = { packageName ->
                                 selectedPackage = packageName
                                 showDetails = true

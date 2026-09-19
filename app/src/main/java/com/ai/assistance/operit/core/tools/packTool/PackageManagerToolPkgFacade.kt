@@ -142,7 +142,8 @@ internal class PackageManagerToolPkgFacade(
                             )
                         },
                     icon = entry.icon,
-                    order = entry.order
+                    order = entry.order,
+                    category = container.category,
                 )
             }
             .sortedWith(
@@ -323,7 +324,8 @@ internal class PackageManagerToolPkgFacade(
             workflowTemplates = workflowTemplates,
             workspaceTemplates = workspaceTemplates,
             logoResourceKey = container.logoResource?.key,
-            logoMimeType = container.logoResource?.mime
+            logoMimeType = container.logoResource?.mime,
+            category = container.category,
         )
         return result
     }
