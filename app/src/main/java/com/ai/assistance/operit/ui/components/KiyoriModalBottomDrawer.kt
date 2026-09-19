@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.components
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +36,9 @@ internal fun KiyoriModalBottomDrawer(
         onDismissRequest = dismissDrawer,
         properties =
             DialogProperties(
-                dismissOnBackPress = false,
+                // Dialog 拥有独立窗口，系统 Back 必须由窗口转交关闭请求；Activity 的
+                // BackHandler 不能可靠接收这里的事件。回调只启动动画，不直接卸载内容。
+                dismissOnBackPress = true,
                 dismissOnClickOutside = false,
                 usePlatformDefaultWidth = false,
                 // 遮罩必须延伸到状态栏，否则独立 Dialog 窗口会在顶部留下未遮盖的亮色条。
@@ -46,7 +47,6 @@ internal fun KiyoriModalBottomDrawer(
             ),
     ) {
         KiyoriDialogOwnsScrim()
-        BackHandler(enabled = isVisible, onBack = dismissDrawer)
 
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             val resolvedPartialVisibleFraction =

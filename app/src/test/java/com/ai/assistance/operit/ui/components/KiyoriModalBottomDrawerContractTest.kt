@@ -16,14 +16,27 @@ class KiyoriModalBottomDrawerContractTest {
         assertTrue(source.contains("KiyoriDraggableBottomDrawer("))
         assertTrue(source.contains("Dialog("))
         assertTrue(source.contains("usePlatformDefaultWidth = false"))
-        assertTrue(source.contains("dismissOnBackPress = false"))
+        assertTrue(source.contains("dismissOnBackPress = true"))
         assertTrue(source.contains("dismissOnClickOutside = false"))
-        assertTrue(source.contains("BackHandler(enabled = isVisible"))
+        assertFalse(source.contains("import androidx.activity.compose.BackHandler"))
         assertTrue(source.contains("onDismissRequest = dismissDrawer"))
         assertTrue(source.contains("onHidden = onDismissRequest"))
         assertTrue(source.contains("resolveKiyoriBottomDrawerPartialFraction("))
         assertFalse(source.contains("ModalBottomSheet("))
         assertFalse(source.contains("rememberModalBottomSheetState"))
+    }
+
+    @Test
+    fun independentDrawerWindowsAlsoRouteSystemBackThroughTheirCloseRequest() {
+        listOf(
+            "features/packages/screens/PackageEnvironmentVariablesSheet.kt" to "onDismissRequest = requestClose",
+            "features/websession/browser/chrome/KiyoriToolboxDrawer.kt" to "onDismissRequest = { close() }",
+        ).forEach { (path, closeRequest) ->
+            val source = repositoryFile("app/src/main/java/com/ai/assistance/operit/ui/$path").readText()
+            assertTrue(path, source.contains("dismissOnBackPress = true"))
+            assertTrue(path, source.contains(closeRequest))
+            assertFalse(path, source.contains("import androidx.activity.compose.BackHandler"))
+        }
     }
 
     private fun repositoryFile(relativePath: String): File {

@@ -89,7 +89,6 @@ fun EditMemoryDialog(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.92f,
         confirmDismiss = {
             if (isSaving) false else if (dirty) { showDiscard = true; false } else true
         },

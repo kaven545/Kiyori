@@ -4,7 +4,6 @@ import com.kiyori.design.theme.kiyoriSurfaceColors
 
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -69,13 +68,12 @@ internal fun KiyoriToolboxDrawer(actions: List<KiyoriToolboxAction>, onDismiss: 
     }
     LaunchedEffect(Unit) { visible = true }
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(
-        usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false,
+        usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false,
         // 全屏遮罩覆盖状态栏；菜单内容仍由 navigationBarsPadding 处理底部安全区。
         decorFitsSystemWindows = false,
     )) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
-        BackHandler { close() }
         KiyoriBrowserTheme {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 AnimatedVisibility(visible, enter = fadeIn(tween(140)), exit = fadeOut(tween(120))) {

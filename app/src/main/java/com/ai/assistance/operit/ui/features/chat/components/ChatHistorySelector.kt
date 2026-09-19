@@ -69,6 +69,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,6 +78,7 @@ import androidx.compose.material3.Switch
 import com.ai.assistance.operit.ui.features.chat.viewmodel.ChatHistoryDisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -102,6 +104,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -225,7 +230,7 @@ private fun HistoryQuickScrollButton(
         IconButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier.size(34.dp)
+            modifier = Modifier.width(16.dp).height(48.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -359,100 +364,113 @@ private fun HistoryQuickScroller(
         hostView.parent?.requestDisallowInterceptTouchEvent(false)
     }
 
-    Column(
-        modifier = modifier
-            .width(20.dp)
-            .alpha(quickScrollerAlpha)
-            .fillMaxHeight(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+    // 快滚是列表外的辅助轨道，命中范围限定在 16dp 对称边距中；否则最小触摸宽度
+    // 会向左扩张，抢走对话“更多”按钮的点击。高度仍保留 48dp，主列表操作不受影响。
+    val viewConfiguration = LocalViewConfiguration.current
+    val edgeViewConfiguration = remember(viewConfiguration) {
+        object : ViewConfiguration by viewConfiguration {
+            override val minimumTouchTargetSize = DpSize(16.dp, 48.dp)
+        }
+    }
+    CompositionLocalProvider(
+        LocalViewConfiguration provides edgeViewConfiguration,
+        LocalMinimumInteractiveComponentSize provides 0.dp,
     ) {
-        HistoryQuickScrollButton(
-            icon = Icons.Default.KeyboardArrowUp,
-            contentDescription = stringResource(R.string.history_scroll_to_top),
-            enabled = canScrollBackward,
-            onClick = {
-                coroutineScope.launch {
-                    listState.animateScrollToItem(0)
-                }
-            }
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .width(28.dp)
-                .padding(vertical = 4.dp)
-                .onGloballyPositioned { coordinates ->
-                    trackHeightPx = coordinates.size.height.toFloat()
-                }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        startHandlingTouch(down.position.y)
-                        down.consume()
-                        try {
-                            var previousPointerY = down.position.y
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change =
-                                    event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) {
-                                    change.consume()
-                                    break
-                                }
-                                val pointerDeltaY = change.position.y - previousPointerY
-                                previousPointerY = change.position.y
-                                if (pointerDeltaY != 0f) {
-                                    scrollByPointerDelta(pointerDeltaY)
-                                }
-                                change.consume()
-                            }
-                        } finally {
-                            stopHandlingTouch()
-                        }
+        Column(
+            modifier = modifier
+                .width(16.dp)
+                .alpha(quickScrollerAlpha)
+                .fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            HistoryQuickScrollButton(
+                icon = Icons.Default.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.history_scroll_to_top),
+                enabled = canScrollBackward,
+                onClick = {
+                    coroutineScope.launch {
+                        listState.animateScrollToItem(0)
                     }
                 }
-                .semantics {
-                    contentDescription = fastScrollDescription
-                }
-        ) {
+            )
+
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .width(trackWidth)
-                    .fillMaxHeight()
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .onGloballyPositioned { coordinates ->
+                        trackHeightPx = coordinates.size.height.toFloat()
+                    }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            startHandlingTouch(down.position.y)
+                            down.consume()
+                            try {
+                                var previousPointerY = down.position.y
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change =
+                                        event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        break
+                                    }
+                                    val pointerDeltaY = change.position.y - previousPointerY
+                                    previousPointerY = change.position.y
+                                    if (pointerDeltaY != 0f) {
+                                        scrollByPointerDelta(pointerDeltaY)
+                                    }
+                                    change.consume()
+                                }
+                            } finally {
+                                stopHandlingTouch()
+                            }
+                        }
+                    }
+                    .semantics {
+                        contentDescription = fastScrollDescription
+                    }
             ) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .width(2.dp)
+                        .width(trackWidth)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = thumbOffsetDp)
-                        .width(8.dp)
-                        .height(thumbHeightDp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-                )
-            }
-        }
-
-        HistoryQuickScrollButton(
-            icon = Icons.Default.KeyboardArrowDown,
-            contentDescription = stringResource(R.string.history_scroll_to_bottom),
-            enabled = canScrollForward,
-            onClick = {
-                coroutineScope.launch {
-                    listState.animateScrollToItem((totalItemCount - 1).coerceAtLeast(0))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = thumbOffsetDp)
+                            .width(8.dp)
+                            .height(thumbHeightDp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                    )
                 }
             }
-        )
+
+            HistoryQuickScrollButton(
+                icon = Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.history_scroll_to_bottom),
+                enabled = canScrollForward,
+                onClick = {
+                    coroutineScope.launch {
+                        listState.animateScrollToItem((totalItemCount - 1).coerceAtLeast(0))
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -1421,7 +1439,6 @@ fun ChatHistorySelector(
                 action?.invoke()
             },
             confirmDismiss = { !moveSaving && !actionSaving },
-            partialVisibleFraction = 0.85f
         ) { dismissDrawer ->
             fun runAndClose(action: () -> Unit) {
                 if (!enabled || actionSaving || actionClosing || pendingChatAction != null) return
@@ -2452,12 +2469,12 @@ fun ChatHistorySelector(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            // 快滚按钮的最小触摸区会超出细轨道；右侧独立留白避免覆盖条目的“更多”按钮。
+            // 列表左右留白一致；快滚控件自身约束在右边距内，不再挤压条目。
             LazyColumn(
                 state = actualLazyListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 16.dp, end = 40.dp),
+                    .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -2989,7 +3006,7 @@ fun ChatHistorySelector(
                 onInteractionChange = onQuickScrollInteractionChange,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 2.dp, top = 12.dp, bottom = 12.dp)
+                    .padding(vertical = 12.dp)
             )
         }
     }

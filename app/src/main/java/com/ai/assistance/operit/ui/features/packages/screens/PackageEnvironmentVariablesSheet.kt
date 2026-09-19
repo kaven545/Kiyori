@@ -2,7 +2,6 @@ package com.ai.assistance.operit.ui.features.packages.screens
 
 import android.graphics.Color as AndroidColor
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -191,12 +190,12 @@ internal fun PackageEnvironmentVariablesSheet(
             else -> true
         }
     }
-    val requestClose: () -> Unit = { if (confirmClose()) close() }
+    val requestClose: () -> Unit = { if (drawerVisible && confirmClose()) close() }
     Dialog(
         onDismissRequest = requestClose,
         properties =
             DialogProperties(
-                dismissOnBackPress = false,
+                dismissOnBackPress = true,
                 dismissOnClickOutside = false,
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
@@ -208,7 +207,6 @@ internal fun PackageEnvironmentVariablesSheet(
             dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             dialogWindow.setBackgroundDrawable(AndroidColor.TRANSPARENT.toDrawable())
         }
-        BackHandler(onBack = requestClose)
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             KiyoriDraggableBottomDrawer(

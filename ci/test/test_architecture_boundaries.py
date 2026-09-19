@@ -2203,6 +2203,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "browser/WebSessionBrowserScreen.kt",
             },
             "KiyoriSettingsTheme": {
+                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
@@ -2224,6 +2225,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "KiyoriSettingsWorkspacePage.kt",
             },
             "LocalKiyoriSettingsColors": {
+                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
                 "ConversationDetailsScreen.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/assistant/"

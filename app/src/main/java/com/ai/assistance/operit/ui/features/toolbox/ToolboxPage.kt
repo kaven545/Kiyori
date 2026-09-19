@@ -39,13 +39,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.data.preferences.ToolboxDisplayPreferences
 import com.ai.assistance.operit.data.preferences.ToolboxPreferences
 import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
 import com.ai.assistance.operit.ui.main.navigation.LocalAppNavigationModel
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
-import com.kiyori.design.theme.KiyoriAccentTheme
+import com.ai.assistance.operit.ui.main.shell.KiyoriCollapsingSettingsHeader
+import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsNavigationIcon
+import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsGroupCard
+import com.ai.assistance.operit.ui.main.shell.calculateKiyoriSettingsHeaderFrame
+import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.platform.logging.KiyoriLogger
@@ -152,41 +156,54 @@ internal fun ToolboxPage(
         if (tool.id == DOCUMENT_TOOL_ID) onOpenDocument() else tool.entry?.let(onOpenTool)
     }
 
-    KiyoriAccentTheme {
-        Surface(modifier.fillMaxSize()) {
+    KiyoriSettingsTheme {
+        Surface(modifier.fillMaxSize(), color = LocalKiyoriSettingsColors.current.pageBackground) {
             // Shell 决定全屏呈现；搜索与 AI 来源不占用底栏留白。
             Column(Modifier.safeDrawingPadding().imePadding().padding(bottom = if (!searching && onBack == null) 72.dp else 0.dp)) {
-                TopAppBar(
+                if (!searching) KiyoriCollapsingSettingsHeader(
+                    title = "工具箱",
+                    onBack = { onBack?.invoke() },
+                    navigationIcon = KiyoriSettingsNavigationIcon.BACK,
+                    navigationIconVisible = onBack != null,
+                    // 外层已消费安全区；复用设置首页的固定标题几何，避免二次状态栏留白。
+                    statusBarHeight = 0.dp,
+                    frame = calculateKiyoriSettingsHeaderFrame(1f),
+                    headerActionWidth = 96.dp,
+                    headerAction = {
+                        Row {
+                            IconButton(onClick = { onSearchChange(true) }) {
+                                Icon(Icons.Outlined.Search, "搜索工具", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            IconButton(onClick = onOpenSettings) {
+                                Icon(Icons.Outlined.Settings, "工具箱设置",
+                                    tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon)
+                            }
+                        }
+                    },
+                ) else TopAppBar(
                     windowInsets = WindowInsets(0, 0, 0, 0),
                     title = {
-                        if (searching) ToolboxSearchField(query, { query = it }, requester, onSearch = { focus.clearFocus() })
-                        else Text("工具箱", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        ToolboxSearchField(query, { query = it }, requester, onSearch = { focus.clearFocus() })
                     },
                     navigationIcon = {
-                        if (searching || onBack != null) IconButton(onClick = { if (searching) closeSearch() else onBack?.invoke() }) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (searching) "退出搜索" else "返回 AI")
+                        IconButton(onClick = { closeSearch() }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "退出搜索")
                         }
                     },
                     actions = {
-                        if (searching) {
-                            if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
-                                Icon(Icons.Outlined.Close, "清空搜索", tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        else {
-                            IconButton(onClick = { onSearchChange(true) }) { Icon(Icons.Outlined.Search, "搜索工具", tint = MaterialTheme.colorScheme.primary) }
-                            IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "工具箱设置",
-                                tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon) }
+                        if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
+                            Icon(Icons.Outlined.Close, "清空搜索", tint = MaterialTheme.colorScheme.primary)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = LocalKiyoriSettingsColors.current.pageBackground),
                 )
                 ToolboxPreferenceNotice(preferences)
                 val matches = remember(tools, query, preferences.value?.categoryOrders) {
                     searchToolboxItems(tools, preferences.value?.categoryOrders.orEmpty(), query)
                 }
                 LazyColumn(state = if (searching) searchState else listState,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.weight(1f)) {
                     if (searching) {
                         item("search") {
@@ -204,29 +221,33 @@ internal fun ToolboxPage(
                         }
                     } else {
                         item("favorites") {
-                            val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
-                            ToolboxSectionTitle("常用工具", preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true,
-                                count = favorites.size,
-                                enabled = preferences.value != null && !preferences.saving,
-                                onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
-                                onManage = { editingGroup = TOOLBOX_FAVORITES_GROUP })
-                            if (preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) != true) {
-                                if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
-                                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
+                            ToolboxGroupCard {
+                                val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
+                                ToolboxSectionTitle("常用工具", preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true,
+                                    count = favorites.size,
+                                    enabled = preferences.value != null && !preferences.saving,
+                                    onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
+                                    onManage = { editingGroup = TOOLBOX_FAVORITES_GROUP })
+                                if (preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) != true) {
+                                    if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
+                                        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
+                                    }
+                                    ToolboxChips(favorites, palette, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                 }
-                                ToolboxChips(favorites, palette, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                             }
                         }
                         ToolboxCategory.entries.forEach { category ->
                             val items = orderedToolboxCategory(tools, category, preferences.value?.categoryOrders?.get(category.name).orEmpty())
                             if (items.isNotEmpty()) item(category.name) {
-                                ToolboxSectionTitle(category.title, preferences.value?.collapsed?.contains(category.name) == true,
-                                    count = items.size,
-                                    enabled = preferences.value != null && !preferences.saving,
-                                    onToggle = { scope.launch { preferences.save { toggleCategory(category.name) } } },
-                                    onManage = { editingGroup = category.name })
-                                if (preferences.value?.collapsed?.contains(category.name) != true) ToolboxChips(items, palette, open,
-                                    { showMenu(it, category.name) })
+                                ToolboxGroupCard {
+                                    ToolboxSectionTitle(category.title, preferences.value?.collapsed?.contains(category.name) == true,
+                                        count = items.size,
+                                        enabled = preferences.value != null && !preferences.saving,
+                                        onToggle = { scope.launch { preferences.save { toggleCategory(category.name) } } },
+                                        onManage = { editingGroup = category.name })
+                                    if (preferences.value?.collapsed?.contains(category.name) != true) ToolboxChips(items, palette, open,
+                                        { showMenu(it, category.name) })
+                                }
                             }
                         }
                     }
@@ -330,9 +351,16 @@ private fun ToolboxChips(tools: List<ToolboxItem>, palette: Map<String, Int>, on
 }
 
 @Composable
+private fun ToolboxGroupCard(content: @Composable ColumnScope.() -> Unit) {
+    KiyoriSettingsGroupCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), content = content)
+    }
+}
+
+@Composable
 private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, enabled: Boolean,
     onToggle: () -> Unit, onManage: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp).heightIn(min = 48.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .semantics { heading(); stateDescription = if (collapsed) "已折叠，$count 个工具" else "已展开" }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
             enabled = enabled, role = Role.Button,
@@ -348,7 +376,7 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
         }
         // 箭头只表示状态；标题、空白和箭头共用父行唯一的点击与长按语义。
         Icon(if (collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess, null,
-            Modifier.padding(horizontal = 12.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Modifier.padding(horizontal = 12.dp).size(20.dp), tint = LocalKiyoriSettingsColors.current.mutedIcon)
     }
 }
 

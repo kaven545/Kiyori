@@ -4,6 +4,10 @@
 
 ## 文件职责
 
+2026-09-19 工具箱布局统一：`ToolboxPage` 复用设置首页 Header、分组 Card 及灰色箭头，
+新增 `KiyoriSettingsTheme`、`LocalKiyoriSettingsColors` 两项精确消费者登记。
+它们替换目录原有 AccentTheme 包裹，不引入新色板、显示偏好或运行时 owner。
+
 2026-09-19 文档索引搜索：审阅 Shell 的最小接线后，工作台可见期间保留原文件管理 ViewModel，
 将同一个 `categoryCatalog` 传给单一 Host。未创建第二索引、文件操作后端或浏览器运行时；
 未改变文件管理当前目录与分类状态。工具箱入口显式请求工作台首页；办公 route 返回仍恢复当前正文。
