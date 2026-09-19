@@ -1,5 +1,44 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-19 首页、全屏搜索与快捷访问
+
+状态：实现与本地自动验证完成，设备 `verification_pending`。基线 `main@00f1e2d5080e65f5883c05c7c54d97e3f9695f13`，起点工作区干净；用户授权本轮完整提交推送。
+
+- 目标：首页复用工具箱固定标题组件与主题，右侧搜索和文件管理器设置；三个四列卡片依次为文件类型、快捷访问、存储位置。
+- 分组：三个“全部”进入独立管理页面；显示与顺序持久化，前两组最多八个首页入口；隐藏只影响入口，不删除文件或卸载应用。
+- 快捷访问：移除虚假应用数量和无效占位；内置常用目录，用户添加已安装应用或绝对目录，支持重命名、移除、显示和排序；不可用目标显式报错。
+- 搜索：参考本轮截图的搜索框/取消、横向类型标签、排序/筛选、数量与列表；复用现有索引和内容引擎，后台取消过时计算，区分加载、空结果、权限和部分扫描。
+- 所有权：Shell 持有首页子页呈现和底栏；FileManagerPreferences 保存布局；原 ViewModel 继续持有索引、打开和操作，不新建扫描引擎或偏好库。
+- 非目标：不复制截图背景人物，不新增全文内容扫描，不更换文件后端，不安装或操作设备；触摸、软键盘、应用启动和权限现场验收保持 `verification_pending`。
+- 风险与回滚：验证设置返回、索引范围扩大、旧偏好兼容及后台 Back；新字段可缺省解码，保留现有持久键；需要回滚时逆向本轮提交。
+- 阶段：先实现首页与管理页，再完成搜索和调用链审查，最后运行相关 JVM 测试、文档检查与串行 Debug 构建，审计提交树、候选克隆和远端 ref。
+
+### 已交付与反向审查
+
+- 首页复用工具箱标题和主题，三个四列卡片、三组全屏管理、真实目录/应用入口与八项首页上限已接通。
+- 搜索包含截图中的输入/取消、类型标签、排序/筛选、统计及文件列表；补齐名称高亮、缩略图、所在目录、选择、分享、删除和既有打开链。
+- 同一扫描增加未归类普通文件，六类计数仍严格排除源码；显式跨类调用不放宽分类页保护，过期混合选择整体拒绝。
+- 文件首页齿轮与搜索权限入口使用来源保持的设置会话；文档模态可见撤销后台搜索事件处理；筛选时间边界与滚动可恢复。
+- 旧存储显示规则一次迁移到首页布局；设置覆盖首页不产生 Activity 恢复事件，返回时显式核对隐藏策略，避免统计残留旧范围。
+- 删除旧占位 UI 和失效显示修改函数；真实文件引擎、侧栏、工作区、回收站、文档和播放器所有权保持不变。
+
+### 2026-09-19 本地验证证据
+
+- `:app:testDebugUnitTest --no-daemon --console=plain` 定向运行文件管理器、`FileManager*` 偏好、`KiyoriFile*` 导航、
+  `KiyoriShellStateTest`、`KiyoriSettingsPagesTest`、`KiyoriFileStorageTest`：30 个套件，383 项，0 失败、0 错误、0 跳过。
+- `.venv/Scripts/python.exe -B -m unittest ci.test.test_architecture_boundaries`：114 项通过；
+  完整 `check_architecture_boundaries.py --repository . --require-main` 与最终 Shell 接线/精确哈希检查通过。
+- `check_formal_readiness.py --repository . --require-main`：PASS。
+  `check_documentation.py --repository . --write-catalogs` 与本轮起点 `--base` 检查：537 个文件、0 问题，目录无额外差异。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：最终 BUILD SUCCESSFUL，单 Launcher、脚本代理和播放器打包检查通过。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 16:44:16（Asia/Shanghai），586,183,606 bytes；
+  SHA-256 `45BA46A512B4B19F305B23EA8AD6F7750816F0B083AF969C501318A6D0DC8586`；
+  `com.kiyori / 45 / 0.1.0`，targetSdk 36、compileSdk 37；Android Debug V2 单 signer 验证和 `zipalign -c -P 16 4` 通过。
+- 精确交付清单共 32 个文件；无子模块修改、凭据、私密配置、APK 或 `work/` 日志进入暂存。
+  候选提交的新鲜克隆与远端 ref 由 Git 交付阶段核验，不把本地构建记作远端 CI 通过。
+- 未安装或操作设备；浅深色、横屏、大字号、软键盘、权限变化、真实应用启动、系统分享/解压与大量文件性能仍需现场验收。
+
+
 ## 2026-09-17 六类文件页面统一
 
 状态：实现、自动检查与 Debug APK 验证完成；设备 `verification_pending`。以任务起点 `5270ee046dfe54d43953acae2a8c7792fa8ec3cf` 的工作区图片页为标准，

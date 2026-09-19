@@ -76,6 +76,7 @@ data class KiyoriShellState(
     val isDownloadDrawerOpen: Boolean = false,
     val toolboxReturnToAi: Boolean = false,
     val toolboxSearching: Boolean = false,
+    val fileHomePage: String? = null,
     val browserReturnTarget: KiyoriBrowserReturnTarget? = null,
     val browserExitPresentation: KiyoriBrowserExitPresentation =
         KiyoriBrowserExitPresentation.CLOSE,
@@ -89,6 +90,7 @@ data class KiyoriShellState(
             child == null && settingsNavigation?.origin != KiyoriSettingsOrigin.FILE_MANAGER && !isAiDrawerOpen && !isBookmarkDrawerOpen && !isHistoryDrawerOpen &&
                 !isDownloadDrawerOpen &&
                 !(primaryDestination == PrimaryDestination.MINI_APP_HOME && (toolboxReturnToAi || toolboxSearching)) &&
+                !(primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME && fileHomePage != null) &&
                 primaryDestination != PrimaryDestination.BROWSER_HOME &&
                 (primaryDestination != PrimaryDestination.SOFTWARE_HOME ||
                     softwareHomePage == SoftwareHomePage.HOME)
@@ -97,6 +99,7 @@ data class KiyoriShellState(
         copy(
             toolboxReturnToAi = false,
             toolboxSearching = false,
+            fileHomePage = null,
             primaryDestination = destination,
             softwareHomePage =
                 if (destination == PrimaryDestination.SOFTWARE_HOME) {
@@ -328,6 +331,7 @@ data class KiyoriShellState(
                         KiyoriSettingsOrigin.AI_HOST -> KiyoriBrowserReturnTarget.AI_HOME
                         KiyoriSettingsOrigin.MINI_APP_HOME -> KiyoriBrowserReturnTarget.MINI_APP_HOME
                         KiyoriSettingsOrigin.FILE_MANAGER -> KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME
+                        KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME -> KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME
                     },
         )
 
@@ -345,6 +349,7 @@ data class KiyoriShellState(
                 KiyoriSettingsOrigin.AI_HOST -> PrimaryDestination.SOFTWARE_HOME
                 KiyoriSettingsOrigin.MINI_APP_HOME -> PrimaryDestination.MINI_APP_HOME
                 KiyoriSettingsOrigin.FILE_MANAGER -> PrimaryDestination.FILE_MANAGEMENT_HOME
+                KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME -> PrimaryDestination.FILE_MANAGEMENT_HOME
             }
         return copy(
             primaryDestination = restoredPrimary,
@@ -375,7 +380,9 @@ data class KiyoriShellState(
         // 工具箱设置的来源是第三个底栏页，不在返回途中插入全局设置首页。
         val returnToMiniApps = navigation.origin == KiyoriSettingsOrigin.MINI_APP_HOME &&
             navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.MINI_APPS)
-        if (navigation.canPopRoute && !returnToFileManager && !returnToMiniApps) {
+        val returnToFileHome = navigation.origin == KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME &&
+            navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.FILE_MANAGER)
+        if (navigation.canPopRoute && !returnToFileManager && !returnToMiniApps && !returnToFileHome) {
             return copy(settingsNavigation = navigation.popRoute())
         }
         return when (navigation.origin) {
@@ -386,6 +393,7 @@ data class KiyoriShellState(
             KiyoriSettingsOrigin.BOTTOM_NAVIGATION ->
                 showSoftwareHomePage(SoftwareHomePage.HOME)
             KiyoriSettingsOrigin.MINI_APP_HOME,
+            KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME,
             KiyoriSettingsOrigin.BROWSER_HOME,
             KiyoriSettingsOrigin.AI_HOST,
             KiyoriSettingsOrigin.EXTERNAL_BROWSER_PRESENTATION,
@@ -479,6 +487,8 @@ data class KiyoriShellState(
                 )
             primaryDestination == PrimaryDestination.MINI_APP_HOME && toolboxSearching ->
                 KiyoriShellBackTransition(copy(toolboxSearching = false), KiyoriShellBackResult.CONSUMED)
+            primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME && fileHomePage != null ->
+                KiyoriShellBackTransition(copy(fileHomePage = null), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.MINI_APP_HOME && toolboxReturnToAi ->
                 KiyoriShellBackTransition(showSoftwareHomePage(SoftwareHomePage.AI_HOME), KiyoriShellBackResult.CONSUMED)
             primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
@@ -530,12 +540,14 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         fileManagerCategory?.name.orEmpty(),
         toolboxReturnToAi,
         toolboxSearching,
+        fileHomePage.orEmpty(),
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
     KiyoriShellState(
         toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,
         toolboxSearching = values.getOrNull(21) as? Boolean ?: false,
+        fileHomePage = (values.getOrNull(22) as? String)?.takeIf { it in setOf("search", "types", "quick", "storage") },
         primaryDestination = PrimaryDestination.valueOf(values[0] as String),
         softwareHomePage = SoftwareHomePage.valueOf(values[1] as String),
         child =

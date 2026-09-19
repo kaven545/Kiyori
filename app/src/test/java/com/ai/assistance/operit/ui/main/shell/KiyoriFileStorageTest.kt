@@ -47,50 +47,16 @@ class KiyoriFileStorageTest {
         assertFalse(kiyoriFileStorageRowVisible(workspace, settings))
     }
 
-    @Test
-    fun `reenabling workspace clears all blocking flags while preserving unrelated preferences`() {
-        val original = FileManagerSettings(
-            drawerHidden = setOf(workspace.storageId, linux.storageId, "other"),
-            drawerRemoved = setOf(workspace.storageId, "other"),
-            showWorkspaces = false,
-            defaultWorkspacePath = "/custom/workspace",
-            drawerNames = mapOf(workspace.storageId to "项目"),
-            leftStartPath = "/custom/left",
-        )
-        val updated = original.withKiyoriStorageVisibility(workspace, true)
-        assertEquals(original.copy(
-            drawerHidden = setOf(linux.storageId, "other"),
-            drawerRemoved = setOf("other"),
-            showWorkspaces = true,
-        ), updated)
-        assertTrue(kiyoriFileStorageRowVisible(workspace, updated))
-        assertFalse(kiyoriFileStorageRowVisible(linux, updated))
-        assertEquals(updated, updated.withKiyoriStorageVisibility(workspace, true))
-        val hiddenAgain = updated.withKiyoriStorageVisibility(workspace, false)
-        assertFalse(kiyoriFileStorageRowVisible(workspace, hiddenAgain))
-        assertTrue(hiddenAgain.showWorkspaces)
-        assertEquals(updated, hiddenAgain.withKiyoriStorageVisibility(workspace, true))
-    }
-
-    @Test
-    fun `reenabling Linux does not expose the workspace group`() {
-        val settings = FileManagerSettings(drawerRemoved = setOf(linux.storageId), showWorkspaces = false)
-        val updated = settings.withKiyoriStorageVisibility(linux, true)
-        assertTrue(kiyoriFileStorageRowVisible(linux, updated))
-        assertFalse(updated.showWorkspaces)
-    }
-
-    @Test
-    fun `fixed entries cannot be hidden even with stale persisted flags`() {
-        val settings = FileManagerSettings(
-            drawerHidden = rows.map { it.storageId }.toSet(),
-            drawerRemoved = rows.map { it.storageId }.toSet(),
-            showWorkspaces = false,
-        )
-        rows.filter { it.fixed }.forEach { row ->
-            assertTrue(kiyoriFileStorageRowVisible(row, settings))
-            assertEquals(settings, settings.withKiyoriStorageVisibility(row, false))
-        }
+    @Test fun `home storage migration preserves old visibility and does not mutate sidebar or paths`() {
+        val old = FileManagerSettings(drawerRemoved = setOf(linux.storageId), showWorkspaces = false,
+            defaultWorkspacePath = "/custom/workspace", drawerNames = mapOf(linux.storageId to "Linux 名称"))
+        val migrated = old.withMigratedFileHomeStorage(rows)
+        assertEquals(setOf("LINUX", "WORKSPACE"), migrated.homeLayouts.getValue("storage").hidden)
+        assertEquals(old, migrated.copy(homeLayouts = emptyMap()))
+        val customized = migrated.copy(homeLayouts = mapOf("storage" to
+            com.ai.assistance.operit.data.preferences.FileManagerHomeLayout(listOf("RECYCLE_BIN"), setOf("INTERNAL"))))
+        assertEquals(customized, customized.withMigratedFileHomeStorage(rows))
+        assertEquals(customized, customized.withMigratedFileHomeStorage(rows.reversed()))
     }
 
     @Test

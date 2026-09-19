@@ -123,3 +123,5 @@ app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanag
 app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriToolboxSettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt	com.kiyori.design.theme.resolveColors
+app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomeManager.kt	com.kiyori.design.theme.KiyoriSemanticTone

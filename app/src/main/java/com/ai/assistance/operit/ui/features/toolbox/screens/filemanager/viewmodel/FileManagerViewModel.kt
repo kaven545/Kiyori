@@ -82,8 +82,12 @@ class FileManagerViewModel(
     val categoryCatalog = FileManagerCategoryCatalog(initialStoragePath, viewModelScope, directoryDispatcher,
         { settingsStore?.current ?: FileManagerSettings() }, categoryScanner)
 
-    private fun indexedFiles(items: List<FileItem>): List<FileItem> {
-        val current = categoryCatalog.index.files.associateBy { it.name }
+    private fun indexedFiles(items: List<FileItem>, acrossCategories: Boolean = false): List<FileItem> {
+        val current = (if (acrossCategories) categoryCatalog.allIndex else categoryCatalog.index).files.associateBy { it.name }
+        if (items.any { it.name !in current }) {
+            openError = "文件列表已变化或所选文件不在当前范围内，请刷新后重新选择。"
+            return emptyList()
+        }
         val targets = items.mapNotNull { current[it.name] }.distinctBy { it.name }
         if (targets.any { !fileManagerIndexedNameValid(it) }) {
             openError = "所选文件含有文件工具不支持的路径字符，请在原目录检查名称。"
@@ -92,20 +96,21 @@ class FileManagerViewModel(
         return targets
     }
 
-    fun openIndexedFile(file: FileItem) {
-        val current = indexedFiles(listOf(file)).singleOrNull() ?: return
+    /** 只有首页搜索显式扩大到全索引；分类操作仍校验当前分类，拒绝过期跨类选择。 */
+    fun openIndexedFile(file: FileItem, acrossCategories: Boolean = false) {
+        val current = indexedFiles(listOf(file), acrossCategories).singleOrNull() ?: return
         if (pendingOpen != null || isWriting) return
         if (fileManagerCategoryCanExtract(current)) {
-            extractIndexedArchive(current)
+            extractIndexedArchive(current, acrossCategories)
             return
         }
         openManagedContent(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, fileManagerOpenKind(current), null)
     }
 
     /** 解压复用原引擎，以源文件所在目录为目标基准，不把分类相对路径当文件名。 */
-    fun extractIndexedArchive(file: FileItem) {
+    fun extractIndexedArchive(file: FileItem, acrossCategories: Boolean = false) {
         if (isWriting) return
-        val current = indexedFiles(listOf(file)).singleOrNull() ?: return
+        val current = indexedFiles(listOf(file), acrossCategories).singleOrNull() ?: return
         if (!fileManagerCategoryCanExtract(current)) return
         val path = fileManagerJoinPath(initialStoragePath, current.name)
         actionReadJob?.cancel()
@@ -115,18 +120,18 @@ class FileManagerViewModel(
         readActionInspection(false)
     }
 
-    fun shareIndexedFiles(items: List<FileItem>) {
+    fun shareIndexedFiles(items: List<FileItem>, acrossCategories: Boolean = false) {
         if (isWriting || pendingShare != null) return
-        val targets = indexedFiles(items)
+        val targets = indexedFiles(items, acrossCategories)
         if (targets.isEmpty()) return
         pendingShare = FileManagerShareRequest(fileManagerJoinPath(initialStoragePath, targets.first().name),
             if (targets.size == 1) targets.first().displayName else "${targets.size} 项文件", null,
             targets.drop(1).map { fileManagerJoinPath(initialStoragePath, it.name) })
     }
 
-    fun beginCategoryAction(items: List<FileItem>, kind: FileManagerActionKind) {
+    fun beginCategoryAction(items: List<FileItem>, kind: FileManagerActionKind, acrossCategories: Boolean = false) {
         if (isWriting || kind !in setOf(FileManagerActionKind.DELETE, FileManagerActionKind.PROPERTIES, FileManagerActionKind.RENAME)) return
-        val targets = indexedFiles(items)
+        val targets = indexedFiles(items, acrossCategories)
         if (targets.isEmpty()) return
         actionReadJob?.cancel()
         actionState = FileManagerActionState(++actionGeneration, kind, targets.first(), FileManagerLocation(initialStoragePath, null),

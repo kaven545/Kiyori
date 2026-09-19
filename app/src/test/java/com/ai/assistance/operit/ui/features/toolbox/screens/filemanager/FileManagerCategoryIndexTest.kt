@@ -47,12 +47,15 @@ class FileManagerCategoryIndexTest {
     @Test fun `scan includes nomedia upper case and root images but excludes trash hidden and outside roots`() = runTest {
         val root = temporary.newFolder("internal").toPath()
         fun file(path: String) { val target = root.resolve(path); Files.createDirectories(target.parent); Files.write(target, byteArrayOf(1, 2)) }
-        listOf("root.JPG", "DCIM/Camera/a.png", "other/.nomedia", "other/image.WEBP", "other/readme.txt", ".hidden/x.gif",
+        listOf("root.JPG", "DCIM/Camera/a.png", "other/.nomedia", "other/image.WEBP", "other/readme.txt", "src/main.kt", ".hidden/x.gif",
             ".kiyori-recycle-bin/id/payload.jpg", "private/y.avif").forEach(::file)
         Files.write(temporary.newFolder("linux").toPath().resolve("linux.jpg"), byteArrayOf(1))
         val settings = FileManagerSettings(showHiddenFiles = false, manuallyHiddenFiles = setOf(FileManagerHiddenEntry(root.resolve("private").toString())))
         val index = scanFileManagerCategories(root, settings)
-        assertEquals(setOf("root.JPG", "DCIM/Camera/a.png", "other/image.WEBP", "other/readme.txt"), index.files.map { it.name }.toSet())
+        assertEquals(setOf("root.JPG", "DCIM/Camera/a.png", "other/image.WEBP", "other/readme.txt", "src/main.kt"), index.files.map { it.name }.toSet())
+        assertFalse(index.byCategory.values.flatten().any { it.name == "src/main.kt" })
+        assertEquals(listOf("src/main.kt"), fileManagerCategoryProjection(index, null, "MAIN.KT",
+            FileManagerSortMode.NAME, false).files.map { it.name })
         assertEquals(0, index.unreadableCount)
         assertTrue(scanFileManagerCategories(root, settings.copy(showHiddenFiles = true, showManuallyHiddenFiles = true)).files.any { it.name == ".hidden/x.gif" })
     }

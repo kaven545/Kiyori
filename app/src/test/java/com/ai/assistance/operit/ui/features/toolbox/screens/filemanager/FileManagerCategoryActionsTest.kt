@@ -243,6 +243,28 @@ class FileManagerCategoryActionsTest {
         assertEquals(0, writes)
     }
 
+    @Test fun `home search explicitly opens and shares across categories without changing category session`() = runTest(dispatcher) {
+        val files = listOf("A/a.jpg", "B/readme.txt", "src/main.kt").map {
+            FileItem(it, false, fullPath = "/storage/test/$it", displayName = it.substringAfterLast('/'))
+        }
+        val model = model(files)
+        model.categoryCatalog.enter(FileManagerCategory.VIDEO)
+        model.openIndexedFile(files[1], acrossCategories = true)
+        assertEquals("/storage/test/B/readme.txt", model.pendingOpen!!.path)
+        assertEquals(FileManagerCategory.VIDEO, model.categoryCatalog.category)
+        model.shareIndexedFiles(files, acrossCategories = true)
+        assertEquals("/storage/test/A/a.jpg", model.pendingShare!!.path)
+        assertEquals(listOf("/storage/test/B/readme.txt", "/storage/test/src/main.kt"), model.pendingShare!!.additionalPaths)
+    }
+
+    @Test fun `stale mixed selection aborts instead of silently operating on a partial set`() = runTest(dispatcher) {
+        val model = model()
+        model.beginCategoryAction(listOf(images.first(), FileItem("missing.jpg", false)), FileManagerActionKind.DELETE, acrossCategories = true)
+        assertNull(model.actionState)
+        assertNotNull(model.openError)
+        assertEquals(0, writes)
+    }
+
     @Test fun `indexed document delegates source rather than active pane to workbench`() = runTest(dispatcher) {
         val file = FileItem("Docs/readme.txt", false, fullPath = "/storage/test/Docs/readme.txt", displayName = "readme.txt")
         val model = model(listOf(file)); model.categoryCatalog.enter(FileManagerCategory.DOCUMENT)

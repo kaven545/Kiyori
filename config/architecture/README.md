@@ -4,6 +4,13 @@
 
 ## 文件职责
 
+2026-09-19 文件首页重做：审阅 Shell 的首页子页、底栏和独立设置来源后，同步 Shell 状态哈希
+（`7D5B9FAA` → `4D760D0F`）与装配哈希（`5F888D02` → `7B05DD49`）。PrimaryNavigation 只接收
+Shell 保留的 `FileManagerViewModel`，不构造第二会话；文档模态工作台可见时撤销搜索页的前台 Back 与索引订阅。登记这一精确 import。
+新首页复用 `KiyoriSettingsTheme` 与 `LocalKiyoriSettingsColors`，首页和管理页增加两个
+`KiyoriSemanticTone` 消费者，原文件存储模型的语义色消费者保留；清单、数量和正反夹具同步。
+没有新增主题、文件后端或偏好存储所有者；导航、搜索与验证边界见[文件管理器专项](../../docs/TODO/mt_file_manager_replica/index.md)。
+
 2026-09-19 插件用途分类：`AppRouteCatalog` 仅将包管理器的可选 `category` 原值投影到
 既有 `NavigationEntrySpec`，不新增路由、包管理器实例、import 或生命周期所有者。
 审阅这一接线后更新 `m04c-route-catalog-sha256.txt`（`1DB48A8A` → `052A3513`）；

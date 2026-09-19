@@ -50,6 +50,7 @@ import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSIO
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP
 import com.ai.assistance.operit.ui.main.shell.KiyoriFileManagementPage
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
 import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
 import com.ai.assistance.operit.ui.features.toolbox.ToolboxPage
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
@@ -155,6 +156,11 @@ internal fun KiyoriPrimaryRootPage(
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
     onOpenCategory: (FileManagerCategory) -> Unit,
     categoryCounts: Map<FileManagerCategory, Int> = emptyMap(),
+    fileManager: FileManagerViewModel? = null,
+    fileHomePage: String? = null,
+    onFileHomePage: (String?) -> Unit,
+    fileHomeActive: Boolean = true,
+    onFileHomeBrowserUrl: (String) -> Unit,
     onOpenPlayerSettings: () -> Unit,
     onOpenFileManagerSettings: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
@@ -181,6 +187,12 @@ internal fun KiyoriPrimaryRootPage(
                 onOpenFileManagerLocation = onOpenFileManagerLocation,
                 onOpenCategory = onOpenCategory,
                 categoryCounts = categoryCounts,
+                manager = fileManager,
+                page = fileHomePage,
+                onPage = onFileHomePage,
+                active = fileHomeActive,
+                onOpenSettings = onOpenFileManagerSettings,
+                onOpenBrowserUrl = onFileHomeBrowserUrl,
                 modifier = modifier,
             )
             return

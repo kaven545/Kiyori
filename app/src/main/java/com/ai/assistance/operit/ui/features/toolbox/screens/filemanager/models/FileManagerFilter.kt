@@ -9,6 +9,7 @@ enum class FileManagerItemType(val label: String) { ALL("全部"), FILE("仅文�
 enum class FileManagerSizeUnit(val bytes: Long) { B(1), KiB(1024), MiB(1048576), GiB(1073741824) }
 
 /** 时间边界在确认时冻结，后台刷新不能改变筛选身份。 */
+@kotlinx.serialization.Serializable
 data class FileManagerFilter(
     val name: String = "", val formats: Set<String> = emptySet(), val noExtension: Boolean = false,
     val minimum: Long? = null, val maximum: Long? = null,
@@ -42,6 +43,7 @@ internal fun fileManagerExtension(name: String): String =
     name.lastIndexOf('.').takeIf { it > 0 && it < name.lastIndex }
         ?.let { name.substring(it + 1).lowercase(Locale.ROOT) }.orEmpty()
 
+@kotlinx.serialization.Serializable
 data class FileManagerFilterDraft(
     val name: String = "", val formats: String = "", val noExtension: Boolean = false,
     val minimum: String = "", val maximum: String = "", val unit: FileManagerSizeUnit = FileManagerSizeUnit.MiB,

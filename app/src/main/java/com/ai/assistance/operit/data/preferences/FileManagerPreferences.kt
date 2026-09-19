@@ -45,6 +45,8 @@ data class FileManagerSettings(
     val defaultWorkspacePath: String = "",
     val linuxWorkspacePath: String = "/workspace",
     val homeWorkspaceEnvironment: String = "android",
+    val homeLayouts: Map<String, FileManagerHomeLayout> = emptyMap(),
+    val homeShortcuts: List<FileManagerHomeShortcut> = emptyList(),
     val folderSorts: List<FileManagerFolderSort> = emptyList(),
     val categoryViews: Map<String, FileManagerCategoryView> = emptyMap(),
     val imageGrid: Boolean = true,

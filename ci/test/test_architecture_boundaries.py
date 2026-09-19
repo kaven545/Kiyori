@@ -2203,6 +2203,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "browser/WebSessionBrowserScreen.kt",
             },
             "KiyoriSettingsTheme": {
+                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
@@ -2225,6 +2226,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "KiyoriSettingsWorkspacePage.kt",
             },
             "LocalKiyoriSettingsColors": {
+                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
                 "ConversationDetailsScreen.kt",
@@ -2545,7 +2547,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "packages/screens/PackageCategoryFilterRow.kt"
         )
-        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths)
+        file_home_paths = [
+            "app/src/main/java/com/ai/assistance/operit/ui/main/shell/" + name
+            for name in ("KiyoriFileHomePage.kt", "KiyoriFileHomeManager.kt")
+        ]
+        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths) - len(file_home_paths)
         assistant_experience_path = (
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
@@ -2578,7 +2584,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             more_features_path,
             mini_apps_path,
             document_library_path,
-        ] + file_manager_paths + [download_drawer_path, category_filter_path]
+        ] + file_manager_paths + file_home_paths + [download_drawer_path, category_filter_path]
         test_paths = [
             "app/src/test/java/com/ai/assistance/operit/ui/semantic/"
             f"SemanticConsumer{index}.kt"
@@ -2601,6 +2607,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             # More Features as tone-only consumers.
             if relative_path in {
                 *file_manager_paths,
+                *file_home_paths,
                 download_drawer_path,
                 category_filter_path,
                 assistant_experience_path,

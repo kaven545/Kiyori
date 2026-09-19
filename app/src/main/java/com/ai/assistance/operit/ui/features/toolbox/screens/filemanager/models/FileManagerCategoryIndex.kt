@@ -106,7 +106,8 @@ suspend fun scanFileManagerCategories(root: Path, settings: FileManagerSettings)
             val relative = canonicalRoot.relativize(file).toString().replace('\\', '/')
             val item = FileItem(relative, false, attrs.size(), attrs.lastModifiedTime().toMillis(),
                 fullPath = root.resolve(canonicalRoot.relativize(file)).toString(), displayName = file.fileName.toString())
-            if (!hidden(relative) && FileManagerCategory.from(item) != null) files.add(item)
+            // 首页“全部”搜索覆盖所有普通文件；六类目录仍由 byCategory 投影，不另做一次整盘扫描。
+            if (!hidden(relative)) files.add(item)
             return FileVisitResult.CONTINUE
         }
         override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {

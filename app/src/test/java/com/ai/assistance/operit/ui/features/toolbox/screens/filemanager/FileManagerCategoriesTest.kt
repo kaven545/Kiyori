@@ -17,13 +17,14 @@ class FileManagerCategoriesTest {
     @get:Rule val temporary = org.junit.rules.TemporaryFolder()
     private fun file(name: String) = FileItem(name, false, fullPath = "/storage/test/$name", displayName = name.substringAfterLast('/'))
 
-    @Test fun `single scan classifies six kinds without merging same names or indexing source code`() = runTest {
+    @Test fun `single scan covers all search files while six category counts exclude source code`() = runTest {
         val root = temporary.newFolder().toPath()
         val names = listOf("A/photo.JPG", "B/photo.JPG", "A/movie.MP4", "B/song.FLAC", "A/book.pdf", "A/table.xlsx",
             "A/slides.pptx", "A/readme.markdown", "A/installer.APK", "B/bundle.xapk", "A/backup.tar.gz", "B/code.ts")
         names.forEach { val path = root.resolve(it); Files.createDirectories(path.parent); Files.write(path, byteArrayOf(1)) }
         val index = scanFileManagerCategories(root, FileManagerSettings())
-        assertEquals(names.size - 1, index.files.size)
+        assertEquals(names.size, index.files.size)
+        assertFalse(index.byCategory.values.flatten().any { it.name == "B/code.ts" })
         assertEquals(listOf(2, 1, 1, 4, 2, 1), FileManagerCategory.entries.map { category -> index.files.count(category::accepts) })
         assertEquals(FileManagerFileKind.CODE, fileManagerFileKind(file("code.ts")))
         assertFalse(FileManagerCategory.entries.any { it.accepts(FileItem("folder.jpg", true)) })

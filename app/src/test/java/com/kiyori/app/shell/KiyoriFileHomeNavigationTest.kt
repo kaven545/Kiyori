@@ -1,0 +1,32 @@
+package com.kiyori.app.shell
+
+import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
+import org.junit.Assert.*
+import org.junit.Test
+
+class KiyoriFileHomeNavigationTest {
+    @Test fun `home subpages own fullscreen back and process restoration`() {
+        listOf("search", "types", "quick", "storage").forEach { page ->
+            val home = KiyoriShellState().selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME)
+            val state = home.copy(fileHomePage = page)
+            assertFalse(state.showsBottomBar)
+            assertEquals(home, state.handleBack().state)
+            assertEquals(state, restoreKiyoriShellState(state.toKiyoriShellSaveableValues()))
+            assertNull(state.selectPrimary(PrimaryDestination.SETTINGS_HOME).fileHomePage)
+        }
+    }
+
+    @Test fun `file settings and directory children return to the search source`() {
+        val search = KiyoriShellState().selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME).copy(fileHomePage = "search")
+        val settings = search.openSettings(KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME, KiyoriSettingsRoute.FILE_MANAGER)
+        assertEquals(search, settings.closeSettingsRoute())
+        val directory = search.openFileManager("/storage/emulated/0/Download", null)
+        assertEquals("search", directory.closeChild().fileHomePage)
+        assertEquals(PrimaryDestination.FILE_MANAGEMENT_HOME, directory.closeChild().primaryDestination)
+    }
+
+    @Test fun `old saved shell payload remains readable`() {
+        val home = KiyoriShellState()
+        assertNull(restoreKiyoriShellState(home.toKiyoriShellSaveableValues().take(22)).fileHomePage)
+    }
+}

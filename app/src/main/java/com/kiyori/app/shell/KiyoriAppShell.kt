@@ -411,6 +411,14 @@ internal fun KiyoriAppShell(
                             onStateChange(state.openFileManager(category = category))
                         },
                         categoryCounts = fileManagerViewModel?.categoryCatalog?.counts.orEmpty(),
+                        fileManager = fileManagerViewModel,
+                        fileHomePage = state.fileHomePage,
+                        onFileHomePage = { latestOnStateChange(latestState.copy(fileHomePage = it)) },
+                        fileHomeActive = state.settingsNavigation == null && state.child == null && !documentWorkspace.visible,
+                        onFileHomeBrowserUrl = { url ->
+                            onQueueForegroundBrowserUrl(url)
+                            latestOnStateChange(latestState.openBrowser(returnTarget = KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME))
+                        },
                         onOpenDownloadSettings = {
                             onStateChange(
                                 state.openSettings(
@@ -430,7 +438,8 @@ internal fun KiyoriAppShell(
                         onOpenAppearanceSettings = onOpenAppearanceSettingsFromKiyoriSettings,
                         onOpenFileManagerSettings = {
                             onStateChange(state.openSettings(
-                                origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+                                origin = if (state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME)
+                                    KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
                                 initialRoute = KiyoriSettingsRoute.FILE_MANAGER,
                             ))
                         },

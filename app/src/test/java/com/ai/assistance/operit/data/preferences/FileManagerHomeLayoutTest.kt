@@ -1,0 +1,43 @@
+package com.ai.assistance.operit.data.preferences
+
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class FileManagerHomeLayoutTest {
+    @Test fun `search filters roundtrip with frozen time boundaries`() {
+        val draft = com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerFilterDraft(days = 7, formats = "PDF,txt", minimum = "1")
+        val filter = draft.compile(now = 1789800000000L)
+        assertEquals(draft, Json.decodeFromString<com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerFilterDraft>(Json.encodeToString(draft)))
+        val restored = Json.decodeFromString<com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerFilter>(Json.encodeToString(filter))
+        assertEquals(filter, restored)
+        assertEquals(1789800000000L, restored.before)
+    }
+    @Test fun `layout reconciles obsolete duplicate and newly added entries before limiting visible items`() {
+        val ids = (1..12).map { "item$it" }
+        val layout = FileManagerHomeLayout(listOf("deleted", "item3", "item3", "item2"), setOf("item2", "item4"))
+        assertEquals(listOf("item3", "item1", "item5", "item6", "item7", "item8", "item9", "item10"), layout.visible(ids, 8))
+        assertEquals(12, layout.ordered(ids).size)
+    }
+
+    @Test fun `move preserves hidden identities and moves only in the selected group`() {
+        val ids = listOf("a", "b", "c")
+        val settings = FileManagerSettings(homeLayouts = mapOf("quick" to FileManagerHomeLayout(hidden = setOf("b"))))
+        val moved = settings.withHomeLayout("types") { it.move(ids, "c", -1) }
+        assertEquals(listOf("a", "c", "b"), moved.homeLayout("types").ordered(ids))
+        assertEquals(settings.homeLayout("quick"), moved.homeLayout("quick"))
+        assertEquals(moved.homeLayout("types"), moved.homeLayout("types").move(ids, "unknown", -1))
+        assertEquals(listOf("a", "b", "c"), FileManagerHomeLayout().move(ids, "a", -1).ordered(ids))
+    }
+
+    @Test fun `new preferences roundtrip while old payload keeps default layout and reset preserves shortcuts`() {
+        val old = Json.decodeFromString<FileManagerSettings>("{\"showHiddenFiles\":false}")
+        assertTrue(old.homeLayouts.isEmpty()); assertTrue(old.homeShortcuts.isEmpty())
+        val configured = old.copy(homeLayouts = mapOf("storage" to FileManagerHomeLayout(listOf("LINUX"), setOf("INTERNAL"))),
+            homeShortcuts = listOf(FileManagerHomeShortcut("app:sample", "示例", "org.example", true)))
+        assertEquals(configured, Json.decodeFromString<FileManagerSettings>(Json.encodeToString(configured)))
+        assertEquals(configured.homeShortcuts, configured.resetBrowsing().homeShortcuts)
+        assertEquals(configured.homeLayouts, configured.resetBrowsing().homeLayouts)
+    }
+}

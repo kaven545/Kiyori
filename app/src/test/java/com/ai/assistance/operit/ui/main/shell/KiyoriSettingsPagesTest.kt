@@ -1464,19 +1464,19 @@ class KiyoriSettingsPagesTest {
     }
 
     @Test
-    fun `file page preserves category and quick access order`() {
+    fun `file page categories retain real counts and shortcuts point to directories`() {
         assertEquals(
             listOf("图片", "视频", "音频", "文档", "安装包", "压缩包"),
             kiyoriFileCategoryItems.map(KiyoriFileEntryItem::title),
         )
         assertEquals(
-            listOf("应用集", "下载", "浏览器", "WPS Office", "QQ", "微信", "截屏", "蓝牙"),
-            kiyoriFileQuickAccessItems.map(KiyoriFileEntryItem::title),
+            listOf("下载", "相机", "截屏", "文档目录"),
+            defaultFileHomeShortcuts("/storage/emulated/0").map { it.title },
         )
         assertTrue(
-            (kiyoriFileCategoryItems + kiyoriFileQuickAccessItems).all { item -> item.count == "0项" },
+            defaultFileHomeShortcuts("/storage/emulated/0").all { !it.application && it.target.startsWith("/storage/emulated/0/") },
         )
-        // 图片入口显示真实索引数量；其余分类在各自来源接入前保持占位。
+        // 未出现的分类计数为零，已出现的分类使用同一快照计数。
         assertEquals("128项", kiyoriFileCategoryItems(mapOf(com.kiyori.capability.files.FileManagerCategory.IMAGE to 128)).first().count)
         assertTrue(kiyoriFileCategoryItems(mapOf(com.kiyori.capability.files.FileManagerCategory.IMAGE to 128)).drop(1).all { item -> item.count == "0项" })
         val categories = com.kiyori.capability.files.FileManagerCategory.entries
