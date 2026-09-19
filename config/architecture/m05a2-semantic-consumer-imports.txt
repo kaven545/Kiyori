@@ -7,6 +7,8 @@ app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/Character
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/CharacterSelectorPanel.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt	com.kiyori.design.theme.resolveColors
+app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatStatisticsSheet.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatStatisticsSheet.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/ConversationDetailsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone

@@ -6200,8 +6200,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_history_hint_dismiss">Jangan papar lagi</string>
     <string name="chat_history_more_actions">Urus perbualan %1$s</string>
     <string name="chat_history_manage_chat">Urus perbualan</string>
-    <string name="chat_history_lock_hint">Perbualan berkunci tidak boleh dipadam; namakan semula dan sematkan masih berfungsi.</string>
-    <string name="chat_history_move_blocked">Sudah berada di hujung bahagian sematan</string>
     <string name="chat_history_delete_group_hint">Padamkan perbualan sekali, atau bubarkan kumpulan sahaja.</string>
     <string name="chat_history_switch_behavior">Kelakuan pertukaran</string>
     <string name="chat_history_current_chat">Perbualan semasa</string>
@@ -6244,4 +6242,12 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="runtime_performance_device_memory" formatted="false">Memori peranti tersedia / jumlah</string>
     <string name="runtime_performance_uid_rx" formatted="false">Muat turun UID aplikasi</string>
     <string name="runtime_performance_uid_tx" formatted="false">Muat naik UID aplikasi</string>
+    <string name="chat_history_move_bottom">Alih ke bawah</string>
+    <string name="chat_history_delete_chat">Padam perbualan</string>
+    <string name="chat_history_sort_scope">Susun dalam folder dan bahagian pin ini. Kedudukan bawah termasuk perbualan yang disembunyikan oleh carian.</string>
+    <string name="chat_history_action_failed">Tindakan belum selesai. Perbualan mungkin telah berubah. Cuba lagi atau buka semula menu.</string>
+    <string name="chat_history_details_failed">Butiran perbualan tidak dapat dibuka. Cuba lagi.</string>
+    <string name="chat_history_pinned_state">Dipinkan</string>
+    <string name="chat_history_locked_state">Dikunci</string>
+    <string name="chat_history_streaming_state">Sedang menjana</string>
 </resources>

@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,6 +131,7 @@ import com.ai.assistance.operit.data.repository.ChatPositionSnapshot
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
@@ -140,6 +140,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import com.ai.assistance.operit.util.AppLogger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -165,6 +166,11 @@ import androidx.compose.ui.text.style.TextAlign
 import com.ai.assistance.operit.ui.components.KiyoriDrawerScaffold
 import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveColors
+import androidx.compose.material.icons.outlined.VerticalAlignBottom
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.semantics.selected
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -247,7 +253,6 @@ private fun HistoryQuickScroller(
     val visibleItems = layoutInfo.visibleItemsInfo
     val visibleItemCount = visibleItems.size
     val totalItemCount = layoutInfo.totalItemsCount.takeIf { it > 0 } ?: itemCount
-    val lastVisibleIndex = visibleItems.lastOrNull()?.index ?: 0
     val viewportHeightPx =
         (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).toFloat().coerceAtLeast(1f)
     val averageVisibleItemHeightPx =
@@ -265,10 +270,10 @@ private fun HistoryQuickScroller(
                 listState.firstVisibleItemScrollOffset.toFloat()
         ).coerceAtLeast(0f)
     val maxScrollOffsetPx = (estimatedContentHeightPx - viewportHeightPx).coerceAtLeast(1f)
-    val canScrollBackward =
-        listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-    val canScrollForward = totalItemCount > 0 && lastVisibleIndex < totalItemCount - 1
-    val shouldShow = totalItemCount > 1 && visibleItemCount > 0 && totalItemCount > visibleItemCount
+    // 最后一项已进入视口不等于已到底，尤其是大字体或仅露出半行时。
+    val canScrollBackward = listState.canScrollBackward
+    val canScrollForward = listState.canScrollForward
+    val shouldShow = visibleItemCount > 0 && (canScrollBackward || canScrollForward)
 
     if (!shouldShow) {
         return
@@ -281,8 +286,10 @@ private fun HistoryQuickScroller(
     var trackHeightPx by remember { mutableFloatStateOf(0f) }
     var isHandlingTouch by remember { mutableStateOf(false) }
     val scrollProgress =
-        if (totalItemCount <= 1) {
+        if (!canScrollBackward) {
             0f
+        } else if (!canScrollForward) {
+            1f
         } else {
             (estimatedScrollOffsetPx / maxScrollOffsetPx)
                 .coerceIn(0f, 1f)
@@ -570,27 +577,29 @@ private fun HistoryActionRow(
     onClick: () -> Unit,
     enabled: Boolean = true,
     destructive: Boolean = false,
-    supportingText: String? = null
+    supportingText: String? = null,
+    tone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE
 ) {
     val contentColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         destructive -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val iconColor = if (destructive) MaterialTheme.colorScheme.error else tone.resolveColors().icon
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(KiyoriUiShapes.control)
             .clickable(enabled = enabled, onClick = onClick, role = Role.Button)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(22.dp)
+            tint = iconColor.copy(alpha = if (enabled) 1f else 0.38f),
+            modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -634,8 +643,9 @@ private fun historyRelativeTimeLabel(updatedAt: LocalDateTime, nowMillis: Long):
         diff < 3_600_000L -> stringResource(R.string.time_minutes_ago, diff / 60_000L)
         diff < 86_400_000L -> stringResource(R.string.time_hours_ago, diff / 3_600_000L)
         diff < 604_800_000L -> stringResource(R.string.time_days_ago, diff / 86_400_000L)
-        else -> remember(updatedAt) {
-            val sameYear = updatedAt.year == LocalDateTime.now().year
+        else -> {
+            val sameYear = updatedAt.year == java.time.Instant.ofEpochMilli(nowMillis)
+                .atZone(ZoneId.systemDefault()).year
             updatedAt.format(
                 if (sameYear) HISTORY_SAME_YEAR_DATE_FORMATTER else HISTORY_FULL_DATE_FORMATTER
             )
@@ -806,6 +816,7 @@ fun ChatHistorySelector(
         onNewChat: (characterCardName: String?, characterGroupId: String?) -> Unit,
         onSelectChat: suspend (String) -> Boolean,
         onDeleteChat: suspend (String) -> Boolean,
+        onOpenChatDetails: suspend (String) -> Boolean,
         onEditChatMetadata: suspend (original: ChatHistory, newTitle: String, characterCardName: String?, characterGroupId: String?) -> Unit,
         onCreateGroup: suspend (groupName: String, characterCardName: String?, characterGroupId: String?) -> com.ai.assistance.operit.data.repository.ChatGroupCreationResult,
         onMoveChat: suspend (ChatOrderMove) -> Unit,
@@ -862,6 +873,26 @@ fun ChatHistorySelector(
     val coroutineScope = rememberCoroutineScope()
     var selectingChat by remember { mutableStateOf(false) }
     var selectionError by remember { mutableStateOf(false) }
+    var detailsError by remember { mutableStateOf(false) }
+    val historiesById = remember(chatHistories) { chatHistories.associateBy { it.id } }
+    val latestHistoriesById by rememberUpdatedState(historiesById)
+    fun openDetails(id: String) {
+        if (selectingChat) return
+        selectingChat = true
+        detailsError = false
+        coroutineScope.launch {
+            try {
+                detailsError = !onOpenChatDetails(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                AppLogger.e("ChatHistorySelector", "History details failed: ${failure.javaClass.simpleName}")
+                detailsError = true
+            } finally {
+                selectingChat = false
+            }
+        }
+    }
     fun selectChat(id: String) {
         if (selectingChat) return
         selectingChat = true
@@ -882,22 +913,8 @@ fun ChatHistorySelector(
     var moveSaving by remember { mutableStateOf(false) }
     var moveError by remember { mutableStateOf<String?>(null) }
 
-    suspend fun submitMove(original: ChatHistory, target: ChatHistory, ordered: List<ChatHistory>): Boolean {
+    suspend fun persistMove(move: ChatOrderMove): Boolean {
         if (moveSaving) return false
-        val index = ordered.indexOfFirst { it.id == original.id }
-        if (index < 0) return false
-        // 置顶是独立排序桶；锚点只取同桶可见项，隐藏项由仓储完整列表保留。
-        val next = ordered.drop(index + 1).firstOrNull { it.pinned == original.pinned }
-        val previous = ordered.take(index).lastOrNull { it.pinned == original.pinned }
-        val anchor = (next ?: previous)?.let { item -> chatHistories.firstOrNull { it.id == item.id } }
-        val move = ChatOrderMove(
-            original = ChatPositionSnapshot.from(original),
-            anchor = anchor?.let(ChatPositionSnapshot::from),
-            beforeAnchor = next != null,
-            targetGroup = target.group,
-            targetCardName = target.characterCardName,
-            targetCharacterGroupId = target.characterGroupId,
-        )
         moveSaving = true
         moveError = null
         return try {
@@ -912,6 +929,27 @@ fun ChatHistorySelector(
         } finally {
             moveSaving = false
         }
+    }
+
+    suspend fun submitMove(original: ChatHistory, target: ChatHistory, ordered: List<ChatHistory>): Boolean {
+        if (moveSaving) return false
+        val index = ordered.indexOfFirst { it.id == original.id }
+        if (index < 0) return false
+        // 置顶是独立排序桶；锚点只取同桶可见项，隐藏项由仓储完整列表保留。
+        fun sameBucket(chat: ChatHistory) = chat.pinned == original.pinned &&
+            sameHistorySortSection(chat, target, historyDisplayMode)
+        val next = ordered.drop(index + 1).firstOrNull(::sameBucket)
+        val previous = ordered.take(index).lastOrNull(::sameBucket)
+        val anchor = (next ?: previous)?.let { item -> chatHistories.firstOrNull { it.id == item.id } }
+        val move = ChatOrderMove(
+            original = ChatPositionSnapshot.from(original),
+            anchor = anchor?.let(ChatPositionSnapshot::from),
+            beforeAnchor = next != null,
+            targetGroup = target.group,
+            targetCardName = target.characterCardName,
+            targetCharacterGroupId = target.characterGroupId,
+        )
+        return persistMove(move)
     }
 
     var deletingChatIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -934,7 +972,12 @@ fun ChatHistorySelector(
         chatToDelete = history
     }
 
-    fun requestDeleteChat(history: ChatHistory) {
+    fun requestDeleteChat(snapshot: ChatHistory) {
+        val history = latestHistoriesById[snapshot.id]
+        if (history == null) {
+            chatDeleteError = context.getString(R.string.chat_delete_not_permitted)
+            return
+        }
         if (history.locked) {
             chatDeleteError = context.getString(R.string.chat_locked_cannot_delete)
             return
@@ -983,11 +1026,6 @@ fun ChatHistorySelector(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(text = stringResource(R.string.delete_chat_confirmation, deletingChat.title))
-                    Text(
-                        text = stringResource(R.string.delete_operation_irreversible),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     chatDeleteError?.let {
                         Text(
                             text = it,
@@ -1040,7 +1078,7 @@ fun ChatHistorySelector(
     }
     val groupNameById = remember(availableCharacterGroups, resolvedGroupNameById) {
         val fromList = availableCharacterGroups.associate { it.id to it.name }
-        fromList + resolvedGroupNameById
+        resolvedGroupNameById + fromList
     }
     val activeCharacterCardName = remember(activePrompt, availableCharacterCards) {
         when (val prompt = activePrompt) {
@@ -1082,7 +1120,8 @@ fun ChatHistorySelector(
             searchFailed = true
             matchedChatIdsByContent = emptySet()
         } finally {
-            isSearching = false
+            // 旧搜索取消后不能清掉新搜索的加载标记。
+            if (kotlinx.coroutines.currentCoroutineContext().isActive) isSearching = false
         }
     }
 
@@ -1128,6 +1167,7 @@ fun ChatHistorySelector(
     val flatItems =
             remember(
                     filteredHistories,
+                    searchQuery,
                     collapsedGroups,
                     collapsedCharacters,
                     ungroupedText,
@@ -1141,11 +1181,8 @@ fun ChatHistorySelector(
                     activeCharacterCardName
             ) {
                 fun characterKey(name: String) = "character::$name"
-                fun groupKey(characterName: String?, groupValue: String?): String {
-                    val characterPart = characterName ?: "all"
-                    val groupPart = groupValue ?: "ungrouped"
-                    return "group::$characterPart::$groupPart"
-                }
+                fun groupKey(characterName: String?, groupValue: String?) =
+                    historyGroupKey(characterName, groupValue)
 
                 when (historyDisplayMode) {
                     ChatHistoryDisplayMode.BY_CHARACTER_CARD -> {
@@ -1196,7 +1233,7 @@ fun ChatHistorySelector(
                             .flatMap { (bindingBucket, histories) ->
                                 val cKey = characterKey(bindingBucket.key)
                                 val children =
-                                        if (collapsedCharacters.contains(cKey)) {
+                                        if (!isHistorySectionExpanded(cKey, collapsedCharacters, searchQuery)) {
                                             emptyList()
                                         } else {
                                             histories
@@ -1216,7 +1253,7 @@ fun ChatHistorySelector(
                                                                     }
                                                             )
                                                     val items =
-                                                            if (collapsedGroups.contains(gKey)) {
+                                                            if (!isHistorySectionExpanded(gKey, collapsedGroups, searchQuery)) {
                                                                 emptyList()
                                                             } else {
                                                                 groupedHistories.map {
@@ -1259,7 +1296,7 @@ fun ChatHistorySelector(
                                                 scope = scope
                                         )
                                 val items =
-                                        if (collapsedGroups.contains(gKey)) {
+                                        if (!isHistorySectionExpanded(gKey, collapsedGroups, searchQuery)) {
                                             emptyList()
                                         } else {
                                             histories.map { HistoryListItem.Item(it) }
@@ -1355,24 +1392,27 @@ fun ChatHistorySelector(
             return@rememberReorderableLazyListState
         }
         if (source[from.index] !is HistoryListItem.Item) return@rememberReorderableLazyListState
-        draggingItems = source.toMutableList().apply { add(to.index, removeAt(from.index)) }
+        val proposed = source.toMutableList().apply { add(to.index, removeAt(from.index)) }
+        val movedId = (source[from.index] as HistoryListItem.Item).history.id
+        // 首个分组头之前没有有效归属，且置顶项不能拖到同组普通项之后。
+        if (proposed.firstOrNull() is HistoryListItem.Item ||
+            !isHistoryDragPositionValid(resolveOrderedHistories(proposed), movedId, historyDisplayMode)
+        ) return@rememberReorderableLazyListState
+        draggingItems = proposed
         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
     if (chatItemActionTarget != null) {
         val actionTargetChat = chatItemActionTarget!!
-        val resolvedTargetChat = remember(actionTargetChat, chatHistories) {
-            chatHistories.firstOrNull { it.id == actionTargetChat.id } ?: actionTargetChat
-        }
-        val moveMenuIndex = filteredHistories.indexOfFirst { it.id == actionTargetChat.id }
-        val moveMenuChat = filteredHistories.getOrNull(moveMenuIndex)
-        val canMoveUp = moveMenuChat != null && moveMenuIndex > 0 &&
-            filteredHistories[moveMenuIndex - 1].pinned == moveMenuChat.pinned
-        val canMoveDown = moveMenuChat != null && moveMenuIndex < filteredHistories.lastIndex &&
-            filteredHistories[moveMenuIndex + 1].pinned == moveMenuChat.pinned
-        // 关闭动画跑完后才执行后续动作：直接在点击里切换状态会跳过共享抽屉的退出动画，
-        // 并让编辑或删除弹窗与正在收起的抽屉同时出现。
+        val liveTarget = historiesById[actionTargetChat.id]
+        // 仅保留标题快照解释目标；消失的实体不再获得任何操作权限。
+        val resolvedTargetChat = liveTarget ?: actionTargetChat
+        var actionSaving by remember(actionTargetChat.id) { mutableStateOf(false) }
+        var actionClosing by remember(actionTargetChat.id) { mutableStateOf(false) }
+        var actionError by remember(actionTargetChat.id) { mutableStateOf(false) }
         var pendingChatAction by remember(actionTargetChat.id) { mutableStateOf<(() -> Unit)?>(null) }
+        val enabled = liveTarget != null && !moveSaving && !actionSaving && !actionClosing &&
+            !selectingChat && pendingChatAction == null
         KiyoriModalBottomDrawer(
             onDismissRequest = {
                 val action = pendingChatAction
@@ -1380,11 +1420,36 @@ fun ChatHistorySelector(
                 chatItemActionTarget = null
                 action?.invoke()
             },
-            confirmDismiss = { !moveSaving }
+            confirmDismiss = { !moveSaving && !actionSaving },
+            partialVisibleFraction = 0.85f
         ) { dismissDrawer ->
             fun runAndClose(action: () -> Unit) {
+                if (!enabled || actionSaving || actionClosing || pendingChatAction != null) return
+                actionClosing = true
                 pendingChatAction = action
                 dismissDrawer()
+            }
+            fun updateFlag(update: suspend (ChatHistory) -> Unit) {
+                if (!enabled || actionSaving || actionClosing || pendingChatAction != null) return
+                actionSaving = true
+                actionError = false
+                coroutineScope.launch {
+                    try {
+                        val target = latestHistoriesById[actionTargetChat.id]
+                            ?: error("History target no longer exists")
+                        update(target)
+                        actionSaving = false
+                        actionClosing = true
+                        dismissDrawer()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        AppLogger.e("ChatHistorySelector", "History action failed: ${failure.javaClass.simpleName}")
+                        actionError = true
+                    } finally {
+                        actionSaving = false
+                    }
+                }
             }
             KiyoriDrawerScaffold(
                 title = stringResource(R.string.chat_history_manage_chat),
@@ -1392,157 +1457,88 @@ fun ChatHistorySelector(
                 scrollableContent = false
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                        .verticalScroll(rememberScrollState()).padding(bottom = 4.dp)
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            text = resolvedTargetChat.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text(resolvedTargetChat.title, style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
                             text = "${historyRelativeTimeLabel(resolvedTargetChat.updatedAt, nowMillis)} · " +
                                 (resolvedTargetChat.group ?: ungroupedText),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
-                    }
-
-                    if (moveSaving) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 6.dp)
-                        )
-                    }
-                    moveError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    HistoryActionRow(
-                        icon = Icons.Outlined.Edit,
-                        label = stringResource(R.string.edit_title),
-                        enabled = !moveSaving,
-                        onClick = { runAndClose { chatToEdit = resolvedTargetChat } }
-                    )
-
-                    HistoryActionRow(
-                        icon = if (resolvedTargetChat.pinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
-                        label = if (resolvedTargetChat.pinned) {
-                            stringResource(R.string.unpin_chat)
-                        } else {
-                            stringResource(R.string.pin_chat)
-                        },
-                        enabled = !moveSaving,
-                        onClick = {
-                            val newPinned = !resolvedTargetChat.pinned
-                            runAndClose {
-                                coroutineScope.launch {
-                                    chatHistoryManager.updateChatPinned(resolvedTargetChat.id, newPinned)
-                                }
-                            }
+                        if (liveTarget == null || actionError) {
+                            Text(stringResource(R.string.chat_history_action_failed),
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
+                        moveError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (moveSaving || actionSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    HistoryActionRow(
+                        icon = Icons.Outlined.Edit, label = stringResource(R.string.edit_title),
+                        tone = KiyoriSemanticTone.BLUE, enabled = enabled,
+                        onClick = { runAndClose { chatToEdit = latestHistoriesById[actionTargetChat.id] } }
                     )
-
                     HistoryActionRow(
                         icon = if (resolvedTargetChat.locked) Icons.Outlined.LockOpen else Icons.Default.Lock,
-                        label = if (resolvedTargetChat.locked) {
-                            stringResource(R.string.unlock_chat)
-                        } else {
-                            stringResource(R.string.lock_chat)
-                        },
-                        supportingText = stringResource(R.string.chat_history_lock_hint),
-                        enabled = !moveSaving,
-                        onClick = {
-                            val newLocked = !resolvedTargetChat.locked
-                            runAndClose {
-                                coroutineScope.launch {
-                                    chatHistoryManager.updateChatLocked(resolvedTargetChat.id, newLocked)
-                                }
-                            }
-                        }
+                        label = stringResource(if (resolvedTargetChat.locked) R.string.unlock_chat else R.string.lock_chat),
+                        tone = KiyoriSemanticTone.ORANGE, enabled = enabled,
+                        onClick = { updateFlag { chatHistoryManager.updateChatLocked(it.id, !it.locked) } }
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-
                     HistoryActionRow(
-                        icon = Icons.Outlined.ArrowUpward,
-                        label = stringResource(R.string.move_up),
-                        enabled = !moveSaving && canMoveUp,
-                        supportingText = if (!canMoveUp) stringResource(R.string.chat_history_move_blocked) else null,
-                        onClick = {
-                            val targetChat = moveMenuChat ?: return@HistoryActionRow
-                            val currentIndex = filteredHistories.indexOfFirst { it.id == targetChat.id }
-                            if (currentIndex > 0) {
-                                val newHistories = filteredHistories.toMutableList()
-                                newHistories.removeAt(currentIndex)
-                                newHistories.add(currentIndex - 1, targetChat)
-                                coroutineScope.launch {
-                                    submitMove(targetChat, targetChat, newHistories)
-                                }
-                            }
+                        icon = if (resolvedTargetChat.pinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
+                        label = stringResource(if (resolvedTargetChat.pinned) R.string.unpin_chat else R.string.pin_chat),
+                        tone = KiyoriSemanticTone.PURPLE, enabled = enabled,
+                        onClick = { updateFlag { chatHistoryManager.updateChatPinned(it.id, !it.pinned) } }
+                    )
+                    HistoryMenuMove.entries.forEach { direction ->
+                        val move = liveTarget?.let {
+                            historyMenuMove(it, filteredHistories, chatHistories, historyDisplayMode, direction)
                         }
-                    )
-
+                        HistoryActionRow(
+                            icon = when (direction) {
+                                HistoryMenuMove.BOTTOM -> Icons.Outlined.VerticalAlignBottom
+                                HistoryMenuMove.UP -> Icons.Outlined.ArrowUpward
+                                HistoryMenuMove.DOWN -> Icons.Outlined.ArrowDownward
+                            },
+                            label = stringResource(when (direction) {
+                                HistoryMenuMove.BOTTOM -> R.string.chat_history_move_bottom
+                                HistoryMenuMove.UP -> R.string.move_up
+                                HistoryMenuMove.DOWN -> R.string.move_down
+                            }),
+                            tone = when (direction) {
+                                HistoryMenuMove.BOTTOM -> KiyoriSemanticTone.CYAN
+                                HistoryMenuMove.UP -> KiyoriSemanticTone.GREEN
+                                HistoryMenuMove.DOWN -> KiyoriSemanticTone.BLUE
+                            },
+                            enabled = enabled && move != null,
+                            onClick = { if (move != null) coroutineScope.launch { persistMove(move) } }
+                        )
+                    }
+                    Text(stringResource(R.string.chat_history_sort_scope),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
                     HistoryActionRow(
-                        icon = Icons.Outlined.ArrowDownward,
-                        label = stringResource(R.string.move_down),
-                        enabled = !moveSaving && canMoveDown,
-                        supportingText = if (!canMoveDown) stringResource(R.string.chat_history_move_blocked) else null,
-                        onClick = {
-                            val targetChat = moveMenuChat ?: return@HistoryActionRow
-                            val currentIndex = filteredHistories.indexOfFirst { it.id == targetChat.id }
-                            if (currentIndex >= 0 && currentIndex < filteredHistories.size - 1) {
-                                val newHistories = filteredHistories.toMutableList()
-                                newHistories.removeAt(currentIndex)
-                                newHistories.add(currentIndex + 1, targetChat)
-                                coroutineScope.launch {
-                                    submitMove(targetChat, targetChat, newHistories)
-                                }
-                            }
-                        }
+                        icon = Icons.Outlined.Info, label = stringResource(R.string.conversation_details_title),
+                        tone = KiyoriSemanticTone.PINK, enabled = enabled,
+                        onClick = { runAndClose { openDetails(actionTargetChat.id) } }
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-
-                    // 锁定的对话此前仍然可以点“删除”，只在事后弹一个 Toast 解释。
-                    // 这里直接禁用并说明原因，冲突在点击前就可见。
+                    HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant)
                     HistoryActionRow(
-                        icon = Icons.Outlined.Delete,
-                        label = stringResource(R.string.delete),
-                        destructive = true,
-                        enabled = !moveSaving && !resolvedTargetChat.locked,
-                        supportingText = if (resolvedTargetChat.locked) {
-                            stringResource(R.string.chat_locked_cannot_delete)
-                        } else {
-                            null
-                        },
-                        onClick = { runAndClose { promptDeleteChat(resolvedTargetChat) } }
+                        icon = Icons.Outlined.Delete, label = stringResource(R.string.chat_history_delete_chat),
+                        destructive = true, enabled = enabled && !resolvedTargetChat.locked,
+                        supportingText = if (resolvedTargetChat.locked) stringResource(R.string.chat_locked_cannot_delete) else null,
+                        onClick = { runAndClose { latestHistoriesById[actionTargetChat.id]?.let(::promptDeleteChat) } }
                     )
                 }
             }
@@ -2392,6 +2388,13 @@ fun ChatHistorySelector(
             )
         }
 
+        if (detailsError) {
+            HistoryInlineBanner(
+                message = stringResource(R.string.chat_history_details_failed),
+                onDismiss = { detailsError = false }
+            )
+        }
+
         if (selectionError) {
             HistoryInlineBanner(
                 message = stringResource(R.string.chat_selection_failed),
@@ -2449,13 +2452,12 @@ fun ChatHistorySelector(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            // 分组头与对话条目的左右边界与“新建对话”“新建分组”一致，均为 16 dp；
-            // 快速滚动条是浮层，落在右侧留白上，不再从列表里切掉一条不对称的宽度。
+            // 快滚按钮的最小触摸区会超出细轨道；右侧独立留白避免覆盖条目的“更多”按钮。
             LazyColumn(
                 state = actualLazyListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 16.dp, end = 40.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -2542,7 +2544,7 @@ fun ChatHistorySelector(
                                 characterCardAvatarUri
                             }
 
-                        val isExpanded = !collapsedCharacters.contains(item.key)
+                        val isExpanded = isHistorySectionExpanded(item.key, collapsedCharacters, searchQuery)
                         val stateDescription = if (isExpanded) {
                             stringResource(R.string.expanded)
                         } else {
@@ -2558,7 +2560,7 @@ fun ChatHistorySelector(
                                     contentDescription = "${item.name}, $stateDescription"
                                     role = Role.Button
                                 }
-                                .clickable {
+                                .clickable(enabled = searchQuery.isBlank()) {
                                     collapsedCharacters =
                                         if (collapsedCharacters.contains(item.key)) {
                                             collapsedCharacters - item.key
@@ -2622,7 +2624,7 @@ fun ChatHistorySelector(
                         }
                     }
                     is HistoryListItem.Header -> {
-                        val isExpanded = !collapsedGroups.contains(item.key)
+                        val isExpanded = isHistorySectionExpanded(item.key, collapsedGroups, searchQuery)
                         val stateDescription = if (isExpanded) {
                             stringResource(R.string.expanded)
                         } else {
@@ -2657,25 +2659,25 @@ fun ChatHistorySelector(
                                                 contentDescription = "${item.name}, $stateDescription"
                                                 role = Role.Button
                                             }
-                                            .pointerInput(item.key) {
-                                                detectTapGestures(
-                                                    onTap = {
-                                                        collapsedGroups = if (collapsedGroups.contains(item.key)) {
-                                                            collapsedGroups - item.key
-                                                        } else {
-                                                            collapsedGroups + item.key
-                                                        }
-                                                    },
-                                                    onLongPress = {
-                                                        if (manageable) {
-                                                            groupActionTarget = ChatGroupTarget(
-                                                                groupName = item.name,
-                                                                scope = item.scope
-                                                            )
-                                                        }
+                                            .combinedClickable(
+                                                enabled = searchQuery.isBlank(),
+                                                onClick = {
+                                                    collapsedGroups = if (collapsedGroups.contains(item.key)) {
+                                                        collapsedGroups - item.key
+                                                    } else {
+                                                        collapsedGroups + item.key
                                                     }
-                                                )
-                                            }
+                                                },
+                                                onLongClick = if (manageable) {
+                                                    {
+                                                        groupActionTarget = ChatGroupTarget(
+                                                            groupName = item.name,
+                                                            scope = item.scope
+                                                        )
+                                                    }
+                                                } else null
+                                            )
+                                            .heightIn(min = 48.dp)
                                             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2790,18 +2792,17 @@ fun ChatHistorySelector(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             val isStreaming = activeStreamingChatIds.contains(item.history.id)
-                            val parentChat = remember(item.history.parentChatId, chatHistories) {
-                                item.history.parentChatId?.let { parentId ->
-                                    chatHistories.find { it.id == parentId }
-                                }
-                            }
+                            val parentChat = historiesById[item.history.parentChatId]
                             val relativeTime = historyRelativeTimeLabel(item.history.updatedAt, nowMillis)
                             val groupName = item.history.group ?: ungroupedText
                             val rowDescription = listOfNotNull(
                                 item.history.title,
                                 relativeTime,
                                 groupName,
-                                if (isSelected) stringResource(R.string.chat_history_current_chat) else null
+                                if (isSelected) stringResource(R.string.chat_history_current_chat) else null,
+                                if (item.history.pinned) stringResource(R.string.chat_history_pinned_state) else null,
+                                if (item.history.locked) stringResource(R.string.chat_history_locked_state) else null,
+                                if (isStreaming) stringResource(R.string.chat_history_streaming_state) else null
                             ).joinToString(separator = ", ")
 
                             // Room 真实删除后由列表更新移除条目；不提前隐藏尚未删除的聊天。
@@ -2814,8 +2815,8 @@ fun ChatHistorySelector(
                                 }
                                 Box(modifier = Modifier.weight(1f)) {
                                     SwipeableActionsBox(
-                                        startActions = listOf(editAction),
-                                        endActions = listOf(deleteAction),
+                                        startActions = if (moveSaving || selectingChat || isDragging) emptyList() else listOf(editAction),
+                                        endActions = if (item.history.locked || moveSaving || selectingChat || isDragging) emptyList() else listOf(deleteAction),
                                         swipeThreshold = 96.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -2837,9 +2838,9 @@ fun ChatHistorySelector(
                                                 val dragDescription = stringResource(R.string.drag_item, item.history.title)
                                                 IconButton(
                                                     modifier = Modifier
-                                                        .size(34.dp)
+                                                        .size(48.dp)
                                                         .draggableHandle(
-                                                            enabled = !moveSaving,
+                                                            enabled = !moveSaving && !selectingChat && searchQuery.isBlank(),
                                                             onDragStarted = {
                                                                 dragActive = true
                                                                 dragOrigin = item.history
@@ -2856,7 +2857,8 @@ fun ChatHistorySelector(
                                                         .semantics {
                                                             contentDescription = dragDescription
                                                         },
-                                                    onClick = {}
+                                                    onClick = { chatItemActionTarget = item.history },
+                                                    enabled = !moveSaving && !selectingChat
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Outlined.DragHandle,
@@ -2870,14 +2872,15 @@ fun ChatHistorySelector(
                                                         .weight(1f)
                                                         .semantics(mergeDescendants = true) {
                                                             contentDescription = rowDescription
+                                                            selected = isSelected
                                                             role = Role.Button
                                                         }
-                                                        .pointerInput(item.history.id) {
-                                                            detectTapGestures(
-                                                                onTap = { selectChat(item.history.id) },
-                                                                onLongPress = { chatItemActionTarget = item.history }
-                                                            )
-                                                        }
+                                                        .combinedClickable(
+                                                            enabled = !selectingChat && !moveSaving,
+                                                            onClick = { selectChat(item.history.id) },
+                                                            onLongClick = { chatItemActionTarget = item.history }
+                                                        )
+                                                        .heightIn(min = 48.dp)
                                                         .padding(start = 4.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                                 ) {
@@ -2956,7 +2959,8 @@ fun ChatHistorySelector(
                                                 // 置顶、锁定和删除在不知道手势的情况下同样可达。
                                                 IconButton(
                                                     onClick = { chatItemActionTarget = item.history },
-                                                    modifier = Modifier.size(32.dp)
+                                                    enabled = !moveSaving && !selectingChat,
+                                                    modifier = Modifier.size(48.dp)
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.MoreVert,

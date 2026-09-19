@@ -6050,8 +6050,6 @@
     <string name="chat_history_hint_dismiss">안내 숨기기</string>
     <string name="chat_history_more_actions">대화 %1$s 관리</string>
     <string name="chat_history_manage_chat">대화 관리</string>
-    <string name="chat_history_lock_hint">잠긴 대화는 삭제할 수 없습니다. 이름 변경과 고정은 그대로 사용할 수 있습니다.</string>
-    <string name="chat_history_move_blocked">이미 고정 구역의 끝입니다</string>
     <string name="chat_history_delete_group_hint">대화까지 삭제하거나 그룹만 해제할 수 있습니다.</string>
     <string name="chat_history_switch_behavior">전환 동작</string>
     <string name="chat_history_current_chat">현재 대화</string>
@@ -6094,4 +6092,12 @@
     <string name="runtime_performance_device_memory" formatted="false">기기 가용 / 전체 메모리</string>
     <string name="runtime_performance_uid_rx" formatted="false">앱 UID 다운로드</string>
     <string name="runtime_performance_uid_tx" formatted="false">앱 UID 업로드</string>
+    <string name="chat_history_move_bottom">맨 아래로 이동</string>
+    <string name="chat_history_delete_chat">대화 삭제</string>
+    <string name="chat_history_sort_scope">현재 폴더와 고정 구역 안에서 정렬합니다. 맨 아래 이동에는 검색으로 숨겨진 대화도 포함됩니다.</string>
+    <string name="chat_history_action_failed">작업을 완료하지 못했습니다. 대화가 변경되었을 수 있습니다. 다시 시도하거나 메뉴를 다시 여세요.</string>
+    <string name="chat_history_details_failed">대화 상세 정보를 열지 못했습니다. 다시 시도하세요.</string>
+    <string name="chat_history_pinned_state">고정됨</string>
+    <string name="chat_history_locked_state">잠김</string>
+    <string name="chat_history_streaming_state">생성 중</string>
 </resources>

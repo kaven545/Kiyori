@@ -3035,12 +3035,7 @@ class ChatViewModel(
                     return@launch
                 }
                 val chatId = awaitWorkspaceChatId() ?: return@launch
-                withContext(Dispatchers.IO) { conversationAuditRepository.reconstructLegacyAuditIfNeeded(chatId) }
-                val messages = chatHistoryDelegate.getChatHistory(chatId)
-                currentCoroutineContext().ensureActive()
-                if (currentChatId.value != chatId || panelGeneration != openingPanelGeneration) return@launch
-                _currentConversationAuditMessages.value = messages
-                setPanelMode(ChatPanelMode.DETAILS)
+                openConversationDetails(chatId, openingPanelGeneration)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -3053,6 +3048,25 @@ class ChatViewModel(
                 )
             }
         }
+    }
+
+    /** 历史入口固定目标并等待切换；不能复用顶栏的 toggle，否则已打开详情时会反向关闭。 */
+    suspend fun openConversationDetailsFromHistory(chatId: String): Boolean {
+        conversationDetailsOpenJob?.cancel()
+        val openingPanelGeneration = panelGeneration
+        if (!switchChatAwait(chatId)) return false
+        if (panelGeneration != openingPanelGeneration) return false
+        return openConversationDetails(chatId, openingPanelGeneration)
+    }
+
+    private suspend fun openConversationDetails(chatId: String, openingPanelGeneration: Long): Boolean {
+        withContext(Dispatchers.IO) { conversationAuditRepository.reconstructLegacyAuditIfNeeded(chatId) }
+        val messages = chatHistoryDelegate.getChatHistory(chatId)
+        currentCoroutineContext().ensureActive()
+        if (currentChatId.value != chatId || panelGeneration != openingPanelGeneration) return false
+        _currentConversationAuditMessages.value = messages
+        setPanelMode(ChatPanelMode.DETAILS)
+        return true
     }
 
     /**

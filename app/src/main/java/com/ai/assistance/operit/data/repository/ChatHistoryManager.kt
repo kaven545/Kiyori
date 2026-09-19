@@ -952,7 +952,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
     suspend fun updateChatLocked(chatId: String, locked: Boolean) {
         chatMutex(chatId).withLock {
             try {
-                chatDao.updateChatLocked(chatId, locked)
+                // UI 打开后对话仍可能被另一入口删除；零行更新不能冒充保存成功。
+                check(chatDao.updateChatLocked(chatId, locked) == 1) { "Chat no longer exists" }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Failed to update chat locked state for chat $chatId", e)
                 throw e
@@ -964,7 +965,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
     suspend fun updateChatPinned(chatId: String, pinned: Boolean) {
         chatMutex(chatId).withLock {
             try {
-                chatDao.updateChatPinned(chatId, pinned)
+                check(chatDao.updateChatPinned(chatId, pinned) == 1) { "Chat no longer exists" }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Failed to update chat pinned state for chat $chatId", e)
                 throw e

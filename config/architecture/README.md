@@ -51,6 +51,10 @@ AI 修订归唯一 `DocumentWorkspace`，办公执行仍归 ToolPkg；见[文档
 
 快照不能代替迁移设计。只有对应契约变化属于已确认里程碑、正式文档已同步，且差异说明旧值、新值与原因时，才更新快照。
 
+2026-09-19 对话历史菜单复用现有语义色，审阅 `ChatHistorySelector` 新增的
+`KiyoriSemanticTone` / `resolveColors` 两项 import；精确消费者 68→69、import 123→125。
+不修改色板、所有权或跨层允许规则，菜单行为见 [AI 交互契约](../../docs/doc-src/contracts/ai_interaction.md)。
+
 2026-09-16 图片分类：审阅首页图片导航、Shell 保存恢复、原文件会话复用，以及显式位置/桌面入口与关闭会话清理。
 Shell 状态哈希 `35495429 → 56EB67C6`，Shell 归一化哈希 `7AF3709D → 36CD588E`。
 新增分类路由标记不创建第二文件会话，文件操作继续由 `FileManagerViewModel` 持有；图片索引为可取消的派生快照。

@@ -1162,6 +1162,11 @@ fun ChatHistorySelectorPanel(
                     selected
                 },
                 onDeleteChat = { chatId -> actualViewModel.deleteChatHistoryAwait(chatId) },
+                onOpenChatDetails = { chatId ->
+                    val opened = actualViewModel.openConversationDetailsFromHistory(chatId)
+                    if (opened) actualViewModel.showChatHistorySelector(false)
+                    opened
+                },
                 onEditChatMetadata = { original, newTitle, characterCardName, characterGroupId ->
                     actualViewModel.editChatMetadata(original, newTitle, characterCardName, characterGroupId)
                 },

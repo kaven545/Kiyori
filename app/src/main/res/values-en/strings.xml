@@ -6915,8 +6915,6 @@
     <string name="chat_history_hint_dismiss">Dismiss hint</string>
     <string name="chat_history_more_actions">Manage conversation %1$s</string>
     <string name="chat_history_manage_chat">Manage conversation</string>
-    <string name="chat_history_lock_hint">Locked conversations cannot be deleted; renaming and pinning still work.</string>
-    <string name="chat_history_move_blocked">Already at the edge of its pinned section</string>
     <string name="chat_history_delete_group_hint">Delete the conversations too, or only disband the group.</string>
     <string name="chat_history_switch_behavior">Switching behavior</string>
     <string name="chat_history_current_chat">Current conversation</string>
@@ -6957,4 +6955,12 @@
     <string name="runtime_performance_device_memory" formatted="false">Device available / total memory</string>
     <string name="runtime_performance_uid_rx" formatted="false">App UID download</string>
     <string name="runtime_performance_uid_tx" formatted="false">App UID upload</string>
+    <string name="chat_history_move_bottom">Move to bottom</string>
+    <string name="chat_history_delete_chat">Delete conversation</string>
+    <string name="chat_history_sort_scope">Reorder within this folder and pin section. Bottom includes search-hidden conversations.</string>
+    <string name="chat_history_action_failed">Action not completed. The conversation may have changed. Retry or reopen this menu.</string>
+    <string name="chat_history_details_failed">Could not open conversation details. Please retry.</string>
+    <string name="chat_history_pinned_state">Pinned</string>
+    <string name="chat_history_locked_state">Locked</string>
+    <string name="chat_history_streaming_state">Generating</string>
 </resources>

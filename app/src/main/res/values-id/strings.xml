@@ -6204,8 +6204,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_history_hint_dismiss">Jangan tampilkan lagi</string>
     <string name="chat_history_more_actions">Kelola percakapan %1$s</string>
     <string name="chat_history_manage_chat">Kelola percakapan</string>
-    <string name="chat_history_lock_hint">Percakapan terkunci tidak dapat dihapus; ganti nama dan sematkan tetap bisa.</string>
-    <string name="chat_history_move_blocked">Sudah berada di batas bagian tersemat</string>
     <string name="chat_history_delete_group_hint">Hapus percakapannya juga, atau bubarkan grupnya saja.</string>
     <string name="chat_history_switch_behavior">Perilaku perpindahan</string>
     <string name="chat_history_current_chat">Percakapan saat ini</string>
@@ -6248,4 +6246,12 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="runtime_performance_device_memory" formatted="false">Memori perangkat tersedia / total</string>
     <string name="runtime_performance_uid_rx" formatted="false">Unduhan UID aplikasi</string>
     <string name="runtime_performance_uid_tx" formatted="false">Unggahan UID aplikasi</string>
+    <string name="chat_history_move_bottom">Pindah ke bawah</string>
+    <string name="chat_history_delete_chat">Hapus percakapan</string>
+    <string name="chat_history_sort_scope">Urutkan dalam folder dan bagian sematan ini. Posisi bawah mencakup percakapan yang tersembunyi oleh pencarian.</string>
+    <string name="chat_history_action_failed">Tindakan belum selesai. Percakapan mungkin berubah. Coba lagi atau buka ulang menu.</string>
+    <string name="chat_history_details_failed">Detail percakapan tidak dapat dibuka. Coba lagi.</string>
+    <string name="chat_history_pinned_state">Disematkan</string>
+    <string name="chat_history_locked_state">Dikunci</string>
+    <string name="chat_history_streaming_state">Sedang menghasilkan</string>
 </resources>

@@ -6314,8 +6314,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_history_hint_dismiss">No mostrar de nuevo</string>
     <string name="chat_history_more_actions">Gestionar la conversación %1$s</string>
     <string name="chat_history_manage_chat">Gestionar la conversación</string>
-    <string name="chat_history_lock_hint">Las conversaciones bloqueadas no se pueden eliminar; cambiar el nombre y fijar siguen disponibles.</string>
-    <string name="chat_history_move_blocked">Ya está en el borde de su sección fijada</string>
     <string name="chat_history_delete_group_hint">Elimina también las conversaciones o solo disuelve el grupo.</string>
     <string name="chat_history_switch_behavior">Comportamiento al cambiar</string>
     <string name="chat_history_current_chat">Conversación actual</string>
@@ -6358,4 +6356,12 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="runtime_performance_device_memory" formatted="false">Memoria disponible / total</string>
     <string name="runtime_performance_uid_rx" formatted="false">Descarga del UID</string>
     <string name="runtime_performance_uid_tx" formatted="false">Subida del UID</string>
+    <string name="chat_history_move_bottom">Mover al final</string>
+    <string name="chat_history_delete_chat">Eliminar conversación</string>
+    <string name="chat_history_sort_scope">Ordenar en esta carpeta y sección fijada. El final incluye las conversaciones ocultas por la búsqueda.</string>
+    <string name="chat_history_action_failed">No se completó la acción. La conversación puede haber cambiado. Reintenta o abre el menú de nuevo.</string>
+    <string name="chat_history_details_failed">No se pudieron abrir los detalles. Inténtalo de nuevo.</string>
+    <string name="chat_history_pinned_state">Fijada</string>
+    <string name="chat_history_locked_state">Bloqueada</string>
+    <string name="chat_history_streaming_state">Generando</string>
 </resources>

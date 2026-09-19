@@ -2436,9 +2436,9 @@
     <string name="ai_style">AI风格</string>
     <string name="currently_active">当前激活</string>
     <string name="locked">已锁定</string>
-    <string name="lock_chat">锁定聊天</string>
-    <string name="unlock_chat">取消锁定</string>
-    <string name="pin_chat">置顶聊天</string>
+    <string name="lock_chat">锁定对话</string>
+    <string name="unlock_chat">解锁对话</string>
+    <string name="pin_chat">置顶</string>
     <string name="unpin_chat">取消置顶</string>
 
     <string name="profile_name">配置名称</string>
@@ -7001,8 +7001,6 @@
     <string name="chat_history_hint_dismiss">不再提示</string>
     <string name="chat_history_more_actions">管理对话 %1$s</string>
     <string name="chat_history_manage_chat">管理对话</string>
-    <string name="chat_history_lock_hint">锁定后无法删除，重命名和置顶不受影响。</string>
-    <string name="chat_history_move_blocked">已在当前置顶分区的边界</string>
     <string name="chat_history_delete_group_hint">可选择连同对话一起删除，或只解散分组。</string>
     <string name="chat_history_switch_behavior">切换行为</string>
     <string name="chat_history_current_chat">当前对话</string>
@@ -7022,4 +7020,12 @@
     <string name="runtime_performance_device_memory" formatted="false">设备可用 / 总内存</string>
     <string name="runtime_performance_uid_rx" formatted="false">应用 UID 下载</string>
     <string name="runtime_performance_uid_tx" formatted="false">应用 UID 上传</string>
+    <string name="chat_history_move_bottom">置底</string>
+    <string name="chat_history_delete_chat">删除对话</string>
+    <string name="chat_history_sort_scope">在当前分组与置顶分区内排序；置底包含搜索隐藏的对话。</string>
+    <string name="chat_history_action_failed">操作未完成，对话可能已变化。请重试或关闭后重新打开。</string>
+    <string name="chat_history_details_failed">未能打开该对话详情，请重试。</string>
+    <string name="chat_history_pinned_state">已置顶</string>
+    <string name="chat_history_locked_state">已锁定</string>
+    <string name="chat_history_streaming_state">正在生成</string>
 </resources>

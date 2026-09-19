@@ -6087,8 +6087,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="chat_history_hint_dismiss">Não mostrar novamente</string>
     <string name="chat_history_more_actions">Gerenciar a conversa %1$s</string>
     <string name="chat_history_manage_chat">Gerenciar a conversa</string>
-    <string name="chat_history_lock_hint">Conversas bloqueadas não podem ser excluídas; renomear e fixar continuam funcionando.</string>
-    <string name="chat_history_move_blocked">Já está no limite da seção fixada</string>
     <string name="chat_history_delete_group_hint">Exclua também as conversas ou apenas desfaça o grupo.</string>
     <string name="chat_history_switch_behavior">Comportamento ao alternar</string>
     <string name="chat_history_current_chat">Conversa atual</string>
@@ -6131,4 +6129,12 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="runtime_performance_device_memory" formatted="false">Memória disponível / total</string>
     <string name="runtime_performance_uid_rx" formatted="false">Download do UID</string>
     <string name="runtime_performance_uid_tx" formatted="false">Upload do UID</string>
+    <string name="chat_history_move_bottom">Mover para o final</string>
+    <string name="chat_history_delete_chat">Excluir conversa</string>
+    <string name="chat_history_sort_scope">Ordenar nesta pasta e seção fixada. O final inclui conversas ocultas pela busca.</string>
+    <string name="chat_history_action_failed">A ação não foi concluída. A conversa pode ter mudado. Tente novamente ou reabra o menu.</string>
+    <string name="chat_history_details_failed">Não foi possível abrir os detalhes. Tente novamente.</string>
+    <string name="chat_history_pinned_state">Fixada</string>
+    <string name="chat_history_locked_state">Bloqueada</string>
+    <string name="chat_history_streaming_state">Gerando</string>
 </resources>
