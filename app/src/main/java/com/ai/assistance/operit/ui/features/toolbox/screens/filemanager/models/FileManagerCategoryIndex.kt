@@ -19,6 +19,18 @@ data class FileManagerCategoryIndex(
     val unreadableCount: Int = 0,
     val directories: List<FileItem> = emptyList(),
 ) {
+    /** 同一扫描的目录累计数；首页读取每个根的计数，不为每个快捷入口反复过滤整盘。 */
+    val directoryCounts: Map<String, Int> by lazy {
+        val counts = hashMapOf("" to files.size)
+        for (file in files) {
+            var parent = file.name.substringBeforeLast('/', "")
+            while (parent.isNotEmpty()) {
+                counts[parent] = (counts[parent] ?: 0) + 1
+                parent = parent.substringBeforeLast('/', "")
+            }
+        }
+        counts
+    }
     /** 由扫描线程一次分组；切换分类和首页计数只取派生分组，不反复遍历整盘快照。 */
     val byCategory: Map<FileManagerCategory, List<FileItem>> by lazy {
         val groups = linkedMapOf<FileManagerCategory, MutableList<FileItem>>()

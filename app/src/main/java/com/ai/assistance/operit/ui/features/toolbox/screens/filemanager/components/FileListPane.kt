@@ -181,6 +181,7 @@ fun FileListPane(
                     items(files) { file ->
                         FileListItem(
                                 file = file,
+                                thumbnailPath = com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerJoinPath(path, file.name),
                                 isSelected = selectedFile == file,
                                 onItemClick = { onFileClick(file) },
                                 onItemLongClick = { onFileLongClick(file) }

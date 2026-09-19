@@ -53,6 +53,7 @@ fun FileListItem(
     onToggleSelection: () -> Unit = onSwipeRight,
     itemSize: Float = 1f,
     selectionMode: Boolean = false,
+    thumbnailPath: String? = file.fullPath,
 ) {
     val displaySettings = LocalFileManagerDisplaySettings.current
     val baseHeight = 48.dp
@@ -154,7 +155,7 @@ fun FileListItem(
     ) {
         Row(Modifier.padding(start = leftPadding, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            FileManagerFileBadge(file, iconSize)
+            FileManagerFileBadge(file, iconSize, thumbnailPath = thumbnailPath)
             Spacer(Modifier.width(iconGap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(if (file.name == "..") "上一级" else file.displayName,

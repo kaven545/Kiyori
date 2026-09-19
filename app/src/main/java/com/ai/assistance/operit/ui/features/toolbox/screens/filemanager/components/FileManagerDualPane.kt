@@ -195,6 +195,12 @@ private fun FileManagerPaneColumn(
                                     items(state.files, key = { file -> "${state.environment}:${state.path}:${file.name}" }, contentType = { "file" }) { file ->
                                         FileListItem(
                                             file = file,
+                                            thumbnailPath = when {
+                                                com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerIsLocal(state.environment) ->
+                                                    com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerJoinPath(state.path, file.name)
+                                                state.environment == "recycle" -> file.fullPath
+                                                else -> null
+                                            },
                                             isSelected = file.name in selectedNames,
                                             selectionMode = selectionMode,
                                             onItemClick = { onItemClick(pane, file) },

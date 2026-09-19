@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Description
 
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.filled.Image
 
 import androidx.compose.material.icons.filled.MusicNote
@@ -73,7 +74,7 @@ internal val kiyoriFileCategoryItems =
         KiyoriFileEntryItem("音频", "0项", KiyoriSemanticTone.PURPLE, Icons.Default.MusicNote, FileManagerCategory.AUDIO),
         KiyoriFileEntryItem("文档", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Description, FileManagerCategory.DOCUMENT),
         KiyoriFileEntryItem("安装包", "0项", KiyoriSemanticTone.GREEN, Icons.Default.Android, FileManagerCategory.PACKAGE),
-        KiyoriFileEntryItem("压缩包", "0项", KiyoriSemanticTone.ORANGE, Icons.Default.Folder, FileManagerCategory.ARCHIVE),
+        KiyoriFileEntryItem("压缩包", "0项", KiyoriSemanticTone.PURPLE, Icons.Rounded.FolderZip, FileManagerCategory.ARCHIVE),
     )
 
 /** 六类计数来自同一次内部存储扫描，点击身份不依赖中文文案。 */

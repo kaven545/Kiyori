@@ -25,3 +25,6 @@ fun fileManagerShortcutRoots(storage: String, paths: List<String>): List<String>
     // 重叠根只保留父目录，避免同一文件重复出现及跨范围选择。
     return relative.filter { child -> relative.none { parent -> parent != child && (parent.isEmpty() || child.startsWith("$parent/")) } }
 }
+
+fun fileManagerShortcutCount(index: FileManagerCategoryIndex, paths: List<String>): Int =
+    fileManagerShortcutRoots(index.root, paths).sumOf { index.directoryCounts[it] ?: 0 }

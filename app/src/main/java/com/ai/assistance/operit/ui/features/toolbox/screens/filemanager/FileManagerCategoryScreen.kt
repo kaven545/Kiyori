@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,8 +36,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.data.preferences.categoryView
 import com.ai.assistance.operit.util.ReferentialKey
@@ -318,7 +315,7 @@ private fun FileManagerCategoryScopeChip(label: String, onClear: () -> Unit) {
 internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: Boolean, selected: Boolean,
     onClick: () -> Unit, onLongClick: () -> Unit, enabled: Boolean = true, query: String = "",
     onLocation: (() -> Unit)? = null) {
-    val context = LocalContext.current
+    val thumbnailPixels = with(androidx.compose.ui.platform.LocalDensity.current) { if (grid) 320 else 56.dp.roundToPx() }
     val color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background
     val modifier = Modifier.fillMaxWidth().background(color).semantics { this.selected = selected }
         .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择文件")
@@ -335,15 +332,8 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
         }
     } }
     @Composable fun thumbnail(modifier: Modifier) {
-        var failed by remember(file.fullPath, file.lastModified, file.size) { mutableStateOf(false) }
         Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-            FileManagerFileBadge(file)
-            if (fileManagerFileKind(file) == FileManagerFileKind.IMAGE && file.fullPath != null) AsyncImage(model = ImageRequest.Builder(context).data(File(file.fullPath))
-                .memoryCacheKey("${file.fullPath}:${file.lastModified}:${file.size}").size(320).build(),
-                onError = { failed = true }, onSuccess = { failed = false },
-                contentDescription = file.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (failed) Text("无法预览", style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surface))
+            FileManagerThumbnail(file, Modifier.fillMaxSize(), thumbnailPixels)
             // 选择态必须给未选中的项也留出可见的勾选框，否则无法判断哪些项目参与批量操作。
             if (selectionMode) CategorySelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(5.dp))
         }

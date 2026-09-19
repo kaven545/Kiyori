@@ -162,6 +162,7 @@ fun SearchResultsDialog(
     limitations: List<String> = emptyList(),
     onEditSearch: () -> Unit = {},
     onRepeatSearch: () -> Unit = {},
+    previewLocalFiles: Boolean = false,
 ) {
     if (showDialog) {
         AlertDialog(
@@ -222,7 +223,7 @@ fun SearchResultsDialog(
                                         .padding(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    FileManagerFileBadge(file, 36.dp)
+                                    FileManagerFileBadge(file, 36.dp, thumbnailPath = file.fullPath.takeIf { previewLocalFiles })
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(

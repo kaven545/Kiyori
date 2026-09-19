@@ -140,7 +140,7 @@ class FileManagerCategoryCatalog(
         dirty = false
         job = scope.launch {
             try {
-                val result = withContext(dispatcher) { scan(root, preferences).also { it.byCategory } }
+                val result = withContext(dispatcher) { scan(root, preferences).also { it.byCategory; it.directoryCounts } }
                 ensureActive()
                 if (ticket != generation) return@launch
                 allIndex = result; loaded = true

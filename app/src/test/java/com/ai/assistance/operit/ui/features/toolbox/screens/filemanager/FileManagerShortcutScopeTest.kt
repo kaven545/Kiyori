@@ -104,4 +104,16 @@ class FileManagerShortcutScopeTest {
         assertEquals(listOf("Download/Empty"), projection.folders.map { it.path })
         assertEquals(0, projection.folders.single().count)
     }
+
+    @Test fun `shortcut counts include descendant mixed files once and exclude similarly named sibling`() {
+        val root = temporary.newFolder("counts").toPath()
+        val index = FileManagerCategoryIndex(root.toString(), listOf(file("Download/a.jpg"), file("Download/sub/b.mp4"),
+            file("Download/sub/source.kt"), file("Downloads/not-in-scope.txt"), file("Pictures/c.png"), file("root.txt")))
+        assertEquals(3, fileManagerShortcutCount(index, listOf(root.resolve("Download").toString())))
+        assertEquals(4, fileManagerShortcutCount(index, listOf(root.resolve("Download").toString(),
+            root.resolve("Download/sub").toString(), root.resolve("Pictures").toString(), root.resolve("Pictures").toString())))
+        assertEquals(0, fileManagerShortcutCount(index, listOf(root.resolve("empty").toString())))
+        assertEquals(6, fileManagerShortcutCount(index, listOf(root.toString(), root.resolve("Download").toString())))
+        assertEquals(0, fileManagerShortcutCount(index.copy(files = emptyList()), listOf(root.toString())))
+    }
 }

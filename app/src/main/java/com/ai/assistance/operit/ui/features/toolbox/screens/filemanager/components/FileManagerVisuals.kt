@@ -11,9 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
-import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.getFileIcon
 import com.kiyori.design.theme.*
 
 /** 白色浏览表面与彩色控件分开定义，避免中性浏览器 primary 把选择框和确认按钮染黑。 */
@@ -31,7 +31,8 @@ internal fun FileManagerCategoryTheme(content: @Composable () -> Unit) {
 
 internal fun FileManagerFileKind.iconTone(): KiyoriSemanticTone = when (this) {
     FileManagerFileKind.PARENT, FileManagerFileKind.DOCUMENT, FileManagerFileKind.TEXT, FileManagerFileKind.FILE -> KiyoriSemanticTone.BLUE
-    FileManagerFileKind.FOLDER, FileManagerFileKind.ARCHIVE, FileManagerFileKind.PRESENTATION -> KiyoriSemanticTone.ORANGE
+    FileManagerFileKind.FOLDER, FileManagerFileKind.PRESENTATION -> KiyoriSemanticTone.ORANGE
+    FileManagerFileKind.ARCHIVE -> KiyoriSemanticTone.PURPLE
     FileManagerFileKind.IMAGE -> KiyoriSemanticTone.PURPLE
     FileManagerFileKind.AUDIO -> KiyoriSemanticTone.PINK
     FileManagerFileKind.VIDEO, FileManagerFileKind.PDF -> KiyoriSemanticTone.RED
@@ -53,8 +54,8 @@ fun FileManagerIconBadge(icon: ImageVector, tone: KiyoriSemanticTone, size: Dp =
 }
 
 @Composable
-fun FileManagerFileBadge(file: FileItem, size: Dp = 40.dp, selected: Boolean = false) =
-    FileManagerIconBadge(getFileIcon(file), fileManagerFileKind(file).iconTone(), size, selected)
+fun FileManagerFileBadge(file: FileItem, size: Dp = 40.dp, selected: Boolean = false, thumbnailPath: String? = file.fullPath) =
+    FileManagerThumbnail(file, Modifier.size(size), with(LocalDensity.current) { size.roundToPx() }, size, selected, thumbnailPath)
 
 @Composable
 internal fun FileManagerActionRow(

@@ -797,6 +797,7 @@ class FileManagerViewModel(
     private var searchJob: Job? = null
     private var searchVersion = 0L
     private var searchLocation: FileManagerLocation? = null
+    val searchHasLocalThumbnails: Boolean get() = searchLocation?.let { fileManagerIsLocal(it.environment) } == true
     private var searchOriginPane = FileManagerPane.LEFT
     private var showingSavedSearch = false
     var searchError by mutableStateOf<String?>(null)

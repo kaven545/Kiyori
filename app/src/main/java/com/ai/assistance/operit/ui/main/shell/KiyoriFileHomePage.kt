@@ -5,6 +5,7 @@ import android.provider.MediaStore
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerScreen
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerShortcutScope
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerShortcutRoots
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerShortcutCount
 import android.os.Environment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,8 +112,20 @@ internal fun KiyoriFileManagementPage(
                 manager?.categoryCatalog?.loaded != true -> "待统计"
                 else -> it.count }, it.icon, it.tone)
     }
+    val snapshot = manager?.categoryCatalog?.allIndex
+    val shortcutCounts = remember(shortcuts, snapshot?.let { com.ai.assistance.operit.util.ReferentialKey(it) }) {
+        shortcuts.associate { entry -> entry.id to if (snapshot == null || entry.application && entry.directories.isEmpty()) null
+            else runCatching { fileManagerShortcutCount(snapshot, if (entry.application) entry.directories else listOf(entry.target)) }.getOrNull() }
+    }
     val quick = shortcuts.map { entry -> KiyoriFileHomeEntry(entry.id, entry.title,
-        if (entry.application) "应用文件" else "目录文件", when (entry.id) {
+        when {
+            entry.application && entry.directories.isEmpty() -> "待设置目录"
+            manager?.categoryCatalog?.loading == true -> "统计中"
+            manager?.categoryCatalog?.error != null -> "统计失败"
+            manager?.categoryCatalog?.loaded != true -> "待统计"
+            shortcutCounts[entry.id] == null -> "路径待检查"
+            else -> "${shortcutCounts[entry.id]}项"
+        }, when (entry.id) {
             "downloads" -> Icons.Outlined.Download
             "camera" -> Icons.Outlined.PhotoCamera
             "screenshots" -> Icons.Outlined.Screenshot

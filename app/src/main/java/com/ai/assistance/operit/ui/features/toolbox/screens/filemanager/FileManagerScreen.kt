@@ -703,6 +703,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     SearchResultsDialog(
         showDialog = viewModel.showSearchResultsDialog,
         searchResults = viewModel.searchResults,
+        previewLocalFiles = viewModel.searchHasLocalThumbnails,
         onNavigateToFileDirectory = viewModel::navigateToFileDirectory,
         onDismiss = viewModel::cancelSearch,
         isSearching = viewModel.isSearching,

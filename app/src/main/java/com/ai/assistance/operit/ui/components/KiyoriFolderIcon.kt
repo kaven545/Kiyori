@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.kiyori.design.theme.kiyoriFolderColors
 
 private val folderIconNames = setOf(
-    "Folder", "FolderOpen", "FolderOff", "FolderZip", "FolderCopy", "FolderSpecial",
+    "Folder", "FolderOpen", "FolderOff", "FolderCopy", "FolderSpecial",
     "CreateNewFolder", "SnippetFolder", "DriveFileMove",
 )
 

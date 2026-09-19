@@ -1,5 +1,19 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-19 快捷计数、媒体缩略图与工具箱配色
+
+状态：实现与本地验证完成，设备 `verification_pending`。基线 `main@d04452bb59366a3b30296a6e5f52ade9e5f85c32`，起点干净，沿用提交推送授权。
+
+- 目标：快捷入口副标题显示该范围真实文件项数；压缩包与文件夹分色；图片用缩略图、视频用首帧，保持原正方形图标尺寸和行高；工具箱七项颜色各异。
+- 方案：计数消费同一内部存储索引，后台按父目录累计并对多根去重；公共文件缩略组件复用唯一 Coil loader，视频使用 Android 解码器的时间 0，限并发并释放资源；不新增依赖或扫描后端。
+- 影响：首页、公共文件徽标、双栏/分类/搜索缩略入口、文件夹识别与工具箱动作色。保留选择、目录定位及底栏第四项原效果。
+- 验证：计数边界与刷新、缓存身份与缩放策略、实际动作配色回归；相关源码合同、Debug 构建和 APK 核验；真实解码、触摸及视觉保持设备待验。
+- 边界与回滚：读取失败或缺少目录配置不伪造 0；不可读取的媒体明确呈现预览失败。只预览有本地路径的文件，不新增网络下载或远程文件缓存；以本轮提交逆向回滚。
+- 实际验证：六套件共 40 项，0 失败/错误/跳过，覆盖 ThumbnailPolicy、ShortcutScope、CategoryIndex、FileKind、SourceContract、BrowserMenuColorPolicy；七个实际工具箱入口浅深图标及容器颜色均不重复。完整架构检查与正式准备检查通过。
+- 最终构建：定向 `:app:testDebugUnitTest` 与 `:app:assembleDebug --no-daemon --console=plain` 成功；修正透明图片透出占位图后，再串行执行 `:app:assembleDebug --no-daemon --console=plain` 成功。文档检查以本轮基线执行，537 文件、0 问题。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 21:53:12（Asia/Shanghai），583,685,083 bytes；SHA-256 `82D738F115F1228B28289BC08198A64256963EDAAE84E539C5EAB89C688C5DF2`。单签名 V2 与 16 KB zipalign 验证通过；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a。
+- 待设备验收：不同编码视频首帧、旋转视频、透明图片、快速滚动/取消、无读取权限媒体、实际目录计数刷新及浅深配色。未安装或操作设备，没有远端 CI 成功声明。
+
 ## 2026-09-19 快捷访问目录与应用文件浏览
 
 状态：实现与本地验证完成，设备 `verification_pending`。基线 `main@90eae05b70a343a3f515bd8acda04c4fe488c5bb`，起点干净，沿用本任务提交推送授权。
