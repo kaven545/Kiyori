@@ -1,5 +1,38 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-09-19 全屏搜索三行顶栏与选择交互
+
+状态：实现、定向测试与 Debug APK 验证完成；设备 `verification_pending`。基线 `main@0b585fa82238f6d025038c14feaff41a1c18b625`，起点干净；用户授权本轮提交推送。
+
+- 目标：浏览顶栏固定三行：返回/输入框/刷新；横滑类型标签；数量与格式摘要/选择/筛选/排序/视图。取消原顶栏下方位置与不可读提示行。
+- 参考：第三行复用文档工作台 `DocumentLibraryScreen` 的 `KiyoriToolbarAction`、语义色与排列；长按复用分类页选择顶栏、条目选中标记及分享/复制/移动/删除/更多底栏。
+- 状态：同一索引派生列表与四列网格，搜索条件改变清空选择和滚动；排序保留有效选择；刷新与异步重算不可对过期子集执行操作；读取异常通过统计入口详情和空态保留可见。
+- 操作：复制、移动、单项/批量改名显式使用全索引范围，默认分类校验保持不变；目标选择、确认、冲突、进度、回收和内容打开继续委托原引擎。
+- 阶段：核对引用页面及调用链 → 三行顶栏与公共选择组件 → 状态/操作边界回归 → 定向测试与串行 Debug 构建 → 精确提交审计、候选克隆、推送 ref 核验。
+- 验收：定向覆盖跨类型操作、同名不同目录、过期整组拒绝、选择/格式摘要；文档与正式准备检查；实际 APK 元数据/签名。浅深色、横屏、大字号、键盘、触摸和真实文件操作保持设备 `verification_pending`。
+- 非目标与回滚：不增加依赖或索引所有者，不改存储协议，不操作设备、不发布；以交付提交的逆向变更回滚。
+
+### 交付结果与验证证据
+
+- 已落实三行浏览顶栏、扫描状态详情、列表/四列切换、分类同源的选择首行/底栏/条目标记；移除原常驻位置与不可读提示。
+- 更多操作闭合反选、改名、属性、打开、所在目录和传输进度；跨类型复制/移动与改名显式核验全索引，默认分类校验保持不变。
+- 反向审查修复：回收站/目标目录跳转先收起原结果窗口；选择模式与集合重建时同时归零，不将大量全选路径写入 Bundle；
+  刷新期间旧结果不可操作，筛选/关键词/类型改变清空选择，同名不同目录继续使用完整相对身份。
+- `:app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.*' --tests 'com.ai.assistance.operit.ui.main.shell.KiyoriFileSearchSelectionTest' --tests 'com.kiyori.app.shell.KiyoriFileHomeNavigationTest' --no-daemon --console=plain`：
+  24 个套件，246 项，0 失败/错误/跳过；新增混合类型传输、单项/批量改名、过期整组拒绝、同名路径与格式摘要回归。
+- `.venv/Scripts/python.exe -B -m unittest ci.test.test_architecture_boundaries`：114 项通过。
+  首轮完整检查发现新增语义色消费者未登记（ARCH041），审阅真实 import 后精确登记并同步数量/夹具，不放宽规则。
+- `check_formal_readiness.py --repository . --require-main`：PASS；`check_documentation.py --repository . --base 0b585fa82238f6d025038c14feaff41a1c18b625`：
+  537 个文件、0 问题。最终完整 `check_architecture_boundaries.py --repository . --require-main`：PASS。
+- `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL；最终源码的单 Launcher、脚本代理与播放器运行时打包检查通过。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 19:26:04（Asia/Shanghai），586,243,594 bytes；
+  SHA-256 `D154007E50FEC3C39EF3F1080D8E37257ADE67274F4F13FC28C5394EA7F28647`；
+  `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a，单 Android Debug V2 signer；
+  `apksigner verify --verbose --print-certs` 与 `zipalign -c -P 16 4` 通过。
+- 精确范围 13 个文件，未改子模块、依赖或发布状态；工作日志、日记和 APK 不进入提交。
+  候选提交新鲜克隆与远端 ref 由 Git 交付阶段核验，不将本地检查视为远端 CI 或设备验收。
+- 设备验收：三行几何、浅深色/横屏/大字号/键盘、长按触觉与底栏、大量文件性能、真实权限/刷新、分享/复制/移动/改名/回收和设置返回，均为 `verification_pending`。
+
 ## 2026-09-19 首页统计、拖拽排序与搜索精修
 
 状态：实现与本地自动验证完成，设备 `verification_pending`。基线 `main@ba9fc366d62d8cd946507972ba401550e1d1d6f8`，起点干净，用户授权提交推送。

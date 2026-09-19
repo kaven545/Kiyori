@@ -2549,7 +2549,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         file_home_paths = [
             "app/src/main/java/com/ai/assistance/operit/ui/main/shell/" + name
-            for name in ("KiyoriFileHomePage.kt", "KiyoriFileHomeManager.kt")
+            for name in ("KiyoriFileHomePage.kt", "KiyoriFileHomeManager.kt", "KiyoriFileSearchPage.kt")
         ]
         legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths) - len(file_home_paths)
         assistant_experience_path = (

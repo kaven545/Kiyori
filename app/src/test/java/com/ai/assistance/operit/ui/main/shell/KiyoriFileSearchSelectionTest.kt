@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileItem
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerFilter
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -17,5 +18,19 @@ class KiyoriFileSearchSelectionTest {
         val refreshed = files.reversed().map { it.copy(size = 123) }
         assertEquals(refreshed, fileHomeSearchSelection(refreshed, setOf("a.jpg", "b.txt")))
         assertEquals(emptyList<FileItem>(), fileHomeSearchSelection(files, emptySet()))
+    }
+
+    @Test fun `same basename from different directories remains independently selected`() {
+        val duplicates = listOf("A/same.jpg", "B/same.jpg").map { FileItem(it, false, displayName = "same.jpg") }
+        assertEquals(listOf(duplicates[1]), fileHomeSearchSelection(duplicates, setOf("B/same.jpg")))
+        assertNull(fileHomeSearchSelection(duplicates.take(1), setOf("A/same.jpg", "B/same.jpg")))
+    }
+
+    @Test fun `format summary reflects extension scope rather than unrelated size filters`() {
+        assertEquals("全部格式", fileHomeSearchFormatLabel(FileManagerFilter()))
+        assertEquals("全部格式", fileHomeSearchFormatLabel(FileManagerFilter(minimum = 100)))
+        assertEquals("JPG、PNG", fileHomeSearchFormatLabel(FileManagerFilter(formats = setOf("png", "jpg"))))
+        assertEquals("无扩展名", fileHomeSearchFormatLabel(FileManagerFilter(noExtension = true)))
+        assertEquals("TAR.GZ、无扩展名", fileHomeSearchFormatLabel(FileManagerFilter(formats = setOf("tar.gz"), noExtension = true)))
     }
 }

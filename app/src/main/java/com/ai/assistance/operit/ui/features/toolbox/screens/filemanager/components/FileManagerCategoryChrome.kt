@@ -78,14 +78,17 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
 /** 选择态顶栏：左“全选”、中“已选择 N 项”、右“取消”，三个槽位独立对齐使标题保持真正居中。 */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit) {
+internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit,
+    canSelectAll: Boolean = true) {
     val accent = if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
         androidx.compose.ui.graphics.Color(0xFFFFD166) else androidx.compose.ui.graphics.Color(0xFFAD7800)
     Surface(color = MaterialTheme.colorScheme.background) {
         // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
             .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
-            TextButton(onClick = onSelectAll, modifier = Modifier.align(Alignment.CenterStart)) { Text("全选", color = accent, fontSize = 16.sp) }
+            TextButton(onClick = onSelectAll, enabled = canSelectAll, modifier = Modifier.align(Alignment.CenterStart)) {
+                Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), fontSize = 16.sp)
+            }
             Text("已选择 $count 项", Modifier.align(Alignment.Center).padding(horizontal = 80.dp), style = MaterialTheme.typography.titleMedium,
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterEnd)) { Text("取消", color = accent, fontSize = 16.sp) }

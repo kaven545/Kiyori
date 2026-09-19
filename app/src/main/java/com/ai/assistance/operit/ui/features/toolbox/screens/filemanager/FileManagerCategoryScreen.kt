@@ -29,6 +29,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -295,17 +297,30 @@ private fun FileManagerCategoryScopeChip(label: String, onClear: () -> Unit) {
 }
 
 @Composable
-private fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit) {
+internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: Boolean, selected: Boolean,
+    onClick: () -> Unit, onLongClick: () -> Unit, enabled: Boolean = true, query: String = "",
+    onLocation: (() -> Unit)? = null) {
     val context = LocalContext.current
     val color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background
     val modifier = Modifier.fillMaxWidth().background(color).semantics { this.selected = selected }
-        .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择文件")
+        .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择文件")
+    val highlight = MaterialTheme.colorScheme.primary
+    val name = remember(file.displayName, query, highlight) { buildAnnotatedString {
+        append(file.displayName)
+        val term = query.trim()
+        if (term.isNotEmpty()) {
+            var start = file.displayName.indexOf(term, ignoreCase = true)
+            while (start >= 0) {
+                addStyle(SpanStyle(color = highlight), start, start + term.length)
+                start = file.displayName.indexOf(term, start + term.length, ignoreCase = true)
+            }
+        }
+    } }
     @Composable fun thumbnail(modifier: Modifier) {
         var failed by remember(file.fullPath, file.lastModified, file.size) { mutableStateOf(false) }
         Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
             FileManagerFileBadge(file)
-            if (fileManagerFileKind(file) == FileManagerFileKind.IMAGE) AsyncImage(model = ImageRequest.Builder(context).data(File(requireNotNull(file.fullPath)))
+            if (fileManagerFileKind(file) == FileManagerFileKind.IMAGE && file.fullPath != null) AsyncImage(model = ImageRequest.Builder(context).data(File(file.fullPath))
                 .memoryCacheKey("${file.fullPath}:${file.lastModified}:${file.size}").size(320).build(),
                 onError = { failed = true }, onSuccess = { failed = false },
                 contentDescription = file.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -317,15 +332,18 @@ private fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: Bo
     }
     if (grid) Column(modifier.padding(1.dp)) {
         thumbnail(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small))
-        Text(file.displayName, Modifier.padding(vertical = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        Text(name, Modifier.padding(vertical = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
     } else Row(modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         thumbnail(Modifier.size(56.dp).clip(MaterialTheme.shapes.small))
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(file.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             val date = remember(file.lastModified) { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(file.lastModified)) }
             Text("$date · ${formatFileSize(file.size)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(file.name.substringBeforeLast('/', "内部存储"), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!selectionMode && onLocation != null) IconButton(onClick = onLocation, enabled = enabled) {
+            Icon(Icons.Rounded.FolderOpen, "打开${file.displayName}所在目录", Modifier.size(20.dp))
         }
     }
 }
@@ -343,7 +361,7 @@ private fun CategorySelectionMark(selected: Boolean, modifier: Modifier = Modifi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: () -> Unit, onChoose: (String) -> Unit) {
+internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: () -> Unit, onChoose: (String) -> Unit) {
     var path by rememberSaveable { mutableStateOf(root) }
     var directories by remember { mutableStateOf<List<File>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }

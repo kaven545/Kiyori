@@ -139,10 +139,10 @@ class FileManagerViewModel(
         readActionInspection(false)
     }
 
-    fun beginRenameIndexedFiles(items: List<FileItem>) {
+    fun beginRenameIndexedFiles(items: List<FileItem>, acrossCategories: Boolean = false) {
         if (isWriting) return
-        val targets = indexedFiles(items)
-        if (targets.size > 1) { beginCategoryAction(targets, FileManagerActionKind.RENAME); return }
+        val targets = indexedFiles(items, acrossCategories)
+        if (targets.size > 1) { beginCategoryAction(targets, FileManagerActionKind.RENAME, acrossCategories); return }
         val file = targets.singleOrNull() ?: return
         // 索引身份包含父目录，单文件改名只把 basename 交给现有同目录改名引擎。
         val path = fileManagerJoinPath(initialStoragePath, file.name)
@@ -152,9 +152,9 @@ class FileManagerViewModel(
         )
     }
 
-    fun prepareCategoryTransfer(items: List<FileItem>, destination: String, move: Boolean) {
+    fun prepareCategoryTransfer(items: List<FileItem>, destination: String, move: Boolean, acrossCategories: Boolean = false) {
         if (isWriting) return
-        val targets = indexedFiles(items)
+        val targets = indexedFiles(items, acrossCategories)
         if (targets.isEmpty()) return
         pendingCopy = FileManagerCopyRequest(targets, FileManagerLocation(initialStoragePath, null),
             FileManagerLocation(destination, null), moveRequested = move, indexedFiles = true)

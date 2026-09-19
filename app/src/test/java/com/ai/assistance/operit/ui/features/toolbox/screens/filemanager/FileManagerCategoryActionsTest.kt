@@ -265,6 +265,56 @@ class FileManagerCategoryActionsTest {
         assertEquals(0, writes)
     }
 
+    @Test fun `search transfer accepts mixed indexed types only with explicit scope`() = runTest(dispatcher) {
+        val code = FileItem("src/main.kt", false, 4, 12, "/storage/test/src/main.kt", displayName = "main.kt")
+        val files = listOf(images.first(), code)
+        val model = model(files)
+        model.prepareCategoryTransfer(files, "/storage/test/target", false)
+        assertNull(model.pendingCopy)
+        model.prepareCategoryTransfer(files, "/storage/test/target", false, acrossCategories = true)
+        assertEquals(0, writes)
+        assertEquals(files, model.pendingCopy!!.files)
+        model.confirmPaste(); runCurrent()
+        val copies = requests.filter { it.name == "copy_file" }
+        assertEquals(listOf("/storage/test/A/same.jpg", "/storage/test/src/main.kt"), copies.map { it.parameter("source") })
+        assertEquals(listOf("/storage/test/target/same.jpg", "/storage/test/target/main.kt"), copies.map { it.parameter("destination") })
+    }
+
+    @Test fun `search batch rename retains mixed type parents and cannot expand default category scope`() = runTest(dispatcher) {
+        val text = FileItem("Docs/note.txt", false, 4, 12, "/storage/test/Docs/note.txt", displayName = "note.txt")
+        val files = listOf(images.first(), text)
+        val model = model(files)
+        model.beginRenameIndexedFiles(files)
+        assertNull(model.actionState)
+        assertNull(model.renameState.request)
+        model.beginRenameIndexedFiles(files, acrossCategories = true); runCurrent()
+        assertEquals(0, writes)
+        model.updateActionName("{name}-{n}{ext}"); model.confirmContextAction(); runCurrent()
+        val moves = requests.filter { it.name == "move_file" }
+        assertEquals(listOf("/storage/test/A/same-1.jpg", "/storage/test/Docs/note-2.txt"), moves.map { it.parameter("destination") })
+        assertTrue(moves.all { it.parameter("move_mode") == "rename_no_replace" })
+    }
+
+    @Test fun `search single rename resolves the source parent independent of category`() = runTest(dispatcher) {
+        val file = FileItem("src/main.kt", false, fullPath = "/storage/test/src/main.kt", displayName = "main.kt")
+        val model = model(listOf(file))
+        model.beginRenameIndexedFiles(listOf(file), acrossCategories = true)
+        assertEquals("/storage/test/src", model.renameState.request!!.location.path)
+        assertEquals("main.kt", model.renameState.newName)
+        assertEquals(0, writes)
+    }
+
+    @Test fun `search transfer and rename reject entire stale mixed selection`() = runTest(dispatcher) {
+        val model = model()
+        val stale = listOf(images.first(), FileItem("missing.txt", false))
+        model.prepareCategoryTransfer(stale, "/storage/test/target", true, acrossCategories = true)
+        model.beginRenameIndexedFiles(stale, acrossCategories = true)
+        assertNull(model.pendingCopy)
+        assertNull(model.renameState.request)
+        assertNull(model.actionState)
+        assertEquals(0, writes)
+    }
+
     @Test fun `indexed document delegates source rather than active pane to workbench`() = runTest(dispatcher) {
         val file = FileItem("Docs/readme.txt", false, fullPath = "/storage/test/Docs/readme.txt", displayName = "readme.txt")
         val model = model(listOf(file)); model.categoryCatalog.enter(FileManagerCategory.DOCUMENT)

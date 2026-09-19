@@ -4,6 +4,10 @@
 
 ## 文件职责
 
+2026-09-19 全屏文件搜索：第三行复用文档工作台的语义工具按钮，选择后的更多操作复用文件管理器动作行。
+审阅后为 `KiyoriFileSearchPage` 登记一项 `KiyoriSemanticTone` 消费，生产消费者为 72、精确 import 为 128；
+同步正反夹具，不增加主题或颜色所有者，不放宽任意 import。行为及现场验收边界见文件管理器专项。
+
 2026-09-19 文件首页重做：审阅 Shell 的首页子页、底栏和独立设置来源后，同步 Shell 状态哈希
 （`7D5B9FAA` → `4D760D0F`）与装配哈希（`5F888D02` → `7B05DD49`）。PrimaryNavigation 只接收
 Shell 保留的 `FileManagerViewModel`，不构造第二会话；文档模态工作台可见时撤销搜索页的前台 Back 与索引订阅。登记这一精确 import。
