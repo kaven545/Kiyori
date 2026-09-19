@@ -17,7 +17,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
+import com.ai.assistance.operit.ui.components.isKiyoriFolderIcon
+import com.kiyori.design.theme.kiyoriFolderColors
 import com.kiyori.design.theme.KiyoriUiShapes
 
 /**
@@ -228,24 +229,26 @@ internal fun WebSessionBrowserMenuIconBadge(
     iconSize: Dp = 22.dp,
     shape: Shape = KiyoriUiShapes.control,
     enabled: Boolean = true,
+    useFolderColor: Boolean = true,
 ) {
     val colors = tone.resolveColors()
+    // 操作菜单按动作身份区分颜色；普通目录入口才统一使用参考图黄色。
+    val folderColors = if (useFolderColor && isKiyoriFolderIcon(imageVector)) kiyoriFolderColors() else null
     val alpha = if (enabled) 1f else 0.38f
     Surface(
         modifier = modifier.size(containerSize),
         shape = shape,
-        color = if (com.ai.assistance.operit.ui.components.isKiyoriFolderIcon(imageVector))
-            com.kiyori.design.theme.kiyoriFolderColors().container.copy(alpha = alpha) else colors.container.copy(alpha = alpha),
-        contentColor = colors.icon.copy(alpha = alpha),
+        color = (folderColors?.container ?: colors.container).copy(alpha = alpha),
+        contentColor = (folderColors?.icon ?: colors.icon).copy(alpha = alpha),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            KiyoriFolderIcon(
+            Icon(
                 imageVector = imageVector,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),
-                tint = colors.icon.copy(alpha = alpha),
+                tint = (folderColors?.icon ?: colors.icon).copy(alpha = alpha),
             )
         }
     }

@@ -169,7 +169,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(::close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理") }
                 Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.background,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)) {
                     Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicTextField(query, { query = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(requester)
                             .semantics { contentDescription = "搜索文件名称或路径" },
@@ -186,7 +186,8 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                     }
                 }
                 KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
-                    enabled = !manager.isWriting, loading = catalog.loading) { focus.clearFocus(); catalog.refresh() }
+                    enabled = !manager.isWriting, loading = catalog.loading,
+                    contentColor = MaterialTheme.colorScheme.onSurface) { focus.clearFocus(); catalog.refresh() }
             }
             val tabs = listOf<String?>(null) + listOf(FileManagerCategory.IMAGE, FileManagerCategory.VIDEO, FileManagerCategory.DOCUMENT,
                 FileManagerCategory.AUDIO, FileManagerCategory.PACKAGE, FileManagerCategory.ARCHIVE).map { it.name }
@@ -205,14 +206,16 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 KiyoriToolbarAction(Icons.Outlined.Checklist, if (selecting) "退出选择" else "选择文件", KiyoriActionRole.SELECT,
-                    enabled = selecting || canSelect, selected = selecting) { focus.clearFocus(); if (selecting) leaveSelection() else selecting = true }
+                    enabled = selecting || canSelect, selected = selecting, showSelectionBackground = false) { focus.clearFocus(); if (selecting) leaveSelection() else selecting = true }
                 KiyoriToolbarAction(Icons.Outlined.Tune, "筛选文件", KiyoriActionRole.ORGANIZE, enabled = !manager.isWriting,
-                    selected = filter.active, badge = filter.active) { focus.clearFocus(); filterOpen = true }
-                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序文件", KiyoriActionRole.ARRANGE, enabled = !manager.isWriting) {
+                    selected = filter.active, badge = filter.active, showSelectionBackground = false) { focus.clearFocus(); filterOpen = true }
+                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序文件", KiyoriActionRole.ARRANGE, enabled = !manager.isWriting,
+                    showSelectionBackground = false) {
                     focus.clearFocus(); sortDraft = sort; descendingDraft = descending; sortOpen = true
                 }
                 KiyoriToolbarAction(if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                    if (grid) "视图：切换到列表" else "视图：切换到四列图标", KiyoriActionRole.VIEW, selected = grid) {
+                    if (grid) "视图：切换到列表" else "视图：切换到四列图标", KiyoriActionRole.VIEW, selected = grid,
+                    showSelectionBackground = false) {
                     focus.clearFocus(); grid = !grid
                 }
             }

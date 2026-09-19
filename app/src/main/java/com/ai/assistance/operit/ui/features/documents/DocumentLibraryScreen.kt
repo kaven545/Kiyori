@@ -115,16 +115,16 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
         if (!selecting) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${records.size} 项 · ${filter.label}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                KiyoriToolbarAction(Icons.Outlined.Checklist, "选择记录", KiyoriActionRole.SELECT, enabled = records.isNotEmpty()) { selecting = true }
-                KiyoriToolbarAction(Icons.Outlined.Tune, "筛选格式", KiyoriActionRole.ORGANIZE, selected = filter != DocumentListFilter.ALL) {
+                KiyoriToolbarAction(Icons.Outlined.Checklist, "选择记录", KiyoriActionRole.SELECT, enabled = records.isNotEmpty(), showSelectionBackground = false) { selecting = true }
+                KiyoriToolbarAction(Icons.Outlined.Tune, "筛选格式", KiyoriActionRole.ORGANIZE, selected = filter != DocumentListFilter.ALL, showSelectionBackground = false) {
                     sheet = KiyoriSettingsSelection("筛选格式", filter.label, DocumentListFilter.entries.map { value -> KiyoriSettingsSelectionOption(value.label, selected = filter == value) { filter = value } })
                 }
-                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排列文档", KiyoriActionRole.ARRANGE) {
+                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排列文档", KiyoriActionRole.ARRANGE, showSelectionBackground = false) {
                     sheet = KiyoriSettingsSelection("排列文档", sort.label, DocumentListSort.entries.map { value -> KiyoriSettingsSelectionOption(value.label, selected = sort == value) { sort = value } })
                 }
                 KiyoriToolbarAction(if (workspace.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
                     if (workspace.gridView) "视图：切换到列表" else "视图：切换到双列预览", KiyoriActionRole.VIEW,
-                    selected = workspace.gridView) { workspace.updateGridView(!workspace.gridView) }
+                    selected = workspace.gridView, showSelectionBackground = false) { workspace.updateGridView(!workspace.gridView) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         } }

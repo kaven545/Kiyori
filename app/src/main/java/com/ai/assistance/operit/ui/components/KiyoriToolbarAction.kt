@@ -40,9 +40,11 @@ internal fun KiyoriToolbarAction(
     selected: Boolean = false,
     badge: Boolean = false,
     loading: Boolean = false,
+    showSelectionBackground: Boolean = true,
+    contentColor: Color? = null,
     onClick: () -> Unit,
 ) {
-    val ink = if (role == KiyoriActionRole.ERROR) MaterialTheme.colorScheme.error else role.tone.resolveColors().icon
+    val ink = contentColor ?: if (role == KiyoriActionRole.ERROR) MaterialTheme.colorScheme.error else role.tone.resolveColors().icon
     val busyDescription = stringResource(R.string.processing)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
@@ -57,7 +59,7 @@ internal fun KiyoriToolbarAction(
                 if (loading) stateDescription = busyDescription
             },
             colors = IconButtonDefaults.iconButtonColors(
-                containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                containerColor = if (selected && showSelectionBackground) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
                 contentColor = ink,
                 disabledContentColor = ink.copy(alpha = 0.38f),
             ),

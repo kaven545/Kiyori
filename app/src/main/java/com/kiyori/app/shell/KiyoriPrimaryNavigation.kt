@@ -393,8 +393,7 @@ private fun KiyoriBottomNavigationIcon(
                     painter = painterResource(visual.selectedFillResId),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
-                    tint = if (visual.iconResId == R.drawable.ic_kiyori_nav_folder)
-                        com.kiyori.design.theme.kiyoriFolderColors().icon else KiyoriBottomNavigationSelectedFillColor,
+                    tint = KiyoriBottomNavigationSelectedFillColor,
                 )
                 Icon(
                     painter = painterResource(visual.selectedDetailResId),
@@ -408,8 +407,7 @@ private fun KiyoriBottomNavigationIcon(
                 painter = painterResource(visual.iconResId),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                tint = if (visual.iconResId == R.drawable.ic_kiyori_nav_folder)
-                    com.kiyori.design.theme.kiyoriFolderColors().icon else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

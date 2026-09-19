@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -45,6 +44,7 @@ import com.ai.assistance.operit.ui.features.websession.browser.chrome.*
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.kiyoriFolderColors
 
 /** 图片分类页的浏览顶栏：与文件管理器右上角相同的四个语义色动作，选择从长按进入。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,8 +80,7 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit,
     canSelectAll: Boolean = true) {
-    val accent = if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-        androidx.compose.ui.graphics.Color(0xFFFFD166) else androidx.compose.ui.graphics.Color(0xFFAD7800)
+    val accent = kiyoriFolderColors().icon
     Surface(color = MaterialTheme.colorScheme.background) {
         // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)

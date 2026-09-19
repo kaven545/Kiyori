@@ -334,20 +334,21 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
             if (selectionMode) CategorySelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
     }
-    @Composable fun locationButton(modifier: Modifier = Modifier) {
+    @Composable fun locationButton(modifier: Modifier = Modifier, corner: Boolean = false) {
         if (!selectionMode && onLocation != null) IconButton(onClick = onLocation, enabled = enabled,
-            modifier = modifier.size(48.dp), colors = IconButtonDefaults.iconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            )) {
-            KiyoriFolderIcon(Icons.Rounded.FolderOpen, "打开${file.displayName}所在目录", Modifier.size(20.dp))
+            modifier = modifier.size(48.dp)) {
+            KiyoriFolderIcon(Icons.Rounded.FolderOpen, "打开${file.displayName}所在目录",
+                Modifier.then(if (corner) Modifier.offset(x = 6.dp, y = 6.dp) else Modifier).size(20.dp))
         }
     }
     if (grid) Column(modifier.padding(1.dp)) {
         Box {
             thumbnail(Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small))
-            locationButton(Modifier.align(Alignment.BottomEnd))
+            // 入口只覆盖缩略图内部，不占用下方文件名的布局或点击区域。
+            locationButton(Modifier.align(Alignment.BottomEnd), corner = true)
         }
-        Text(name, Modifier.padding(vertical = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        Text(name, Modifier.padding(vertical = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelSmall)
     } else Row(modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         thumbnail(Modifier.size(56.dp).clip(MaterialTheme.shapes.small))
         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
