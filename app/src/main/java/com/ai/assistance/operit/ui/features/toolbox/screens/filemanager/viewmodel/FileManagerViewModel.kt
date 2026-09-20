@@ -160,6 +160,40 @@ class FileManagerViewModel(
             FileManagerLocation(destination, null), moveRequested = move, indexedFiles = true)
     }
 
+    /** 历史记录不一定在共享存储索引中；只接收整批有效的来源，不修改目录窗格。 */
+    fun shareSourceFiles(sources: List<FileManagerLocation>) {
+        if (isWriting || pendingShare != null) return
+        val selection = fileManagerSourceSelection(sources) ?: return
+        val paths = selection.files.map { fileManagerJoinPath(selection.location.path, it.name) }
+        pendingShare = FileManagerShareRequest(paths.first(),
+            if (paths.size == 1) selection.files.first().displayName else "${paths.size} 项文件",
+            selection.location.environment, paths.drop(1))
+    }
+
+    fun prepareSourceTransfer(sources: List<FileManagerLocation>, destination: String, move: Boolean) {
+        if (isWriting) return
+        val selection = fileManagerSourceSelection(sources) ?: return
+        pendingCopy = FileManagerCopyRequest(selection.files, selection.location,
+            FileManagerLocation(destination, null), moveRequested = move, indexedFiles = true)
+    }
+
+    fun beginSourceAction(sources: List<FileManagerLocation>, kind: FileManagerActionKind) {
+        if (isWriting || kind !in setOf(FileManagerActionKind.DELETE, FileManagerActionKind.PROPERTIES,
+                FileManagerActionKind.RENAME)) return
+        val selection = fileManagerSourceSelection(sources) ?: return
+        val single = selection.files.singleOrNull()
+        if (kind == FileManagerActionKind.RENAME && single != null) {
+            val path = fileManagerJoinPath(selection.location.path, single.name)
+            renameState = FileManagerRenameState(FileManagerRenameRequest(single.displayName,
+                FileManagerLocation(path.substringBeforeLast('/').ifEmpty { "/" }, selection.location.environment)), single.displayName)
+            return
+        }
+        actionReadJob?.cancel()
+        actionState = FileManagerActionState(++actionGeneration, kind, selection.files.first(), selection.location,
+            outputName = if (kind == FileManagerActionKind.RENAME) "{name} ({n}){ext}" else "", files = selection.files)
+        readActionInspection(false)
+    }
+
     fun locateIndexedFile(relativePath: String, directory: Boolean = false) {
         if (isWriting) return
         if (directory) {
@@ -522,7 +556,7 @@ class FileManagerViewModel(
                         categoryCatalog.invalidate()
                         refreshLocation(state.location)
                         state.files.map { it.name.substringBeforeLast('/', "") }.filter { it.isNotEmpty() }.distinct().forEach {
-                            if (fileManagerIsLocal(state.location.environment)) refreshLocation(FileManagerLocation(fileManagerJoinPath(state.location.path, it), null))
+                            refreshLocation(FileManagerLocation(fileManagerJoinPath(state.location.path, it), state.location.environment))
                         }
                         if (state.kind == FileManagerActionKind.DELETE) refreshLocation(FileManagerLocation("/回收站", "recycle"))
                         if (state.kind == FileManagerActionKind.RESTORE) state.files.mapNotNull { it.recycledOriginalPath?.substringBeforeLast('/') }.distinct().forEach { parent ->
@@ -2018,7 +2052,7 @@ class FileManagerViewModel(
                     refreshLocation(request.destination)
                     if (request.moveRequested) refreshLocation(request.source)
                     if (request.indexedFiles && request.moveRequested) batch.map { it.name.substringBeforeLast('/', "") }.distinct().forEach {
-                        refreshLocation(FileManagerLocation(fileManagerJoinPath(request.source.path, it).trimEnd('/'), null))
+                        refreshLocation(FileManagerLocation(fileManagerJoinPath(request.source.path, it).trimEnd('/').ifEmpty { "/" }, request.source.environment))
                     }
                 }
             }

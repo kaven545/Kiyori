@@ -19,9 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -31,29 +28,30 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.ai.assistance.operit.ui.components.KiyoriActionRole
 import com.ai.assistance.operit.ui.components.KiyoriToolbarAction
-import kotlinx.coroutines.launch
+import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.FileManagerCategorySelectionTopBar
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit, onCreate: () -> Unit,
     onContinue: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit,
-    onWindows: () -> Unit, onFileLocation: (String, String?) -> Unit, modifier: Modifier = Modifier) {
+    onWindows: () -> Unit, onFileLocation: (String, String?) -> Unit,
+    manager: FileManagerViewModel?, onSettings: () -> Unit, onOpenWebLink: (String) -> Unit,
+    onOpenAiDialogue: () -> Unit, onOpenBrowser: () -> Unit, modifier: Modifier = Modifier) {
     var favorites by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(DocumentListFilter.ALL) }
     var source by rememberSaveable { mutableStateOf(DocumentListSource.ALL) }
     var sort by rememberSaveable { mutableStateOf(DocumentListSort.RECENT) }
     var reverse by rememberSaveable { mutableStateOf(false) }
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    var selectedKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var selecting by remember { mutableStateOf(false) }
+    var selectedKeys by remember { mutableStateOf(arrayListOf<String>()) }
     var panel by remember { mutableStateOf<DocumentLibraryPanel?>(null) }
-    var menu by remember { mutableStateOf<RecentDocument?>(null) }
-    var details by remember { mutableStateOf<RecentDocument?>(null) }
     var removal by remember { mutableStateOf<List<RecentDocument>?>(null) }
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    var busyExit by remember { mutableStateOf(false) }
     val protection = officeProtectionState(workspace)
-    val operating = workspace.busy || protection.operating
+    val operating = workspace.busy || protection.operating || manager?.isWriting == true
     val needsRecovery = workspace.document?.needsRecovery == true || protection.requiresConfirmation
     val canOpen = workspace.settingsReady && !operating
     val records = remember(workspace.recent, favorites, query, filter, source, sort, reverse) {
@@ -74,13 +72,11 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
     LaunchedEffect(records) { selectedKeys = ArrayList(visibleDocumentSelection(selectedKeys.toSet(), records)) }
     fun finishSelection() { selecting = false; selectedKeys = arrayListOf() }
     BackHandler(enabled = selecting) { finishSelection() }
+    BackHandler(enabled = manager?.isWriting == true) { busyExit = true }
     fun select(keys: Collection<String>) { selectedKeys = ArrayList(keys); selecting = true }
     fun toggle(row: RecentDocument) {
         val key = row.recordKey()
         select(if (key in selected) selected - key else selected + key)
-    }
-    fun copySource(row: RecentDocument) {
-        scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("文档来源", row.source))) }
     }
     fun open(row: RecentDocument) {
         if (needsRecovery && (workspace.document?.source != row.source || workspace.document?.environment != row.environment) ||
@@ -88,21 +84,22 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
         workspace.open(row.source, row.name, row.environment)
         if (workspace.document?.source == row.source && workspace.document?.environment == row.environment) onContinue()
     }
-    fun locate(row: RecentDocument) {
-        val parent = row.parentLocation() ?: return
-        if (workspace.operationInProgress) return
+    fun leave(action: () -> Unit) {
+        if (operating) return
         if (workspace.needsRecovery || workspace.document == null && workspace.recoveryAvailable) { onWindows(); return }
         workspace.hide()
-        if (!workspace.visible) onFileLocation(parent, row.environment)
+        if (!workspace.visible) action()
+    }
+    fun locate(row: RecentDocument) {
+        val parent = row.parentLocation() ?: return
+        leave { onFileLocation(parent, row.environment) }
     }
     val filtered = query.isNotEmpty() || filter != DocumentListFilter.ALL || source != DocumentListSource.ALL
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxSize()) {
-            if (selecting) DocumentTopBar("已选 ${selected.size} 项", ::finishSelection, subtitle = "当前显示 ${records.size} 项", actions = {
-                TextButton({ select(if (selected.size == records.size) emptySet() else records.map { it.recordKey() }) }, enabled = records.isNotEmpty()) {
-                    Text(if (selected.size == records.size) "取消全选" else "全选")
-                }
-            }) else DocumentLibraryTopBar(workspace.openedDocuments.size + if (workspace.document == null && workspace.recoveryAvailable) 1 else 0,
+            if (selecting) FileManagerCategorySelectionTopBar(selected.size,
+                { select(records.map { it.recordKey() }) }, ::finishSelection, canSelectAll = records.isNotEmpty() && !operating)
+            else DocumentLibraryTopBar(workspace.openedDocuments.size + if (workspace.document == null && workspace.recoveryAvailable) 1 else 0,
                 onBack, onSearch, onWindows, !operating)
             Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 // 页签只通过文字和下划线表示选择，背景与按压层均不覆盖页面底色。
@@ -124,7 +121,9 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                 Text("${records.size} 项 · ${filter.label}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 KiyoriToolbarAction(Icons.Outlined.Checklist, "选择文档", KiyoriActionRole.SELECT,
-                    selected = selecting, enabled = records.isNotEmpty(), showSelectionBackground = false) { panel = DocumentLibraryPanel.SELECT }
+                    selected = selecting, enabled = !operating && (selecting || records.isNotEmpty()), showSelectionBackground = false) {
+                    if (selecting) finishSelection() else selecting = true
+                }
                 KiyoriToolbarAction(Icons.Outlined.Tune, "筛选文档", KiyoriActionRole.ORGANIZE,
                     selected = filtered, badge = filtered, enabled = workspace.settingsReady, showSelectionBackground = false) { panel = DocumentLibraryPanel.FILTER }
                 KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序文档", KiyoriActionRole.ARRANGE,
@@ -132,7 +131,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                     showSelectionBackground = false) { panel = DocumentLibraryPanel.SORT }
                 KiyoriToolbarAction(if (workspace.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
                     "文档视图", KiyoriActionRole.VIEW, selected = workspace.gridView, enabled = workspace.settingsReady,
-                    showSelectionBackground = false) { panel = DocumentLibraryPanel.VIEW }
+                    showSelectionBackground = false) { workspace.updateGridView(!workspace.gridView) }
             }
             Box(Modifier.fillMaxWidth().height(2.dp)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -165,21 +164,18 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                         if (filtered) "调整名称、格式或来源，查看更多记录。" else if (favorites) "在文档的更多操作中添加收藏。" else "支持办公文档、PDF、文本、代码和电子书。")
                 }
                 items(records, key = { it.recordKey() }) { row ->
-                    if (workspace.gridView) DocumentRecordCard(workspace, row, selecting, row.recordKey() in selected, canOpen || selecting,
-                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { menu = row })
-                    else DocumentRecordRow(row, selecting, row.recordKey() in selected, canOpen || selecting,
-                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { menu = row })
+                    if (workspace.gridView) DocumentRecordCard(workspace, row, selecting, row.recordKey() in selected, canOpen,
+                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { locate(row) })
+                    else DocumentRecordRow(row, selecting, row.recordKey() in selected, canOpen,
+                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { locate(row) })
                 }
             }
-            if (selecting) {
-                HorizontalDivider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    DocumentLibraryTool(if (chosen.isNotEmpty() && chosen.all { it.favorite }) "取消收藏" else "收藏", Icons.Outlined.StarOutline,
-                        false, chosen.isNotEmpty(), Modifier.weight(1f)) { workspace.setRecordsFavorite(chosen, !chosen.all { it.favorite }) }
-                    DocumentLibraryTool("移除记录", Icons.Outlined.DeleteOutline, false, chosen.isNotEmpty(), Modifier.weight(1f)) { removal = chosen }
-                    DocumentLibraryTool("完成", Icons.Outlined.Done, false, true, Modifier.weight(1f), onClick = ::finishSelection)
-                }
-            }
+            DocumentLibraryFileActions(workspace, manager, selecting, chosen, records, operating,
+                ::select, { removal = chosen }, ::open, ::locate,
+                onExit = { if (!operating) { finishSelection(); onBack() } }, onSettings = onSettings,
+                onLocation = { path, environment -> leave { onFileLocation(path, environment) } },
+                onBrowser = { url -> leave { onOpenWebLink(url) } },
+                onOpenAiDialogue = { leave(onOpenAiDialogue) }, onOpenBrowser = { leave(onOpenBrowser) })
         }
         if (!selecting) Surface(onClick = onCreate, enabled = canOpen,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp), shape = FloatingActionButtonDefaults.shape,
@@ -189,40 +185,20 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
         }
     }
     when (panel) {
-        DocumentLibraryPanel.SELECT -> DocumentSelectionDrawer(records.size, selected.size, selecting, { panel = null },
-            { selecting = true }, { select(records.map { it.recordKey() }) }, { select(records.map { it.recordKey() }.toSet() - selected) },
-            { select(emptySet()) }, ::finishSelection)
         DocumentLibraryPanel.FILTER -> DocumentFilterDrawer(query, filter, source, workspace.recent, favorites, { panel = null }) { name, kind, location ->
             query = name; filter = kind; source = location
         }
         DocumentLibraryPanel.SORT -> DocumentSortDrawer(sort, reverse, { panel = null }) { mode, direction -> sort = mode; reverse = direction }
-        DocumentLibraryPanel.VIEW -> DocumentViewDrawer(workspace.gridView, { panel = null }, workspace::updateGridView)
         null -> Unit
     }
-    menu?.let { row -> DocumentRecordMenu(row, canOpen, canOpen, { menu = null }, { open(row) },
-        { workspace.toggleFavorite(row) }, { details = row }, { select(setOf(row.recordKey())) }, { locate(row) }, { copySource(row) }, { removal = listOf(row) }) }
-    details?.let { row -> DocumentRecordDetails(row, { details = null }, { copySource(row) }) }
     removal?.let { rows -> AlertDialog(onDismissRequest = { removal = null }, icon = { Icon(Icons.Outlined.DeleteOutline, null) },
         title = { Text("移除 ${rows.size} 条记录？") },
         text = { Text("${if (rows.any { it.favorite }) "所选收藏也将从列表移除。" else ""}原文件、当前文档、书签和草稿保持不变。") },
-        confirmButton = { TextButton({ workspace.removeRecentRecords(rows); removal = null; finishSelection() }) { Text("移除记录", color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton({ workspace.removeRecentRecords(rows); removal = null; finishSelection() }, enabled = !operating) { Text("移除", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ removal = null }) { Text("取消") } }) }
-}
-
-@Composable
-internal fun DocumentLibraryTool(label: String, icon: ImageVector, active: Boolean, enabled: Boolean, modifier: Modifier = Modifier,
-    role: KiyoriActionRole = KiyoriActionRole.SELECT, onClick: () -> Unit) {
-    val ink = if (role == KiyoriActionRole.ERROR) MaterialTheme.colorScheme.error else kiyoriIconColor(icon)
-    Surface(onClick, modifier = modifier.semantics { selected = active }, enabled = enabled, shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f)) {
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp).heightIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BadgedBox(badge = { if (active) Badge(containerColor = ink) }) {
-                Icon(icon, null, Modifier.size(22.dp), tint = ink.copy(alpha = if (enabled) 1f else .38f))
-            }
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    if (busyExit) AlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
+        text = { Text("请等待当前操作结束，或在进度窗口中停止后再退出工作台。") },
+        confirmButton = { TextButton({ busyExit = false }) { Text("继续等待") } })
 }
 
 @Composable
@@ -236,7 +212,7 @@ internal fun DocumentFormatIcon(kind: DocumentKind?, modifier: Modifier = Modifi
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked: Boolean, canOpen: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit, onMenu: () -> Unit) {
+    onClick: () -> Unit, onLongClick: () -> Unit, onLocation: () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().background(if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
             .semantics { selected = checked }.combinedClickable(role = Role.Button, enabled = canOpen, onClick = onClick, onLongClick = onLongClick)
@@ -251,7 +227,7 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
             }
             if (!selecting) {
                 if (row.favorite) Icon(Icons.Outlined.Star, "已收藏", Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.Star))
-                DocumentIconButton("${row.name} 的更多操作", Icons.Outlined.MoreVert, onClick = onMenu)
+                DocumentLocationButton(row, canOpen, onLocation)
             }
         }
         HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
@@ -261,7 +237,7 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument, selecting: Boolean, checked: Boolean,
-    canOpen: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onMenu: () -> Unit) {
+    canOpen: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onLocation: () -> Unit) {
     Surface(Modifier.padding(horizontal = 6.dp, vertical = 6.dp).semantics { selected = checked }, shape = KiyoriUiShapes.card,
         color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(if (checked) 2.dp else 1.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
@@ -278,8 +254,15 @@ private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument
                     Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                     Text(row.sourceLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!selecting) DocumentIconButton("${row.name} 的更多操作", Icons.Outlined.MoreVert, onClick = onMenu) else Spacer(Modifier.width(12.dp))
+                if (!selecting) DocumentLocationButton(row, canOpen, onLocation) else Spacer(Modifier.width(12.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun DocumentLocationButton(row: RecentDocument, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick, enabled = enabled && row.parentLocation() != null) {
+        KiyoriFolderIcon(Icons.Outlined.FolderOpen, "打开${row.name}所在目录", Modifier.size(20.dp))
     }
 }

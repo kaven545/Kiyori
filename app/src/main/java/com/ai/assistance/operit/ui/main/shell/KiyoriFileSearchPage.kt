@@ -208,12 +208,14 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
             val tabs = listOf<String?>(null) + if (documentSearch) DocumentSearchCategory.entries.map { it.name }
             else listOf(FileManagerCategory.IMAGE, FileManagerCategory.VIDEO, FileManagerCategory.DOCUMENT,
                 FileManagerCategory.AUDIO, FileManagerCategory.PACKAGE, FileManagerCategory.ARCHIVE).map { it.name }
-            PrimaryScrollableTabRow(tabs.indexOf(type).coerceAtLeast(0), edgePadding = 8.dp, minTabWidth = 52.dp,
-                containerColor = MaterialTheme.colorScheme.background, divider = {}) {
-                tabs.forEach { value -> Tab(type == value, { type = value; focus.clearFocus() }, enabled = !writing, text = {
-                    Text(typeLabel(value), maxLines = 1,
-                        style = MaterialTheme.typography.bodySmall, fontWeight = if (type == value) FontWeight.SemiBold else FontWeight.Normal)
-                }) }
+            CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                PrimaryScrollableTabRow(tabs.indexOf(type).coerceAtLeast(0), edgePadding = 8.dp, minTabWidth = 52.dp,
+                    containerColor = MaterialTheme.colorScheme.background, divider = {}) {
+                    tabs.forEach { value -> Tab(type == value, { type = value; focus.clearFocus() }, enabled = !writing, text = {
+                        Text(typeLabel(value), maxLines = 1,
+                            style = MaterialTheme.typography.bodySmall, fontWeight = if (type == value) FontWeight.SemiBold else FontWeight.Normal)
+                    }) }
+                }
             }
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(when {

@@ -9,6 +9,18 @@ status: verification_pending
 
 ## 任务契约
 
+### 选择与文件操作统一（2026-09-20）
+
+- 目标：两个全屏搜索页的格式页签关闭按压灰影；首页选择、列表/双列视图直接切换；条目右侧定位文件夹；选择顶栏与文件管理一致，底栏为分享、收藏、另存、移除、更多。
+- 范围：复用文件管理菜单、传输/分享/属性等操作 owner；移除只更新 Workspace 历史，另存复制源文件。保留最近/收藏范围和双列首页预览，不改文档引擎、依赖或设备状态。
+- 基线与回滚点：干净 `main`，`34296ac0bc4375f3092dcce253cdcdd6cea4fe52`；本次差异可独立回退，terminal 不变。
+- 计划：共享控件和来源适配 → 路径/选择/复制边界验证 → 文档检查与串行 Debug 构建 → 精确清单提交推送并核对 refs。
+- 风险：记录可来自普通路径、Linux 或授权 URI；只给安全文件引擎可处理的真实路径开放写操作，不伪造目录或静默丢弃批次中的不支持来源。未保存保护继续生效。
+- 当前状态：实现与本地验证完成；设备视觉、触摸与系统分享/文件操作保留 `verification_pending`。本轮按用户授权提交推送。
+- 验证：`testDebugUnitTest` 定向运行 `FileManagerSourceSelectionTest`、`FileManagerCategoryActionsTest`、`FileManagerTransferPolicyTest`、`DocumentListPolicyTest`，43 项通过，0 失败/错误/跳过；覆盖另存不移动源文件、来源身份、整批拒绝无效路径、Linux 刷新及删除确认/指纹。文档检查 538 文件、0 问题，正式准备、完整架构 `phase=m03` 与 `git diff --check` 通过。
+- 最终构建：`:app:assembleDebug --no-daemon --console=plain` 成功（3m 30s）；APK 为 `app/build/outputs/apk/debug/app-debug.apk`，583,679,460 bytes，2026-09-20 14:40:10 +08:00；`com.kiyori / 45 / 0.1.0`，V2 签名和 16 KB zipalign 通过。未运行 Lint、Release 或设备操作。
+- APK SHA-256：`E9E7AB4C0F1DCAB549DD5FDF2195A979FED6752349D28C997D6701564B422266`。
+
 ### 页签背景与搜索刷新修正（2026-09-20）
 
 - 目标：最近/收藏行去掉灰色底和点击灰色效果；首页右侧保留已打开，进入搜索后右侧恢复刷新文件索引。

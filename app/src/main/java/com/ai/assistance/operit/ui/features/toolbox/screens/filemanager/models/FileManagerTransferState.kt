@@ -29,7 +29,7 @@ data class FileManagerCopyRequest(
     val destination: FileManagerLocation,
     val moveRequested: Boolean = false,
     val clipboardVersion: Long? = null,
-    /** 分类批次的 name 是根内相对身份，displayName 是独立目标名称。 */
+    /** 分类或历史批次的 name 是根内相对身份，displayName 是独立目标名称。 */
     val indexedFiles: Boolean = false,
 )
 
@@ -48,7 +48,7 @@ fun fileManagerLocationLabel(location: FileManagerLocation): String =
 
 /** UI 与提交入口共用能力判断，不能把浏览能力误当作安全写入能力。 */
 fun fileManagerTransferError(request: FileManagerCopyRequest): String? {
-    if (request.indexedFiles && (!fileManagerIsLocal(request.source.environment) ||
+    if (request.indexedFiles && (!fileManagerSupportsManagedFiles(request.source.environment) ||
             request.files.any { !fileManagerIndexedNameValid(it) })) return "分类来源路径无效。请刷新后重新选择。"
     if (!fileManagerSupportsManagedFiles(request.source.environment) || !fileManagerSupportsManagedFiles(request.destination.environment))
         return "此操作支持 Android 与本地 Linux；网络和授权存储尚未接入安全操作。"

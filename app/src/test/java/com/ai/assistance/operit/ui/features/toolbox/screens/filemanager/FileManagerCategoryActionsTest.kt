@@ -57,6 +57,58 @@ class FileManagerCategoryActionsTest {
     }.also { store.put("manager", it); it.categoryCatalog.refresh(); dispatcher.scheduler.runCurrent(); requests.clear() }
     private fun AITool.parameter(name: String) = parameters.single { it.name == name }.value
 
+    @Test fun `history save as copies original sources without changing current pane`() = runTest(dispatcher) {
+        val model = model()
+        val currentPath = model.currentPath
+        model.prepareSourceTransfer(listOf(FileManagerLocation("/outside/a.txt", null)), "/storage/test/saved", false)
+        assertFalse(model.pendingCopy!!.moveRequested)
+        assertEquals(currentPath, model.currentPath)
+        model.confirmPaste(); runCurrent()
+        val copy = requests.single { it.name == "copy_file" }
+        assertEquals("/outside/a.txt", copy.parameter("source"))
+        assertEquals("/storage/test/saved/a.txt", copy.parameter("destination"))
+        assertEquals("no_replace", copy.parameter("copy_mode"))
+        assertTrue(requests.none { it.name == "delete_file" || it.name == "move_file" })
+    }
+
+    @Test fun `history actions keep source environment and reject partial unsupported batch`() = runTest(dispatcher) {
+        val model = model()
+        val source = FileManagerLocation("/home/user/report.txt", "linux")
+        model.shareSourceFiles(listOf(source))
+        assertEquals("linux", model.pendingShare!!.environment)
+        assertEquals(source.path, model.pendingShare!!.path)
+        model.beginSourceAction(listOf(source), FileManagerActionKind.RENAME)
+        assertEquals(FileManagerLocation("/home/user", "linux"), model.renameState.request!!.location)
+        model.dismissRename()
+        model.prepareSourceTransfer(listOf(source, FileManagerLocation("content://provider/doc", null)), "/storage/test", false)
+        assertNull(model.pendingCopy)
+        assertEquals(0, writes)
+    }
+
+    @Test fun `moving Linux history file refreshes the original Linux directory`() = runTest(dispatcher) {
+        val model = model()
+        model.navigateToPath("/home/user", "linux"); runCurrent(); requests.clear()
+        model.prepareSourceTransfer(listOf(FileManagerLocation("/home/user/report.txt", "linux")), "/storage/test/saved", true)
+        model.confirmPaste(); runCurrent()
+        val move = requests.single { it.name == "move_file" }
+        assertEquals("linux", move.parameter("source_environment"))
+        assertEquals("android", move.parameter("dest_environment"))
+        assertTrue(requests.any { it.name == "list_files" && it.parameter("path") == "/home/user" && it.parameter("environment") == "linux" })
+    }
+
+    @Test fun `history delete only inspects until original confirmation and keeps fingerprint`() = runTest(dispatcher) {
+        val model = model()
+        model.beginSourceAction(listOf(FileManagerLocation("/outside/report.txt", null)), FileManagerActionKind.DELETE)
+        runCurrent()
+        assertEquals(0, writes)
+        assertEquals("/outside/report.txt", requests.single { it.name == "file_info" }.parameter("path"))
+        model.confirmContextAction(); runCurrent()
+        val delete = requests.single { it.name == "delete_file" }
+        assertEquals("/outside/report.txt", delete.parameter("path"))
+        assertEquals("recycle", delete.parameter("delete_mode"))
+        assertEquals("fingerprint-/outside/report.txt", delete.parameter("fingerprint"))
+    }
+
     @Test fun `shortcut mixed transfer keeps root scope and rejects a batch containing outside file`() = runTest(dispatcher) {
         val document = FileItem("A/notes.txt", false, 4, 12, "/storage/test/A/notes.txt", displayName = "notes.txt")
         val model = model(images + document)

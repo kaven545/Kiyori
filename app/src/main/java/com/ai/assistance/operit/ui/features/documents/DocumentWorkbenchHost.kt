@@ -206,7 +206,9 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
                         onCreate = { if (needsRecovery || workspace.recoveryAvailable && current == null) windows = true else create = true },
                         onContinue = continueDocument, onBack = back,
                         onSearch = { pageState.removeState("document_search"); search = true }, onWindows = { windows = true },
-                        onFileLocation = onFileLocation, modifier = Modifier.weight(1f))
+                        onFileLocation = onFileLocation, manager = fileManager, onSettings = { settings = true },
+                        onOpenWebLink = onOpenWebLink, onOpenAiDialogue = onOpenAiDialogue,
+                        onOpenBrowser = onOpenBrowser, modifier = Modifier.weight(1f))
                 }
             } else {
                 workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
