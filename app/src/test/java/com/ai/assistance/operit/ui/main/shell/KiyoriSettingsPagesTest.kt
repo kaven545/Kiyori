@@ -35,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
+import com.kiyori.design.theme.KiyoriIconRole
 import org.junit.Test
 
 class KiyoriSettingsPagesTest {
@@ -1446,20 +1447,20 @@ class KiyoriSettingsPagesTest {
         )
         assertEquals(
             listOf(
-                WebSessionBrowserMenuTone.PAGE_SOURCE,
-                WebSessionBrowserMenuTone.DIAGNOSTICS,
-                WebSessionBrowserMenuTone.PLUGINS,
-                WebSessionBrowserMenuTone.AI_DIALOGUE,
-                WebSessionBrowserMenuTone.TOOLBOX,
-                WebSessionBrowserMenuTone.AD_MARKING,
-                WebSessionBrowserMenuTone.DOWNLOADS,
-                WebSessionBrowserMenuTone.EXIT_BROWSER,
+                KiyoriIconRole.HISTORY,
+                KiyoriIconRole.READING,
+                KiyoriIconRole.STORAGE,
+                KiyoriIconRole.BROWSER,
+                KiyoriIconRole.TOOLS,
+                KiyoriIconRole.DANGER,
+                KiyoriIconRole.BACKUP,
+                KiyoriIconRole.EXIT,
             ),
-            kiyoriMinusOneQuickTools.map(KiyoriMinusOneQuickTool::tone),
+            kiyoriMinusOneQuickTools.map(KiyoriMinusOneQuickTool::role),
         )
         assertEquals(
             kiyoriMinusOneQuickTools.size,
-            kiyoriMinusOneQuickTools.map(KiyoriMinusOneQuickTool::tone).toSet().size,
+            kiyoriMinusOneQuickTools.map(KiyoriMinusOneQuickTool::role).toSet().size,
         )
     }
 

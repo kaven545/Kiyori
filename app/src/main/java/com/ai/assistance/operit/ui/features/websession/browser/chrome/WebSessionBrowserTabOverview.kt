@@ -511,7 +511,7 @@ private fun BrowserTabIdentity(tab: WebSessionBrowserTab) {
                 text = identity,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = colors.icon,
+                color = colors.content,
             )
         }
     }

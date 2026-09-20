@@ -274,7 +274,7 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
                     TextButton(onClick = onConfirm) {
                         Text(
                             text = stringResource(R.string.web_session_history_delete_confirm),
-                            color = deleteColors.icon,
+                            color = deleteColors.content,
                         )
                     }
                 }

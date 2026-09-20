@@ -60,7 +60,7 @@ internal fun resolveKiyoriOnboardingColors(isDark: Boolean): KiyoriOnboardingCol
     val scheme = resolveKiyoriColorScheme(isDark)
     val settings = resolveKiyoriSettingsColors(isDark)
     fun tone(role: KiyoriIconRole) = resolveKiyoriIconColors(role, isDark).let {
-        KiyoriOnboardingToneColors(it.icon, it.container)
+        KiyoriOnboardingToneColors(it.content, it.container)
     }
     return KiyoriOnboardingColors(
         background = settings.pageBackground,

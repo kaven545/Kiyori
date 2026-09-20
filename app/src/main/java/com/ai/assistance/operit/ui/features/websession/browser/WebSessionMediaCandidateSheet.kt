@@ -29,13 +29,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -211,7 +211,7 @@ private fun BrowserMediaCandidateHeader(
 ) {
     WebSessionDrawerHeader(
         title = "资源嗅探",
-        leadingIcon = Icons.Filled.VideoLibrary,
+        leadingIcon = KiyoriActionIcons.mediaDiscovery,
         tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
         keepActionsWithTitle = true,
         actions = {
@@ -273,13 +273,13 @@ private fun BrowserMediaFormatChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val cyanColors = WebSessionBrowserMenuTone.FLOATING_SNIFFER.resolveColors()
+    val identityColors = WebSessionBrowserMenuTone.FLOATING_SNIFFER.resolveColors()
     Surface(
         modifier = Modifier.height(32.dp).clickable(role = Role.Button, onClick = onClick),
         shape = KiyoriUiShapes.control,
         color =
             if (selected) {
-                cyanColors.container
+                identityColors.container
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -287,7 +287,7 @@ private fun BrowserMediaFormatChip(
             androidx.compose.foundation.BorderStroke(
                 1.dp,
                 if (selected) {
-                    cyanColors.icon
+                    identityColors.content
                 } else {
                     MaterialTheme.colorScheme.outlineVariant
                 },
@@ -298,7 +298,7 @@ private fun BrowserMediaFormatChip(
                 text = "$label $count",
                 color =
                     if (selected) {
-                        cyanColors.icon
+                        identityColors.content
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
@@ -318,7 +318,7 @@ private fun BrowserMediaCandidateCard(
     onPlay: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    val cyanColors = WebSessionBrowserMenuTone.FLOATING_SNIFFER.resolveColors()
+    val identityColors = WebSessionBrowserMenuTone.FLOATING_SNIFFER.resolveColors()
     val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
     Surface(
         modifier =
@@ -343,14 +343,14 @@ private fun BrowserMediaCandidateCard(
                         } else {
                             candidate.videoFormat.displayName
                         },
-                    foreground = cyanColors.icon,
-                    background = cyanColors.container,
+                    foreground = identityColors.content,
+                    background = identityColors.container,
                 )
                 if (candidate.isRecommended) {
                     Spacer(modifier = Modifier.width(6.dp))
                     BrowserMediaLabel(
                         text = "推荐",
-                        foreground = greenColors.icon,
+                        foreground = greenColors.content,
                         background = greenColors.container,
                     )
                 }
@@ -466,7 +466,7 @@ private fun BrowserMediaCandidateEmptyState() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             WebSessionBrowserMenuIconBadge(
-                imageVector = Icons.Filled.VideoLibrary,
+                imageVector = KiyoriActionIcons.mediaDiscovery,
                 tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
                 contentDescription = null,
                 containerSize = 50.dp,
@@ -495,7 +495,7 @@ private fun BrowserMediaCandidateActionDialog(
 ) {
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.VideoLibrary,
+            icon = KiyoriActionIcons.mediaDiscovery,
             tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
             title = "资源操作",
             modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
@@ -604,7 +604,7 @@ private fun BrowserMediaCandidateLinkDialog(
 ) {
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.VideoLibrary,
+            icon = KiyoriActionIcons.mediaDiscovery,
             tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
             title = "资源链接",
             modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).heightIn(max = 520.dp),

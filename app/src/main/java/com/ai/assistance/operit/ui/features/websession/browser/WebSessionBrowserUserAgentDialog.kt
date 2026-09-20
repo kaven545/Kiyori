@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -152,10 +152,10 @@ private fun UserAgentChooserDialog(
     onDismiss: () -> Unit,
 ) {
     val choices = UserAgentChoice.entries
-    val blueColors = WebSessionBrowserMenuTone.USER_AGENT.resolveColors()
+    val identityColors = WebSessionBrowserMenuTone.USER_AGENT.resolveColors()
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.Language,
+            icon = KiyoriActionIcons.userAgent,
             tone = WebSessionBrowserMenuTone.USER_AGENT,
             title = stringResource(R.string.web_session_user_agent_dialog_title),
             modifier = Modifier.widthIn(min = 300.dp, max = 380.dp),
@@ -187,7 +187,7 @@ private fun UserAgentChooserDialog(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp),
-                                tint = blueColors.icon,
+                                tint = identityColors.icon,
                             )
                         }
                     }
@@ -212,7 +212,7 @@ private fun CustomGlobalUserAgentDialog(
 ) {
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.Language,
+            icon = KiyoriActionIcons.userAgent,
             tone = WebSessionBrowserMenuTone.USER_AGENT,
             title = stringResource(R.string.web_session_user_agent_custom_global_title),
             modifier = Modifier.widthIn(min = 300.dp, max = 380.dp),
@@ -271,7 +271,7 @@ private fun CustomSiteUserAgentDialog(
         )
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.Language,
+            icon = KiyoriActionIcons.userAgent,
             tone = WebSessionBrowserMenuTone.USER_AGENT,
             title = stringResource(R.string.web_session_user_agent_custom_site_title),
             modifier = Modifier.widthIn(min = 300.dp, max = 420.dp).heightIn(max = 680.dp),

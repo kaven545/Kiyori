@@ -26,13 +26,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.filled.Info
 
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -131,7 +131,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_diagnostics),
-            leadingIcon = Icons.Filled.Info,
+            leadingIcon = KiyoriActionIcons.diagnostics,
             tone = WebSessionBrowserMenuTone.DIAGNOSTICS,
             keepActionsWithTitle = true,
             actions = {
@@ -286,7 +286,7 @@ private fun DiagnosticSelectorRow(
                         text = label,
                         color =
                             if (selected) {
-                                WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().icon
+                                WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().content
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
@@ -346,7 +346,7 @@ private fun DiagnosticCategoryChip(
                 text = label,
                 color =
                     if (selected) {
-                        WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().icon
+                        WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().content
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -429,7 +429,7 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = entry.level.name,
-                    color = levelColors.icon,
+                    color = levelColors.content,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier

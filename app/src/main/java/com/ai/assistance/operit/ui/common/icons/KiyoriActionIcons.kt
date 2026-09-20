@@ -4,9 +4,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
 
 /** 内置动作共用字形目录。尺寸、状态、点击与布局仍由消费组件持有。 */
 internal object KiyoriActionIcons {
+    // 单颗内凹四角星表达 AI；保持 24 单位视口，消费组件仍持有颜色和尺寸。
+    val aiAssistant: ImageVector by lazy {
+        ImageVector.Builder("KiyoriAiSparkle", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 2f)
+                curveTo(13.3f, 8.7f, 15.3f, 10.7f, 22f, 12f)
+                curveTo(15.3f, 13.3f, 13.3f, 15.3f, 12f, 22f)
+                curveTo(10.7f, 15.3f, 8.7f, 13.3f, 2f, 12f)
+                curveTo(8.7f, 10.7f, 10.7f, 8.7f, 12f, 2f)
+                close()
+            }
+        }.build()
+    }
     val addBookmark get() = Icons.Outlined.BookmarkAdd
     val bookmarked get() = Icons.Outlined.BookmarkAdded
     val bookmarks get() = Icons.Outlined.Bookmarks

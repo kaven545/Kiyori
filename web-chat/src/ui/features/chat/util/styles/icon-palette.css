@@ -27,6 +27,12 @@
 [data-icon-role="storage"] { color: var(--kiyori-icon-storage); }
 [data-icon-role="reading"] { color: var(--kiyori-icon-reading); }
 [data-icon-role="automation"] { color: var(--kiyori-icon-automation); }
+[data-icon-role="bookmark"] { color: var(--kiyori-icon-bookmark); }
+[data-icon-role="media_discovery"] { color: var(--kiyori-icon-media_discovery); }
+[data-icon-role="diagnostics"] { color: var(--kiyori-icon-diagnostics); }
+[data-icon-role="site_settings"] { color: var(--kiyori-icon-site_settings); }
+[data-icon-role="exit"] { color: var(--kiyori-icon-exit); }
+[data-icon-role="settings"] { color: var(--kiyori-icon-settings); }
 
 /* Disabled controls retain their parent's state color rather than an enabled identity. */
 button:disabled [data-icon-role],

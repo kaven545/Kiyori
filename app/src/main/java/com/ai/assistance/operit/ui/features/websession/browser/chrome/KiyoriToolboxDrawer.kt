@@ -28,7 +28,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuIconBadge
-import com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuTone
+import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import kotlinx.coroutines.delay
@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 internal data class KiyoriToolboxAction(
     val label: String,
     val icon: ImageVector,
-    val tone: WebSessionBrowserMenuTone,
+    val role: KiyoriIconRole,
     val enabled: Boolean = true,
     val unavailableReason: String? = null,
     val onClick: () -> Unit,
@@ -103,7 +103,7 @@ internal fun KiyoriToolboxDrawer(actions: List<KiyoriToolboxAction>, onDismiss: 
                                                 .semantics { contentDescription = action.label + (action.unavailableReason?.let { "，$it" } ?: "") }) {
                                             Column(Modifier.padding(horizontal = WEB_SESSION_BROWSER_MENU_CELL_HORIZONTAL_PADDING_DP.dp,
                                                 vertical = WEB_SESSION_BROWSER_MENU_CELL_VERTICAL_PADDING_DP.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                WebSessionBrowserMenuIconBadge(action.icon, action.tone, null,
+                                                WebSessionBrowserMenuIconBadge(action.icon, action.role, null,
                                                     containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp,
                                                     iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
                                                 Spacer(Modifier.height(WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP.dp))

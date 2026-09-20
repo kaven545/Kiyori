@@ -31,30 +31,31 @@ internal enum class WebSessionBrowserMenuTone(
     val role: KiyoriIconRole,
 ) {
     ADD_BOOKMARK(0, 0, KiyoriIconRole.FAVORITE),
-    BOOKMARKS(0, 1, KiyoriIconRole.FAVORITE),
+    BOOKMARKS(0, 1, KiyoriIconRole.BOOKMARK),
     HISTORY(0, 2, KiyoriIconRole.HISTORY),
     DOWNLOADS(0, 3, KiyoriIconRole.DOWNLOAD),
     PLUGINS(0, 4, KiyoriIconRole.EXTENSION),
-    FLOATING_SNIFFER(1, 1, KiyoriIconRole.NETWORK),
+    FLOATING_SNIFFER(1, 1, KiyoriIconRole.MEDIA_DISCOVERY),
     USER_AGENT(1, 0, KiyoriIconRole.ACCOUNT),
     NETWORK_LOG(1, 2, KiyoriIconRole.NETWORK),
     AI_DIALOGUE(-1, 0, KiyoriIconRole.AI),
     TOOLBOX(1, 4, KiyoriIconRole.TOOLS),
-    DIAGNOSTICS(1, 3, KiyoriIconRole.TOOLS),
+    DIAGNOSTICS(1, 3, KiyoriIconRole.DIAGNOSTICS),
     INCOGNITO(2, 0, KiyoriIconRole.SECURITY),
     READER_MODE(2, 1, KiyoriIconRole.READING),
     PAGE_SOURCE(2, 2, KiyoriIconRole.CODE),
     AD_MARKING(2, 3, KiyoriIconRole.DANGER),
-    SITE_CONFIG(2, 4, KiyoriIconRole.TOOLS),
-    EXIT_BROWSER(3, 0, KiyoriIconRole.DANGER),
+    SITE_CONFIG(2, 4, KiyoriIconRole.SITE_SETTINGS),
+    EXIT_BROWSER(3, 0, KiyoriIconRole.EXIT),
     COLLAPSE(3, 1, KiyoriIconRole.NEUTRAL),
-    SETTINGS(3, 2, KiyoriIconRole.NEUTRAL),
+    SETTINGS(3, 2, KiyoriIconRole.SETTINGS),
 }
 
 @Immutable
 internal data class WebSessionBrowserMenuColors(
     val icon: Color,
     val container: Color,
+    val content: Color = icon,
 )
 
 internal fun resolveWebSessionBrowserMenuColors(
@@ -62,7 +63,7 @@ internal fun resolveWebSessionBrowserMenuColors(
     isDark: Boolean,
 ): WebSessionBrowserMenuColors =
     resolveKiyoriIconColors(tone.role, isDark).let { colors ->
-        WebSessionBrowserMenuColors(colors.icon, colors.container)
+        WebSessionBrowserMenuColors(colors.icon, colors.container, colors.content)
     }
 
 @Composable
@@ -84,19 +85,32 @@ internal fun WebSessionBrowserMenuIconBadge(
     shape: Shape = KiyoriUiShapes.control,
     enabled: Boolean = true,
     selected: Boolean = false,
+) = WebSessionBrowserMenuIconBadge(
+    imageVector, tone.role, contentDescription, modifier, containerSize, iconSize, shape, enabled, selected,
+)
+
+/** 非浏览器动作显式声明自己的功能，不借用浏览器菜单的位置充当颜色 ID。 */
+@Composable
+internal fun WebSessionBrowserMenuIconBadge(
+    imageVector: ImageVector,
+    role: KiyoriIconRole,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    containerSize: Dp = 40.dp,
+    iconSize: Dp = 22.dp,
+    shape: Shape = KiyoriUiShapes.control,
+    enabled: Boolean = true,
+    selected: Boolean = false,
 ) {
-    val colors = if (tone.role != KiyoriIconRole.DANGER) {
-        com.ai.assistance.operit.ui.components.kiyoriIconColors(imageVector).let {
-            WebSessionBrowserMenuColors(it.icon, it.container)
-        }
-    } else tone.resolveColors()
+    // 功能身份必须从入口贯穿详情。按标题图形再次猜色会覆盖显式 tone，造成入口与弹窗漂移。
+    val colors = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val alpha = if (enabled) 1f else 0.38f
     Surface(
         modifier = modifier.size(containerSize),
         shape = shape,
         border = if (selected) BorderStroke(1.dp, colors.icon.copy(alpha = alpha)) else null,
         color = colors.container.copy(alpha = alpha),
-        contentColor = colors.icon.copy(alpha = alpha),
+        contentColor = colors.content.copy(alpha = alpha),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -128,7 +142,7 @@ internal fun WebSessionBrowserMenuIconBadge(
         modifier = modifier.size(containerSize),
         shape = shape,
         color = colors.container.copy(alpha = alpha),
-        contentColor = colors.icon.copy(alpha = alpha),
+        contentColor = colors.content.copy(alpha = alpha),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {

@@ -22,6 +22,8 @@ internal fun kiyoriSemanticToneForStableId(stableId: String): KiyoriSemanticTone
 data class KiyoriSemanticColors(
     val icon: Color,
     val container: Color,
+    /** 图标可以明亮；同色相小字号文字仍需单独保证对比度。 */
+    val content: Color = icon,
 )
 
 internal fun resolveKiyoriSemanticColors(

@@ -666,7 +666,7 @@ private fun PageSourceEditorMetadata(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = warningColors.container,
-                    contentColor = warningColors.icon,
+                    contentColor = warningColors.content,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -920,7 +920,7 @@ private fun PageSourceFooterAction(
                 .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = colors.container,
-        contentColor = colors.icon,
+        contentColor = colors.content,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(

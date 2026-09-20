@@ -40,21 +40,38 @@ class KiyoriIconColorsTest {
     fun `related file and content glyphs keep cross surface identities`() {
         listOf("Download" to "FileDownload", "Folder" to "FolderOpen", "AudioFile" to "MusicNote",
             "VideoFile" to "PlayCircle", "Code" to "DataObject", "Description" to "InsertDriveFile",
-            "Bookmark" to "BookmarkAdd").forEach { (first, second) ->
+            "Bookmark" to "Bookmarks", "BookmarkAdd" to "BookmarkAdded").forEach { (first, second) ->
             assertEquals(kiyoriIconRole(first), kiyoriIconRole(second))
         }
         assertEquals(KiyoriIconRole.NEUTRAL, kiyoriIconRole("ArrowBack"))
         assertEquals(KiyoriIconRole.DANGER, kiyoriIconRole("FolderOff"))
         assertNotEquals(kiyoriIconRole("Folder"), kiyoriIconRole("FolderOff"))
+        assertNotEquals(kiyoriIconRole("Favorite"), kiyoriIconRole("Bookmark"))
+        assertEquals(KiyoriIconRole.AI, kiyoriIconRole("KiyoriAiSparkle"))
     }
 
     @Test
     fun `settings home functional glyphs have twelve distinct identities`() {
-        val names = listOf("AccountCircle", "SmartToy", "Apps", "Language", "Download", "Folder",
+        val names = listOf("AccountCircle", "KiyoriAiSparkle", "Apps", "Language", "Download", "Folder",
             "PlayCircle", "Audiotrack", "Shield", "Palette", "Backup", "Widgets")
         assertEquals(12, names.map(::kiyoriIconRole).toSet().size)
         for (dark in listOf(false, true)) {
             assertEquals(12, names.map { resolveKiyoriIconColors(requireNotNull(kiyoriIconRole(it)), dark).icon }.toSet().size)
+        }
+    }
+
+    @Test
+    fun `bright icons keep a readable same hue text foreground`() {
+        for (dark in listOf(false, true)) for (role in KiyoriIconRole.entries) {
+            val colors = resolveKiyoriIconColors(role, dark)
+            val surfaces = if (dark) listOf(Color(0xFF121212), Color(0xFF303134))
+                else listOf(Color.White, Color(0xFFE8EAED))
+            for (surface in surfaces + colors.container) {
+                val contrast = (maxOf(colors.content.luminance(), surface.luminance()) + .05f) /
+                    (minOf(colors.content.luminance(), surface.luminance()) + .05f)
+                assertTrue("$role text on $surface: $contrast", contrast >= 4.5f)
+            }
+            if (!dark) assertTrue(colors.icon.luminance() > colors.content.luminance())
         }
     }
 

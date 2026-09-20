@@ -431,7 +431,7 @@ private fun KiyoriAiDrawerQuickAction(
                 Text(
                     text = badgeText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.icon,
+                    color = colors.content,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,

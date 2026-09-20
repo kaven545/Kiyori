@@ -34,7 +34,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.outlined.SmartToy
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -140,7 +140,7 @@ internal val kiyoriSettingsHomeGroups =
             ),
             KiyoriSettingsHomeEntry(
                 "AI 助手",
-                Icons.Outlined.SmartToy,
+                KiyoriActionIcons.aiAssistant,
                 KiyoriSettingsHomeIconPalette.AI_ASSISTANT,
                 KiyoriSettingsHomeAction.OPEN_AI_ASSISTANT,
             ),

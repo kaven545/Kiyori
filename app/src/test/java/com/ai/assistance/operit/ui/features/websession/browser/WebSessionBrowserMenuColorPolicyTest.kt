@@ -59,7 +59,7 @@ class WebSessionBrowserMenuColorPolicyTest {
     }
 
     @Test
-    fun `menu colors distinguish identities while related actions share their function`() {
+    fun `every menu action has its own color in both themes`() {
         val tones = WebSessionBrowserMenuTone.entries
         val lightColors =
             tones.map { tone -> resolveWebSessionBrowserMenuColors(tone, isDark = false) }
@@ -67,12 +67,13 @@ class WebSessionBrowserMenuColorPolicyTest {
             tones.map { tone -> resolveWebSessionBrowserMenuColors(tone, isDark = true) }
 
         val identities = tones.map { it.role }.toSet().size
+        assertEquals(tones.size, identities)
         assertEquals(identities, lightColors.toSet().size)
         assertEquals(identities, darkColors.toSet().size)
         assertEquals(identities, lightColors.map { colors -> colors.icon }.toSet().size)
         assertEquals(identities, darkColors.map { colors -> colors.icon }.toSet().size)
         for (dark in listOf(false, true)) {
-            assertEquals(resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.ADD_BOOKMARK, dark),
+            assertFalse(resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.ADD_BOOKMARK, dark) ==
                 resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.BOOKMARKS, dark))
             val download = com.kiyori.design.theme.resolveKiyoriIconColors(com.kiyori.design.theme.KiyoriIconRole.DOWNLOAD, dark)
             assertEquals(download.icon, resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.DOWNLOADS, dark).icon)
@@ -95,11 +96,12 @@ class WebSessionBrowserMenuColorPolicyTest {
     }
 
     @Test
-    fun `plugin identity uses the approved muted deep plum palette`() {
+    fun `plugin identity uses the shared vivid orchid palette`() {
         assertEquals(
             WebSessionBrowserMenuColors(
-                icon = Color(0xFF5E3A8A),
-                container = Color(0xFFEEE8F4),
+                icon = Color(0xFFB34ED5),
+                container = Color(0xFFF8EFFB),
+                content = androidx.compose.ui.graphics.lerp(Color(0xFFB34ED5), Color.Black, 0.24f),
             ),
             resolveWebSessionBrowserMenuColors(
                 WebSessionBrowserMenuTone.PLUGINS,
@@ -108,8 +110,8 @@ class WebSessionBrowserMenuColorPolicyTest {
         )
         assertEquals(
             WebSessionBrowserMenuColors(
-                icon = Color(0xFFCBB8E2),
-                container = Color(0xFF2D2238),
+                icon = Color(0xFFE39AF5),
+                container = Color(0xFF382C3C),
             ),
             resolveWebSessionBrowserMenuColors(
                 WebSessionBrowserMenuTone.PLUGINS,

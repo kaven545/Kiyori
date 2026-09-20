@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.filled.Extension
@@ -257,7 +258,7 @@ private fun BrowserPluginCenterOverview(
     ) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_plugins),
-            leadingIcon = Icons.Filled.Extension,
+            leadingIcon = KiyoriActionIcons.extensions,
             tone = WebSessionBrowserMenuTone.PLUGINS,
             keepActionsWithTitle = true,
             actions = {

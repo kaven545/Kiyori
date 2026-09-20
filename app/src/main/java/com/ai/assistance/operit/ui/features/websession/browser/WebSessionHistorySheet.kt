@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Close
@@ -210,7 +211,7 @@ internal fun WebSessionHistorySheet(
                 } else {
                     stringResource(R.string.web_session_history_title)
                 },
-            leadingIcon = Icons.Filled.History,
+            leadingIcon = KiyoriActionIcons.history,
             tone = WebSessionBrowserMenuTone.HISTORY,
             keepActionsWithTitle = true,
             navigationIcon =
@@ -572,7 +573,7 @@ private fun HistoryFilterChip(
         Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "$label $count",
-                color = if (selected) orangeColors.icon else MaterialTheme.colorScheme.onSurface,
+                color = if (selected) orangeColors.content else MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )

@@ -322,7 +322,7 @@ internal fun BottomMenuAction(
                 },
         shape = CircleShape,
         color = colors.container,
-        contentColor = colors.icon,
+        contentColor = colors.content,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {

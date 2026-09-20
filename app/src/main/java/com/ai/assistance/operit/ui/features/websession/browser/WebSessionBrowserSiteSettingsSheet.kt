@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -234,7 +235,7 @@ internal fun WebSessionBrowserSiteSettingsSheet(
         Column(modifier = Modifier.fillMaxSize()) {
             WebSessionDrawerHeader(
                 title = stringResource(R.string.web_session_site_config),
-                leadingIcon = Icons.Filled.Security,
+                leadingIcon = KiyoriActionIcons.siteSettings,
                 tone = WebSessionBrowserMenuTone.SITE_CONFIG,
                 navigationIcon = {
                     IconButton(

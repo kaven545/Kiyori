@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileItem
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.formatFileSize
+import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.KiyoriBrowserTheme
@@ -86,21 +87,21 @@ fun FileContextMenu(
     }
     LaunchedEffect(Unit) { visible = true }
     val actions = listOf(
-        MenuAction(if (recycleBin) "恢复" else "复制", if (recycleBin) Icons.Outlined.Restore else Icons.Outlined.ContentCopy, WebSessionBrowserMenuTone.ADD_BOOKMARK, !writing && hasItem && (localActions || recycleBin), if (recycleBin) onRestore else onCopy),
-        MenuAction("移动", Icons.AutoMirrored.Outlined.DriveFileMove, WebSessionBrowserMenuTone.BOOKMARKS, !writing && localActions && hasItem && !recycleBin, onMove),
-        MenuAction("粘贴", Icons.Outlined.ContentPaste, WebSessionBrowserMenuTone.HISTORY, canPaste && !indexedFiles, onPaste),
-        MenuAction(if (recycleBin) "永久删除" else "删除", Icons.Outlined.DeleteOutline, WebSessionBrowserMenuTone.AD_MARKING, !writing && (localActions || recycleBin) && hasItem, onDelete),
-        MenuAction(if (selectionCount > 1) "批量改名" else "重命名", Icons.Outlined.DriveFileRenameOutline, WebSessionBrowserMenuTone.PLUGINS, !writing && localActions && hasItem && !recycleBin , onRename),
-        MenuAction("压缩", Icons.Outlined.FolderZip, WebSessionBrowserMenuTone.USER_AGENT, !writing && localActions && hasItem && !indexedFiles, onZip),
-        MenuAction("解压", Icons.Outlined.Unarchive, WebSessionBrowserMenuTone.FLOATING_SNIFFER, !writing && localActions && hasItem && allArchives, onExtract),
-        MenuAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, !writing && localActions && hasItem, onShare),
-        MenuAction("属性", Icons.Outlined.Info, WebSessionBrowserMenuTone.DIAGNOSTICS, !writing && hasItem && (localActions || recycleBin), onProperties),
-        MenuAction("工具箱", KiyoriActionIcons.toolbox, WebSessionBrowserMenuTone.TOOLBOX, true, onTools),
-        MenuAction(if (allSelected) "全不选" else "全选", Icons.Outlined.SelectAll, WebSessionBrowserMenuTone.INCOGNITO, canSelect, if (allSelected) onClearSelection else onSelectAll),
-        MenuAction("反选", Icons.Outlined.FlipToBack, WebSessionBrowserMenuTone.READER_MODE, canSelect, onInvertSelection),
-        MenuAction("打开方式", Icons.AutoMirrored.Outlined.OpenInNew, WebSessionBrowserMenuTone.PAGE_SOURCE, singleItem && !writing && localActions && !contextMenuFile.isDirectory, onOpen),
-        MenuAction("加书签", Icons.Outlined.BookmarkAdd, WebSessionBrowserMenuTone.DOWNLOADS, singleItem && !recycleBin && !indexedFiles, onBookmark),
-        MenuAction("加工作区", Icons.Outlined.CreateNewFolder, WebSessionBrowserMenuTone.SITE_CONFIG, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles, onWorkspace),
+        MenuAction(if (recycleBin) "恢复" else "复制", if (recycleBin) Icons.Outlined.Restore else Icons.Outlined.ContentCopy, KiyoriIconRole.DOCUMENT, !writing && hasItem && (localActions || recycleBin), if (recycleBin) onRestore else onCopy),
+        MenuAction("移动", Icons.AutoMirrored.Outlined.DriveFileMove, KiyoriIconRole.FOLDER, !writing && localActions && hasItem && !recycleBin, onMove),
+        MenuAction("粘贴", Icons.Outlined.ContentPaste, KiyoriIconRole.DOWNLOAD, canPaste && !indexedFiles, onPaste),
+        MenuAction(if (recycleBin) "永久删除" else "删除", Icons.Outlined.DeleteOutline, KiyoriIconRole.DANGER, !writing && (localActions || recycleBin) && hasItem, onDelete),
+        MenuAction(if (selectionCount > 1) "批量改名" else "重命名", Icons.Outlined.DriveFileRenameOutline, KiyoriIconRole.SITE_SETTINGS, !writing && localActions && hasItem && !recycleBin , onRename),
+        MenuAction("压缩", Icons.Outlined.FolderZip, KiyoriIconRole.BACKUP, !writing && localActions && hasItem && !indexedFiles, onZip),
+        MenuAction("解压", Icons.Outlined.Unarchive, KiyoriIconRole.UPLOAD, !writing && localActions && hasItem && allArchives, onExtract),
+        MenuAction("分享", Icons.Outlined.Share, KiyoriIconRole.LINK, !writing && localActions && hasItem, onShare),
+        MenuAction("属性", Icons.Outlined.Info, KiyoriIconRole.STORAGE, !writing && hasItem && (localActions || recycleBin), onProperties),
+        MenuAction("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.TOOLS, true, onTools),
+        MenuAction(if (allSelected) "全不选" else "全选", Icons.Outlined.SelectAll, KiyoriIconRole.SECURITY, canSelect, if (allSelected) onClearSelection else onSelectAll),
+        MenuAction("反选", Icons.Outlined.FlipToBack, KiyoriIconRole.AUTOMATION, canSelect, onInvertSelection),
+        MenuAction("打开方式", Icons.AutoMirrored.Outlined.OpenInNew, KiyoriIconRole.BROWSER, singleItem && !writing && localActions && !contextMenuFile.isDirectory, onOpen),
+        MenuAction("加书签", Icons.Outlined.BookmarkAdd, KiyoriIconRole.FAVORITE, singleItem && !recycleBin && !indexedFiles, onBookmark),
+        MenuAction("加工作区", Icons.Outlined.CreateNewFolder, KiyoriIconRole.ACCOUNT, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles, onWorkspace),
     )
     // 复用浏览器菜单几何和动画：无展开锚点，手势只滚动内容，不能把菜单上拉为全屏。
     KiyoriBrowserTheme {
@@ -141,7 +142,7 @@ fun FileContextMenu(
                                             modifier = Modifier.weight(1f).alpha(if (action.enabled) 1f else 0.38f)) {
                                             Column(Modifier.padding(horizontal = WEB_SESSION_BROWSER_MENU_CELL_HORIZONTAL_PADDING_DP.dp,
                                                 vertical = WEB_SESSION_BROWSER_MENU_CELL_VERTICAL_PADDING_DP.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                WebSessionBrowserMenuIconBadge(imageVector = action.icon, tone = action.tone, contentDescription = null, containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp, iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
+                                                WebSessionBrowserMenuIconBadge(imageVector = action.icon, role = action.role, contentDescription = null, containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp, iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
                                                 Spacer(Modifier.height(WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP.dp))
                                                 Text(action.label, Modifier.fillMaxWidth().height(WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp),
                                                     style = MaterialTheme.typography.labelSmall,
@@ -178,4 +179,4 @@ fun FileContextMenu(
 }
 
 private data class MenuAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val tone: WebSessionBrowserMenuTone, val enabled: Boolean, val action: () -> Unit)
+    val role: KiyoriIconRole, val enabled: Boolean, val action: () -> Unit)

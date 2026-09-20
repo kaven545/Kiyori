@@ -213,7 +213,7 @@ internal fun WebSessionBrowserTopBar(
                             ) {
                                 Text(
                                     text = badgeText,
-                                    color = detectedVideoColors.icon,
+                                    color = detectedVideoColors.content,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -1203,7 +1203,7 @@ private fun SearchHistoryClearConfirmationDialog(
                             fontSize = 14.sp,
                             lineHeight = 18.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = destructiveColors.icon,
+                            color = destructiveColors.content,
                         )
                     }
                 }
@@ -1222,7 +1222,7 @@ private fun SearchHistoryClearConfirmationDialog(
                         fontSize = 14.sp,
                         lineHeight = 18.sp,
                         fontWeight = FontWeight.Medium,
-                        color = destructiveColors.icon,
+                        color = destructiveColors.content,
                     )
                 }
             }

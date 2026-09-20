@@ -414,7 +414,7 @@ internal fun WebSessionSectionLabel(
     val colors = tone.resolveColors()
     WebSessionSectionLabelContent(
         text = text,
-        color = colors.icon,
+        color = colors.content,
         modifier = modifier,
     )
 }
@@ -428,7 +428,7 @@ internal fun WebSessionSectionLabel(
     val colors = tone.resolveColors()
     WebSessionSectionLabelContent(
         text = text,
-        color = colors.icon,
+        color = colors.content,
         modifier = modifier,
     )
 }

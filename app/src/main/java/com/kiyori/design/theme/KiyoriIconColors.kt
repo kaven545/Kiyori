@@ -1,6 +1,7 @@
 package com.kiyori.design.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /** 功能身份色；不承载选中、禁用或错误状态，不读取偏好或创建主题所有者。 */
 internal enum class KiyoriIconRole(
@@ -9,39 +10,45 @@ internal enum class KiyoriIconRole(
     val darkIcon: Color,
     val darkContainer: Color,
 ) {
-    NEUTRAL(Color(0xFF515D6B), Color(0xFFEDF0F3), Color(0xFFC0C9D4), Color(0xFF2B323B)),
-    BROWSER(Color(0xFF256DB0), Color(0xFFE8F1FB), Color(0xFF98C6F3), Color(0xFF203449)),
-    LINK(Color(0xFF277E9B), Color(0xFFE5F2F7), Color(0xFF89CFDF), Color(0xFF203941)),
-    ACCOUNT(Color(0xFF377A58), Color(0xFFE8F3EB), Color(0xFF9CD5AF), Color(0xFF253B2D)),
-    DOWNLOAD(Color(0xFF167A68), Color(0xFFE4F3EE), Color(0xFF7DD5BE), Color(0xFF1D3B33)),
-    UPLOAD(Color(0xFF527641), Color(0xFFECF3E6), Color(0xFFB2D395), Color(0xFF303C25)),
-    AI(Color(0xFF7255AC), Color(0xFFF0EBF9), Color(0xFFC3AFF0), Color(0xFF332B48)),
-    EXTENSION(Color(0xFF5E3A8A), Color(0xFFEEE8F4), Color(0xFFCBB8E2), Color(0xFF2D2238)),
-    FOLDER(Color(0xFFA66C17), Color(0xFFFFF2D5), Color(0xFFF0CB78), Color(0xFF40351F)),
-    DOCUMENT(Color(0xFF41649C), Color(0xFFEBEFF8), Color(0xFFA9C2EC), Color(0xFF2A3347)),
-    CODE(Color(0xFF367C83), Color(0xFFE6F2F3), Color(0xFF91CFD3), Color(0xFF243A3D)),
-    TERMINAL(Color(0xFF57657D), Color(0xFFEBEFF5), Color(0xFFB4C2D8), Color(0xFF2C3441)),
-    IMAGE(Color(0xFF98618A), Color(0xFFF5ECF3), Color(0xFFDCB0D0), Color(0xFF402D3B)),
-    VIDEO(Color(0xFFBD5B45), Color(0xFFFAECE7), Color(0xFFF1B09A), Color(0xFF452F28)),
-    AUDIO(Color(0xFFA64F7C), Color(0xFFF8EAF1), Color(0xFFEAA9CA), Color(0xFF452D3D)),
-    SECURITY(Color(0xFF69803A), Color(0xFFF0F3E4), Color(0xFFC2D890), Color(0xFF353E25)),
-    HISTORY(Color(0xFF986D3D), Color(0xFFF6EFE4), Color(0xFFDEC099), Color(0xFF3E3529)),
-    APPEARANCE(Color(0xFFB25770), Color(0xFFF8EBEF), Color(0xFFECB0C0), Color(0xFF432D37)),
-    TOOLS(Color(0xFFB36D32), Color(0xFFFAEFE3), Color(0xFFEBC194), Color(0xFF423426)),
-    BACKUP(Color(0xFF5862A9), Color(0xFFECEEFA), Color(0xFFB7BEF1), Color(0xFF2D3248)),
-    NETWORK(Color(0xFF21828A), Color(0xFFE4F3F4), Color(0xFF8ED5DA), Color(0xFF203B3E)),
-    WARNING(Color(0xFF96640F), Color(0xFFFCF2D9), Color(0xFFE8CE83), Color(0xFF40371F)),
-    DANGER(Color(0xFFBA4851), Color(0xFFFBEAED), Color(0xFFF1A1AA), Color(0xFF482B30)),
-    SUCCESS(Color(0xFF328048), Color(0xFFE8F5E9), Color(0xFFA2DCA8), Color(0xFF263C2A)),
-    FAVORITE(Color(0xFF9A7920), Color(0xFFF9F2DB), Color(0xFFE1CC8C), Color(0xFF3D3624)),
-    STORAGE(Color(0xFF6B6E8D), Color(0xFFEFEFF6), Color(0xFFBFC0DD), Color(0xFF323340)),
-    READING(Color(0xFF4F7C6D), Color(0xFFE9F3EF), Color(0xFFACD4C5), Color(0xFF2B3A35)),
-    AUTOMATION(Color(0xFF7462A0), Color(0xFFF0EDF7), Color(0xFFC9BAE5), Color(0xFF373044)),
+    NEUTRAL(Color(0xFF607080), Color(0xFFF1F2F4), Color(0xFFCBD5E1), Color(0xFF343638)),
+    BROWSER(Color(0xFF2584E9), Color(0xFFEBF4FD), Color(0xFF7DBAFF), Color(0xFF27313D)),
+    LINK(Color(0xFF1491B0), Color(0xFFEAF5F8), Color(0xFF68D4EE), Color(0xFF24363A)),
+    ACCOUNT(Color(0xFF34974E), Color(0xFFEDF6EF), Color(0xFF8BDC87), Color(0xFF293729)),
+    DOWNLOAD(Color(0xFF079770), Color(0xFFE9F6F2), Color(0xFF58DDB0), Color(0xFF213730)),
+    UPLOAD(Color(0xFF649224), Color(0xFFF1F5EB), Color(0xFFB3DC70), Color(0xFF303725)),
+    AI(Color(0xFF855EF3), Color(0xFFF4F1FE), Color(0xFFBCA0FF), Color(0xFF322D3D)),
+    EXTENSION(Color(0xFFB34ED5), Color(0xFFF8EFFB), Color(0xFFE39AF5), Color(0xFF382C3C)),
+    FOLDER(Color(0xFFB07C07), Color(0xFFF8F3E9), Color(0xFFFFD16A), Color(0xFF3D3524)),
+    DOCUMENT(Color(0xFF427FEB), Color(0xFFEEF3FD), Color(0xFF92B8FF), Color(0xFF2B313D)),
+    CODE(Color(0xFF168E96), Color(0xFFEAF5F6), Color(0xFF6FD5D9), Color(0xFF253637)),
+    TERMINAL(Color(0xFF657CA8), Color(0xFFF1F3F7), Color(0xFFA9BFEA), Color(0xFF2F323A)),
+    IMAGE(Color(0xFFBF5EB5), Color(0xFFF9F1F8), Color(0xFFF09DDF), Color(0xFF3B2D38)),
+    VIDEO(Color(0xFFD56432), Color(0xFFFBF1ED), Color(0xFFFFA57E), Color(0xFF3D2E27)),
+    AUDIO(Color(0xFFD74B88), Color(0xFFFBEFF4), Color(0xFFFF94C5), Color(0xFF3D2B33)),
+    SECURITY(Color(0xFF7B8D29), Color(0xFFF3F5EC), Color(0xFFC6DE75), Color(0xFF343826)),
+    HISTORY(Color(0xFFBB761E), Color(0xFFF9F3EB), Color(0xFFFFC178), Color(0xFF3D3326)),
+    APPEARANCE(Color(0xFFDD5874), Color(0xFFFCF0F2), Color(0xFFFFA0B4), Color(0xFF3D2D30)),
+    TOOLS(Color(0xFFC76E2E), Color(0xFFFAF2EC), Color(0xFFFFB978), Color(0xFF3D3126)),
+    BACKUP(Color(0xFF676FDF), Color(0xFFF1F2FC), Color(0xFFAEB4FF), Color(0xFF2F303D)),
+    NETWORK(Color(0xFF1792A9), Color(0xFFEAF5F7), Color(0xFF69D7E8), Color(0xFF243639)),
+    WARNING(Color(0xFFA77F10), Color(0xFFF7F3E9), Color(0xFFF7D66C), Color(0xFF3C3624)),
+    DANGER(Color(0xFFE45160), Color(0xFFFDEFF1), Color(0xFFFF929D), Color(0xFF3D2B2D)),
+    SUCCESS(Color(0xFF30975E), Color(0xFFECF6F1), Color(0xFF7DDD9F), Color(0xFF27372D)),
+    FAVORITE(Color(0xFFAC7D14), Color(0xFFF8F3EA), Color(0xFFF6D072), Color(0xFF3C3525)),
+    STORAGE(Color(0xFF7D7DAE), Color(0xFFF3F3F8), Color(0xFFC1BBED), Color(0xFF33323A)),
+    READING(Color(0xFF40937D), Color(0xFFEEF5F3), Color(0xFF87D8BA), Color(0xFF293731)),
+    AUTOMATION(Color(0xFF9866CA), Color(0xFFF6F1FA), Color(0xFFD5A7F3), Color(0xFF362E3B)),
+    BOOKMARK(Color(0xFF566EF0), Color(0xFFF0F2FE), Color(0xFF9EAEFF), Color(0xFF2D2F3D)),
+    MEDIA_DISCOVERY(Color(0xFFD34CB3), Color(0xFFFBEFF8), Color(0xFFFA96DE), Color(0xFF3C2B38)),
+    DIAGNOSTICS(Color(0xFFDA5F4B), Color(0xFFFCF1EF), Color(0xFFFFA38E), Color(0xFF3D2E2A)),
+    SITE_SETTINGS(Color(0xFFAA7952), Color(0xFFF7F3EF), Color(0xFFE8BC94), Color(0xFF39322B)),
+    EXIT(Color(0xFFC95181), Color(0xFFFAEFF4), Color(0xFFF799B8), Color(0xFF3C2C31)),
+    SETTINGS(Color(0xFF768C42), Color(0xFFF3F5EE), Color(0xFFC4D994), Color(0xFF33372B)),
 }
 
 internal fun resolveKiyoriIconColors(role: KiyoriIconRole, isDark: Boolean): KiyoriSemanticColors =
     if (isDark) KiyoriSemanticColors(role.darkIcon, role.darkContainer)
-    else KiyoriSemanticColors(role.lightIcon, role.lightContainer)
+    else KiyoriSemanticColors(role.lightIcon, role.lightContainer, lerp(role.lightIcon, Color.Black, 0.24f))
 
 /** Filled / Outlined / Rounded / AutoMirrored 的同一图形共享身份；未知的扩展图形交给调用者。 */
 internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substringAfterLast('.')) {
@@ -52,7 +59,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Groups", "People", "Person", "Portrait" -> KiyoriIconRole.ACCOUNT
     "CloudDownload", "Download", "FileDownload", "SaveAlt" -> KiyoriIconRole.DOWNLOAD
     "CloudUpload", "FileUpload", "Upload", "UploadFile" -> KiyoriIconRole.UPLOAD
-    "Assistant", "AutoAwesome", "Lightbulb", "Memory", "Psychology",
+    "KiyoriAiSparkle", "Assistant", "AutoAwesome", "Lightbulb", "Memory", "Psychology",
     "Science", "SmartToy" -> KiyoriIconRole.AI
     "Dashboard", "Extension", "Store" -> KiyoriIconRole.EXTENSION
     "Apps" -> KiyoriIconRole.TOOLS
@@ -77,13 +84,13 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "SystemUpdate", "PendingActions", "Schedule", "Update" -> KiyoriIconRole.HISTORY
     "AutoFixHigh", "Brightness4", "Brightness6", "BrightnessAuto", "Brush",
     "ColorLens", "DarkMode", "FormatSize", "LightMode", "Palette" -> KiyoriIconRole.APPEARANCE
-    "BugReport", "Build", "DriveFileRenameOutline", "Edit", "EditNote",
-    "SettingsApplications", "TouchApp", "Tune" -> KiyoriIconRole.TOOLS
+    "Build", "DriveFileRenameOutline", "Edit", "EditNote",
+    "SettingsApplications", "TouchApp" -> KiyoriIconRole.TOOLS
     "Archive", "Backup", "FolderZip", "Restore", "Save",
     "SaveAs", "Unarchive" -> KiyoriIconRole.BACKUP
     "Bluetooth", "Cloud", "CloudOff", "CloudQueue", "DesktopWindows",
     "DeviceHub", "Devices", "Dns", "Hub", "NetworkCheck",
-    "Radar", "PhoneAndroid", "Router", "Sensors", "SettingsEthernet", "Smartphone",
+    "PhoneAndroid", "Router", "Sensors", "SettingsEthernet", "Smartphone",
     "Wifi", "WifiOff" -> KiyoriIconRole.NETWORK
     "FlashOn", "Notifications", "NotificationsActive", "PriorityHigh", "Warning",
     "WarningAmber", "WbSunny", "Whatshot" -> KiyoriIconRole.WARNING
@@ -91,8 +98,13 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Error", "ErrorOutline", "FolderOff", "PictureAsPdf" -> KiyoriIconRole.DANGER
     "Android", "CheckCircle", "CheckCircleOutline", "PlaylistAddCheck", "RestoreFromTrash",
     "TableChart", "TableView", "ThumbUp" -> KiyoriIconRole.SUCCESS
-    "BookmarkAdded", "Bookmarks", "Bookmark", "BookmarkAdd", "BookmarkBorder", "Favorite", "PushPin",
-    "Star", "StarOutline" -> KiyoriIconRole.FAVORITE
+    "BookmarkAdded", "BookmarkAdd", "Favorite", "PushPin", "Star", "StarOutline" -> KiyoriIconRole.FAVORITE
+    "Bookmarks", "Bookmark", "BookmarkBorder" -> KiyoriIconRole.BOOKMARK
+    "Radar" -> KiyoriIconRole.MEDIA_DISCOVERY
+    "BugReport" -> KiyoriIconRole.DIAGNOSTICS
+    "Tune" -> KiyoriIconRole.SITE_SETTINGS
+    "ExitToApp", "Logout" -> KiyoriIconRole.EXIT
+    "Settings" -> KiyoriIconRole.SETTINGS
     "Class", "CreditCard", "Label", "SdCard", "Storage",
     "Tag", "Token" -> KiyoriIconRole.STORAGE
     "AddComment", "Book", "Call", "Chat", "ChatBubble",
@@ -111,11 +123,11 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Help", "HelpOutline", "Home", "Info", "InstallMobile",
     "KeyboardArrowDown", "KeyboardArrowLeft", "KeyboardArrowRight", "KeyboardArrowUp", "Launch",
     "Layers", "List", "LocationOff", "LocationOn", "Login",
-    "ExitToApp", "Logout", "Menu", "Minimize", "MoreHoriz", "MoreVert",
+    "Menu", "Minimize", "MoreHoriz", "MoreVert",
     "NavigateBefore", "NavigateNext", "NewReleases", "OpenInFull", "OpenInNew",
     "Pause", "Phone", "PictureInPictureAlt", "PlayArrow", "RadioButtonUnchecked",
     "Redo", "Refresh", "Remove", "RemoveCircleOutline", "Reply",
-    "RestartAlt", "SelectAll", "Send", "Settings", "Sort",
+    "RestartAlt", "SelectAll", "Send", "Sort",
     "Stop", "SubdirectoryArrowRight", "Summarize", "SwapHoriz", "SwapVert",
     "SyncAlt", "ToggleOn", "Undo", "VerticalAlignBottom", "VerticalAlignTop",
     "ViewList", "Visibility", "VisibilityOff", "WaterDrop", "ZoomIn",

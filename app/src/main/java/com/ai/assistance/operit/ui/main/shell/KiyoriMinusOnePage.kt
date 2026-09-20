@@ -21,9 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -48,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriIconRole
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadManager
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
@@ -74,7 +73,7 @@ internal data class KiyoriMinusOneDataItem(
 internal data class KiyoriMinusOneQuickTool(
     val title: String,
     val icon: ImageVector,
-    val tone: WebSessionBrowserMenuTone,
+    val role: KiyoriIconRole,
 )
 
 internal val kiyoriMinusOneDataItems =
@@ -88,14 +87,14 @@ internal val kiyoriMinusOneDataItems =
         KiyoriMinusOneDataItem(
             title = "书签",
             count = 0,
-            icon = Icons.Default.Bookmark,
+            icon = KiyoriActionIcons.bookmarks,
             tone = WebSessionBrowserMenuTone.BOOKMARKS,
             action = KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER,
         ),
         KiyoriMinusOneDataItem(
             title = "历史",
             count = 0,
-            icon = Icons.Default.History,
+            icon = KiyoriActionIcons.history,
             tone = WebSessionBrowserMenuTone.HISTORY,
             action = KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER,
         ),
@@ -113,42 +112,42 @@ internal val kiyoriMinusOneQuickTools =
         KiyoriMinusOneQuickTool(
             "新版",
             KiyoriActionIcons.update,
-            WebSessionBrowserMenuTone.PAGE_SOURCE,
+            KiyoriIconRole.HISTORY,
         ),
         KiyoriMinusOneQuickTool(
             "手册",
             KiyoriActionIcons.reader,
-            WebSessionBrowserMenuTone.DIAGNOSTICS,
+            KiyoriIconRole.READING,
         ),
         KiyoriMinusOneQuickTool(
             "版本",
             KiyoriActionIcons.information,
-            WebSessionBrowserMenuTone.PLUGINS,
+            KiyoriIconRole.STORAGE,
         ),
         KiyoriMinusOneQuickTool(
             "搜索",
             KiyoriActionIcons.search,
-            WebSessionBrowserMenuTone.AI_DIALOGUE,
+            KiyoriIconRole.BROWSER,
         ),
         KiyoriMinusOneQuickTool(
             "工具箱",
             KiyoriActionIcons.toolbox,
-            WebSessionBrowserMenuTone.TOOLBOX,
+            KiyoriIconRole.TOOLS,
         ),
         KiyoriMinusOneQuickTool(
             "清理",
             KiyoriActionIcons.clean,
-            WebSessionBrowserMenuTone.AD_MARKING,
+            KiyoriIconRole.DANGER,
         ),
         KiyoriMinusOneQuickTool(
             "备份",
             KiyoriActionIcons.backup,
-            WebSessionBrowserMenuTone.DOWNLOADS,
+            KiyoriIconRole.BACKUP,
         ),
         KiyoriMinusOneQuickTool(
             "退出",
             KiyoriActionIcons.exit,
-            WebSessionBrowserMenuTone.EXIT_BROWSER,
+            KiyoriIconRole.EXIT,
         ),
     )
 
@@ -305,7 +304,7 @@ private fun KiyoriMinusOneDataSection(
                                 },
                             fontSize = 20.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.icon,
+                            color = colors.content,
                         )
                     }
                 }
@@ -356,7 +355,7 @@ private fun KiyoriMinusOneQuickToolsSection() {
                             ) {
                                 WebSessionBrowserMenuIconBadge(
                                     imageVector = tool.icon,
-                                    tone = tool.tone,
+                                    role = tool.role,
                                     contentDescription = tool.title,
                                     containerSize = 40.dp,
                                     iconSize = 24.dp,

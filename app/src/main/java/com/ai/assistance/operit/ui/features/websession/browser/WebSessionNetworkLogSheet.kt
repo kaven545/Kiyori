@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
@@ -180,7 +181,7 @@ internal fun WebSessionBrowserNetworkLog(
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_network_log),
-            leadingIcon = Icons.Filled.Info,
+            leadingIcon = KiyoriActionIcons.networkLog,
             tone = WebSessionBrowserMenuTone.NETWORK_LOG,
             keepActionsWithTitle = true,
             actions = {
@@ -436,7 +437,7 @@ private fun BrowserNetworkLogFilterChip(
         Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "$label $count",
-                color = if (selected) cyanColors.icon else MaterialTheme.colorScheme.onSurface,
+                color = if (selected) cyanColors.content else MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
@@ -491,7 +492,7 @@ private fun BrowserNetworkLogRow(
                 if (thirdParty) {
                     Text(
                         text = stringResource(R.string.web_session_network_log_third_party),
-                        color = thirdPartyColors.icon,
+                        color = thirdPartyColors.content,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium,
                         modifier =
@@ -505,7 +506,7 @@ private fun BrowserNetworkLogRow(
                     val blockedColors = KiyoriSemanticTone.RED.resolveColors()
                     Text(
                         text = stringResource(R.string.web_session_network_log_filter_blocked),
-                        color = blockedColors.icon,
+                        color = blockedColors.content,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier =
@@ -647,7 +648,7 @@ private fun BrowserNetworkTypeBadge(entry: WebSessionBrowserNetworkEntry) {
         }
     Text(
         text = label,
-        color = colors.icon,
+        color = colors.content,
         fontSize = 9.sp,
         fontWeight = FontWeight.SemiBold,
         fontFamily = FontFamily.Monospace,
@@ -679,7 +680,7 @@ private fun BrowserNetworkLogActionDialog(
     val networkUrl = entry.url.startsWith("http://", true) || entry.url.startsWith("https://", true)
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.Info,
+            icon = KiyoriActionIcons.networkLog,
             tone = WebSessionBrowserMenuTone.NETWORK_LOG,
             title = stringResource(R.string.web_session_network_log_action_title),
             modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
@@ -820,7 +821,7 @@ private fun BrowserNetworkLogDetailsDialog(
 ) {
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
-            icon = Icons.Filled.Info,
+            icon = KiyoriActionIcons.networkLog,
             tone = WebSessionBrowserMenuTone.NETWORK_LOG,
             title = stringResource(R.string.web_session_network_log_details_title),
             modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).heightIn(max = 560.dp),

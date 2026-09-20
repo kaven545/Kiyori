@@ -32,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,22 +84,33 @@ internal fun WebSessionBrowserDialogSurface(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = KiyoriUiShapes.dialog,
-        color = kiyoriSurfaceColors().popup,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriSurfaceColors().outline),
-        tonalElevation = KiyoriSurfaceTokens.flatElevation,
-        shadowElevation = KiyoriSurfaceTokens.popupElevation,
+    val identity = tone.resolveColors()
+    // 弹窗的输入焦点、确认按钮与入口同色；这是局部投影，不读取或持久化第二份主题偏好。
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme.copy(
+            primary = identity.content,
+            onPrimary = if (identity.content.luminance() > 0.179f) Color.Black else Color.White,
+            primaryContainer = identity.container,
+            onPrimaryContainer = identity.content,
+        ),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            WebSessionBrowserDialogHeader(
-                icon = icon,
-                tone = tone,
-                title = title,
-            )
-            HorizontalDivider(color = kiyoriSurfaceColors().outline)
-            content()
+        Surface(
+            modifier = modifier,
+            shape = KiyoriUiShapes.dialog,
+            color = kiyoriSurfaceColors().popup,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriSurfaceColors().outline),
+            tonalElevation = KiyoriSurfaceTokens.flatElevation,
+            shadowElevation = KiyoriSurfaceTokens.popupElevation,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                WebSessionBrowserDialogHeader(
+                    icon = icon,
+                    tone = tone,
+                    title = title,
+                )
+                HorizontalDivider(color = kiyoriSurfaceColors().outline)
+                content()
+            }
         }
     }
 }

@@ -267,7 +267,7 @@ private fun WebElementSummary(
                     text = "<${state.tagName}>",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = toneColors.icon,
+                    color = toneColors.content,
                     modifier =
                         Modifier
                             .background(toneColors.container, KiyoriUiShapes.control)

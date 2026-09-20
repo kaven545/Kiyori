@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Close
@@ -231,7 +232,7 @@ internal fun WebSessionBookmarkSheet(
         Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             WebSessionDrawerHeader(
                 title = currentFolder?.title ?: "我的书签",
-                leadingIcon = Icons.Filled.Bookmark,
+                leadingIcon = KiyoriActionIcons.bookmarks,
                 tone = WebSessionBrowserMenuTone.BOOKMARKS,
                 keepActionsWithTitle = true,
                 actions = {
