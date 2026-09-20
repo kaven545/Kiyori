@@ -37,6 +37,7 @@ internal fun DocumentLibraryFileActions(workspace: DocumentWorkspace, manager: F
     val canAct = manager != null && batch != null && !writing
     val canSelect = records.isNotEmpty() && !writing
     val single = chosen.singleOrNull()
+    val allFavorite = chosen.isNotEmpty() && chosen.all { it.favorite }
     fun selectAll() = onSelect(records.map { it.recordKey() })
     if (selecting) {
         if (chosen.isNotEmpty() && batch == null) Text(
@@ -46,8 +47,9 @@ internal fun DocumentLibraryFileActions(workspace: DocumentWorkspace, manager: F
             FileManagerCategoryBarAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, canAct) {
                 manager?.shareSourceFiles(sources)
             },
-            FileManagerCategoryBarAction("收藏", Icons.Outlined.StarOutline, WebSessionBrowserMenuTone.ADD_BOOKMARK,
-                chosen.isNotEmpty() && !writing) { workspace.setRecordsFavorite(chosen, true) },
+            FileManagerCategoryBarAction(if (allFavorite) "取消收藏" else "收藏",
+                if (allFavorite) Icons.Outlined.Star else Icons.Outlined.StarOutline, WebSessionBrowserMenuTone.ADD_BOOKMARK,
+                chosen.isNotEmpty() && !writing) { workspace.setRecordsFavorite(chosen, !allFavorite) },
             FileManagerCategoryBarAction("另存", Icons.Outlined.SaveAs, WebSessionBrowserMenuTone.BOOKMARKS, canAct) {
                 transfer = sources to false
             },

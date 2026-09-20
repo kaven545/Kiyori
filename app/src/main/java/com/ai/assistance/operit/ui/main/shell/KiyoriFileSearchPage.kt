@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -182,7 +183,9 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
         .then(if (consumeInsets) Modifier.safeDrawingPadding().imePadding() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
-            if (selecting) FileManagerCategorySelectionTopBar(selected.size, ::selectAll, ::leaveSelection, canSelectAll = canSelect)
+            if (selecting) FileManagerCategorySelectionTopBar(selected.size, ::selectAll, ::leaveSelection, canSelectAll = canSelect,
+                containerColor = if (documentSearch) Color.White else MaterialTheme.colorScheme.background,
+                contentColor = if (documentSearch) Color.Black else MaterialTheme.colorScheme.onBackground)
             else KiyoriFileSearchTopBar(onBack = ::close,
                 backLabel = if (documentSearch) "返回文档工作台" else "返回文件管理",
                 trailingAction = {

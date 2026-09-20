@@ -1,7 +1,5 @@
 package com.ai.assistance.operit.ui.features.documents
 
-import com.ai.assistance.operit.ui.components.kiyoriIconColor
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -98,7 +96,8 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxSize()) {
             if (selecting) FileManagerCategorySelectionTopBar(selected.size,
-                { select(records.map { it.recordKey() }) }, ::finishSelection, canSelectAll = records.isNotEmpty() && !operating)
+                { select(records.map { it.recordKey() }) }, ::finishSelection, canSelectAll = records.isNotEmpty() && !operating,
+                containerColor = Color.White, contentColor = Color.Black)
             else DocumentLibraryTopBar(workspace.openedDocuments.size + if (workspace.document == null && workspace.recoveryAvailable) 1 else 0,
                 onBack, onSearch, onWindows, !operating)
             Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -161,13 +160,13 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                 if (records.isEmpty() && workspace.settingsReady) item(span = { GridItemSpan(maxLineSpan) }) {
                     DocumentEmptyState(if (favorites) Icons.Outlined.StarOutline else Icons.Outlined.FindInPage,
                         if (filtered) "没有匹配的文档" else if (favorites) "还没有收藏" else "从打开一份文档开始",
-                        if (filtered) "调整名称、格式或来源，查看更多记录。" else if (favorites) "在文档的更多操作中添加收藏。" else "支持办公文档、PDF、文本、代码和电子书。")
+                        if (filtered) "调整名称、格式或来源，查看更多记录。" else if (favorites) "点击文档右侧的星标添加收藏。" else "支持办公文档、PDF、文本、代码和电子书。")
                 }
                 items(records, key = { it.recordKey() }) { row ->
                     if (workspace.gridView) DocumentRecordCard(workspace, row, selecting, row.recordKey() in selected, canOpen,
-                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { locate(row) })
+                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { workspace.toggleFavorite(row) }, { locate(row) })
                     else DocumentRecordRow(row, selecting, row.recordKey() in selected, canOpen,
-                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { locate(row) })
+                        { if (selecting) toggle(row) else open(row) }, { toggle(row) }, { workspace.toggleFavorite(row) }, { locate(row) })
                 }
             }
             DocumentLibraryFileActions(workspace, manager, selecting, chosen, records, operating,
@@ -212,7 +211,7 @@ internal fun DocumentFormatIcon(kind: DocumentKind?, modifier: Modifier = Modifi
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked: Boolean, canOpen: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit, onLocation: () -> Unit) {
+    onClick: () -> Unit, onLongClick: () -> Unit, onFavorite: () -> Unit, onLocation: () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().background(if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
             .semantics { selected = checked }.combinedClickable(role = Role.Button, enabled = canOpen, onClick = onClick, onLongClick = onLongClick)
@@ -226,7 +225,7 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
                     maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!selecting) {
-                if (row.favorite) Icon(Icons.Outlined.Star, "已收藏", Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.Star))
+                DocumentFavoriteButton(row, canOpen, onFavorite)
                 DocumentLocationButton(row, canOpen, onLocation)
             }
         }
@@ -237,7 +236,7 @@ internal fun DocumentRecordRow(row: RecentDocument, selecting: Boolean, checked:
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument, selecting: Boolean, checked: Boolean,
-    canOpen: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onLocation: () -> Unit) {
+    canOpen: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onFavorite: () -> Unit, onLocation: () -> Unit) {
     Surface(Modifier.padding(horizontal = 6.dp, vertical = 6.dp).semantics { selected = checked }, shape = KiyoriUiShapes.card,
         color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(if (checked) 2.dp else 1.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
@@ -245,18 +244,28 @@ private fun DocumentRecordCard(workspace: DocumentWorkspace, row: RecentDocument
             Box {
                 DocumentFirstPage(workspace, row)
                 if (selecting) Checkbox(checked, null, Modifier.align(Alignment.TopEnd))
-                else if (row.favorite) Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = KiyoriUiShapes.control) {
-                    Icon(Icons.Outlined.Star, "已收藏", Modifier.padding(6.dp).size(18.dp), tint = kiyoriIconColor(Icons.Outlined.Star))
-                }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                     Text(row.sourceLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!selecting) DocumentLocationButton(row, canOpen, onLocation) else Spacer(Modifier.width(12.dp))
+                if (!selecting) {
+                    DocumentFavoriteButton(row, canOpen, onFavorite)
+                    DocumentLocationButton(row, canOpen, onLocation)
+                } else Spacer(Modifier.width(12.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun DocumentFavoriteButton(row: RecentDocument, enabled: Boolean, onClick: () -> Unit) {
+    val color = if (row.favorite) Color(0xFFFFC107) else MaterialTheme.colorScheme.onSurfaceVariant
+    IconToggleButton(checked = row.favorite, onCheckedChange = { onClick() }, enabled = enabled,
+        colors = IconButtonDefaults.iconToggleButtonColors(contentColor = color, checkedContentColor = color)) {
+        Icon(if (row.favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+            if (row.favorite) "取消收藏${row.name}" else "收藏${row.name}", Modifier.size(22.dp))
     }
 }
 

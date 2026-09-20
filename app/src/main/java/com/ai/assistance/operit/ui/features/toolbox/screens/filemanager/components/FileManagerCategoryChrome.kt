@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -81,9 +82,10 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit,
-    canSelectAll: Boolean = true) {
+    canSelectAll: Boolean = true, containerColor: Color = MaterialTheme.colorScheme.background,
+    contentColor: Color = contentColorFor(containerColor)) {
     val accent = kiyoriFolderColors().icon
-    Surface(color = MaterialTheme.colorScheme.background) {
+    Surface(color = containerColor, contentColor = contentColor) {
         // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
             .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
