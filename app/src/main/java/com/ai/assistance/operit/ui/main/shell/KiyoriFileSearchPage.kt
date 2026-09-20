@@ -67,6 +67,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     onSettings: () -> Unit, onLocation: (String, String?) -> Unit, onBrowser: (String) -> Unit,
     onOpenAiDialogue: () -> Unit, onOpenBrowser: () -> Unit,
     documentSearch: Boolean = false, consumeInsets: Boolean = true, externalBusy: Boolean = false,
+    trailingAction: (@Composable () -> Unit)? = null,
     onOpenFile: ((FileItem) -> Unit)? = null, notice: @Composable () -> Unit = {}) = FileManagerCategoryTheme {
     val context = LocalContext.current
     val foreground = active && (documentSearch || !com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(context).visible)
@@ -183,29 +184,28 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         .then(if (consumeInsets) Modifier.safeDrawingPadding().imePadding() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
             if (selecting) FileManagerCategorySelectionTopBar(selected.size, ::selectAll, ::leaveSelection, canSelectAll = canSelect)
-            else Row(Modifier.fillMaxWidth().heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(::close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (documentSearch) "返回文档工作台" else "返回文件管理") }
-                Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.background,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)) {
-                    Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BasicTextField(query, { query = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(requester)
-                            .semantics { contentDescription = "搜索文件名称或路径" },
-                            singleLine = true, textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }), decorationBox = { inner -> Box {
-                                if (query.isEmpty()) Text("搜索文件名称或路径", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                inner()
-                            } })
-                        if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }) {
-                            Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
-                        } else Spacer(Modifier.width(12.dp))
-                    }
+            else KiyoriFileSearchTopBar(onBack = ::close,
+                backLabel = if (documentSearch) "返回文档工作台" else "返回文件管理",
+                trailingAction = {
+                    if (trailingAction != null) trailingAction()
+                    else KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
+                        enabled = !writing, loading = catalog.loading,
+                        contentColor = MaterialTheme.colorScheme.onSurface) { focus.clearFocus(); catalog.refresh() }
+                }) {
+                Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(query, { query = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(requester)
+                        .semantics { contentDescription = "搜索文件名称或路径" },
+                        singleLine = true, textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }), decorationBox = { inner -> Box {
+                            if (query.isEmpty()) Text("搜索文件名称或路径", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            inner()
+                        } })
+                    if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }) {
+                        Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
+                    } else Spacer(Modifier.width(12.dp))
                 }
-                KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
-                    enabled = !writing, loading = catalog.loading,
-                    contentColor = MaterialTheme.colorScheme.onSurface) { focus.clearFocus(); catalog.refresh() }
             }
             val tabs = listOf<String?>(null) + if (documentSearch) DocumentSearchCategory.entries.map { it.name }
             else listOf(FileManagerCategory.IMAGE, FileManagerCategory.VIDEO, FileManagerCategory.DOCUMENT,
@@ -365,6 +365,20 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         if (busyExit) AlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
             text = { Text("请等待当前操作结束，或在进度窗口中停止后再退出搜索。") },
             confirmButton = { TextButton({ busyExit = false }) { Text("继续等待") } })
+    }
+}
+
+/** 文档入口与实际输入共用几何，切换搜索时不移动返回、搜索框和右侧操作。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backEnabled: Boolean = true,
+    trailingAction: @Composable () -> Unit, searchContent: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel) }
+        Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface), content = searchContent)
+        trailingAction()
     }
 }
 

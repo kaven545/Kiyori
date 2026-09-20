@@ -2,11 +2,9 @@ package com.ai.assistance.operit.ui.features.documents
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
@@ -19,7 +17,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WebSessionBrowserWindowCountIcon
-import com.kiyori.design.theme.KiyoriUiShapes
+import com.ai.assistance.operit.ui.main.shell.KiyoriFileSearchTopBar
 import com.kiyori.design.theme.KiyoriBrowserTheme
 
 /** 与 FileManagerTopBar 使用同一主题、字号、默认高度和返回按钮；安全区由工作台外层消费一次。 */
@@ -41,23 +39,23 @@ internal fun DocumentTopBar(title: String, onBack: () -> Unit, backEnabled: Bool
 
 @Composable
 internal fun DocumentLibraryTopBar(count: Int, onBack: () -> Unit, onSearch: () -> Unit,
-    onSettings: () -> Unit, onWindows: () -> Unit, backEnabled: Boolean) {
+    onWindows: () -> Unit, backEnabled: Boolean) {
     KiyoriBrowserTheme {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)) {
-                Row(Modifier.clickable(role = Role.Button, onClick = onSearch).heightIn(min = 48.dp).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("搜索文档", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "文档工作台设置") }
-            IconButton(onClick = onWindows, modifier = Modifier.semantics { contentDescription = "已打开，${count} 份文档" }) {
-                WebSessionBrowserWindowCountIcon(count)
+        KiyoriFileSearchTopBar(onBack, "返回", backEnabled,
+            trailingAction = { DocumentOpenedButton(count, onWindows) }) {
+            Row(Modifier.clickable(role = Role.Button, onClick = onSearch).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("搜索文档", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+@Composable
+internal fun DocumentOpenedButton(count: Int, onClick: () -> Unit, enabled: Boolean = true) {
+    IconButton(onClick, enabled = enabled, modifier = Modifier.semantics { contentDescription = "已打开，${count} 份文档" }) {
+        WebSessionBrowserWindowCountIcon(count)
     }
 }

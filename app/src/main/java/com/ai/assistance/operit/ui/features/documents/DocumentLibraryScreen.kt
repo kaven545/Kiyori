@@ -32,9 +32,10 @@ import com.ai.assistance.operit.ui.components.KiyoriActionRole
 import com.ai.assistance.operit.ui.components.KiyoriToolbarAction
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit, onCreate: () -> Unit,
-    onContinue: () -> Unit, onBack: () -> Unit, onSettings: () -> Unit, onSearch: () -> Unit,
+    onContinue: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit,
     onWindows: () -> Unit, onFileLocation: (String, String?) -> Unit, modifier: Modifier = Modifier) {
     var favorites by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -101,35 +102,50 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                     Text(if (selected.size == records.size) "取消全选" else "全选")
                 }
             }) else DocumentLibraryTopBar(workspace.openedDocuments.size + if (workspace.document == null && workspace.recoveryAvailable) 1 else 0,
-                onBack, onSearch, onSettings, onWindows, !operating)
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                DocumentScopeTab("最近", workspace.recent.size, !favorites, { favorites = false }, Modifier.weight(1f))
-                DocumentScopeTab("收藏", workspace.recent.count { it.favorite }, favorites, { favorites = true }, Modifier.weight(1f))
+                onBack, onSearch, onWindows, !operating)
+            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                PrimaryScrollableTabRow(if (favorites) 1 else 0, modifier = Modifier.weight(1f), edgePadding = 8.dp, minTabWidth = 52.dp,
+                    containerColor = MaterialTheme.colorScheme.background, divider = {}) {
+                    listOf(false, true).forEach { favoriteTab ->
+                        Tab(favorites == favoriteTab, { favorites = favoriteTab }, text = {
+                            Text(if (favoriteTab) "收藏 ${workspace.recent.count { it.favorite }}" else "最近 ${workspace.recent.size}",
+                                maxLines = 1, style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (favorites == favoriteTab) FontWeight.SemiBold else FontWeight.Normal)
+                        })
+                    }
+                }
                 KiyoriToolbarAction(Icons.Outlined.FolderOpen, "打开文件", KiyoriActionRole.ORGANIZE, enabled = canOpen, onClick = onOpen)
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                DocumentLibraryTool("选择", Icons.Outlined.Checklist, selecting, records.isNotEmpty(), Modifier.weight(1f)) { panel = DocumentLibraryPanel.SELECT }
-                DocumentLibraryTool("筛选", Icons.Outlined.Tune, filtered, workspace.settingsReady, Modifier.weight(1f), KiyoriActionRole.ORGANIZE) { panel = DocumentLibraryPanel.FILTER }
-                DocumentLibraryTool("排序", Icons.AutoMirrored.Outlined.Sort, sort != DocumentListSort.RECENT || reverse, workspace.settingsReady, Modifier.weight(1f), KiyoriActionRole.ARRANGE) { panel = DocumentLibraryPanel.SORT }
-                DocumentLibraryTool("视图", if (workspace.gridView) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
-                    workspace.gridView, workspace.settingsReady, Modifier.weight(1f), KiyoriActionRole.VIEW) { panel = DocumentLibraryPanel.VIEW }
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${records.size} 项 · ${filter.label}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                KiyoriToolbarAction(Icons.Outlined.Checklist, "选择文档", KiyoriActionRole.SELECT,
+                    selected = selecting, enabled = records.isNotEmpty(), showSelectionBackground = false) { panel = DocumentLibraryPanel.SELECT }
+                KiyoriToolbarAction(Icons.Outlined.Tune, "筛选文档", KiyoriActionRole.ORGANIZE,
+                    selected = filtered, badge = filtered, enabled = workspace.settingsReady, showSelectionBackground = false) { panel = DocumentLibraryPanel.FILTER }
+                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序文档", KiyoriActionRole.ARRANGE,
+                    selected = sort != DocumentListSort.RECENT || reverse, enabled = workspace.settingsReady,
+                    showSelectionBackground = false) { panel = DocumentLibraryPanel.SORT }
+                KiyoriToolbarAction(if (workspace.gridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                    "文档视图", KiyoriActionRole.VIEW, selected = workspace.gridView, enabled = workspace.settingsReady,
+                    showSelectionBackground = false) { panel = DocumentLibraryPanel.VIEW }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(Modifier.fillMaxWidth().height(2.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
             workspace.error?.let { DocumentFeedback(it, true, workspace::dismissError) }
             workspace.message?.let { DocumentFeedback(it, false, workspace::dismissMessage) }
             LazyVerticalGrid(GridCells.Fixed(if (workspace.gridView) 2 else 1), Modifier.fillMaxWidth().weight(1f), state = listState,
                 contentPadding = PaddingValues(start = if (workspace.gridView) 8.dp else 0.dp, end = if (workspace.gridView) 8.dp else 0.dp,
                     bottom = if (selecting) 12.dp else 96.dp)) {
-                item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
+                if (filtered) item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${records.size} 项 · ${sort.label} · ${sort.directionLabel(reverse)}", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (filtered) Text(listOfNotNull(query.takeIf { it.isNotEmpty() }?.let { "名称：$it" },
+                            Text(listOfNotNull(query.takeIf { it.isNotEmpty() }?.let { "名称：$it" },
                                 filter.takeIf { it != DocumentListFilter.ALL }?.label, source.takeIf { it != DocumentListSource.ALL }?.label).joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        if (filtered) TextButton({ query = ""; filter = DocumentListFilter.ALL; source = DocumentListSource.ALL }) { Text("重置") }
+                        TextButton({ query = ""; filter = DocumentListFilter.ALL; source = DocumentListSource.ALL }) { Text("重置") }
                     }
                 }
                 if (!workspace.settingsReady) item(span = { GridItemSpan(maxLineSpan) }) {

@@ -31,6 +31,9 @@ internal fun DocumentSearchScreen(workspace: DocumentWorkspace, manager: FileMan
             onBrowser = { url -> leave { onOpenWebLink(url) } },
             onOpenAiDialogue = { leave(onOpenAiDialogue) }, onOpenBrowser = { leave(onOpenBrowser) },
             documentSearch = true, consumeInsets = false,
+            trailingAction = { DocumentOpenedButton(workspace.openedDocuments.size +
+                if (workspace.document == null && workspace.recoveryAvailable) 1 else 0, onWindows,
+                enabled = !manager.isWriting && !workspace.operationInProgress) },
             externalBusy = workspace.operationInProgress || !workspace.settingsReady,
             onOpenFile = { file ->
                 val source = file.fullPath ?: "${manager.categoryCatalog.allIndex.root}/${file.name}"

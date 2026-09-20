@@ -204,7 +204,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
                 pageState.SaveableStateProvider("document_home") {
                     DocumentHomeScreen(workspace, onOpen = { if (needsRecovery || workspace.recoveryAvailable && current == null) windows = true else picker.launch(arrayOf("*/*")) },
                         onCreate = { if (needsRecovery || workspace.recoveryAvailable && current == null) windows = true else create = true },
-                        onContinue = continueDocument, onBack = back, onSettings = { settings = true },
+                        onContinue = continueDocument, onBack = back,
                         onSearch = { pageState.removeState("document_search"); search = true }, onWindows = { windows = true },
                         onFileLocation = onFileLocation, modifier = Modifier.weight(1f))
                 }
