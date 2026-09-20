@@ -67,7 +67,6 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     onSettings: () -> Unit, onLocation: (String, String?) -> Unit, onBrowser: (String) -> Unit,
     onOpenAiDialogue: () -> Unit, onOpenBrowser: () -> Unit,
     documentSearch: Boolean = false, consumeInsets: Boolean = true, externalBusy: Boolean = false,
-    trailingAction: (@Composable () -> Unit)? = null,
     onOpenFile: ((FileItem) -> Unit)? = null, notice: @Composable () -> Unit = {}) = FileManagerCategoryTheme {
     val context = LocalContext.current
     val foreground = active && (documentSearch || !com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(context).visible)
@@ -187,8 +186,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
             else KiyoriFileSearchTopBar(onBack = ::close,
                 backLabel = if (documentSearch) "返回文档工作台" else "返回文件管理",
                 trailingAction = {
-                    if (trailingAction != null) trailingAction()
-                    else KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
+                    KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
                         enabled = !writing, loading = catalog.loading,
                         contentColor = MaterialTheme.colorScheme.onSurface) { focus.clearFocus(); catalog.refresh() }
                 }) {

@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.ClipEntry
@@ -104,14 +105,17 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
             }) else DocumentLibraryTopBar(workspace.openedDocuments.size + if (workspace.document == null && workspace.recoveryAvailable) 1 else 0,
                 onBack, onSearch, onWindows, !operating)
             Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                PrimaryScrollableTabRow(if (favorites) 1 else 0, modifier = Modifier.weight(1f), edgePadding = 8.dp, minTabWidth = 52.dp,
-                    containerColor = MaterialTheme.colorScheme.background, divider = {}) {
-                    listOf(false, true).forEach { favoriteTab ->
-                        Tab(favorites == favoriteTab, { favorites = favoriteTab }, text = {
-                            Text(if (favoriteTab) "收藏 ${workspace.recent.count { it.favorite }}" else "最近 ${workspace.recent.size}",
-                                maxLines = 1, style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (favorites == favoriteTab) FontWeight.SemiBold else FontWeight.Normal)
-                        })
+                // 页签只通过文字和下划线表示选择，背景与按压层均不覆盖页面底色。
+                CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                    PrimaryScrollableTabRow(if (favorites) 1 else 0, modifier = Modifier.weight(1f), edgePadding = 8.dp, minTabWidth = 52.dp,
+                        containerColor = Color.Transparent, divider = {}) {
+                        listOf(false, true).forEach { favoriteTab ->
+                            Tab(favorites == favoriteTab, { favorites = favoriteTab }, text = {
+                                Text(if (favoriteTab) "收藏 ${workspace.recent.count { it.favorite }}" else "最近 ${workspace.recent.size}",
+                                    maxLines = 1, style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (favorites == favoriteTab) FontWeight.SemiBold else FontWeight.Normal)
+                            })
+                        }
                     }
                 }
                 KiyoriToolbarAction(Icons.Outlined.FolderOpen, "打开文件", KiyoriActionRole.ORGANIZE, enabled = canOpen, onClick = onOpen)

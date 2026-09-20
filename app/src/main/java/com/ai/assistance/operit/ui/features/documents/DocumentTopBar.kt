@@ -54,8 +54,8 @@ internal fun DocumentLibraryTopBar(count: Int, onBack: () -> Unit, onSearch: () 
 }
 
 @Composable
-internal fun DocumentOpenedButton(count: Int, onClick: () -> Unit, enabled: Boolean = true) {
-    IconButton(onClick, enabled = enabled, modifier = Modifier.semantics { contentDescription = "已打开，${count} 份文档" }) {
+internal fun DocumentOpenedButton(count: Int, onClick: () -> Unit) {
+    IconButton(onClick, modifier = Modifier.semantics { contentDescription = "已打开，${count} 份文档" }) {
         WebSessionBrowserWindowCountIcon(count)
     }
 }
