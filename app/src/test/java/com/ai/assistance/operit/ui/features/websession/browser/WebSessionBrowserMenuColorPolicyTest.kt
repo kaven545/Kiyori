@@ -96,12 +96,12 @@ class WebSessionBrowserMenuColorPolicyTest {
     }
 
     @Test
-    fun `plugin identity uses the shared vivid orchid palette`() {
+    fun `plugin identity uses the shared vivid teal palette`() {
         assertEquals(
             WebSessionBrowserMenuColors(
-                icon = Color(0xFFB34ED5),
-                container = Color(0xFFF8EFFB),
-                content = androidx.compose.ui.graphics.lerp(Color(0xFFB34ED5), Color.Black, 0.24f),
+                icon = Color(0xFF138C78),
+                container = Color(0xFFE6F6F1),
+                content = androidx.compose.ui.graphics.lerp(Color(0xFF138C78), Color.Black, 0.24f),
             ),
             resolveWebSessionBrowserMenuColors(
                 WebSessionBrowserMenuTone.PLUGINS,
@@ -110,8 +110,8 @@ class WebSessionBrowserMenuColorPolicyTest {
         )
         assertEquals(
             WebSessionBrowserMenuColors(
-                icon = Color(0xFFE39AF5),
-                container = Color(0xFF382C3C),
+                icon = Color(0xFF67D6B7),
+                container = Color(0xFF1D3B35),
             ),
             resolveWebSessionBrowserMenuColors(
                 WebSessionBrowserMenuTone.PLUGINS,

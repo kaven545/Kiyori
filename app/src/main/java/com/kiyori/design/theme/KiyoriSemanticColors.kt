@@ -37,7 +37,7 @@ internal fun resolveKiyoriSemanticColors(
             KiyoriSemanticTone.GREEN ->
                 KiyoriSemanticColors(Color(0xFF67D7A5), Color(0xFF17382D))
             KiyoriSemanticTone.PURPLE ->
-                KiyoriSemanticColors(Color(0xFFB7A7FF), Color(0xFF2D254A))
+                KiyoriSemanticColors(Color(0xFF8CB5FF), Color(0xFF26364F))
             KiyoriSemanticTone.ORANGE ->
                 KiyoriSemanticColors(Color(0xFFFFB76A), Color(0xFF432B16))
             KiyoriSemanticTone.RED ->
@@ -54,7 +54,7 @@ internal fun resolveKiyoriSemanticColors(
             KiyoriSemanticTone.GREEN ->
                 KiyoriSemanticColors(Color(0xFF16734F), Color(0xFFE6F5EE))
             KiyoriSemanticTone.PURPLE ->
-                KiyoriSemanticColors(Color(0xFF7056D9), Color(0xFFF0ECFF))
+                KiyoriSemanticColors(Color(0xFF2B5FAF), Color(0xFFEAF1FF))
             KiyoriSemanticTone.ORANGE ->
                 KiyoriSemanticColors(Color(0xFFA85A12), Color(0xFFFFF0DF))
             KiyoriSemanticTone.RED ->

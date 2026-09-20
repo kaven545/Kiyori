@@ -35,12 +35,14 @@ internal object KiyoriActionIcons {
     val mediaDiscovery get() = Icons.Outlined.Radar
     val networkLog get() = Icons.Outlined.NetworkCheck
     val diagnostics get() = Icons.Outlined.BugReport
-    val toolbox get() = Icons.Outlined.Apps
+    /** 浏览器抽屉专用手提箱，和软件底栏的应用工具箱图形保持区分。 */
+    val toolbox get() = Icons.Outlined.BusinessCenter
     val incognito get() = Icons.Outlined.PrivacyTip
     val reader get() = Icons.AutoMirrored.Outlined.MenuBook
     val source get() = Icons.Outlined.Code
     val adMarking get() = Icons.Outlined.Block
-    val siteSettings get() = Icons.Outlined.Tune
+    /** 网站级配置使用网页资源图形，避免与筛选、调节等页面动作复用 Tune。 */
+    val siteSettings get() = Icons.Outlined.WebAsset
     val update get() = Icons.Outlined.SystemUpdate
     val information get() = Icons.Outlined.Info
     val search get() = Icons.Outlined.Search

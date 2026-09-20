@@ -36,7 +36,22 @@ class WebSessionEntryIdentityTest {
             KiyoriActionIcons.bookmarks to WebSessionBrowserMenuTone.BOOKMARKS,
             KiyoriActionIcons.history to WebSessionBrowserMenuTone.HISTORY,
             KiyoriActionIcons.siteSettings to WebSessionBrowserMenuTone.SITE_CONFIG,
+            KiyoriActionIcons.toolbox to WebSessionBrowserMenuTone.TOOLBOX,
         ).forEach { (icon, tone) -> assertEquals(icon.name, tone.role, kiyoriIconRole(icon.name)) }
+    }
+
+    @Test
+    fun `extension surfaces no longer use the bright purple identity`() {
+        listOf(false, true).forEach { isDark ->
+            val extension = resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.PLUGINS, isDark)
+            val market = com.kiyori.design.theme.resolveKiyoriIconColors(
+                com.kiyori.design.theme.KiyoriIconRole.EXTENSION,
+                isDark,
+            )
+            assertEquals(extension.icon, market.icon)
+            assertFalse(extension.icon == androidx.compose.ui.graphics.Color(0xFFB34ED5))
+            assertFalse(extension.icon == androidx.compose.ui.graphics.Color(0xFFE39AF5))
+        }
     }
 
     @Test

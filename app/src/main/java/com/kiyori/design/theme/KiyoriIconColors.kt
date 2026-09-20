@@ -16,8 +16,9 @@ internal enum class KiyoriIconRole(
     ACCOUNT(Color(0xFF34974E), Color(0xFFEDF6EF), Color(0xFF8BDC87), Color(0xFF293729)),
     DOWNLOAD(Color(0xFF079770), Color(0xFFE9F6F2), Color(0xFF58DDB0), Color(0xFF213730)),
     UPLOAD(Color(0xFF649224), Color(0xFFF1F5EB), Color(0xFFB3DC70), Color(0xFF303725)),
-    AI(Color(0xFF855EF3), Color(0xFFF4F1FE), Color(0xFFBCA0FF), Color(0xFF322D3D)),
-    EXTENSION(Color(0xFFB34ED5), Color(0xFFF8EFFB), Color(0xFFE39AF5), Color(0xFF382C3C)),
+    // AI 与扩展使用蓝绿功能色，避免高亮紫色抢占视觉层级；市场入口复用 EXTENSION。
+    AI(Color(0xFF3D73D9), Color(0xFFEAF1FF), Color(0xFF8CB5FF), Color(0xFF26364F)),
+    EXTENSION(Color(0xFF138C78), Color(0xFFE6F6F1), Color(0xFF67D6B7), Color(0xFF1D3B35)),
     FOLDER(Color(0xFFB07C07), Color(0xFFF8F3E9), Color(0xFFFFD16A), Color(0xFF3D3524)),
     DOCUMENT(Color(0xFF427FEB), Color(0xFFEEF3FD), Color(0xFF92B8FF), Color(0xFF2B313D)),
     CODE(Color(0xFF168E96), Color(0xFFEAF5F6), Color(0xFF6FD5D9), Color(0xFF253637)),
@@ -26,18 +27,19 @@ internal enum class KiyoriIconRole(
     VIDEO(Color(0xFFD56432), Color(0xFFFBF1ED), Color(0xFFFFA57E), Color(0xFF3D2E27)),
     AUDIO(Color(0xFFD74B88), Color(0xFFFBEFF4), Color(0xFFFF94C5), Color(0xFF3D2B33)),
     SECURITY(Color(0xFF7B8D29), Color(0xFFF3F5EC), Color(0xFFC6DE75), Color(0xFF343826)),
-    HISTORY(Color(0xFFBB761E), Color(0xFFF9F3EB), Color(0xFFFFC178), Color(0xFF3D3326)),
+    HISTORY(Color(0xFFB65F0B), Color(0xFFFFF1DD), Color(0xFFFFC16D), Color(0xFF46301A)),
     APPEARANCE(Color(0xFFDD5874), Color(0xFFFCF0F2), Color(0xFFFFA0B4), Color(0xFF3D2D30)),
     TOOLS(Color(0xFFC76E2E), Color(0xFFFAF2EC), Color(0xFFFFB978), Color(0xFF3D3126)),
     BACKUP(Color(0xFF676FDF), Color(0xFFF1F2FC), Color(0xFFAEB4FF), Color(0xFF2F303D)),
-    NETWORK(Color(0xFF1792A9), Color(0xFFEAF5F7), Color(0xFF69D7E8), Color(0xFF243639)),
+    // 网络日志与源码都使用冷色系，但网络身份偏蓝、源码偏青，避免相邻入口视觉合并。
+    NETWORK(Color(0xFF2877B8), Color(0xFFEAF3FB), Color(0xFF7EB8F0), Color(0xFF263746)),
     WARNING(Color(0xFFA77F10), Color(0xFFF7F3E9), Color(0xFFF7D66C), Color(0xFF3C3624)),
     DANGER(Color(0xFFE45160), Color(0xFFFDEFF1), Color(0xFFFF929D), Color(0xFF3D2B2D)),
     SUCCESS(Color(0xFF30975E), Color(0xFFECF6F1), Color(0xFF7DDD9F), Color(0xFF27372D)),
-    FAVORITE(Color(0xFFAC7D14), Color(0xFFF8F3EA), Color(0xFFF6D072), Color(0xFF3C3525)),
+    FAVORITE(Color(0xFFD64F73), Color(0xFFFDEBF0), Color(0xFFFF9EB8), Color(0xFF452833)),
     STORAGE(Color(0xFF7D7DAE), Color(0xFFF3F3F8), Color(0xFFC1BBED), Color(0xFF33323A)),
     READING(Color(0xFF40937D), Color(0xFFEEF5F3), Color(0xFF87D8BA), Color(0xFF293731)),
-    AUTOMATION(Color(0xFF9866CA), Color(0xFFF6F1FA), Color(0xFFD5A7F3), Color(0xFF362E3B)),
+    AUTOMATION(Color(0xFF147F91), Color(0xFFE8F6F8), Color(0xFF70D1DF), Color(0xFF203B42)),
     BOOKMARK(Color(0xFF566EF0), Color(0xFFF0F2FE), Color(0xFF9EAEFF), Color(0xFF2D2F3D)),
     MEDIA_DISCOVERY(Color(0xFFD34CB3), Color(0xFFFBEFF8), Color(0xFFFA96DE), Color(0xFF3C2B38)),
     DIAGNOSTICS(Color(0xFFDA5F4B), Color(0xFFFCF1EF), Color(0xFFFFA38E), Color(0xFF3D2E2A)),
@@ -62,7 +64,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "KiyoriAiSparkle", "Assistant", "AutoAwesome", "Lightbulb", "Memory", "Psychology",
     "Science", "SmartToy" -> KiyoriIconRole.AI
     "Dashboard", "Extension", "Store" -> KiyoriIconRole.EXTENSION
-    "Apps" -> KiyoriIconRole.TOOLS
+    "Apps", "BusinessCenter" -> KiyoriIconRole.TOOLS
     "Widgets" -> KiyoriIconRole.NETWORK
     "CreateNewFolder", "DriveFileMove", "Folder", "FolderCopy", "FolderOpen",
     "FolderSpecial", "SnippetFolder", "WorkOutline", "Workspaces" -> KiyoriIconRole.FOLDER
@@ -102,7 +104,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Bookmarks", "Bookmark", "BookmarkBorder" -> KiyoriIconRole.BOOKMARK
     "Radar" -> KiyoriIconRole.MEDIA_DISCOVERY
     "BugReport" -> KiyoriIconRole.DIAGNOSTICS
-    "Tune" -> KiyoriIconRole.SITE_SETTINGS
+    "Tune", "WebAsset" -> KiyoriIconRole.SITE_SETTINGS
     "ExitToApp", "Logout" -> KiyoriIconRole.EXIT
     "Settings" -> KiyoriIconRole.SETTINGS
     "Class", "CreditCard", "Label", "SdCard", "Storage",

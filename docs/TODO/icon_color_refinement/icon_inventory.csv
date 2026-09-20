@@ -218,7 +218,6 @@ material,Api,app/src/main/java/com/ai/assistance/operit/ui/features/packages/scr
 material,Api,app/src/main/java/com/ai/assistance/operit/ui/features/settings/sections/ModelApiSettingsSection.kt,836,CODE,identity on neutral surfaces; explicit state/content tint preserved
 material,AppShortcut,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/shellexecutor/ShellCommandManager.kt,100,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Apps,app/src/main/java/com/ai/assistance/operit/ui/common/NavItem.kt,48,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
-material,Apps,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,38,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
 material,Apps,app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/MCPPackageDetailsDialog.kt,697,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
 material,Apps,app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/PackageDetailsDialog.kt,789,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
 material,Apps,app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageCategoryFilterRow.kt,101,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
@@ -328,7 +327,7 @@ material,AutoMode,app/src/main/java/com/ai/assistance/operit/ui/features/package
 material,AutoMode,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/autoglm/AutoGlmOneClickToolScreen.kt,248,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,AutoMode,app/src/main/java/com/ai/assistance/operit/ui/main/screens/ScreenRouteRegistry.kt,317,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,AutoMode,app/src/main/java/com/ai/assistance/operit/ui/main/screens/ScreenRouteRegistry.kt,326,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
-material,Backup,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,48,BACKUP,identity on neutral surfaces; explicit state/content tint preserved
+material,Backup,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,50,BACKUP,identity on neutral surfaces; explicit state/content tint preserved
 material,Backup,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriApplicationSettingsPages.kt,291,BACKUP,identity on neutral surfaces; explicit state/content tint preserved
 material,Backup,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriSettingsHomePage.kt,202,BACKUP,identity on neutral surfaces; explicit state/content tint preserved
 material,Backup,app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScreen.kt,717,BACKUP,identity on neutral surfaces; explicit state/content tint preserved
@@ -336,7 +335,7 @@ material,Badge,app/src/main/java/com/ai/assistance/operit/ui/common/icons/Kiyori
 material,BarChart,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatStatisticsSheet.kt,87,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,BarChart,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriApplicationSettingsPages.kt,205,AUTOMATION,identity on neutral surfaces; explicit state/content tint preserved
 material,BatteryChargingFull,app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriPermissionPresentation.kt,323,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Block,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,42,DANGER,identity on neutral surfaces; explicit state/content tint preserved
+material,Block,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,43,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,Block,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/agent/AgentChatInputSection.kt,2985,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,Block,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/classic/ClassicChatSettingsBar.kt,515,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,Block,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/classic/ClassicChatSettingsBar.kt,669,DANGER,identity on neutral surfaces; explicit state/content tint preserved
@@ -376,6 +375,7 @@ material,Build,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/sc
 material,Build,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/uidebugger/UIDebuggerComponents.kt,171,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
 material,Build,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/uidebugger/UIDebuggerComponents.kt,279,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
 material,Build,app/src/main/java/com/ai/assistance/operit/ui/main/screens/ScreenRouteRegistry.kt,180,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
+material,BusinessCenter,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,39,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
 material,CalendarToday,app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/UnifiedMarketDetailEntryScreen.kt,774,HISTORY,identity on neutral surfaces; explicit state/content tint preserved
 material,Call,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/apppermissions/AppPermissionsScreen.kt,125,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Call,app/src/main/java/com/ai/assistance/operit/ui/features/workflow/components/NodeActionMenu.kt,75,READING,identity on neutral surfaces; explicit state/content tint preserved
@@ -666,7 +666,7 @@ material,CloudUpload,app/src/main/java/com/ai/assistance/operit/ui/features/sett
 material,CloudUpload,app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/BackupManagementCards.kt,313,UPLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,CloudUpload,app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/BackupManagementCards.kt,372,UPLOAD,identity on neutral surfaces; explicit state/content tint preserved
 material,CloudUpload,app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/BackupManagementCards.kt,396,UPLOAD,identity on neutral surfaces; explicit state/content tint preserved
-material,Code,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,41,CODE,identity on neutral surfaces; explicit state/content tint preserved
+material,Code,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,42,CODE,identity on neutral surfaces; explicit state/content tint preserved
 material,Code,app/src/main/java/com/ai/assistance/operit/ui/features/about/screens/KiyoriOpenSourceLicensesPage.kt,96,CODE,identity on neutral surfaces; explicit state/content tint preserved
 material,Code,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/MessageEditor.kt,548,CODE,identity on neutral surfaces; explicit state/content tint preserved
 material,Code,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/DialogComponents.kt,96,CODE,identity on neutral surfaces; explicit state/content tint preserved
@@ -846,7 +846,7 @@ material,DeleteOutline,app/src/main/java/com/ai/assistance/operit/ui/features/to
 material,DeleteOutline,app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserTopBar.kt,742,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteOutline,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomeManager.kt,138,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteOutline,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileSearchPage.kt,290,DANGER,identity on neutral surfaces; explicit state/content tint preserved
-material,DeleteSweep,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,47,DANGER,identity on neutral surfaces; explicit state/content tint preserved
+material,DeleteSweep,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,49,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteSweep,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatArea.kt,1029,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteSweep,app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWindowsScreen.kt,103,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,DeleteSweep,app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/ModelNameTagEditor.kt,478,DANGER,identity on neutral surfaces; explicit state/content tint preserved
@@ -1019,7 +1019,7 @@ material,ErrorOutline,app/src/main/java/com/ai/assistance/operit/ui/features/web
 material,ErrorOutline,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriAdBlockSettingsPage.kt,1206,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,EventNote,app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/MemoryLibraryContent.kt,255,DOCUMENT,identity on neutral surfaces; explicit state/content tint preserved
 material,EventNote,app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/MemoryLibraryContent.kt,297,DOCUMENT,identity on neutral surfaces; explicit state/content tint preserved
-material,ExitToApp,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,49,EXIT,identity on neutral surfaces; explicit state/content tint preserved
+material,ExitToApp,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,51,EXIT,identity on neutral surfaces; explicit state/content tint preserved
 material,ExpandLess,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/OpenAIWebSearchToolResultDisplay.kt,428,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ExpandLess,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/OpenAIWebSearchToolResultDisplay.kt,469,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,ExpandLess,app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/ConversationDetailsScreen.kt,534,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1204,8 +1204,8 @@ material,FormatListBulleted,app/src/main/java/com/ai/assistance/operit/ui/featur
 material,FormatListBulleted,app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/SpeechServicesSettingsScreen.kt,2310,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,FormatListBulleted,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/texttospeech/TextToSpeechScreen.kt,405,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,FormatSize,app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/BrowserReaderScreen.kt,378,APPEARANCE,identity on neutral surfaces; explicit state/content tint preserved
-material,Forum,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,74,READING,identity on neutral surfaces; explicit state/content tint preserved
-material,Forum,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,110,READING,identity on neutral surfaces; explicit state/content tint preserved
+material,Forum,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,80,READING,identity on neutral surfaces; explicit state/content tint preserved
+material,Forum,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,116,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Forum,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt,2504,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Forum,app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageCategoryUiPolicy.kt,442,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Forum,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriApplicationSettingsPages.kt,142,READING,identity on neutral surfaces; explicit state/content tint preserved
@@ -1285,7 +1285,7 @@ material,Info,app/src/main/java/com/ai/assistance/operit/ui/common/NavItem.kt,49
 material,Info,app/src/main/java/com/ai/assistance/operit/ui/common/composedsl/ToolPkgComposeDslScreen.kt,4601,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Info,app/src/main/java/com/ai/assistance/operit/ui/common/composedsl/ToolPkgComposeDslScreen.kt,4605,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Info,app/src/main/java/com/ai/assistance/operit/ui/common/displays/UIAutomationProgressOverlay.kt,529,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,Info,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,45,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,Info,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,47,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Info,app/src/main/java/com/ai/assistance/operit/ui/features/about/screens/AboutScreen.kt,232,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Info,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatArea.kt,1224,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Info,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt,1549,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1538,7 +1538,7 @@ material,Memory,app/src/main/java/com/ai/assistance/operit/ui/features/packages/
 material,Memory,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/shellexecutor/ShellCommandManager.kt,51,AI,identity on neutral surfaces; explicit state/content tint preserved
 material,Menu,app/src/main/java/com/ai/assistance/operit/ui/main/components/AppContent.kt,336,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,Menu,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriCollapsingSettingsPage.kt,272,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,MenuBook,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,40,READING,identity on neutral surfaces; explicit state/content tint preserved
+material,MenuBook,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,41,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,MenuBook,app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentEditorScreen.kt,156,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,MenuBook,app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentHomeScreen.kt,19,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,MenuBook,app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/MemoryLibraryContent.kt,296,READING,identity on neutral surfaces; explicit state/content tint preserved
@@ -1645,7 +1645,7 @@ material,PendingActions,app/src/main/java/com/ai/assistance/operit/ui/features/m
 material,People,app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ModelPromptsSettingsScreen.kt,900,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,PermPhoneMsg,app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriPermissionPresentation.kt,251,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Person,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/CharacterSelectorPanel.kt,369,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
-material,Person,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,181,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
+material,Person,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,187,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,Person,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt,2614,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,Person,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/bubble/BubbleUserMessageComposable.kt,378,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,Person,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/bubble/BubbleUserMessageComposable.kt,659,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
@@ -1678,7 +1678,7 @@ material,PhotoLibrary,app/src/main/java/com/kiyori/integration/operit/onboarding
 material,PictureAsPdf,app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentHomeScreen.kt,16,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,PictureAsPdf,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/utils/FileUtils.kt,28,DANGER,identity on neutral surfaces; explicit state/content tint preserved
 material,PictureAsPdf,app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/BrowserToolboxDrawer.kt,26,DANGER,identity on neutral surfaces; explicit state/content tint preserved
-material,PictureInPictureAlt,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,136,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
+material,PictureInPictureAlt,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHeader.kt,142,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,app/src/main/java/com/ai/assistance/operit/ui/common/displays/UIAutomationProgressOverlay.kt,505,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,app/src/main/java/com/ai/assistance/operit/ui/common/displays/UIAutomationProgressOverlay.kt,527,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,PlayArrow,app/src/main/java/com/ai/assistance/operit/ui/common/displays/VirtualDisplayOverlay.kt,1264,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
@@ -1731,7 +1731,7 @@ material,Portrait,app/src/main/java/com/ai/assistance/operit/ui/features/chat/co
 material,Portrait,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/classic/ClassicChatSettingsBar.kt,1494,ACCOUNT,identity on neutral surfaces; explicit state/content tint preserved
 material,PriorityHigh,app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ChatHistorySettingsScreen.kt,1037,WARNING,identity on neutral surfaces; explicit state/content tint preserved
 material,PriorityHigh,app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ChatHistorySettingsScreen.kt,1154,WARNING,identity on neutral surfaces; explicit state/content tint preserved
-material,PrivacyTip,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,39,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
+material,PrivacyTip,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,40,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
 material,PrivacyTip,app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriMoreFeaturesSettingsPage.kt,102,SECURITY,identity on neutral surfaces; explicit state/content tint preserved
 material,Psychology,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/agent/AgentChatInputSection.kt,1777,AI,identity on neutral surfaces; explicit state/content tint preserved
 material,Psychology,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/agent/AgentChatInputSection.kt,1824,AI,identity on neutral surfaces; explicit state/content tint preserved
@@ -1874,7 +1874,7 @@ material,ScreenshotMonitor,app/src/main/java/com/ai/assistance/operit/ui/floatin
 material,SdCard,app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/FileManager.kt,184,STORAGE,identity on neutral surfaces; explicit state/content tint preserved
 material,SdCard,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/shellexecutor/ShellCommandManager.kt,121,STORAGE,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardWebVisitTool.kt,381,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
-material,Search,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,46,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
+material,Search,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,48,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,app/src/main/java/com/ai/assistance/operit/ui/features/about/screens/KiyoriOpenSourceLicensesPage.kt,128,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/AttachmentSelector.kt,753,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Search,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt,722,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
@@ -2094,7 +2094,7 @@ material,SwapVert,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox
 material,SyncAlt,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt,156,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,SyncAlt,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt,159,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
 material,SyncAlt,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerToolboxDrawer.kt,29,NEUTRAL,identity on neutral surfaces; explicit state/content tint preserved
-material,SystemUpdate,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,44,HISTORY,identity on neutral surfaces; explicit state/content tint preserved
+material,SystemUpdate,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,46,HISTORY,identity on neutral surfaces; explicit state/content tint preserved
 material,TableChart,app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentHomeScreen.kt,17,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
 material,TableChart,app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/utils/FileUtils.kt,30,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
 material,TableView,app/src/main/java/com/ai/assistance/operit/ui/main/screens/ScreenRouteRegistry.kt,280,SUCCESS,identity on neutral surfaces; explicit state/content tint preserved
@@ -2137,7 +2137,6 @@ material,TouchApp,app/src/main/java/com/ai/assistance/operit/ui/features/websess
 material,TouchApp,app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionWebElementOverlays.kt,539,TOOLS,identity on neutral surfaces; explicit state/content tint preserved
 material,Translate,app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/CharacterCardDialog.kt,385,READING,identity on neutral surfaces; explicit state/content tint preserved
 material,Translate,app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/BrowserToolboxDrawer.kt,22,READING,identity on neutral surfaces; explicit state/content tint preserved
-material,Tune,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,43,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Tune,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt,2296,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Tune,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/agent/AgentChatInputSection.kt,985,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Tune,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/agent/AgentChatInputSection.kt,1305,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
@@ -2294,6 +2293,7 @@ material,WbSunny,app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt,74
 material,Web,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/ToolDisplayComponents.kt,569,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Web,app/src/main/java/com/ai/assistance/operit/ui/features/demo/components/PermissionLevelCard.kt,1458,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
 material,Web,app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionHistorySheet.kt,786,BROWSER,identity on neutral surfaces; explicit state/content tint preserved
+material,WebAsset,app/src/main/java/com/ai/assistance/operit/ui/common/icons/KiyoriActionIcons.kt,45,SITE_SETTINGS,identity on neutral surfaces; explicit state/content tint preserved
 material,Whatshot,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/agent/AgentChatInputSection.kt,2035,WARNING,identity on neutral surfaces; explicit state/content tint preserved
 material,Whatshot,app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/classic/ClassicChatSettingsBar.kt,607,WARNING,identity on neutral surfaces; explicit state/content tint preserved
 material,Widgets,app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/WorkspaceSetup.kt,219,NETWORK,identity on neutral surfaces; explicit state/content tint preserved

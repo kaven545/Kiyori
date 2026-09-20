@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +26,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.rememberAsyncImagePainter
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.resolveKiyoriIconColors
 
 private const val CHAT_HEADER_CHARACTER_NAME_MAX_LENGTH = 12
 
@@ -47,7 +50,10 @@ fun ChatHeader(
         onCharacterClick: () -> Unit
 ) {
         val displayCharacterName = activeCharacterName.toChatHeaderName()
-        val historyColors = com.ai.assistance.operit.ui.components.kiyoriIconColors(Icons.Outlined.Forum)
+        val historyColors = resolveKiyoriIconColors(
+                KiyoriIconRole.BOOKMARK,
+                MaterialTheme.colorScheme.background.luminance() < 0.5f,
+        )
         val floatingColors = com.ai.assistance.operit.ui.components.kiyoriIconColors(Icons.Rounded.PictureInPictureAlt)
         val characterColors = com.ai.assistance.operit.ui.components.kiyoriIconColors(Icons.Rounded.Person)
 
