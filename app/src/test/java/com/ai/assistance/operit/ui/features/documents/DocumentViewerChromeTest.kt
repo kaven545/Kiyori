@@ -96,7 +96,7 @@ class DocumentViewerChromeTest {
     /** 导航统一由 Shell 情境行承载，画布不再绘制重复控件。 */
     @Test fun `paged formats route navigation into the shell context row`() {
         listOf(DocumentKind.PDF, DocumentKind.DOCX, DocumentKind.XLSX, DocumentKind.PPTX).forEach {
-            assertEquals(it.name, if (it == DocumentKind.PDF) DocumentViewerContextRow.PDF_PAGE else DocumentViewerContextRow.OFFICE_PAGE, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
+            assertEquals(it.name, when (it) { DocumentKind.PDF -> DocumentViewerContextRow.PDF_PAGE; DocumentKind.XLSX -> DocumentViewerContextRow.SHEET; else -> DocumentViewerContextRow.OFFICE_PAGE }, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
         }
     }
 
@@ -126,9 +126,9 @@ class DocumentViewerChromeTest {
         assertFalse(last.getValue(DocumentNavigationAction.ZOOM_IN).enabled)
     }
 
-    @Test fun `writer zipper is excluded from reading and other formats`() {
+    @Test fun `writer and spreadsheet zippers are excluded from reading and other formats`() {
         DocumentKind.entries.forEach { kind -> DocumentViewerMode.entries.forEach { mode ->
-            assertEquals(kind == DocumentKind.DOCX && mode != DocumentViewerMode.READ, documentViewerHasZipper(kind, mode))
+            assertEquals((kind == DocumentKind.DOCX || kind == DocumentKind.XLSX) && mode != DocumentViewerMode.READ, documentViewerHasZipper(kind, mode))
         } }
     }
 
@@ -138,6 +138,17 @@ class DocumentViewerChromeTest {
         assertFalse(documentViewerZipperItem(single, 0.0).enabled)
         assertFalse(documentViewerZipperItem(single.copy(busy = true), 200.0).enabled)
         assertFalse(documentViewerZipperItem(single.copy(ready = false), 200.0).enabled)
+    }
+
+    @Test fun `sheet tabs leave context row while slides retain part navigation`() {
+        assertTrue(documentViewerHasSheetTabs(DocumentKind.XLSX))
+        assertFalse(documentViewerHasContextParts(DocumentKind.XLSX))
+        assertTrue(documentViewerHasContextParts(DocumentKind.PPTX))
+        assertFalse(documentViewerHasPageNavigation(DocumentKind.XLSX))
+        assertTrue(documentViewerHasCellNavigation(DocumentKind.XLSX))
+        val items = documentViewerNavigationItems(DocumentNavigationFacts(ready = true, count = 1)).associateBy { it.action }
+        assertTrue(items.getValue(DocumentNavigationAction.GO_TO_CELL).enabled)
+        assertEquals(DOCUMENT_SHEET_HEADERS_PENDING, items.getValue(DocumentNavigationAction.HEADERS).blockedReason)
     }
 
     @Test fun `opened count cannot be negative`() {

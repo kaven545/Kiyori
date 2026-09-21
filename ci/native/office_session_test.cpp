@@ -46,6 +46,9 @@ struct Runtime {
     bool saveSuccess = true;
     bool badSize = false;
     bool ignorePartSwitch = false;
+    long usedColumn = 12;
+    long usedRow = 30;
+    bool failSheetGeometry = false;
     std::string error;
     std::string lastUrl;
     std::string lastOptions;
@@ -104,6 +107,14 @@ void setup(Runtime& state) {
         expect(type >= 0 && type <= 2 && x == 100 && y == 200);
         runtime->error.clear();
         doc(p)->callback(LOK_CALLBACK_INVALIDATE_VISIBLE_CURSOR, "100, 200, 0, 240", doc(p)->callbackData);
+    };
+    api.getDataArea = [](LibreOfficeKitDocument* p, long part, long* column, long* row) {
+        expect(part == doc(p)->part); *column = runtime->usedColumn; *row = runtime->usedRow;
+        runtime->error.clear();
+    };
+    api.getCommandValues = [](LibreOfficeKitDocument*, const char* command) -> char* {
+        expect(std::string(command) == ".uno:SheetGeometryData?columns=true&rows=true&sizes=true&hidden=true&filtered=true");
+        return runtime->failSheetGeometry ? nullptr : strdup("{\"commandName\":\".uno:SheetGeometryData\"}");
     };
     api.getPartName = [](LibreOfficeKitDocument*, int part) { return strdup((std::string("工作表😀") + std::to_string(part)).c_str()); };
     api.getPart = [](LibreOfficeKitDocument* p) { return doc(p)->part; };
@@ -287,6 +298,14 @@ int main() {
             expect(session.partNames() == std::vector<std::string>({"工作表😀0", "工作表😀1", "工作表😀2"}));
             auto switched = session.setPart(2);
             expect(switched.currentPart == 2 && state.selectedPart == 2);
+            auto sheet = session.sheetGeometry();
+            expect(sheet.size() == 4 && sheet[0] == "2" && sheet[1] == "12" && sheet[2] == "30");
+            state.usedRow = -1;
+            rejected([&] { session.sheetGeometry(); });
+            state.usedRow = 30;
+            state.failSheetGeometry = true;
+            rejected([&] { session.sheetGeometry(); });
+            state.failSheetGeometry = false;
             rejected([&] { session.setPart(3); });
             state.ignorePartSwitch = true;
             rejected([&] { session.setPart(1); });
@@ -304,6 +323,17 @@ int main() {
             Session session(&state.office);
             rejected([&] { session.open("/mismatch.docx", LOK_DOCTYPE_TEXT); });
             expect(state.live == 1); // 错误打开仍持有资源，直到明确关闭。
+            session.close();
+        }
+        // 短函数表与缺失指针必须在调用前失败；不允许回到旧 geometry 路径冒充成功。
+        for (int fault = 0; fault < 4; ++fault) {
+            setup(state); state.nextType = LOK_DOCTYPE_SPREADSHEET;
+            if (fault == 0) state.docApi.nSize = offsetof(LibreOfficeKitDocumentClass, paintPartTile) + sizeof(state.docApi.paintPartTile);
+            if (fault == 1) state.docApi.nSize = offsetof(LibreOfficeKitDocumentClass, getDataArea) + sizeof(state.docApi.getDataArea) - 1;
+            if (fault == 2) state.docApi.getDataArea = nullptr;
+            if (fault == 3) state.docApi.getCommandValues = nullptr;
+            Session session(&state.office);
+            rejected([&] { session.open("/short.xlsx", LOK_DOCTYPE_SPREADSHEET); });
             session.close();
         }
         const auto size = state.api.nSize;

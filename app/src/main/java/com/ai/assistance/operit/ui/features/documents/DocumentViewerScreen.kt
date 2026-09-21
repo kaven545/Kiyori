@@ -193,6 +193,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             onBack = onHome, backEnabled = !busy, openedCount = workspace.openedDocuments.size,
             actions = documentViewerTopActions(capabilities, workspace.openedDocuments.size),
             onAction = onAction, onBlocked = { notice = it },
+            secondRow = if (documentViewerHasSheetTabs(document.kind)) { {
+                DocumentViewerPartTabs(navigation.snapshot) { notice = it }
+            } } else null,
             findBar = if (find) { {
                 DocumentViewerFindBar(mode, search, { search = it }, results, matchIndex,
                     replacement, { replacement = it }, showReplace, { showReplace = it },
@@ -215,7 +218,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     DocumentViewerNarrationRow(narration.state, narration::pause, narration::resume,
                         narration::setRate, narration::stop)
                 } }
-                DocumentViewerContextRow.PDF_PAGE, DocumentViewerContextRow.OFFICE_PAGE -> { {
+                DocumentViewerContextRow.PDF_PAGE, DocumentViewerContextRow.OFFICE_PAGE, DocumentViewerContextRow.SHEET -> { {
                     DocumentViewerNavigationRow(document.kind, navigation) { notice = it }
                 } }
                 DocumentViewerContextRow.NONE -> null

@@ -162,6 +162,9 @@ extern "C" JNIEXPORT jlongArray JNICALL JNI_OFFICE(setPartNative)(JNIEnv* env, j
 extern "C" JNIEXPORT jobjectArray JNICALL JNI_OFFICE(partNamesNative)(JNIEnv* env, jobject) {
     return invoke<jobjectArray>(env, nullptr, [&] { return byteStrings(env, current().partNames()); });
 }
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_OFFICE(sheetGeometryNative)(JNIEnv* env, jobject) {
+    return invoke<jobjectArray>(env, nullptr, [&] { return byteStrings(env, current().sheetGeometry()); });
+}
 extern "C" JNIEXPORT void JNICALL JNI_OFFICE(postCommandNative)(JNIEnv* env, jobject, jbyteArray command, jbyteArray arguments) {
     invoke(env, false, [&] { current().postCommand(bytes(env, command, 256), bytes(env, arguments, 65536)); return true; });
 }

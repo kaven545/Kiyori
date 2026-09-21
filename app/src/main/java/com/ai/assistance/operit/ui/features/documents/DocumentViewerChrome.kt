@@ -25,7 +25,7 @@ internal data class DocumentViewerBarItem(
 }
 
 /** 底部五格之上的一条；内容随格式与状态变化，与五格同组显隐。 */
-internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, NARRATION, PDF_PAGE, OFFICE_PAGE }
+internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, NARRATION, PDF_PAGE, OFFICE_PAGE, SHEET }
 
 /**
  * Shell 需要的能力快照。全部由调用方从 Workspace / 引擎当前值投影，
@@ -92,6 +92,7 @@ internal fun documentViewerContextRow(kind: DocumentKind, mode: DocumentViewerMo
     mode == DocumentViewerMode.READ -> DocumentViewerContextRow.CHAPTER
     mode == DocumentViewerMode.EDIT -> DocumentViewerContextRow.EDIT_TOOLS
     kind == DocumentKind.PDF -> DocumentViewerContextRow.PDF_PAGE
+    kind == DocumentKind.XLSX -> DocumentViewerContextRow.SHEET
     kind.office -> DocumentViewerContextRow.OFFICE_PAGE
     else -> DocumentViewerContextRow.NONE
 }
@@ -103,7 +104,7 @@ private fun barItem(action: DocumentViewerAction, label: String, selected: Boole
     DocumentViewerBarItem(action, label, selected = selected && blocked == null,
         enabled = blocked == null, blockedReason = blocked)
 
-internal enum class DocumentNavigationAction { ZOOM_OUT, FIT, ZOOM_IN, PREVIOUS, NEXT, SEEK, PART }
+internal enum class DocumentNavigationAction { ZOOM_OUT, FIT, ZOOM_IN, PREVIOUS, NEXT, SEEK, PART, GO_TO_CELL, HEADERS }
 internal data class DocumentNavigationItem(val action: DocumentNavigationAction, val label: String, val blockedReason: String? = null) {
     val enabled: Boolean get() = blockedReason == null
 }
@@ -125,6 +126,8 @@ internal fun documentViewerNavigationItems(facts: DocumentNavigationFacts): List
             DocumentNavigationAction.PREVIOUS -> "上一页" to "已经是第一页".takeIf { facts.index <= 0 }
             DocumentNavigationAction.NEXT -> "下一页" to "已经是最后一页".takeIf { facts.index >= facts.count - 1 }
             DocumentNavigationAction.SEEK -> "页面定位" to "当前只有一页".takeIf { facts.count <= 1 }
+            DocumentNavigationAction.GO_TO_CELL -> "跳转到单元格" to null
+            DocumentNavigationAction.HEADERS -> "行列标题" to DOCUMENT_SHEET_HEADERS_PENDING
             DocumentNavigationAction.PART -> "切换页面" to "当前没有可切换的页面".takeIf { facts.count <= 1 }
         }
         DocumentNavigationItem(action, label, blocked ?: reason)
@@ -132,9 +135,12 @@ internal fun documentViewerNavigationItems(facts: DocumentNavigationFacts): List
 }
 
 internal fun documentViewerHasZipper(kind: DocumentKind, mode: DocumentViewerMode): Boolean =
-    kind == DocumentKind.DOCX && mode != DocumentViewerMode.READ
+    (kind == DocumentKind.DOCX || kind == DocumentKind.XLSX) && mode != DocumentViewerMode.READ
 internal fun documentViewerHasPageSlider(kind: DocumentKind): Boolean = kind == DocumentKind.DOCX
-internal fun documentViewerHasContextParts(kind: DocumentKind): Boolean = kind == DocumentKind.XLSX || kind == DocumentKind.PPTX
+internal fun documentViewerHasContextParts(kind: DocumentKind): Boolean = kind == DocumentKind.PPTX
+internal fun documentViewerHasPageNavigation(kind: DocumentKind): Boolean = kind != DocumentKind.XLSX
+internal fun documentViewerHasCellNavigation(kind: DocumentKind): Boolean = kind == DocumentKind.XLSX
+internal const val DOCUMENT_SHEET_HEADERS_PENDING = "行列标题尚未实现：原生可见区域、冻结行列及从右向左工作表尚未与画布同步，避免显示错位标题"
 
 /** 单页放大后也能纵向滚动，拉链不能用页数作为启用条件。 */
 internal fun documentViewerZipperItem(facts: DocumentNavigationFacts, maximumTop: Double): DocumentNavigationItem =

@@ -42,6 +42,7 @@ public:
     Description describe();
     Description setPart(int part);
     std::vector<std::string> partNames();
+    std::vector<std::string> sheetGeometry();
     void postCommand(const std::string& command, const std::string& arguments);
     void commitText(const std::string& command, const std::string& text);
     std::vector<std::string> takeCommandResults();

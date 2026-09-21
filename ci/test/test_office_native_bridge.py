@@ -60,7 +60,8 @@ class OfficeNativeBridgeTest(TestCase):
             include = ["-I", java_home + "/include", "-I", java_home + "/include/linux"]
             bridge = directory + "/libkiyori_office_bridge.so"
             run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pthread", "-fPIC", "-shared",
-                 *include, path(CORE / "office_session.cpp"), path(CORE / "office_jni.cpp"), "-ldl", "-o", bridge])
+                 *include, path(CORE / "office_session.cpp"), path(CORE / "office_jni.cpp"),
+                 "-Wl,--version-script=" + path(CORE / "office_exports.map"), "-ldl", "-o", bridge])
             run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", *include,
                  "-I", path(CORE),
                  path(ROOT / "ci/native/office_bootstrap_probe.cpp"), "-o", directory + "/liblo-native-code.so"])

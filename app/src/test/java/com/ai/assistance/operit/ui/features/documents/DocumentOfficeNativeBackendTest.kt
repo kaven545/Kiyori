@@ -319,9 +319,24 @@ class DocumentOfficeNativeBackendTest {
         backend.close()
     }
 
+    @Test fun `Calc geometry publishes used range with current part and never dispatches a command`() = runTest {
+        val port = Port().also { it.geometry = longArrayOf(1, 3, 0, 50000, 60000, -1) }
+        val backend = DocumentOfficeNativeBackend(port)
+        backend.open(DocumentOfficeSource("/private/sheet.xlsx", DocumentKind.XLSX, "sheet", 0)) {}
+        val first = requireNotNull(backend.geometry().sheet)
+        assertEquals(0, first.part); assertEquals(DocumentCellAddress(2, 4), first.lastUsed)
+        assertEquals(3600.0, first.usedWidth, 0.0)
+        backend.setPart(2)
+        assertEquals(2, requireNotNull(backend.geometry().sheet).part)
+        assertTrue(port.submittedCommands.isEmpty())
+        backend.close()
+    }
+
     private inner class Port : DocumentOfficeNativePort {
         var interactionValues = arrayOf("0", "1", "", "", "", "", "true").map { it.toByteArray() }.toTypedArray()
         val selections = mutableListOf<Triple<Int, Int, Int>>()
+        override fun sheetGeometryNative(): Array<ByteArray> = arrayOf(selectedPart.toString(), "2", "4",
+            """{"commandName":".uno:SheetGeometryData","columns":{"sizes":"1200:16383 ","hidden":"0:16383 ","filtered":"0:16383 "},"rows":{"sizes":"300:1048575 ","hidden":"0:1048575 ","filtered":"0:1048575 "}}""").map { it.toByteArray() }.toTypedArray()
         override fun interactionNative() = interactionValues
         override fun selectTextNative(type: Int, x: Int, y: Int) { selections += Triple(type, x, y) }
         var revision = 0L

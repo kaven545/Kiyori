@@ -129,10 +129,12 @@ void Session::checkError(const char* operation) {
 void Session::validateDocument(LibreOfficeKitDocument* document) {
     require(document && document->pClass, "Office load returned no document");
     const auto* api = document->pClass;
-    require(api->nSize >= offsetof(LibreOfficeKitDocumentClass, paintPartTile) + sizeof(api->paintPartTile) &&
+    // 新增查询位于 paintPartTile 之后；先覆盖 getDataArea 的完整字段，再读取任何新增指针。
+    require(api->nSize >= offsetof(LibreOfficeKitDocumentClass, getDataArea) + sizeof(api->getDataArea) &&
         api->destroy && api->saveAs && api->getDocumentType && api->getParts && api->getPart && api->setPart && api->getPartName &&
         api->paintTile && api->getTileMode && api->getDocumentSize && api->initializeForRendering &&
-        api->registerCallback && api->getPartPageRectangles && api->getView && api->setView && api->paintPartTile && api->postUnoCommand,
+        api->registerCallback && api->getPartPageRectangles && api->getView && api->setView && api->paintPartTile && api->postUnoCommand &&
+        api->getCommandValues && api->getDataArea,
         "Office document API version is incomplete");
 }
 
@@ -338,6 +340,27 @@ std::vector<std::string> Session::partNames() {
         names.emplace_back(text.get(), length);
     }
     return names;
+}
+
+std::vector<std::string> Session::sheetGeometry() {
+    checkDocument();
+    const auto* api = document_->pClass;
+    require(api->getDocumentType(document_) == LOK_DOCTYPE_SPREADSHEET, "Sheet geometry requires Calc");
+    const int part = api->getPart(document_);
+    require(part >= 0 && part < api->getParts(document_), "Sheet geometry part is invalid");
+    long column = -1, row = -1;
+    api->getDataArea(document_, part, &column, &row);
+    checkError("Office used range query failed");
+    require(column >= 0 && column < 16384 && row >= 0 && row < 1048576, "Office used range is invalid");
+    // 只读查询，不派发 UNO 编辑命令；尺寸包含隐藏/筛除状态，不能以默认行高列宽估算位置。
+    OwnedText json(api->getCommandValues(document_,
+        ".uno:SheetGeometryData?columns=true&rows=true&sizes=true&hidden=true&filtered=true"), &std::free);
+    checkError("Office sheet geometry query failed");
+    require(json != nullptr, "Office sheet geometry is unavailable");
+    const auto length = strnlen(json.get(), 4 * maximumText + 1);
+    require(length > 0 && length <= 4 * maximumText - 64, "Office sheet geometry exceeds budget");
+    require(api->getPart(document_) == part, "Office sheet changed during geometry query");
+    return {std::to_string(part), std::to_string(column), std::to_string(row), std::string(json.get(), length)};
 }
 
 Tile Session::paint(const TileSpec& spec) {

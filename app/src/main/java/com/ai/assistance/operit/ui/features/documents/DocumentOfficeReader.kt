@@ -202,7 +202,8 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     DisposableEffect(navigation) { onDispose { navigation.snapshot = DocumentCanvasNavigationSnapshot() } }
     val view = state.view
     if (view == null) {
-        SideEffect { navigation.snapshot = DocumentCanvasNavigationSnapshot() }
+        SideEffect { navigation.snapshot = navigation.snapshot.copy(facts = navigation.snapshot.facts.copy(ready = false),
+            invoke = {}, seek = {}, selectPart = {}, locate = { DocumentCellJumpResult(false, "工作表正在刷新，请稍后定位") }) }
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (problem == null) CircularProgressIndicator() else Text(problem.orEmpty(), Modifier.padding(24.dp))
         }
@@ -224,7 +225,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
         it.copy(scale = it.scale.coerceIn(minimum, maximum))
     }
     fun move(next: DocumentOfficeViewport) { viewportPart = geometry.currentPart; viewport = next }
-    fun bounded(next: DocumentOfficeViewport) = next.bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips)
+    fun bounded(next: DocumentOfficeViewport) = next.bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips, geometry.sheet)
     fun navigate(next: DocumentOfficeViewport) { rebound?.cancel(); rawGesture = null; move(bounded(next)) }
     LaunchedEffect(view.generation, geometry.currentPart, size, geometry.widthTwips, geometry.heightTwips) {
         rebound?.cancel(); rawGesture = null
@@ -236,6 +237,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
         if (writer) geometry.pages.getOrNull(index)?.let { navigate(position.copy(left = it.left.toDouble(), top = it.top.toDouble())) }
         else selectPart(index)
     }
+    val sheetBounds = geometry.sheet?.let { documentSheetBounds(it, size.width, size.height, position.scale) }
     val facts = DocumentNavigationFacts(ready = size.width > 0 && size.height > 0, busy = !enabled || selecting,
         index = pageIndex, count = pageCount, scale = position.scale, minimum = minimum, maximum = maximum)
     SideEffect {
@@ -248,7 +250,18 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                 DocumentNavigationAction.PREVIOUS -> page(pageIndex - 1)
                 DocumentNavigationAction.NEXT -> page(pageIndex + 1)
                 else -> Unit
-            } }, seek = { page(documentOfficePageFromFraction(it, pageCount)) }, selectPart = selectPart)
+            } }, seek = { page(documentOfficePageFromFraction(it, pageCount)) },
+            selectPart = { if (it != geometry.currentPart) selectPart(it) },
+            usedRange = geometry.sheet?.let { "已用范围 A1:${documentCellLabel(it.lastUsed)}" },
+            locate = { address ->
+                if (!enabled || engine.state.value.view != view) DocumentCellJumpResult(false, "工作表已变化，请等待页面刷新后重新定位")
+                else try {
+                    val sheet = requireNotNull(geometry.sheet) { "当前不是工作表" }
+                    val target = documentSheetLocate(sheet, documentCellAddress(address), position, size.width, size.height)
+                    navigate(target.viewport)
+                    DocumentCellJumpResult(true, target.note)
+                } catch (failure: IllegalArgumentException) { DocumentCellJumpResult(false, failure.message) }
+            })
     }
     LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
     // 回弹持有在 view==null 分支之外；新触摸中止旧动画，原始手势坐标不重复施加阻尼。
@@ -282,7 +295,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (size.width < 1 || size.height < 1) return@repeatOnLifecycle
             cache.retain(view.generation, view.renderRevision)
-            val grid = DocumentOfficeTileGrid(geometry.widthTwips, geometry.heightTwips, 512, position.scale)
+            val grid = DocumentOfficeTileGrid(sheetBounds?.width ?: geometry.widthTwips, sheetBounds?.height ?: geometry.heightTwips, 512, position.scale)
             val requests = grid.requests(view.generation, view.renderRevision, geometry.currentPart,
                 floor(position.left).toInt().coerceAtLeast(0), floor(position.top).toInt().coerceAtLeast(0),
                 ceil(size.width / position.scale).toInt().coerceAtLeast(1),
@@ -363,10 +376,10 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                 }
             }
             if (showZipper) {
-                val maximumTop = (geometry.heightTwips - size.height / position.scale).coerceAtLeast(0.0)
+                val maximumTop = sheetBounds?.maximumTop ?: (geometry.heightTwips - size.height / position.scale).coerceAtLeast(0.0)
                 val zipper = documentViewerZipperItem(facts, maximumTop)
-                DocumentViewerZipper(documentOfficeScrollFraction(position.top, maximumTop), zipper.enabled,
-                    { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) }, Modifier.align(Alignment.CenterEnd))
+                DocumentViewerZipper(documentOfficeScrollFraction(position.top, maximumTop), zipper,
+                    { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) }, { problem = it }, Modifier.align(Alignment.CenterEnd))
             }
             problem?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
         }

@@ -11,6 +11,7 @@ internal interface DocumentOfficeNativePort {
     fun describeNative(): LongArray
     fun setPartNative(part: Int): LongArray
     fun partNamesNative(): Array<ByteArray>
+    fun sheetGeometryNative(): Array<ByteArray>
     fun postCommandNative(command: ByteArray, arguments: ByteArray)
     fun commitTextNative(command: ByteArray, text: ByteArray)
     fun takeCommandResultsNative(): Array<ByteArray>
@@ -28,7 +29,7 @@ internal data class DocumentOfficePageRectangle(val left: Int, val top: Int, val
 
 internal data class DocumentOfficeGeometry(val descriptor: DocumentOfficeDescriptor,
     val currentPart: Int, val widthTwips: Int, val heightTwips: Int, val pages: List<DocumentOfficePageRectangle>,
-    val partNames: List<String> = emptyList())
+    val partNames: List<String> = emptyList(), val sheet: DocumentSheetGeometry? = null)
 
 /** 原生结果不能通过 toInt 截断变成合法状态；所有界限与 C API 预算一致。 */
 internal fun decodeDocumentOfficeGeometry(values: LongArray): DocumentOfficeGeometry {
@@ -182,6 +183,10 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
                         .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
                 })
             }
+        }.let { geometry ->
+            if (geometry.descriptor.type == DocumentOfficeType.CALC)
+                geometry.copy(sheet = decodeDocumentSheetGeometry(native.sheetGeometryNative(), geometry.currentPart))
+            else geometry
         }.also {
             check(it.descriptor.type == requireNotNull(format).type) { "原生办公格式与来源不一致" }
             syncRevision()

@@ -4,10 +4,11 @@ package com.ai.assistance.operit.ui.features.documents
 internal data class DocumentOfficeViewport(val scale: Double, val left: Double = 0.0, val top: Double = 0.0) {
     init { require(scale.isFinite() && scale > 0 && left.isFinite() && top.isFinite()) }
 
-    fun bounded(width: Int, height: Int, canvasWidth: Int, canvasHeight: Int) = copy(
-        left = left.coerceIn(0.0, (canvasWidth - width / scale).coerceAtLeast(0.0)),
-        top = top.coerceIn(0.0, (canvasHeight - height / scale).coerceAtLeast(0.0)),
-    )
+    fun bounded(width: Int, height: Int, canvasWidth: Int, canvasHeight: Int, sheet: DocumentSheetGeometry? = null): DocumentOfficeViewport {
+        val bounds = sheet?.let { documentSheetBounds(it, width, height, scale) }
+        return copy(left = left.coerceIn(0.0, bounds?.maximumLeft ?: (canvasWidth - width / scale).coerceAtLeast(0.0)),
+            top = top.coerceIn(0.0, bounds?.maximumTop ?: (canvasHeight - height / scale).coerceAtLeast(0.0)))
+    }
 
     fun transform(factor: Double, panX: Double, panY: Double, focusX: Double, focusY: Double,
         minimumScale: Double, maximumScale: Double): DocumentOfficeViewport {

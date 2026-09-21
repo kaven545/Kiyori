@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentOfficeTileGridTest {
+    @org.junit.Test fun `resized Calc allowance cannot reuse clipped edge tile with different extent`() {
+        val small = DocumentOfficeTileGrid(700, 700, 512, 1.0)
+        val large = DocumentOfficeTileGrid(900, 900, 512, 1.0)
+        val a = small.requests(1, 1, 0, 520, 520, 100, 100, 1).single()
+        val b = large.requests(1, 1, 0, 520, 520, 100, 100, 1).single()
+        org.junit.Assert.assertNotEquals(small.keyOf(0, a), large.keyOf(0, b))
+    }
+
     // 12000 x 37000 twips 近似两页 A4 的 Writer 画布；256 像素瓦片按 1 像素/40 twips 显示。
     private fun grid(pixelsPerTwip: Double = 1.0 / 40.0, tilePixels: Int = 256) =
         DocumentOfficeTileGrid(12000, 37000, tilePixels, pixelsPerTwip)

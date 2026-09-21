@@ -16,7 +16,7 @@ status: verification_pending
 - 基线/回滚点：干净 `main`，`ff79997c0`；S4、S5 各自验证后独立提交，按用户授权推送 main。
 - 依赖与风险：继续使用唯一 OfficeEngine、Workspace 与画布视口；S5 原生函数表须先验证大小和指针。原始文档、持久格式、terminal 与依赖不变。
 - 验证：每刀定向 documents JVM 测试、文档与正式准备检查、差异审阅、串行 Debug 构建及 APK 身份/签名/对齐/哈希；native 改动额外核对架构检查。
-- 当前阶段：S4 实现与本地验收完成，S5 随后开展；现场手势、视觉、朗读继续保持 `verification_pending`，不操作设备。
+- 当前阶段：S4 已独立验证并推送；S5 实现与本地验收完成，行列标题按 D12 保留未实现；现场手势、视觉、朗读继续保持 `verification_pending`，不操作设备。
 
 
 ### 星标与选择顶栏修正（2026-09-20）

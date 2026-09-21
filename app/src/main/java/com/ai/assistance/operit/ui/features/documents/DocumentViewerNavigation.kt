@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
 /** 只投影画布事实和命令，不持有另一个页码或视口。失效/离开画布时撤销投影。 */
+internal data class DocumentCellJumpResult(val success: Boolean, val message: String? = null)
 internal class DocumentCanvasNavigation {
     var snapshot by mutableStateOf(DocumentCanvasNavigationSnapshot())
 }
@@ -25,10 +26,13 @@ internal data class DocumentCanvasNavigationSnapshot(
     val invoke: (DocumentNavigationAction) -> Unit = {},
     val seek: (Float) -> Unit = {},
     val selectPart: (Int) -> Unit = {},
+    val usedRange: String? = null,
+    val locate: (String) -> DocumentCellJumpResult = { DocumentCellJumpResult(false, "页面尚未就绪，请等待加载完成") },
 )
 
 @Composable
 internal fun DocumentViewerNavigationRow(kind: DocumentKind, navigation: DocumentCanvasNavigation, onBlocked: (String) -> Unit) {
+    var jumping by remember { mutableStateOf(false) }
     val snapshot = navigation.snapshot
     val items = documentViewerNavigationItems(snapshot.facts).associateBy { it.action }
     Column(Modifier.fillMaxWidth()) {
@@ -41,7 +45,20 @@ internal fun DocumentViewerNavigationRow(kind: DocumentKind, navigation: Documen
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (documentViewerHasCellNavigation(kind)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val jump = items.getValue(DocumentNavigationAction.GO_TO_CELL)
+                TextButton(onClick = { jump.blockedReason?.let(onBlocked) ?: run { jumping = true } }) {
+                    Text(jump.label, color = if (jump.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
+                }
+                Text(snapshot.usedRange ?: "正在读取已用范围…", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                val headers = items.getValue(DocumentNavigationAction.HEADERS)
+                TextButton(onClick = { headers.blockedReason?.let(onBlocked) }) {
+                    Text(headers.label, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
+                }
+            }
+        }
+        if (documentViewerHasPageNavigation(kind)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val previous = items.getValue(DocumentNavigationAction.PREVIOUS)
             TextButton(onClick = { previous.blockedReason?.let(onBlocked) ?: snapshot.invoke(previous.action) }) {
                 Text("上一页", color = if (previous.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
@@ -61,6 +78,24 @@ internal fun DocumentViewerNavigationRow(kind: DocumentKind, navigation: Documen
             }
         }
     }
+    if (jumping) DocumentViewerCellDialog(snapshot, onDismiss = { jumping = false }, onNotice = onBlocked)
+}
+
+@Composable
+private fun DocumentViewerCellDialog(snapshot: DocumentCanvasNavigationSnapshot, onDismiss: () -> Unit, onNotice: (String) -> Unit) {
+    var address by remember(snapshot.facts.index) { mutableStateOf("") }
+    var error by remember(snapshot.facts.index) { mutableStateOf<String?>(null) }
+    val item = documentViewerNavigationItems(snapshot.facts).single { it.action == DocumentNavigationAction.GO_TO_CELL }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("跳转到单元格") }, text = {
+        Column {
+            Text(snapshot.usedRange.orEmpty())
+            OutlinedTextField(address, { address = it; error = null }, singleLine = true, label = { Text("例如 A1 或 B12") },
+                isError = error != null, supportingText = { Text(error ?: item.blockedReason ?: "超出已用范围的地址仅能定位到一个视口内的空白区域") })
+        }
+    }, confirmButton = { TextButton(enabled = item.enabled, onClick = {
+        val result = snapshot.locate(address)
+        if (result.success) { result.message?.let(onNotice); onDismiss() } else error = result.message
+    }) { Text("定位") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
 }
 
 @Composable
@@ -75,14 +110,17 @@ internal fun DocumentViewerPartTabs(snapshot: DocumentCanvasNavigationSnapshot, 
 }
 
 @Composable
-internal fun DocumentViewerZipper(fraction: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+internal fun DocumentViewerZipper(fraction: Float, item: DocumentNavigationItem, onSeek: (Float) -> Unit,
+    onBlocked: (String) -> Unit, modifier: Modifier = Modifier) {
     val seek by rememberUpdatedState(onSeek)
+    val enabled = item.enabled
     val color = MaterialTheme.colorScheme.primary
     Canvas(modifier.width(32.dp).fillMaxHeight().semantics {
         contentDescription = "文档右侧快速定位"
+        stateDescription = item.blockedReason ?: item.label
         progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
         if (enabled) setProgress { seek(it); true } else disabled()
-    }.pointerInput(enabled) {
+    }.clickable(enabled = !enabled) { item.blockedReason?.let(onBlocked) }.pointerInput(enabled) {
         if (enabled) detectDragGestures(onDragStart = { seek(documentOfficeScrollFraction(it.y.toDouble(), size.height.toDouble())) }) { change, _ ->
             change.consume(); seek(documentOfficeScrollFraction(change.position.y.toDouble(), size.height.toDouble()))
         }

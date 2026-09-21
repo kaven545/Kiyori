@@ -22,7 +22,9 @@ internal fun documentFirstPageTile(view: DocumentOfficeView): DocumentOfficeTile
  * 瓦片缓存键只描述几何位置与缩放档位。代际与渲染修订不进入键：它们决定整批缓存是否作废，
  * 由 [DocumentOfficeTileCache] 统一换代，避免旧文档的瓦片按坐标命中新文档。
  */
-internal data class DocumentOfficeTileKey(val part: Int, val column: Int, val row: Int, val tileTwips: Int)
+internal data class DocumentOfficeTileKey(val part: Int, val column: Int, val row: Int, val tileTwips: Int,
+    val widthTwips: Int = tileTwips, val heightTwips: Int = tileTwips,
+    val pixelWidth: Int = 512, val pixelHeight: Int = 512)
 
 /**
  * 可见视口驱动的瓦片网格，只做纯几何计算：不持有位图、不调用后端、不决定线程。
@@ -116,7 +118,9 @@ internal class DocumentOfficeTileGrid(
     }
 
     fun keyOf(part: Int, request: DocumentOfficeTileRequest): DocumentOfficeTileKey =
-        DocumentOfficeTileKey(part, request.leftTwips / tileTwips, request.topTwips / tileTwips, tileTwips)
+        // Calc 的尾部预算随视口尺寸变化；同一格可能从半块变为整块，不能复用旧尺寸位图。
+        DocumentOfficeTileKey(part, request.leftTwips / tileTwips, request.topTwips / tileTwips, tileTwips,
+            request.widthTwips, request.heightTwips, request.pixelWidth, request.pixelHeight)
 }
 
 /**

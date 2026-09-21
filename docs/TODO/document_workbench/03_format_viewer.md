@@ -22,6 +22,7 @@
 | D9 | 右侧拉链只在非阅读态显示；阅读态由底部进度行承担 | 两条进度控件同时在屏是噪音 |
 | D10 | 底部区域等于可选情境行加必有五格行，两行都按格式与状态取表 | 承载「不同格式顶栏底栏不同」的主要机制 |
 | D11 | 朗读复用既有 `VoiceService`，逐句挂起推进 | `speak()` 挂起到该句播完，可精确高亮，无需新建 TTS 栈 |
+| D12 | S5 暂不实现行列标题，情境行保留置灰项与具体原因 | 标题查询依赖原生可见区域同步，还需闭合冻结行列与 RTL 版式；本轮只读尺寸元数据不创建第二个视口，也不输出可能错位的半成品标题 |
 
 ## 状态机与能力表
 
@@ -54,7 +55,8 @@
 | 文本族预览 | 无 | 编辑、阅读、AI、查找、工具 |
 | 文本族编辑 | 撤销、重做、跳转到行、光标与选区 | 编辑、阅读、AI、查找替换、工具 |
 | 文本族与 EPUB 阅读 | 上一章、可拖动章节进度、下一章 | 目录、朗读、AI、页面、设置 |
-| PDF 与办公预览 | 缩放、适合视图、页导航；DOCX 另有可拖动页条，XLSX/PPTX 暂含 part 导航 | 编辑（灰）、阅读（灰）、AI、查找（灰）、工具 |
+| PDF、DOCX、PPTX 预览 | 缩放、适合视图、页导航；DOCX 可拖动页条，PPTX 暂含 part 导航 | 编辑（灰）、阅读（灰）、AI、查找（灰）、工具 |
+| XLSX 预览 | 缩放、适合视图、单元格定位、真实已用范围与行列标题置灰原因；工作表在顶栏第二行 | 编辑（灰）、阅读（灰）、AI、查找（灰）、工具 |
 
 三个抽屉职责不重叠：顶栏三横管文件级操作，底栏「工具」管当前格式的内容呈现，
 底栏「页面」（仅阅读态）管阅读版式。「设置」直接进 `DocumentSettingsScreen`，不是抽屉。
@@ -87,7 +89,7 @@
 | S2 | 小说阅读模式：章内进度、本章与全书百分比、纸色主题、正文版式 | 已完成（本地验证） |
 | S3 | 朗读：句子切分、逐句推进、高亮跟随、跨章续读、暂停与停止 | 已完成（本地验证） |
 | S4 | 办公/PDF 情境行与沉浸接线；DOCX 整页宽、阻尼回弹、页条、右侧拉链 | 本地验证通过；现场 verification_pending |
-| S5 | XLSX：顶栏工作表行、越界滚动、跳转到单元格、行列标题（含 JNI 增量） | 待实施 |
+| S5 | XLSX：顶栏工作表行、真实已用范围、有界越界、单元格定位与 JNI 查询；行列标题按 D12 保留未实现 | 本地验证通过；行列标题未实现，现场 verification_pending |
 | S6 | PPTX 多页纵向拼接（两级渲染加 part 节流） | 待实施 |
 | S7 | 文件操作抽屉全量：打开方式、重命名、移动、复制 | 待实施 |
 | S8 | 导出 PDF 与系统打印；办公查找替换 | 待实施 |
@@ -207,6 +209,38 @@
 - APK SHA-256：`44debf7025822e74c0ed53a5b06749d090364c67e7d437bed0f36d6a6f20ad97`。
 - 未验证边界：实际连续页观感、阻尼手感、窄屏控件高度、选区/单击与双指手势竞争、PDF 双击和沉浸显隐均保持 `verification_pending`；没有设备操作，S3 所有现场风险仍未验收。
 
+### S5 XLSX 工作表与定位（2026-09-22）
+
+- 目标/范围：顶栏 `secondRow` 挂接真实工作表名称；情境行保留缩放、单元格定位与已用范围，行列标题按 D12 置灰。PPTX part 暂留情境行，S6 不在本刀范围内。
+- 基线/回滚点：S4 已验证并推送的 `main`，`1d8894aab`。本刀独立提交，不改变原始文档、持久格式、依赖、terminal 或既有状态 owner。
+- JNI 增量：`sheetGeometryNative` 同时声明于 NativePort/Bridge、原生导出白名单和 JVM JNI 探针。Session 先验证 `nSize` 覆盖完整 `getDataArea` 字段，再显式检查 `getDataArea`/`getCommandValues` 指针；不完整运行时明确失败。
+- 几何来源：`getDataArea` 取当前 part 已用末列/末行，`.uno:SheetGeometryData` 只读查询提供真实行高/列宽和隐藏/筛除压缩段。固定上游依据是 `doc_getDataArea`、`ScModelObj::getDataArea`、`ScTabView::getSheetGeometryData` 与 `ScTable::dumpSheetGeomData`，未新增 UNO 派发命令或扩大 Writer 六条白名单。
+- 坐标契约：纯函数解析 A1 至 XFD1048576；行列累计使用宽整数和压缩段索引，不把百万行展开，不用默认单元格尺寸估算。已用范围外加一个当前视口，并受表边界/Int 瓦片坐标上限约束；右侧拉链使用同一边界。已用范围外但边界内的空白目标明确提示，超界或隐藏目标明确拒绝。
+- 所有权：Sheet 几何由既有 Engine 在同一代际/渲染修订发布；part 切换仍经 `workspace.selectOfficePart` → `engine.setPart`。页码、地址和视口仅为呈现坐标，不写 `state.json`；临时 view 失效时撤销操作能力但保留工作表行占位。
+- 缓存：尾部可浏览范围随视口变化，瓦片键纳入实际裁剪尺寸，避免横竖屏切换时命中旧半块位图。
+- 验证计划：documents 定向 JVM 测试；原生 C++ 函数表边界与 JNI 探针；文档、正式准备、架构 `--phase m03`、`git diff --check`；串行 Debug 构建及 APK 身份、V2 签名、16 KB 对齐、SHA-256；候选新鲜克隆后推送 main。
+- 实际验证：32 个类、404 项定向 JVM 测试，403 通过、0 失败/错误、1 项既有 Assume 跳过；原生验证 2 项通过，包括 C++ ABI 故障注入、绑定正式导出白名单的 JNI 探针和固定头文件/许可证校验。
+- 文档检查 539 文件/0 问题，正式准备与差异检查通过。架构检查仍且仅有既有 5 条 ARCH041：颜色源摘要与四个颜色 literal count；没有新增第 6 条，未修改颜色文件或快照。`native-ipc-identifiers.txt` 经复核保持不变。
+- 最终 Debug 构建成功（1m 32s）。实际 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，`2026-09-22T00:26:44+08:00`；`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36，V2 签名与 16 KB zipalign 通过。
+- APK SHA-256：`e61973bd96ff3f700f734c5d9a4fb3985978e8d36bf3e1f46a3e4ac3dee6519e`。从 APK 实际提取的办公桥包含全局导出 `sheetGeometryNative`，全部 `LOAD` 对齐为 `0x4000`；Debug 的办公桥确实由本轮源码重新生成。
+- 未验证边界：未操作设备；真实 Calc 可视网格、变行高列宽、隐藏/筛选、RTL、冻结窗格、边界拖动、拉链、工作表显隐及窄屏布局仍为 `verification_pending`。行列标题明确未实现；S3 朗读与三画布触摸竞争的现场风险均保留。
+
+本刀实际验证入口（仓库根目录，按顺序执行；架构命令保留上述已知失败）：
+
+```powershell
+./gradlew.bat :app:testDebugUnitTest --tests "com.ai.assistance.operit.ui.features.documents.*" --console=plain
+$env:KIYORI_OFFICE_TEST_WSL = 'Ubuntu-26.04'
+.venv/Scripts/python.exe -B -m unittest ci.test.test_office_native_bridge -v
+.venv/Scripts/python.exe -B ci/script/check_documentation.py --write-catalogs --base ff79997c0
+.venv/Scripts/python.exe -B ci/script/check_formal_readiness.py --repository . --require-main
+.venv/Scripts/python.exe -B ci/script/check_architecture_boundaries.py --phase m03
+git diff --check
+./gradlew.bat :app:assembleDebug --no-daemon --console=plain
+```
+
+APK 另用 `aapt2 dump badging`、`apksigner verify --verbose`、`zipalign -c -P 16 -v 4` 核验；
+包内实际 `.so` 通过 `llvm-readelf --dyn-syms --wide` 与 `-l` 核对导出及 LOAD 对齐。
+
 ## 已知限制
 
 - 阅读画布、办公 pan.y 与 PDF 纸张位移已接入同一显隐状态机。办公选区态单击只定位端点。
@@ -214,8 +248,9 @@
   三种画布的真实触摸、选区取消与顶底栏显隐竞争尚未现场验收。
 - 阅读态的单击切换顶底栏与 `SelectionContainer` 的取消选择手势位于同一条指针链上，
   真机触摸行为未验收，保持 `verification_pending`。
-- PDF 与办公的缩放/页导航只由 Shell 情境行绘制。S4 中 XLSX/PPTX part 导航也暂放情境行；
-  XLSX 工作表第二行由 S5 接线，PPTX 多页纵向拼接仍属 S6。
+- XLSX 工作表只在顶栏第二行，随顶栏一起显隐；PPTX part 导航暂留情境行，多页纵向拼接仍属 S6。
+- XLSX 行列标题按 D12 未实现；情境行显示置灰项并解释原因。跳转拒绝隐藏/筛除的目标，以及
+  超出已用范围外一个视口的地址，避免把边界夹取伪装成目标定位。大型表的瓦片坐标受 Int 上限约束。
 - 办公三格式的查找、PDF 的文字查找与办公原位编辑均未接入，按钮点击后给出具体原因。
 - 朗读复用应用唯一的语音服务：AI 对话或工具箱同时发声会互相打断，引擎 `stop()` 是全局的。
   这是单一所有者的固有结果，不通过第二个 TTS 实例规避。

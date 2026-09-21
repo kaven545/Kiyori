@@ -25,6 +25,7 @@ internal object DocumentOfficeNativeBridge : DocumentOfficeNativePort {
     override external fun describeNative(): LongArray
     override external fun setPartNative(part: Int): LongArray
     override external fun partNamesNative(): Array<ByteArray>
+    override external fun sheetGeometryNative(): Array<ByteArray>
     override external fun postCommandNative(command: ByteArray, arguments: ByteArray)
     override external fun commitTextNative(command: ByteArray, text: ByteArray)
     override external fun takeCommandResultsNative(): Array<ByteArray>
