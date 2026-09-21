@@ -2,7 +2,8 @@ package com.ai.assistance.operit.ui.features.documents
 
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -77,14 +78,15 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     var showReplace by rememberSaveable { mutableStateOf(false) }
     var matchIndex by remember(document.id, search) { mutableIntStateOf(0) }
     var readingError by remember(document.id, document.revision) { mutableStateOf<String?>(null) }
-    var preparingReading by remember(document.id, document.revision) { mutableStateOf(document.kind.editable) }
+    var preparingReading by remember(document.id, document.revision) { mutableStateOf(document.hasTextBuffer) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val protection = officeProtectionState(workspace)
 
     val parsedSections by produceState(document.content.sections, document.id, document.revision, document.text) {
-        if (document.kind.editable) {
+        // revision 0 已在打开时解析；撤销回原始文字仍是新修订，不能复用前一修订的分段。
+        if (document.hasTextBuffer && document.revision > 0) {
             try {
                 val parsed = withContext(Dispatchers.Default) { documentTextSections(document.text, document.kind == DocumentKind.MARKDOWN) }
                 value = parsed; workspace.updateReadingSections(document.id, document.revision, parsed)
@@ -96,21 +98,20 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             } finally {
                 preparingReading = false
             }
-        }
+        } else preparingReading = false
     }
     // 新修订的布局尚未就绪时，不让目录、查找和 AI 当前段继续消费旧正文投影。
     val sections = when {
-        !document.kind.editable -> document.content.sections
+        !document.hasTextBuffer -> document.content.sections
         preparingReading || readingError != null -> emptyList()
         else -> parsedSections
     }
     val sectionIndex = document.section.coerceIn(0, sections.lastIndex.coerceAtLeast(0))
     val section = sections.getOrNull(sectionIndex)
-    // 阅读位置的所有权仍在 Workspace：这里提升的只是 ScrollState 的持有位置，
-    // key 与初值与画布内原先完全一致，底部进度条与正文因此共用同一个章内坐标。
-    val readingScroll = key(document.id, sectionIndex) { rememberScrollState(document.readingOffset) }
+    // 连续正文只保留一个列表视口；切换可见章节不能重建滚动状态。
+    val readingScroll = key(document.id) { rememberLazyListState(sectionIndex, document.readingOffset) }
     val sectionLengths = remember(sections) { sections.map { it.text.length } }
-    val searchable = if (document.kind.editable) document.text else section?.text.orEmpty()
+    val searchable = if (document.hasTextBuffer) document.text else section?.text.orEmpty()
     val results by produceState(DocumentSearchResult(emptyList()), searchable, search) {
         value = withContext(Dispatchers.Default) { findDocumentMatches(searchable, search) }
     }
@@ -119,7 +120,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         matchIndex = (index + results.matches.size) % results.matches.size
         val match = results.matches[matchIndex]
         if (mode == DocumentViewerMode.EDIT) editor?.selectRange(match.start, match.end)
-        else if (document.kind.editable) {
+        else if (document.hasTextBuffer) {
             var offset = 0
             val target = sections.indexOfFirst { item -> val contains = match.start < offset + item.text.length; offset += item.text.length; contains }
             if (target >= 0) workspace.navigateToText(target, match.start - sections.take(target).sumOf { it.text.length })
@@ -240,7 +241,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     DocumentViewerNarrationRow(narration.state, narration::pause, narration::resume,
                         narration::setRate, narration::stop)
                 } }
-                DocumentViewerContextRow.PDF_PAGE, DocumentViewerContextRow.OFFICE_PAGE, DocumentViewerContextRow.SHEET -> { {
+                DocumentViewerContextRow.SHEET -> { {
                     DocumentViewerNavigationRow(document.kind, navigation) { notice = it }
                 } }
                 DocumentViewerContextRow.NONE -> null
@@ -255,12 +256,13 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 document.kind == DocumentKind.PDF ->
                     DocumentPdfReader(document.snapshot, document.section, workspace::selectPdfPage,
                         navigation, busy, onCanvasScroll, onCanvasTap, inset)
-                document.kind.editable && mode != DocumentViewerMode.READ -> DocumentTextCodeCanvas(workspace, document,
+                document.editable && mode != DocumentViewerMode.READ -> DocumentTextCodeCanvas(workspace, document,
                     readOnly = mode != DocumentViewerMode.EDIT, onEditor = { editor = it }, onInteraction = { interaction = it }, modifier = inset)
                 preparingReading -> Box(inset, Alignment.Center) { CircularProgressIndicator() }
                 readingError != null -> Text(readingError.orEmpty(), Modifier.padding(padding).padding(24.dp), color = MaterialTheme.colorScheme.error)
                 else -> DocumentReadingCanvas(workspace, document, sections, sectionIndex, readingScroll, search, find,
-                    narrationRange = narration.state.range.takeIf { narration.state.active && narration.state.section == sectionIndex },
+                    narrationRange = narration.state.range.takeIf { narration.state.active },
+                    narrationSection = narration.state.section.takeIf { narration.state.active },
                     paper = paper, onLink = { pendingLink = it },
                     onScroll = onCanvasScroll,
                     onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
@@ -395,13 +397,24 @@ private fun documentViewerSubtitle(document: WorkspaceDocument, protection: Docu
  */
 @Composable
 private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSection?, lengths: List<Int>,
-    scroll: ScrollState, onSelect: (Int) -> Unit) {
+    scroll: LazyListState, onSelect: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     var dragging by remember(index) { mutableStateOf<Float?>(null) }
     val last = (count - 1).coerceAtLeast(0)
-    val measured = documentChapterFraction(scroll.value, scroll.maxValue)
-    val fraction = dragging ?: measured ?: 0f
-    val progress = documentReadingProgress(lengths, index, fraction)
+    val visible = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    val range = visible?.let {
+        if (index == last) (it.size - scroll.layoutInfo.viewportEndOffset + scroll.layoutInfo.afterContentPadding).coerceAtLeast(0)
+        else (it.size - 1).coerceAtLeast(0)
+    } ?: 0
+    val measured = when {
+        !scroll.canScrollForward && visible != null -> 1f
+        range > 0 -> (scroll.firstVisibleItemScrollOffset.toFloat() / range).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val fraction = dragging ?: measured
+    val progress = documentReadingProgress(lengths, index, fraction).let {
+        if (!scroll.canScrollForward && scroll.layoutInfo.totalItemsCount > 0) it.copy(book = 1f) else it
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("第 ${index + 1} / ${count.coerceAtLeast(1)} 章 · ${section?.title.orEmpty()}",
@@ -414,10 +427,9 @@ private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSe
             TextButton(onClick = { onSelect(index - 1) }, enabled = index > 0) { Text("上一章", maxLines = 1) }
             Slider(value = fraction, onValueChange = { value ->
                 dragging = value
-                val range = scroll.maxValue
-                if (range in 1 until Int.MAX_VALUE) scope.launch { scroll.scrollTo(documentChapterScroll(value, range)) }
+                if (range > 0) scope.launch { scroll.scrollToItem(index, documentChapterScroll(value, range)) }
             }, onValueChangeFinished = { dragging = null }, valueRange = 0f..1f,
-                enabled = scroll.maxValue in 1 until Int.MAX_VALUE, modifier = Modifier.weight(1f))
+                enabled = range > 0, modifier = Modifier.weight(1f))
             TextButton(onClick = { onSelect(index + 1) }, enabled = index < last) { Text("下一章", maxLines = 1) }
         }
     }

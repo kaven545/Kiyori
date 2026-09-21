@@ -35,7 +35,6 @@ internal fun DocumentViewerNavigationRow(kind: DocumentKind, navigation: Documen
     val snapshot = navigation.snapshot
     val items = documentViewerNavigationItems(snapshot.facts).associateBy { it.action }
     Column(Modifier.fillMaxWidth()) {
-        if (documentViewerHasContextParts(kind)) DocumentViewerPartTabs(snapshot, onBlocked)
         if (documentViewerHasCellNavigation(kind)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val jump = items.getValue(DocumentNavigationAction.GO_TO_CELL)
@@ -49,25 +48,7 @@ internal fun DocumentViewerNavigationRow(kind: DocumentKind, navigation: Documen
                 }
             }
         }
-        if (documentViewerHasPageNavigation(kind)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val previous = items.getValue(DocumentNavigationAction.PREVIOUS)
-            TextButton(onClick = { previous.blockedReason?.let(onBlocked) ?: snapshot.invoke(previous.action) }) {
-                Text("上一页", color = if (previous.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("第 ${if (snapshot.facts.count == 0) 0 else snapshot.facts.index + 1} / ${snapshot.facts.count} 页", style = MaterialTheme.typography.labelMedium)
-                if (documentViewerHasPageSlider(kind)) {
-                    val seek = items.getValue(DocumentNavigationAction.SEEK)
-                    Slider(value = documentOfficeScrollFraction(snapshot.facts.index.toDouble(), (snapshot.facts.count - 1).coerceAtLeast(0).toDouble()),
-                        onValueChange = snapshot.seek, enabled = seek.enabled,
-                        modifier = Modifier.height(28.dp).semantics { stateDescription = seek.blockedReason ?: seek.label })
-                }
-            }
-            val next = items.getValue(DocumentNavigationAction.NEXT)
-            TextButton(onClick = { next.blockedReason?.let(onBlocked) ?: snapshot.invoke(next.action) }) {
-                Text("下一页", color = if (next.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
-            }
-        }
+
     }
     if (jumping) DocumentViewerCellDialog(snapshot, onDismiss = { jumping = false }, onNotice = onBlocked)
 }

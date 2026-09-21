@@ -44,11 +44,11 @@ class DocumentViewerChromeTest {
             documentViewerContextRow(DocumentKind.EPUB, DocumentViewerMode.READ, false))
         assertEquals(DocumentViewerContextRow.NONE,
             documentViewerContextRow(DocumentKind.MARKDOWN, DocumentViewerMode.READ, false))
-        assertEquals(DocumentViewerContextRow.PDF_PAGE,
+        assertEquals(DocumentViewerContextRow.NONE,
             documentViewerContextRow(DocumentKind.PDF, DocumentViewerMode.READ, false))
-        assertEquals(DocumentViewerContextRow.PDF_PAGE,
+        assertEquals(DocumentViewerContextRow.NONE,
             documentViewerContextRow(DocumentKind.PPTX, DocumentViewerMode.READ, false))
-        assertEquals(DocumentViewerContextRow.OFFICE_PAGE,
+        assertEquals(DocumentViewerContextRow.NONE,
             documentViewerContextRow(DocumentKind.DOCX, DocumentViewerMode.READ, false))
     }
 
@@ -120,15 +120,12 @@ class DocumentViewerChromeTest {
         assertEquals(DocumentViewerContextRow.NONE, documentViewerContextRow(DocumentKind.TEXT, DocumentViewerMode.PREVIEW, false))
     }
 
-    /** 导航统一由 Shell 情境行承载，画布不再绘制重复控件。 */
-    @Test fun `paged formats route navigation into the shell context row`() {
-        listOf(DocumentKind.PDF, DocumentKind.PPTX, DocumentKind.DOCX, DocumentKind.XLSX).forEach {
-            assertEquals(it.name, when (it) {
-                DocumentKind.PDF, DocumentKind.PPTX -> DocumentViewerContextRow.PDF_PAGE
-                DocumentKind.XLSX -> DocumentViewerContextRow.SHEET
-                else -> DocumentViewerContextRow.OFFICE_PAGE
-            }, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
+    @Test fun `page formats keep only five bottom cells without page strip`() {
+        listOf(DocumentKind.PDF, DocumentKind.PPTX, DocumentKind.DOCX).forEach {
+            assertEquals(DocumentViewerContextRow.NONE, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
+            assertEquals(5, documentViewerBottomItems(capabilities(it), DocumentViewerMode.PREVIEW).size)
         }
+        assertEquals(DocumentViewerContextRow.SHEET, documentViewerContextRow(DocumentKind.XLSX, DocumentViewerMode.PREVIEW, false))
     }
 
     @Test fun `only spreadsheets carry the second top row`() {
@@ -171,13 +168,8 @@ class DocumentViewerChromeTest {
         assertFalse(documentViewerZipperItem(single.copy(ready = false), 200.0).enabled)
     }
 
-    @Test fun `sheet tabs leave context row while slides retain part navigation`() {
+    @Test fun `sheet tabs retain top placement and address navigation`() {
         assertTrue(documentViewerHasSheetTabs(DocumentKind.XLSX))
-        assertFalse(documentViewerHasContextParts(DocumentKind.XLSX))
-        assertTrue(documentViewerHasContextParts(DocumentKind.PPTX))
-        assertFalse(documentViewerHasPageNavigation(DocumentKind.XLSX))
-        assertTrue(documentViewerHasPageNavigation(DocumentKind.PDF))
-        assertTrue(documentViewerHasPageNavigation(DocumentKind.PPTX))
         assertTrue(documentViewerHasCellNavigation(DocumentKind.XLSX))
         val items = documentViewerNavigationItems(DocumentNavigationFacts(ready = true, count = 1)).associateBy { it.action }
         assertTrue(items.getValue(DocumentNavigationAction.GO_TO_CELL).enabled)

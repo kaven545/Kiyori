@@ -25,12 +25,16 @@ import androidx.compose.ui.unit.sp
 internal fun DocumentMarkdownText(projection: DocumentMarkdownProjection, size: Float, lineSpacing: Float,
     source: String, search: DocumentSearch?, narration: IntRange?, narrationTint: Color,
     modifier: Modifier = Modifier, onTextLayout: (TextLayoutResult) -> Unit,
-    onLink: (String) -> Unit) {
+    onLink: (String) -> Unit, displayStart: Int = 0, displayEnd: Int = projection.text.length) {
     val colors = MaterialTheme.colorScheme
     val latestOnLink by rememberUpdatedState(onLink)
-    val styled = remember(projection, size, lineSpacing, colors, source, search, narration, narrationTint) { buildAnnotatedString {
-        append(projection.text)
+    val styled = remember(projection, size, lineSpacing, colors, source, search, narration, narrationTint, displayStart, displayEnd) { buildAnnotatedString {
+        append(projection.text.substring(displayStart, displayEnd))
+        fun local(offset: Int) = offset.coerceIn(displayStart, displayEnd) - displayStart
         projection.spans.forEach { span ->
+            val start = local(span.start)
+            val end = local(span.end)
+            if (start >= end) return@forEach
             val style = when (span.style) {
                 DocumentMarkdownStyle.HEADING -> SpanStyle(fontSize = (size + (7 - span.level) * 1.5f).sp, fontWeight = FontWeight.Bold)
                 DocumentMarkdownStyle.CODE, DocumentMarkdownStyle.INLINE_CODE -> SpanStyle(fontFamily = FontFamily.Monospace, background = colors.surfaceContainerHighest)
@@ -40,23 +44,23 @@ internal fun DocumentMarkdownText(projection: DocumentMarkdownProjection, size: 
                 DocumentMarkdownStyle.LINK -> SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)
                 DocumentMarkdownStyle.LIST, DocumentMarkdownStyle.FENCE -> SpanStyle()
             }
-            addStyle(style, span.start, span.end)
+            addStyle(style, start, end)
             span.target?.let { target ->
-                addLink(LinkAnnotation.Clickable(target, TextLinkStyles(style = style), { latestOnLink(target) }), span.start, span.end)
+                addLink(LinkAnnotation.Clickable(target, TextLinkStyles(style = style), { latestOnLink(target) }), start, end)
             }
             if (span.style == DocumentMarkdownStyle.HEADING) {
-                addStyle(ParagraphStyle(lineHeight = ((size + (7 - span.level) * 1.5f) * lineSpacing).sp), span.start, span.end)
+                addStyle(ParagraphStyle(lineHeight = ((size + (7 - span.level) * 1.5f) * lineSpacing).sp), start, end)
             }
         }
         if (search != null) findDocumentMatches(source, search).matches.forEach { match ->
-            val start = projection.displayOffset(match.start)
-            val end = projection.displayOffset(match.end)
+            val start = local(projection.displayOffset(match.start))
+            val end = local(projection.displayOffset(match.end))
             if (start < end) addStyle(SpanStyle(background = colors.tertiaryContainer), start, end)
         }
         // 朗读高亮按原文区间投影到显示坐标；源码标记被折叠时两端可能落在同一位置，此时不画。
         narration?.takeIf { !it.isEmpty() }?.let { range ->
-            val start = projection.displayOffset(range.first)
-            val end = projection.displayOffset(range.last + 1)
+            val start = local(projection.displayOffset(range.first))
+            val end = local(projection.displayOffset(range.last + 1))
             if (start < end) addStyle(SpanStyle(background = narrationTint), start, end)
         }
     } }

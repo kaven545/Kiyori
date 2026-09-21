@@ -47,7 +47,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                 FilterChip(!revise, { revise = false }, label = { Text("问答") }, enabled = !workspace.aiBusy)
                 FilterChip(revise, { revise = true }, label = { Text("修改建议") }, enabled = !workspace.aiBusy)
             }
-            if (document.kind.editable) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (document.hasTextBuffer) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(if (revise) listOf("选区", "全文") else listOf("章节", "选区", "全文")) { value ->
                     FilterChip(actualScope == value, { rangeKind = value }, label = { Text(value) }, enabled = !workspace.aiBusy && (value != "选区" || selection.selectionCharacters > 0))
                 }

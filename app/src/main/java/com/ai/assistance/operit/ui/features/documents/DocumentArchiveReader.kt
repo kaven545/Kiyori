@@ -8,7 +8,8 @@ import java.io.File
 import java.net.URI
 
 /** 只在内存解析受限条目，不解压到路径、不执行脚本、不解析外部实体或网络资源。 */
-internal class DocumentArchiveReader(file: File, private val textLimit: Int = DOCUMENT_READ_LIMIT) : AutoCloseable {
+internal class DocumentArchiveReader(file: File, private val textLimit: Int = DOCUMENT_READ_LIMIT,
+    private val checkActive: () -> Unit = {}) : AutoCloseable {
     private val zip = DocumentZipArchive(file)
     private var remainingText = textLimit
 
@@ -75,17 +76,17 @@ internal class DocumentArchiveReader(file: File, private val textLimit: Int = DO
         val targets = mutableMapOf<DocumentEpubReference, Pair<Int, Int>>()
         var sectionCount = 0
         val sections = elements(book, "itemref").flatMapIndexed { index, ref ->
+            checkActive()
             val item = requireNotNull(manifest[ref.attr("idref")]) { "EPUB 章节引用缺失" }
             require(item.attr("media-type") in setOf("application/xhtml+xml", "text/html")) { "EPUB 章节类型不支持" }
             val path = resolve(packagePath, item.attr("href"))
             require(DocumentEpubReference(path, null) !in targets) { "EPUB 阅读顺序包含重复章节" }
             val html = Jsoup.parse(read(path))
             html.select("script,style,noscript,iframe,object,svg").remove()
-            html.select("br").forEach { it.before("\n") }
-            html.select("p,div,h1,h2,h3,h4,h5,h6,li").forEach { it.after("\n") }
             val title = (html.selectFirst("h1,h2,h3")?.text()?.take(120)?.takeIf { it.isNotBlank() } ?: "第 ${index + 1} 节") +
                 if (ref.attr("linear") == "no") " · 补充内容" else ""
-            val projection = DocumentEpubNavigation.project(html.body(), requestedAnchors[path].orEmpty().mapNotNull { it.fragment }.toSet())
+            val projection = DocumentEpubNavigation.project(html.body(), requestedAnchors[path].orEmpty().mapNotNull { it.fragment }.toSet(),
+                blockBreaks = true, textLimit = remainingText)
             val chapterSections = sections(projection.text).mapIndexed { part, section ->
                 section.copy(title = if (part == 0) title else "$title · ${part + 1}")
             }
@@ -98,6 +99,7 @@ internal class DocumentArchiveReader(file: File, private val textLimit: Int = DO
                 targets[DocumentEpubReference(path, anchor)] = sectionCount + part to (offset - starts[part])
             }
             sectionCount += chapterSections.size
+            require(sectionCount <= DOCUMENT_SECTION_LIMIT) { "EPUB 阅读分段超过 8192 段，请拆分书籍" }
             chapterSections
         }
         require(sections.isNotEmpty()) { "EPUB 没有可读章节" }

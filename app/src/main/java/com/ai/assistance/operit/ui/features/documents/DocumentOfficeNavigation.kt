@@ -9,6 +9,52 @@ internal fun documentOfficeFitScale(width: Int, pages: List<DocumentOfficePageRe
     return width.toDouble() / pages.maxOf { it.width }
 }
 
+/** 横向边界取纸框而非 LOK 画布；纸框外的边距不能成为可拖动区域。 */
+internal fun DocumentOfficeViewport.paperBounded(width: Int, height: Int, canvasHeight: Int,
+    pages: List<DocumentOfficePageRectangle>, resistVertical: Boolean = false): DocumentOfficeViewport {
+    require(pages.isNotEmpty())
+    val paper = pages.maxBy { it.width }
+    val minimum = documentOfficeFitScale(width.coerceAtLeast(1), pages)
+    val fitted = scale <= minimum * (1.0 + 1e-9)
+    val nextScale = if (fitted) minimum else scale
+    val maxLeft = (paper.left + paper.width - width / nextScale).coerceAtLeast(paper.left.toDouble())
+    val maxTop = (canvasHeight - height / nextScale).coerceAtLeast(0.0)
+    val targetTop = top.coerceIn(0.0, maxTop)
+    return copy(scale = nextScale,
+        left = if (fitted) paper.left.toDouble() else left.coerceIn(paper.left.toDouble(), maxLeft),
+        top = if (resistVertical) documentOfficeResisted(top, targetTop, height.coerceAtLeast(1) / nextScale) else targetTop)
+}
+
+/** PPTX 使用统一幻灯片尺寸，累计坐标用 Double，不能把全书高度压入 Int。 */
+internal class DocumentPresentationLayout(val width: Int, val height: Int, val count: Int) {
+    init { require(width > 0 && height > 0 && count > 0) }
+    val totalHeight: Double get() = height.toDouble() * count
+    fun partAt(top: Double): Int = kotlin.math.floor(top / height).toInt().coerceIn(0, count - 1)
+    fun bounded(view: DocumentOfficeViewport, viewportWidth: Int, viewportHeight: Int): DocumentOfficeViewport =
+        view.copy(left = view.left.coerceIn(0.0, (width - viewportWidth / view.scale).coerceAtLeast(0.0)),
+            top = view.top.coerceIn(0.0, (totalHeight - viewportHeight / view.scale).coerceAtLeast(0.0)))
+
+    fun requests(view: DocumentOfficeView, position: DocumentOfficeViewport, pixelWidth: Int, pixelHeight: Int,
+        maxTiles: Int = 64): List<DocumentOfficeTileRequest> {
+        require(maxTiles in 1..256)
+        if (pixelWidth <= 0 || pixelHeight <= 0) return emptyList()
+        val bottom = (position.top + pixelHeight / position.scale).coerceAtMost(totalHeight)
+        if (bottom <= 0 || position.top >= totalHeight) return emptyList()
+        val grid = DocumentOfficeTileGrid(width, height, 512, position.scale)
+        return buildList {
+            for (part in partAt(position.top)..partAt(Math.nextDown(bottom))) {
+                if (size == maxTiles) break
+                val localTop = (position.top - part.toDouble() * height).coerceAtLeast(0.0)
+                val localBottom = (bottom - part.toDouble() * height).coerceAtMost(height.toDouble())
+                addAll(grid.requests(view.generation, view.renderRevision, part,
+                    kotlin.math.floor(position.left).toInt().coerceAtLeast(0), kotlin.math.floor(localTop).toInt(),
+                    kotlin.math.ceil(pixelWidth / position.scale).toInt().coerceAtLeast(1),
+                    kotlin.math.ceil(localBottom - kotlin.math.floor(localTop)).toInt().coerceAtLeast(1), maxTiles - size))
+            }
+        }
+    }
+}
+
 /** 页间隙归前一页；首尾留白归首末页。页码完全派生自视口顶部。 */
 internal fun documentOfficePageAt(top: Double, pages: List<DocumentOfficePageRectangle>): Int {
     require(top.isFinite() && pages.isNotEmpty())

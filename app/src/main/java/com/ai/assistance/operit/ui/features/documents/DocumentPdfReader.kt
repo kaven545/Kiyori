@@ -24,6 +24,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -37,16 +39,22 @@ private data class DocumentPdfPageSize(val width: Int, val height: Int)
 internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int) -> Unit,
     navigation: DocumentCanvasNavigation, busy: Boolean, onScroll: (Float, Boolean) -> Unit,
     onTap: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    var openError by remember(file) { mutableStateOf<String?>(null) }
+    val latestScroll by rememberUpdatedState(onScroll)
+    val latestTap by rememberUpdatedState(onTap)
+    val latestPageChanged by rememberUpdatedState(onPageChanged)
     val pages by produceState<List<DocumentPdfPageSize>>(emptyList(), file) {
-        value = withContext(Dispatchers.IO) {
+        try { value = withContext(Dispatchers.IO) {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 PdfRenderer(descriptor).use { renderer ->
                     (0 until renderer.pageCount).map { index ->
+                        currentCoroutineContext().ensureActive()
                         renderer.openPage(index).use { DocumentPdfPageSize(it.width, it.height) }
                     }
                 }
             }
-        }
+        } } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { openError = failure.message ?: "PDF 无法打开" }
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -55,7 +63,7 @@ internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int
             override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset,
                 available: androidx.compose.ui.geometry.Offset, source: NestedScrollSource): androidx.compose.ui.geometry.Offset {
                 if (source == NestedScrollSource.UserInput) {
-                    onScroll(consumed.y + available.y,
+                    latestScroll(consumed.y + available.y,
                         listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
                 }
                 return androidx.compose.ui.geometry.Offset.Zero
@@ -65,7 +73,7 @@ internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int
     LaunchedEffect(pages, listState) {
         if (pages.isNotEmpty() && initialPage in pages.indices) listState.scrollToItem(initialPage)
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collectLatest { index ->
-            if (index in pages.indices) onPageChanged(index)
+            if (index in pages.indices) latestPageChanged(index)
         }
     }
     DisposableEffect(navigation) { onDispose { navigation.snapshot = DocumentCanvasNavigationSnapshot() } }
@@ -82,11 +90,14 @@ internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int
             })
     }
     if (pages.isEmpty()) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (openError != null) Text(openError.orEmpty(), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
+            else CircularProgressIndicator()
+        }
         return
     }
     LazyColumn(state = listState, modifier = modifier.fillMaxSize().nestedScroll(scrollConnection)
-        .pointerInput(file) { detectTapGestures { onTap(false) } },
+        .pointerInput(file) { detectTapGestures { latestTap(false) } },
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(vertical = 8.dp)) {
         itemsIndexed(pages, key = { index, _ -> "pdf-page-$index" }) { index, size ->
@@ -99,10 +110,7 @@ internal fun DocumentPdfReader(file: File, initialPage: Int, onPageChanged: (Int
 private fun DocumentPdfPage(file: File, index: Int, size: DocumentPdfPageSize) {
     var bitmap by remember(file, index) { mutableStateOf<Bitmap?>(null) }
     var error by remember(file, index) { mutableStateOf<String?>(null) }
-    val latestBitmap by rememberUpdatedState(bitmap)
-    DisposableEffect(file, index) {
-        onDispose { latestBitmap?.takeUnless { it.isRecycled }?.recycle() }
-    }
+    // Lazy 项离场时 RenderThread 可能仍持有上一帧；与 Office 瓦片相同，由 GC 回收，禁止提前 recycle。
     LaunchedEffect(file, index) {
         try {
             val rendered = withContext(Dispatchers.IO) {
@@ -120,7 +128,7 @@ private fun DocumentPdfPage(file: File, index: Int, size: DocumentPdfPageSize) {
                     }
                 }
             }
-            bitmap?.takeUnless { it === rendered || it.isRecycled }?.recycle()
+            currentCoroutineContext().ensureActive()
             bitmap = rendered
         } catch (cancelled: CancellationException) {
             throw cancelled

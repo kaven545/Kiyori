@@ -594,6 +594,28 @@ class DocumentWorkspaceTest {
         assertEquals(0, workspace.document!!.readingTarget!!.offset)
     }
 
+    @Test fun `continuous scroll reports chapter without creating a new navigation intent`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.updateReadingSections(id, 0, listOf(DocumentSection("one", "first"), DocumentSection("two", "second")))
+        workspace.saveReadingPosition(id, 1, 300)
+        assertEquals(1, workspace.document!!.section)
+        assertEquals(300, workspace.document!!.readingOffset)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.saveReadingPosition("obsolete", 0, 0)
+        workspace.saveReadingPosition(id, 9, 0)
+        assertEquals(1, workspace.document!!.section)
+        workspace.navigateToText(0, 2)
+        val target = workspace.document!!.readingTarget!!
+        workspace.saveReadingPosition(id, 1, 400)
+        assertEquals(target, workspace.document!!.readingTarget)
+        assertEquals(0, workspace.document!!.section)
+        workspace.finishReadingNavigation(id, target, 20)
+        workspace.saveReadingPosition(id, 1, 50)
+        assertEquals(1, workspace.recent.single().section)
+        assertEquals(50, workspace.recent.single().offset)
+    }
+
     @Test fun `same chapter bookmark requests pixel navigation and commits actual clamped position`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
         val current = workspace.document!!

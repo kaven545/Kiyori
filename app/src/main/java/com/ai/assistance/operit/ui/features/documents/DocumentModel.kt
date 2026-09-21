@@ -37,7 +37,7 @@ internal data class DocumentSection(val title: String, val text: String, val mar
     val markdownChanges: List<DocumentMarkdownChange> = emptyList(), val markdownInlines: List<DocumentMarkdownSpan> = emptyList())
 internal data class DocumentOutlineEntry(val title: String, val section: Int?, val offset: Int = 0, val depth: Int = 0)
 internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null,
-    val outline: List<DocumentOutlineEntry> = documentMarkdownOutline(sections))
+    val outline: List<DocumentOutlineEntry> = documentMarkdownOutline(sections), val readOnlyText: Boolean = false)
 internal data class DocumentRevision(val identity: String, val revision: Long, val original: String, val replacement: String,
     val start: Int = 0, val end: Int = original.length) {
     fun applyTo(identity: String, revision: Long, current: String): String {

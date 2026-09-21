@@ -167,7 +167,6 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     var viewport by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
     var viewportPart by remember { mutableIntStateOf(-1) }
     var rawGesture by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
-    var partTransitionConsumed by remember { mutableStateOf(false) }
     var rebound by remember { mutableStateOf<Job?>(null) }
     var selectionEdge by remember { mutableStateOf<DocumentOfficeSelectionEdge?>(null) }
     var selecting by remember { mutableStateOf(false) }
@@ -213,27 +212,36 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     val defaultScale = when {
         writer -> documentOfficeFitScale(size.width.coerceAtLeast(1), geometry.pages)
         geometry.descriptor.type == DocumentOfficeType.CALC -> density / 15.0
-        else -> minOf(size.width.toDouble() / geometry.widthTwips, density / 15.0).coerceAtLeast(.000001)
+        else -> (size.width.coerceAtLeast(1).toDouble() / geometry.widthTwips).coerceAtLeast(.000001)
     }
     // Writer 与 Impress 的最小比例都是“整页适合宽度”：到达最小时左右边界
     // 与手机视口重合，禁止把固定版式页面拖成横向空白；Calc 仍允许缩小到工作表级别。
+    val presentation = if (slides) DocumentPresentationLayout(geometry.widthTwips, geometry.heightTwips, geometry.descriptor.partCount) else null
     val minimum = if (writer || slides) defaultScale else defaultScale / 4
     val maximum = maxOf(defaultScale * 8, density / 3.0)
     val initial = DocumentOfficeViewport(defaultScale, if (writer) geometry.pages.first().left.toDouble() else 0.0)
+    fun bounded(next: DocumentOfficeViewport): DocumentOfficeViewport = when {
+        writer -> next.paperBounded(size.width, size.height, geometry.heightTwips, geometry.pages)
+        presentation != null -> presentation.bounded(next, size.width, size.height)
+        else -> next.bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips, geometry.sheet)
+    }
     val position = (viewport.takeIf { viewportPart == geometry.currentPart } ?: initial).let {
-        it.copy(scale = it.scale.coerceIn(minimum, maximum))
+        val scaled = it.copy(scale = it.scale.coerceIn(minimum, maximum))
+        // 垂直回弹保留；横向纸框约束每一帧都成立，包含捏合与显隐后的重新测量。
+        if (writer) scaled.paperBounded(size.width, size.height, geometry.heightTwips, geometry.pages).copy(top = scaled.top)
+        else bounded(scaled)
     }
     fun move(next: DocumentOfficeViewport) { viewportPart = geometry.currentPart; viewport = next }
-    fun bounded(next: DocumentOfficeViewport) = next.bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips, geometry.sheet)
     fun navigate(next: DocumentOfficeViewport) { rebound?.cancel(); rawGesture = null; move(bounded(next)) }
     LaunchedEffect(view.generation, geometry.currentPart, size, geometry.widthTwips, geometry.heightTwips) {
         rebound?.cancel(); rawGesture = null
         move(bounded(position))
     }
-    val pageIndex = if (writer) documentOfficePageAt(position.top, geometry.pages) else geometry.currentPart
+    val pageIndex = if (writer) documentOfficePageAt(position.top, geometry.pages) else presentation?.partAt(position.top) ?: geometry.currentPart
     val pageCount = if (writer) geometry.pages.size else geometry.descriptor.partCount
     fun page(index: Int) {
         if (writer) geometry.pages.getOrNull(index)?.let { navigate(position.copy(left = it.left.toDouble(), top = it.top.toDouble())) }
+        else if (presentation != null) navigate(position.copy(top = index.coerceIn(0, pageCount - 1).toDouble() * presentation.height))
         else selectPart(index)
     }
     val sheetBounds = geometry.sheet?.let { documentSheetBounds(it, size.width, size.height, position.scale) }
@@ -241,7 +249,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
         index = pageIndex, count = pageCount, scale = position.scale, minimum = minimum, maximum = maximum)
     SideEffect {
         navigation.snapshot = DocumentCanvasNavigationSnapshot(facts,
-            partNames = if (writer) emptyList() else geometry.partNames,
+            partNames = if (writer || slides) emptyList() else geometry.partNames,
             invoke = { action -> when (action) {
                 DocumentNavigationAction.ZOOM_OUT -> navigate(position.transform(.8, 0.0, 0.0, size.width / 2.0, size.height / 2.0, minimum, maximum))
                 DocumentNavigationAction.ZOOM_IN -> navigate(position.transform(1.25, 0.0, 0.0, size.width / 2.0, size.height / 2.0, minimum, maximum))
@@ -267,7 +275,6 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     // 回弹持有在 view==null 分支之外；新触摸中止旧动画，原始手势坐标不重复施加阻尼。
     val beginGesture by rememberUpdatedState(newValue = {
         rebound?.cancel()
-        partTransitionConsumed = false
         rawGesture = position
     })
     val endGesture by rememberUpdatedState(newValue = {
@@ -279,24 +286,8 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     val transformGesture by rememberUpdatedState(newValue = { focus: Offset, pan: Offset, zoom: Float ->
         val current = rawGesture ?: position
         val next = current.transform(zoom.toDouble(), pan.x.toDouble(), pan.y.toDouble(), focus.x.toDouble(), focus.y.toDouble(), minimum, maximum)
-        // 演示文稿默认连续向下阅读。到达当前页边界时，把纵向拖动交给下一页/上一页，
-        // 页面切换仍走 OfficeEngine 的唯一 part owner，避免额外缓存或第二个渲染器。
-        if (slides && zoom == 1f && pan.y != 0f) {
-            val maximumTop = (geometry.heightTwips - size.height / position.scale).coerceAtLeast(0.0)
-            if (!partTransitionConsumed && pan.y < 0f && position.top >= maximumTop - 1.0 &&
-                geometry.currentPart < geometry.descriptor.partCount - 1) {
-                partTransitionConsumed = true
-                selectPart(geometry.currentPart + 1)
-                return@rememberUpdatedState
-            }
-            if (!partTransitionConsumed && pan.y > 0f && position.top <= 1.0 && geometry.currentPart > 0) {
-                partTransitionConsumed = true
-                selectPart(geometry.currentPart - 1)
-                return@rememberUpdatedState
-            }
-        }
         rawGesture = next
-        move(if (writer) next.resisted(size.width, size.height, geometry.widthTwips, geometry.heightTwips) else bounded(next))
+        move(if (writer) next.paperBounded(size.width, size.height, geometry.heightTwips, geometry.pages, resistVertical = true) else bounded(next))
         onScroll(pan.y, (viewport ?: next).top <= 0)
     })
     fun select(x: Float, y: Float) {
@@ -316,7 +307,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
             if (size.width < 1 || size.height < 1) return@repeatOnLifecycle
             cache.retain(view.generation, view.renderRevision)
             val grid = DocumentOfficeTileGrid(sheetBounds?.width ?: geometry.widthTwips, sheetBounds?.height ?: geometry.heightTwips, 512, position.scale)
-            val requests = grid.requests(view.generation, view.renderRevision, geometry.currentPart,
+            val requests = presentation?.requests(view, position, size.width, size.height) ?: grid.requests(view.generation, view.renderRevision, geometry.currentPart,
                 floor(position.left).toInt().coerceAtLeast(0), floor(position.top).toInt().coerceAtLeast(0),
                 ceil(size.width / position.scale).toInt().coerceAtLeast(1),
                 ceil(size.height / position.scale).toInt().coerceAtLeast(1), 64)
@@ -325,7 +316,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
             try {
                 if (requests.isEmpty()) frame = OfficeFrame(view.generation, view.renderRevision, emptyList())
                 for (request in requests) {
-                    val key = grid.keyOf(geometry.currentPart, request)
+                    val key = grid.keyOf(request.part, request)
                     val bitmap = cache.get(key) ?: run {
                         val tile = engine.renderTile(request) ?: return@repeatOnLifecycle
                         val result = withContext(Dispatchers.Default) {
@@ -374,7 +365,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                     drawIntoCanvas { canvas -> currentFrame.tiles.forEach { tile ->
                         val request = tile.request
                         val left = ((request.leftTwips - position.left) * position.scale).toFloat()
-                        val top = ((request.topTwips - position.top) * position.scale).toFloat()
+                        val top = ((request.topTwips + (presentation?.let { request.part.toDouble() * it.height } ?: 0.0) - position.top) * position.scale).toFloat()
                         canvas.nativeCanvas.drawBitmap(tile.bitmap, null, RectF(left, top,
                             left + (request.widthTwips * position.scale).toFloat(), top + (request.heightTwips * position.scale).toFloat()), paint)
                     } }
@@ -396,7 +387,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                 }
             }
             if (showZipper) {
-                val maximumTop = sheetBounds?.maximumTop ?: (geometry.heightTwips - size.height / position.scale).coerceAtLeast(0.0)
+                val maximumTop = sheetBounds?.maximumTop ?: ((presentation?.totalHeight ?: geometry.heightTwips.toDouble()) - size.height / position.scale).coerceAtLeast(0.0)
                 val zipper = documentViewerZipperItem(facts, maximumTop)
                 DocumentViewerZipper(documentOfficeScrollFraction(position.top, maximumTop), zipper,
                     { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) }, modifier = Modifier.align(Alignment.CenterEnd))

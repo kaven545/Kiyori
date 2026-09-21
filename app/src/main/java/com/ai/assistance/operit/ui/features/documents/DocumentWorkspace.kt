@@ -34,8 +34,9 @@ internal data class WorkspaceDocument(
     val dirty get() = text != savedText
     // 未知写入结果也是必须保留的事务；撤销回原文并不能证明目标没有被写入。
     val needsRecovery get() = dirty || saveUnknown
-    val editable get() = kind.editable && text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT
-    val currentText get() = if (kind.editable) text else content.sections.getOrNull(section)?.text.orEmpty()
+    val hasTextBuffer get() = kind.editable && !content.readOnlyText
+    val editable get() = hasTextBuffer && text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT
+    val currentText get() = if (hasTextBuffer) text else content.sections.getOrNull(section)?.text.orEmpty()
 }
 
 internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false)
@@ -486,6 +487,11 @@ internal class DocumentWorkspace internal constructor(
                         }
                     }
                     val content = when {
+                        kind == DocumentKind.TEXT && local.length() > DOCUMENT_EDIT_LIMIT -> {
+                            val job = currentCoroutineContext()
+                            val sections = local.inputStream().use { readDocumentTextSections(it, checkActive = { job.ensureActive() }) }
+                            DocumentContent(sections, notice = "超过 1 MiB：按章节阅读，避免超大编辑缓冲区。", readOnlyText = true)
+                        }
                         kind.editable -> {
                             val text = local.inputStream().use { decodeDocumentText(readBounded(it, DOCUMENT_TEXT_READ_LIMIT)) }
                             DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN), text,
@@ -493,7 +499,10 @@ internal class DocumentWorkspace internal constructor(
                         }
                         kind == DocumentKind.PDF -> DocumentContent(emptyList(), notice = "原页面阅读；扫描件不会自动 OCR。")
                         kind.office -> DocumentContent(emptyList())
-                        else -> DocumentArchiveReader(local).use { it.read(kind) }
+                        else -> {
+                            val job = currentCoroutineContext()
+                            DocumentArchiveReader(local, checkActive = { job.ensureActive() }).use { it.read(kind) }
+                        }
                     }
                     val savedPosition = (recentlyClosed + recent).firstOrNull { it.source == source && it.environment == environment }
                     WorkspaceDocument(UUID.randomUUID().toString(), displayName, source, environment, kind, local, content,
@@ -604,6 +613,16 @@ internal class DocumentWorkspace internal constructor(
         val current = document ?: return
         if (current.id != id || current.section != section || current.readingTarget != null || current.readingOffset == offset) return
         document = current.copy(readingOffset = offset.coerceAtLeast(0))
+        rememberRecent(document!!)
+    }
+
+    /** 连续列表的当前章节由可见项派生；回报滚动不能再制造一次目录跳转。 */
+    fun saveReadingPosition(id: String, section: Int, offset: Int) {
+        val current = document ?: return
+        if (current.id != id || current.readingTarget != null || section !in current.content.sections.indices) return
+        val boundedOffset = offset.coerceAtLeast(0)
+        if (current.section == section && current.readingOffset == boundedOffset) return
+        document = current.copy(section = section, readingOffset = boundedOffset)
         rememberRecent(document!!)
     }
 
@@ -1035,7 +1054,7 @@ internal class DocumentWorkspace internal constructor(
         val selected = range ?: DocumentMatch(0, current.text.length)
         if (revise && (!current.editable || selected.start < 0 || selected.end !in selected.start..current.text.length ||
             text != current.text.substring(selected.start, selected.end))) { error = "修订范围已变化，请重新选择内容"; return }
-        if (current.kind.editable && text !in current.text) { error = "阅读内容已变化，请等待当前修订解析后再发送"; return }
+        if (current.hasTextBuffer && text !in current.text) { error = "阅读内容已变化，请等待当前修订解析后再发送"; return }
         val ticket = generation
         val aiTicket = ++aiGeneration
         answer = null; proposal = null; aiBusy = true

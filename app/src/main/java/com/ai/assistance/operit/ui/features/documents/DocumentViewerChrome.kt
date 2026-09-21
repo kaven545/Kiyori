@@ -26,7 +26,7 @@ internal data class DocumentViewerBarItem(
 }
 
 /** 底部五格之上的一条；内容随格式与状态变化，与五格同组显隐。 */
-internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, NARRATION, PDF_PAGE, OFFICE_PAGE, SHEET }
+internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, NARRATION, SHEET }
 
 /**
  * Shell 需要的能力快照。全部由调用方从 Workspace / 引擎当前值投影，
@@ -105,9 +105,7 @@ internal fun documentViewerContextRow(kind: DocumentKind, mode: DocumentViewerMo
     mode == DocumentViewerMode.READ && (kind.editable || kind == DocumentKind.EPUB) && kind != DocumentKind.MARKDOWN ->
         DocumentViewerContextRow.CHAPTER
     mode == DocumentViewerMode.EDIT -> DocumentViewerContextRow.EDIT_TOOLS
-    kind == DocumentKind.PDF || kind == DocumentKind.PPTX -> DocumentViewerContextRow.PDF_PAGE
     kind == DocumentKind.XLSX -> DocumentViewerContextRow.SHEET
-    kind.office -> DocumentViewerContextRow.OFFICE_PAGE
     else -> DocumentViewerContextRow.NONE
 }
 
@@ -150,9 +148,6 @@ internal fun documentViewerNavigationItems(facts: DocumentNavigationFacts): List
 
 internal fun documentViewerHasZipper(kind: DocumentKind, mode: DocumentViewerMode): Boolean =
     (kind == DocumentKind.DOCX || kind == DocumentKind.XLSX) && mode != DocumentViewerMode.READ
-internal fun documentViewerHasPageSlider(kind: DocumentKind): Boolean = kind == DocumentKind.DOCX
-internal fun documentViewerHasContextParts(kind: DocumentKind): Boolean = kind == DocumentKind.PPTX
-internal fun documentViewerHasPageNavigation(kind: DocumentKind): Boolean = kind != DocumentKind.XLSX
 internal fun documentViewerHasCellNavigation(kind: DocumentKind): Boolean = kind == DocumentKind.XLSX
 internal const val DOCUMENT_SHEET_HEADERS_PENDING = "行列标题尚未实现：原生可见区域、冻结行列及从右向左工作表尚未与画布同步，避免显示错位标题"
 

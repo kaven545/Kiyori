@@ -1,6 +1,6 @@
 package com.ai.assistance.operit.ui.features.documents
 
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -43,7 +42,7 @@ import kotlinx.coroutines.flow.first
 @Composable
 internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument, readOnly: Boolean,
     onEditor: (NativeCodeEditor?) -> Unit, onInteraction: (EditorInteractionState) -> Unit, modifier: Modifier = Modifier) {
-    // 编辑/预览仅改变只读能力，复用同一个 SurfaceView，避免重建透明区域和丢失光标。
+    // 编辑/预览仅改变只读能力，复用同一个编辑器，避免重建绘制区域和丢失光标。
     key(document.id) {
         CodeEditor(document.text, LanguageDetector.detectLanguage(document.name), workspace::update,
             modifier = modifier, readOnly = readOnly || workspace.busy, softWrap = workspace.softWrap,
@@ -56,85 +55,80 @@ internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: Work
 }
 
 /**
- * 阅读画布。滚动位置、书签跳转与阅读进度仍由 Workspace 持有，本画布只负责驱动与回报。
- * 新章节要先等测量得到真实滚动范围再恢复书签，同章节也必须显式驱动现有 ScrollState。
- *
- * [scroll] 由 [DocumentViewerScreen] 按同样的 `key(document.id, sectionIndex)` 与
- * `document.readingOffset` 初值持有：底部进度条要在**章内**定位，必须和正文共用同一个
- * ScrollState；提升的只是持有位置，阅读位置的所有权仍在 Workspace，本画布不新增第二份事实。
- *
- * @param paper 纸色；只在阅读态传入，预览态沿用宿主主题。纸色不进入全局 ColorScheme。
- * @param narrationRange 当前朗读句在**章节原文**中的区间，用于高亮与滚动跟随。
+ * 仅组合可见章节及相邻预取项，禁止在 verticalScroll 中展开整本小说。
+ * LazyListState 是视口，Workspace 仍持有章节/章内像素与显式导航意图。
  */
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument,
-    sections: List<DocumentSection>, sectionIndex: Int, scroll: ScrollState, search: DocumentSearch, highlight: Boolean,
-    narrationRange: IntRange?, paper: DocumentPaperColors?, onLink: (String) -> Unit,
+    sections: List<DocumentSection>, sectionIndex: Int, scroll: LazyListState, search: DocumentSearch, highlight: Boolean,
+    narrationRange: IntRange?, narrationSection: Int?, paper: DocumentPaperColors?, onLink: (String) -> Unit,
     onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit,
     readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
-    val section = sections.getOrNull(sectionIndex)
-    // 手势与长驻协程不能捕获旧模式的 chrome 状态，否则返回后仍向已离场状态回报。
     val latestScroll by rememberUpdatedState(onScroll)
     val latestTap by rememberUpdatedState(onTap)
-    // 文本族、Markdown 与 EPUB 共享一个纵向正文流；章节按钮/目录只是定位投影。
-    val continuousDocument = document.kind.editable || document.kind == DocumentKind.EPUB
-    key(document.id, if (continuousDocument) -1 else sectionIndex) {
-        val scrollTarget = document.readingTarget
-        LaunchedEffect(scrollTarget, scroll) {
-            if (scrollTarget?.coordinate == DocumentReadingCoordinate.PIXEL && scrollTarget.section == sectionIndex) {
-                try {
-                    snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
-                    scroll.scrollTo(scrollTarget.offset)
-                } finally {
-                    workspace.finishReadingNavigation(document.id, scrollTarget, scroll.value.takeIf { scroll.maxValue != Int.MAX_VALUE })
-                }
+    val target = document.readingTarget
+    var positionedTarget by remember(document.id) { mutableStateOf<DocumentReadingTarget?>(null) }
+    LaunchedEffect(target, scroll, sections) {
+        positionedTarget = null
+        if (target == null || target.section !in sections.indices) return@LaunchedEffect
+        try {
+            scroll.scrollToItem(target.section, if (target.coordinate == DocumentReadingCoordinate.PIXEL) target.offset else 0)
+            if (target.coordinate == DocumentReadingCoordinate.CHARACTER) positionedTarget = target
+        } finally {
+            if (target.coordinate == DocumentReadingCoordinate.PIXEL || positionedTarget != target) {
+                workspace.finishReadingNavigation(document.id, target)
+                workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
             }
         }
-        LaunchedEffect(scroll) { snapshotFlow { scroll.value }.distinctUntilChanged().debounce(500).collect { workspace.saveReadingOffset(document.id, sectionIndex, it) } }
-        // 只把正文手势送入显隐状态机。章内滑块、书签恢复、朗读跟随和布局 clamp
-        // 都会修改 ScrollState，监听其数值会把这些操作误判为手势并收走正在使用的底栏。
-        val chromeScroll = remember(scroll) {
-            object : NestedScrollConnection {
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (source == NestedScrollSource.UserInput) latestScroll(consumed.y + available.y, scroll.value == 0)
-                    return Offset.Zero
-                }
+    }
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset }
+            .distinctUntilChanged().debounce(350).collect { (index, offset) ->
+                workspace.saveReadingPosition(document.id, index, offset)
+            }
+    }
+    DisposableEffect(scroll) {
+        onDispose { workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset) }
+    }
+    // 朗读可以跨章；先让目标项进入组合，再由正文测量定位到句子。
+    LaunchedEffect(narrationRange, narrationSection) {
+        if (narrationRange != null && narrationSection != null && narrationSection in sections.indices &&
+            scroll.layoutInfo.visibleItemsInfo.none { it.index == narrationSection })
+            scroll.scrollToItem(narrationSection)
+    }
+    val chromeScroll = remember(scroll) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) latestScroll(consumed.y + available.y, !scroll.canScrollBackward)
+                return Offset.Zero
             }
         }
-        DisposableEffect(scroll) { onDispose { workspace.saveReadingOffset(document.id, sectionIndex, scroll.value) } }
-        val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
-        SelectionContainer(modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().background(paper?.let { Color(it.background) } ?: Color.Unspecified)
-                .nestedScroll(chromeScroll).verticalScroll(scroll).pointerInput(Unit) { detectTapGestures { latestTap() } },
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                // 顶底栏是覆盖在正文之上的：留白必须加在**可滚动内容的两端**，而不是缩小视口。
-                // 缩小视口会让每次显隐都重新测量全文，同时收起后也不会多出任何阅读空间。
+    }
+    val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
+    LazyColumn(modifier.fillMaxSize()
+        .background(paper?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surface)
+        .nestedScroll(chromeScroll).pointerInput(Unit) { detectTapGestures { latestTap() } },
+        state = scroll, horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding() + 24.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
+        itemsIndexed(sections, key = { index, _ -> index }, contentType = { _, _ -> document.kind }) { index, item ->
+            SelectionContainer {
                 Column(Modifier.let { if (readingWidth != null) it.widthIn(max = readingWidth.dp) else it }
                     .fillMaxWidth().padding(horizontal = if (readingWidth != null) readingMargin.dp else 16.dp)) {
-                    Spacer(Modifier.height(contentPadding.calculateTopPadding() + 24.dp))
                     CompositionLocalProvider(LocalContentColor provides content) {
-                        if (continuousDocument) {
-                            // Markdown 与 EPUB 都是一篇连续文档。标题/章节仍由 outline 提供定位入口，
-                            // 正文按原物理分段顺序放入同一个 ScrollState，避免阅读模式只能靠换章。
-                            sections.forEachIndexed { index, item ->
-                                if (document.kind != DocumentKind.MARKDOWN) {
-                                    Text(item.title, style = MaterialTheme.typography.titleLarge,
-                                        modifier = Modifier.padding(top = if (index == 0) 0.dp else 24.dp))
-                                    Spacer(Modifier.height(16.dp))
-                                }
-                                DocumentReadingBody(workspace, document, item, index, search, highlight,
-                                    narrationRange.takeIf { index == sectionIndex }, paper, scroll.value,
-                                    scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
-                            }
-                        } else {
-                            if (document.kind != DocumentKind.MARKDOWN) Text(section?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                        if (document.kind != DocumentKind.MARKDOWN) {
+                            Text(item.title, style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(top = if (index == 0) 0.dp else 24.dp))
                             Spacer(Modifier.height(16.dp))
-                            DocumentReadingBody(workspace, document, section, sectionIndex, search, highlight, narrationRange,
-                                paper, scroll.value, scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
                         }
+                        DocumentReadingBody(workspace, document, item, index, search, highlight,
+                            narrationRange.takeIf { index == narrationSection }, paper,
+                            target = positionedTarget, onNavigationFinished = { finished ->
+                                workspace.finishReadingNavigation(document.id, finished)
+                                workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+                            }, onLink = onLink)
                     }
-                    Spacer(Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
                 }
             }
         }
@@ -144,50 +138,61 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
 @Composable
 private fun DocumentReadingBody(workspace: DocumentWorkspace, document: WorkspaceDocument, section: DocumentSection?,
     sectionIndex: Int, search: DocumentSearch, highlight: Boolean, narrationRange: IntRange?,
-    paper: DocumentPaperColors?, scrollValue: Int, scrollReady: () -> Boolean,
+    paper: DocumentPaperColors?, target: DocumentReadingTarget?, onNavigationFinished: (DocumentReadingTarget) -> Unit,
     onLink: (String) -> Unit) {
     val text = section?.text.orEmpty()
     val projection = remember(section, document.kind) {
         if (document.kind == DocumentKind.MARKDOWN && section != null) projectDocumentMarkdown(section) else null
     }
     val displayText = projection?.text ?: text
-    val requester = remember { BringIntoViewRequester() }
-    var layout by remember(displayText) { mutableStateOf<TextLayoutResult?>(null) }
-    val target = document.readingTarget
-    LaunchedEffect(target, projection, displayText) {
-        if (target?.coordinate == DocumentReadingCoordinate.CHARACTER && target.section == sectionIndex) {
-            try {
-                val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == displayText } ?: return@LaunchedEffect
-                val offset = projection?.displayOffset(target.offset) ?: target.offset.coerceIn(0, text.length)
-                requester.bringIntoView(measured.getCursorRect(offset))
-            } finally {
-                // 手动拖动也会取消自动滚动；必须结束旧意图，恢复正常进度记录。
-                workspace.finishReadingNavigation(document.id, target, scrollValue.takeIf { scrollReady() })
-            }
-        }
+    val ranges = remember(displayText) { documentReadingTextRanges(displayText) }
+    val matches = remember(text, search, highlight) {
+        if (highlight) findDocumentMatches(text, search).matches else emptyList()
     }
-    // 朗读跟随：当前句变化就把它带进可见区域。与书签定位共用同一个 requester，
-    // 两者不会同时存在——跨章续读时先由 PIXEL 目标回到章首，再由本效果对准第一句。
     val narrationTint = paper?.let { Color(it.text).copy(alpha = .18f) } ?: MaterialTheme.colorScheme.secondaryContainer
-    LaunchedEffect(narrationRange, projection, displayText) {
-        val range = narrationRange?.takeIf { !it.isEmpty() } ?: return@LaunchedEffect
-        val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == displayText } ?: return@LaunchedEffect
-        val offset = projection?.displayOffset(range.first) ?: range.first.coerceIn(0, text.length)
-        requester.bringIntoView(measured.getCursorRect(offset.coerceIn(0, displayText.length)))
-    }
-    if (projection != null) DocumentMarkdownText(projection, workspace.fontSize,
-        workspace.editorPreferences.lineSpacing, text, search.takeIf { highlight }, narrationRange, narrationTint,
-        Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it }, onLink = onLink)
-    else {
-        val background = MaterialTheme.colorScheme.tertiaryContainer
-        val styled = remember(text, search, highlight, background, narrationRange, narrationTint) { buildAnnotatedString {
-            append(text)
-            if (highlight) findDocumentMatches(text, search).matches.forEach { addStyle(SpanStyle(background = background), it.start, it.end) }
-            narrationRange?.takeIf { !it.isEmpty() && it.first >= 0 && it.last < text.length }
-                ?.let { addStyle(SpanStyle(background = narrationTint), it.first, it.last + 1) }
+    val background = MaterialTheme.colorScheme.tertiaryContainer
+    // 一个 Lazy 项仍对应原章节，书签/目录索引不变；每个 Text 的排版量独立有界。
+    Column {
+        ranges.forEach { range -> key(range.start) {
+            val chunk = remember(displayText, range) { displayText.substring(range.start, range.displayEnd) }
+            val requester = remember { BringIntoViewRequester() }
+            var layout by remember(chunk) { mutableStateOf<TextLayoutResult?>(null) }
+            fun displayOffset(offset: Int) = projection?.displayOffset(offset) ?: offset.coerceIn(0, text.length)
+            LaunchedEffect(target, projection, chunk) {
+                if (target?.coordinate == DocumentReadingCoordinate.CHARACTER && target.section == sectionIndex &&
+                    range.contains(displayOffset(target.offset), displayText.length)) {
+                    try {
+                        val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == chunk } ?: return@LaunchedEffect
+                        requester.bringIntoView(measured.getCursorRect((displayOffset(target.offset) - range.start).coerceIn(0, chunk.length)))
+                    } finally { onNavigationFinished(target) }
+                }
+            }
+            LaunchedEffect(narrationRange, projection, chunk) {
+                val speaking = narrationRange?.takeIf { !it.isEmpty() } ?: return@LaunchedEffect
+                val offset = displayOffset(speaking.first)
+                if (!range.contains(offset, displayText.length)) return@LaunchedEffect
+                val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == chunk } ?: return@LaunchedEffect
+                requester.bringIntoView(measured.getCursorRect((offset - range.start).coerceIn(0, chunk.length)))
+            }
+            if (projection != null) DocumentMarkdownText(projection, workspace.fontSize,
+                workspace.editorPreferences.lineSpacing, text, search.takeIf { highlight }, narrationRange, narrationTint,
+                Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it }, onLink = onLink,
+                displayStart = range.start, displayEnd = range.displayEnd)
+            else {
+                val styled = remember(chunk, range, matches, background, narrationRange, narrationTint) { buildAnnotatedString {
+                    append(chunk)
+                    fun mark(start: Int, end: Int, tint: Color) {
+                        val a = start.coerceIn(range.start, range.displayEnd) - range.start
+                        val b = end.coerceIn(range.start, range.displayEnd) - range.start
+                        if (a < b) addStyle(SpanStyle(background = tint), a, b)
+                    }
+                    matches.forEach { mark(it.start, it.end, background) }
+                    narrationRange?.takeIf { !it.isEmpty() }?.let { mark(it.first, it.last + 1, narrationTint) }
+                } }
+                Text(styled, modifier = Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it },
+                    fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)
+            }
         } }
-        Text(styled, modifier = Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it },
-            fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)
     }
 }
 

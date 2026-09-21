@@ -8,6 +8,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentEpubNavigationTest {
+    @Test fun `many paragraph projection preserves anchors without mutating DOM`() {
+        val source = "<body>" + (0 until 30000).joinToString("") { "<p id='p$it'>paragraph $it<br>end</p>" } + "</body>"
+        val body = Jsoup.parse(source).body()
+        val childCount = body.childNodeSize()
+        val started = System.nanoTime()
+        val projection = DocumentEpubNavigation.project(body, setOf("p29999"), blockBreaks = true)
+        assertEquals(childCount, body.childNodeSize())
+        assertTrue(projection.text.startsWith("paragraph 0\nend\nparagraph 1"))
+        assertEquals("paragraph 29999\nend\n", projection.text.substring(projection.anchors.getValue("p29999")))
+        println("EPUB paragraphs=30000 chars=${projection.text.length} elapsedMs=${(System.nanoTime() - started) / 1000000}")
+        assertThrows(IllegalArgumentException::class.java) { DocumentEpubNavigation.project(body, emptySet(), true, 100) }
+    }
+
     private val container = "<container><rootfile full-path='OPS/book.opf'/></container>"
     private fun epub(nav: String, chapter: String, chapterPath: String = "text/chapter.xhtml", epub2: Boolean = false,
         block: (DocumentContent) -> Unit) {

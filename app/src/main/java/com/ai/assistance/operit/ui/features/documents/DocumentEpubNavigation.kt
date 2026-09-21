@@ -91,13 +91,17 @@ internal object DocumentEpubNavigation {
         return DocumentEpubReference(path, uri.fragment?.takeIf { it.isNotEmpty() })
     }
 
-    fun project(body: Element, requestedAnchors: Set<String>): DocumentEpubText {
+    fun project(body: Element, requestedAnchors: Set<String>, blockBreaks: Boolean = false,
+        textLimit: Int = DOCUMENT_READ_LIMIT): DocumentEpubText {
         val text = StringBuilder()
         val anchors = linkedMapOf<String, Int>()
         NodeTraversor.traverse(object : NodeVisitor {
             override fun head(node: Node, depth: Int) {
                 when (node) {
-                    is TextNode -> text.append(node.wholeText)
+                    is TextNode -> {
+                        require(text.length.toLong() + node.wholeText.length <= textLimit) { "EPUB 章节文字超过阅读上限" }
+                        text.append(node.wholeText)
+                    }
                     is Element -> {
                         listOf(node.id(), if (node.localName() == "a") node.attr("name") else "").filter { it in requestedAnchors }.distinct().forEach {
                             require(anchors.put(it, text.length) == null) { "EPUB 章节包含重复锚点" }
@@ -105,12 +109,19 @@ internal object DocumentEpubNavigation {
                         if (node.localName() == "br") text.append('\n')
                     }
                 }
-                require(text.length <= DOCUMENT_READ_LIMIT) { "EPUB 章节文字超过阅读上限" }
+                require(text.length <= textLimit) { "EPUB 章节文字超过阅读上限" }
             }
-            override fun tail(node: Node, depth: Int) = Unit
+            override fun tail(node: Node, depth: Int) {
+                // 在一次遍历中投影段落边界，避免给数万兄弟节点逐个 after() 插入节点的平方级开销。
+                if (blockBreaks && node is Element && node.localName() in blockTags) {
+                    require(text.length < textLimit) { "EPUB 章节文字超过阅读上限" }
+                    text.append('\n')
+                }
+            }
         }, body)
         return DocumentEpubText(text.toString(), anchors)
     }
 
     private fun Element.localName() = tagName().substringAfter(':')
+    private val blockTags = setOf("p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li")
 }
