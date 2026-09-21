@@ -60,7 +60,7 @@
 | 文本族预览 | 无 | 编辑、阅读、AI、查找、工具 |
 | 文本族编辑 | 紧凑快捷符号；可在工具中关闭 | 编辑、阅读、AI、查找替换、工具 |
 | 文本族与 EPUB 阅读 | 先章名与百分比，再文字上一章、可拖动章节进度、文字下一章 | 目录、朗读、AI、页面、设置 |
-| PDF、DOCX、PPTX 预览 | 缩放、适合视图、页导航；DOCX 可拖动页条，PPTX 暂含 part 导航 | 编辑（灰）、阅读（灰）、AI、查找（灰）、工具 |
+| PDF、DOCX、PPTX 预览 | 连续纵向阅读；目录/页签与页导航仅作定位；DOCX 可拖动页条，PPTX 边界自动衔接 part | 编辑（灰）、阅读（灰）、AI、查找（灰）、工具 |
 | XLSX 预览 | 缩放、适合视图、单元格定位、真实已用范围与行列标题置灰原因；工作表在顶栏第二行 | 编辑（灰）、阅读（灰）、AI、查找（灰）、工具 |
 
 三个抽屉职责不重叠：顶栏三横管文件级操作，底栏「工具」管当前格式的内容呈现，
@@ -260,6 +260,12 @@ git diff --check
 
 APK 另用 `aapt2 dump badging`、`apksigner verify --verbose`、`zipalign -c -P 16 -v 4` 核验；
 包内实际 `.so` 通过 `llvm-readelf --dyn-syms --wide` 与 `-l` 核对导出及 LOAD 对齐。
+
+### 本轮连续阅读与残留区域修复（2026-09-22）
+
+- 目标：消除工具箱底栏上方 72dp 灰色残留；让 TXT、Markdown、EPUB、DOCX、PDF、PPTX 均可从顶部连续滑到底部，目录与上一页/下一页仅用于定位；底部五格显示文字；提高大型 TXT 阅读上限并改善 Markdown 编辑配色。
+- 实现：工具箱移除旧底栏空白预留；Markdown/EPUB 复用一条纵向 `ScrollState`；PDF 改为按页懒加载的 `LazyColumn`；PPTX 在 part 边界按纵向手势衔接；Impress 最小缩放固定为整页宽；Markdown 编辑器增加标题/引用/列表/围栏配色；文本阅读上限提升至 64 MiB。
+- 未验证：真实设备的长文性能、PDF/PPTX 连续手势观感、横屏/大字体、SurfaceView 合成和触摸竞争仍需现场验收，保持 `verification_pending`。
 
 ## 已知限制
 

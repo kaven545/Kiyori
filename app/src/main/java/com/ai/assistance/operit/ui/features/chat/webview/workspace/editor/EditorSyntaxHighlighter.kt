@@ -81,6 +81,10 @@ internal class EditorSyntaxHighlighter(
     }
 
     private fun parseFullText(text: String, colors: IntArray, support: LanguageSupport?) {
+        if (language == "markdown") {
+            parseMarkdown(text, colors)
+            return
+        }
         if (support == null) {
             simpleHighlight(text, colors)
             return
@@ -203,6 +207,37 @@ internal class EditorSyntaxHighlighter(
                 colors[index] = LanguageSupport.DEFAULT_COLOR
             }
             index++
+        }
+    }
+
+    private fun parseMarkdown(text: String, colors: IntArray) {
+        var lineStart = 0
+        var fenced = false
+        while (lineStart < text.length) {
+            val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
+            val line = text.substring(lineStart, lineEnd)
+            val trimmed = line.trimStart()
+            val indent = line.length - trimmed.length
+            when {
+                trimmed.startsWith("```") || trimmed.startsWith("~~~") -> {
+                    fill(colors, lineStart + indent, lineEnd, LanguageSupport.STRING_COLOR)
+                    fenced = !fenced
+                }
+                fenced -> fill(colors, lineStart, lineEnd, LanguageSupport.COMMENT_COLOR)
+                trimmed.startsWith("#") -> {
+                    val markerEnd = trimmed.indexOfFirst { it != '#' }.let { if (it < 0) trimmed.length else it }
+                    fill(colors, lineStart + indent, lineStart + indent + markerEnd, LanguageSupport.KEYWORD_COLOR)
+                    fill(colors, lineStart + indent + markerEnd, lineEnd, LanguageSupport.TYPE_COLOR)
+                }
+                trimmed.startsWith(">") -> fill(colors, lineStart + indent, lineEnd, LanguageSupport.COMMENT_COLOR)
+                Regex("(?:[-+*] |[0-9]+[.)] )").find(trimmed)?.let { it.range.first == 0 } == true -> {
+                    val marker = Regex("(?:[-+*] |[0-9]+[.)] )").find(trimmed)!!
+                    fill(colors, lineStart + indent, lineStart + indent + marker.value.length, LanguageSupport.NUMBER_COLOR)
+                    fill(colors, lineStart + indent + marker.value.length, lineEnd, LanguageSupport.DEFAULT_COLOR)
+                }
+                else -> fill(colors, lineStart, lineEnd, LanguageSupport.DEFAULT_COLOR)
+            }
+            lineStart = if (lineEnd < text.length) lineEnd + 1 else text.length
         }
     }
 

@@ -5,6 +5,8 @@ import java.util.Locale
 
 internal const val DOCUMENT_EDIT_LIMIT = 1024 * 1024
 internal const val DOCUMENT_READ_LIMIT = 16 * 1024 * 1024
+/** 文本按有界分段读取，允许大型小说完整打开；编辑缓冲区仍由 DOCUMENT_EDIT_LIMIT 限制。 */
+internal const val DOCUMENT_TEXT_READ_LIMIT = 64 * 1024 * 1024
 internal const val DOCUMENT_FILE_LIMIT = 64 * 1024 * 1024
 internal const val DOCUMENT_AI_LIMIT = 24000
 
@@ -84,7 +86,7 @@ internal fun validateEditableText(text: String) {
 }
 
 internal fun decodeDocumentText(bytes: ByteArray): String {
-    require(bytes.size <= DOCUMENT_READ_LIMIT) { "文本超过 16 MiB 阅读上限" }
+    require(bytes.size <= DOCUMENT_TEXT_READ_LIMIT) { "文本超过 64 MiB 阅读上限" }
     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
     require('\u0000' !in text) { "不是 UTF-8 文本；请先转换编码" }
     return text

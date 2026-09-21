@@ -36,14 +36,6 @@ internal fun DocumentViewerNavigationRow(kind: DocumentKind, navigation: Documen
     val items = documentViewerNavigationItems(snapshot.facts).associateBy { it.action }
     Column(Modifier.fillMaxWidth()) {
         if (documentViewerHasContextParts(kind)) DocumentViewerPartTabs(snapshot, onBlocked)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            listOf(DocumentNavigationAction.ZOOM_OUT, DocumentNavigationAction.FIT, DocumentNavigationAction.ZOOM_IN).forEach { action ->
-                val item = items.getValue(action)
-                TextButton(onClick = { item.blockedReason?.let(onBlocked) ?: snapshot.invoke(action) }, modifier = Modifier.weight(1f)) {
-                    Text(item.label, color = if (item.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
-                }
-            }
-        }
         if (documentViewerHasCellNavigation(kind)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val jump = items.getValue(DocumentNavigationAction.GO_TO_CELL)

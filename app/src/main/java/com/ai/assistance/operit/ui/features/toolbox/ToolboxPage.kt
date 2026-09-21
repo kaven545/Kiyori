@@ -165,7 +165,10 @@ internal fun ToolboxPage(
     KiyoriSettingsTheme {
         Surface(modifier.fillMaxSize(), color = LocalKiyoriSettingsColors.current.pageBackground) {
             // Shell 决定全屏呈现；搜索与 AI 来源不占用底栏留白。
-            Column(Modifier.safeDrawingPadding().imePadding().padding(bottom = if (!searching && onBack == null) 72.dp else 0.dp)) {
+            // Shell 的底栏是覆盖层，自己消费安全区并绘制不透明背景。
+            // 这里不能再为旧的底栏实现预留 72dp，否则正文结束处会露出一条
+            // 与页面背景不同的横带；列表自身的尾部留白已足够避免最后一个胶囊被遮挡。
+            Column(Modifier.safeDrawingPadding().imePadding()) {
                 if (!searching) KiyoriCollapsingSettingsHeader(
                     title = "工具箱",
                     onBack = { onBack?.invoke() },
@@ -208,7 +211,7 @@ internal fun ToolboxPage(
                     searchToolboxItems(tools, display, query)
                 }
                 LazyColumn(state = if (searching) searchState else listState,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (!searching && onBack == null) 86.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.weight(1f)) {
                     if (searching) {

@@ -77,7 +77,9 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     // 手势与长驻协程不能捕获旧模式的 chrome 状态，否则返回后仍向已离场状态回报。
     val latestScroll by rememberUpdatedState(onScroll)
     val latestTap by rememberUpdatedState(onTap)
-    key(document.id, sectionIndex) {
+    // 文本族、Markdown 与 EPUB 共享一个纵向正文流；章节按钮/目录只是定位投影。
+    val continuousDocument = document.kind.editable || document.kind == DocumentKind.EPUB
+    key(document.id, if (continuousDocument) -1 else sectionIndex) {
         val scrollTarget = document.readingTarget
         LaunchedEffect(scrollTarget, scroll) {
             if (scrollTarget?.coordinate == DocumentReadingCoordinate.PIXEL && scrollTarget.section == sectionIndex) {
@@ -112,10 +114,25 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                     .fillMaxWidth().padding(horizontal = if (readingWidth != null) readingMargin.dp else 16.dp)) {
                     Spacer(Modifier.height(contentPadding.calculateTopPadding() + 24.dp))
                     CompositionLocalProvider(LocalContentColor provides content) {
-                        if (document.kind != DocumentKind.MARKDOWN) Text(section?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.height(16.dp))
-                        DocumentReadingBody(workspace, document, section, sectionIndex, search, highlight, narrationRange,
-                            paper, scroll.value, scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
+                        if (continuousDocument) {
+                            // Markdown 与 EPUB 都是一篇连续文档。标题/章节仍由 outline 提供定位入口，
+                            // 正文按原物理分段顺序放入同一个 ScrollState，避免阅读模式只能靠换章。
+                            sections.forEachIndexed { index, item ->
+                                if (document.kind != DocumentKind.MARKDOWN) {
+                                    Text(item.title, style = MaterialTheme.typography.titleLarge,
+                                        modifier = Modifier.padding(top = if (index == 0) 0.dp else 24.dp))
+                                    Spacer(Modifier.height(16.dp))
+                                }
+                                DocumentReadingBody(workspace, document, item, index, search, highlight,
+                                    narrationRange.takeIf { index == sectionIndex }, paper, scroll.value,
+                                    scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
+                            }
+                        } else {
+                            if (document.kind != DocumentKind.MARKDOWN) Text(section?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(16.dp))
+                            DocumentReadingBody(workspace, document, section, sectionIndex, search, highlight, narrationRange,
+                                paper, scroll.value, scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
+                        }
                     }
                     Spacer(Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
                 }

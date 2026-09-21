@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.PointF
 import android.graphics.Rect
@@ -21,8 +20,8 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
+import android.graphics.SurfaceTexture
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
@@ -59,7 +58,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : SurfaceView(context, attrs, defStyleAttr), SurfaceHolder.Callback {
+) : TextureView(context, attrs, defStyleAttr), TextureView.SurfaceTextureListener {
 
     companion object {
         private const val MIN_SCALE = 0.5f
@@ -310,10 +309,10 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         }
 
     init {
-        setZOrderOnTop(false)
-        setZOrderMediaOverlay(false)
-        holder.setFormat(PixelFormat.OPAQUE)
-        holder.addCallback(this)
+        // TextureView 参加宿主 View/Compose 的裁剪与合成，不在 Dialog 中打洞。
+        // 独立 SurfaceView 的透明洞会在尺寸变化时露出后面的工具箱胶囊。
+        isOpaque = true
+        surfaceTextureListener = this
         setWillNotDraw(false)
         isFocusable = true
         isFocusableInTouchMode = true
@@ -536,24 +535,27 @@ class CanvasCodeEditorView @JvmOverloads constructor(
 
     fun getCursorScreenPosition(): Point = offsetToPoint(document.selectionEnd)
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         startRenderThread()
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
         clampScrollOffsets()
         requestRender()
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
         removeCallbacks(flingRunnable)
         scroller.forceFinished(true)
         stopRenderThread()
+        return true
     }
+
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!isReleased && holder.surface.isValid) {
+        if (!isReleased && isAvailable) {
             startRenderThread()
         }
     }
@@ -2211,7 +2213,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
                     continue
                 }
 
-                if (!holder.surface.isValid) {
+                if (!isAvailable) {
                     renderLock.withLock {
                         try {
                             renderRequested.await(24L, TimeUnit.MILLISECONDS)
@@ -2226,7 +2228,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
 
                 val canvas =
                     runCatching {
-                        holder.lockCanvas()
+                        lockCanvas()
                     }.getOrNull()
 
                 if (canvas != null) {
@@ -2237,7 +2239,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
                         drawEditor(canvas)
                     } finally {
                         runCatching {
-                            holder.unlockCanvasAndPost(canvas)
+                            unlockCanvasAndPost(canvas)
                         }
                     }
                 }

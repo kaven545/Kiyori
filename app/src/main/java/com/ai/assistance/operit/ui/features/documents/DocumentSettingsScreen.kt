@@ -107,7 +107,7 @@ private fun DocumentSettingsContent(workspace: DocumentWorkspace, onBack: () -> 
         text = { Text("将移除 ${workspace.recent.count { !it.favorite }} 条未收藏记录。收藏、书签、草稿和原文件保持不变。") },
         confirmButton = { TextButton(onClick = { workspace.clearRecent(); clearHistory = false }) { Text("清除记录") } }, dismissButton = { TextButton(onClick = { clearHistory = false }) { Text("取消") } })
     if (about) AlertDialog(onDismissRequest = { about = false }, title = { Text("格式与能力") }, text = {
-        Text("办公文档\nDOCX、XLSX、PPTX 使用内置办公组件预览原版布局，当前为只读。缺少原字体时分页与换行可能变化。\n\n文本与代码\nUTF-8 文本在 1 MiB 内可编辑、16 MiB 内可阅读；保存默认生成副本。单个文件打开上限为 64 MiB。\n\nPDF 与电子书\nPDF 支持页面预览。Markdown 和 EPUB 提供安全阅读，不自动加载外部资源。", Modifier.verticalScroll(rememberScrollState()))
+        Text("办公文档\nDOCX、XLSX、PPTX 使用内置办公组件预览原版布局，当前为只读。缺少原字体时分页与换行可能变化。\n\n文本与代码\nUTF-8 文本在 1 MiB 内可编辑、64 MiB 内可阅读；保存默认生成副本。单个文件打开上限为 64 MiB。\n\nPDF 与电子书\nPDF 支持连续页面预览。Markdown 和 EPUB 提供安全阅读，不自动加载外部资源。", Modifier.verticalScroll(rememberScrollState()))
     }, confirmButton = { TextButton(onClick = { about = false }) { Text("知道了") } })
 }
 

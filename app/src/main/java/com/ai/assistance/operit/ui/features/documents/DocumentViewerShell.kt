@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -131,10 +132,10 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
             contextRow?.let { it(); HorizontalDivider() }
-            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
                 items.forEach { item ->
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        DocumentViewerChromeButton(item, 0, onAction, onBlocked)
+                        DocumentViewerChromeButton(item, 0, onAction, onBlocked, Modifier.fillMaxWidth(), showLabel = true)
                     }
                 }
             }
@@ -148,18 +149,23 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
  */
 @Composable
 private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount: Int,
-    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier.width(48.dp)) {
+    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier.width(48.dp), showLabel: Boolean = false) {
     val description = item.blockedReason?.let { "${item.label}，${it}" } ?: item.label
     val tint = when {
         !item.enabled -> MaterialTheme.colorScheme.onSurfaceVariant
         item.selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Box(modifier.height(48.dp).semantics { contentDescription = description }
+    Box(modifier.height(if (showLabel) 64.dp else 48.dp).semantics { contentDescription = description }
         .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
         contentAlignment = Alignment.Center) {
-        if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount)
-        else Icon(documentViewerIcon(item.action), null, Modifier.alpha(if (item.enabled) 1f else .38f), tint = tint)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount)
+            else Icon(documentViewerIcon(item.action), null, Modifier.alpha(if (item.enabled) 1f else .38f), tint = tint)
+            if (showLabel) Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall,
+                color = tint, modifier = Modifier.padding(top = 2.dp))
+        }
     }
 }
 

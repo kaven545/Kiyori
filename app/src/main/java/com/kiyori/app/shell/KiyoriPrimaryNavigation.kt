@@ -288,7 +288,8 @@ internal fun KiyoriBottomNavigation(
                         Box(
                             modifier =
                                 Modifier
-                                    .size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp)
+                                    .height(56.dp)
+                                    .fillMaxWidth()
                                     .clickable(
                                         interactionSource = interactionSource,
                                         indication = null,
@@ -305,16 +306,21 @@ internal fun KiyoriBottomNavigation(
                                     },
                             contentAlignment = Alignment.Center,
                         ) {
-                            KiyoriBottomNavigationIcon(
-                                visual = item,
-                                selected = selected,
-                                activationSequence =
-                                    if (lastActivatedDestination == item.destination) {
-                                        activationSequence
-                                    } else {
-                                        0
-                                    },
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+                                KiyoriBottomNavigationIcon(
+                                    visual = item,
+                                    selected = selected,
+                                    activationSequence =
+                                        if (lastActivatedDestination == item.destination) {
+                                            activationSequence
+                                        } else {
+                                            0
+                                        },
+                                )
+                                Text(label, style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }

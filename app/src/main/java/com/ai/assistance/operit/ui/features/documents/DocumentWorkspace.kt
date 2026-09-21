@@ -34,7 +34,7 @@ internal data class WorkspaceDocument(
     val dirty get() = text != savedText
     // 未知写入结果也是必须保留的事务；撤销回原文并不能证明目标没有被写入。
     val needsRecovery get() = dirty || saveUnknown
-    val editable get() = kind.editable && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT
+    val editable get() = kind.editable && text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT
     val currentText get() = if (kind.editable) text else content.sections.getOrNull(section)?.text.orEmpty()
 }
 
@@ -487,7 +487,7 @@ internal class DocumentWorkspace internal constructor(
                     }
                     val content = when {
                         kind.editable -> {
-                            val text = local.inputStream().use { decodeDocumentText(readBounded(it, DOCUMENT_READ_LIMIT)) }
+                            val text = local.inputStream().use { decodeDocumentText(readBounded(it, DOCUMENT_TEXT_READ_LIMIT)) }
                             DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN), text,
                                 if (local.length() > DOCUMENT_EDIT_LIMIT) "超过 1 MiB：仅阅读，避免超大编辑缓冲区。" else null)
                         }

@@ -37,6 +37,21 @@ class DocumentViewerChromeTest {
         assertTrue(items.all { it.enabled })
     }
 
+    @Test fun `continuous reading keeps locator controls without replacing body scroll`() {
+        assertEquals(DocumentViewerContextRow.CHAPTER,
+            documentViewerContextRow(DocumentKind.TEXT, DocumentViewerMode.READ, false))
+        assertEquals(DocumentViewerContextRow.CHAPTER,
+            documentViewerContextRow(DocumentKind.EPUB, DocumentViewerMode.READ, false))
+        assertEquals(DocumentViewerContextRow.NONE,
+            documentViewerContextRow(DocumentKind.MARKDOWN, DocumentViewerMode.READ, false))
+        assertEquals(DocumentViewerContextRow.PDF_PAGE,
+            documentViewerContextRow(DocumentKind.PDF, DocumentViewerMode.READ, false))
+        assertEquals(DocumentViewerContextRow.PDF_PAGE,
+            documentViewerContextRow(DocumentKind.PPTX, DocumentViewerMode.READ, false))
+        assertEquals(DocumentViewerContextRow.OFFICE_PAGE,
+            documentViewerContextRow(DocumentKind.DOCX, DocumentViewerMode.READ, false))
+    }
+
     @Test fun `narration cell reflects running state and is the only selected reader control`() {
         val running = documentViewerBottomItems(capabilities(DocumentKind.EPUB).copy(narrating = true), DocumentViewerMode.READ)
         val cell = running.single { it.action == DocumentViewerAction.NARRATE }
@@ -107,8 +122,12 @@ class DocumentViewerChromeTest {
 
     /** 导航统一由 Shell 情境行承载，画布不再绘制重复控件。 */
     @Test fun `paged formats route navigation into the shell context row`() {
-        listOf(DocumentKind.PDF, DocumentKind.DOCX, DocumentKind.XLSX, DocumentKind.PPTX).forEach {
-            assertEquals(it.name, when (it) { DocumentKind.PDF -> DocumentViewerContextRow.PDF_PAGE; DocumentKind.XLSX -> DocumentViewerContextRow.SHEET; else -> DocumentViewerContextRow.OFFICE_PAGE }, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
+        listOf(DocumentKind.PDF, DocumentKind.PPTX, DocumentKind.DOCX, DocumentKind.XLSX).forEach {
+            assertEquals(it.name, when (it) {
+                DocumentKind.PDF, DocumentKind.PPTX -> DocumentViewerContextRow.PDF_PAGE
+                DocumentKind.XLSX -> DocumentViewerContextRow.SHEET
+                else -> DocumentViewerContextRow.OFFICE_PAGE
+            }, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
         }
     }
 
@@ -157,6 +176,8 @@ class DocumentViewerChromeTest {
         assertFalse(documentViewerHasContextParts(DocumentKind.XLSX))
         assertTrue(documentViewerHasContextParts(DocumentKind.PPTX))
         assertFalse(documentViewerHasPageNavigation(DocumentKind.XLSX))
+        assertTrue(documentViewerHasPageNavigation(DocumentKind.PDF))
+        assertTrue(documentViewerHasPageNavigation(DocumentKind.PPTX))
         assertTrue(documentViewerHasCellNavigation(DocumentKind.XLSX))
         val items = documentViewerNavigationItems(DocumentNavigationFacts(ready = true, count = 1)).associateBy { it.action }
         assertTrue(items.getValue(DocumentNavigationAction.GO_TO_CELL).enabled)

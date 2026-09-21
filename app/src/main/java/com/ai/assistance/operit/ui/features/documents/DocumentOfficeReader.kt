@@ -167,6 +167,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     var viewport by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
     var viewportPart by remember { mutableIntStateOf(-1) }
     var rawGesture by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
+    var partTransitionConsumed by remember { mutableStateOf(false) }
     var rebound by remember { mutableStateOf<Job?>(null) }
     var selectionEdge by remember { mutableStateOf<DocumentOfficeSelectionEdge?>(null) }
     var selecting by remember { mutableStateOf(false) }
@@ -208,12 +209,15 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     val geometry = view.geometry
     val density = LocalDensity.current.density
     val writer = geometry.descriptor.type == DocumentOfficeType.WRITER
+    val slides = geometry.descriptor.type == DocumentOfficeType.IMPRESS
     val defaultScale = when {
         writer -> documentOfficeFitScale(size.width.coerceAtLeast(1), geometry.pages)
         geometry.descriptor.type == DocumentOfficeType.CALC -> density / 15.0
         else -> minOf(size.width.toDouble() / geometry.widthTwips, density / 15.0).coerceAtLeast(.000001)
     }
-    val minimum = if (writer) defaultScale else defaultScale / 4
+    // Writer 与 Impress 的最小比例都是“整页适合宽度”：到达最小时左右边界
+    // 与手机视口重合，禁止把固定版式页面拖成横向空白；Calc 仍允许缩小到工作表级别。
+    val minimum = if (writer || slides) defaultScale else defaultScale / 4
     val maximum = maxOf(defaultScale * 8, density / 3.0)
     val initial = DocumentOfficeViewport(defaultScale, if (writer) geometry.pages.first().left.toDouble() else 0.0)
     val position = (viewport.takeIf { viewportPart == geometry.currentPart } ?: initial).let {
@@ -261,7 +265,11 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     }
     LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
     // 回弹持有在 view==null 分支之外；新触摸中止旧动画，原始手势坐标不重复施加阻尼。
-    val beginGesture by rememberUpdatedState(newValue = { rebound?.cancel(); rawGesture = position })
+    val beginGesture by rememberUpdatedState(newValue = {
+        rebound?.cancel()
+        partTransitionConsumed = false
+        rawGesture = position
+    })
     val endGesture by rememberUpdatedState(newValue = {
         rawGesture = null
         val from = viewport ?: position
@@ -271,6 +279,22 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     val transformGesture by rememberUpdatedState(newValue = { focus: Offset, pan: Offset, zoom: Float ->
         val current = rawGesture ?: position
         val next = current.transform(zoom.toDouble(), pan.x.toDouble(), pan.y.toDouble(), focus.x.toDouble(), focus.y.toDouble(), minimum, maximum)
+        // 演示文稿默认连续向下阅读。到达当前页边界时，把纵向拖动交给下一页/上一页，
+        // 页面切换仍走 OfficeEngine 的唯一 part owner，避免额外缓存或第二个渲染器。
+        if (slides && zoom == 1f && pan.y != 0f) {
+            val maximumTop = (geometry.heightTwips - size.height / position.scale).coerceAtLeast(0.0)
+            if (!partTransitionConsumed && pan.y < 0f && position.top >= maximumTop - 1.0 &&
+                geometry.currentPart < geometry.descriptor.partCount - 1) {
+                partTransitionConsumed = true
+                selectPart(geometry.currentPart + 1)
+                return@rememberUpdatedState
+            }
+            if (!partTransitionConsumed && pan.y > 0f && position.top <= 1.0 && geometry.currentPart > 0) {
+                partTransitionConsumed = true
+                selectPart(geometry.currentPart - 1)
+                return@rememberUpdatedState
+            }
+        }
         rawGesture = next
         move(if (writer) next.resisted(size.width, size.height, geometry.widthTwips, geometry.heightTwips) else bounded(next))
         onScroll(pan.y, (viewport ?: next).top <= 0)

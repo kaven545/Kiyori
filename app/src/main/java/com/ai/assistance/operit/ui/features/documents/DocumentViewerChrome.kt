@@ -101,9 +101,11 @@ internal fun documentViewerFindBlock(kind: DocumentKind): String? = when {
 
 internal fun documentViewerContextRow(kind: DocumentKind, mode: DocumentViewerMode, narrating: Boolean): DocumentViewerContextRow = when {
     narrating && mode == DocumentViewerMode.READ -> DocumentViewerContextRow.NARRATION
-    mode == DocumentViewerMode.READ -> DocumentViewerContextRow.CHAPTER
+    // Markdown、PDF 与演示文稿的正文滚动是主要阅读路径；目录/页码行只提供定位入口。
+    mode == DocumentViewerMode.READ && (kind.editable || kind == DocumentKind.EPUB) && kind != DocumentKind.MARKDOWN ->
+        DocumentViewerContextRow.CHAPTER
     mode == DocumentViewerMode.EDIT -> DocumentViewerContextRow.EDIT_TOOLS
-    kind == DocumentKind.PDF -> DocumentViewerContextRow.PDF_PAGE
+    kind == DocumentKind.PDF || kind == DocumentKind.PPTX -> DocumentViewerContextRow.PDF_PAGE
     kind == DocumentKind.XLSX -> DocumentViewerContextRow.SHEET
     kind.office -> DocumentViewerContextRow.OFFICE_PAGE
     else -> DocumentViewerContextRow.NONE
