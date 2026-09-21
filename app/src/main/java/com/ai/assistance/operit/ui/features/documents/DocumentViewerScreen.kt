@@ -2,6 +2,8 @@ package com.ai.assistance.operit.ui.features.documents
 
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -20,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
@@ -96,6 +99,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
     val sectionIndex = document.section.coerceIn(0, sections.lastIndex.coerceAtLeast(0))
     val section = sections.getOrNull(sectionIndex)
+    // 阅读位置的所有权仍在 Workspace：这里提升的只是 ScrollState 的持有位置，
+    // key 与初值与画布内原先完全一致，底部进度条与正文因此共用同一个章内坐标。
+    val readingScroll = key(document.id, sectionIndex) { rememberScrollState(document.readingOffset) }
+    val sectionLengths = remember(sections) { sections.map { it.text.length } }
     val searchable = if (document.kind.editable) document.text else section?.text.orEmpty()
     val results by produceState(DocumentSearchResult(emptyList()), searchable, search) {
         value = withContext(Dispatchers.Default) { findDocumentMatches(searchable, search) }
@@ -138,10 +145,22 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             DocumentViewerAction.FIND -> find = !find
             DocumentViewerAction.TOOLS -> panel = DocumentViewerPanel.TOOLS
             DocumentViewerAction.OUTLINE -> panel = DocumentViewerPanel.OUTLINE
-            DocumentViewerAction.NARRATE -> notice = "朗读将在阅读模式的下一阶段开放"
+            DocumentViewerAction.NARRATE -> notice = "朗读将在下一刀（S3）接入语音服务后开放"
             DocumentViewerAction.PAGE_LAYOUT -> panel = DocumentViewerPanel.PAGE_LAYOUT
             DocumentViewerAction.SETTINGS -> onSettings()
         }
+    }
+
+    // 纸色只作用于阅读画布；跟随系统时深色下用夜间纸，不改写 KiyoriSettingsTheme 的全局配色。
+    val systemDark = isSystemInDarkTheme()
+    val paper = remember(workspace.editorPreferences.paper, systemDark, mode) {
+        if (mode == DocumentViewerMode.READ) documentPaperColors(documentPaperThemeFor(workspace.editorPreferences.paper, systemDark)) else null
+    }
+    val decorView = LocalView.current
+    val keepAwake = workspace.editorPreferences.keepScreenOn && mode == DocumentViewerMode.READ
+    DisposableEffect(decorView, keepAwake) {
+        if (keepAwake) decorView.keepScreenOn = true
+        onDispose { if (keepAwake) decorView.keepScreenOn = false }
     }
 
     BackHandler(enabled = panel != DocumentViewerPanel.NONE || find || mode == DocumentViewerMode.READ) {
@@ -171,7 +190,8 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         DocumentViewerBottomChrome(documentViewerBottomItems(capabilities, mode), onAction, { notice = it },
             contextRow = when (documentViewerContextRow(document.kind, mode, narrating = false)) {
                 DocumentViewerContextRow.CHAPTER -> { {
-                    DocumentViewerChapterRow(sections.size, sectionIndex, section, workspace::selectSection)
+                    DocumentViewerChapterRow(sections.size, sectionIndex, section, sectionLengths,
+                        readingScroll, workspace::selectSection)
                 } }
                 DocumentViewerContextRow.EDIT_TOOLS -> { {
                     DocumentViewerEditRow(workspace, interaction) { goToLine = true }
@@ -193,11 +213,12 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     readOnly = true, onEditor = { editor = it }, onInteraction = { interaction = it }, modifier = inset)
                 preparingReading -> Box(inset, Alignment.Center) { CircularProgressIndicator() }
                 readingError != null -> Text(readingError.orEmpty(), Modifier.padding(padding).padding(24.dp), color = MaterialTheme.colorScheme.error)
-                else -> DocumentReadingCanvas(workspace, document, sections, sectionIndex, search, find,
-                    onLink = { pendingLink = it },
+                else -> DocumentReadingCanvas(workspace, document, sections, sectionIndex, readingScroll, search, find,
+                    paper = paper, onLink = { pendingLink = it },
                     onScroll = { delta, top -> atTop.value = top; chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold) },
                     onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
                     readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ },
+                    readingMargin = workspace.editorPreferences.readingMargin,
                     contentPadding = padding, modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding())) {
@@ -301,23 +322,39 @@ private fun documentViewerSubtitle(document: WorkspaceDocument, protection: Docu
     else -> "${document.kind.label} · ${documentByteLabel(document.snapshot.length())}"
 }
 
-/** 阅读态情境行：上一章 / 可拖动章节进度 / 下一章。拖动定位章节，章内位置仍由正文滚动持有。 */
+/**
+ * 阅读态情境行：上一章 / 章内进度 / 下一章。
+ *
+ * 滑块夹在两个换章按钮之间，语义必须与它们一致，因此**只在当前章内**定位滚动位置；
+ * 跨章定位走「目录」抽屉。右端的全书百分比按字符总数加权，不是章序号比例。
+ */
 @Composable
-private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSection?, onSelect: (Int) -> Unit) {
+private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSection?, lengths: List<Int>,
+    scroll: ScrollState, onSelect: (Int) -> Unit) {
+    val scope = rememberCoroutineScope()
     var dragging by remember(index) { mutableStateOf<Float?>(null) }
     val last = (count - 1).coerceAtLeast(0)
+    val measured = documentChapterFraction(scroll.value, scroll.maxValue)
+    val fraction = dragging ?: measured ?: 0f
+    val progress = documentReadingProgress(lengths, index, fraction)
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DocumentIconButton("上一章", Icons.AutoMirrored.Outlined.NavigateBefore, index > 0) { onSelect(index - 1) }
-            Slider(value = dragging ?: index.toFloat(), onValueChange = { dragging = it },
-                onValueChangeFinished = { dragging?.let { onSelect(it.roundToInt().coerceIn(0, last)) }; dragging = null },
-                valueRange = 0f..last.toFloat().coerceAtLeast(1f), enabled = last > 0, modifier = Modifier.weight(1f))
+            Slider(value = fraction, onValueChange = { value ->
+                dragging = value
+                val range = scroll.maxValue
+                if (range in 1 until Int.MAX_VALUE) scope.launch { scroll.scrollTo(documentChapterScroll(value, range)) }
+            }, onValueChangeFinished = { dragging = null }, valueRange = 0f..1f,
+                enabled = scroll.maxValue in 1 until Int.MAX_VALUE, modifier = Modifier.weight(1f))
             DocumentIconButton("下一章", Icons.AutoMirrored.Outlined.NavigateNext, index < last) { onSelect(index + 1) }
         }
-        Text("第 ${(dragging?.roundToInt() ?: index) + 1} / ${count.coerceAtLeast(1)} 章 · ${section?.title.orEmpty()}",
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("第 ${index + 1} / ${count.coerceAtLeast(1)} 章 · ${section?.title.orEmpty()}",
+                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(progress.label, Modifier.padding(start = 8.dp), maxLines = 1,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

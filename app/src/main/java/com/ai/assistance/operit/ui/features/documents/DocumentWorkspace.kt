@@ -157,7 +157,10 @@ internal class DocumentWorkspace internal constructor(
                 editorPreferences = DocumentEditorPreferences(
                     state.optInt("editorFontSize", 15).coerceIn(12, 28), state.optBoolean("lineNumbers", true),
                     state.optBoolean("symbolBar", true), state.optDouble("lineSpacing", 1.65).toFloat().takeIf { it.isFinite() }?.coerceIn(1.2f, 2.2f) ?: 1.65f,
-                    state.optInt("readingWidth", 720).coerceIn(480, 1000))
+                    state.optInt("readingWidth", 720).coerceIn(480, 1000),
+                    documentPaperThemeOf(state.optString("paperTheme").takeIf(String::isNotBlank)),
+                    state.optInt("readingMargin", 24).coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX),
+                    state.optBoolean("keepScreenOn", false))
                 val rows = state.optJSONArray("recent") ?: JSONArray()
                 recent = (0 until minOf(rows.length(), 20)).map { index -> rows.getJSONObject(index).let {
                     RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0), it.optBoolean("favorite", false))
@@ -828,7 +831,9 @@ internal class DocumentWorkspace internal constructor(
 
     fun updateEditorPreferences(value: DocumentEditorPreferences) {
         if (!settingsReady || !value.lineSpacing.isFinite()) return
-        editorPreferences = value.copy(fontSize = value.fontSize.coerceIn(12, 28), lineSpacing = value.lineSpacing.coerceIn(1.2f, 2.2f), readingWidth = value.readingWidth.coerceIn(480, 1000))
+        editorPreferences = value.copy(fontSize = value.fontSize.coerceIn(12, 28), lineSpacing = value.lineSpacing.coerceIn(1.2f, 2.2f),
+            readingWidth = value.readingWidth.coerceIn(480, 1000),
+            readingMargin = value.readingMargin.coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX))
         persistState()
     }
 
@@ -914,6 +919,8 @@ internal class DocumentWorkspace internal constructor(
             recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("favorite", it.favorite)) }
         }).put("editorFontSize", editorPreferences.fontSize).put("lineNumbers", editorPreferences.lineNumbers).put("symbolBar", editorPreferences.symbolBar)
             .put("lineSpacing", editorPreferences.lineSpacing.toDouble()).put("readingWidth", editorPreferences.readingWidth)
+            .put("paperTheme", editorPreferences.paper.name).put("readingMargin", editorPreferences.readingMargin)
+            .put("keepScreenOn", editorPreferences.keepScreenOn)
             .put("bookmarks", JSONArray().apply { bookmarks.forEach { put(JSONObject().put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("title", it.title)) } }).toString()
         scope.launch { try { withContext(ioDispatcher) { storageLock.withLock { if (ticket == stateRevision) writeAtomic("state.json", json) } } }
             catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "阅读偏好保存失败" } }

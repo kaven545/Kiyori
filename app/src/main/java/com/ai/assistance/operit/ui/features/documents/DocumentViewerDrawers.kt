@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.ui.features.documents
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -13,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,12 +122,39 @@ internal fun DocumentReadingLayoutDrawer(workspace: DocumentWorkspace, onExitRea
         DocumentDrawerStepper("正文宽度", "${preferences.readingWidth} dp",
             onLess = { workspace.updateEditorPreferences(preferences.copy(readingWidth = preferences.readingWidth - 40)) },
             onMore = { workspace.updateEditorPreferences(preferences.copy(readingWidth = preferences.readingWidth + 40)) })
+        DocumentDrawerStepper("页边距", "${preferences.readingMargin} dp",
+            onLess = { workspace.updateEditorPreferences(preferences.copy(readingMargin = preferences.readingMargin - DOCUMENT_READING_MARGIN_STEP)) },
+            onMore = { workspace.updateEditorPreferences(preferences.copy(readingMargin = preferences.readingMargin + DOCUMENT_READING_MARGIN_STEP)) })
+        DocumentPaperThemeRow(preferences.paper) { workspace.updateEditorPreferences(preferences.copy(paper = it)) }
+        DocumentDrawerToggle("屏幕常亮", preferences.keepScreenOn) { workspace.updateEditorPreferences(preferences.copy(keepScreenOn = it)) }
+        // 左右翻页是独立的分页坐标系（S9），半实现会让进度、朗读与书签三处坐标不一致。
+        DocumentDrawerAction("翻页方式：上下滚动", Icons.AutoMirrored.Outlined.MenuBook,
+            "左右翻页属于 S9，当前只有上下滚动") { }
         HorizontalDivider()
         DocumentDrawerAction("目录与书签", Icons.AutoMirrored.Outlined.Segment, null) { onDismiss(); onOutline() }
         DocumentDrawerAction("添加阅读书签", Icons.Outlined.BookmarkAdd, null) { workspace.addBookmark(); onDismiss() }
-        Text("纸色主题与左右翻页将随阅读模式完整版开放。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        Text("纸色只作用于阅读画布，不改变工作台其余页面的配色。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** 纸色选择。跟随系统在深色下解析为夜间；选项本身显示各自的纸色，不靠文字描述颜色。 */
+@Composable
+private fun DocumentPaperThemeRow(selected: DocumentPaperTheme, onSelect: (DocumentPaperTheme) -> Unit) {
+    val systemDark = isSystemInDarkTheme()
+    ListItem(headlineContent = { Text("纸色") },
+        supportingContent = {
+            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DocumentPaperTheme.entries.forEach { theme ->
+                    val colors = documentPaperColors(documentPaperThemeFor(theme, systemDark))
+                    FilterChip(selected == theme, { onSelect(theme) }, label = { Text(theme.label) },
+                        colors = FilterChipDefaults.filterChipColors(containerColor = Color(colors.background),
+                            labelColor = Color(colors.text), selectedContainerColor = Color(colors.background),
+                            selectedLabelColor = Color(colors.text)))
+                }
+            }
+        })
 }
 
 @Composable

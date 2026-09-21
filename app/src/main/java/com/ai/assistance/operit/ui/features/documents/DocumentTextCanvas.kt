@@ -1,9 +1,10 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -51,16 +53,22 @@ internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: Work
 /**
  * 阅读画布。滚动位置、书签跳转与阅读进度仍由 Workspace 持有，本画布只负责驱动与回报。
  * 新章节要先等测量得到真实滚动范围再恢复书签，同章节也必须显式驱动现有 ScrollState。
+ *
+ * [scroll] 由 [DocumentViewerScreen] 按同样的 `key(document.id, sectionIndex)` 与
+ * `document.readingOffset` 初值持有：底部进度条要在**章内**定位，必须和正文共用同一个
+ * ScrollState；提升的只是持有位置，阅读位置的所有权仍在 Workspace，本画布不新增第二份事实。
+ *
+ * @param paper 纸色；只在阅读态传入，预览态沿用宿主主题。纸色不进入全局 ColorScheme。
  */
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument,
-    sections: List<DocumentSection>, sectionIndex: Int, search: DocumentSearch, highlight: Boolean,
-    onLink: (String) -> Unit, onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit,
-    readingWidth: Int?, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
+    sections: List<DocumentSection>, sectionIndex: Int, scroll: ScrollState, search: DocumentSearch, highlight: Boolean,
+    paper: DocumentPaperColors?, onLink: (String) -> Unit,
+    onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit,
+    readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
     val section = sections.getOrNull(sectionIndex)
     key(document.id, sectionIndex) {
-        val scroll = rememberScrollState(document.readingOffset)
         val scrollTarget = document.readingTarget
         LaunchedEffect(scrollTarget, scroll) {
             if (scrollTarget?.coordinate == DocumentReadingCoordinate.PIXEL && scrollTarget.section == sectionIndex) {
@@ -82,19 +90,22 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
             }
         }
         DisposableEffect(scroll) { onDispose { workspace.saveReadingOffset(document.id, sectionIndex, scroll.value) } }
+        val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
         SelectionContainer(modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll)
-                .pointerInput(Unit) { detectTapGestures { onTap() } },
+            Column(Modifier.fillMaxSize().background(paper?.let { Color(it.background) } ?: Color.Unspecified)
+                .verticalScroll(scroll).pointerInput(Unit) { detectTapGestures { onTap() } },
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 // 顶底栏是覆盖在正文之上的：留白必须加在**可滚动内容的两端**，而不是缩小视口。
                 // 缩小视口会让每次显隐都重新测量全文，同时收起后也不会多出任何阅读空间。
                 Column(Modifier.let { if (readingWidth != null) it.widthIn(max = readingWidth.dp) else it }
-                    .fillMaxWidth().padding(horizontal = if (readingWidth != null) 24.dp else 16.dp)) {
+                    .fillMaxWidth().padding(horizontal = if (readingWidth != null) readingMargin.dp else 16.dp)) {
                     Spacer(Modifier.height(contentPadding.calculateTopPadding() + 24.dp))
-                    if (document.kind != DocumentKind.MARKDOWN) Text(section?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(16.dp))
-                    DocumentReadingBody(workspace, document, section, sectionIndex, search, highlight, scroll.value,
-                        scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
+                    CompositionLocalProvider(LocalContentColor provides content) {
+                        if (document.kind != DocumentKind.MARKDOWN) Text(section?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(16.dp))
+                        DocumentReadingBody(workspace, document, section, sectionIndex, search, highlight,
+                            scroll.value, scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
+                    }
                     Spacer(Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
                 }
             }

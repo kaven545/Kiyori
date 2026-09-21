@@ -60,9 +60,16 @@ internal val documentTemplates = listOf(
     DocumentTemplate("会议纪要", "会议纪要.md", "议题、结论与后续行动", "# 会议纪要\n\n## 议题\n\n## 结论\n\n## 待办\n\n- [ ] \n"),
 )
 
+/**
+ * 编辑与阅读版式偏好。新增字段必须给缺省值：旧 `state.json` 不含这些键时要原样加载，
+ * 边界收敛统一走 [DocumentWorkspace.updateEditorPreferences] 的 `coerceIn`，不另开第二条通道。
+ */
 internal data class DocumentEditorPreferences(
     val fontSize: Int = 15, val lineNumbers: Boolean = true, val symbolBar: Boolean = true,
     val lineSpacing: Float = 1.65f, val readingWidth: Int = 720,
+    val paper: DocumentPaperTheme = DocumentPaperTheme.SYSTEM,
+    val readingMargin: Int = 24,
+    val keepScreenOn: Boolean = false,
 )
 
 internal data class DocumentBookmark(val source: String, val environment: String?, val section: Int, val offset: Int, val title: String)

@@ -84,7 +84,7 @@
 | --- | --- | --- |
 | S0 | 私有记录配额拆分、孤儿回收、用量可见 | 已完成（本地验证） |
 | S1 | Shell：三态、沉浸 chrome、顶栏四图标、第二行骨架、情境行、五格行、三个抽屉；内容区接入既有画布 | 已完成（本地验证） |
-| S2 | 小说阅读模式：章内进度、本章与全书百分比、纸色主题、正文版式 | 待实施 |
+| S2 | 小说阅读模式：章内进度、本章与全书百分比、纸色主题、正文版式 | 已完成（本地验证） |
 | S3 | 朗读：句子切分、逐句推进、高亮跟随、跨章续读、暂停与停止 | 待实施 |
 | S4 | DOCX 预览：最小缩放等于整页宽、阻尼回弹、连续页、页条、右侧拉链 | 待实施 |
 | S5 | XLSX：顶栏工作表行、越界滚动、跳转到单元格、行列标题（含 JNI 增量） | 待实施 |
@@ -115,6 +115,42 @@
 - APK SHA-256：`e891cbd1883e3b6730b2fc198d358024e64b47f7335dfc59b202ffa468d84a72`。
 - 未验证边界：未运行 Lint、Release 构建与设备操作；朗读、章内进度、纸色主题、办公与 PDF 的
   情境行迁移、文件抽屉后四项与打印均未实现，对应按钮显示具体原因而不是静默失效。
+
+### S2 小说阅读模式完整版（2026-09-21）
+
+- 目标：把阅读态底部的进度条从「章序号定位」改成「章内定位」，并补齐纸色、页边距与屏幕常亮。
+- 基线与回滚点：干净 `main`，`d14a8acdc`。本轮差异可独立回退，terminal 子模块不变。
+- 范围：`ui/features/documents` 的阅读呈现与 `DocumentEditorPreferences` 三个新字段；
+  不改包名、协议与持久化格式（`state.json` 只新增键，旧记录原样加载），不新增依赖，
+  不替换 AI、文件管理、Terminal 与办公引擎的状态 owner。
+- 章内进度语义：滑块夹在「上一章 / 下一章」之间，只在当前章内定位滚动位置；跨章定位仍走
+  「目录」抽屉。右端常驻「本章 n% · 全书 m%」，全书按各章字符数加权（`documentReadingProgress`），
+  不是章序号比例；加权在 Double 下完成，避免千万级字符时 Float 尾数不足。
+- 阅读位置所有权不变：`DocumentReadingCanvas` 内部自持的 `ScrollState` 提升到
+  `DocumentViewerScreen`，`key(document.id, sectionIndex)` 与 `document.readingOffset` 初值原样保留；
+  `saveReadingOffset` / `finishReadingNavigation` / `readingTarget` 仍归 `DocumentWorkspace`，
+  没有新增第二个阅读位置持有者。
+- 新增：`DocumentReadingPolicy.kt`（章内比例、滚动换算、全书加权、纸色解析与取色，纯函数）。
+  阅读版式抽屉补齐纸色（跟随系统 / 纸白 / 米黄 / 护眼绿 / 夜间，系统深色时跟随系统解析为夜间）、
+  页边距（8–72 dp，步长 8）与屏幕常亮开关；纸色只作用于阅读画布的背景与正文色，不进入全局 ColorScheme。
+- 「翻页方式」按 D 的口径保持置灰并标注 S9，行内常驻原因「左右翻页属于 S9，当前只有上下滚动」，
+  不做一半实现。朗读按钮本刀仍显示「将在下一刀（S3）接入语音服务后开放」。
+- 偏好持久化沿用同一条通道：`paperTheme` / `readingMargin` / `keepScreenOn` 三键写入既有 `state.json`，
+  读取给缺省值，收敛仍在 `updateEditorPreferences` 的 `coerceIn`，未新增第二条持久化路径。
+- 验证：`:app:testDebugUnitTest` 定向运行 `com.ai.assistance.operit.ui.features.documents.*`，
+  29 个类 368 项通过，0 失败/错误，1 项跳过（宿主不支持测试符号链接时的既有 `Assume`）。
+  较 S1 基线新增 `DocumentReadingPolicyTest` 11 项。
+- 文档与准备检查：`check_documentation.py --write-catalogs --base d14a8acdc`、
+  `check_formal_readiness.py --repository . --require-main`、`git diff --check` 均通过。
+- 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 17s）。
+- 实际 APK：`app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 23:30 +08:00；
+  `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 签名通过（v1/v3 均为 false），
+  `zipalign -c -P 16 -v 4` 校验通过。
+- APK SHA-256：`284a11c2b01ec8ada46369ccfdeb3d58c6117394480166c203818bbe57e0562b`。
+- 未验证边界：未运行 Lint 与 Release 构建。纸色在真机深浅色与不同屏幕上的观感、页边距与正文宽度
+  在窄屏叠加后的可读性、屏幕常亮在对话框宿主上的实际生效、拖动进度条与 `SelectionContainer`
+  手势的冲突均为现场项，保持 `verification_pending`。朗读、办公与 PDF 情境行迁移、
+  文件抽屉后四项与打印仍未实现，对应按钮显示具体原因而不是静默失效。
 
 ## 已知限制
 
