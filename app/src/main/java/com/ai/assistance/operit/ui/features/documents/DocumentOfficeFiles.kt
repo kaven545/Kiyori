@@ -17,6 +17,12 @@ import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONObject
 
+/** 打开一次文档最多同时存在新旧两份工作副本；更大的数字只可能来自缺陷，不是正常用量。 */
+internal const val DOCUMENT_OFFICE_WORKING_LIMIT = 4
+internal const val DOCUMENT_OFFICE_EXPORT_LIMIT = 16
+/** 单个输出上限 64 MiB，只按项数封顶会允许约 1 GiB 私有占用；两个上限任一命中即拒绝新输出。 */
+internal const val DOCUMENT_OFFICE_EXPORT_BYTES = 256L * 1024 * 1024
+
 internal data class DocumentOfficeWorkingCopy(val token: String, val source: DocumentOfficeSource)
 internal data class DocumentOfficeAttempt(val token: String, val source: DocumentOfficeSource,
     val generation: Long, val format: DocumentOfficeFormat, val candidatePath: String, val contentRevision: Long = 0L)
@@ -29,6 +35,11 @@ internal data class DocumentOfficeDelivery(val output: DocumentOfficeExport, val
 internal enum class DocumentOfficeDeliveryState { READY, UNCONFIRMED, DELIVERED, INVALID }
 internal data class DocumentOfficeExportRecord(val token: String, val output: DocumentOfficeExport?,
     val state: DocumentOfficeDeliveryState, val target: String? = null)
+/** 只描述私有输出占用，不代表任何一项已交付成功。 */
+internal data class DocumentOfficeExportUsage(val count: Int, val bytes: Long,
+    val countLimit: Int = DOCUMENT_OFFICE_EXPORT_LIMIT, val byteLimit: Long = DOCUMENT_OFFICE_EXPORT_BYTES) {
+    val megabytes: Long get() = bytes / (1024 * 1024)
+}
 
 /**
  * 只持有工作副本和输出事务，不保存原始 URI 或另一份文档状态。
@@ -43,6 +54,24 @@ internal class DocumentOfficeFiles(privateRoot: File) {
         Files.createDirectories(requested)
         require(Files.isDirectory(requested, NOFOLLOW_LINKS)) { "办公私有目录不能是链接" }
         root = requested.toRealPath()
+        reclaimWorkingCopies()
+    }
+
+    /**
+     * 构造只发生在进程级 [DocumentOfficeRuntime] 初始化内，此刻不可能存在活动的 native 句柄，
+     * 因此残留的 input 工作副本只能来自上一次进程异常结束。回收它们不改变任何输出事实、不重放保存，
+     * 也不触碰 export 记录；不这样处理时，每次异常退出都会永久占用一格配额，直到打开任何办公文档都失败。
+     * 回收失败不静默：聚合原因后带路径抛出，让缺陷在此处可见，而不是变成下一次打开时的配额错误。
+     */
+    private fun reclaimWorkingCopies() {
+        val failures = LinkedHashMap<String, Exception>()
+        storedTokens().filter { it.startsWith("input-") }.forEach { token ->
+            try { remove(token) } catch (cleanup: Exception) { failures[token] = cleanup }
+        }
+        if (failures.isEmpty()) return
+        throw IllegalStateException("无法回收 ${failures.size} 个办公工作副本：" +
+            failures.keys.joinToString { root.resolve(it).toString() })
+            .apply { failures.values.forEach(::addSuppressed) }
     }
 
     fun prepare(source: DocumentOfficeSource): DocumentOfficeWorkingCopy {
@@ -215,10 +244,56 @@ internal class DocumentOfficeFiles(privateRoot: File) {
         remove(token)
     }
 
+    /**
+     * 两类记录用途不同，配额必须分开：打开文档消耗 input，导出消耗 export。
+     * 合并计数会让攒下来的输出记录把「打开文档」一起堵死，而提示语指向的却是输出。
+     */
     private fun allocate(prefix: String): Path {
-        check(storedTokens().size < 16) { "办公私有记录已达 16 项，请先检查并清理已交付或未确认输出" }
+        val tokens = storedTokens()
+        when (prefix) {
+            "input" -> {
+                val working = tokens.count { it.startsWith("input-") }
+                check(working < DOCUMENT_OFFICE_WORKING_LIMIT) {
+                    "办公工作副本异常累积（$working 个）。这是内部缺陷，请反馈；重新启动应用会回收它们"
+                }
+            }
+            "export" -> {
+                val exports = tokens.filter { it.startsWith("export-") }
+                check(exports.size < DOCUMENT_OFFICE_EXPORT_LIMIT) {
+                    "办公私有输出已达 $DOCUMENT_OFFICE_EXPORT_LIMIT 项，请先在「管理私有办公副本」检查并清理已交付或未确认输出"
+                }
+                val bytes = exports.sumOf { storedBytes(it) }
+                check(bytes < DOCUMENT_OFFICE_EXPORT_BYTES) {
+                    "办公私有输出已占用 ${bytes / (1024 * 1024)} MiB，请先在「管理私有办公副本」检查并清理已交付或未确认输出"
+                }
+            }
+            else -> throw IllegalArgumentException("未知的办公私有记录类别")
+        }
         return Files.createDirectory(root.resolve("$prefix-${UUID.randomUUID()}"))
     }
+
+    /** 配额只需要字节数；这里不做摘要，避免每次导出都重读全部历史输出。 */
+    private fun storedBytes(token: String): Long {
+        val directory = directory(token)
+        return Files.newDirectoryStream(directory).use { entries ->
+            entries.sumOf { entry ->
+                val attributes = Files.readAttributes(entry, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                check(attributes.isRegularFile) { "办公私有记录包含非普通文件" }
+                attributes.size()
+            }
+        }
+    }
+
+    fun exportUsage(): DocumentOfficeExportUsage {
+        val exports = storedTokens().filter { it.startsWith("export-") }
+        return DocumentOfficeExportUsage(exports.size, exports.sumOf { storedBytes(it) })
+    }
+
+    /** 只清理明确记为已交付的输出；READY、UNCONFIRMED 和 INVALID 仍须用户逐个确认。 */
+    fun discardDeliveredExports(): List<String> = exportRecords()
+        .filter { it.state == DocumentOfficeDeliveryState.DELIVERED }
+        .map { it.token }
+        .onEach { discardExport(it) }
 
     private fun checkRoot() {
         check(Files.isDirectory(root, NOFOLLOW_LINKS) && root.toRealPath() == root) { "办公私有目录发生变化" }

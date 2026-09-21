@@ -280,6 +280,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [02_professional_workbench.md](TODO/document_workbench/02_professional_workbench.md) | 文档工作台专业化与发布准备 |
+| [03_format_viewer.md](TODO/document_workbench/03_format_viewer.md) | 文档工作台格式查看页 |
 | [index.md](TODO/document_workbench/index.md) | 统一文档工作台 |
 
 ## docs/TODO/documentation_system_refinement

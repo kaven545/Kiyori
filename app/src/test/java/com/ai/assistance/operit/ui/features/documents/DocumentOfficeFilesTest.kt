@@ -153,10 +153,65 @@ class DocumentOfficeFilesTest {
     }
 
     @Test fun `record capacity stops allocation without deleting unconfirmed files`() {
-        repeat(16) { files.begin(source, it.toLong(), DocumentOfficeFormat.DOCX) }
+        repeat(DOCUMENT_OFFICE_EXPORT_LIMIT) { files.begin(source, it.toLong(), DocumentOfficeFormat.DOCX) }
         val tokens = files.storedTokens()
         assertThrows(IllegalStateException::class.java) { files.begin(source, 20, DocumentOfficeFormat.DOCX) }
         assertEquals(tokens, files.storedTokens())
+    }
+
+    /** 输出配额是给导出用的；用它堵住打开会让文档在攒了输出之后彻底无法阅读。 */
+    @Test fun `full export quota still allows opening a document`() {
+        writeOfficeFixture(File(source.path))
+        repeat(DOCUMENT_OFFICE_EXPORT_LIMIT) { files.begin(source, it.toLong(), DocumentOfficeFormat.DOCX) }
+        assertThrows(IllegalStateException::class.java) { files.begin(source, 99, DocumentOfficeFormat.DOCX) }
+        val prepared = files.prepare(source)
+        assertTrue(prepared.token.startsWith("input-"))
+        files.release(prepared)
+    }
+
+    @Test fun `export byte budget rejects further outputs before the count limit`() {
+        var completed = 0
+        // 稀疏文件只声明长度，配额按真实属性统计，不需要在测试里真的写出几百 MiB。
+        while (files.exportUsage().bytes < DOCUMENT_OFFICE_EXPORT_BYTES) {
+            val attempt = files.begin(source, completed.toLong(), DocumentOfficeFormat.DOCX)
+            java.io.RandomAccessFile(attempt.candidatePath, "rw").use { it.setLength(DOCUMENT_FILE_LIMIT.toLong()) }
+            completed++
+        }
+        assertTrue(completed < DOCUMENT_OFFICE_EXPORT_LIMIT)
+        assertEquals(completed, files.exportUsage().count)
+        assertThrows(IllegalStateException::class.java) { files.begin(source, 99, DocumentOfficeFormat.DOCX) }
+    }
+
+    /**
+     * 进程被系统回收时 input 目录会留下。没有构造回收就会一直累积，直到打开任何办公文档都失败，
+     * 而错误却指向输出记录。回收必须只动 input，不能顺手删掉待人工检查的输出。
+     */
+    @Test fun `orphan working copies are reclaimed on construction without touching exports`() {
+        writeOfficeFixture(File(source.path))
+        val retained = files.complete(preparedOutput(2), descriptor)
+        val leaked = (0 until DOCUMENT_OFFICE_WORKING_LIMIT).map { files.prepare(source).token }
+        assertEquals(leaked.sorted(), files.storedTokens().filter { it.startsWith("input-") })
+        assertThrows(IllegalStateException::class.java) { files.prepare(source) }
+
+        val restarted = DocumentOfficeFiles(privateRoot)
+        assertEquals(listOf(retained.token), restarted.storedTokens())
+        leaked.forEach { assertFalse(File(privateRoot, it).exists()) }
+        assertEquals(retained, restarted.verifiedExport(retained.token))
+        restarted.release(restarted.prepare(source))
+    }
+
+    @Test fun `delivered exports are cleared in bulk while other states survive`() {
+        val ready = files.complete(preparedOutput(1), descriptor)
+        val unconfirmed = files.complete(preparedOutput(2), descriptor)
+        files.beginDelivery(unconfirmed.token, "content://provider/unconfirmed")
+        val delivered = files.complete(preparedOutput(3), descriptor)
+        files.completeDelivery(files.beginDelivery(delivered.token, "content://provider/delivered"))
+        val invalid = preparedOutput(4).attempt.token
+
+        assertEquals(listOf(delivered.token), files.discardDeliveredExports())
+        assertEquals(listOf(ready.token, unconfirmed.token, invalid).sorted(), files.storedTokens())
+        assertEquals(3, files.exportUsage().count)
+        assertTrue(files.discardDeliveredExports().isEmpty())
     }
 
     @Test fun `zero oversized and symbolic input files are rejected without touching target`() {

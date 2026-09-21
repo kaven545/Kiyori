@@ -51,44 +51,16 @@ import kotlin.math.floor
 private data class OfficeBitmap(val request: DocumentOfficeTileRequest, val bitmap: Bitmap)
 private data class OfficeFrame(val generation: Long, val revision: Long, val tiles: List<OfficeBitmap>)
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 办公画布的内容区。顶栏、底栏、抽屉与模式状态归 [DocumentViewerScreen]；
+ * 这里只负责「组件是否就绪、文档是否就绪、画布」这三段，以及失败时可复制的原因。
+ */
 @Composable
-internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Unit, onSave: () -> Unit,
-    onSettings: () -> Unit, onClose: () -> Unit, onOpenOffice: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun DocumentOfficeContent(workspace: DocumentWorkspace, onHome: () -> Unit, modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
     val engine = workspace.officeEngine
     val startup by DocumentOfficeRuntime.state.collectAsState()
-    val protection = officeProtectionState(workspace)
-    var menu by remember { mutableStateOf(false) }
-    var exports by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
-        TopAppBar(title = { Column {
-            Text(document.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            Text(if (engine == null) if (workspace.busy) "正在准备办公组件" else "办公组件未就绪"
-                else protection.label, style = MaterialTheme.typography.labelSmall)
-        } }, navigationIcon = {
-            DocumentIconButton("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, !workspace.busy && !protection.operating, onHome)
-        }, actions = {
-            Box {
-                DocumentIconButton("更多文档操作", Icons.Outlined.MoreVert) { menu = true }
-                DropdownMenu(menu, { menu = false }) {
-                    if (engine != null) {
-                        val state by engine.state.collectAsState()
-                        DropdownMenuItem(text = { Text("导出办公副本") }, enabled = !workspace.busy &&
-                            workspace.pendingOfficeExport == null && state.status == DocumentOfficeEngineStatus.READY && state.source?.identity == document.id,
-                            onClick = { menu = false; onSave() })
-                        DropdownMenuItem(text = { Text("管理私有办公副本") }, enabled = !workspace.busy && workspace.pendingOfficeExport == null,
-                            onClick = { menu = false; exports = true })
-                    }
-                    DropdownMenuItem(text = { Text("工作台设置") }, onClick = { menu = false; onSettings() })
-                    if (onOpenOffice != null) DropdownMenuItem(text = { Text("办公处理与转换") }, enabled = !workspace.busy,
-                        onClick = { menu = false; onOpenOffice() })
-                    DropdownMenuItem(text = { Text("关闭当前文档") }, enabled = !workspace.busy && !protection.operating,
-                        onClick = { menu = false; onClose() })
-                }
-            }
-        })
-        HorizontalDivider()
         if (engine == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (workspace.busy) Column(horizontalAlignment = Alignment.CenterHorizontally,
@@ -116,7 +88,6 @@ internal fun DocumentOfficeReader(workspace: DocumentWorkspace, onHome: () -> Un
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (exports) DocumentOfficeExportsDialog(workspace) { exports = false }
 }
 
 @Composable
@@ -132,12 +103,24 @@ private fun DocumentOfficeOpenFailure(message: String, onHome: () -> Unit) {
 }
 
 @Composable
-private fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss: () -> Unit) {
+internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss: () -> Unit) {
     var discard by remember { mutableStateOf<DocumentOfficeExportRecord?>(null) }
+    var discardDelivered by remember { mutableStateOf(false) }
     LaunchedEffect(workspace) { workspace.refreshOfficeExports() }
     AlertDialog(onDismissRequest = { if (!workspace.busy) onDismiss() }, title = { Text("私有办公副本") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("这里保留导出时的固定副本与记录。删除仅释放应用私有空间，不删除原文件或已选择的外部目标。")
+            workspace.officeExportUsage?.let { usage ->
+                Text("已占用 ${usage.count} / ${usage.countLimit} 项 · ${usage.megabytes} MiB / ${usage.byteLimit / (1024 * 1024)} MiB",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("任一项达到上限只会阻止新的导出，不会阻止打开文档。", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (workspace.officeExportRecords.any { it.state == DocumentOfficeDeliveryState.DELIVERED }) {
+                TextButton(onClick = { discardDelivered = true }, enabled = !workspace.busy && workspace.pendingOfficeExport == null) {
+                    Text("清理全部已交付副本")
+                }
+            }
             if (workspace.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             workspace.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (!workspace.busy && workspace.officeExportRecords.isEmpty()) Text("没有保留的办公输出")
@@ -166,6 +149,10 @@ private fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss:
             confirmButton = { TextButton(onClick = { discard = null; workspace.discardOfficeExport(row.token) }, enabled = !workspace.busy) { Text("删除") } },
             dismissButton = { TextButton(onClick = { discard = null }) { Text("取消") } })
     }
+    if (discardDelivered) AlertDialog(onDismissRequest = { discardDelivered = false }, title = { Text("清理全部已交付副本？") },
+        text = { Text("只删除记录为「曾完成交付与回读」的私有副本。未确认与损坏的记录不在此列，仍需逐个确认。删除不会检查或改动外部目标。") },
+        confirmButton = { TextButton(onClick = { discardDelivered = false; workspace.discardDeliveredOfficeExports() }, enabled = !workspace.busy) { Text("清理") } },
+        dismissButton = { TextButton(onClick = { discardDelivered = false }) { Text("取消") } })
 }
 
 @Composable

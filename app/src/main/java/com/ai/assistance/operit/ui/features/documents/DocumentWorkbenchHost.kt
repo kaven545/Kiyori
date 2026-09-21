@@ -211,11 +211,10 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
                         onOpenBrowser = onOpenBrowser, modifier = Modifier.weight(1f))
                 }
             } else {
-                workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
-                workspace.message?.let { DocumentFeedback(it, error = false, onDismiss = workspace::dismissMessage) }
-                DocumentEditorScreen(workspace, onHome = { home = true }, onSave = saveCurrent,
+                DocumentViewerScreen(workspace, onHome = { home = true }, onSave = saveCurrent,
                     onSettings = { settings = true }, onClose = { if (needsRecovery) closeDocument = true else workspace.clearDocument(false) },
-                    onOpenOffice = onOpenOffice, onOpenWebLink = onOpenWebLink, modifier = Modifier.weight(1f))
+                    onWindows = { windows = true }, onOpenOffice = onOpenOffice, onOpenWebLink = onOpenWebLink,
+                    fileManager = fileManager, modifier = Modifier.weight(1f))
             }
             if (workspace.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())

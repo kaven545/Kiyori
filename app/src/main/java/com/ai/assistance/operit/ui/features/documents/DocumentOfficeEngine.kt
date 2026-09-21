@@ -384,7 +384,9 @@ internal class DocumentOfficeEngine(
     /** 重验已有密封产物，不重放 native 保存，也不声称已经交付到用户位置。 */
     suspend fun verifiedExport(token: String): DocumentOfficeExport = onOfficeLane { files.verifiedExport(token) }
     suspend fun exportRecords(): List<DocumentOfficeExportRecord> = onOfficeLane { files.exportRecords() }
+    suspend fun exportUsage(): DocumentOfficeExportUsage = onOfficeLane { files.exportUsage() }
     suspend fun discardExport(token: String) = onOfficeLane { files.discardExport(token) }
+    suspend fun discardDeliveredExports(): List<String> = onOfficeLane { files.discardDeliveredExports() }
 
     /** 所有外部流必须在 transfer 内关闭并回读。已进入交付不因 UI 协程取消而并发关闭/重放。 */
     suspend fun deliverExport(token: String, target: String,

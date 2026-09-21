@@ -110,6 +110,7 @@ internal class DocumentWorkspace internal constructor(
     var officeOpenError by mutableStateOf<String?>(null); private set
     var pendingOfficeExport by mutableStateOf<DocumentOfficeExportTicket?>(null); private set
     var officeExportRecords by mutableStateOf<List<DocumentOfficeExportRecord>>(emptyList()); private set
+    var officeExportUsage by mutableStateOf<DocumentOfficeExportUsage?>(null); private set
     private var officeDeliveryUnknown by mutableStateOf(false)
     fun officeProtection(state: DocumentOfficeEngineState? = officeEngine?.state?.value): DocumentOfficeProtection =
         document?.takeIf { it.kind.office }?.let { documentOfficeProtection(it.id, state, officeDeliveryUnknown) }
@@ -244,7 +245,8 @@ internal class DocumentWorkspace internal constructor(
                 } }
                 document = null; answer = null; proposal = null; officeOpenError = null
                 closing?.let(::rememberClosed)
-                pendingOfficeExport = null; officeDeliveryUnknown = false; officeExportRecords = emptyList()
+                pendingOfficeExport = null; officeDeliveryUnknown = false
+                officeExportRecords = emptyList(); officeExportUsage = null
                 undo.clear(); redo.clear()
                 recoveryAvailable = false
                 if (hideAfter) visible = false
@@ -737,9 +739,26 @@ internal class DocumentWorkspace internal constructor(
         if (busy) return
         busy = true; officeExportRecords = emptyList()
         scope.launch {
-            try { officeExportRecords = engine.exportRecords() }
+            try { officeExportRecords = engine.exportRecords(); officeExportUsage = engine.exportUsage() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = "无法核验私有办公副本（${failure.javaClass.simpleName}）" }
+            finally { busy = false }
+        }
+    }
+
+    /** 只清理引擎判定为已交付的记录；未确认与损坏记录仍要用户逐个确认，不在此批量删除。 */
+    fun discardDeliveredOfficeExports() {
+        val engine = officeEngine ?: return
+        if (busy || pendingOfficeExport != null) return
+        busy = true
+        scope.launch {
+            try {
+                val removed = engine.discardDeliveredExports()
+                officeExportRecords = engine.exportRecords(); officeExportUsage = engine.exportUsage()
+                message = if (removed.isEmpty()) "没有已交付的私有副本可清理"
+                    else "已删除 ${removed.size} 个已交付的私有副本，原文件和外部目标未更改"
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = "私有副本清理未完成（${failure.javaClass.simpleName}）" }
             finally { busy = false }
         }
     }

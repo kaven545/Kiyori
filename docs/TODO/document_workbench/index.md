@@ -4,8 +4,9 @@ status: verification_pending
 
 # 统一文档工作台
 
-后续用户要求的专业化、全流程交互及发布准备由 [第二轮计划](02_professional_workbench.md) 持续跟踪。
-下文首版完成信号只描述首版，不代表第二轮目标或完整 WPS/VS Code 能力已经达成。
+后续用户要求的专业化、全流程交互及发布准备由 [第二轮计划](02_professional_workbench.md) 持续跟踪，
+格式查看页的三态、沉浸顶底栏与各格式画布由 [第三轮计划](03_format_viewer.md) 持续跟踪。
+下文首版完成信号只描述首版，不代表第二轮、第三轮目标或完整 WPS/VS Code 能力已经达成。
 
 ## 任务契约
 
