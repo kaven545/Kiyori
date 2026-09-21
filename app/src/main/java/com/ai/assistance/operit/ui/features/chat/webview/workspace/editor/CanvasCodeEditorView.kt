@@ -362,6 +362,8 @@ class CanvasCodeEditorView @JvmOverloads constructor(
     }
 
     fun setReadOnly(readOnly: Boolean) {
+        // Compose update 会反复投影同一个值；不能因此关闭查找框等其他控件正在使用的输入法。
+        if (this.readOnly == readOnly) return
         this.readOnly = readOnly
         isFocusable = !readOnly
         isFocusableInTouchMode = !readOnly

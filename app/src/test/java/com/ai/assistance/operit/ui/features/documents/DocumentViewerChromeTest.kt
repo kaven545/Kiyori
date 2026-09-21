@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentViewerChromeTest {
+    @Test fun `editing has six useful actions plus back with truthful history availability`() {
+        val caps = DocumentViewerCapabilities(DocumentKind.TEXT, true, canUndo = true)
+        val items = documentViewerTopActions(caps, 2, DocumentViewerMode.EDIT)
+        assertEquals(listOf(DocumentViewerAction.SAVE_COPY, DocumentViewerAction.UNDO, DocumentViewerAction.REDO,
+            DocumentViewerAction.FIND, DocumentViewerAction.GO_TO_LINE, DocumentViewerAction.FILE_DRAWER), items.map { it.action })
+        assertTrue(items.single { it.action == DocumentViewerAction.UNDO }.enabled)
+        assertEquals("没有可重做的修改", items.single { it.action == DocumentViewerAction.REDO }.blockedReason)
+        val busy = documentViewerTopActions(caps.copy(busy = true, canRedo = true), 2, DocumentViewerMode.EDIT)
+        listOf(DocumentViewerAction.SAVE_COPY, DocumentViewerAction.UNDO, DocumentViewerAction.REDO).forEach { action ->
+            assertFalse(busy.single { it.action == action }.enabled)
+        }
+    }
     private fun capabilities(kind: DocumentKind, editable: Boolean = kind.editable) =
         DocumentViewerCapabilities(kind, editable)
 

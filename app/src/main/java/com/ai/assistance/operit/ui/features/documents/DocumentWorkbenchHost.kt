@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
@@ -93,9 +94,13 @@ private fun DocumentOfficePreviewEffect(workspace: DocumentWorkspace) {
 private fun DocumentWindowStyle() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     val light = MaterialTheme.colorScheme.surface.luminance() > .5f
+    val background = MaterialTheme.colorScheme.surface.toArgb()
     SideEffect {
         window?.let {
             it.setDimAmount(0f)
+            // SurfaceView 会在宿主窗口中打透明区域；模态窗口若沿用透明背景，
+            // 编辑器换尺寸/销毁时会短暂露出下层工具箱。窗口自身也必须是不透明底色。
+            it.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
             @Suppress("DEPRECATION")
             it.statusBarColor = android.graphics.Color.TRANSPARENT
             @Suppress("DEPRECATION")
@@ -193,7 +198,9 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         // 设置页面拥有自己的状态栏和背景；放入已消费安全区的列会重复计算顶部留白。
         DocumentSettingsScreen(workspace, onBack = { settings = false })
     } else {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        val viewing = !search && !windows && !home && current != null
+        // 查看页自己管理系统栏和安全区，其余页面继续消费一次安全区。
+        Column(Modifier.fillMaxSize().then(if (viewing) Modifier else Modifier.safeDrawingPadding()).imePadding()) {
             val continueDocument: () -> Unit = { home = false; search = false; windows = false }
             if (search) {
                 pageState.SaveableStateProvider("document_search") {

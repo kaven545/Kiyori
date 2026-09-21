@@ -5,14 +5,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.NavigateBefore
-import androidx.compose.material.icons.automirrored.outlined.NavigateNext
-import androidx.compose.material.icons.automirrored.outlined.Redo
-import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,11 +24,14 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.EditorInteractionState
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.NativeCodeEditor
+import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.EDITOR_QUICK_SYMBOLS
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerContentHost
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerLocation
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
@@ -76,6 +80,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     var preparingReading by remember(document.id, document.revision) { mutableStateOf(document.kind.editable) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
     val protection = officeProtectionState(workspace)
 
     val parsedSections by produceState(document.content.sections, document.id, document.revision, document.text) {
@@ -125,26 +130,32 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         onNotice = { notice = it }, onUnconfigured = { voiceSetup = true })
     // 停止条件：切换状态、切换文档、关闭工作台、进入编辑都必须真正停掉引擎。
     // 换文档与关闭工作台由控制器的 key 与 onDispose 覆盖，这里负责状态切换。
-    LaunchedEffect(mode) { if (mode != DocumentViewerMode.READ) narration.stop() }
+    LaunchedEffect(mode) {
+        if (mode != DocumentViewerMode.READ) narration.stop()
+        if (mode != DocumentViewerMode.EDIT) keyboard?.hide()
+    }
 
     val chrome = remember(document.id, mode) { mutableStateOf(DocumentChromeState()) }
-    val atTop = remember(document.id, mode) { mutableStateOf(true) }
     val navigation = remember(document.id) { DocumentCanvasNavigation() }
+    // 只订阅是否处于选区输入，不能让每帧新建的导航回调反复重组整个画布。
+    val selectingOfficeText by remember(navigation) { derivedStateOf { navigation.snapshot.selectionEdge != null } }
     val threshold = with(LocalDensity.current) { DOCUMENT_CHROME_THRESHOLD.toPx() }
     val onCanvasScroll: (Float, Boolean) -> Unit = { delta, top ->
-        atTop.value = top; chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold)
+        chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold)
     }
     val onCanvasTap: (Boolean) -> Unit = { selecting ->
         chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selecting))
     }
     val busy = workspace.busy || protection.operating
-    val locks = DocumentChromeLocks(atTop = atTop.value, keyboard = WindowInsets.isImeVisible,
-        drawer = panel != DocumentViewerPanel.NONE, find = find, narrating = narration.state.active, busy = busy)
+    val locks = DocumentChromeLocks(keyboard = WindowInsets.isImeVisible,
+        drawer = panel != DocumentViewerPanel.NONE || info || goToLine || officeExports || voiceSetup || pendingLink != null || selectingOfficeText,
+        find = find, busy = busy)
     val chromeVisible = chrome.value.resolve(locks)
 
     val capabilities = DocumentViewerCapabilities(kind = document.kind, editable = document.editable,
         busy = workspace.busy, operating = protection.operating,
-        saveBlocked = documentSaveBlock(workspace, document, busy), narrating = narration.state.active)
+        saveBlocked = documentSaveBlock(workspace, document, busy), narrating = narration.state.active,
+        canUndo = workspace.canUndo, canRedo = workspace.canRedo)
     val shareLocation = remember(document.source, document.environment) { FileManagerLocation(document.source, document.environment) }
     val onAction: (DocumentViewerAction) -> Unit = { action ->
         when (action) {
@@ -163,6 +174,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             DocumentViewerAction.NARRATE -> narration.toggle(sectionIndex)
             DocumentViewerAction.PAGE_LAYOUT -> panel = DocumentViewerPanel.PAGE_LAYOUT
             DocumentViewerAction.SETTINGS -> onSettings()
+            DocumentViewerAction.UNDO -> workspace.undoEdit()
+            DocumentViewerAction.REDO -> workspace.redoEdit()
+            DocumentViewerAction.GO_TO_LINE -> goToLine = true
         }
     }
 
@@ -178,11 +192,16 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         onDispose { if (keepAwake) decorView.keepScreenOn = false }
     }
 
-    BackHandler(enabled = panel != DocumentViewerPanel.NONE || find || mode == DocumentViewerMode.READ) {
+    fun leaveMode() {
+        keyboard?.hide()
+        editor?.clearFocus()
+        documentViewerBack(mode)?.let { requested = it } ?: onHome()
+    }
+    BackHandler(enabled = panel != DocumentViewerPanel.NONE || find || mode != DocumentViewerMode.PREVIEW) {
         when {
             panel != DocumentViewerPanel.NONE -> { if (panel == DocumentViewerPanel.AI) workspace.cancelAi(); panel = DocumentViewerPanel.NONE }
             find -> find = false
-            else -> documentViewerBack(mode)?.let { requested = it }
+            else -> leaveMode()
         }
     }
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4000); notice = null } }
@@ -190,10 +209,13 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     DocumentViewerScaffold(chromeVisible, modifier = modifier, topBar = {
         DocumentViewerTopChrome(title = document.name,
             subtitle = documentViewerSubtitle(document, protection, mode, sections.size, sectionIndex, section),
-            onBack = onHome, backEnabled = !busy, openedCount = workspace.openedDocuments.size,
-            actions = documentViewerTopActions(capabilities, workspace.openedDocuments.size),
+            onBack = ::leaveMode, backEnabled = !busy, openedCount = workspace.openedDocuments.size,
+            actions = documentViewerTopActions(capabilities, workspace.openedDocuments.size, mode),
             onAction = onAction, onBlocked = { notice = it },
-            secondRow = if (documentViewerHasSheetTabs(document.kind)) { {
+            iconOnly = mode == DocumentViewerMode.EDIT,
+            secondRow = if (mode == DocumentViewerMode.EDIT) { {
+                DocumentViewerEditorIdentity(document, interaction)
+            } } else if (documentViewerHasSheetTabs(document.kind)) { {
                 DocumentViewerPartTabs(navigation.snapshot) { notice = it }
             } } else null,
             findBar = if (find) { {
@@ -212,7 +234,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                         readingScroll, workspace::selectSection)
                 } }
                 DocumentViewerContextRow.EDIT_TOOLS -> { {
-                    DocumentViewerEditRow(workspace, interaction) { goToLine = true }
+                    if (workspace.editorPreferences.symbolBar) DocumentViewerSymbols(enabled = !busy && editor != null) { editor?.insertSymbol(it) }
                 } }
                 DocumentViewerContextRow.NARRATION -> { {
                     DocumentViewerNarrationRow(narration.state, narration::pause, narration::resume,
@@ -223,10 +245,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 } }
                 DocumentViewerContextRow.NONE -> null
             })
-    }) { padding ->
+    }) { padding, readingPadding ->
         Box(Modifier.fillMaxSize()) {
-            // 只有阅读画布是我们自己拥有的 Compose 滚动容器，能把栏高度作为内容两端留白。
-            // CodeEditor、PDF 与办公画布是各自的宿主，仍然按外边距避让，收起顶底栏不会扩大它们的视口。
+            // 栏显隐只切换一次有效视口；动画只作用于栏，避免 native 画布逐帧重建瓦片。
             val inset = Modifier.fillMaxSize().padding(padding)
             when {
                 document.kind.office -> DocumentOfficeContent(workspace, onHome, navigation,
@@ -234,20 +255,18 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 document.kind == DocumentKind.PDF ->
                     DocumentPdfReader(document.snapshot, document.section, workspace::selectPdfPage,
                         navigation, busy, onCanvasScroll, onCanvasTap, inset)
-                mode == DocumentViewerMode.EDIT -> DocumentTextCodeCanvas(workspace, document, readOnly = false,
-                    onEditor = { editor = it }, onInteraction = { interaction = it }, modifier = inset)
-                mode == DocumentViewerMode.PREVIEW && document.kind.editable -> DocumentTextCodeCanvas(workspace, document,
-                    readOnly = true, onEditor = { editor = it }, onInteraction = { interaction = it }, modifier = inset)
+                document.kind.editable && mode != DocumentViewerMode.READ -> DocumentTextCodeCanvas(workspace, document,
+                    readOnly = mode != DocumentViewerMode.EDIT, onEditor = { editor = it }, onInteraction = { interaction = it }, modifier = inset)
                 preparingReading -> Box(inset, Alignment.Center) { CircularProgressIndicator() }
                 readingError != null -> Text(readingError.orEmpty(), Modifier.padding(padding).padding(24.dp), color = MaterialTheme.colorScheme.error)
                 else -> DocumentReadingCanvas(workspace, document, sections, sectionIndex, readingScroll, search, find,
                     narrationRange = narration.state.range.takeIf { narration.state.active && narration.state.section == sectionIndex },
                     paper = paper, onLink = { pendingLink = it },
-                    onScroll = { delta, top -> atTop.value = top; chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold) },
+                    onScroll = onCanvasScroll,
                     onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
                     readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ },
                     readingMargin = workspace.editorPreferences.readingMargin,
-                    contentPadding = padding, modifier = Modifier.fillMaxSize())
+                    contentPadding = readingPadding, modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding())) {
                 workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
@@ -263,6 +282,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }) { dismiss ->
         when (panel) {
             DocumentViewerPanel.FILE -> DocumentFileActionsDrawer(workspace, document,
+                onWindows = { dismiss(); onWindows() },
                 usage = workspace.officeExportUsage.takeIf { document.kind.office },
                 onAction = { action ->
                     dismiss()
@@ -276,6 +296,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     }
                 }, onBlocked = { notice = it })
             DocumentViewerPanel.TOOLS -> DocumentToolsDrawer(workspace, document, mode,
+                officeSelection = navigation.snapshot.selectionEdge,
+                canSelectOfficeText = navigation.snapshot.canSelectText,
+                onOfficeSelection = navigation.snapshot.selectTextMode,
                 onGoToLine = { goToLine = true }, onOfficeExports = { officeExports = true },
                 onOpenOffice = onOpenOffice, onSettings = onSettings,
                 onPdfText = { workspace.preparePdfText(); panel = DocumentViewerPanel.AI }, onDismiss = dismiss)
@@ -380,22 +403,22 @@ private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSe
     val fraction = dragging ?: measured ?: 0f
     val progress = documentReadingProgress(lengths, index, fraction)
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DocumentIconButton("上一章", Icons.AutoMirrored.Outlined.NavigateBefore, index > 0) { onSelect(index - 1) }
-            Slider(value = fraction, onValueChange = { value ->
-                dragging = value
-                val range = scroll.maxValue
-                if (range in 1 until Int.MAX_VALUE) scope.launch { scroll.scrollTo(documentChapterScroll(value, range)) }
-            }, onValueChangeFinished = { dragging = null }, valueRange = 0f..1f,
-                enabled = scroll.maxValue in 1 until Int.MAX_VALUE, modifier = Modifier.weight(1f))
-            DocumentIconButton("下一章", Icons.AutoMirrored.Outlined.NavigateNext, index < last) { onSelect(index + 1) }
-        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("第 ${index + 1} / ${count.coerceAtLeast(1)} 章 · ${section?.title.orEmpty()}",
                 Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(progress.label, Modifier.padding(start = 8.dp), maxLines = 1,
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onSelect(index - 1) }, enabled = index > 0) { Text("上一章", maxLines = 1) }
+            Slider(value = fraction, onValueChange = { value ->
+                dragging = value
+                val range = scroll.maxValue
+                if (range in 1 until Int.MAX_VALUE) scope.launch { scroll.scrollTo(documentChapterScroll(value, range)) }
+            }, onValueChangeFinished = { dragging = null }, valueRange = 0f..1f,
+                enabled = scroll.maxValue in 1 until Int.MAX_VALUE, modifier = Modifier.weight(1f))
+            TextButton(onClick = { onSelect(index + 1) }, enabled = index < last) { Text("下一章", maxLines = 1) }
         }
     }
 }
@@ -421,15 +444,29 @@ private fun DocumentViewerNarrationRow(state: DocumentNarrationState, onPause: (
 }
 
 @Composable
-private fun DocumentViewerEditRow(workspace: DocumentWorkspace, interaction: EditorInteractionState, onGoToLine: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        DocumentIconButton("撤销", Icons.AutoMirrored.Outlined.Undo, workspace.canUndo, workspace::undoEdit)
-        DocumentIconButton("重做", Icons.AutoMirrored.Outlined.Redo, workspace.canRedo, workspace::redoEdit)
-        DocumentIconButton("跳转到行", Icons.Outlined.MyLocation, onClick = onGoToLine)
+private fun DocumentViewerEditorIdentity(document: WorkspaceDocument, interaction: EditorInteractionState) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text((if (document.dirty) "* " else "") + document.name, Modifier.weight(1f), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
         Text("行 ${interaction.cursorLine} · 列 ${interaction.cursorColumn}" +
             (if (interaction.selectionCharacters > 0) " · 已选 ${interaction.selectionCharacters} 字符" else "") + " · UTF-8",
-            Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Modifier.padding(start = 8.dp).widthIn(max = 220.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 符号由 Shell 持有，避免编辑器内再叠一层工具条。视觉按键缩至 32dp，命中区保留 40×48dp。 */
+@Composable
+private fun DocumentViewerSymbols(enabled: Boolean, onSymbol: (String) -> Unit) {
+    LazyRow(Modifier.fillMaxWidth().height(48.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+        items(EDITOR_QUICK_SYMBOLS) { symbol ->
+            Box(Modifier.width(40.dp).fillMaxHeight().clickable(enabled = enabled) { onSymbol(symbol) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                    Text(symbol, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }
 

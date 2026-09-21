@@ -11,6 +11,7 @@ internal enum class DocumentViewerAction {
     SAVE_COPY, OPENED_DOCUMENTS, SHARE, FILE_DRAWER,
     MODE_EDIT, MODE_READ, AI, FIND, TOOLS,
     OUTLINE, NARRATE, PAGE_LAYOUT, SETTINGS,
+    UNDO, REDO, GO_TO_LINE,
 }
 
 internal data class DocumentViewerBarItem(
@@ -38,11 +39,22 @@ internal data class DocumentViewerCapabilities(
     val operating: Boolean = false,
     val saveBlocked: String? = null,
     val narrating: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
 )
 
-internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, openedCount: Int): List<DocumentViewerBarItem> {
+internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, openedCount: Int,
+    mode: DocumentViewerMode = DocumentViewerMode.PREVIEW): List<DocumentViewerBarItem> {
     require(openedCount >= 0) { "已打开文档数不能为负" }
     val busy = capabilities.busy || capabilities.operating
+    if (mode == DocumentViewerMode.EDIT) return listOf(
+        barItem(DocumentViewerAction.SAVE_COPY, "保存副本", blocked = capabilities.saveBlocked ?: "当前文档正在操作".takeIf { busy }),
+        barItem(DocumentViewerAction.UNDO, "撤销", blocked = when { busy -> "当前文档正在操作"; !capabilities.canUndo -> "没有可撤销的修改"; else -> null }),
+        barItem(DocumentViewerAction.REDO, "重做", blocked = when { busy -> "当前文档正在操作"; !capabilities.canRedo -> "没有可重做的修改"; else -> null }),
+        barItem(DocumentViewerAction.FIND, "查找替换"),
+        barItem(DocumentViewerAction.GO_TO_LINE, "跳转到行"),
+        barItem(DocumentViewerAction.FILE_DRAWER, "文件操作"),
+    )
     return listOf(
         barItem(DocumentViewerAction.SAVE_COPY, "保存副本",
             blocked = capabilities.saveBlocked ?: "当前文档正在操作".takeIf { busy }),

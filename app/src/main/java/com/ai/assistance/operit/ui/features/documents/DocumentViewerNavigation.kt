@@ -1,8 +1,5 @@
 package com.ai.assistance.operit.ui.features.documents
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -10,10 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.components.KiyoriScrollHandle
 
 /** 只投影画布事实和命令，不持有另一个页码或视口。失效/离开画布时撤销投影。 */
 internal data class DocumentCellJumpResult(val success: Boolean, val message: String? = null)
@@ -28,6 +24,9 @@ internal data class DocumentCanvasNavigationSnapshot(
     val selectPart: (Int) -> Unit = {},
     val usedRange: String? = null,
     val locate: (String) -> DocumentCellJumpResult = { DocumentCellJumpResult(false, "页面尚未就绪，请等待加载完成") },
+    val canSelectText: Boolean = false,
+    val selectionEdge: DocumentOfficeSelectionEdge? = null,
+    val selectTextMode: (DocumentOfficeSelectionEdge?) -> Unit = {},
 )
 
 @Composable
@@ -111,21 +110,7 @@ internal fun DocumentViewerPartTabs(snapshot: DocumentCanvasNavigationSnapshot, 
 
 @Composable
 internal fun DocumentViewerZipper(fraction: Float, item: DocumentNavigationItem, onSeek: (Float) -> Unit,
-    onBlocked: (String) -> Unit, modifier: Modifier = Modifier) {
-    val seek by rememberUpdatedState(onSeek)
-    val enabled = item.enabled
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(modifier.width(32.dp).fillMaxHeight().semantics {
-        contentDescription = "文档右侧快速定位"
-        stateDescription = item.blockedReason ?: item.label
-        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-        if (enabled) setProgress { seek(it); true } else disabled()
-    }.clickable(enabled = !enabled) { item.blockedReason?.let(onBlocked) }.pointerInput(enabled) {
-        if (enabled) detectDragGestures(onDragStart = { seek(documentOfficeScrollFraction(it.y.toDouble(), size.height.toDouble())) }) { change, _ ->
-            change.consume(); seek(documentOfficeScrollFraction(change.position.y.toDouble(), size.height.toDouble()))
-        }
-    }) {
-        drawLine(color.copy(alpha = .15f), Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 3.dp.toPx())
-        drawCircle(color.copy(alpha = if (enabled) .8f else .3f), 6.dp.toPx(), Offset(size.width / 2, fraction * size.height))
-    }
+    modifier: Modifier = Modifier) {
+    if (!item.enabled) return
+    KiyoriScrollHandle(fraction, onSeek, "文档右侧快速定位", modifier.width(32.dp).fillMaxHeight())
 }

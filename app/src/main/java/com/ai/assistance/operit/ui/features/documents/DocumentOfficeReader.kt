@@ -14,13 +14,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -92,9 +89,6 @@ internal fun DocumentOfficeContent(workspace: DocumentWorkspace, onHome: () -> U
                 }
             }
         }
-        Text("字体由随包字体和系统字体提供；缺少原字体时，分页与换行可能不同。",
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -203,7 +197,8 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
     val view = state.view
     if (view == null) {
         SideEffect { navigation.snapshot = navigation.snapshot.copy(facts = navigation.snapshot.facts.copy(ready = false),
-            invoke = {}, seek = {}, selectPart = {}, locate = { DocumentCellJumpResult(false, "工作表正在刷新，请稍后定位") }) }
+            invoke = {}, seek = {}, selectPart = {}, canSelectText = false, selectTextMode = {},
+            locate = { DocumentCellJumpResult(false, "工作表正在刷新，请稍后定位") }) }
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (problem == null) CircularProgressIndicator() else Text(problem.orEmpty(), Modifier.padding(24.dp))
         }
@@ -261,7 +256,8 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                     navigate(target.viewport)
                     DocumentCellJumpResult(true, target.note)
                 } catch (failure: IllegalArgumentException) { DocumentCellJumpResult(false, failure.message) }
-            })
+            }, canSelectText = geometry.descriptor.canSelectText && enabled && !selecting,
+            selectionEdge = selectionEdge, selectTextMode = { if (enabled && !selecting) selectionEdge = it })
     }
     LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
     // 回弹持有在 view==null 分支之外；新触摸中止旧动画，原始手势坐标不重复施加阻尼。
@@ -379,26 +375,9 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                 val maximumTop = sheetBounds?.maximumTop ?: (geometry.heightTwips - size.height / position.scale).coerceAtLeast(0.0)
                 val zipper = documentViewerZipperItem(facts, maximumTop)
                 DocumentViewerZipper(documentOfficeScrollFraction(position.top, maximumTop), zipper,
-                    { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) }, { problem = it }, Modifier.align(Alignment.CenterEnd))
+                    { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) }, modifier = Modifier.align(Alignment.CenterEnd))
             }
             problem?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
-        }
-        HorizontalDivider()
-        if (geometry.descriptor.canSelectText) {
-            LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(selected = selectionEdge == null, enabled = !selecting,
-                    onClick = { selectionEdge = null }, label = { Text("浏览") }) }
-                itemsIndexed(DocumentOfficeSelectionEdge.entries) { _, edge ->
-                    FilterChip(selected = selectionEdge == edge, enabled = enabled && !selecting,
-                        onClick = { selectionEdge = edge }, label = { Text(when (edge) {
-                            DocumentOfficeSelectionEdge.RESET -> "定位光标"
-                            DocumentOfficeSelectionEdge.START -> "选区起点"
-                            DocumentOfficeSelectionEdge.END -> "选区终点"
-                        }) })
-                }
-            }
-            if (selectionEdge != null) Text(if (selecting) "正在定位文字…" else "点击正文设置位置；切回“浏览”可拖动页面。当前不会修改文字。",
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

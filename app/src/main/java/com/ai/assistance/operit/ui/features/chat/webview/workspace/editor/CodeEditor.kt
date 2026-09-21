@@ -51,6 +51,11 @@ import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.theme.
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.theme.getThemeForLanguage
 import kotlin.math.roundToInt
 
+internal val EDITOR_QUICK_SYMBOLS = listOf(
+    "{", "}", "(", ")", "[", "]", "=", ".", ",", ";", ":",
+    "\"", "'", "+", "-", "*", "/", "_", "<", ">", "&", "|", "!", "?",
+)
+
 @Composable
 fun CodeEditor(
     code: String,
@@ -219,13 +224,7 @@ fun CodeEditor(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(
-                            listOf(
-                                "{", "}", "(", ")", "[", "]", "=", ".", ",", ";", ":",
-                                "\"", "'", "+", "-", "*", "/", "_", "<", ">", "&", "|",
-                                "!", "?"
-                            )
-                            ) { symbol ->
+                        items(EDITOR_QUICK_SYMBOLS) { symbol ->
                             SymbolButton(symbol = symbol, theme = theme) {
                                 editorRefState.value?.insertSymbol(symbol)
                             }

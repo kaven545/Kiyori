@@ -3,6 +3,7 @@ package com.ai.assistance.operit.ui.features.documents
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -13,14 +14,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WebSessionBrowserWindowCountIcon
+import com.kiyori.design.theme.KiyoriBrowserTheme
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.automirrored.outlined.Redo
 
 /** chrome 收起动画时长；正文不参与这段动画，只有栏自身平移。 */
 private const val DOCUMENT_CHROME_ANIMATION_MILLIS = 240
@@ -28,30 +40,63 @@ private const val DOCUMENT_CHROME_ANIMATION_MILLIS = 240
 /**
  * 沉浸式查看页骨架。
  *
- * 正文的 padding 恒等于**展开**后的栏高度，栏只做平移。若改成随可见性变化的 padding，
- * 每次显隐都会让全文重新测量，长文档上表现为明显卡顿与阅读位置漂移。
+ * 栏包含系统安全区并在窗口边界裁剪。正文在显隐切换时只改变一次可用区域，
+ * 不跟随动画逐帧测量；隐藏后不能继续保留展开时的占位。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DocumentViewerScaffold(
     chromeVisible: Boolean,
     topBar: @Composable () -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable (PaddingValues) -> Unit,
+    content: @Composable (PaddingValues, PaddingValues) -> Unit,
 ) {
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    val topOffset by animateFloatAsState(if (chromeVisible) 0f else -topHeight.toFloat(),
+    val hiddenFraction by animateFloatAsState(if (chromeVisible) 0f else 1f,
         tween(DOCUMENT_CHROME_ANIMATION_MILLIS), label = "documentChromeTop")
-    val bottomOffset by animateFloatAsState(if (chromeVisible) 0f else bottomHeight.toFloat(),
-        tween(DOCUMENT_CHROME_ANIMATION_MILLIS), label = "documentChromeBottom")
-    Box(modifier.fillMaxSize()) {
-        content(PaddingValues(top = with(density) { topHeight.toDp() }, bottom = with(density) { bottomHeight.toDp() }))
+    DocumentViewerSystemBars(chromeVisible)
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clipToBounds()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        val expanded = PaddingValues(top = with(density) { topHeight.toDp() }, bottom = with(density) { bottomHeight.toDp() })
+        // 连续文本从开始就占满窗口；只在内容首尾留白，不改变章内坐标或因尾部 clamp 反向唤起栏。
+        content(if (chromeVisible) expanded else PaddingValues(0.dp), expanded)
+        val semantics = if (chromeVisible) Modifier else Modifier.clearAndSetSemantics { }
         Box(Modifier.align(Alignment.TopCenter).onSizeChanged { topHeight = it.height }
-            .graphicsLayer { translationY = topOffset }) { topBar() }
+            .graphicsLayer { translationY = -topHeight * hiddenFraction }.then(semantics)) {
+            KiyoriBrowserTheme {
+                Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
+            }
+        }
         Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height }
-            .graphicsLayer { translationY = bottomOffset }) { bottomBar() }
+            .graphicsLayer { translationY = bottomHeight * hiddenFraction }.then(semantics)) {
+            KiyoriBrowserTheme {
+                Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
+            }
+        }
+    }
+}
+
+/** 只操作工作台 Dialog 的窗口；离开查看页即还原，不改变后面的工具箱 Activity。 */
+@Composable
+private fun DocumentViewerSystemBars(visible: Boolean) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
+    DisposableEffect(controller) {
+        val previousBehavior = controller.systemBarsBehavior
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        onDispose {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = previousBehavior
+        }
+    }
+    LaunchedEffect(controller, visible) {
+        if (visible) controller.show(WindowInsetsCompat.Type.systemBars())
+        else controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 }
 
@@ -59,10 +104,17 @@ internal fun DocumentViewerScaffold(
 @Composable
 internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: () -> Unit, backEnabled: Boolean,
     actions: List<DocumentViewerBarItem>, onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit,
-    openedCount: Int, secondRow: (@Composable () -> Unit)? = null, findBar: (@Composable () -> Unit)? = null) {
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+    openedCount: Int, iconOnly: Boolean = false, secondRow: (@Composable () -> Unit)? = null, findBar: (@Composable () -> Unit)? = null) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
-            DocumentTopBar(title = title, onBack = onBack, backEnabled = backEnabled, subtitle = subtitle, actions = {
+            if (iconOnly) Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回原文") }
+                }
+                actions.forEach { item -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.fillMaxWidth())
+                } }
+            } else DocumentTopBar(title = title, onBack = onBack, backEnabled = backEnabled, subtitle = subtitle, actions = {
                 actions.forEach { item -> DocumentViewerChromeButton(item, openedCount, onAction, onBlocked) }
             })
             secondRow?.invoke()
@@ -76,7 +128,7 @@ internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: (
 internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAction: (DocumentViewerAction) -> Unit,
     onBlocked: (String) -> Unit, contextRow: (@Composable () -> Unit)? = null) {
     require(items.size == 5) { "底部必须恒为五格，格式之间不能让图标位置跳动" }
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
             contextRow?.let { it(); HorizontalDivider() }
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -96,14 +148,14 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
  */
 @Composable
 private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount: Int,
-    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit) {
+    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier.width(48.dp)) {
     val description = item.blockedReason?.let { "${item.label}，${it}" } ?: item.label
     val tint = when {
         !item.enabled -> MaterialTheme.colorScheme.onSurfaceVariant
         item.selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Box(Modifier.size(48.dp).semantics { contentDescription = description }
+    Box(modifier.height(48.dp).semantics { contentDescription = description }
         .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
         contentAlignment = Alignment.Center) {
         if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount)
@@ -125,4 +177,7 @@ internal fun documentViewerIcon(action: DocumentViewerAction): ImageVector = whe
     DocumentViewerAction.NARRATE -> Icons.Outlined.RecordVoiceOver
     DocumentViewerAction.PAGE_LAYOUT -> Icons.Outlined.FormatSize
     DocumentViewerAction.SETTINGS -> Icons.Outlined.Settings
+    DocumentViewerAction.UNDO -> Icons.AutoMirrored.Outlined.Undo
+    DocumentViewerAction.REDO -> Icons.AutoMirrored.Outlined.Redo
+    DocumentViewerAction.GO_TO_LINE -> Icons.Outlined.MyLocation
 }

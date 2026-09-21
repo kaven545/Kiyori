@@ -49,10 +49,18 @@ class DocumentChromeVisibilityTest {
     @Test fun `any lock keeps the chrome visible while the hidden state is preserved`() {
         val hidden = DocumentChromeState(visible = false)
         assertFalse(hidden.resolve(DocumentChromeLocks()))
-        listOf(DocumentChromeLocks(atTop = true), DocumentChromeLocks(keyboard = true), DocumentChromeLocks(drawer = true),
-            DocumentChromeLocks(find = true), DocumentChromeLocks(narrating = true), DocumentChromeLocks(busy = true))
+        listOf(DocumentChromeLocks(keyboard = true), DocumentChromeLocks(drawer = true),
+            DocumentChromeLocks(find = true), DocumentChromeLocks(busy = true))
             .forEach { assertTrue(it.toString(), hidden.resolve(it)) }
         assertFalse(hidden.visible)
+    }
+
+    @Test fun `tapping at chapter start stays hidden until an actual scroll or another tap`() {
+        val hidden = documentChromeAfterTap(DocumentChromeState(), true)
+        assertFalse(hidden.resolve(DocumentChromeLocks()))
+        assertEquals(hidden, documentChromeAfterScroll(hidden, 0f, true, threshold))
+        assertTrue(documentChromeAfterTap(hidden, true).visible)
+        assertTrue(documentChromeAfterScroll(hidden, 3f, true, threshold).visible)
     }
 
     /** 编辑态单击是定位光标，办公选区态单击是设置端点；两者都不能顺带切换 chrome。 */

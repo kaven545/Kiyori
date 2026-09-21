@@ -34,7 +34,10 @@ class DocumentWorkbenchSourceContractTest {
         val route = shell.substringAfter("KiyoriSettingsRoute.DOCUMENT_WORKBENCH ->").substringBefore("KiyoriSettingsRoute.MORE_FEATURES ->")
         assertFalse(route.contains("safeDrawingPadding"))
         val host = File(root, "com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt").readText()
-        assertTrue(host.indexOf("if (settings) {") < host.indexOf("Column(Modifier.fillMaxSize().safeDrawingPadding()"))
+        val settingsBranch = host.substringAfter("if (settings) {").substringBefore("val viewing =")
+        assertTrue(settingsBranch.contains("DocumentSettingsScreen(workspace"))
+        assertFalse(settingsBranch.contains("safeDrawingPadding"))
+        assertTrue(host.contains("if (viewing) Modifier else Modifier.safeDrawingPadding()"))
     }
 
     @Test fun `one shell host and a distinct office route preserve source without drawer gating`() {

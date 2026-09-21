@@ -37,9 +37,9 @@ class DocumentViewerModeTest {
         assertEquals(DocumentViewerMode.READ, documentViewerModeFor(DocumentKind.EPUB, false, DocumentViewerMode.READ))
     }
 
-    @Test fun `back from reading returns to preview and is a no-op elsewhere`() {
+    @Test fun `back from reading or editing returns to preview before leaving the document`() {
         assertEquals(DocumentViewerMode.PREVIEW, documentViewerBack(DocumentViewerMode.READ))
         assertNull(documentViewerBack(DocumentViewerMode.PREVIEW))
-        assertNull(documentViewerBack(DocumentViewerMode.EDIT))
+        assertEquals(DocumentViewerMode.PREVIEW, documentViewerBack(DocumentViewerMode.EDIT))
     }
 }

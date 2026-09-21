@@ -18,6 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
@@ -39,11 +43,12 @@ import kotlinx.coroutines.flow.first
 @Composable
 internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument, readOnly: Boolean,
     onEditor: (NativeCodeEditor?) -> Unit, onInteraction: (EditorInteractionState) -> Unit, modifier: Modifier = Modifier) {
-    key(document.id, readOnly) {
+    // 编辑/预览仅改变只读能力，复用同一个 SurfaceView，避免重建透明区域和丢失光标。
+    key(document.id) {
         CodeEditor(document.text, LanguageDetector.detectLanguage(document.name), workspace::update,
             modifier = modifier, readOnly = readOnly || workspace.busy, softWrap = workspace.softWrap,
             showLineNumbers = workspace.editorPreferences.lineNumbers,
-            showSymbolBar = !readOnly && workspace.editorPreferences.symbolBar,
+            showSymbolBar = false,
             fontSizeSp = workspace.editorPreferences.fontSize, enableCompletion = false,
             editorRef = onEditor, onInteractionStateChanged = onInteraction,
             onUndo = workspace::undoEdit, onRedo = workspace::redoEdit)
@@ -69,6 +74,9 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit,
     readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
     val section = sections.getOrNull(sectionIndex)
+    // 手势与长驻协程不能捕获旧模式的 chrome 状态，否则返回后仍向已离场状态回报。
+    val latestScroll by rememberUpdatedState(onScroll)
+    val latestTap by rememberUpdatedState(onTap)
     key(document.id, sectionIndex) {
         val scrollTarget = document.readingTarget
         LaunchedEffect(scrollTarget, scroll) {
@@ -82,19 +90,21 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
             }
         }
         LaunchedEffect(scroll) { snapshotFlow { scroll.value }.distinctUntilChanged().debounce(500).collect { workspace.saveReadingOffset(document.id, sectionIndex, it) } }
-        // 直接投影自己拥有的 ScrollState：CodeEditor 与办公画布不是 Compose 滚动容器，
-        // 用 NestedScrollConnection 只有阅读态会触发，反而让来源看起来比实际更通用。
-        LaunchedEffect(scroll) {
-            var last = scroll.value
-            snapshotFlow { scroll.value }.distinctUntilChanged().collect { value ->
-                onScroll((last - value).toFloat(), value == 0); last = value
+        // 只把正文手势送入显隐状态机。章内滑块、书签恢复、朗读跟随和布局 clamp
+        // 都会修改 ScrollState，监听其数值会把这些操作误判为手势并收走正在使用的底栏。
+        val chromeScroll = remember(scroll) {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (source == NestedScrollSource.UserInput) latestScroll(consumed.y + available.y, scroll.value == 0)
+                    return Offset.Zero
+                }
             }
         }
         DisposableEffect(scroll) { onDispose { workspace.saveReadingOffset(document.id, sectionIndex, scroll.value) } }
         val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
         SelectionContainer(modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().background(paper?.let { Color(it.background) } ?: Color.Unspecified)
-                .verticalScroll(scroll).pointerInput(Unit) { detectTapGestures { onTap() } },
+                .nestedScroll(chromeScroll).verticalScroll(scroll).pointerInput(Unit) { detectTapGestures { latestTap() } },
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 // 顶底栏是覆盖在正文之上的：留白必须加在**可滚动内容的两端**，而不是缩小视口。
                 // 缩小视口会让每次显隐都重新测量全文，同时收起后也不会多出任何阅读空间。

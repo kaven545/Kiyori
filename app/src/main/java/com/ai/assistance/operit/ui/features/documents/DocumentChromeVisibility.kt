@@ -12,16 +12,14 @@ internal data class DocumentChromeState(
     val accumulated: Float = 0f,
 )
 
-/** 正文顶端、输入法、查找栏、抽屉、朗读与进行中的操作都必须让 chrome 强制常显。 */
+/** 输入法、查找栏、抽屉与进行中的操作强制常显；到顶只在实际滚动时展开。 */
 internal data class DocumentChromeLocks(
-    val atTop: Boolean = false,
     val keyboard: Boolean = false,
     val drawer: Boolean = false,
     val find: Boolean = false,
-    val narrating: Boolean = false,
     val busy: Boolean = false,
 ) {
-    val locked: Boolean get() = atTop || keyboard || drawer || find || narrating || busy
+    val locked: Boolean get() = keyboard || drawer || find || busy
 }
 
 internal fun DocumentChromeState.resolve(locks: DocumentChromeLocks): Boolean = locks.locked || visible
@@ -33,8 +31,8 @@ internal fun DocumentChromeState.resolve(locks: DocumentChromeLocks): Boolean = 
 internal fun documentChromeAfterScroll(state: DocumentChromeState, delta: Float, atTop: Boolean, threshold: Float): DocumentChromeState {
     require(threshold > 0f && threshold.isFinite()) { "chrome 显隐阈值必须为正" }
     if (!delta.isFinite()) return state
-    if (atTop) return DocumentChromeState(visible = true, accumulated = 0f)
     if (delta == 0f) return state
+    if (atTop) return DocumentChromeState(visible = true, accumulated = 0f)
     val sameDirection = state.accumulated != 0f && (state.accumulated > 0f) == (delta > 0f)
     val accumulated = if (sameDirection) state.accumulated + delta else delta
     return when {

@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 internal fun DocumentFileActionsDrawer(workspace: DocumentWorkspace, document: WorkspaceDocument,
-    usage: DocumentOfficeExportUsage?, onAction: (DocumentFileAction) -> Unit, onBlocked: (String) -> Unit) {
+    usage: DocumentOfficeExportUsage?, onWindows: () -> Unit,
+    onAction: (DocumentFileAction) -> Unit, onBlocked: (String) -> Unit) {
     val source = remember(document.source, document.environment) { documentSourceKind(document.source, document.environment) }
     val state = when {
         document.saveUnknown -> "保存结果待确认"
@@ -45,6 +46,7 @@ internal fun DocumentFileActionsDrawer(workspace: DocumentWorkspace, document: W
                 leadingContent = { Icon(Icons.Outlined.Inventory2, null) })
         }
         HorizontalDivider()
+        DocumentDrawerAction("已打开 ${workspace.openedDocuments.size} 份文档", Icons.Outlined.Layers, null, onWindows)
         documentFileActionOrder.forEach { action ->
             val blocked = documentFileActionBlock(action, source, document.kind, workspace.busy || workspace.operationInProgress)
             DocumentDrawerAction(action.label, documentFileActionIcon(action), blocked) {
@@ -59,6 +61,8 @@ internal fun DocumentFileActionsDrawer(workspace: DocumentWorkspace, document: W
 /** 底栏「工具」：内容呈现相关，随格式与状态变化。 */
 @Composable
 internal fun DocumentToolsDrawer(workspace: DocumentWorkspace, document: WorkspaceDocument, mode: DocumentViewerMode,
+    officeSelection: DocumentOfficeSelectionEdge?, canSelectOfficeText: Boolean,
+    onOfficeSelection: (DocumentOfficeSelectionEdge?) -> Unit,
     onGoToLine: () -> Unit, onOfficeExports: () -> Unit, onOpenOffice: (() -> Unit)?, onSettings: () -> Unit,
     onPdfText: () -> Unit, onDismiss: () -> Unit) {
     val preferences = workspace.editorPreferences
@@ -66,10 +70,27 @@ internal fun DocumentToolsDrawer(workspace: DocumentWorkspace, document: Workspa
         Text("工具", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
         when {
             document.kind.office -> {
+                if (canSelectOfficeText) {
+                    DocumentDrawerAction("浏览页面" + if (officeSelection == null) "（当前）" else "", Icons.Outlined.PanTool, null) {
+                        onOfficeSelection(null); onDismiss()
+                    }
+                    DocumentOfficeSelectionEdge.entries.forEach { edge ->
+                        val label = when (edge) {
+                            DocumentOfficeSelectionEdge.RESET -> "定位光标"
+                            DocumentOfficeSelectionEdge.START -> "选区起点"
+                            DocumentOfficeSelectionEdge.END -> "选区终点"
+                        }
+                        DocumentDrawerAction(label + if (officeSelection == edge) "（当前）" else "", Icons.Outlined.TextFields, null) {
+                            onOfficeSelection(edge); onDismiss()
+                        }
+                    }
+                    Text("选择端点后点击正文定位；拖动页面前请切回浏览页面。", Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 DocumentDrawerAction("管理私有办公副本", Icons.Outlined.Inventory2, null) { onDismiss(); onOfficeExports() }
                 DocumentDrawerAction("办公处理与转换", Icons.Outlined.AutoFixHigh,
                     if (onOpenOffice == null) "未找到办公控制台入口" else null) { onDismiss(); onOpenOffice?.invoke() }
-                Text("缩放与页面跳转在正文下方的控件中；办公画布的查找尚未接入。",
+                Text("缩放与页面跳转在正文下方的控件中；办公画布的查找尚未接入。\n字体由随包字体和系统字体提供；缺少原字体时，分页与换行可能不同。",
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

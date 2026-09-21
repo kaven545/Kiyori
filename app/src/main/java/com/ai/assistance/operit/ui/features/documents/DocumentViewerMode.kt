@@ -48,8 +48,8 @@ internal fun documentViewerModeFor(kind: DocumentKind, editable: Boolean, reques
     if (documentViewerBlock(kind, requested, editable) == null) requested else DocumentViewerMode.PREVIEW
 
 /**
- * 返回键分级：阅读态先回预览，其余状态交还给调用方（关抽屉、关查找、回工作台）。
+ * 返回键分级：阅读/编辑先回预览，其余状态交还给调用方（关抽屉、关查找、回工作台）。
  * 返回 null 表示本层不处理。
  */
 internal fun documentViewerBack(mode: DocumentViewerMode): DocumentViewerMode? =
-    if (mode == DocumentViewerMode.READ) DocumentViewerMode.PREVIEW else null
+    if (mode != DocumentViewerMode.PREVIEW) DocumentViewerMode.PREVIEW else null
