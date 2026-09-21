@@ -53,7 +53,8 @@ private val DOCUMENT_CHROME_THRESHOLD = 24.dp
 @Composable
 internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Unit, onSave: () -> Unit,
     onSettings: () -> Unit, onClose: () -> Unit, onWindows: () -> Unit, onOpenOffice: (() -> Unit)?,
-    onOpenWebLink: (String) -> Unit, fileManager: FileManagerViewModel?, modifier: Modifier = Modifier) {
+    onOpenVoiceSettings: (() -> Unit)?, onOpenWebLink: (String) -> Unit, fileManager: FileManagerViewModel?,
+    modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
     var requested by rememberSaveable(document.id) { mutableStateOf(DocumentViewerMode.PREVIEW) }
     val mode = documentViewerModeFor(document.kind, document.editable, requested)
@@ -62,6 +63,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     var info by remember { mutableStateOf(false) }
     var goToLine by remember { mutableStateOf(false) }
     var officeExports by remember { mutableStateOf(false) }
+    var voiceSetup by remember(document.id) { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var pendingLink by remember(document.id, document.revision) { mutableStateOf<String?>(null) }
     var interaction by remember(document.id) { mutableStateOf(EditorInteractionState()) }
@@ -119,17 +121,23 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         } else workspace.navigateToText(sectionIndex, match.start)
     }
 
+    val narration = rememberDocumentNarration(document.id, sections, workspace::selectSection,
+        onNotice = { notice = it }, onUnconfigured = { voiceSetup = true })
+    // 停止条件：切换状态、切换文档、关闭工作台、进入编辑都必须真正停掉引擎。
+    // 换文档与关闭工作台由控制器的 key 与 onDispose 覆盖，这里负责状态切换。
+    LaunchedEffect(mode) { if (mode != DocumentViewerMode.READ) narration.stop() }
+
     val chrome = remember(document.id, mode) { mutableStateOf(DocumentChromeState()) }
     val atTop = remember(document.id, mode) { mutableStateOf(true) }
     val threshold = with(LocalDensity.current) { DOCUMENT_CHROME_THRESHOLD.toPx() }
     val busy = workspace.busy || protection.operating
     val locks = DocumentChromeLocks(atTop = atTop.value, keyboard = WindowInsets.isImeVisible,
-        drawer = panel != DocumentViewerPanel.NONE, find = find, busy = busy)
+        drawer = panel != DocumentViewerPanel.NONE, find = find, narrating = narration.state.active, busy = busy)
     val chromeVisible = chrome.value.resolve(locks)
 
     val capabilities = DocumentViewerCapabilities(kind = document.kind, editable = document.editable,
         busy = workspace.busy, operating = protection.operating,
-        saveBlocked = documentSaveBlock(workspace, document, busy))
+        saveBlocked = documentSaveBlock(workspace, document, busy), narrating = narration.state.active)
     val shareLocation = remember(document.source, document.environment) { FileManagerLocation(document.source, document.environment) }
     val onAction: (DocumentViewerAction) -> Unit = { action ->
         when (action) {
@@ -145,7 +153,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             DocumentViewerAction.FIND -> find = !find
             DocumentViewerAction.TOOLS -> panel = DocumentViewerPanel.TOOLS
             DocumentViewerAction.OUTLINE -> panel = DocumentViewerPanel.OUTLINE
-            DocumentViewerAction.NARRATE -> notice = "朗读将在下一刀（S3）接入语音服务后开放"
+            DocumentViewerAction.NARRATE -> narration.toggle(sectionIndex)
             DocumentViewerAction.PAGE_LAYOUT -> panel = DocumentViewerPanel.PAGE_LAYOUT
             DocumentViewerAction.SETTINGS -> onSettings()
         }
@@ -188,7 +196,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             } } else null)
     }, bottomBar = {
         DocumentViewerBottomChrome(documentViewerBottomItems(capabilities, mode), onAction, { notice = it },
-            contextRow = when (documentViewerContextRow(document.kind, mode, narrating = false)) {
+            contextRow = when (documentViewerContextRow(document.kind, mode, narrating = narration.state.active)) {
                 DocumentViewerContextRow.CHAPTER -> { {
                     DocumentViewerChapterRow(sections.size, sectionIndex, section, sectionLengths,
                         readingScroll, workspace::selectSection)
@@ -196,7 +204,11 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 DocumentViewerContextRow.EDIT_TOOLS -> { {
                     DocumentViewerEditRow(workspace, interaction) { goToLine = true }
                 } }
-                DocumentViewerContextRow.NARRATION, DocumentViewerContextRow.NONE -> null
+                DocumentViewerContextRow.NARRATION -> { {
+                    DocumentViewerNarrationRow(narration.state, narration::pause, narration::resume,
+                        narration::setRate, narration::stop)
+                } }
+                DocumentViewerContextRow.NONE -> null
             })
     }) { padding ->
         Box(Modifier.fillMaxSize()) {
@@ -214,6 +226,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 preparingReading -> Box(inset, Alignment.Center) { CircularProgressIndicator() }
                 readingError != null -> Text(readingError.orEmpty(), Modifier.padding(padding).padding(24.dp), color = MaterialTheme.colorScheme.error)
                 else -> DocumentReadingCanvas(workspace, document, sections, sectionIndex, readingScroll, search, find,
+                    narrationRange = narration.state.range.takeIf { narration.state.active && narration.state.section == sectionIndex },
                     paper = paper, onLink = { pendingLink = it },
                     onScroll = { delta, top -> atTop.value = top; chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold) },
                     onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
@@ -264,6 +277,20 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
     // 打开抽屉后 panel 变化不会自动关闭旧抽屉；OUTLINE 由 PAGE_LAYOUT 触发时共用同一层。
     if (officeExports) DocumentOfficeExportsDialog(workspace) { officeExports = false }
+    // 未配置语音服务不能静默失败：按钮照常可点，引擎拒绝初始化时把用户送到语音设置。
+    if (voiceSetup) AlertDialog(onDismissRequest = { voiceSetup = false },
+        icon = { Icon(Icons.Outlined.RecordVoiceOver, null) }, title = { Text("语音服务尚未就绪") },
+        text = { Text("朗读复用应用的语音服务，当前引擎没有完成初始化。请先在语音设置中选择并测试一个 TTS 服务，" +
+            "再回到文档继续朗读。前往设置会离开工作台，当前文档与阅读位置保留。" +
+            when {
+                onOpenVoiceSettings == null -> "\n\n当前没有注册「文本转语音」入口，请从工具箱进入语音设置。"
+                busy -> "\n\n当前文档正在操作，请等待操作结束再离开工作台。"
+                else -> ""
+            }) },
+        confirmButton = { TextButton(enabled = onOpenVoiceSettings != null && !busy, onClick = {
+            voiceSetup = false; onOpenVoiceSettings?.invoke()
+        }) { Text("前往语音设置") } },
+        dismissButton = { TextButton(onClick = { voiceSetup = false }) { Text("暂不设置") } })
     if (info) DocumentInformationDialog(document) { info = false }
     if (goToLine) DocumentGoToLineDialog(document, interaction.cursorLine, { offset -> editor?.selectRange(offset, offset) }) { goToLine = false }
     fileManager?.let { FileManagerContentHost(it, onOpenWebLink) }
@@ -355,6 +382,26 @@ private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSe
             Text(progress.label, Modifier.padding(start = 8.dp), maxLines = 1,
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/**
+ * 朗读情境行：⏸暂停 │ 句 n / m │ 语速 │ ⏹停止。
+ * 语速按每次 `speak()` 取值，改动从下一句生效，不打断当前句，也不做任何句间填充。
+ */
+@Composable
+private fun DocumentViewerNarrationRow(state: DocumentNarrationState, onPause: () -> Unit, onResume: () -> Unit,
+    onRate: (Float) -> Unit, onStop: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (state.paused) DocumentIconButton("继续朗读", Icons.Outlined.PlayArrow, onClick = onResume)
+        else DocumentIconButton("暂停朗读", Icons.Outlined.Pause, onClick = onPause)
+        Text(state.position, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(state.rate, onRate, Modifier.weight(1f).padding(horizontal = 8.dp),
+            valueRange = DOCUMENT_NARRATION_RATE_MIN..DOCUMENT_NARRATION_RATE_MAX)
+        Text("${((state.rate * 10).roundToInt() / 10f)}×", style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DocumentIconButton("停止朗读", Icons.Outlined.Stop, onClick = onStop)
     }
 }
 

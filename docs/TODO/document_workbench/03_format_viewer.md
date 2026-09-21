@@ -85,7 +85,7 @@
 | S0 | 私有记录配额拆分、孤儿回收、用量可见 | 已完成（本地验证） |
 | S1 | Shell：三态、沉浸 chrome、顶栏四图标、第二行骨架、情境行、五格行、三个抽屉；内容区接入既有画布 | 已完成（本地验证） |
 | S2 | 小说阅读模式：章内进度、本章与全书百分比、纸色主题、正文版式 | 已完成（本地验证） |
-| S3 | 朗读：句子切分、逐句推进、高亮跟随、跨章续读、暂停与停止 | 待实施 |
+| S3 | 朗读：句子切分、逐句推进、高亮跟随、跨章续读、暂停与停止 | 已完成（本地验证） |
 | S4 | DOCX 预览：最小缩放等于整页宽、阻尼回弹、连续页、页条、右侧拉链 | 待实施 |
 | S5 | XLSX：顶栏工作表行、越界滚动、跳转到单元格、行列标题（含 JNI 增量） | 待实施 |
 | S6 | PPTX 多页纵向拼接（两级渲染加 part 节流） | 待实施 |
@@ -152,6 +152,47 @@
   手势的冲突均为现场项，保持 `verification_pending`。朗读、办公与 PDF 情境行迁移、
   文件抽屉后四项与打印仍未实现，对应按钮显示具体原因而不是静默失效。
 
+### S3 朗读（2026-09-21）
+
+- 目标：接上阅读态的「朗读」格与 `DocumentChromeLocks.narrating`，逐句推进、正文高亮跟随、
+  本章读完自动续读下一章，并给出暂停、语速与停止。
+- 基线与回滚点：S2 提交之后的 `main`。本轮差异可独立回退，terminal 子模块不变。
+- 范围：`ui/features/documents` 的朗读呈现与一条语音设置导航；不新建 TTS 栈，不新增依赖，
+  不改包名、协议与持久化格式（朗读状态是会话内呈现状态，不写入 `state.json`）。
+- 引擎所有权：复用 `VoiceServiceFactory.getInstance(context)` 的唯一语音服务，不调用
+  `createVoiceService` 另起一份实例——那会在同一进程里出现第二个播放器与第二份 `speakingStateFlow`。
+  `speak()` 挂起到该句真正播完才返回，因此「当前句」是精确的，无需估算时长。
+- 句子切分是纯函数 `documentNarrationSentences`（`DocumentNarration.kt`）：按 `。！？；…!?;` 与换行断句，
+  英文句点两侧都是数字时不断（版本号与小数），尾随右引号与连续标点并入同一句，单句上限 200 字符，
+  超长按逗号类软断点再切、无软断点时硬切且不拆代理对，空白片段并入相邻句。切分结果完整覆盖原文
+  且互不重叠——高亮按原文坐标定位，漏字会表现成朗读位置突然前跳。
+- 句间间隙由引擎的预取与解码决定：顺序 `speak(sentence, interrupt = false)`，不做人工填充，
+  文案里也没有「无缝」之类的承诺。语速按每次 `speak()` 取值，改动从下一句生效，不打断当前句。
+- 停止条件：切换状态（`mode != READ`）、切换文档（控制器按 `document.id` 重建）、关闭工作台
+  （`onDispose` 调用 `shutdown()`）、进入编辑（同状态切换）、用户停止与朗读异常，都会真正调用
+  引擎 `stop()`，不只是改一个标志位。用户暂停走 `pause()/resume()`，停在同一句不重念也不跳句。
+- 未配置语音服务时按钮照常可点：引擎 `initialize()` 返回 false 时弹出「语音服务尚未就绪」，
+  提供「前往语音设置」跳到已注册的 `toolbox.text_to_speech` 入口（复用办公控制台那条导航与返回记录）；
+  入口未注册或文档正在操作时按钮置灰并在正文里写出具体原因，不静默失败。
+- chrome 接线：`DocumentChromeLocks.narrating` 与 `DocumentViewerCapabilities.narrating` 接上实际状态，
+  底部情境行在朗读时换成「⏸暂停 │ 句 n / m │ 语速 │ ⏹停止」，启用位与置灰原因仍只来自
+  `DocumentViewerChrome` 的纯表，Compose 侧没有新增判断分支。
+- 验证：`:app:testDebugUnitTest` 定向运行 `com.ai.assistance.operit.ui.features.documents.*`，
+  30 个类 380 项通过，0 失败/错误，1 项跳过（宿主不支持测试符号链接时的既有 `Assume`）。
+  较 S2 新增 `DocumentNarrationTest` 12 项（断句、数字保护、超长切分、代理对、空白合并、区间覆盖与上限）。
+- 文档与准备检查：`check_documentation.py --write-catalogs --base d14a8acdc`、
+  `check_formal_readiness.py --repository . --require-main`、`git diff --check` 均通过。
+- 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 15s）。
+- 实际 APK：`app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 23:34 +08:00；
+  `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 签名通过（v1/v3 均为 false），
+  `zipalign -c -P 16 -v 4` 校验通过。
+- APK SHA-256：`75e02cf4f1d3ec1cccdda6ae7d0d865c9faf5891f1c5d6d28337f582d9b05039`。
+- 未验证边界：**朗读全程没有在真机或模拟器上出过声**。句间实际间隙、跨章续读的听感、
+  暂停与恢复在各 TTS 提供方上的真实行为、语速改动的生效时机、高亮跟随与用户手动滚动的争用、
+  以及朗读时长屏与后台切换的表现均未现场验收，保持 `verification_pending`。
+  未运行 Lint 与 Release 构建。`speak()` 返回 false 被当作朗读异常处理并停止，
+  与「被其他语音占用」尚无法在无设备条件下区分。
+
 ## 已知限制
 
 - 沉浸式显隐目前只由阅读画布自己的 `ScrollState` 驱动。`CodeEditor`、`DocumentPdfReader` 与
@@ -162,3 +203,5 @@
 - PDF 与办公三格式的缩放、页与工作表导航仍由各自画布绘制，`documentViewerContextRow` 因此
   对它们返回 `NONE`；在那几排控件迁到情境行之前返回页条会让同样的控件出现两次。
 - 办公三格式的查找、PDF 的文字查找与办公原位编辑均未接入，按钮点击后给出具体原因。
+- 朗读复用应用唯一的语音服务：AI 对话或工具箱同时发声会互相打断，引擎 `stop()` 是全局的。
+  这是单一所有者的固有结果，不通过第二个 TTS 实例规避。

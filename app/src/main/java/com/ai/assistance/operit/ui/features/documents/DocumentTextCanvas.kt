@@ -59,12 +59,13 @@ internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: Work
  * ScrollState；提升的只是持有位置，阅读位置的所有权仍在 Workspace，本画布不新增第二份事实。
  *
  * @param paper 纸色；只在阅读态传入，预览态沿用宿主主题。纸色不进入全局 ColorScheme。
+ * @param narrationRange 当前朗读句在**章节原文**中的区间，用于高亮与滚动跟随。
  */
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument,
     sections: List<DocumentSection>, sectionIndex: Int, scroll: ScrollState, search: DocumentSearch, highlight: Boolean,
-    paper: DocumentPaperColors?, onLink: (String) -> Unit,
+    narrationRange: IntRange?, paper: DocumentPaperColors?, onLink: (String) -> Unit,
     onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit,
     readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
     val section = sections.getOrNull(sectionIndex)
@@ -103,8 +104,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                     CompositionLocalProvider(LocalContentColor provides content) {
                         if (document.kind != DocumentKind.MARKDOWN) Text(section?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(16.dp))
-                        DocumentReadingBody(workspace, document, section, sectionIndex, search, highlight,
-                            scroll.value, scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
+                        DocumentReadingBody(workspace, document, section, sectionIndex, search, highlight, narrationRange,
+                            paper, scroll.value, scrollReady = { scroll.maxValue != Int.MAX_VALUE }, onLink = onLink)
                     }
                     Spacer(Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
                 }
@@ -115,7 +116,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
 
 @Composable
 private fun DocumentReadingBody(workspace: DocumentWorkspace, document: WorkspaceDocument, section: DocumentSection?,
-    sectionIndex: Int, search: DocumentSearch, highlight: Boolean, scrollValue: Int, scrollReady: () -> Boolean,
+    sectionIndex: Int, search: DocumentSearch, highlight: Boolean, narrationRange: IntRange?,
+    paper: DocumentPaperColors?, scrollValue: Int, scrollReady: () -> Boolean,
     onLink: (String) -> Unit) {
     val text = section?.text.orEmpty()
     val projection = remember(section, document.kind) {
@@ -137,14 +139,25 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
             }
         }
     }
+    // 朗读跟随：当前句变化就把它带进可见区域。与书签定位共用同一个 requester，
+    // 两者不会同时存在——跨章续读时先由 PIXEL 目标回到章首，再由本效果对准第一句。
+    val narrationTint = paper?.let { Color(it.text).copy(alpha = .18f) } ?: MaterialTheme.colorScheme.secondaryContainer
+    LaunchedEffect(narrationRange, projection, displayText) {
+        val range = narrationRange?.takeIf { !it.isEmpty() } ?: return@LaunchedEffect
+        val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == displayText } ?: return@LaunchedEffect
+        val offset = projection?.displayOffset(range.first) ?: range.first.coerceIn(0, text.length)
+        requester.bringIntoView(measured.getCursorRect(offset.coerceIn(0, displayText.length)))
+    }
     if (projection != null) DocumentMarkdownText(projection, workspace.fontSize,
-        workspace.editorPreferences.lineSpacing, text, search.takeIf { highlight },
+        workspace.editorPreferences.lineSpacing, text, search.takeIf { highlight }, narrationRange, narrationTint,
         Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it }, onLink = onLink)
     else {
         val background = MaterialTheme.colorScheme.tertiaryContainer
-        val styled = remember(text, search, highlight, background) { buildAnnotatedString {
+        val styled = remember(text, search, highlight, background, narrationRange, narrationTint) { buildAnnotatedString {
             append(text)
             if (highlight) findDocumentMatches(text, search).matches.forEach { addStyle(SpanStyle(background = background), it.start, it.end) }
+            narrationRange?.takeIf { !it.isEmpty() && it.first >= 0 && it.last < text.length }
+                ?.let { addStyle(SpanStyle(background = narrationTint), it.first, it.last + 1) }
         } }
         Text(styled, modifier = Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it },
             fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)

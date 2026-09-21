@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -22,11 +23,12 @@ import androidx.compose.ui.unit.sp
 /** 安全投影，不复用会执行工具卡或自动加载远端图片的聊天渲染器。 */
 @Composable
 internal fun DocumentMarkdownText(projection: DocumentMarkdownProjection, size: Float, lineSpacing: Float,
-    source: String, search: DocumentSearch?, modifier: Modifier = Modifier, onTextLayout: (TextLayoutResult) -> Unit,
+    source: String, search: DocumentSearch?, narration: IntRange?, narrationTint: Color,
+    modifier: Modifier = Modifier, onTextLayout: (TextLayoutResult) -> Unit,
     onLink: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val latestOnLink by rememberUpdatedState(onLink)
-    val styled = remember(projection, size, lineSpacing, colors, source, search) { buildAnnotatedString {
+    val styled = remember(projection, size, lineSpacing, colors, source, search, narration, narrationTint) { buildAnnotatedString {
         append(projection.text)
         projection.spans.forEach { span ->
             val style = when (span.style) {
@@ -50,6 +52,12 @@ internal fun DocumentMarkdownText(projection: DocumentMarkdownProjection, size: 
             val start = projection.displayOffset(match.start)
             val end = projection.displayOffset(match.end)
             if (start < end) addStyle(SpanStyle(background = colors.tertiaryContainer), start, end)
+        }
+        // 朗读高亮按原文区间投影到显示坐标；源码标记被折叠时两端可能落在同一位置，此时不画。
+        narration?.takeIf { !it.isEmpty() }?.let { range ->
+            val start = projection.displayOffset(range.first)
+            val end = projection.displayOffset(range.last + 1)
+            if (start < end) addStyle(SpanStyle(background = narrationTint), start, end)
         }
     } }
     Text(styled, modifier = modifier, fontSize = size.sp, lineHeight = (size * lineSpacing).sp, onTextLayout = onTextLayout)

@@ -57,6 +57,10 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
             }
         }
     }
+    // 语音设置与办公控制台一样是「离开工作台去某个已注册入口」，共用同一条导航回调与返回记录；
+    // 入口未注册时保持 null，由查看页说明原因，不静默吞掉朗读的配置请求。
+    val voiceEntry = navigation?.navigationEntries?.firstOrNull { it.entryId == "toolbox.text_to_speech" }
+    val openVoiceSettings: (() -> Unit)? = voiceEntry?.let { entry -> { workspace.hide(); onOpenOffice(entry) } }
     if (!workspace.visible) return
     DocumentOfficePreviewEffect(workspace)
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false,
@@ -65,7 +69,7 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
             DocumentWindowStyle()
             // 外层负责系统栏安全区的底色，必须与工作台内容的 surface 一致。
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                DocumentWorkbench(workspace, openOffice, onOpenWebLink, fileManager, onFileLocation, onOpenAiDialogue, onOpenBrowser)
+                DocumentWorkbench(workspace, openOffice, openVoiceSettings, onOpenWebLink, fileManager, onFileLocation, onOpenAiDialogue, onOpenBrowser)
             }
         }
     }
@@ -111,7 +115,8 @@ private fun DocumentWindowStyle() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?, onOpenWebLink: (String) -> Unit,
+internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -> Unit)?,
+    onOpenVoiceSettings: (() -> Unit)?, onOpenWebLink: (String) -> Unit,
     fileManager: FileManagerViewModel?, onFileLocation: (String, String?) -> Unit,
     onOpenAiDialogue: () -> Unit, onOpenBrowser: () -> Unit) {
     val context = LocalContext.current
@@ -213,7 +218,8 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
             } else {
                 DocumentViewerScreen(workspace, onHome = { home = true }, onSave = saveCurrent,
                     onSettings = { settings = true }, onClose = { if (needsRecovery) closeDocument = true else workspace.clearDocument(false) },
-                    onWindows = { windows = true }, onOpenOffice = onOpenOffice, onOpenWebLink = onOpenWebLink,
+                    onWindows = { windows = true }, onOpenOffice = onOpenOffice,
+                    onOpenVoiceSettings = onOpenVoiceSettings, onOpenWebLink = onOpenWebLink,
                     fileManager = fileManager, modifier = Modifier.weight(1f))
             }
             if (workspace.busy) {
