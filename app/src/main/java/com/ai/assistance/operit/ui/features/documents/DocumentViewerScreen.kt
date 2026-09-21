@@ -129,7 +129,14 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
 
     val chrome = remember(document.id, mode) { mutableStateOf(DocumentChromeState()) }
     val atTop = remember(document.id, mode) { mutableStateOf(true) }
+    val navigation = remember(document.id) { DocumentCanvasNavigation() }
     val threshold = with(LocalDensity.current) { DOCUMENT_CHROME_THRESHOLD.toPx() }
+    val onCanvasScroll: (Float, Boolean) -> Unit = { delta, top ->
+        atTop.value = top; chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold)
+    }
+    val onCanvasTap: (Boolean) -> Unit = { selecting ->
+        chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selecting))
+    }
     val busy = workspace.busy || protection.operating
     val locks = DocumentChromeLocks(atTop = atTop.value, keyboard = WindowInsets.isImeVisible,
         drawer = panel != DocumentViewerPanel.NONE, find = find, narrating = narration.state.active, busy = busy)
@@ -208,6 +215,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     DocumentViewerNarrationRow(narration.state, narration::pause, narration::resume,
                         narration::setRate, narration::stop)
                 } }
+                DocumentViewerContextRow.PDF_PAGE, DocumentViewerContextRow.OFFICE_PAGE -> { {
+                    DocumentViewerNavigationRow(document.kind, navigation) { notice = it }
+                } }
                 DocumentViewerContextRow.NONE -> null
             })
     }) { padding ->
@@ -216,9 +226,11 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             // CodeEditor、PDF 与办公画布是各自的宿主，仍然按外边距避让，收起顶底栏不会扩大它们的视口。
             val inset = Modifier.fillMaxSize().padding(padding)
             when {
-                document.kind.office -> DocumentOfficeContent(workspace, onHome, inset)
+                document.kind.office -> DocumentOfficeContent(workspace, onHome, navigation,
+                    documentViewerHasZipper(document.kind, mode), onCanvasScroll, onCanvasTap, inset)
                 document.kind == DocumentKind.PDF ->
-                    DocumentPdfReader(document.snapshot, document.section, workspace::selectPdfPage, inset)
+                    DocumentPdfReader(document.snapshot, document.section, workspace::selectPdfPage,
+                        navigation, busy, onCanvasScroll, onCanvasTap, inset)
                 mode == DocumentViewerMode.EDIT -> DocumentTextCodeCanvas(workspace, document, readOnly = false,
                     onEditor = { editor = it }, onInteraction = { interaction = it }, modifier = inset)
                 mode == DocumentViewerMode.PREVIEW && document.kind.editable -> DocumentTextCodeCanvas(workspace, document,

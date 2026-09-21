@@ -3,6 +3,12 @@ package com.ai.assistance.operit.ui.features.documents
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -56,7 +62,8 @@ private data class OfficeFrame(val generation: Long, val revision: Long, val til
  * 这里只负责「组件是否就绪、文档是否就绪、画布」这三段，以及失败时可复制的原因。
  */
 @Composable
-internal fun DocumentOfficeContent(workspace: DocumentWorkspace, onHome: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DocumentOfficeContent(workspace: DocumentWorkspace, onHome: () -> Unit, navigation: DocumentCanvasNavigation,
+    showZipper: Boolean, onScroll: (Float, Boolean) -> Unit, onTap: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
     val engine = workspace.officeEngine
     val startup by DocumentOfficeRuntime.state.collectAsState()
@@ -80,7 +87,8 @@ internal fun DocumentOfficeContent(workspace: DocumentWorkspace, onHome: () -> U
                 }
             } else {
                 key(document.id) {
-                    DocumentOfficeCanvas(engine, state, !workspace.busy, workspace::selectOfficePart, Modifier.weight(1f))
+                    DocumentOfficeCanvas(engine, state, !workspace.busy, workspace::selectOfficePart,
+                        navigation, showZipper, onScroll, onTap, Modifier.weight(1f))
                 }
             }
         }
@@ -157,13 +165,15 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
 
 @Composable
 private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOfficeEngineState, enabled: Boolean,
-    selectPart: (Int) -> Unit, modifier: Modifier) {
+    selectPart: (Int) -> Unit, navigation: DocumentCanvasNavigation, showZipper: Boolean,
+    onScroll: (Float, Boolean) -> Unit, onTap: (Boolean) -> Unit, modifier: Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var problem by remember { mutableStateOf<String?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var viewport by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
     var viewportPart by remember { mutableIntStateOf(-1) }
-    var pagePicker by remember { mutableStateOf(false) }
+    var rawGesture by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
+    var rebound by remember { mutableStateOf<Job?>(null) }
     var selectionEdge by remember { mutableStateOf<DocumentOfficeSelectionEdge?>(null) }
     var selecting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -189,20 +199,73 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
             }
         }
     }
+    DisposableEffect(navigation) { onDispose { navigation.snapshot = DocumentCanvasNavigationSnapshot() } }
     val view = state.view
     if (view == null) {
+        SideEffect { navigation.snapshot = DocumentCanvasNavigationSnapshot() }
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (problem == null) CircularProgressIndicator() else Text(problem.orEmpty(), Modifier.padding(24.dp))
         }
+        LaunchedEffect(Unit) { rebound?.cancel(); rawGesture = null }
         return
     }
     val geometry = view.geometry
     val density = LocalDensity.current.density
-    val defaultScale = if (geometry.descriptor.type == DocumentOfficeType.CALC) density / 15.0
-        else minOf(size.width.toDouble() / geometry.widthTwips, density / 15.0).coerceAtLeast(0.000001)
-    val position = (viewport.takeIf { viewportPart == geometry.currentPart } ?: DocumentOfficeViewport(defaultScale))
-        .bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips)
-    fun move(next: DocumentOfficeViewport?) { viewportPart = geometry.currentPart; viewport = next }
+    val writer = geometry.descriptor.type == DocumentOfficeType.WRITER
+    val defaultScale = when {
+        writer -> documentOfficeFitScale(size.width.coerceAtLeast(1), geometry.pages)
+        geometry.descriptor.type == DocumentOfficeType.CALC -> density / 15.0
+        else -> minOf(size.width.toDouble() / geometry.widthTwips, density / 15.0).coerceAtLeast(.000001)
+    }
+    val minimum = if (writer) defaultScale else defaultScale / 4
+    val maximum = maxOf(defaultScale * 8, density / 3.0)
+    val initial = DocumentOfficeViewport(defaultScale, if (writer) geometry.pages.first().left.toDouble() else 0.0)
+    val position = (viewport.takeIf { viewportPart == geometry.currentPart } ?: initial).let {
+        it.copy(scale = it.scale.coerceIn(minimum, maximum))
+    }
+    fun move(next: DocumentOfficeViewport) { viewportPart = geometry.currentPart; viewport = next }
+    fun bounded(next: DocumentOfficeViewport) = next.bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips)
+    fun navigate(next: DocumentOfficeViewport) { rebound?.cancel(); rawGesture = null; move(bounded(next)) }
+    LaunchedEffect(view.generation, geometry.currentPart, size, geometry.widthTwips, geometry.heightTwips) {
+        rebound?.cancel(); rawGesture = null
+        move(bounded(position))
+    }
+    val pageIndex = if (writer) documentOfficePageAt(position.top, geometry.pages) else geometry.currentPart
+    val pageCount = if (writer) geometry.pages.size else geometry.descriptor.partCount
+    fun page(index: Int) {
+        if (writer) geometry.pages.getOrNull(index)?.let { navigate(position.copy(left = it.left.toDouble(), top = it.top.toDouble())) }
+        else selectPart(index)
+    }
+    val facts = DocumentNavigationFacts(ready = size.width > 0 && size.height > 0, busy = !enabled || selecting,
+        index = pageIndex, count = pageCount, scale = position.scale, minimum = minimum, maximum = maximum)
+    SideEffect {
+        navigation.snapshot = DocumentCanvasNavigationSnapshot(facts,
+            partNames = if (writer) emptyList() else geometry.partNames,
+            invoke = { action -> when (action) {
+                DocumentNavigationAction.ZOOM_OUT -> navigate(position.transform(.8, 0.0, 0.0, size.width / 2.0, size.height / 2.0, minimum, maximum))
+                DocumentNavigationAction.ZOOM_IN -> navigate(position.transform(1.25, 0.0, 0.0, size.width / 2.0, size.height / 2.0, minimum, maximum))
+                DocumentNavigationAction.FIT -> navigate(initial)
+                DocumentNavigationAction.PREVIOUS -> page(pageIndex - 1)
+                DocumentNavigationAction.NEXT -> page(pageIndex + 1)
+                else -> Unit
+            } }, seek = { page(documentOfficePageFromFraction(it, pageCount)) }, selectPart = selectPart)
+    }
+    LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
+    // 回弹持有在 view==null 分支之外；新触摸中止旧动画，原始手势坐标不重复施加阻尼。
+    val beginGesture by rememberUpdatedState(newValue = { rebound?.cancel(); rawGesture = position })
+    val endGesture by rememberUpdatedState(newValue = {
+        rawGesture = null
+        val from = viewport ?: position
+        val target = bounded(from)
+        rebound = scope.launch { animate(0f, 1f, animationSpec = tween(220)) { value, _ -> move(documentOfficeRebound(from, target, value)) } }
+    })
+    val transformGesture by rememberUpdatedState(newValue = { focus: Offset, pan: Offset, zoom: Float ->
+        val current = rawGesture ?: position
+        val next = current.transform(zoom.toDouble(), pan.x.toDouble(), pan.y.toDouble(), focus.x.toDouble(), focus.y.toDouble(), minimum, maximum)
+        rawGesture = next
+        move(if (writer) next.resisted(size.width, size.height, geometry.widthTwips, geometry.heightTwips) else bounded(next))
+        onScroll(pan.y, (viewport ?: next).top <= 0)
+    })
     fun select(x: Float, y: Float) {
         if (!enabled || selecting || frame?.generation != view.generation || frame?.revision != view.renderRevision) return
         val request = position.selectionRequest(view, selectionEdge ?: return, x.toDouble(), y.toDouble()) ?: return
@@ -221,12 +284,13 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
             cache.retain(view.generation, view.renderRevision)
             val grid = DocumentOfficeTileGrid(geometry.widthTwips, geometry.heightTwips, 512, position.scale)
             val requests = grid.requests(view.generation, view.renderRevision, geometry.currentPart,
-                floor(position.left).toInt(), floor(position.top).toInt(),
+                floor(position.left).toInt().coerceAtLeast(0), floor(position.top).toInt().coerceAtLeast(0),
                 ceil(size.width / position.scale).toInt().coerceAtLeast(1),
                 ceil(size.height / position.scale).toInt().coerceAtLeast(1), 64)
             val visible = mutableListOf<OfficeBitmap>()
             problem = null
             try {
+                if (requests.isEmpty()) frame = OfficeFrame(view.generation, view.renderRevision, emptyList())
                 for (request in requests) {
                     val key = grid.keyOf(geometry.currentPart, request)
                     val bitmap = cache.get(key) ?: run {
@@ -257,14 +321,19 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
             Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { size = it }
                 .semantics { contentDescription = if (selectionEdge == null) "${geometry.descriptor.type} 文档画布，可拖动和双指缩放" else "文字选择画布，点击设置所选端点" }
                 .pointerInput(view.generation, view.renderRevision, position, selectionEdge, selecting, enabled) {
-                    if (enabled && selectionEdge != null && !selecting) detectTapGestures { select(it.x, it.y) }
+                    if (enabled && !selecting) detectTapGestures {
+                        onTap(selectionEdge != null)
+                        if (selectionEdge != null) select(it.x, it.y)
+                    }
                 }
                 .pointerInput(geometry.currentPart, size, enabled, selectionEdge) {
-                    if (enabled && selectionEdge == null) detectTransformGestures { focus, pan, zoom, _ ->
-                        val current = (viewport.takeIf { viewportPart == geometry.currentPart } ?: DocumentOfficeViewport(defaultScale)).bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips)
-                        move(current.transform(zoom.toDouble(), pan.x.toDouble(), pan.y.toDouble(), focus.x.toDouble(), focus.y.toDouble(),
-                            defaultScale / 4, maxOf(defaultScale * 8, density / 3.0))
-                            .bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips))
+                    if (enabled && selectionEdge == null) detectTransformGestures { focus, pan, zoom, _ -> transformGesture(focus, pan, zoom) }
+                }.pointerInput(geometry.currentPart, enabled, selectionEdge) {
+                    if (enabled && selectionEdge == null) awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        beginGesture()
+                        do { val event = awaitPointerEvent(PointerEventPass.Final) } while (event.changes.any { it.pressed })
+                        endGesture()
                     }
                 }) {
                 val currentFrame = frame
@@ -293,6 +362,12 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                     }
                 }
             }
+            if (showZipper) {
+                val maximumTop = (geometry.heightTwips - size.height / position.scale).coerceAtLeast(0.0)
+                val zipper = documentViewerZipperItem(facts, maximumTop)
+                DocumentViewerZipper(documentOfficeScrollFraction(position.top, maximumTop), zipper.enabled,
+                    { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) }, Modifier.align(Alignment.CenterEnd))
+            }
             problem?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
         }
         HorizontalDivider()
@@ -312,35 +387,5 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
             if (selectionEdge != null) Text(if (selecting) "正在定位文字…" else "点击正文设置位置；切回“浏览”可拖动页面。当前不会修改文字。",
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
         }
-        if (geometry.descriptor.type != DocumentOfficeType.WRITER) {
-            LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(geometry.partNames, key = { index, _ -> index }) { index, name ->
-                    FilterChip(selected = index == geometry.currentPart, enabled = enabled,
-                        onClick = { if (index != geometry.currentPart) selectPart(index) },
-                        label = { Text("${index + 1}  $name", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp)) })
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            DocumentIconButton("缩小", Icons.Outlined.ZoomOut, enabled) { move(position.transform(.8, 0.0, 0.0, size.width / 2.0, size.height / 2.0, defaultScale / 4, maxOf(defaultScale * 8, density / 3.0))) }
-            TextButton(onClick = { move(null) }, enabled = enabled) { Text("适合视图") }
-            DocumentIconButton("放大", Icons.Outlined.ZoomIn, enabled) { move(position.transform(1.25, 0.0, 0.0, size.width / 2.0, size.height / 2.0, defaultScale / 4, maxOf(defaultScale * 8, density / 3.0))) }
-            if (geometry.descriptor.type != DocumentOfficeType.WRITER) {
-                DocumentIconButton("上一页", Icons.AutoMirrored.Outlined.KeyboardArrowLeft, enabled && geometry.currentPart > 0) { selectPart(geometry.currentPart - 1) }
-                Text("${geometry.currentPart + 1} / ${geometry.descriptor.partCount}", style = MaterialTheme.typography.labelMedium)
-                DocumentIconButton("下一页", Icons.AutoMirrored.Outlined.KeyboardArrowRight, enabled && geometry.currentPart + 1 < geometry.descriptor.partCount) { selectPart(geometry.currentPart + 1) }
-            } else TextButton(onClick = { pagePicker = true }, enabled = enabled) { Text("${geometry.pages.size} 页 · 跳转") }
-        }
     }
-    if (pagePicker) AlertDialog(onDismissRequest = { pagePicker = false }, title = { Text("跳转到页面") }, text = {
-        LazyColumn(Modifier.heightIn(max = 360.dp)) {
-            itemsIndexed(geometry.pages) { index, page ->
-                TextButton(onClick = {
-                    move(position.copy(left = page.left.toDouble(), top = page.top.toDouble())
-                        .bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips))
-                    pagePicker = false
-                }, modifier = Modifier.fillMaxWidth()) { Text("第 ${index + 1} 页") }
-            }
-        }
-    }, confirmButton = { TextButton(onClick = { pagePicker = false }) { Text("关闭") } })
 }

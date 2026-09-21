@@ -18,6 +18,12 @@ internal data class DocumentPageViewport(val width: Float, val height: Float, va
         return DocumentPageTransform(scale, value.x.coerceIn(-limitX, limitX), value.y.coerceIn(-limitY, limitY))
     }
 
+    fun atTop(value: DocumentPageTransform): Boolean {
+        val fit = minOf(width / pageWidth, height / pageHeight)
+        val limit = ((pageHeight * fit * value.scale - height) / 2f).coerceAtLeast(0f)
+        return value.scale == 1f || value.y >= limit
+    }
+
     fun gesture(current: DocumentPageTransform, centroidX: Float, centroidY: Float, panX: Float, panY: Float, zoom: Float): DocumentPageTransform {
         require(listOf(centroidX, centroidY, panX, panY, zoom).all { it.isFinite() } && zoom >= 0f)
         val old = constrain(current)

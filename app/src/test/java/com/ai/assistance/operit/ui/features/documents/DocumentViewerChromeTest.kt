@@ -93,10 +93,10 @@ class DocumentViewerChromeTest {
         assertEquals(DocumentViewerContextRow.NONE, documentViewerContextRow(DocumentKind.TEXT, DocumentViewerMode.PREVIEW, false))
     }
 
-    /** PDF 与办公画布自己还画着缩放与页导航；情境行再给一排会让同样的控件出现两次。 */
-    @Test fun `paged formats keep their canvas controls instead of a duplicated context row`() {
+    /** 导航统一由 Shell 情境行承载，画布不再绘制重复控件。 */
+    @Test fun `paged formats route navigation into the shell context row`() {
         listOf(DocumentKind.PDF, DocumentKind.DOCX, DocumentKind.XLSX, DocumentKind.PPTX).forEach {
-            assertEquals(it.name, DocumentViewerContextRow.NONE, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
+            assertEquals(it.name, if (it == DocumentKind.PDF) DocumentViewerContextRow.PDF_PAGE else DocumentViewerContextRow.OFFICE_PAGE, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
         }
     }
 
@@ -111,6 +111,33 @@ class DocumentViewerChromeTest {
         assertThrows(IllegalArgumentException::class.java) {
             DocumentViewerBarItem(DocumentViewerAction.AI, "AI", blockedReason = "x")
         }
+    }
+
+    @Test fun `navigation explains loading busy and endpoint restrictions`() {
+        assertTrue(documentViewerNavigationItems(DocumentNavigationFacts()).all { !it.enabled && it.blockedReason!!.contains("加载") })
+        assertTrue(documentViewerNavigationItems(DocumentNavigationFacts(ready = true, busy = true)).all { !it.enabled && it.blockedReason!!.contains("操作") })
+        val items = documentViewerNavigationItems(DocumentNavigationFacts(ready = true, count = 3)).associateBy { it.action }
+        assertFalse(items.getValue(DocumentNavigationAction.PREVIOUS).enabled)
+        assertFalse(items.getValue(DocumentNavigationAction.ZOOM_OUT).enabled)
+        assertTrue(items.getValue(DocumentNavigationAction.NEXT).enabled)
+        assertTrue(items.getValue(DocumentNavigationAction.SEEK).enabled)
+        val last = documentViewerNavigationItems(DocumentNavigationFacts(ready = true, count = 3, index = 2, scale = 5.0)).associateBy { it.action }
+        assertFalse(last.getValue(DocumentNavigationAction.NEXT).enabled)
+        assertFalse(last.getValue(DocumentNavigationAction.ZOOM_IN).enabled)
+    }
+
+    @Test fun `writer zipper is excluded from reading and other formats`() {
+        DocumentKind.entries.forEach { kind -> DocumentViewerMode.entries.forEach { mode ->
+            assertEquals(kind == DocumentKind.DOCX && mode != DocumentViewerMode.READ, documentViewerHasZipper(kind, mode))
+        } }
+    }
+
+    @Test fun `single zoomed page has zipper but fitted short document does not`() {
+        val single = DocumentNavigationFacts(ready = true, count = 1)
+        assertTrue(documentViewerZipperItem(single, 200.0).enabled)
+        assertFalse(documentViewerZipperItem(single, 0.0).enabled)
+        assertFalse(documentViewerZipperItem(single.copy(busy = true), 200.0).enabled)
+        assertFalse(documentViewerZipperItem(single.copy(ready = false), 200.0).enabled)
     }
 
     @Test fun `opened count cannot be negative`() {

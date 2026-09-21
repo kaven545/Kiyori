@@ -25,7 +25,7 @@ internal data class DocumentViewerBarItem(
 }
 
 /** 底部五格之上的一条；内容随格式与状态变化，与五格同组显隐。 */
-internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, NARRATION }
+internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, NARRATION, PDF_PAGE, OFFICE_PAGE }
 
 /**
  * Shell 需要的能力快照。全部由调用方从 Workspace / 引擎当前值投影，
@@ -91,8 +91,8 @@ internal fun documentViewerContextRow(kind: DocumentKind, mode: DocumentViewerMo
     narrating && mode == DocumentViewerMode.READ -> DocumentViewerContextRow.NARRATION
     mode == DocumentViewerMode.READ -> DocumentViewerContextRow.CHAPTER
     mode == DocumentViewerMode.EDIT -> DocumentViewerContextRow.EDIT_TOOLS
-    // PDF 与办公三格式的缩放、页与工作表导航当前仍由各自画布绘制（DocumentPdfReader、
-    // DocumentOfficeCanvas）。在把那几排控件迁到情境行之前，这里再给一排会让同样的控件出现两次。
+    kind == DocumentKind.PDF -> DocumentViewerContextRow.PDF_PAGE
+    kind.office -> DocumentViewerContextRow.OFFICE_PAGE
     else -> DocumentViewerContextRow.NONE
 }
 
@@ -102,3 +102,45 @@ internal fun documentViewerHasSheetTabs(kind: DocumentKind): Boolean = kind == D
 private fun barItem(action: DocumentViewerAction, label: String, selected: Boolean = false, blocked: String? = null) =
     DocumentViewerBarItem(action, label, selected = selected && blocked == null,
         enabled = blocked == null, blockedReason = blocked)
+
+internal enum class DocumentNavigationAction { ZOOM_OUT, FIT, ZOOM_IN, PREVIOUS, NEXT, SEEK, PART }
+internal data class DocumentNavigationItem(val action: DocumentNavigationAction, val label: String, val blockedReason: String? = null) {
+    val enabled: Boolean get() = blockedReason == null
+}
+internal data class DocumentNavigationFacts(val ready: Boolean = false, val busy: Boolean = false,
+    val index: Int = 0, val count: Int = 0, val scale: Double = 1.0, val minimum: Double = 1.0, val maximum: Double = 5.0)
+
+/** Shell 导航启用位唯一表；画布提供事实，不在 Composable 内推导禁用规则。 */
+internal fun documentViewerNavigationItems(facts: DocumentNavigationFacts): List<DocumentNavigationItem> {
+    val blocked = when {
+        facts.busy -> "当前文档正在操作"
+        !facts.ready -> "页面尚未就绪，请等待加载完成"
+        else -> null
+    }
+    return DocumentNavigationAction.entries.map { action ->
+        val (label, reason) = when (action) {
+            DocumentNavigationAction.ZOOM_OUT -> "缩小" to "已达到最小缩放".takeIf { facts.scale <= facts.minimum }
+            DocumentNavigationAction.FIT -> "适合视图" to null
+            DocumentNavigationAction.ZOOM_IN -> "放大" to "已达到最大缩放".takeIf { facts.scale >= facts.maximum }
+            DocumentNavigationAction.PREVIOUS -> "上一页" to "已经是第一页".takeIf { facts.index <= 0 }
+            DocumentNavigationAction.NEXT -> "下一页" to "已经是最后一页".takeIf { facts.index >= facts.count - 1 }
+            DocumentNavigationAction.SEEK -> "页面定位" to "当前只有一页".takeIf { facts.count <= 1 }
+            DocumentNavigationAction.PART -> "切换页面" to "当前没有可切换的页面".takeIf { facts.count <= 1 }
+        }
+        DocumentNavigationItem(action, label, blocked ?: reason)
+    }
+}
+
+internal fun documentViewerHasZipper(kind: DocumentKind, mode: DocumentViewerMode): Boolean =
+    kind == DocumentKind.DOCX && mode != DocumentViewerMode.READ
+internal fun documentViewerHasPageSlider(kind: DocumentKind): Boolean = kind == DocumentKind.DOCX
+internal fun documentViewerHasContextParts(kind: DocumentKind): Boolean = kind == DocumentKind.XLSX || kind == DocumentKind.PPTX
+
+/** 单页放大后也能纵向滚动，拉链不能用页数作为启用条件。 */
+internal fun documentViewerZipperItem(facts: DocumentNavigationFacts, maximumTop: Double): DocumentNavigationItem =
+    DocumentNavigationItem(DocumentNavigationAction.SEEK, "快速定位", when {
+        facts.busy -> "当前文档正在操作"
+        !facts.ready -> "页面尚未就绪，请等待加载完成"
+        maximumTop <= 0 -> "当前页面已完整显示"
+        else -> null
+    })
