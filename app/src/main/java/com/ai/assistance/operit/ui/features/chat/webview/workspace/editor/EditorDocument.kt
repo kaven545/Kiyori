@@ -263,11 +263,19 @@ internal data class EditorEditCommand(
     val afterSelectionEnd: Int
 )
 
+internal data class EditorTextChange(val start: Int, val oldEnd: Int, val newEnd: Int,
+    val firstLine: Int, val oldLineCount: Int, val newLineCount: Int)
+
 internal class EditorDocument(initialText: String = "") {
     private val buffer = SpannableStringBuilder(initialText)
     private val undoStack = ArrayDeque<EditorEditCommand>()
     private val redoStack = ArrayDeque<EditorEditCommand>()
     private val lineStarts = mutableListOf<Int>()
+    private val lineCells = mutableListOf<Int>()
+    private val cellCounts = java.util.TreeMap<Int, Int>()
+    private var cachedText: String? = initialText
+    var lastChange: EditorTextChange? = null
+        private set
 
     var selectionStart: Int = 0
         private set
@@ -289,7 +297,8 @@ internal class EditorDocument(initialText: String = "") {
 
     fun text(): CharSequence = buffer
 
-    fun textString(): String = buffer.toString()
+    // 高亮、Compose 同步与外层 owner 在同一修订共享一次快照，不各自复制整本小说。
+    fun textString(): String = cachedText ?: buffer.toString().also { cachedText = it }
 
     fun length(): Int = buffer.length
 
@@ -309,7 +318,7 @@ internal class EditorDocument(initialText: String = "") {
     fun canRedo(): Boolean = redoStack.isNotEmpty()
 
     fun setText(newText: String, clearHistory: Boolean = true) {
-        if (newText == buffer.toString()) {
+        if (newText == textString()) {
             if (clearHistory) {
                 clearHistory()
             }
@@ -749,11 +758,10 @@ internal class EditorDocument(initialText: String = "") {
             null
         }
 
-        buffer.replace(safeStart, safeEnd, replacement)
+        replaceBuffer(safeStart, safeEnd, replacement)
         selectionStart = afterSelectionStart.coerceIn(0, buffer.length)
         selectionEnd = afterSelectionEnd.coerceIn(0, buffer.length)
         clearComposingRegion()
-        rebuildMetadata()
         version++
 
         if (recordHistory && command != null) {
@@ -775,7 +783,7 @@ internal class EditorDocument(initialText: String = "") {
         }
 
         val replacement = if (reverse) command.beforeText else command.afterText
-        buffer.replace(replaceStart, currentEnd, replacement)
+        replaceBuffer(replaceStart, currentEnd, replacement)
 
         if (reverse) {
             selectionStart = command.beforeSelectionStart.coerceIn(0, buffer.length)
@@ -786,7 +794,6 @@ internal class EditorDocument(initialText: String = "") {
         }
 
         clearComposingRegion()
-        rebuildMetadata()
         version++
         targetStack.addLast(command)
     }
@@ -798,6 +805,8 @@ internal class EditorDocument(initialText: String = "") {
 
     private fun rebuildMetadata() {
         lineStarts.clear()
+        lineCells.clear()
+        cellCounts.clear()
         lineStarts.add(0)
 
         var currentCells = 0
@@ -806,6 +815,8 @@ internal class EditorDocument(initialText: String = "") {
         while (index < buffer.length) {
             val char = buffer[index]
             if (char == '\n') {
+                lineCells.add(currentCells)
+                cellCounts[currentCells] = (cellCounts[currentCells] ?: 0) + 1
                 maxCells = max(maxCells, currentCells)
                 if (index + 1 <= buffer.length) {
                     lineStarts.add(index + 1)
@@ -818,10 +829,55 @@ internal class EditorDocument(initialText: String = "") {
             }
         }
         maxCells = max(maxCells, currentCells)
+        lineCells.add(currentCells)
+        cellCounts[currentCells] = (cellCounts[currentCells] ?: 0) + 1
         maxLineCells = maxCells
         if (lineStarts.isEmpty()) {
             lineStarts.add(0)
         }
+    }
+
+    /** 仅重新扫描被修改的逻辑行；后续行平移偏移，不能每个按键遍历全书字符。 */
+    private fun replaceBuffer(start: Int, end: Int, replacement: String) {
+        val first = getLineForOffset(start)
+        val last = getLineForOffset(end)
+        val regionStart = lineStarts[first]
+        val hasSuffix = last < lineStarts.lastIndex
+        val oldEnd = if (hasSuffix) lineStarts[last + 1] else buffer.length
+        val delta = replacement.length - (end - start)
+        val newEnd = oldEnd + delta
+        buffer.replace(start, end, replacement)
+        cachedText = null
+
+        val starts = ArrayList<Int>()
+        val cells = ArrayList<Int>()
+        starts.add(regionStart)
+        var width = 0
+        var offset = regionStart
+        while (offset < newEnd) {
+            if (buffer[offset] == '\n') {
+                cells.add(width); width = 0
+                if (offset + 1 < newEnd || !hasSuffix) starts.add(offset + 1)
+                offset++
+            } else {
+                width += editorCellWidth(buffer, offset, newEnd)
+                offset = editorNextSymbolOffset(buffer, offset, newEnd)
+            }
+        }
+        if (cells.size < starts.size) cells.add(width)
+        for (index in first..last) {
+            val old = lineCells[index]
+            val count = cellCounts.getValue(old)
+            if (count == 1) cellCounts.remove(old) else cellCounts[old] = count - 1
+        }
+        lineStarts.subList(first, last + 1).clear()
+        lineCells.subList(first, last + 1).clear()
+        for (index in first until lineStarts.size) lineStarts[index] += delta
+        lineStarts.addAll(first, starts)
+        lineCells.addAll(first, cells)
+        cells.forEach { cellCounts[it] = (cellCounts[it] ?: 0) + 1 }
+        maxLineCells = cellCounts.lastKey()
+        lastChange = EditorTextChange(regionStart, oldEnd, newEnd, first, last - first + 1, starts.size)
     }
 
     private fun isWordChar(char: Char): Boolean {

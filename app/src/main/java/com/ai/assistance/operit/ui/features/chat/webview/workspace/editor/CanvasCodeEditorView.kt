@@ -1020,7 +1020,7 @@ class CanvasCodeEditorView @JvmOverloads constructor(
             return
         }
         preferredColumnCells = null
-        invalidateVisualLayout()
+        // 保留上一修订的布局；visualLayout 按 lastChange 增量更新被修改的行。
         ensureCursorVisible()
         notifySelectionChanged()
         requestHighlight()
@@ -1796,8 +1796,11 @@ class CanvasCodeEditorView @JvmOverloads constructor(
             return cached
         }
 
-        val rebuilt =
-            EditorVisualLayout.build(
+        val change = document.lastChange
+        val rebuilt = if (cached != null && change != null && cachedVisualLayoutVersion + 1 == document.version &&
+            cachedVisualLayoutMaxCells == maxCells && cachedVisualLayoutSoftWrap == softWrap) {
+            cached.updated(document.text(), change, softWrap && width > 0, maxCells)
+        } else EditorVisualLayout.build(
                 text = document.text(),
                 softWrap = softWrap && width > 0,
                 maxCellsPerRow = maxCells,

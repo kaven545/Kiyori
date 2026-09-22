@@ -30,10 +30,12 @@ class DocumentViewerChromeTest {
         }
     }
 
-    @Test fun `reading mode replaces mode switches with reader controls`() {
+    /** 阅读态照抄原版的目录/朗读/界面/设置，并把已有的 AI 助手留在第三格。 */
+    @Test fun `novel reading mode replaces mode switches with reader controls while keeping AI`() {
         val items = documentViewerBottomItems(capabilities(DocumentKind.TEXT), DocumentViewerMode.READ)
         assertEquals(listOf(DocumentViewerAction.OUTLINE, DocumentViewerAction.NARRATE, DocumentViewerAction.AI,
             DocumentViewerAction.PAGE_LAYOUT, DocumentViewerAction.SETTINGS), items.map { it.action })
+        assertEquals(listOf("目录", "朗读", "AI 助手", "界面", "设置"), items.map { it.label })
         assertTrue(items.all { it.enabled })
     }
 
@@ -55,7 +57,7 @@ class DocumentViewerChromeTest {
     @Test fun `narration cell reflects running state and is the only selected reader control`() {
         val running = documentViewerBottomItems(capabilities(DocumentKind.EPUB).copy(narrating = true), DocumentViewerMode.READ)
         val cell = running.single { it.action == DocumentViewerAction.NARRATE }
-        assertEquals("停止朗读", cell.label)
+        assertEquals("朗读", cell.label)
         assertTrue(cell.selected)
         assertEquals(listOf(DocumentViewerAction.NARRATE), running.filter { it.selected }.map { it.action })
     }

@@ -32,7 +32,7 @@ internal fun replaceDocumentMatches(text: String, matches: List<DocumentMatch>, 
         size += replacement.length.toLong() - (it.end - it.start)
         previous = it.end
     }
-    require(size <= DOCUMENT_EDIT_LIMIT) { "替换后超过编辑上限" }
+    require(size in 0..Int.MAX_VALUE.toLong()) { "替换结果超出当前文本缓冲区的字符寻址范围" }
     val output = StringBuilder(size.toInt())
     previous = 0
     matches.forEach { output.append(text, previous, it.start).append(replacement); previous = it.end }
@@ -78,6 +78,7 @@ internal data class DocumentEditorPreferences(
     val justify: Boolean = true,
     val tapToTurn: Boolean = false,
     val brightness: Float = -1f,
+    val novel: DocumentNovelStyle = DocumentNovelStyle(),
 )
 
 internal data class DocumentBookmark(val source: String, val environment: String?, val section: Int, val offset: Int, val title: String,

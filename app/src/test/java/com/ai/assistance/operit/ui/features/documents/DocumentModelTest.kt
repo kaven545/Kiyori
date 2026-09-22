@@ -29,8 +29,13 @@ class DocumentModelTest {
         assertEquals("中文", decodeDocumentText("\uFEFF中文".toByteArray()))
     }
 
-    @Test fun `editing limit uses encoded bytes and revision binds identity version and source`() {
-        expectFailure { validateEditableText("中".repeat(DOCUMENT_EDIT_LIMIT / 2)) }
+    /**
+     * 编辑上限不再由纯文本校验决定：TXT 取消大小门槛后，只剩二进制与控制字符必须拒绝；
+     * 代码与 Markdown 的 1 MiB 预算改由 WorkspaceDocument.editable 与 update 承担。
+     */
+    @Test fun `editable validation rejects binary while revision binds identity version and source`() {
+        validateEditableText("中".repeat(DOCUMENT_EDIT_LIMIT / 2))
+        expectFailure { validateEditableText("a\u0000b") }
         val patch = DocumentRevision("a", 4, "old", "new")
         assertEquals("new", patch.applyTo("a", 4, "old"))
         expectFailure { patch.applyTo("b", 4, "old") }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val DOCUMENT_NARRATION_TAG = "DocumentNarration"
@@ -35,6 +36,7 @@ internal data class DocumentNarrationState(
     val total: Int = 0,
     val range: IntRange? = null,
     val rate: Float = 1f,
+    val remainingMinutes: Int = 0,
 ) {
     val position: String get() = "句 ${if (total == 0) 0 else index + 1} / $total"
 }
@@ -57,6 +59,8 @@ internal class DocumentNarrationController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var speaking: Job? = null
     private var stopping: Job? = null
+    private var timer: Job? = null
+    private var navigationGeneration = 0L
     var state by mutableStateOf(DocumentNarrationState()); private set
 
     private fun voice(): VoiceService = VoiceServiceFactory.getInstance(context)
@@ -91,11 +95,13 @@ internal class DocumentNarrationController(
                     }
                     cursor++
                 }
+                timer?.cancel(); timer = null
                 state = idle()
                 onNotice("朗读已到文档结尾")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                timer?.cancel(); timer = null
                 state = idle()
                 requestStop()
                 onNotice("朗读中断：${failure.message ?: failure.javaClass.simpleName}")
@@ -137,8 +143,68 @@ internal class DocumentNarrationController(
         state = state.copy(rate = value.coerceIn(DOCUMENT_NARRATION_RATE_MIN, DOCUMENT_NARRATION_RATE_MAX))
     }
 
+    fun setTimer(minutes: Int) {
+        timer?.cancel(); timer = null
+        val duration = minutes.coerceIn(0, 180)
+        state = state.copy(remainingMinutes = duration)
+        if (duration == 0) return
+        val deadline = android.os.SystemClock.elapsedRealtime() + duration * 60_000L
+        timer = scope.launch {
+            while (isActive) {
+                val remaining = deadline - android.os.SystemClock.elapsedRealtime()
+                if (remaining <= 0) { stop(); onNotice("定时朗读已结束"); break }
+                state = state.copy(remainingMinutes = ((remaining + 59_999) / 60_000).toInt())
+                delay(minOf(remaining, 1000L))
+            }
+        }
+    }
+
+    /** 跳转先等待旧音频停止；异步读取结果必须属于最后一次导航请求。 */
+    fun moveParagraph(forward: Boolean) {
+        val current = state
+        val ticket = ++navigationGeneration
+        scope.launch {
+            try {
+                val destination = withContext(Dispatchers.IO) {
+                    val book = sections()
+                    var part = current.section.coerceIn(0, book.lastIndex.coerceAtLeast(0))
+                    if (book.isEmpty()) return@withContext null
+                    val text = book[part].readText()
+                    val offset = (current.range?.first ?: 0).coerceIn(0, text.length)
+                    if (forward) {
+                        val end = text.indexOf('\n', offset)
+                        if (end >= 0 && end + 1 < text.length) part to end + 1
+                        else if (part < book.lastIndex) ++part to 0 else null
+                    } else {
+                        val start = text.lastIndexOf('\n', (offset - 1).coerceAtLeast(-1)) + 1
+                        if (start > 0) part to (text.lastIndexOf('\n', (start - 2).coerceAtLeast(-1)) + 1)
+                        else if (part > 0) {
+                            part--
+                            val previous = book[part].readText().trimEnd('\n', '\r')
+                            part to (previous.lastIndexOf('\n') + 1)
+                        } else part to 0
+                    }
+                }
+                if (ticket == navigationGeneration && destination != null) relocate(destination.first, destination.second)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { onNotice("朗读定位失败：${failure.message ?: failure.javaClass.simpleName}") }
+        }
+    }
+
+    fun relocate(section: Int, offset: Int = 0) {
+        val remaining = state.remainingMinutes
+        stopPlayback(clearTimer = false)
+        onSelectSection(section)
+        start(section, offset)
+        state = state.copy(remainingMinutes = remaining)
+    }
+
     /** 切换状态、切换文档、进入编辑、用户停止与朗读异常都走这里；停止后不保留任何句位置。 */
-    fun stop() {
+    fun stop() = stopPlayback(clearTimer = true)
+
+    private fun stopPlayback(clearTimer: Boolean) {
+        navigationGeneration++
+        if (clearTimer) { timer?.cancel(); timer = null }
         val running = state.active
         speaking?.cancel(); speaking = null
         state = idle()
@@ -147,6 +213,8 @@ internal class DocumentNarrationController(
 
     /** 离开组合（关闭工作台或换文档）时必须真正停掉引擎，队列里已预取的音频不能继续播。 */
     fun shutdown() {
+        navigationGeneration++
+        timer?.cancel(); timer = null
         val running = state.active
         speaking?.cancel(); speaking = null
         state = idle()

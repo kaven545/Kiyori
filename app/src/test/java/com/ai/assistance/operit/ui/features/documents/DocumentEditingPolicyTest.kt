@@ -21,9 +21,10 @@ class DocumentEditingPolicyTest {
         assertEquals("\r\n 😀", replaceDocumentMatches(text, findDocumentMatches(text, DocumentSearch("one")).matches, ""))
     }
 
-    @Test fun `replacement rejects overlapping or oversized edits before publication`() {
+    @Test fun `replacement rejects overlap while allowing text beyond former byte limit`() {
         assertThrows(IllegalArgumentException::class.java) { replaceDocumentMatches("abc", listOf(DocumentMatch(0, 2), DocumentMatch(1, 3)), "x") }
-        assertThrows(IllegalArgumentException::class.java) { replaceDocumentMatches("a", listOf(DocumentMatch(0, 1)), "中".repeat(DOCUMENT_EDIT_LIMIT / 2)) }
+        val replacement = "中".repeat(DOCUMENT_EDIT_LIMIT / 2)
+        assertEquals(replacement, replaceDocumentMatches("a", listOf(DocumentMatch(0, 1)), replacement))
     }
 
     @Test fun `line positions count CRLF and empty final lines without clamping invalid input`() {

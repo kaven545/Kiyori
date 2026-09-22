@@ -24,6 +24,45 @@ status: verification_pending
 格式查看页的三态、沉浸顶底栏与各格式画布由 [第三轮计划](03_format_viewer.md) 持续跟踪。
 下文首版完成信号只描述首版，不代表第二轮、第三轮目标或完整 WPS/VS Code 能力已经达成。
 
+## Legado 小说阅读与大 TXT 编辑重做（2026-09-22）
+
+- 目标：按用户指定的本地 `legado-E@8b8de45d7ce7bc387c795a50f6307d93d43fcca0` 对照小说阅读 UI、目录、朗读、界面、设置与默认排版；取消 TXT 编辑文件大小门槛并解决编辑性能；最终验证后提交推送。
+- 起点：`main@99a46cc966df41e1f3117b741186bf3766229721`，保留并审查上轮 8 个未提交文件；这些差异尚未验收，不能作为完成证据。
+- 范围：DocumentWorkspace 是唯一正文、修订和持久化 owner；不改原书、Office、terminal 或书源系统，不操作设备。
+- 阶段一（进行中）：逐项源码审查与功能矩阵。重点参考 `ReadMenu`、`ReadStyleDialog`、`ReadAloudDialog`、`pref_config_read.xml`、`ChapterProvider`、`TextChapterLayout` 和 `defaultData/readConfig.json`。
+- 阶段二（待实现）：重做大 TXT 编辑状态、增量修改、草稿与流式另存；保留代码/Markdown 原有内存保护，禁止通过删除所有窗口预算解决 TXT 性能。
+- 阶段三（待实现）：章内滑条、独立底部信息行、全屏目录与四入口；逐项实现原版界面抽屉、排版计算和设置行为，不以按钮占位代表功能。
+- 阶段四（待验证）：边界/竞态/性能回归、文档检查、串行 Debug APK、候选提交与远端 ref 核验；视觉/触控/输入法/真实语音保持 `verification_pending`。
+- 已发现：上轮仍在展开底栏显示章节百分比；目录仍是底部抽屉；默认段距误把原版字体度量比例当 dp；全书字符串、章节副本、每键重新解析及 JSON 草稿共同放大内存，草稿恢复仍有 14 MiB 限制。
+- 回滚边界：仅修改本轮明确文件，基线提交与原有未提交差异可追溯；不重置工作区，不覆盖来源文件，不引入第二阅读运行时。
+
+### 源码对照与实施清单
+
+| 参考入口 | 原版行为 / 本轮要求 | 当前实现状态 |
+| --- | --- | --- |
+| `ReadMenu` | 目录/朗读/界面/设置四入口、前后章、章内进度；隐藏菜单时独立窄信息行 | 已实现并通过回归；底栏仍为固定五格，第三格保留既有 AI 助手，避免阅读态丢能力；不改变 Markdown 五格工具 |
+| 目录页面 | 全屏目录、当前章节、筛选、书签、全书搜索 | 已接入全屏并通过回归；排序、书签编辑和其它原版菜单待逐项核对 |
+| `readConfig.json` / `ChapterProvider` | 24sp、标题 +4sp、左右 22dp、上下 5/4dp；行距 10/10、段距 6/10 字体高度 | 已实现独立小说配置与字体度量，待视觉验收 |
+| `ReadStyleDialog` | 字重、字体、缩进、繁简、边距、信息；四滑杆；翻页；背景预设 | 字重/系统字体/缩进/边距/标题信息/四滑杆/六预设已接入；繁简、自定义字体/背景、共享排版和五种翻页仍待完成。繁简转换本可复用原版的 `quick-chinese-transfer`，但 JitPack 本次返回过 500，会牵动新鲜克隆检查；平台 ICU 的 `android.icu.text.Transliterator` 在 API 29 才可用（minSdk 26），且无法在本机或设备验证其转换表存在，故本轮不落地 |
+| `TipConfigDialog` | 标题位置/大小/间距、页眉页脚及信息槽 | 标题与底部信息开关已接入；完整信息槽与页眉页脚配置待完成 |
+| `ReadAloudDialog` | 播放/暂停/停止、前后段/章、语速、定时、目录、后台、引擎设置 | 控制面板及定时已接入；后台生命周期和完整引擎配置对照待完成 |
+| `pref_config_read.xml` | 屏幕方向/常亮/系统栏/刘海/双页/排版/按键/触控/选择等 | 旧实现仅常亮、亮度与点击两侧；完整设置对照待完成，不标为原版全功能 |
+| TXT 编辑 | 不按字节大小禁止进入；输入、撤销、草稿、恢复、另存可用 | 保留连续完整编辑缓冲；增量行索引/换行、同修订字符串缓存、差量撤销、延迟阅读投影、流式草稿/SAF 输出已实现，待性能回归 |
+
+草稿兼容设计：保留既有 `draft.json` 的发现与 AtomicFile 事务路径，新记录以 `KIYORI2` 标识
+版本化流式 UTF-16 正文；旧 JSON 仍可读取。该私有记录不向外分发，不更改原文件或用户导出格式。
+切换理由是旧 JSON 转义与整书 UTF-8 数组放大峰值内存，14 MiB 恢复预算也不适用于大 TXT。
+
+### 本轮验证（2026-09-23，Asia/Shanghai）
+
+- 定向 JVM：`:app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.documents.Document*' --tests 'com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.Editor*' --no-daemon --console=plain` 通过，39 套件 450 项、0 失败/错误、1 跳过（`DocumentOfficePackagedRuntimeTest` 需显式真实 APK 输入，与本轮小说解析无关）。最终树以 `--rerun` 复跑同一结果。
+- 曾出现的 `OutOfMemoryError` 与 Gradle worker 卡死定位为 `EditorIncrementalLayoutTest` 用 Mockito 拦截 `SpannableStringBuilder`：350 轮逐字符访问产生约 76 万个调用记录对象。改用 `withSettings().stubOnly()` 后同一测试通过，`EditorVisualLayout.updated` 的增量结果与全量重建逐行、逐 checkpoint 一致。
+- 修正三处与已变更契约冲突的旧断言：`validateEditableText` 不再按字节上限拒绝（改由 `WorkspaceDocument.editable`/`update` 承担代码与 Markdown 的 1 MiB 预算）、大草稿用 `readDocumentTextDraft` 解码而非按文本直读、草稿断言改为真实超 14 MiB 的记录。
+- 检查：文档检查 539 文件、0 问题（`--base 99a46cc966df41e1f3117b741186bf3766229721`）；正式开发准备 PASS；`git diff --check` 通过。
+- 构建：`:app:assembleDebug --no-daemon --console=plain` 成功；`app/build/outputs/apk/debug/app-debug.apk` 为 589005044 bytes，2026-09-23 02:01:41 +08:00，`com.kiyori / 45 / 0.1.0`，V2 签名与 `zipalign -c -P 16 4` 通过，SHA-256 `0C308EC0889777C7096975F66D454094ECFAEABAB857B82677F57BDC4FE99FC8`。APK 内已确认包含 `DocumentChapterProgress`、`DocumentTextDraft`、`DocumentTextEdit`、`DocumentNovelStyleDrawer` 与 `KIYORI2` 标识，不是复用旧产物。
+- 架构检查基线：`check_architecture_boundaries.py --phase auto` 报 1 条 ARCH040 与 5 条 ARCH041。两者输入文件在本轮完全未改动且与 HEAD 字节一致（`DocumentViewerShell.kt` 无差异，`KiyoriSemanticColors.kt` 的 `git hash-object` 等于 HEAD blob，`config/architecture` 快照与脚本未修改），因此是基线既有失败，不是本轮引入；本轮未放宽任何检查，也未改颜色文件或快照。
+- 仍未完成：繁简转换、自定义字体与背景、共享排版、五种翻页、`TipConfigDialog` 完整信息槽与页眉页脚、`ReadAloudDialog` 后台生命周期与完整引擎配置、`pref_config_read.xml` 的屏幕方向/系统栏/刘海/双页/按键/触控等设置。设备视觉、触摸、输入法与真实 TTS 保持 `verification_pending`，本轮不操作设备。
+
 ## 任务契约
 
 ### 连续画布与小说性能修复（2026-09-22）

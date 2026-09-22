@@ -35,8 +35,10 @@ internal data class WorkspaceDocument(
     val dirty get() = text != savedText
     // 未知写入结果也是必须保留的事务；撤销回原文并不能证明目标没有被写入。
     val needsRecovery get() = dirty || saveUnknown
+    /** TXT 可编辑能力与阅读态的正文驻留解耦；大 TXT 进入编辑态时才加载完整缓冲。 */
     val hasTextBuffer get() = kind.editable && !content.readOnlyText
-    val editable get() = hasTextBuffer && text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT
+    val editable get() = kind == DocumentKind.TEXT || (hasTextBuffer && text.length <= DOCUMENT_EDIT_LIMIT &&
+        text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT)
 }
 
 internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false,
@@ -82,9 +84,9 @@ internal class DocumentWorkspace internal constructor(
     private var draftWriteSucceeded = false
     private var writing = false
     @Volatile private var stateRevision = 0L
-    private val undo = ArrayDeque<String>()
-    private val redo = ArrayDeque<String>()
-    private data class ParkedDocument(val document: WorkspaceDocument, val undo: List<String>, val redo: List<String>)
+    private val undo = ArrayDeque<DocumentTextEdit>()
+    private val redo = ArrayDeque<DocumentTextEdit>()
+    private data class ParkedDocument(val document: WorkspaceDocument, val undo: List<DocumentTextEdit>, val redo: List<DocumentTextEdit>)
     private var parked by mutableStateOf<List<ParkedDocument>>(emptyList())
     /** 后台会话保留快照与阅读坐标，只有前台文档占用原生引擎。不是最近记录的别名。 */
     val openedDocuments: List<WorkspaceDocument> get() = listOfNotNull(document) + parked.map { it.document }
@@ -167,7 +169,8 @@ internal class DocumentWorkspace internal constructor(
                     state.optDouble("letterSpacing", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 4f) ?: 0f,
                     state.optBoolean("readingSerif", false), state.optBoolean("readingBold", false),
                     state.optBoolean("readingJustify", true), state.optBoolean("tapToTurn", false),
-                    state.optDouble("readingBrightness", -1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: -1f)
+                    state.optDouble("readingBrightness", -1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: -1f,
+                    DocumentNovelStyle.fromJson(state.optJSONObject("novelStyle")))
                 val rows = state.optJSONArray("recent") ?: JSONArray()
                 recent = (0 until minOf(rows.length(), 20)).map { index -> rows.getJSONObject(index).let {
                     RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0), it.optBoolean("favorite", false), it.optInt("character", -1).takeIf { value -> value >= 0 })
@@ -311,7 +314,7 @@ internal class DocumentWorkspace internal constructor(
 
     private fun checkWindowCapacity(resuming: Boolean = false, incoming: WorkspaceDocument? = null) {
         check(resuming || openedDocuments.size < 8) { "最多同时打开 8 份文档，请先在已打开页面关闭不用的窗口" }
-        // 文本与分段都驻留内存；不能只限制窗口数量而允许八份超大正文挤占渲染内存。
+        // 仅统计实际驻留的正文与历史；磁盘小说的逻辑总长度不占此预算。
         val characters = openedDocuments.sumOf { it.text.length.toLong() + it.content.sections.sumOf { section -> section.text.length.toLong() } } +
             undo.sumOf { it.length.toLong() } + redo.sumOf { it.length.toLong() } +
             parked.sumOf { session -> session.undo.sumOf { it.length.toLong() } + session.redo.sumOf { it.length.toLong() } }
@@ -516,8 +519,7 @@ internal class DocumentWorkspace internal constructor(
                         }
                         kind.editable -> {
                             val text = local.inputStream().use { decodeDocumentText(readBounded(it, DOCUMENT_TEXT_READ_LIMIT)) }
-                            DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN), text,
-                                if (local.length() > DOCUMENT_EDIT_LIMIT) "超过 1 MiB：仅阅读，避免超大编辑缓冲区。" else null)
+                            DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN), text, null)
                         }
                         kind == DocumentKind.PDF -> DocumentContent(emptyList(), notice = "原页面阅读；扫描件不会自动 OCR。")
                         kind.office -> DocumentContent(emptyList())
@@ -593,11 +595,60 @@ internal class DocumentWorkspace internal constructor(
 
     fun update(text: String) {
         val current = document ?: return
-        if (busy || !current.editable || current.text == text) return
+        if (busy || !current.editable || !current.hasTextBuffer || current.text == text) return
         try { validateEditableText(text) } catch (failure: Exception) { error = failure.message; return }
-        undo.addLast(current.text); trimHistory(undo); redo.clear()
+        if (current.kind != DocumentKind.TEXT && (text.length > DOCUMENT_EDIT_LIMIT || text.toByteArray(Charsets.UTF_8).size > DOCUMENT_EDIT_LIMIT)) {
+            error = "代码与 Markdown 编辑缓冲超过 1 MiB"; return
+        }
+        undo.addLast(DocumentTextEdit.between(current.text, text)); trimHistory(undo); redo.clear()
         document = current.copy(text = text, revision = current.revision + 1, readingTarget = null, readingCharacter = null)
         persistDraft()
+    }
+
+    /**
+     * 大 TXT 以磁盘分片打开，只有用户明确进入编辑态才建立完整编辑缓冲。
+     * 这样打开/阅读不会产生第二份全书字符串；读取过程可取消，失败时仍保留
+     * 原有分片阅读会话。编辑器本身需要可变全文，这是 Android 文本选择、撤销
+     * 与 IME 兼容的最小共同接口，因此不再伪造一个“只编辑当前片段”的旁路。
+     */
+    fun prepareTextForEditing() {
+        val current = document ?: return
+        if (busy || current.kind != DocumentKind.TEXT || current.hasTextBuffer) return
+        busy = true
+        scope.launch {
+            try {
+                val text = withContext(ioDispatcher) {
+                    current.snapshot.inputStream().use { input ->
+                        java.io.InputStreamReader(input, documentNovelCharset(current.snapshot) { ensureActive() }.newDecoder()).use { reader ->
+                            val output = StringBuilder()
+                            val buffer = CharArray(8192)
+                            var first = true
+                            while (true) {
+                                ensureActive()
+                                val count = reader.read(buffer)
+                                if (count < 0) break
+                                var start = 0
+                                if (first && count > 0 && buffer[0] == '\uFEFF') { first = false; start = 1 }
+                                for (index in start until count) {
+                                    val value = buffer[index]
+                                    require(value != '\u0000') { "文本包含二进制内容" }
+                                    output.append(value)
+                                }
+                                first = false
+                            }
+                            output.toString()
+                        }
+                    }
+                }
+                if (document?.id == current.id) {
+                    document = current.copy(content = current.content.copy(
+                        readOnlyText = false), text = text, savedText = text)
+                    message = "已进入文本编辑，修改后可另存完整副本"
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = "无法准备编辑缓冲：${failure.message ?: failure.javaClass.simpleName}" }
+            finally { busy = false }
+        }
     }
 
     fun selectSection(index: Int) {
@@ -634,17 +685,19 @@ internal class DocumentWorkspace internal constructor(
         if (actualOffset != null) rememberRecent(document!!)
     }
 
-    private fun trimHistory(history: ArrayDeque<String>) {
+    private fun trimHistory(history: ArrayDeque<DocumentTextEdit>) {
         while (history.size > 50 || history.sumOf { it.length.toLong() } > 4L * DOCUMENT_EDIT_LIMIT) history.removeFirst()
     }
 
-    fun undoEdit() = restoreEdit(undo, redo)
-    fun redoEdit() = restoreEdit(redo, undo)
-    private fun restoreEdit(from: ArrayDeque<String>, to: ArrayDeque<String>) {
+    fun undoEdit() = restoreEdit(undo, redo, reverse = true)
+    fun redoEdit() = restoreEdit(redo, undo, reverse = false)
+    private fun restoreEdit(from: ArrayDeque<DocumentTextEdit>, to: ArrayDeque<DocumentTextEdit>, reverse: Boolean) {
         val current = document ?: return
         if (busy || from.isEmpty()) return
-        to.addLast(current.text); trimHistory(to)
-        document = current.copy(text = from.removeLast(), revision = current.revision + 1, readingTarget = null, readingCharacter = null)
+        val edit = from.last()
+        val restored = try { edit.apply(current.text, reverse) } catch (failure: IllegalArgumentException) { error = failure.message; return }
+        from.removeLast(); to.addLast(edit); trimHistory(to)
+        document = current.copy(text = restored, revision = current.revision + 1, readingTarget = null, readingCharacter = null)
         persistDraft()
     }
 
@@ -902,7 +955,7 @@ internal class DocumentWorkspace internal constructor(
             readingWidth = value.readingWidth.coerceIn(480, 1000),
             readingMargin = value.readingMargin.coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX),
             paragraphSpacing = value.paragraphSpacing.coerceIn(0, 32), paragraphIndent = value.paragraphIndent.coerceIn(0, 4),
-            letterSpacing = value.letterSpacing.coerceIn(0f, 4f), brightness = value.brightness.coerceIn(-1f, 1f))
+            letterSpacing = value.letterSpacing.coerceIn(0f, 4f), brightness = value.brightness.coerceIn(-1f, 1f), novel = value.novel.normalized())
         persistState()
     }
 
@@ -1001,6 +1054,7 @@ internal class DocumentWorkspace internal constructor(
             .put("letterSpacing", editorPreferences.letterSpacing.toDouble()).put("readingSerif", editorPreferences.serif)
             .put("readingBold", editorPreferences.bold).put("readingJustify", editorPreferences.justify)
             .put("tapToTurn", editorPreferences.tapToTurn).put("readingBrightness", editorPreferences.brightness.toDouble())
+            .put("novelStyle", editorPreferences.novel.json())
             .put("bookmarks", JSONArray().apply { bookmarks.forEach { put(JSONObject().put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("title", it.title).put("character", it.character ?: -1)) } }).toString()
         scope.launch { try { withContext(ioDispatcher) { storageLock.withLock { if (ticket == stateRevision) writeAtomic("state.json", json) } } }
             catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "阅读偏好保存失败" } }
@@ -1015,9 +1069,16 @@ internal class DocumentWorkspace internal constructor(
             try {
                 check(storageHealthy) { "私有记录不可写" }
                 withContext(ioDispatcher) { storageLock.withLock {
-                    if (current.dirty || current.saveUnknown) writeAtomic("draft.json", JSONObject().put("name", current.name).put("source", current.source)
-                        .put("environment", current.environment.orEmpty()).put("kind", current.kind.name)
-                        .put("text", current.text).put("savedText", current.savedText).put("saveUnknown", current.saveUnknown).toString())
+                    if (current.dirty || current.saveUnknown) {
+                        val job = currentCoroutineContext()
+                        val draft = DocumentTextDraft(JSONObject().put("name", current.name).put("source", current.source)
+                            .put("environment", current.environment.orEmpty()).put("kind", current.kind.name)
+                            .put("saveUnknown", current.saveUnknown), current.text, current.savedText)
+                        val file = AtomicFile(File(root, "draft.json"))
+                        val stream = file.startWrite()
+                        try { writeDocumentTextDraft(stream, draft) { job.ensureActive() }; file.finishWrite(stream) }
+                        catch (failure: Exception) { file.failWrite(stream); throw failure }
+                    }
                     else AtomicFile(File(root, "draft.json")).delete()
                 } }
                 recoveryAvailable = current.dirty || current.saveUnknown
@@ -1034,15 +1095,17 @@ internal class DocumentWorkspace internal constructor(
             try {
                 closeOffice()
                 val restored = withContext(ioDispatcher) { storageLock.withLock {
-                    // JSON 中控制字符最多展开为六字节；两份 1 MiB 缓冲区不能按原文本字节数设上限。
-                    val json = JSONObject(AtomicFile(File(root, "draft.json")).openRead().use { String(readBounded(it, 14 * DOCUMENT_EDIT_LIMIT), Charsets.UTF_8) })
-                    val text = json.getString("text"); validateEditableText(text)
-                    val saved = json.getString("savedText"); validateEditableText(saved)
+                    val job = currentCoroutineContext()
+                    val draft = AtomicFile(File(root, "draft.json")).openRead().use { readDocumentTextDraft(it) { job.ensureActive() } }
+                    val json = draft.metadata
+                    val text = draft.text; validateEditableText(text)
+                    val saved = draft.saved; validateEditableText(saved)
                     val kind = DocumentKind.valueOf(json.getString("kind")); require(kind.editable)
                     val snapshot = File.createTempFile("source-", ".snapshot", root).apply { writeText(saved, Charsets.UTF_8) }
                     WorkspaceDocument(UUID.randomUUID().toString(), json.getString("name"), json.getString("source"),
                         json.optString("environment").takeIf(String::isNotBlank), kind, snapshot,
-                        DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN), text), text, saved,
+                        DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN,
+                            sectionLimit = if (kind == DocumentKind.TEXT) Int.MAX_VALUE else DOCUMENT_SECTION_LIMIT), text), text, saved,
                         saveUnknown = json.optBoolean("saveUnknown", false))
                 } }
                 document = restored; message = "已恢复私有草稿；原文件未改变"
@@ -1055,7 +1118,7 @@ internal class DocumentWorkspace internal constructor(
 
     fun saveCopy(name: String) {
         val current = document ?: return
-        if (busy || !current.editable || current.saveUnknown) return
+        if (busy || !current.editable || !current.hasTextBuffer || current.saveUnknown) return
         if (!current.source.startsWith('/')) { error = "系统文件与新文档请使用导出副本"; return }
         if (name.isBlank() || name in setOf(".", "..") || name.any { it == '/' || it == '\\' || it.code < 32 }) { error = "副本名称无效"; return }
         val path = current.source.substringBeforeLast('/') + "/" + name
@@ -1088,7 +1151,7 @@ internal class DocumentWorkspace internal constructor(
 
     fun exportCopy(uri: Uri, ticket: DocumentExportTicket? = null) {
         val current = document ?: return
-        if (busy || !current.editable || current.saveUnknown) return
+        if (busy || !current.editable || !current.hasTextBuffer || current.saveUnknown) return
         if (ticket != null && (ticket.identity != current.id || ticket.revision != current.revision)) {
             error = "选择保存位置期间文档已改变，未写入文件；请重新导出。选择器创建的空文件可在目标位置移除。"
             return
@@ -1100,7 +1163,13 @@ internal class DocumentWorkspace internal constructor(
                 persistDraft(immediate = true); draftJob?.join()
                 check(draftWriteSucceeded && storageHealthy) { "无法保留写入恢复记录，未提交导出" }
                 withContext(NonCancellable + ioDispatcher) {
-                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(current.text.toByteArray(Charsets.UTF_8)) }
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use { writer ->
+                        var offset = 0
+                        while (offset < current.text.length) {
+                            val count = minOf(8192, current.text.length - offset)
+                            writer.write(current.text, offset, count); offset += count
+                        }
+                    }
                 }
                 document = current.copy(savedText = current.text); message = "已导出副本"; persistDraft()
             } catch (failure: Exception) { if (failure is CancellationException) throw failure; document = current.copy(saveUnknown = true); error = "导出未确认，目标可能不完整；请检查目标，本会话不再提交写入" }

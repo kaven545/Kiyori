@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.EditorInteractionState
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.NativeCodeEditor
@@ -42,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class DocumentViewerPanel { NONE, FILE, TOOLS, PAGE_LAYOUT, OUTLINE, AI, READING_SETTINGS }
+private enum class DocumentViewerPanel { NONE, FILE, TOOLS, PAGE_LAYOUT, OUTLINE, AI, READING_SETTINGS, NARRATION }
 
 /** chrome 显隐的触发阈值；一次轻微抖动不应该收走顶底栏。 */
 private val DOCUMENT_CHROME_THRESHOLD = 24.dp
@@ -87,11 +89,14 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val keyboard = LocalSoftwareKeyboardController.current
     val protection = officeProtectionState(workspace)
 
-    val parsedSections by produceState(document.content.sections, document.id, document.revision, document.text) {
+    val needsReadingProjection = mode == DocumentViewerMode.READ || panel == DocumentViewerPanel.AI
+    val parsedSections by produceState(document.content.sections, document.id, document.revision, document.text, needsReadingProjection) {
         // revision 0 已在打开时解析；撤销回原始文字仍是新修订，不能复用前一修订的分段。
-        if (document.hasTextBuffer && document.revision > 0) {
+        if (document.hasTextBuffer && document.revision > 0 && needsReadingProjection) {
             try {
-                val parsed = withContext(Dispatchers.Default) { documentTextSections(document.text, document.kind == DocumentKind.MARKDOWN) }
+                preparingReading = true
+                val parsed = withContext(Dispatchers.Default) { documentTextSections(document.text, document.kind == DocumentKind.MARKDOWN,
+                    sectionLimit = if (document.kind == DocumentKind.TEXT) Int.MAX_VALUE else DOCUMENT_SECTION_LIMIT) }
                 value = parsed; workspace.updateReadingSections(document.id, document.revision, parsed)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -101,7 +106,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             } finally {
                 preparingReading = false
             }
-        } else preparingReading = false
+        } else { preparingReading = false; value = document.content.sections }
     }
     // 新修订的布局尚未就绪时，不让目录、查找和 AI 当前段继续消费旧正文投影。
     val sections = when {
@@ -176,13 +181,22 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 if (fileManager == null) notice = "文件管理组件未就绪，暂时无法分享"
                 else fileManager.shareSourceFiles(listOf(shareLocation))
             DocumentViewerAction.FILE_DRAWER -> panel = DocumentViewerPanel.FILE
-            DocumentViewerAction.MODE_EDIT -> requested = if (mode == DocumentViewerMode.EDIT) DocumentViewerMode.PREVIEW else DocumentViewerMode.EDIT
+            DocumentViewerAction.MODE_EDIT -> {
+                if (mode == DocumentViewerMode.EDIT) requested = DocumentViewerMode.PREVIEW
+                else {
+                    workspace.prepareTextForEditing()
+                    requested = DocumentViewerMode.EDIT
+                }
+            }
             DocumentViewerAction.MODE_READ -> requested = if (mode == DocumentViewerMode.READ) DocumentViewerMode.PREVIEW else DocumentViewerMode.READ
             DocumentViewerAction.AI -> { if (document.kind == DocumentKind.PDF) workspace.preparePdfText(); panel = DocumentViewerPanel.AI }
             DocumentViewerAction.FIND -> find = !find
             DocumentViewerAction.TOOLS -> panel = DocumentViewerPanel.TOOLS
             DocumentViewerAction.OUTLINE -> { directoryTab = 0; panel = DocumentViewerPanel.OUTLINE }
-            DocumentViewerAction.NARRATE -> narration.toggle(sectionIndex, document.readingCharacter ?: 0)
+            DocumentViewerAction.NARRATE -> if (novel) {
+                if (!narration.state.active) narration.start(sectionIndex, document.readingCharacter ?: 0)
+                panel = DocumentViewerPanel.NARRATION
+            } else narration.toggle(sectionIndex, document.readingCharacter ?: 0)
             DocumentViewerAction.PAGE_LAYOUT -> panel = DocumentViewerPanel.PAGE_LAYOUT
             DocumentViewerAction.SETTINGS -> if (mode == DocumentViewerMode.READ) panel = DocumentViewerPanel.READING_SETTINGS else onSettings()
             DocumentViewerAction.UNDO -> workspace.undoEdit()
@@ -193,8 +207,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
 
     // 纸色只作用于阅读画布；跟随系统时深色下用夜间纸，不改写 KiyoriSettingsTheme 的全局配色。
     val systemDark = isSystemInDarkTheme()
-    val paper = remember(workspace.editorPreferences.paper, systemDark, mode) {
-        if (mode == DocumentViewerMode.READ) documentPaperColors(documentPaperThemeFor(workspace.editorPreferences.paper, systemDark)) else null
+    val paper = remember(workspace.editorPreferences.paper, workspace.editorPreferences.novel, systemDark, mode, novel) {
+        if (mode != DocumentViewerMode.READ) null else if (novel) workspace.editorPreferences.novel.colors()
+        else documentPaperColors(documentPaperThemeFor(workspace.editorPreferences.paper, systemDark))
     }
     val decorView = LocalView.current
     val keepAwake = workspace.editorPreferences.keepScreenOn && mode == DocumentViewerMode.READ
@@ -277,7 +292,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 document.kind == DocumentKind.PDF ->
                     DocumentPdfReader(document.snapshot, document.section, workspace::selectPdfPage,
                         navigation, busy, onCanvasScroll, onCanvasTap, inset)
-                document.editable && mode != DocumentViewerMode.READ -> DocumentTextCodeCanvas(workspace, document,
+                document.editable && mode != DocumentViewerMode.READ && (document.hasTextBuffer || mode == DocumentViewerMode.EDIT) -> DocumentTextCodeCanvas(workspace, document,
                     readOnly = mode != DocumentViewerMode.EDIT, onEditor = { editor = it }, onInteraction = { interaction = it }, modifier = inset)
                 preparingReading -> Box(inset, Alignment.Center) { CircularProgressIndicator() }
                 readingError != null -> Text(readingError.orEmpty(), Modifier.padding(padding).padding(24.dp), color = MaterialTheme.colorScheme.error)
@@ -287,19 +302,38 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     paper = paper, onLink = { pendingLink = it },
                     onScroll = onCanvasScroll,
                     onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
-                    readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ },
+                    readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ && !novel },
                     readingMargin = workspace.editorPreferences.readingMargin,
-                    contentPadding = readingPadding, viewportInset = padding.calculateTopPadding(), modifier = Modifier.fillMaxSize())
+                    contentPadding = if (novel && mode == DocumentViewerMode.READ) PaddingValues(bottom = if (workspace.editorPreferences.novel.showInfo) 20.dp else 0.dp)
+                        else readingPadding,
+                    viewportInset = padding.calculateTopPadding(), modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding())) {
                 workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
                 workspace.message?.let { DocumentFeedback(it, error = false, onDismiss = workspace::dismissMessage) }
                 notice?.let { DocumentFeedback(it, error = false, onDismiss = { notice = null }) }
             }
+            if (!chromeVisible && novel && mode == DocumentViewerMode.READ && sections.isNotEmpty() && workspace.editorPreferences.novel.showInfo) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    DocumentNovelProgressStrip(workspace, sections, readingScroll)
+                }
+            }
         }
     }
 
-    if (panel != DocumentViewerPanel.NONE) KiyoriModalBottomDrawer(onDismissRequest = {
+    if (panel == DocumentViewerPanel.OUTLINE && novel) Dialog(
+        onDismissRequest = { panel = DocumentViewerPanel.NONE },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                DocumentNovelDirectory(workspace, sections, sectionIndex, directoryTab,
+                    onSelect = { index, offset -> narration.stop(); workspace.navigateToText(index, offset); panel = DocumentViewerPanel.NONE },
+                    onBookmark = { narration.stop(); workspace.jumpToBookmark(it) },
+                    onDismiss = { panel = DocumentViewerPanel.NONE })
+            }
+        }
+    }
+    if (panel != DocumentViewerPanel.NONE && !(panel == DocumentViewerPanel.OUTLINE && novel)) KiyoriModalBottomDrawer(onDismissRequest = {
         if (panel == DocumentViewerPanel.AI) workspace.cancelAi()
         panel = DocumentViewerPanel.NONE
     }) { dismiss ->
@@ -325,7 +359,8 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onGoToLine = { goToLine = true }, onOfficeExports = { officeExports = true },
                 onOpenOffice = onOpenOffice, onSettings = onSettings,
                 onPdfText = { workspace.preparePdfText(); panel = DocumentViewerPanel.AI }, onDismiss = dismiss)
-            DocumentViewerPanel.PAGE_LAYOUT -> DocumentReadingLayoutDrawer(workspace,
+            DocumentViewerPanel.PAGE_LAYOUT -> if (novel) DocumentNovelStyleDrawer(workspace,
+                onExit = { dismiss(); requested = DocumentViewerMode.PREVIEW }) else DocumentReadingLayoutDrawer(workspace,
                 onExitReading = { requested = DocumentViewerMode.PREVIEW },
                 onOutline = { panel = DocumentViewerPanel.OUTLINE }, onDismiss = dismiss)
             DocumentViewerPanel.OUTLINE -> if (novel) DocumentNovelDirectory(workspace, sections, sectionIndex, directoryTab,
@@ -338,6 +373,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onSearch = { directoryTab = 2; panel = DocumentViewerPanel.OUTLINE },
                 onVoice = { narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
                 onWorkbenchSettings = onSettings, onDismiss = dismiss)
+            DocumentViewerPanel.NARRATION -> DocumentNovelNarrationDrawer(workspace, sections, narration,
+                onDirectory = { directoryTab = 0; panel = DocumentViewerPanel.OUTLINE },
+                onSettings = { dismiss(); narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
+                onDismiss = dismiss)
             DocumentViewerPanel.AI -> DocumentAiPanel(workspace, sectionText, interaction,
                 onClose = { workspace.cancelAi(); dismiss() }, modifier = Modifier.fillMaxHeight(.88f))
             DocumentViewerPanel.NONE -> Unit
@@ -403,6 +442,7 @@ private fun documentSaveBlock(workspace: DocumentWorkspace, document: WorkspaceD
         busy -> "当前文档正在操作"
         !document.kind.editable -> "此格式在工作台内只能阅读，暂不提供副本另存"
         !document.editable -> DocumentViewerBlock.TOO_LARGE_TO_EDIT.reason
+        !document.hasTextBuffer -> "请先进入编辑模式，再保存修改后的副本"
         else -> null
     }
 }

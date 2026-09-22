@@ -109,7 +109,9 @@ class DocumentWorkspaceTest {
         workspace.closeOpened(first.id); scheduler.runCurrent()
         assertEquals(1, workspace.openedDocuments.size)
         assertEquals("unsaved active content", workspace.document!!.text)
-        assertTrue(File(root, "document_workbench/draft.json").readText().contains("unsaved active content"))
+        // 草稿已是版本化 UTF-16 流，必须用同一读取器解码；按文本直接读会把高字节当成正文。
+        val draft = File(root, "document_workbench/draft.json").inputStream().use { readDocumentTextDraft(it) }
+        assertEquals("unsaved active content", draft.text)
         assertFalse(first.snapshot.exists())
         assertEquals(first.source, workspace.recentlyClosed.single().source)
     }

@@ -3,6 +3,12 @@ package com.ai.assistance.operit.ui.features.documents
 import java.nio.ByteBuffer
 import java.util.Locale
 
+/**
+ * 编辑器不再以文件大小拒绝 TXT。NativeCodeEditor 只在用户进入编辑态时
+ * 请求完整缓冲；阅读态仍使用 DocumentNovelStorage 的有界分段，避免打开大书
+ * 就把整本正文复制进 Compose。该值仅保留给旧状态/草稿读取的单次安全预算，
+ * 不能作为用户文件大小门槛。
+ */
 internal const val DOCUMENT_EDIT_LIMIT = 1024 * 1024
 internal const val DOCUMENT_READ_LIMIT = 16 * 1024 * 1024
 /** 代码和 Markdown 的内存读取预算；TXT/EPUB 的磁盘阅读不使用此上限。 */
@@ -85,9 +91,6 @@ internal data class DocumentOfficeHandoff(
 }
 
 internal fun validateEditableText(text: String) {
-    require(text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT) {
-        "编辑内容超过 1 MiB；可继续阅读，但不能截断保存"
-    }
     require('\u0000' !in text) { "文本包含二进制内容" }
 }
 
@@ -99,7 +102,7 @@ internal fun decodeDocumentText(bytes: ByteArray): String {
 }
 
 /** 阅读分段保持全部字符；任何超长单行也不能制造一个无限大的 Compose Text。 */
-internal fun documentTextSections(text: String, markdown: Boolean = false): List<DocumentSection> {
+internal fun documentTextSections(text: String, markdown: Boolean = false, sectionLimit: Int = DOCUMENT_SECTION_LIMIT): List<DocumentSection> {
     if (text.isEmpty()) return listOf(DocumentSection("正文", ""))
     val result = mutableListOf<DocumentSection>()
     var start = 0
@@ -109,16 +112,18 @@ internal fun documentTextSections(text: String, markdown: Boolean = false): List
     while (offset < text.length) {
         val newline = text.indexOf('\n', offset)
         val nextOffset = if (newline < 0) text.length else newline + 1
-        val line = text.substring(offset, if (newline < 0) text.length else newline)
-        val nextTitle = heading.find(line.trim())?.let { documentSectionTitle(if (markdown) it.groupValues[1] else it.value) }
+        val lineEnd = if (newline < 0) text.length else newline
+        val nextTitle = if (lineEnd - offset <= 240) heading.find(text.substring(offset, lineEnd).trim())?.let {
+            documentSectionTitle(if (markdown) it.groupValues[1] else it.value)
+        } else null
         if (offset > start && (nextTitle != null || offset - start >= 12000)) {
-            appendBoundedSections(result, title, text.substring(start, offset))
+            appendBoundedSections(result, title, text, start, offset, sectionLimit)
             start = offset
             title = nextTitle ?: "续读 ${result.size + 1}"
         } else if (offset == start && nextTitle != null) title = nextTitle
         offset = nextOffset
     }
-    if (start < text.length) appendBoundedSections(result, title, text.substring(start))
+    if (start < text.length) appendBoundedSections(result, title, text, start, text.length, sectionLimit)
     return if (markdown) documentMarkdownSections(text, result) else result
 }
 
@@ -129,14 +134,15 @@ internal fun documentSectionTitle(text: String): String {
     return text.take(end) + "…"
 }
 
-private fun appendBoundedSections(target: MutableList<DocumentSection>, title: String, text: String) {
-    var start = 0
-    while (start < text.length) {
-        require(target.size < DOCUMENT_SECTION_LIMIT) { "阅读分段超过 8192 段，请拆分文档后打开" }
-        var end = (start + 24000).coerceAtMost(text.length)
-        if (end < text.length && text[end - 1].isHighSurrogate()) end--
-        target += DocumentSection(if (start == 0) title else "$title · 续", text.substring(start, end),
-            chapterStart = start == 0 && !title.startsWith("续读 "))
+private fun appendBoundedSections(target: MutableList<DocumentSection>, title: String, text: String,
+    from: Int, until: Int, sectionLimit: Int) {
+    var start = from
+    while (start < until) {
+        require(target.size < sectionLimit) { "阅读分段超过 $sectionLimit 段，请拆分文档后打开" }
+        var end = (start.toLong() + 24000).coerceAtMost(until.toLong()).toInt()
+        if (end < until && text[end - 1].isHighSurrogate()) end--
+        target += DocumentSection(if (start == from) title else "$title · 续", text.substring(start, end),
+            chapterStart = start == from && !title.startsWith("续读 "))
         start = end
     }
 }

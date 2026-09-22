@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -58,6 +59,12 @@ import androidx.compose.foundation.gestures.animateScrollBy
 @Composable
 internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument, readOnly: Boolean,
     onEditor: (NativeCodeEditor?) -> Unit, onInteraction: (EditorInteractionState) -> Unit, modifier: Modifier = Modifier) {
+    if (!readOnly && !document.hasTextBuffer) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (workspace.busy) CircularProgressIndicator() else Text("正在准备大文本编辑缓冲…")
+        }
+        return
+    }
     // 编辑/预览仅改变只读能力，复用同一个编辑器，避免重建绘制区域和丢失光标。
     key(document.id) {
         CodeEditor(document.text, LanguageDetector.detectLanguage(document.name), workspace::update,
@@ -85,6 +92,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     val latestTap by rememberUpdatedState(onTap)
     val tapToTurn by rememberUpdatedState(workspace.editorPreferences.tapToTurn && paper != null)
     val scope = rememberCoroutineScope()
+    val novel = paper != null && document.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)
+    val novelStyle = workspace.editorPreferences.novel
     var viewportOrigin by remember { mutableFloatStateOf(0f) }
     val topInset = with(LocalDensity.current) { viewportInset.toPx() }
     val viewportTop = viewportOrigin + topInset
@@ -139,17 +148,20 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
             } else latestTap()
         } },
         state = scroll, horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding() + 24.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
+        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding() + if (novel) novelStyle.top.dp else 24.dp,
+            bottom = contentPadding.calculateBottomPadding() + if (novel) novelStyle.bottom.dp else 24.dp)) {
         itemsIndexed(sections, key = { index, _ -> index }, contentType = { _, _ -> document.kind }) { index, item ->
             SelectionContainer {
                 Column(Modifier.let { if (readingWidth != null) it.widthIn(max = readingWidth.dp) else it }
-                    .fillMaxWidth().padding(horizontal = if (readingWidth != null) readingMargin.dp else 16.dp)) {
+                    .fillMaxWidth().padding(start = if (novel) novelStyle.left.dp else if (readingWidth != null) readingMargin.dp else 16.dp,
+                        end = if (novel) novelStyle.right.dp else if (readingWidth != null) readingMargin.dp else 16.dp)) {
                     CompositionLocalProvider(LocalContentColor provides content) {
-                        if (document.kind != DocumentKind.MARKDOWN && item.chapterStart) {
-                            Text(item.title, style = MaterialTheme.typography.titleLarge,
-                                modifier = Modifier.padding(top = if (index == 0) 0.dp else 24.dp))
-                            Spacer(Modifier.height(16.dp))
+                        if (document.kind != DocumentKind.MARKDOWN && item.chapterStart && (!novel || novelStyle.titleMode != 2)) {
+                            Text(item.title, style = if (novel) documentNovelTextStyle(novelStyle, title = true) else MaterialTheme.typography.titleLarge,
+                                fontSize = if (novel) (novelStyle.textSize + novelStyle.titleSize).coerceAtLeast(1).sp else (workspace.fontSize + 4f).sp,
+                                modifier = Modifier.fillMaxWidth().padding(top = if (novel) novelStyle.titleTop.dp else if (index == 0) 0.dp else 24.dp,
+                                    bottom = if (novel) novelStyle.titleBottom.dp else 0.dp))
+                            Spacer(Modifier.height(if (novel) documentNovelParagraphGap(novelStyle, title = true) else 16.dp))
                         }
                         DocumentReadingBody(workspace, document, item, index, search, highlight,
                             narrationRange.takeIf { index == narrationSection }, paper,
@@ -200,6 +212,9 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
         if (novel) paragraphs.map { DocumentReadingTextRange(it.start, it.end, it.end) } else documentReadingTextRanges(displayText)
     }
     val preferences = workspace.editorPreferences
+    val novelStyle = preferences.novel
+    val novelTextStyle = if (novel) documentNovelTextStyle(novelStyle) else null
+    val paragraphGap = if (novel) documentNovelParagraphGap(novelStyle) else 0.dp
     val matches = remember(text, search, highlight) {
         if (highlight) findDocumentMatches(text, search).matches else emptyList()
     }
@@ -247,7 +262,7 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
                     narrationRange?.takeIf { !it.isEmpty() }?.let { mark(it.first, it.last + 1, narrationTint) }
                 } }
                 val paragraph = paragraphs.firstOrNull { it.start == range.start }
-                val indentation = if (novel && paragraph?.first == true) preferences.paragraphIndent else 0
+                val indentation = if (novel && paragraph?.first == true) novelStyle.indent else 0
                 Text(styled, modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester)
                     .onGloballyPositioned { coordinates ->
                         val top = coordinates.positionInWindow().y
@@ -257,18 +272,48 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
                             onVisibleCharacter(range.start + measured.getLineStart(line))
                         }
                     }
-                    .padding(bottom = if (novel && paragraph?.last == true) preferences.paragraphSpacing.dp else 0.dp),
+                    .padding(bottom = if (novel && paragraph?.last == true) paragraphGap else 0.dp),
                     onTextLayout = { layout = it },
-                    style = TextStyle(textIndent = TextIndent(firstLine = indentation.em),
+                    style = (novelTextStyle ?: TextStyle()).copy(textIndent = TextIndent(firstLine = indentation.em),
                         textAlign = if (novel && preferences.justify) TextAlign.Justify else TextAlign.Start,
-                        fontFamily = if (novel && preferences.serif) FontFamily.Serif else FontFamily.Default,
-                        fontWeight = if (novel && preferences.bold) FontWeight.Medium else FontWeight.Normal,
-                        letterSpacing = if (novel) preferences.letterSpacing.sp else 0.sp),
-                    fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * preferences.lineSpacing).sp)
+                        letterSpacing = if (novel) (novelStyle.letterSpacing / 100f).em else 0.sp),
+                    fontSize = if (novel) novelStyle.textSize.sp else workspace.fontSize.sp,
+                    lineHeight = novelTextStyle?.lineHeight ?: (workspace.fontSize * preferences.lineSpacing).sp)
             }
         } }
     }
 }
+
+/** Legado 使用 descent - ascent + leading，不能用字号直接替代字体实际高度。 */
+@Composable
+private fun documentNovelFontHeight(style: DocumentNovelStyle, title: Boolean): Float {
+    val density = LocalDensity.current
+    return remember(style.textSize, style.titleSize, style.font, style.weight, title, density) {
+        val typeface = when (style.font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.SANS_SERIF }
+        android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = with(density) { (style.textSize + if (title) style.titleSize else 0).coerceAtLeast(1).sp.toPx() }
+            this.typeface = android.graphics.Typeface.create(typeface,
+                if (style.weight == 1 || title && style.weight == 0) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }.fontMetrics.let { it.descent - it.ascent + it.leading }
+    }
+}
+
+@Composable
+private fun documentNovelTextStyle(style: DocumentNovelStyle, title: Boolean = false): TextStyle {
+    val height = documentNovelFontHeight(style, title)
+    return TextStyle(fontFamily = when (style.font) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif },
+        fontWeight = when { style.weight == 1 -> if (title) FontWeight.Black else FontWeight.Bold
+            style.weight == 2 -> if (title) FontWeight.Normal else FontWeight.Light
+            title -> FontWeight.Bold; else -> FontWeight.Normal },
+        lineHeight = with(LocalDensity.current) { (height * style.lineSpacing / 10f).toSp() },
+        textAlign = if (title && style.titleMode == 1) TextAlign.Center else TextAlign.Start,
+        letterSpacing = (style.letterSpacing / 100f).em,
+        platformStyle = PlatformTextStyle(includeFontPadding = false))
+}
+
+@Composable
+private fun documentNovelParagraphGap(style: DocumentNovelStyle, title: Boolean = false): Dp =
+    with(LocalDensity.current) { (documentNovelFontHeight(style, title) * style.paragraphSpacing / 10f).toDp() }
 
 /** 目录与书签面板。PDF 提取的文字只供 AI 使用，不是目录，也不能把分段索引当成页码。 */
 @Composable

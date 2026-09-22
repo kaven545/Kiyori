@@ -54,6 +54,40 @@ internal class EditorVisualLayout private constructor(
     val rowCount: Int
         get() = rows.size
 
+    /** 仅对变更逻辑行重新断行；其余行只修正绝对坐标，不重新测量整本文本。 */
+    fun updated(text: CharSequence, change: EditorTextChange, softWrap: Boolean, maxCellsPerRow: Int): EditorVisualLayout {
+        val result = ArrayList<EditorVisualRow>(rows.size)
+        val firstRow = rows.indexOfFirst { it.logicalLine >= change.firstLine }.let { if (it < 0) rows.size else it }
+        val afterLine = change.firstLine + change.oldLineCount
+        var afterRow = firstRow
+        while (afterRow < rows.size && rows[afterRow].logicalLine < afterLine) afterRow++
+        result.addAll(rows.subList(0, firstRow))
+        val capacity = if (softWrap) max(1, maxCellsPerRow) else Int.MAX_VALUE
+        var line = change.firstLine
+        var start = change.start
+        var index = start
+        val hasSuffix = afterLine < logicalLineCount
+        while (index <= change.newEnd) {
+            if (index == change.newEnd || text[index] == '\n') {
+                if (index < change.newEnd || !hasSuffix) {
+                    appendLineRows(result, text, line, start, index, capacity)
+                    line++
+                }
+                start = index + 1
+            }
+            index++
+        }
+        val offsetDelta = change.newEnd - change.oldEnd
+        val lineDelta = change.newLineCount - change.oldLineCount
+        for (row in rows.subList(afterRow, rows.size)) result += row.copy(logicalLine = row.logicalLine + lineDelta,
+            lineStartOffset = row.lineStartOffset + offsetDelta, lineEndOffset = row.lineEndOffset + offsetDelta,
+            startOffset = row.startOffset + offsetDelta, endOffset = row.endOffset + offsetDelta,
+            cellCheckpoints = if (offsetDelta == 0) row.cellCheckpoints else row.cellCheckpoints.mapIndexed { i, value ->
+                if (i % 2 == 1) value + offsetDelta else value
+            }.toIntArray())
+        return EditorVisualLayout(result, logicalLineCount + lineDelta)
+    }
+
     fun row(index: Int): EditorVisualRow = rows[index.coerceIn(0, rows.lastIndex)]
 
     fun rowIndexForOffset(offset: Int): Int {

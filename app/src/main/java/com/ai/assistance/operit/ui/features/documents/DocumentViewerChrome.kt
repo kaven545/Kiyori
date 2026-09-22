@@ -65,16 +65,24 @@ internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, 
 }
 
 /**
- * 底部五格。前两格在非阅读态恒为模式开关；阅读态整排换成目录/朗读/AI/页面/设置，
- * 因为此时用户要的是读书控件而不是模式控件。格数固定为 5，避免格式之间图标位置跳动。
+ * 底栏恒为五格。小说阅读态采用 Legado 的目录/朗读/界面/设置，并把 Kiyori 原有的
+ * AI 助手留在第三格：既照抄原版入口，也不让阅读态丢掉已有能力，同时与其它格式
+ * 阅读态的图标位置保持一致。
  */
 internal fun documentViewerBottomItems(capabilities: DocumentViewerCapabilities, mode: DocumentViewerMode): List<DocumentViewerBarItem> {
     val kind = capabilities.kind
     val busy = capabilities.busy || capabilities.operating
+    if (mode == DocumentViewerMode.READ && kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)) return listOf(
+        barItem(DocumentViewerAction.OUTLINE, "目录"),
+        barItem(DocumentViewerAction.NARRATE, "朗读",
+            selected = capabilities.narrating),
+        barItem(DocumentViewerAction.AI, "AI 助手", blocked = "当前文档正在操作".takeIf { busy }),
+        barItem(DocumentViewerAction.PAGE_LAYOUT, "界面"),
+        barItem(DocumentViewerAction.SETTINGS, "设置"),
+    )
     if (mode == DocumentViewerMode.READ) return listOf(
         barItem(DocumentViewerAction.OUTLINE, "目录与书签"),
-        barItem(DocumentViewerAction.NARRATE, if (capabilities.narrating) "停止朗读" else "朗读",
-            selected = capabilities.narrating),
+        barItem(DocumentViewerAction.NARRATE, if (capabilities.narrating) "停止朗读" else "朗读", selected = capabilities.narrating),
         barItem(DocumentViewerAction.AI, "AI 助手", blocked = "当前文档正在操作".takeIf { busy }),
         barItem(DocumentViewerAction.PAGE_LAYOUT, "页面"),
         barItem(DocumentViewerAction.SETTINGS, "设置"),
