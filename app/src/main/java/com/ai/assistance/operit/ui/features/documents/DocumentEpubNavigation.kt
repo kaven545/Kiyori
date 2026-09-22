@@ -19,13 +19,13 @@ internal object DocumentEpubNavigation {
     private const val maxEntries = 4096
     private const val maxDepth = 32
 
-    fun read(book: Document, packagePath: String, read: (String) -> String): List<DocumentEpubNavigationItem> {
+    fun read(book: Document, packagePath: String, read: (String) -> String, entryLimit: Int = maxEntries): List<DocumentEpubNavigationItem> {
         val manifest = book.getAllElements().filter { it.localName() == "item" }
         val navItems = manifest.filter { "nav" in it.attr("properties").split(Regex("\\s+")) }
         require(navItems.size <= 1) { "EPUB 包含多个导航文档" }
         val result = mutableListOf<DocumentEpubNavigationItem>()
         fun add(title: String, href: String?, base: String, depth: Int) {
-            require(result.size < maxEntries && depth <= maxDepth) { "EPUB 目录超过层级或条目上限" }
+            require(result.size < entryLimit && depth <= maxDepth) { "EPUB 目录超过层级或条目上限" }
             require(title.isNotBlank()) { "EPUB 目录标题为空" }
             result += DocumentEpubNavigationItem(title.take(200), href?.let { reference(base, it) }, depth)
         }

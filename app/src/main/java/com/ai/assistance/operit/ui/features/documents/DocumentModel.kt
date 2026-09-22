@@ -5,7 +5,7 @@ import java.util.Locale
 
 internal const val DOCUMENT_EDIT_LIMIT = 1024 * 1024
 internal const val DOCUMENT_READ_LIMIT = 16 * 1024 * 1024
-/** 文本按有界分段读取，允许大型小说完整打开；编辑缓冲区仍由 DOCUMENT_EDIT_LIMIT 限制。 */
+/** 代码和 Markdown 的内存读取预算；TXT/EPUB 的磁盘阅读不使用此上限。 */
 internal const val DOCUMENT_TEXT_READ_LIMIT = 64 * 1024 * 1024
 internal const val DOCUMENT_FILE_LIMIT = 64 * 1024 * 1024
 internal const val DOCUMENT_AI_LIMIT = 24000
@@ -34,7 +34,13 @@ internal enum class DocumentKind(val label: String, val editable: Boolean = fals
 }
 
 internal data class DocumentSection(val title: String, val text: String, val markdown: List<DocumentMarkdownBlock> = emptyList(),
-    val markdownChanges: List<DocumentMarkdownChange> = emptyList(), val markdownInlines: List<DocumentMarkdownSpan> = emptyList())
+    val markdownChanges: List<DocumentMarkdownChange> = emptyList(), val markdownInlines: List<DocumentMarkdownSpan> = emptyList(),
+    val stored: DocumentStoredText? = null, val chapterStart: Boolean = true,
+    val image: DocumentNovelImage? = null) {
+    val textLength: Int get() = stored?.length ?: text.length
+    /** 仅供 IO dispatcher 使用；目录、进度与窗口预算只访问元数据。 */
+    fun readText(): String = if (stored == null || text.isNotEmpty()) text else stored.read()
+}
 internal data class DocumentOutlineEntry(val title: String, val section: Int?, val offset: Int = 0, val depth: Int = 0)
 internal data class DocumentContent(val sections: List<DocumentSection>, val text: String? = null, val notice: String? = null,
     val outline: List<DocumentOutlineEntry> = documentMarkdownOutline(sections), val readOnlyText: Boolean = false)
@@ -97,7 +103,7 @@ internal fun documentTextSections(text: String, markdown: Boolean = false): List
     if (text.isEmpty()) return listOf(DocumentSection("正文", ""))
     val result = mutableListOf<DocumentSection>()
     var start = 0
-    val heading = if (markdown) Regex("^#{1,6} +(.+)$") else Regex("^第[零一二三四五六七八九十百千万两0-9]+[章节卷回部篇].{0,80}$")
+    val heading = if (markdown) Regex("^#{1,6} +(.+)$") else documentNovelHeading
     var title = "正文"
     var offset = 0
     while (offset < text.length) {
@@ -129,7 +135,8 @@ private fun appendBoundedSections(target: MutableList<DocumentSection>, title: S
         require(target.size < DOCUMENT_SECTION_LIMIT) { "阅读分段超过 8192 段，请拆分文档后打开" }
         var end = (start + 24000).coerceAtMost(text.length)
         if (end < text.length && text[end - 1].isHighSurrogate()) end--
-        target += DocumentSection(if (start == 0) title else "$title · 续", text.substring(start, end))
+        target += DocumentSection(if (start == 0) title else "$title · 续", text.substring(start, end),
+            chapterStart = start == 0 && !title.startsWith("续读 "))
         start = end
     }
 }

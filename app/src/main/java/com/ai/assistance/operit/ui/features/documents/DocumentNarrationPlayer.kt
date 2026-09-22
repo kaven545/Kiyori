@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val DOCUMENT_NARRATION_TAG = "DocumentNarration"
 
@@ -55,17 +56,20 @@ internal class DocumentNarrationController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var speaking: Job? = null
+    private var stopping: Job? = null
     var state by mutableStateOf(DocumentNarrationState()); private set
 
     private fun voice(): VoiceService = VoiceServiceFactory.getInstance(context)
 
-    fun toggle(section: Int) { if (state.active) stop() else start(section) }
+    fun toggle(section: Int, offset: Int = 0) { if (state.active) stop() else start(section, offset) }
 
-    fun start(section: Int) {
+    fun start(section: Int, offset: Int = 0) {
         if (speaking?.isActive == true) return
         state = state.copy(active = true, paused = false, section = section, index = 0, total = 0, range = null)
         speaking = scope.launch {
             try {
+                // 等待上一轮 stop 真正完成，避免迟到的停止回调打断刚开始的新一句。
+                stopping?.join()
                 val service = voice()
                 // 未配置或初始化失败时必须把用户送到语音设置；静默不出声无从判断是文档还是引擎的问题。
                 if (!service.initialize()) { state = idle(); onUnconfigured(); return@launch }
@@ -75,7 +79,9 @@ internal class DocumentNarrationController(
                     if (cursor !in chapters.indices) break
                     // 本章念完自动续读下一章；首章沿用用户当前的阅读位置，不强制回到章首。
                     if (cursor != section) onSelectSection(cursor)
-                    val sentences = documentNarrationSentences(chapters[cursor].text)
+                    val sentences = withContext(Dispatchers.IO) {
+                        documentNarrationSentences(chapters[cursor].readText()).filter { cursor != section || it.end > offset }
+                    }
                     sentences.forEachIndexed { index, sentence ->
                         state = state.copy(active = true, section = cursor, index = index,
                             total = sentences.size, range = sentence.range)
@@ -154,7 +160,7 @@ internal class DocumentNarrationController(
     private fun idle() = DocumentNarrationState(rate = state.rate)
 
     private fun requestStop() {
-        scope.launch {
+        stopping = scope.launch {
             try { voice().stop() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { onNotice("停止朗读失败：${failure.message ?: failure.javaClass.simpleName}") }

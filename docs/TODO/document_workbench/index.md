@@ -4,6 +4,22 @@ status: verification_pending
 
 # 统一文档工作台
 
+## 2026-09-22 小说阅读优化
+
+- 目标：取消 TXT/EPUB 阅读的文件大小与全书正文预算限制，修复编码、章节导航和阅读体验；保留文本编辑安全边界。
+- 基线与回滚点：干净 `main`，`7c0387105ac6009befc9345efd1943815cb5853f`；本轮独立提交，可回退该提交，原书不改写。
+- 参考：本地 `legado-E@8b8de45d7ce7bc387c795a50f6307d93d43fcca0` 的 `TextFile`、`EpubFile`、`ReadMenu`、`ReadStyleDialog` 和 `ReadBookConfig`。采用章节索引/范围读取、编码识别、段间距/缩进/字体、目录筛选、阅读设置的设计；保留 Kiyori Compose、Workspace 和已有语音/AI owner，不移植书源、网络、脚本或第二套数据库。
+- 阶段一：流式构建私有正文索引，按需读取有界片段；UTF-8/BOM UTF-16/GB18030 支持；取消小说全书大小门槛，保留包内路径、CRC、XML 外部实体边界。
+- 阶段二：目录/书签、全书搜索、朗读起点、页面排版和阅读设置闭环；真实章节与渲染分片分开，避免“续读”伪章节污染目录。
+- 阶段三：大文件、编码、锚点、搜索和排版边界回归；文档检查、串行 Debug 构建，审计后提交推送并核对远端。
+- 风险与验收：磁盘空间和首次索引耗时依赖设备；错误/取消不能发布半本书，正文不在主线程读盘。设备视觉、触摸、SAF 与真实 TTS 仍需现场验收，状态 `verification_pending`。
+- 实现结果：前三阶段的实现与本地验证完成；新增 EPUB 包内 JPEG/PNG/GIF/WebP 插图惰性显示、全书跨片段搜索、目录内锚点判定、字符书签/进度及排版重定位。修复小 TXT 编辑后旧目录残留、朗读从片段首句重复开始以及停止回调与新朗读竞争；删除被磁盘索引替代的旧全书驻留 TXT 读取入口。
+- 本地回归：`:app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.documents.Document*' --no-daemon --console=plain` 通过，431 项中 430 通过、0 失败/错误、1 跳过。跳过的是需显式真实 APK 输入的既有办公打包测试，与本轮小说解析无关。覆盖超过 64 MiB TXT、EPUB 单章超过 64 MiB、GB18030/UTF-16/BOM、代理对、取消、目录锚点、实体保护、插图隔离、跨片段搜索和字符位置持久化；JVM 结果不等同于手机耗时/峰值内存。
+- 检查：文档检查 539 文件、0 问题；正式开发准备、`git diff --check`、精确暂存文件及私密/产物审计通过。未运行 Lint、Release 或设备操作。
+- Debug：`:app:assembleDebug --no-daemon --console=plain` 成功（1m 35s）。实际 `app/build/outputs/apk/debug/app-debug.apk` 为 589005044 bytes，2026-09-22 15:53:47 +08:00；`com.kiyori / 45 / 0.1.0`，ARM64、V2 签名及 16 KB zipalign 通过。
+- APK SHA-256：`109B17628442F3BE4E15456FD96828D2F2D972EEE8954DF6086C4E1FCDD2243A`。
+- 交付范围：本轮 22 个源码/测试/文档文件按用户授权交付 `origin/main`，terminal 不变；Git 交付以新鲜克隆、候选树链接检查和远端 ref 核对为证据，结果随交付报告记录。设备真实书籍、长按选择、字号切换、亮度恢复、SAF 与 TTS 继续 `verification_pending`，不宣称已移植 Legado 全部书源或分页动画。
+
 后续用户要求的专业化、全流程交互及发布准备由 [第二轮计划](02_professional_workbench.md) 持续跟踪，
 格式查看页的三态、沉浸顶底栏与各格式画布由 [第三轮计划](03_format_viewer.md) 持续跟踪。
 下文首版完成信号只描述首版，不代表第二轮、第三轮目标或完整 WPS/VS Code 能力已经达成。

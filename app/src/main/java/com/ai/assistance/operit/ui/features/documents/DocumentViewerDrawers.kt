@@ -140,6 +140,20 @@ internal fun DocumentReadingLayoutDrawer(workspace: DocumentWorkspace, onExitRea
         DocumentDrawerStepper("行距", documentSpacingLabel(preferences.lineSpacing),
             onLess = { workspace.updateEditorPreferences(preferences.copy(lineSpacing = preferences.lineSpacing - .1f)) },
             onMore = { workspace.updateEditorPreferences(preferences.copy(lineSpacing = preferences.lineSpacing + .1f)) })
+        if (workspace.document?.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)) {
+        DocumentDrawerStepper("段间距", "${preferences.paragraphSpacing} dp",
+            onLess = { workspace.updateEditorPreferences(preferences.copy(paragraphSpacing = preferences.paragraphSpacing - 2)) },
+            onMore = { workspace.updateEditorPreferences(preferences.copy(paragraphSpacing = preferences.paragraphSpacing + 2)) })
+        DocumentDrawerStepper("首行缩进", "${preferences.paragraphIndent} 字",
+            onLess = { workspace.updateEditorPreferences(preferences.copy(paragraphIndent = preferences.paragraphIndent - 1)) },
+            onMore = { workspace.updateEditorPreferences(preferences.copy(paragraphIndent = preferences.paragraphIndent + 1)) })
+        DocumentDrawerStepper("字间距", "${preferences.letterSpacing} sp",
+            onLess = { workspace.updateEditorPreferences(preferences.copy(letterSpacing = preferences.letterSpacing - .25f)) },
+            onMore = { workspace.updateEditorPreferences(preferences.copy(letterSpacing = preferences.letterSpacing + .25f)) })
+        DocumentDrawerToggle("衬线字体", preferences.serif) { workspace.updateEditorPreferences(preferences.copy(serif = it)) }
+        DocumentDrawerToggle("加粗正文", preferences.bold) { workspace.updateEditorPreferences(preferences.copy(bold = it)) }
+        DocumentDrawerToggle("两端对齐", preferences.justify) { workspace.updateEditorPreferences(preferences.copy(justify = it)) }
+        }
         DocumentDrawerStepper("正文宽度", "${preferences.readingWidth} dp",
             onLess = { workspace.updateEditorPreferences(preferences.copy(readingWidth = preferences.readingWidth - 40)) },
             onMore = { workspace.updateEditorPreferences(preferences.copy(readingWidth = preferences.readingWidth + 40)) })
@@ -148,9 +162,12 @@ internal fun DocumentReadingLayoutDrawer(workspace: DocumentWorkspace, onExitRea
             onMore = { workspace.updateEditorPreferences(preferences.copy(readingMargin = preferences.readingMargin + DOCUMENT_READING_MARGIN_STEP)) })
         DocumentPaperThemeRow(preferences.paper) { workspace.updateEditorPreferences(preferences.copy(paper = it)) }
         DocumentDrawerToggle("屏幕常亮", preferences.keepScreenOn) { workspace.updateEditorPreferences(preferences.copy(keepScreenOn = it)) }
-        // 左右翻页是独立的分页坐标系（S9），半实现会让进度、朗读与书签三处坐标不一致。
-        DocumentDrawerAction("翻页方式：上下滚动", Icons.AutoMirrored.Outlined.MenuBook,
-            "左右翻页属于 S9，当前只有上下滚动") { }
+        DocumentDrawerAction("恢复默认排版", Icons.Outlined.RestartAlt, null) {
+            workspace.setReadingPreferences(size = 18f)
+            workspace.updateEditorPreferences(preferences.copy(lineSpacing = 1.65f, readingWidth = 720,
+                readingMargin = 24, paragraphSpacing = 8, paragraphIndent = 2, letterSpacing = 0f,
+                serif = false, bold = false, justify = true, paper = DocumentPaperTheme.SYSTEM))
+        }
         HorizontalDivider()
         DocumentDrawerAction("目录与书签", Icons.AutoMirrored.Outlined.Segment, null) { onDismiss(); onOutline() }
         DocumentDrawerAction("添加阅读书签", Icons.Outlined.BookmarkAdd, null) { workspace.addBookmark(); onDismiss() }

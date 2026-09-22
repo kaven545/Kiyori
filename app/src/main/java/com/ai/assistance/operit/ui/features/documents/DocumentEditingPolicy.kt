@@ -70,7 +70,16 @@ internal data class DocumentEditorPreferences(
     val paper: DocumentPaperTheme = DocumentPaperTheme.SYSTEM,
     val readingMargin: Int = 24,
     val keepScreenOn: Boolean = false,
+    val paragraphSpacing: Int = 8,
+    val paragraphIndent: Int = 2,
+    val letterSpacing: Float = 0f,
+    val serif: Boolean = false,
+    val bold: Boolean = false,
+    val justify: Boolean = true,
+    val tapToTurn: Boolean = false,
+    val brightness: Float = -1f,
 )
 
-internal data class DocumentBookmark(val source: String, val environment: String?, val section: Int, val offset: Int, val title: String)
+internal data class DocumentBookmark(val source: String, val environment: String?, val section: Int, val offset: Int, val title: String,
+    val character: Int? = null)
 internal data class DocumentExportTicket(val identity: String, val revision: Long)

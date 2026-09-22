@@ -25,6 +25,17 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.CodeEditor
@@ -34,6 +45,11 @@ import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.Native
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
 
 /**
  * 文本族的三张画布。这里只画正文：顶栏、底栏、抽屉与模式状态都归 [DocumentViewerScreen]。
@@ -64,9 +80,15 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     sections: List<DocumentSection>, sectionIndex: Int, scroll: LazyListState, search: DocumentSearch, highlight: Boolean,
     narrationRange: IntRange?, narrationSection: Int?, paper: DocumentPaperColors?, onLink: (String) -> Unit,
     onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit,
-    readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
+    readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, viewportInset: Dp = 0.dp, modifier: Modifier = Modifier) {
     val latestScroll by rememberUpdatedState(onScroll)
     val latestTap by rememberUpdatedState(onTap)
+    val tapToTurn by rememberUpdatedState(workspace.editorPreferences.tapToTurn && paper != null)
+    val scope = rememberCoroutineScope()
+    var viewportOrigin by remember { mutableFloatStateOf(0f) }
+    val topInset = with(LocalDensity.current) { viewportInset.toPx() }
+    val viewportTop = viewportOrigin + topInset
+    var visibleCharacter by remember(document.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     val target = document.readingTarget
     var positionedTarget by remember(document.id) { mutableStateOf<DocumentReadingTarget?>(null) }
     LaunchedEffect(target, scroll, sections) {
@@ -83,13 +105,14 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         }
     }
     LaunchedEffect(scroll) {
-        snapshotFlow { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset }
-            .distinctUntilChanged().debounce(350).collect { (index, offset) ->
-                workspace.saveReadingPosition(document.id, index, offset)
+        snapshotFlow { Triple(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, visibleCharacter) }
+            .distinctUntilChanged().debounce(350).collect { (index, offset, anchor) ->
+                workspace.saveReadingPosition(document.id, index, offset, anchor?.second?.takeIf { anchor.first == index })
             }
     }
     DisposableEffect(scroll) {
-        onDispose { workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset) }
+        onDispose { workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset,
+            visibleCharacter?.second?.takeIf { visibleCharacter?.first == scroll.firstVisibleItemIndex }) }
     }
     // 朗读可以跨章；先让目标项进入组合，再由正文测量定位到句子。
     LaunchedEffect(narrationRange, narrationSection) {
@@ -107,8 +130,14 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     }
     val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
     LazyColumn(modifier.fillMaxSize()
+        .onGloballyPositioned { viewportOrigin = it.boundsInWindow().top }
         .background(paper?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surface)
-        .nestedScroll(chromeScroll).pointerInput(Unit) { detectTapGestures { latestTap() } },
+        .nestedScroll(chromeScroll).pointerInput(scroll) { detectTapGestures { point ->
+            if (tapToTurn && (point.x < size.width * .28f || point.x > size.width * .72f)) {
+                val direction = if (point.x < size.width * .28f) -1 else 1
+                scope.launch { scroll.animateScrollBy(direction * size.height * .85f) }
+            } else latestTap()
+        } },
         state = scroll, horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(top = contentPadding.calculateTopPadding() + 24.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
@@ -117,7 +146,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                 Column(Modifier.let { if (readingWidth != null) it.widthIn(max = readingWidth.dp) else it }
                     .fillMaxWidth().padding(horizontal = if (readingWidth != null) readingMargin.dp else 16.dp)) {
                     CompositionLocalProvider(LocalContentColor provides content) {
-                        if (document.kind != DocumentKind.MARKDOWN) {
+                        if (document.kind != DocumentKind.MARKDOWN && item.chapterStart) {
                             Text(item.title, style = MaterialTheme.typography.titleLarge,
                                 modifier = Modifier.padding(top = if (index == 0) 0.dp else 24.dp))
                             Spacer(Modifier.height(16.dp))
@@ -127,7 +156,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                             target = positionedTarget, onNavigationFinished = { finished ->
                                 workspace.finishReadingNavigation(document.id, finished)
                                 workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
-                            }, onLink = onLink)
+                            }, onLink = onLink, viewportTop = viewportTop,
+                            onVisibleCharacter = { character -> visibleCharacter = index to character })
                     }
                 }
             }
@@ -139,13 +169,37 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
 private fun DocumentReadingBody(workspace: DocumentWorkspace, document: WorkspaceDocument, section: DocumentSection?,
     sectionIndex: Int, search: DocumentSearch, highlight: Boolean, narrationRange: IntRange?,
     paper: DocumentPaperColors?, target: DocumentReadingTarget?, onNavigationFinished: (DocumentReadingTarget) -> Unit,
-    onLink: (String) -> Unit) {
-    val text = section?.text.orEmpty()
+    onLink: (String) -> Unit, viewportTop: Float, onVisibleCharacter: (Int) -> Unit) {
+    if (section?.image != null) {
+        DocumentNovelImageCanvas(section.image)
+        LaunchedEffect(target) { if (target?.section == sectionIndex) onNavigationFinished(target) }
+        return
+    }
+    var loadError by remember(section) { mutableStateOf<String?>(null) }
+    val loaded by key(section) { produceState<String?>(section?.text?.takeIf { section.stored == null || it.isNotEmpty() }) {
+        try { value = withContext(Dispatchers.IO) { section?.readText().orEmpty() } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { workspace.reportReadingError(document.id, failure); loadError = "读取失败，请重新打开文档"; value = null }
+    } }
+    if (loaded == null) {
+        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+            if (loadError == null) CircularProgressIndicator() else Text(loadError.orEmpty(), color = MaterialTheme.colorScheme.error)
+        }
+        return
+    }
+    val text = loaded.orEmpty()
     val projection = remember(section, document.kind) {
         if (document.kind == DocumentKind.MARKDOWN && section != null) projectDocumentMarkdown(section) else null
     }
     val displayText = projection?.text ?: text
-    val ranges = remember(displayText) { documentReadingTextRanges(displayText) }
+    val novel = paper != null && document.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)
+    val paragraphs = remember(displayText, novel, section?.title, section?.chapterStart) {
+        if (novel) documentNovelParagraphs(displayText, section?.title?.takeIf { section.chapterStart }) else emptyList()
+    }
+    val ranges = remember(displayText, paragraphs) {
+        if (novel) paragraphs.map { DocumentReadingTextRange(it.start, it.end, it.end) } else documentReadingTextRanges(displayText)
+    }
+    val preferences = workspace.editorPreferences
     val matches = remember(text, search, highlight) {
         if (highlight) findDocumentMatches(text, search).matches else emptyList()
     }
@@ -156,11 +210,14 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
         ranges.forEach { range -> key(range.start) {
             val chunk = remember(displayText, range) { displayText.substring(range.start, range.displayEnd) }
             val requester = remember { BringIntoViewRequester() }
-            var layout by remember(chunk) { mutableStateOf<TextLayoutResult?>(null) }
-            fun displayOffset(offset: Int) = projection?.displayOffset(offset) ?: offset.coerceIn(0, text.length)
+            var layout by remember(chunk, workspace.fontSize, preferences) { mutableStateOf<TextLayoutResult?>(null) }
+            fun displayOffset(offset: Int) = projection?.displayOffset(offset) ?: if (novel) {
+                val paragraph = paragraphs.firstOrNull { offset <= it.end } ?: paragraphs.last()
+                offset.coerceIn(paragraph.start, paragraph.end)
+            } else offset.coerceIn(0, text.length)
             LaunchedEffect(target, projection, chunk) {
                 if (target?.coordinate == DocumentReadingCoordinate.CHARACTER && target.section == sectionIndex &&
-                    range.contains(displayOffset(target.offset), displayText.length)) {
+                    range.contains(displayOffset(target.offset), if (novel) ranges.last().end else displayText.length)) {
                     try {
                         val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == chunk } ?: return@LaunchedEffect
                         requester.bringIntoView(measured.getCursorRect((displayOffset(target.offset) - range.start).coerceIn(0, chunk.length)))
@@ -170,7 +227,7 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
             LaunchedEffect(narrationRange, projection, chunk) {
                 val speaking = narrationRange?.takeIf { !it.isEmpty() } ?: return@LaunchedEffect
                 val offset = displayOffset(speaking.first)
-                if (!range.contains(offset, displayText.length)) return@LaunchedEffect
+                if (!range.contains(offset, if (novel) ranges.last().end else displayText.length)) return@LaunchedEffect
                 val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == chunk } ?: return@LaunchedEffect
                 requester.bringIntoView(measured.getCursorRect((offset - range.start).coerceIn(0, chunk.length)))
             }
@@ -189,8 +246,25 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
                     matches.forEach { mark(it.start, it.end, background) }
                     narrationRange?.takeIf { !it.isEmpty() }?.let { mark(it.first, it.last + 1, narrationTint) }
                 } }
-                Text(styled, modifier = Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it },
-                    fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * workspace.editorPreferences.lineSpacing).sp)
+                val paragraph = paragraphs.firstOrNull { it.start == range.start }
+                val indentation = if (novel && paragraph?.first == true) preferences.paragraphIndent else 0
+                Text(styled, modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester)
+                    .onGloballyPositioned { coordinates ->
+                        val top = coordinates.positionInWindow().y
+                        val measured = layout
+                        if (measured != null && top <= viewportTop && top + coordinates.size.height > viewportTop) {
+                            val line = measured.getLineForVerticalPosition((viewportTop - top).coerceAtLeast(0f))
+                            onVisibleCharacter(range.start + measured.getLineStart(line))
+                        }
+                    }
+                    .padding(bottom = if (novel && paragraph?.last == true) preferences.paragraphSpacing.dp else 0.dp),
+                    onTextLayout = { layout = it },
+                    style = TextStyle(textIndent = TextIndent(firstLine = indentation.em),
+                        textAlign = if (novel && preferences.justify) TextAlign.Justify else TextAlign.Start,
+                        fontFamily = if (novel && preferences.serif) FontFamily.Serif else FontFamily.Default,
+                        fontWeight = if (novel && preferences.bold) FontWeight.Medium else FontWeight.Normal,
+                        letterSpacing = if (novel) preferences.letterSpacing.sp else 0.sp),
+                    fontSize = workspace.fontSize.sp, lineHeight = (workspace.fontSize * preferences.lineSpacing).sp)
             }
         } }
     }

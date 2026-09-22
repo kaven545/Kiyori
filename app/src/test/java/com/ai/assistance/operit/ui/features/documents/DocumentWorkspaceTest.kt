@@ -38,6 +38,35 @@ class DocumentWorkspaceTest {
     private var aiFinish = "stop"
     private var aiCalls = 0
 
+    @Test fun `editing a TXT rebuilds its outline from the current revision and clears obsolete character anchor`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.saveReadingPosition(workspace.document!!.id, 0, 3, 3)
+        workspace.update("第一章 新标题\n正文\n第二章 后文\n结束")
+        val document = workspace.document!!
+        assertNull(document.readingCharacter)
+        workspace.updateReadingSections(document.id, document.revision, documentTextSections(document.text))
+        assertEquals(listOf("第一章 新标题", "第二章 后文"), workspace.document!!.content.outline.map { it.title })
+    }
+
+    @Test fun `reading style and bookmark use character anchors and persist them alongside legacy pixels`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document!!
+        workspace.saveReadingPosition(document.id, 0, 180, 3)
+        workspace.addBookmark()
+        assertEquals(3, workspace.bookmarks.single().character)
+        workspace.setReadingPreferences(size = 22f)
+        val target = workspace.document!!.readingTarget!!
+        assertEquals(DocumentReadingCoordinate.CHARACTER, target.coordinate)
+        assertEquals(3, target.offset)
+        workspace.finishReadingNavigation(document.id, target)
+        workspace.jumpToBookmark(workspace.bookmarks.single())
+        assertEquals(3, workspace.document!!.readingTarget!!.offset)
+        scheduler.advanceUntilIdle()
+        val state = org.json.JSONObject(File(root, "document_workbench/state.json").readText())
+        assertEquals(3, state.getJSONArray("bookmarks").getJSONObject(0).getInt("character"))
+        assertEquals(3, state.getJSONArray("recent").getJSONObject(0).getInt("character"))
+    }
+
     @Test fun `toolbox entry requests library while explicit opening the same document requests its reader`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
         val document = workspace.document

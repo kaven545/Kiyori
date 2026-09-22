@@ -30,16 +30,17 @@ internal data class WorkspaceDocument(
     val saveUnknown: Boolean = false,
     val readingOffset: Int = 0,
     val readingTarget: DocumentReadingTarget? = null,
+    val readingCharacter: Int? = null,
 ) {
     val dirty get() = text != savedText
     // 未知写入结果也是必须保留的事务；撤销回原文并不能证明目标没有被写入。
     val needsRecovery get() = dirty || saveUnknown
     val hasTextBuffer get() = kind.editable && !content.readOnlyText
     val editable get() = hasTextBuffer && text.length <= DOCUMENT_EDIT_LIMIT && text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT
-    val currentText get() = if (hasTextBuffer) text else content.sections.getOrNull(section)?.text.orEmpty()
 }
 
-internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false)
+internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false,
+    val character: Int? = null)
 internal enum class DocumentReadingCoordinate { CHARACTER, PIXEL }
 internal data class DocumentReadingTarget(val sequence: Long, val section: Int, val offset: Int,
     val coordinate: DocumentReadingCoordinate = DocumentReadingCoordinate.CHARACTER)
@@ -142,7 +143,7 @@ internal class DocumentWorkspace internal constructor(
                 val state = withContext(ioDispatcher) { storageLock.withLock {
                     root.mkdirs()
                     // 快照全部由本 owner 生成，不包含用户原路径；进程恢复时清除失去会话的副本。
-                    root.listFiles { file -> file.name.startsWith("source-") && file.name.endsWith(".snapshot") }
+                    root.listFiles { file -> file.name.startsWith("source-") && (file.name.endsWith(".snapshot") || file.name.endsWith(".snapshot.reading")) }
                         ?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }?.forEach { it.delete() }
                     val file = AtomicFile(File(root, "state.json"))
                     if (!file.baseFile.exists()) JSONObject() else JSONObject(file.openRead().use { String(readBounded(it, DOCUMENT_EDIT_LIMIT), Charsets.UTF_8) })
@@ -153,7 +154,7 @@ internal class DocumentWorkspace internal constructor(
                 val closed = state.optJSONArray("recentlyClosed") ?: JSONArray()
                 recentlyClosed = (0 until minOf(closed.length(), 20)).map { index -> closed.getJSONObject(index).let {
                     RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank),
-                        it.optInt("section").coerceAtLeast(0), it.optInt("offset").coerceAtLeast(0))
+                        it.optInt("section").coerceAtLeast(0), it.optInt("offset").coerceAtLeast(0), character = it.optInt("character", -1).takeIf { value -> value >= 0 })
                 } }.filterNot { it.source.startsWith("draft:") }.distinctBy { it.recordKey() }
                 editorPreferences = DocumentEditorPreferences(
                     state.optInt("editorFontSize", 15).coerceIn(12, 28), state.optBoolean("lineNumbers", true),
@@ -161,14 +162,19 @@ internal class DocumentWorkspace internal constructor(
                     state.optInt("readingWidth", 720).coerceIn(480, 1000),
                     documentPaperThemeOf(state.optString("paperTheme").takeIf(String::isNotBlank)),
                     state.optInt("readingMargin", 24).coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX),
-                    state.optBoolean("keepScreenOn", false))
+                    state.optBoolean("keepScreenOn", false),
+                    state.optInt("paragraphSpacing", 8).coerceIn(0, 32), state.optInt("paragraphIndent", 2).coerceIn(0, 4),
+                    state.optDouble("letterSpacing", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 4f) ?: 0f,
+                    state.optBoolean("readingSerif", false), state.optBoolean("readingBold", false),
+                    state.optBoolean("readingJustify", true), state.optBoolean("tapToTurn", false),
+                    state.optDouble("readingBrightness", -1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: -1f)
                 val rows = state.optJSONArray("recent") ?: JSONArray()
                 recent = (0 until minOf(rows.length(), 20)).map { index -> rows.getJSONObject(index).let {
-                    RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0), it.optBoolean("favorite", false))
+                    RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0), it.optBoolean("favorite", false), it.optInt("character", -1).takeIf { value -> value >= 0 })
                 } }
                 val savedBookmarks = state.optJSONArray("bookmarks") ?: JSONArray()
                 bookmarks = (0 until minOf(savedBookmarks.length(), 100)).map { savedBookmarks.getJSONObject(it).let { row ->
-                    DocumentBookmark(row.getString("source"), row.optString("environment").takeIf(String::isNotBlank), row.optInt("section").coerceAtLeast(0), row.optInt("offset").coerceAtLeast(0), row.optString("title").take(120))
+                    DocumentBookmark(row.getString("source"), row.optString("environment").takeIf(String::isNotBlank), row.optInt("section").coerceAtLeast(0), row.optInt("offset").coerceAtLeast(0), row.optString("title").take(120), row.optInt("character", -1).takeIf { it >= 0 })
                 } }
                 recoveryAvailable = withContext(ioDispatcher) { File(root, "draft.json").isFile }
                 settingsReady = true
@@ -246,6 +252,7 @@ internal class DocumentWorkspace internal constructor(
                         "Document recovery record could not be removed"
                     }
                     check(snapshot == null || !snapshot.exists() || snapshot.delete()) { "Document snapshot could not be removed" }
+                    snapshot?.let { documentNovelStore(it).delete() }
                 } }
                 document = null; answer = null; proposal = null; officeOpenError = null
                 closing?.let(::rememberClosed)
@@ -271,7 +278,7 @@ internal class DocumentWorkspace internal constructor(
 
     private fun rememberClosed(current: WorkspaceDocument) {
         if (!current.source.startsWith("draft:")) {
-            val row = RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset)
+            val row = RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset, character = current.readingCharacter)
             recentlyClosed = (listOf(row) + recentlyClosed.filterNot { it.recordKey() == row.recordKey() }).take(20)
             persistState()
         }
@@ -296,6 +303,7 @@ internal class DocumentWorkspace internal constructor(
         val closing = parked.firstOrNull { it.document.id == id } ?: return
         withContext(ioDispatcher) {
             check(!closing.document.snapshot.exists() || closing.document.snapshot.delete()) { "文档快照无法清理" }
+            documentNovelStore(closing.document.snapshot).delete()
         }
         parked = parked.filterNot { it.document.id == id }
         rememberClosed(closing.document)
@@ -453,7 +461,12 @@ internal class DocumentWorkspace internal constructor(
                 checkWindowCapacity(resuming = resumed != null)
                 checkOfficeCanPark()
                 val loaded = withContext(ioDispatcher) {
-                    resumed?.let { return@withContext it.document }
+                    resumed?.let { parkedSession ->
+                        val previous = parkedSession.document
+                        return@withContext previous.copy(readingTarget = previous.readingCharacter?.let {
+                            DocumentReadingTarget(++readingTargetSequence, previous.section, it)
+                        })
+                    }
                     loadOverride?.let { return@withContext it(source, name, environment, forceText) }
                     val uri = Uri.parse(source)
                     val displayName = name ?: if (uri.scheme == "content") {
@@ -476,7 +489,8 @@ internal class DocumentWorkspace internal constructor(
                         while (true) {
                             ensureActive()
                             val count = stream.read(buffer); if (count < 0) break
-                            size += count; require(size <= DOCUMENT_FILE_LIMIT) { "文件超过 64 MiB 打开上限" }
+                            size += count
+                            require(kind == DocumentKind.TEXT || kind == DocumentKind.EPUB || size <= DOCUMENT_FILE_LIMIT) { "文件超过 64 MiB 打开上限" }
                             output.write(buffer, 0, count)
                         }
                     } }
@@ -486,11 +500,19 @@ internal class DocumentWorkspace internal constructor(
                             "读取时源文件发生变化，请重新打开"
                         }
                     }
-                    val content = when {
-                        kind == DocumentKind.TEXT && local.length() > DOCUMENT_EDIT_LIMIT -> {
+                    var content = when {
+                        kind == DocumentKind.TEXT -> {
                             val job = currentCoroutineContext()
-                            val sections = local.inputStream().use { readDocumentTextSections(it, checkActive = { job.ensureActive() }) }
-                            DocumentContent(sections, notice = "超过 1 MiB：按章节阅读，避免超大编辑缓冲区。", readOnlyText = true)
+                            val indexed = readDocumentNovel(local, documentNovelStore(local)) { job.ensureActive() }
+                            if (local.length() <= DOCUMENT_EDIT_LIMIT) {
+                                val sections = indexed.sections.map { it.copy(text = it.readText(), stored = null) }
+                                val text = sections.joinToString("") { it.text }
+                                indexed.copy(sections = sections, text = text, readOnlyText = text.toByteArray(Charsets.UTF_8).size > DOCUMENT_EDIT_LIMIT)
+                            } else indexed
+                        }
+                        kind == DocumentKind.EPUB -> {
+                            val job = currentCoroutineContext()
+                            readDocumentNovelEpub(local, documentNovelStore(local)) { job.ensureActive() }
                         }
                         kind.editable -> {
                             val text = local.inputStream().use { decodeDocumentText(readBounded(it, DOCUMENT_TEXT_READ_LIMIT)) }
@@ -505,9 +527,19 @@ internal class DocumentWorkspace internal constructor(
                         }
                     }
                     val savedPosition = (recentlyClosed + recent).firstOrNull { it.source == source && it.environment == environment }
+                    // 初始可见项先在 IO 中就绪，避免恢复大像素位置时被加载占位的高度提前钳制。
+                    val openingSection = (savedPosition?.section ?: 0).coerceIn(0, content.sections.lastIndex.coerceAtLeast(0))
+                    if (content.sections.getOrNull(openingSection)?.stored != null) content = content.copy(
+                        sections = content.sections.mapIndexed { index, item ->
+                            if (index in openingSection - 1..openingSection + 1) item.copy(text = item.readText()) else item
+                        })
                     WorkspaceDocument(UUID.randomUUID().toString(), displayName, source, environment, kind, local, content,
                         section = if (kind == DocumentKind.PDF) savedPosition?.section ?: 0 else savedPosition?.section?.coerceIn(0, (content.sections.size - 1).coerceAtLeast(0)) ?: 0,
-                        readingOffset = savedPosition?.offset ?: 0)
+                        readingOffset = savedPosition?.offset ?: 0, readingCharacter = savedPosition?.character,
+                        readingTarget = savedPosition?.character?.let { character ->
+                            val section = savedPosition.section.coerceIn(0, content.sections.lastIndex.coerceAtLeast(0))
+                            DocumentReadingTarget(++readingTargetSequence, section, character.coerceAtMost(content.sections.getOrNull(section)?.textLength ?: 0))
+                        })
                 }
                 if (ticket == generation) {
                     checkWindowCapacity(resuming = resumed != null, incoming = loaded)
@@ -552,7 +584,9 @@ internal class DocumentWorkspace internal constructor(
             } }
             finally {
                 if (ticket == generation) busy = false
-                if (document?.snapshot != snapshot) withContext(NonCancellable + ioDispatcher) { snapshot?.delete() }
+                if (document?.snapshot != snapshot) withContext(NonCancellable + ioDispatcher) {
+                    snapshot?.let { documentNovelStore(it).delete(); it.delete() }
+                }
             }
         }
     }
@@ -562,7 +596,7 @@ internal class DocumentWorkspace internal constructor(
         if (busy || !current.editable || current.text == text) return
         try { validateEditableText(text) } catch (failure: Exception) { error = failure.message; return }
         undo.addLast(current.text); trimHistory(undo); redo.clear()
-        document = current.copy(text = text, revision = current.revision + 1, readingTarget = null)
+        document = current.copy(text = text, revision = current.revision + 1, readingTarget = null, readingCharacter = null)
         persistDraft()
     }
 
@@ -573,7 +607,7 @@ internal class DocumentWorkspace internal constructor(
     private fun navigateToReadingOffset(section: Int, offset: Int): Boolean {
         val current = document ?: return false
         if (current.kind == DocumentKind.PDF || section !in current.content.sections.indices || offset < 0) return false
-        document = current.copy(section = section, readingOffset = offset,
+        document = current.copy(section = section, readingOffset = offset, readingCharacter = null,
             readingTarget = DocumentReadingTarget(++readingTargetSequence, section, offset, DocumentReadingCoordinate.PIXEL))
         return true
     }
@@ -581,11 +615,16 @@ internal class DocumentWorkspace internal constructor(
     fun navigateToText(section: Int, offset: Int) {
         val current = document ?: return
         if (current.kind == DocumentKind.PDF) return
-        val text = current.content.sections.getOrNull(section)?.text ?: return
-        if (offset !in 0..text.length) return
+        val length = current.content.sections.getOrNull(section)?.textLength ?: return
+        if (offset !in 0..length) return
         // 同一章节连续点击同一锚点也要获得新序号；旧布局的异步完成不能清除新定位。
-        document = current.copy(section = section, readingOffset = 0,
+        document = current.copy(section = section, readingOffset = 0, readingCharacter = offset,
             readingTarget = DocumentReadingTarget(++readingTargetSequence, section, offset))
+    }
+
+    fun reportReadingError(id: String, failure: Exception) {
+        if (document?.id != id) return
+        error = "读取正文失败：${failure.message ?: failure.javaClass.simpleName}"
     }
 
     fun finishReadingNavigation(id: String, target: DocumentReadingTarget, actualOffset: Int? = null) {
@@ -605,7 +644,7 @@ internal class DocumentWorkspace internal constructor(
         val current = document ?: return
         if (busy || from.isEmpty()) return
         to.addLast(current.text); trimHistory(to)
-        document = current.copy(text = from.removeLast(), revision = current.revision + 1, readingTarget = null)
+        document = current.copy(text = from.removeLast(), revision = current.revision + 1, readingTarget = null, readingCharacter = null)
         persistDraft()
     }
 
@@ -617,12 +656,14 @@ internal class DocumentWorkspace internal constructor(
     }
 
     /** 连续列表的当前章节由可见项派生；回报滚动不能再制造一次目录跳转。 */
-    fun saveReadingPosition(id: String, section: Int, offset: Int) {
+    fun saveReadingPosition(id: String, section: Int, offset: Int, character: Int? = null) {
         val current = document ?: return
         if (current.id != id || current.readingTarget != null || section !in current.content.sections.indices) return
         val boundedOffset = offset.coerceAtLeast(0)
-        if (current.section == section && current.readingOffset == boundedOffset) return
-        document = current.copy(section = section, readingOffset = boundedOffset)
+        val anchor = character?.coerceIn(0, current.content.sections[section].textLength)
+            ?: current.readingCharacter.takeIf { current.section == section }
+        if (current.section == section && current.readingOffset == boundedOffset && current.readingCharacter == anchor) return
+        document = current.copy(section = section, readingOffset = boundedOffset, readingCharacter = anchor)
         rememberRecent(document!!)
     }
 
@@ -630,7 +671,11 @@ internal class DocumentWorkspace internal constructor(
         val current = document ?: return
         if (current.id != id || current.revision != revision) return
         document = current.copy(content = current.content.copy(sections = sections,
-            outline = if (current.kind == DocumentKind.MARKDOWN) documentMarkdownOutline(sections) else current.content.outline),
+            outline = when (current.kind) {
+                DocumentKind.MARKDOWN -> documentMarkdownOutline(sections)
+                DocumentKind.TEXT -> documentChapterStarts(sections, emptyList())
+                else -> current.content.outline
+            }),
             section = current.section.coerceIn(0, (sections.size - 1).coerceAtLeast(0)))
     }
 
@@ -845,15 +890,25 @@ internal class DocumentWorkspace internal constructor(
     fun setReadingPreferences(size: Float = fontSize, wrap: Boolean = softWrap) {
         if (!settingsReady) return
         if (!size.isFinite()) return
+        preserveReadingAnchor()
         fontSize = size.coerceIn(14f, 30f); softWrap = wrap; persistState()
     }
 
     fun updateEditorPreferences(value: DocumentEditorPreferences) {
-        if (!settingsReady || !value.lineSpacing.isFinite()) return
+        if (!settingsReady || !value.lineSpacing.isFinite() || !value.letterSpacing.isFinite() || !value.brightness.isFinite()) return
+        if (value.copy(brightness = editorPreferences.brightness, keepScreenOn = editorPreferences.keepScreenOn,
+                tapToTurn = editorPreferences.tapToTurn, paper = editorPreferences.paper) != editorPreferences) preserveReadingAnchor()
         editorPreferences = value.copy(fontSize = value.fontSize.coerceIn(12, 28), lineSpacing = value.lineSpacing.coerceIn(1.2f, 2.2f),
             readingWidth = value.readingWidth.coerceIn(480, 1000),
-            readingMargin = value.readingMargin.coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX))
+            readingMargin = value.readingMargin.coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX),
+            paragraphSpacing = value.paragraphSpacing.coerceIn(0, 32), paragraphIndent = value.paragraphIndent.coerceIn(0, 4),
+            letterSpacing = value.letterSpacing.coerceIn(0f, 4f), brightness = value.brightness.coerceIn(-1f, 1f))
         persistState()
+    }
+
+    private fun preserveReadingAnchor() {
+        val current = document ?: return
+        current.readingCharacter?.let { navigateToText(current.section, it) }
     }
 
     fun toggleFavorite(row: RecentDocument) {
@@ -887,7 +942,7 @@ internal class DocumentWorkspace internal constructor(
         val current = document ?: return
         if (current.source.startsWith("draft:")) { error = "请先把新文档导出并重新打开，再添加阅读书签"; return }
         val title = if (current.kind == DocumentKind.PDF) "第 ${current.section + 1} 页" else current.content.sections.getOrNull(current.section)?.title ?: current.name
-        val bookmark = DocumentBookmark(current.source, current.environment, current.section, current.readingOffset, title.take(120))
+        val bookmark = DocumentBookmark(current.source, current.environment, current.section, current.readingOffset, title.take(120), current.readingCharacter)
         bookmarks = (listOf(bookmark) + bookmarks.filterNot { it.source == bookmark.source && it.environment == bookmark.environment && it.section == bookmark.section && it.offset == bookmark.offset }).take(100)
         persistState(); message = "已添加书签"
     }
@@ -898,6 +953,8 @@ internal class DocumentWorkspace internal constructor(
         val current = document ?: return
         if (current.source != bookmark.source || current.environment != bookmark.environment) return
         if (current.kind == DocumentKind.PDF) selectPdfPage(bookmark.section)
+        else if (bookmark.section !in current.content.sections.indices) error = "书签位置不再适用于当前文档"
+        else if (bookmark.character != null) navigateToText(bookmark.section, bookmark.character.coerceAtMost(current.content.sections[bookmark.section].textLength))
         else if (!navigateToReadingOffset(bookmark.section, bookmark.offset)) error = "书签位置不再适用于当前文档"
     }
 
@@ -918,7 +975,7 @@ internal class DocumentWorkspace internal constructor(
     private fun rememberRecent(current: WorkspaceDocument) {
         if (current.source.startsWith("draft:")) return
         val favorite = recent.firstOrNull { it.source == current.source && it.environment == current.environment }?.favorite == true
-        val updated = listOf(RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset, favorite)) +
+        val updated = listOf(RecentDocument(current.name, current.source, current.environment, current.section, current.readingOffset, favorite, current.readingCharacter)) +
             recent.filterNot { it.source == current.source && it.environment == current.environment }
         val retained = (updated.filter { it.favorite }.take(20) + updated.filterNot { it.favorite }
             .take((20 - updated.count { it.favorite }).coerceAtLeast(0))).mapTo(hashSetOf()) { it.recordKey() }
@@ -933,14 +990,18 @@ internal class DocumentWorkspace internal constructor(
         val json = JSONObject().put("fontSize", fontSize.toInt()).put("softWrap", softWrap).put("gridView", gridView)
             .put("recentlyClosed", JSONArray().apply { recentlyClosed.forEach {
                 put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty())
-                    .put("section", it.section).put("offset", it.offset))
+                    .put("section", it.section).put("offset", it.offset).put("character", it.character ?: -1))
             } }).put("recent", JSONArray().apply {
-            recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("favorite", it.favorite)) }
+            recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("favorite", it.favorite).put("character", it.character ?: -1)) }
         }).put("editorFontSize", editorPreferences.fontSize).put("lineNumbers", editorPreferences.lineNumbers).put("symbolBar", editorPreferences.symbolBar)
             .put("lineSpacing", editorPreferences.lineSpacing.toDouble()).put("readingWidth", editorPreferences.readingWidth)
             .put("paperTheme", editorPreferences.paper.name).put("readingMargin", editorPreferences.readingMargin)
             .put("keepScreenOn", editorPreferences.keepScreenOn)
-            .put("bookmarks", JSONArray().apply { bookmarks.forEach { put(JSONObject().put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("title", it.title)) } }).toString()
+            .put("paragraphSpacing", editorPreferences.paragraphSpacing).put("paragraphIndent", editorPreferences.paragraphIndent)
+            .put("letterSpacing", editorPreferences.letterSpacing.toDouble()).put("readingSerif", editorPreferences.serif)
+            .put("readingBold", editorPreferences.bold).put("readingJustify", editorPreferences.justify)
+            .put("tapToTurn", editorPreferences.tapToTurn).put("readingBrightness", editorPreferences.brightness.toDouble())
+            .put("bookmarks", JSONArray().apply { bookmarks.forEach { put(JSONObject().put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("title", it.title).put("character", it.character ?: -1)) } }).toString()
         scope.launch { try { withContext(ioDispatcher) { storageLock.withLock { if (ticket == stateRevision) writeAtomic("state.json", json) } } }
             catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "阅读偏好保存失败" } }
     }

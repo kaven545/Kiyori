@@ -8,7 +8,7 @@ import java.util.zip.ZipFile
 
 /** 文本阅读与原生办公共用压缩包边界。只读内存/流，不解压到文件路径。 */
 internal class DocumentZipArchive(file: File, private val entryLimit: Long = DOCUMENT_READ_LIMIT.toLong(),
-    private val totalLimit: Long = DOCUMENT_FILE_LIMIT.toLong()) : AutoCloseable {
+    private val totalLimit: Long = DOCUMENT_FILE_LIMIT.toLong(), private val entriesLimit: Int = 10000) : AutoCloseable {
     private val zip = ZipFile(file)
     private var consumed = 0L
 
@@ -18,7 +18,7 @@ internal class DocumentZipArchive(file: File, private val entryLimit: Long = DOC
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
                 val name = entries.nextElement().name
-                require(names.size < 10000) { "压缩包条目过多" }
+                require(names.size < entriesLimit) { "压缩包条目过多" }
                 require(names.add(name)) { "压缩包有重复条目" }
                 require(name.isNotEmpty() && !name.startsWith('/') && '\\' !in name && '\u0000' !in name &&
                     name.removeSuffix("/").split('/').none { it == ".." || it == "." || it.isEmpty() }) { "压缩包包含不安全路径" }
@@ -27,6 +27,35 @@ internal class DocumentZipArchive(file: File, private val entryLimit: Long = DOC
     }
 
     fun contains(path: String): Boolean = zip.getEntry(path) != null
+
+    /** 小说正文走流式解码；完整消费后验证实际长度和 CRC，不能相信 ZIP 的声明。 */
+    fun open(path: String): java.io.InputStream {
+        val entry = requireNotNull(zip.getEntry(path)) { "文档缺少必要内容：$path" }
+        require(!entry.isDirectory && entry.size >= 0 && entry.crc >= 0) { "文档条目不是有效文件" }
+        return object : java.io.FilterInputStream(zip.getInputStream(entry)) {
+            private val crc = CRC32()
+            private var size = 0L
+            private fun received(count: Int) {
+                if (count < 0) require(size == entry.size && crc.value == entry.crc) { "压缩包条目已损坏，长度或 CRC 不匹配" }
+                else {
+                    size += count; consumed += count
+                    require(size <= entryLimit && consumed <= totalLimit) { "文档解压内容超过读取上限" }
+                }
+            }
+            override fun read(): Int {
+                val value = `in`.read()
+                if (value >= 0) crc.update(value)
+                received(if (value < 0) -1 else 1)
+                return value
+            }
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                val count = `in`.read(bytes, offset, length)
+                if (count > 0) crc.update(bytes, offset, count)
+                received(count)
+                return count
+            }
+        }
+    }
 
     fun read(path: String, limit: Int = DOCUMENT_READ_LIMIT): ByteArray {
         val entry = requireNotNull(zip.getEntry(path)) { "文档缺少必要内容：$path" }
