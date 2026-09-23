@@ -18,6 +18,7 @@ extended_chat.js
 nanobanana_draw.js
 minimax_draw.js
 qwen_draw.js
+qweather.js
 serpapi_search.js
 siliconflow_draw.js
 super_admin.js

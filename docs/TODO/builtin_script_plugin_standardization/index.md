@@ -5,6 +5,45 @@ owner: PackageManager + examples
 
 # 内置脚本与插件规范化
 
+## 2026-09-23 和风天气内置脚本
+
+基线 `main@a6a6cbe70561a53e99123dc36fc319cc1a947283`、工作区干净。
+目标是参考外部 `weather_reporter.js`，以和风天气当前官网接口新增生产内置脚本；
+不注册热带气旋、海洋和太阳辐射。回滚点为本轮独立提交的父提交；不修改设备、账号或远端服务配置。
+
+实施清单：
+
+1. 在 `examples/qweather.ts` 声明 10 个工具及专属主机、密钥和默认城市环境变量；
+   编译生成 JS，加入生产白名单并同步 Android asset，保持凭据不入 Git。
+2. 实况、逐小时、1–10 日预报、空气质量与预警采用 v1；11–30 日预报使用已公告停服日期的
+   v7 城市入口；生活指数和分钟降水使用各自官网路径。返回原始单位、来源声明及明确的错误状态。
+3. 用宿主模拟覆盖全部声明入口、参数边界、认证、响应错误和综合报告部分失败；再以用户提供的
+   账号对全部入口运行只读 API 验证，串行构建 Debug APK，审计资产、敏感信息和交付清单。
+
+官网依据：[专属 API Host](https://dev.qweather.com/docs/configuration/api-host/)、
+[API Key 请求头鉴权](https://dev.qweather.com/docs/configuration/authentication/)、
+[GeoAPI 城市搜索](https://dev.qweather.com/docs/api/geoapi/city-lookup/)、
+[天气接口](https://dev.qweather.com/docs/api/weather/)、
+[空气质量](https://dev.qweather.com/docs/api/air-quality/)、
+[预警](https://dev.qweather.com/docs/api/warning/weather-alert/)、
+[生活指数](https://dev.qweather.com/docs/api/indices/indices-forecast/)、
+[分钟降水](https://dev.qweather.com/docs/api/minutely/minutely-precipitation/)及
+[已弃用接口时间表](https://dev.qweather.com/docs/deprecated/)。
+
+截至本轮本地验证：根 TypeScript 编译通过；`qweather.test.mjs` 8 项通过，含以真实账号
+对 10 个工具入口及空气质量三种周期、7/15/30 日预报、1/3 日指数的 15 次工具调用；
+每项确认业务成功及关键结果结构。官网现时接口均返回成功，不等同于 Android 现场执行。
+正式生产同步 `53/53`，新增 `qweather.js` asset；同步工具顺带生成的无关内存工具 JS 漂移
+已按差异撤回，不进入本轮交付。定向 `BuiltInPackageMetadataContractTest` 6 项通过，
+`check_formal_readiness.py --require-main` 通过，文档工作区检查 539 文件、0 问题。
+最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功（239 个任务、24 个执行）；
+APK 为 `app/build/outputs/apk/debug/app-debug.apk`，586239410 bytes，SHA-256
+`614f9893b202ad8d9c94937509bc66c8175b161c2f67e236835dc822dd60fcf8`。
+APK 中 `qweather.js` 与 examples、生产 asset 逐字节一致；ZIP 5829 个条目无重名，
+身份 `com.kiyori / 45 / 0.1.0`、V2 单签名及 16 KiB ZIP 对齐通过。
+候选提交、新鲜克隆和远端 ref 在 Git 交付后核验。状态保持 `verification_pending`：
+Android 扩展页启用、环境变量保存与真机联网执行待现场验收；本地构建不替代该验收。
+
 ## 2026-09-12 12306 与扩展执行边界深化
 
 基线 `main@90b16fce9`，工作区干净。本轮优先解决 12306 全部八个查询入口的实际故障，
