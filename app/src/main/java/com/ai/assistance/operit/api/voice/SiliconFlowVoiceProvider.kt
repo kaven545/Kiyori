@@ -10,6 +10,7 @@ import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -39,7 +40,7 @@ class SiliconFlowVoiceProvider(
     private val apiKey: String,
     initialVoiceId: String,
     private val initialModelName: String = ""
-) : VoiceService {
+) : VoiceService, QueuedSpeechService {
     companion object {
         private const val TAG = "SiliconFlowVoiceProvider"
         private const val API_URL = "https://api.siliconflow.cn/v1/audio/speech"
@@ -176,6 +177,27 @@ class SiliconFlowVoiceProvider(
         )
         speakQueue.send(request)
         completion.await()
+    }
+
+    /** 只提交并返回「真正播完」的句柄，使调用方能预取后续句而不改变播放顺序。 */
+    override suspend fun enqueueSentence(
+        text: String,
+        rate: Float?,
+        interrupt: Boolean,
+        extraParams: Map<String, String>
+    ): Deferred<Boolean> = withContext(Dispatchers.IO) {
+        val completion = CompletableDeferred<Boolean>()
+        val request = SpeakRequest(
+            text = text,
+            interrupt = interrupt,
+            rate = rate,
+            pitch = null,
+            extraParams = extraParams,
+            generation = stopGeneration.get(),
+            completion = completion
+        )
+        speakQueue.send(request)
+        completion
     }
 
     private suspend fun fetchAudioFile(request: SpeakRequest): PreparedRequest? {

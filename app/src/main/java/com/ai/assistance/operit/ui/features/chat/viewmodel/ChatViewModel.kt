@@ -75,6 +75,8 @@ import kotlinx.coroutines.withContext
 import com.ai.assistance.operit.ui.floating.ui.pet.AvatarEmotionManager
 import com.ai.assistance.operit.api.voice.VoiceService
 import com.ai.assistance.operit.api.voice.VoiceServiceFactory
+import com.ai.assistance.operit.api.voice.BoundedSpeechPrefetch
+import com.ai.assistance.operit.api.voice.QueuedSpeechService
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
 import com.ai.assistance.operit.data.preferences.ActivePromptManager
 import com.ai.assistance.operit.data.preferences.CharacterCardManager
@@ -3486,32 +3488,72 @@ class ChatViewModel(
 
                 val segments = TtsSegmenter.split(cleanMessage)
                 AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
-                var isFirstSegment = true
-                for ((index, segment) in segments.withIndex()) {
-                    if (_isSpeechPaused.value) {
-                        logSpeechState("waitResume", "segmentIndex=$index")
-                        isSpeechPaused.filter { !it }.first()
-                        logSpeechState("resumeObserved", "segmentIndex=$index")
+                // 暂停先于提交检查；暂停由引擎停在当前播放位置，窗口内已提交的句子不会越过暂停出声。
+                suspend fun awaitResume(index: Int) {
+                    if (!_isSpeechPaused.value) return
+                    logSpeechState("waitResume", "segmentIndex=$index")
+                    isSpeechPaused.filter { !it }.first()
+                    logSpeechState("resumeObserved", "segmentIndex=$index")
+                }
+
+                val queued = currentVoiceService as? QueuedSpeechService
+                val played =
+                    if (queued != null && interrupt) {
+                        // 整条消息朗读由本 Job 独占，可以安全预取：先把窗口内的句子全部提交，
+                        // 再按原顺序回收，消除同步合成的句间静默。
+                        // 自动朗读的流式分段会并发创建多个 Job，预取会让并发提交争抢播放顺序，
+                        // 因此那条路径保持逐句提交。
+                        BoundedSpeechPrefetch().run(count = segments.size, beforeSubmit = ::awaitResume) { index ->
+                            queued.enqueueSentence(
+                                text = segments[index],
+                                rate = null,
+                                interrupt = index == 0 && interrupt,
+                            ).also {
+                                AppLogger.d(
+                                    TAG,
+                                    "speech[enqueue] index=$index/${segments.lastIndex} interrupt=${index == 0 && interrupt} len=${segments[index].length}"
+                                )
+                            }
+                        }
+                    } else {
+                        // 不支持提交/等待分离的引擎、以及并发流式分段，保持既有逐句语义；
+                        // 系统 TTS 的 speak() 提交即返回，自身按 QUEUE_ADD 排队，句间无同步合成等待。
+                        var isFirstSegment = true
+                        var allPlayed = true
+                        for ((index, segment) in segments.withIndex()) {
+                            awaitResume(index)
+                            AppLogger.d(
+                                TAG,
+                                "speech[segmentSpeak] index=$index/${segments.lastIndex} interrupt=${if (isFirstSegment) interrupt else false} len=${segment.length}"
+                            )
+                            val success = currentVoiceService.speak(
+                                text = segment,
+                                interrupt = if (isFirstSegment) interrupt else false,
+                                rate = null,
+                                pitch = null
+                            )
+                            AppLogger.d(TAG, "speech[segmentResult] index=$index success=$success provider=${currentVoiceService.javaClass.simpleName}")
+                            if (!success) {
+                                logSpeechState("segmentFailed", "index=$index")
+                                allPlayed = false
+                                break
+                            }
+                            isFirstSegment = false
+                        }
+                        allPlayed
                     }
 
-                    AppLogger.d(
-                        TAG,
-                        "speech[segmentSpeak] index=$index/${segments.lastIndex} interrupt=${if (isFirstSegment) interrupt else false} len=${segment.length}"
-                    )
-                    val success = currentVoiceService.speak(
-                        text = segment,
-                        interrupt = if (isFirstSegment) interrupt else false,
-                        rate = null,
-                        pitch = null
-                    )
-                    AppLogger.d(TAG, "speech[segmentResult] index=$index success=$success provider=${currentVoiceService.javaClass.simpleName}")
-
-                    if (!success) {
-                        logSpeechState("segmentFailed", "index=$index")
-                        uiStateDelegate.showToast(context.getString(R.string.chat_speak_failed))
-                        break
+                if (!played) {
+                    logSpeechState("segmentFailed", "prefetch=${queued != null}")
+                    // 预取已经把窗口内的后续句提交给引擎；失败后必须真正停掉队列，
+                    // 否则那些句子会在报错提示之后继续出声。这里不能调用 stopSpeaking()——
+                    // 它会取消当前这个 Job，导致提示与状态收尾被一并取消。
+                    try {
+                        currentVoiceService.stop()
+                    } catch (e: Exception) {
+                        logSpeechState("segmentStopFailed", "type=${e::class.java.simpleName}")
                     }
-                    isFirstSegment = false
+                    uiStateDelegate.showToast(context.getString(R.string.chat_speak_failed))
                 }
             } catch (e: CancellationException) {
                 logSpeechState(

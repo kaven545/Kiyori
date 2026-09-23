@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -128,7 +129,6 @@ import com.kiyori.platform.network.MihomoRuntimeNodeState
 import com.kiyori.platform.network.isKiyoriNetworkRulePatternValid
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.text.DateFormat
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -243,6 +243,7 @@ internal fun KiyoriNetworkProxySettingsPage(
     val runtimeState by manager.runtimeState.collectAsState()
     val probeState by manager.probeState.collectAsState()
     val proxyLogs by manager.logEntries.collectAsState()
+    val droppedLogCount by manager.droppedEntryCount.collectAsState()
     val externalRouteState by manager.externalNetworkRouteState.collectAsState()
     val config = (storeState as? KiyoriNetworkProxyStoreState.Ready)?.config
     val activeSubscription = config?.let(KiyoriNetworkProxyPolicy::activeSubscription)
@@ -278,6 +279,8 @@ internal fun KiyoriNetworkProxySettingsPage(
     var nodeSort by remember { mutableStateOf(NetworkProxyNodeSort.DEFAULT) }
     var nodeSortMenuVisible by remember { mutableStateOf(false) }
     var ruleSearchQuery by remember { mutableStateOf("") }
+    var logSearchQuery by remember { mutableStateOf("") }
+    var logFilter by remember { mutableStateOf(NetworkProxyLogFilter.ALL) }
 
     val controlsEnabled = config != null && activeOperation == null
     val activeRuntimeGroups =
@@ -302,6 +305,7 @@ internal fun KiyoriNetworkProxySettingsPage(
         nodeSortMenuVisible = false
         nodeSearchQuery = ""
         ruleSearchQuery = ""
+        logSearchQuery = ""
     }
 
     LaunchedEffect(sectionSubscription?.id) {
@@ -550,13 +554,13 @@ internal fun KiyoriNetworkProxySettingsPage(
                             onClick = {
                                 runOperation(
                                     NetworkProxyOperation("copy_log", NetworkProxyOperationArea.LOGS, "正在复制代理日志"),
-                                    "代理日志已复制。",
+                                    "全部代理日志已复制。",
                                 ) {
                                     context.copyPlainTextToClipboard("Kiyori 代理日志", manager.exportLogText())
                                 }
                             },
                         ) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = "复制代理日志")
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = "复制全部代理日志")
                         }
                         IconButton(
                             enabled = proxyLogs.isNotEmpty() && activeOperation == null,
@@ -567,7 +571,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                                 logExportLauncher.launch("kiyori-network-proxy-$timestamp.txt")
                             },
                         ) {
-                            Icon(Icons.Outlined.SaveAlt, contentDescription = "导出代理日志")
+                            Icon(Icons.Outlined.SaveAlt, contentDescription = "导出全部代理日志")
                         }
                     }
                 }
@@ -781,10 +785,45 @@ internal fun KiyoriNetworkProxySettingsPage(
 
         if (pageSection == NetworkProxyPageSection.LOGS) {
             item(key = "network_proxy_logs") {
+                val visibleLogs = remember(proxyLogs, logSearchQuery, logFilter) {
+                    projectNetworkProxyLogs(proxyLogs, logSearchQuery, logFilter)
+                }
                 KiyoriSettingsGroupSection(
                     title = "当前进程日志",
-                    description = "最多保留最近 1000 条。核心输出已遮蔽凭据、私有路径和订阅地址；复制或导出由你主动触发。",
+                    description =
+                        "显示 ${visibleLogs.size}/${proxyLogs.size} 条，最新记录在前；已淘汰 $droppedLogCount 条旧记录。" +
+                            "最多保留 1000 条，核心重复输出按一秒窗口合并，请求失败逐条保留。" +
+                            "顶部复制和导出包含全部记录，按发生顺序排列，不受筛选影响。凭据、私有路径和订阅地址已遮蔽。",
                 ) {
+                    OutlinedTextField(
+                        value = logSearchQuery,
+                        onValueChange = { logSearchQuery = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                        singleLine = true,
+                        label = { Text("搜索日志") },
+                        placeholder = { Text("时间、级别、来源、域名或错误类型") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (logSearchQuery.isNotEmpty()) {
+                                IconButton(onClick = { logSearchQuery = "" }) {
+                                    Icon(Icons.Outlined.Clear, contentDescription = "清除搜索")
+                                }
+                            }
+                        },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NetworkProxyLogFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = logFilter == filter,
+                                onClick = { logFilter = filter },
+                                label = { Text(filter.label) },
+                            )
+                        }
+                    }
                     if (proxyLogs.isEmpty()) {
                         Text(
                             text = "暂无日志。导入、启用代理、切换节点或测速后，相关状态会显示在这里。",
@@ -793,21 +832,31 @@ internal fun KiyoriNetworkProxySettingsPage(
                             lineHeight = 19.sp,
                             modifier = Modifier.padding(18.dp),
                         )
+                    } else if (visibleLogs.isEmpty()) {
+                        Text(
+                            text = "没有匹配的日志。可清除搜索或切换为全部级别。",
+                            color = LocalKiyoriSettingsColors.current.secondaryText,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            modifier = Modifier.padding(18.dp),
+                        )
                     } else {
                         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                            items(proxyLogs, key = { it.id }) { entry ->
-                            SelectionContainer {
-                            Text(
-                                text = networkProxyLogDisplayText(listOf(entry)),
-                                color = LocalKiyoriSettingsColors.current.primaryText,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                            )
-                            }
+                            items(visibleLogs, key = { it.id }) { entry ->
+                                SelectionContainer {
+                                    Text(
+                                        text = networkProxyLogDisplayText(entry),
+                                        color = LocalKiyoriSettingsColors.current.primaryText,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                    )
+                                }
                             }
                         }
+                    }
+                    if (proxyLogs.isNotEmpty()) {
                         KiyoriSettingsDivider()
                         TextButton(
                             enabled = activeOperation == null,
@@ -1873,17 +1922,50 @@ private fun networkProxyConnectionModeLabel(mode: KiyoriNetworkConnectionMode): 
         KiyoriNetworkConnectionMode.DIRECT -> "直连"
     }
 
-private fun networkProxyLogDisplayText(entries: List<KiyoriNetworkProxyLogEntry>): String {
-    val timeFormat = DateFormat.getTimeInstance(DateFormat.MEDIUM)
-    return entries.joinToString(separator = "\n\n") { entry ->
-        buildString {
-            append(timeFormat.format(Date(entry.timestampEpochMillis)))
-            append("  ")
-            append(proxyLogLevelLabel(entry.level))
-            append("  ")
-            append(entry.source)
-            append('\n')
-            append(entry.message)
+internal enum class NetworkProxyLogFilter(val label: String) {
+    ALL("全部"),
+    WARNING_AND_ERROR("警告与错误"),
+    ERROR("仅错误"),
+}
+
+internal fun projectNetworkProxyLogs(
+    entries: List<KiyoriNetworkProxyLogEntry>,
+    query: String,
+    filter: NetworkProxyLogFilter,
+): List<KiyoriNetworkProxyLogEntry> {
+    val text = query.trim()
+    val timeFormat = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.ROOT)
+    // 使用插入顺序，系统时间回拨不会打乱诊断顺序；导出仍保留原始正序。
+    return entries.asReversed().filter { entry ->
+        val acceptsLevel = when (filter) {
+            NetworkProxyLogFilter.ALL -> true
+            NetworkProxyLogFilter.WARNING_AND_ERROR -> entry.level != KiyoriNetworkProxyLogLevel.INFO
+            NetworkProxyLogFilter.ERROR -> entry.level == KiyoriNetworkProxyLogLevel.ERROR
+        }
+        acceptsLevel && (text.isEmpty() ||
+            entry.source.contains(text, ignoreCase = true) ||
+            entry.message.contains(text, ignoreCase = true) ||
+            entry.level.name.contains(text, ignoreCase = true) ||
+            networkProxyLogDisplayText(entry, timeFormat).contains(text, ignoreCase = true) ||
+            java.time.Instant.ofEpochMilli(entry.timestampEpochMillis).toString().contains(text, ignoreCase = true) ||
+            java.time.Instant.ofEpochMilli(entry.lastTimestampEpochMillis).toString().contains(text, ignoreCase = true))
+    }
+}
+
+internal fun networkProxyLogDisplayText(
+    entry: KiyoriNetworkProxyLogEntry,
+    timeFormat: SimpleDateFormat = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.ROOT),
+): String {
+    return buildString {
+        append(timeFormat.format(Date(entry.timestampEpochMillis)))
+        append("  ")
+        append(proxyLogLevelLabel(entry.level))
+        append("  ")
+        append(entry.source)
+        append('\n')
+        append(entry.message)
+        if (entry.repeatCount > 1) {
+            append("  (共 ${entry.repeatCount} 次；末次 ${timeFormat.format(Date(entry.lastTimestampEpochMillis))})")
         }
     }
 }

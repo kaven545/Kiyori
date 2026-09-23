@@ -56,6 +56,7 @@ class KiyoriNetworkProxyLogStoreTest {
 
         KiyoriNetworkProxyLogStore.clear()
         assertTrue(KiyoriNetworkProxyLogStore.entries.value.isEmpty())
+        assertEquals(0L, KiyoriNetworkProxyLogStore.droppedEntryCount.value)
     }
 
     @Test
@@ -67,5 +68,96 @@ class KiyoriNetworkProxyLogStoreTest {
 
         assertTrue(exported.contains("Process: com.kiyori:player pid=27934"))
         assertTrue(exported.contains("[INFO] [runtime] runtimeGeneration=4 mixedPort=33497"))
+    }
+
+    @Test
+    fun `request failures remain independent even when redacted messages match`() {
+        repeat(3) { KiyoriNetworkProxyLogStore.warning("runtime", "connection closed") }
+
+        val entries = KiyoriNetworkProxyLogStore.entries.value
+        assertEquals(3, entries.size)
+        assertTrue(entries.all { it.repeatCount == 1 })
+        assertEquals(0L, KiyoriNetworkProxyLogStore.droppedEntryCount.value)
+    }
+
+    @Test
+    fun `console window is fixed and unaffected by wall clock rollback`() {
+        var wall = 2_000L
+        var monotonic = 0L
+        val buffer = KiyoriNetworkProxyLogBuffer(wallTimeMillis = { wall }, monotonicNanos = { monotonic })
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "event", "key")
+        monotonic = 999_000_000L
+        wall = 1_000L
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "event", "key")
+        val merged = buffer.entries.single()
+        assertEquals(2, merged.repeatCount)
+        assertEquals(2_000L, merged.timestampEpochMillis)
+        assertEquals(1_000L, merged.lastTimestampEpochMillis)
+        assertTrue(merged.exportLine().contains("repeatCount=2 lastSeen=1970-01-01T00:00:01Z"))
+
+        monotonic = 1_000_000_000L
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "event", "key")
+        assertEquals(listOf(2, 1), buffer.entries.map { it.repeatCount })
+    }
+
+    @Test
+    fun `interleaved console events merge without reordering their first occurrence`() {
+        val buffer = KiyoriNetworkProxyLogBuffer(wallTimeMillis = { 0 }, monotonicNanos = { 0 })
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "A", "a")
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "B", "b")
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "A", "a")
+        buffer.append(KiyoriNetworkProxyLogLevel.WARNING, "core", "A", "a")
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "other", "A", "a")
+        assertEquals(listOf("A", "B", "A", "A"), buffer.entries.map { it.message })
+        assertEquals(listOf(2, 1, 1, 1), buffer.entries.map { it.repeatCount })
+    }
+
+    @Test
+    fun `capacity counts evicted records rather than merged events and clear removes windows`() {
+        val buffer = KiyoriNetworkProxyLogBuffer(2, { 0 }, { 0 })
+        repeat(4) { buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "A", "a") }
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "B", "b")
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "C", "c")
+        assertEquals(1L, buffer.droppedEntryCount)
+        assertEquals(listOf("B", "C"), buffer.entries.map { it.message })
+        val lastId = buffer.entries.last().id
+        buffer.clear()
+        assertEquals(0L, buffer.droppedEntryCount)
+        assertTrue(buffer.entries.isEmpty())
+        buffer.append(KiyoriNetworkProxyLogLevel.INFO, "core", "C", "c")
+        assertEquals(1, buffer.entries.single().repeatCount)
+        assertTrue(buffer.entries.single().id > lastId)
+    }
+
+    @Test
+    fun `core fingerprint ignores native timestamp but preserves private request identity`() {
+        fun key(text: String) = KiyoriNetworkProxyLogStore.consoleMergeKey(text)
+        assertEquals(
+            key("time=\"2026-09-24T00:00:00Z\" level=info msg=ready"),
+            key("time=\"2026-09-24T00:00:00.300Z\" level=info msg=ready"),
+        )
+        assertEquals(key("2026/09/24 00:00:00 event"), key("2026/09/24 00:00:01 event"))
+        assertFalse(key("clientPort=1234") == key("clientPort=5678"))
+        assertFalse(key("https://example.com/one") == key("https://example.com/two"))
+    }
+
+    @Test
+    fun `structured core severity takes precedence over message keywords`() {
+        assertEquals(
+            KiyoriNetworkProxyLogLevel.INFO,
+            KiyoriNetworkProxyLogStore.levelForCoreLine("time=\"now\" level=info msg=error.example.com"),
+        )
+        assertEquals(
+            KiyoriNetworkProxyLogLevel.WARNING,
+            KiyoriNetworkProxyLogStore.levelForCoreLine("time=\"now\" level=warning msg=failed"),
+        )
+        assertEquals(
+            KiyoriNetworkProxyLogLevel.WARNING,
+            KiyoriNetworkProxyLogStore.levelForCoreLine("[Kiyori relay] direction=download clientPort=1234 result=connection_reset"),
+        )
+        assertEquals(
+            KiyoriNetworkProxyLogLevel.INFO,
+            KiyoriNetworkProxyLogStore.levelForCoreLine("[Kiyori relay] direction=download clientPort=1234 result=copy_complete"),
+        )
     }
 }

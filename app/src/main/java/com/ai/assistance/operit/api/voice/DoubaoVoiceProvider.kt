@@ -2,6 +2,7 @@ package com.ai.assistance.operit.api.voice
 
 import android.content.Context
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
+import kotlinx.coroutines.Deferred
 
 class DoubaoVoiceProvider(
     context: Context,
@@ -61,6 +62,24 @@ class DoubaoVoiceProvider(
     }
 
     override suspend fun getAvailableVoices(): List<VoiceService.Voice> = AVAILABLE_VOICES
+
+    /** 沿用 HTTP 音频队列，但提交前必须刷新配置，否则 voice/cluster 占位符不会被替换。 */
+    override suspend fun enqueueSentence(
+        text: String,
+        rate: Float?,
+        interrupt: Boolean,
+        extraParams: Map<String, String>,
+    ): Deferred<Boolean> {
+        setConfiguration(buildHttpConfig())
+        val requestVoice = extraParams["voice"]?.takeIf { it.isNotBlank() } ?: selectedVoiceId
+        val cluster = extraParams["cluster"]?.takeIf { it.isNotBlank() } ?: DEFAULT_CLUSTER
+        return super.enqueueSentence(
+            text = text,
+            rate = rate,
+            interrupt = interrupt,
+            extraParams = extraParams + mapOf("voice" to requestVoice, "cluster" to cluster),
+        )
+    }
 
     override suspend fun setVoice(voiceId: String): Boolean {
         selectedVoiceId = voiceId.ifBlank { DEFAULT_VOICE_ID }

@@ -28,6 +28,7 @@ import java.util.zip.ZipInputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -47,7 +48,7 @@ import org.json.JSONObject
 class VitsVoiceProvider(
     private val context: Context,
     private val config: SpeechServicesPreferences.VitsTtsPackageConfig
-) : VoiceService {
+) : VoiceService, QueuedSpeechService {
 
     private companion object {
         private const val TAG = "VitsVoiceProvider"
@@ -313,6 +314,30 @@ class VitsVoiceProvider(
         )
         speakQueue.send(request)
         completion.await()
+    }
+
+    /** 只提交并返回「真正播完」的句柄，使调用方能预取后续句而不改变播放顺序。 */
+    override suspend fun enqueueSentence(
+        text: String,
+        rate: Float?,
+        interrupt: Boolean,
+        extraParams: Map<String, String>
+    ): Deferred<Boolean> = withContext(Dispatchers.IO) {
+        if (interrupt) {
+            clearForInterrupt()
+        }
+
+        val completion = CompletableDeferred<Boolean>()
+        val request = SpeakRequest(
+            text = text,
+            rate = rate,
+            pitch = null,
+            extraParams = extraParams,
+            generation = stopGeneration.get(),
+            completion = completion
+        )
+        speakQueue.send(request)
+        completion
     }
 
     private suspend fun prepareSpeech(request: SpeakRequest): PreparedSpeech? {

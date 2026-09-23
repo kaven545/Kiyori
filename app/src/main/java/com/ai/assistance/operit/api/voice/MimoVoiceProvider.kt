@@ -3,12 +3,13 @@ package com.ai.assistance.operit.api.voice
 import android.content.Context
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 
 class MimoVoiceProvider(
     private val context: Context,
     private val config: SpeechServicesPreferences.TtsHttpConfig
-) : VoiceService {
+) : VoiceService, QueuedSpeechService {
 
     companion object {
         const val DEFAULT_ENDPOINT_URL = "https://api.xiaomimimo.com/v1/chat/completions"
@@ -99,6 +100,33 @@ class MimoVoiceProvider(
     }
 
     override suspend fun stop(): Boolean = delegate.stop()
+
+    /** 透传音频队列的提交/等待分离能力，使聊天朗读能提前合成后续句。 */
+    override suspend fun enqueueSentence(
+        text: String,
+        rate: Float?,
+        interrupt: Boolean,
+        extraParams: Map<String, String>
+    ): Deferred<Boolean> {
+        if (config.apiKey.isBlank()) {
+            throw TtsException(context.getString(R.string.mimo_tts_error_api_key_not_set))
+        }
+
+        delegate.setConfiguration(buildHttpConfig())
+
+        val resolvedVoiceId = extraParams["voice"]?.takeIf { it.isNotBlank() } ?: selectedVoiceId
+        val resolvedModelName =
+            extraParams["model"]?.takeIf { it.isNotBlank() }
+                ?: config.modelName.takeIf { it.isNotBlank() }
+                ?: DEFAULT_MODEL_NAME
+
+        return delegate.enqueueSentence(
+            text = text,
+            rate = rate,
+            interrupt = interrupt,
+            extraParams = extraParams + mapOf("model" to resolvedModelName, "voice_id" to resolvedVoiceId)
+        )
+    }
 
     override suspend fun pause(): Boolean = delegate.pause()
 

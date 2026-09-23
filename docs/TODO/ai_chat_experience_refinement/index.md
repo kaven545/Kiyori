@@ -4,6 +4,47 @@ status: in_progress
 
 # AI 对话全界面与交互优化
 
+## 2026-09-23 长按朗读与文档工作台一致的连续出声
+
+基线 `main@264c75ff357f94e742da96b119ba32d9978ca0dd`，起始工作区干净。
+本轮授权：分析、实现、本地验证；未提交、未推送，未操作设备。
+状态：实现与本地验证完成，真机与真实语音引擎的听感验收保持 `verification_pending`。
+
+### 需求与根因
+
+用户要求：AI 对话长按消息后的朗读，要与文档工作台 TXT/小说阅读一致地连续朗读，
+不能再“读完一句停两秒”。
+
+根因在调用侧而非引擎：`ChatViewModel.speakMessage` 原实现把整条消息切句后**逐句串行**执行
+`VoiceService.speak()`。HTTP/本地推理引擎的 `speak()` 直到这一句**真正播完**才返回，于是
+后一句的**合成请求要等前一句播完才发出**，一次网络往返加合成耗时直接落在句间，表现为固定停顿。
+文档工作台朗读不受影响，因为它提前提交了后续两句。
+
+### 方案与影响面
+
+| 范围 | 方案 | 验收 |
+| --- | --- | --- |
+| 能力契约 | 新增 `api/voice/QueuedSpeechService.kt`：以 `enqueueSentence()` 声明「按序提交、句柄在真正播完时完成」；不满足语义的引擎不实现 | 编译期接线、源码审阅 |
+| 有界预取 | 新增 `BoundedSpeechPrefetch`（窗口 3）：提交与等待分离，窗口内后续句先提交，再按原顺序回收 | 5 项 JVM 测试，含「首句未播完时窗口已全部提交」 |
+| 调用点 | `ChatViewModel.speakMessage` 仅对「整条消息朗读」（`interrupt=true`，该 Job 独占播放）且实现契约的服务走预取；自动朗读的流式分段会并发创建多个朗读 Job，继续逐句提交以免并发争抢播放顺序；其余保持逐句 `speak()` | 定向回归、源码审阅 |
+| 引擎接线 | HTTP 队列（含 Doubao/MiniMax/MiMo）与 SiliconFlow、VITS 实现契约；Doubao/MiniMax/MiMo 在提交前刷新配置，保证 `voice`/`cluster` 占位符被替换 | 定向回归 |
+| 失败路径 | 预取后某句未播放时显式 `stop()` 引擎并提示；不调用 `stopSpeaking()`，避免取消当前 Job 导致提示被吞 | 源码审阅 |
+
+非目标：不改 `VoiceService` 既有 `speak()` 语义、不改文档工作台朗读实现、不改浮窗朗读、
+不新增依赖、不改持久化格式。
+
+### 自动验证
+
+- 定向 JVM 回归：463 项、0 失败、0 错误、1 跳过（`--tests api.voice.*`、
+  `SpeechLogPrivacyTest`、`ui.features.documents.*`、`TtsSegmenterTest`）；其中新增
+  `BoundedSpeechPrefetchTest` 5 项。
+- `:app:compileDebugKotlin` 通过。
+- `check_architecture_boundaries.py` 仍失败，失败项为基线已有漂移（ARCH040 `DocumentViewerShell.kt`
+  的 `KiyoriBrowserTheme` 消费快照、ARCH041 语义颜色快照），本轮未新增
+  `com.kiyori.design.theme` 引用，未扩大范围修复。
+- 设备层未运行：句间真实听感、暂停/恢复断点、跨引擎（系统 TTS 与各 HTTP 服务）验收
+  保持 `verification_pending`。
+
 ## 2026-09-19 历史抽屉操作与状态一致性
 
 基线 `main@55879830d058f5858ded05dbeeb67522dda5c72f`，起始工作区干净。

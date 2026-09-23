@@ -58,7 +58,7 @@ internal fun formatHttpTtsRate(
  */
 open class HttpVoiceProvider(
     private val context: Context
-) : VoiceService {
+) : VoiceService, QueuedSpeechService {
 
     private var httpConfig: SpeechServicesPreferences.TtsHttpConfig = SpeechServicesPreferences.DEFAULT_HTTP_TTS_PRESET
 
@@ -221,6 +221,11 @@ open class HttpVoiceProvider(
         streaming: Boolean = false, onStarted: (() -> Unit)? = null): kotlinx.coroutines.Deferred<Boolean> =
         playbackQueue.enqueue(text, interrupt = false, rate = rate, pitch = null, extraParams = emptyMap(),
             skipSilence = skipSilence, streaming = streaming, onStarted = onStarted)
+
+    /** 音频队列按提交顺序播放，因此可以提前提交后续句，消除逐句等待的合成间隙。 */
+    override suspend fun enqueueSentence(text: String, rate: Float?, interrupt: Boolean,
+        extraParams: Map<String, String>): kotlinx.coroutines.Deferred<Boolean> =
+        playbackQueue.enqueue(text, interrupt = interrupt, rate = rate, pitch = null, extraParams = extraParams)
 
     private suspend fun fetchAudioFile(request: QueuedTtsPlayback.Request): QueuedTtsPlayback.Audio? {
         // 检查初始化状态

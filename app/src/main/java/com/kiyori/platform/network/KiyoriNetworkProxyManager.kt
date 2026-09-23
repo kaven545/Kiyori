@@ -146,6 +146,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     private val startupReconciliationLaunched = AtomicBoolean(false)
     @Volatile private var browserWebViewRuntimeReady = false
     private val mutableExternalNetworkRouteState = MutableStateFlow(KiyoriExternalNetworkRouteState())
+    @Volatile private var externalNetworkRouteRevision = 0L
     val externalNetworkRouteState: StateFlow<KiyoriExternalNetworkRouteState> = mutableExternalNetworkRouteState
     @Volatile private var browserSiteProxyDisabledProvider: ((String) -> Boolean)? = null
     @Volatile private var browserSiteProxyDisabledDomainsProvider: (() -> Set<String>)? = null
@@ -157,6 +158,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     val runtimeState: StateFlow<KiyoriMihomoRuntimeState> = runtime.state
     val probeState: StateFlow<KiyoriMihomoProbeState> = runtime.probeState
     val logEntries: StateFlow<List<KiyoriNetworkProxyLogEntry>> = proxyLog.entries
+    val droppedEntryCount: StateFlow<Long> = proxyLog.droppedEntryCount
 
     init {
         refreshExternalNetworkRouteState()
@@ -173,17 +175,20 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { changes.trySend(Unit) }
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) { changes.trySend(Unit) }
         }
+        val initialRevision = externalNetworkRouteRevision
         runtimeRecoveryScope.launch {
-            var previous = mutableExternalNetworkRouteState.value
+            var previousRevision = initialRevision
             for (ignored in changes) {
                 try {
-                    val current = refreshExternalNetworkRouteState()
-                    if (current == previous) continue
-                    previous = current
                     // 网络事件不取消正在保存的事务；只合并待处理通知，在现有锁中重读最新配置。
                     mutationMutex.withLock {
+                        refreshExternalNetworkRouteState()
+                        val revision = externalNetworkRouteRevision
+                        if (revision == previousRevision) return@withLock
                         val config = currentConfig()
                         if (config.enabled) reconcileEnabledStateLocked(config)
+                        // 失败不消费状态变化；后续同状态通知仍可再次协调。
+                        previousRevision = revision
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -581,32 +586,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     internal suspend fun refreshBrowserProxyOverride() =
         mutationMutex.withLock {
-            val config = currentConfig()
-            if (!shouldRunEmbeddedProxy(config)) {
-                clearWebViewProxy()
-                if (isExternalSystemRouteActive() && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
-                    runtime.stop("external_route_auto_suspend")
-                }
-                return@withLock
-            }
-            val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
-            val endpoint =
-                runtime.ensureReady(
-                    subscription,
-                    config.testUrl,
-                    KiyoriNetworkProxyPolicy.runtimeMode(config),
-                    config.customRules,
-                )
-            if (
-                KiyoriNetworkProxyPolicy.effectiveMode(
-                    config,
-                    KiyoriNetworkModule.BROWSER,
-                ) == KiyoriNetworkConnectionMode.DIRECT
-            ) {
-                clearWebViewProxy()
-            } else {
-                setWebViewProxy(endpoint, config.proxyPrivateNetworks)
-            }
+            reconcileEnabledStateLocked(currentConfig())
         }
 
     suspend fun reconcileEnabledState(
@@ -619,7 +599,12 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         config: KiyoriNetworkProxyConfig,
     ) {
         val readinessGeneration = beginReadinessAttempt()
-        val externalRoute = mutableExternalNetworkRouteState.value
+        val externalRoute = try {
+            refreshExternalNetworkRouteState()
+        } catch (error: Exception) {
+            completeReadinessFailure(readinessGeneration, error)
+            throw error
+        }
         proxyLog.info(
             "运行协调",
             "开始协调 enabled=${config.enabled} proxyRequired=${KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)} " +
@@ -629,14 +614,20 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         )
         if (!shouldRunEmbeddedProxy(config)) {
             try {
-                clearWebViewProxy()
-                runtime.stop(
-                    if (externalRoute.isActiveForApp && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
-                        "external_route_auto_suspend"
-                    } else {
-                        "proxy_route_disabled"
-                    },
-                )
+                try {
+                    clearWebViewProxy()
+                } finally {
+                    // WebView 清理失败也必须停止核心，避免继续被外部 VPN 嵌套接管。
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        runtime.stop(
+                            if (externalRoute.isActiveForApp && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+                                "external_route_auto_suspend"
+                            } else {
+                                "proxy_route_disabled"
+                            },
+                        )
+                    }
+                }
                 completeReadinessSuccess(readinessGeneration)
             } catch (error: CancellationException) {
                 completeReadinessFailure(readinessGeneration, error)
@@ -655,6 +646,10 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                 KiyoriNetworkProxyPolicy.runtimeMode(config),
                 config.customRules,
             )
+            if (suspendForExternalRouteLocked()) {
+                completeReadinessSuccess(readinessGeneration)
+                return
+            }
             if (
                 KiyoriNetworkProxyPolicy.effectiveModuleMode(
                     config,
@@ -664,6 +659,11 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                 setWebViewProxy(endpoint, config.proxyPrivateNetworks)
             } else {
                 clearWebViewProxy()
+            }
+            // ProxyController 回调等待期间 Android 路由也可能改变。
+            if (suspendForExternalRouteLocked()) {
+                completeReadinessSuccess(readinessGeneration)
+                return
             }
             val state = runtimeState.value
             proxyLog.info(
@@ -691,6 +691,18 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         }
     }
 
+    /** 调用者持有 mutationMutex；启动完成后再次核对实际系统路由，才允许发布内嵌端点。 */
+    private suspend fun suspendForExternalRouteLocked(): Boolean {
+        if (!refreshExternalNetworkRouteState().isActiveForApp) return false
+        try {
+            clearWebViewProxy()
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable) { runtime.stop("external_route_auto_suspend") }
+        }
+        proxyLog.info("运行协调", "外部系统路由已接管，内嵌核心已暂停")
+        return true
+    }
+
     suspend fun refreshRuntimeState(): MihomoRuntimeSnapshot? =
         mutationMutex.withLock {
             val config = currentConfig()
@@ -703,6 +715,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         mutationMutex.withLock { testActiveProxyConnectionLocked() }
 
     private suspend fun testActiveProxyConnectionLocked(): Int {
+        refreshExternalNetworkRouteState()
         val readinessGeneration = beginReadinessAttempt()
         val config = currentConfig()
         if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
@@ -831,7 +844,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         scriptPackageName: String?,
     ): ResolvedNetworkRoute {
         val config = currentConfig()
-        val externalRoute = mutableExternalNetworkRouteState.value
+        val externalRoute = refreshExternalNetworkRouteState()
         val systemVpnActive = externalRoute.appDefaultNetworkUsesVpn
         val route =
             try {
@@ -852,6 +865,15 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             }
         return when (route) {
             KiyoriNetworkRoute.Direct -> {
+                if (externalRoute.isActiveForApp &&
+                    (runtimeState.value.phase != KiyoriMihomoRuntimePhase.STOPPED || appliedWebViewProxyFingerprint != null)
+                ) {
+                    // 请求可能先于网络回调获得锁；立即完成旧核心/覆盖的交接。
+                    reconcileEnabledStateLocked(config)
+                    if (refreshExternalNetworkRouteState() != externalRoute) {
+                        throw java.io.IOException("The Android network route changed during proxy handover; the request was not sent.")
+                    }
+                }
                 proxyLog.info(
                     "路由解析",
                     "module=${module.name} route=${externalRoute.routeLabel} " +
@@ -879,6 +901,11 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                     KiyoriNetworkProxyPolicy.runtimeMode(config),
                     config.customRules,
                 )
+                if (refreshExternalNetworkRouteState().isActiveForApp) {
+                    reconcileEnabledStateLocked(config)
+                    // 尚未发送请求；让调用方收到真实路由变化，不能发布已停机端点或自动重发。
+                    throw java.io.IOException("The Android network route changed while the application proxy was starting; the request was not sent.")
+                }
                 val state = runtimeState.value
                 proxyLog.info(
                     "路由解析",
@@ -1522,6 +1549,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             isSystemProxyActive = isSystemHttpProxyActive(),
         )
 
+    @Synchronized
     private fun refreshExternalNetworkRouteState(): KiyoriExternalNetworkRouteState {
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
         val defaultNetwork = connectivity.activeNetwork
@@ -1538,7 +1566,18 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                         pacFileUrl = defaultProxy?.pacFileUrl?.toString(),
                     ),
             )
+        val previous = mutableExternalNetworkRouteState.value
         mutableExternalNetworkRouteState.value = state
+        if (state != previous) {
+            // 请求路径也会读取系统路由。代际保留 A→B→A 的变化，避免回调误跳过恢复。
+            externalNetworkRouteRevision++
+            proxyLog.info(
+                "外部路由",
+                "状态变化 revision=$externalNetworkRouteRevision from=${previous.routeLabel} to=${state.routeLabel} " +
+                    "appDefaultVpn=${state.appDefaultNetworkUsesVpn} " +
+                    "systemProxyConfigured=${state.systemHttpProxyConfigured}",
+            )
+        }
         return state
     }
 
