@@ -1247,6 +1247,7 @@ private fun PackageManagerTabLabel(
             iconSize = 15.dp,
             shape = RoundedCornerShape(9.dp),
             enabled = true,
+            toneIsAuthoritative = true,
         )
         Spacer(Modifier.width(6.dp))
         Text(

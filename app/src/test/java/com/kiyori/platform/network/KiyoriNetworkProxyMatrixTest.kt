@@ -19,15 +19,21 @@ class KiyoriNetworkProxyMatrixTest {
         assertEquals("42", resume.queryParameter("starting_after"))
     }
 
-    @Test fun `all seven modules share enabled mode and vpn semantics`() {
+    @Test fun `system vpn temporarily takes over every embedded proxy route`() {
         for (module in KiyoriNetworkModule.entries) for (mode in KiyoriNetworkConnectionMode.entries) {
             for (enabled in listOf(false, true)) for (vpn in listOf(false, true)) for (coexist in listOf(false, true)) {
                 val config = base.copy(enabled = enabled, defaultMode = mode, allowConcurrentSystemVpn = coexist)
-                if (enabled && mode != KiyoriNetworkConnectionMode.DIRECT && vpn && !coexist) {
-                    assertEquals(KiyoriNetworkErrorCode.VPN_CONFLICT, assertThrows(KiyoriNetworkException::class.java) { KiyoriNetworkProxyPolicy.resolve(config, module, isSystemVpnActive = vpn) }.code)
-                } else {
-                    assertEquals(if (enabled && mode != KiyoriNetworkConnectionMode.DIRECT) KiyoriNetworkRoute.EmbeddedProxy else KiyoriNetworkRoute.Direct, KiyoriNetworkProxyPolicy.resolve(config, module, isSystemVpnActive = vpn))
-                }
+                val expectedRoute =
+                    if (vpn || !enabled || mode == KiyoriNetworkConnectionMode.DIRECT) {
+                        KiyoriNetworkRoute.Direct
+                    } else {
+                        KiyoriNetworkRoute.EmbeddedProxy
+                    }
+                assertEquals(expectedRoute, KiyoriNetworkProxyPolicy.resolve(config, module, isSystemVpnActive = vpn))
+                assertEquals(
+                    enabled && mode != KiyoriNetworkConnectionMode.DIRECT && !vpn,
+                    KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, vpn),
+                )
             }
         }
     }

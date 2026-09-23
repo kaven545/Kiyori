@@ -53,6 +53,20 @@ internal fun resolveKiyoriIconColors(role: KiyoriIconRole, isDark: Boolean): Kiy
     if (isDark) KiyoriSemanticColors(role.darkIcon, role.darkContainer)
     else KiyoriSemanticColors(role.lightIcon, role.lightContainer, lerp(role.lightIcon, Color.Black, 0.24f))
 
+/** Explicit page identity can override a glyph's generic role when the caller owns the color. */
+internal fun resolveKiyoriIconColors(
+    iconName: String,
+    tone: KiyoriSemanticTone,
+    isDark: Boolean,
+    toneIsAuthoritative: Boolean = false,
+): KiyoriSemanticColors =
+    if (toneIsAuthoritative) {
+        resolveKiyoriSemanticColors(tone, isDark)
+    } else {
+        kiyoriIconRole(iconName)?.let { resolveKiyoriIconColors(it, isDark) }
+            ?: resolveKiyoriSemanticColors(tone, isDark)
+    }
+
 /** Filled / Outlined / Rounded / AutoMirrored 的同一图形共享身份；未知的扩展图形交给调用者。 */
 internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substringAfterLast('.')) {
     "FindInPage", "FindReplace", "Language", "OpenInBrowser", "Public", "Search",

@@ -456,6 +456,7 @@ private fun KiyoriAiDrawerQuickAction(
                     contentDescription = null,
                     containerSize = AI_DRAWER_QUICK_ACTION_ICON_CONTAINER_SIZE_DP.dp,
                     iconSize = AI_DRAWER_QUICK_ACTION_ICON_SIZE_DP.dp,
+                    toneIsAuthoritative = entry.entryId == "main.packages",
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -526,6 +527,7 @@ private fun KiyoriAiDrawerNavigationRow(
                 contentDescription = null,
                 containerSize = 30.dp,
                 iconSize = 18.dp,
+                toneIsAuthoritative = entry.entryId == "main.packages",
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(

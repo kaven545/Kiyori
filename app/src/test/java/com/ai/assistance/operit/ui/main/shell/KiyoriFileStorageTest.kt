@@ -3,10 +3,19 @@ package com.ai.assistance.operit.ui.main.shell
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
 import com.ai.assistance.operit.data.preferences.FileManagerHomeLayout
 import com.kiyori.app.shell.KiyoriShellState
+import com.kiyori.design.theme.KiyoriSemanticTone
 import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriFileStorageTest {
+    @Test
+    fun `recycle bin keeps danger red identity`() {
+        assertEquals(
+            KiyoriSemanticTone.RED,
+            kiyoriFileStorageTone(KiyoriFileStorageKind.RECYCLE_BIN),
+        )
+    }
+
     @Test fun `compact capacity label uses actual decimal GB and never invents capacity when unavailable`() {
         assertEquals("可用 74.44 GB/共492 GB", KiyoriDeviceStorageCapacity(492_000_000_000L, 74_440_000_000L).compactLabel())
         assertEquals("可用 0 GB/共1 GB", KiyoriDeviceStorageCapacity(1_000_000_000L, 0).compactLabel())

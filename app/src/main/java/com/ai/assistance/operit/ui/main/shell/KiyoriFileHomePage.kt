@@ -313,5 +313,12 @@ internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry, containerSize: Dp = 3
     }
     val icon = bitmap
     if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(containerSize).clip(KiyoriUiShapes.card))
-    else KiyoriSemanticIconBadge(entry.icon, entry.tone, null, containerSize = containerSize, iconSize = iconSize)
+    else KiyoriSemanticIconBadge(
+        entry.icon,
+        entry.tone,
+        null,
+        containerSize = containerSize,
+        iconSize = iconSize,
+        toneIsAuthoritative = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
+    )
 }

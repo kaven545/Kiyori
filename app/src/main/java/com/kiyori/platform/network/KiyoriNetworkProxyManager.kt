@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -125,6 +126,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     @Volatile private var browserWebViewRuntimeReady = false
     @Volatile private var systemVpnActive = false
     @Volatile private var systemVpnStateObserved = false
+    private val mutableSystemVpnActiveState = MutableStateFlow(false)
+    val systemVpnActiveState: StateFlow<Boolean> = mutableSystemVpnActiveState
     @Volatile private var browserSiteProxyDisabledProvider: ((String) -> Boolean)? = null
     @Volatile private var browserSiteProxyDisabledDomainsProvider: (() -> Set<String>)? = null
     private var lastHandledUnexpectedRuntimeGeneration: Long? = null
@@ -137,6 +140,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     val logEntries: StateFlow<List<KiyoriNetworkProxyLogEntry>> = proxyLog.entries
 
     init {
+        refreshSystemVpnState()
         observeUnexpectedRuntimeExit()
         observeSystemNetworks()
     }
@@ -331,7 +335,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                 // The restarted core may receive the same loopback port. Do not let a cached
                 // process-wide override make WebView keep trusting an endpoint whose owner died.
                 appliedWebViewProxyFingerprint = null
-                if (KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(currentConfig())) {
+                if (KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(currentConfig(), isSystemVpnActive())) {
                     // A runtime failure invalidates the previously published WebView endpoint
                     // before recovery starts. Otherwise a new navigation can escape through a
                     // dead mixed port while the recovery coroutine is still coordinating.
@@ -351,7 +355,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             automaticRecoveryWindowStartedAtEpochMillis = now
             automaticRecoveryAttemptsInWindow = 0
         }
-        val proxyRequired = KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(currentConfig())
+        val proxyRequired = KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(currentConfig(), isSystemVpnActive())
         val recoveryReadinessGeneration = beginReadinessAttempt()
         if (!proxyRequired) {
             proxyLog.info(
@@ -395,7 +399,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         try {
             mutationMutex.withLock {
                 val config = currentConfig()
-                if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+                if (!KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, isSystemVpnActive())) {
                     proxyLog.info(
                         "运行恢复",
                         "当前配置已不需要内嵌代理，跳过自动恢复 failedGeneration=${failedState.runtimeGeneration}",
@@ -557,8 +561,11 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     internal suspend fun refreshBrowserProxyOverride() =
         mutationMutex.withLock {
             val config = currentConfig()
-            if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+            if (!KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, isSystemVpnActive())) {
                 clearWebViewProxy()
+                if (isSystemVpnActive() && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+                    runtime.stop("system_vpn_auto_suspend")
+                }
                 return@withLock
             }
             val subscription =
@@ -596,12 +603,18 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         proxyLog.info(
             "运行协调",
             "开始协调 enabled=${config.enabled} proxyRequired=${KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)} " +
-                "vpnActive=${isSystemVpnActive()} vpnBypass=${config.allowConcurrentSystemVpn}",
+                "vpnActive=${isSystemVpnActive()} autoSuspended=${isSystemVpnActive() && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)}",
         )
-        if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+        if (!KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, isSystemVpnActive())) {
             try {
                 clearWebViewProxy()
-                runtime.stop("proxy_route_disabled")
+                runtime.stop(
+                    if (isSystemVpnActive() && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+                        "system_vpn_auto_suspend"
+                    } else {
+                        "proxy_route_disabled"
+                    },
+                )
                 completeReadinessSuccess(readinessGeneration)
             } catch (error: CancellationException) {
                 completeReadinessFailure(readinessGeneration, error)
@@ -672,7 +685,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         mutationMutex.withLock {
             val config = currentConfig()
             reconcileEnabledStateLocked(config)
-            if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) return@withLock null
+            if (!KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, isSystemVpnActive())) return@withLock null
             runtime.refreshActiveSnapshot()
         }
 
@@ -691,6 +704,36 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             throw error
         }
         return try {
+            if (isSystemVpnActive()) {
+                clearWebViewProxy()
+                runtime.stop("system_vpn_auto_suspend")
+                val client =
+                    OkHttpClient.Builder()
+                        .proxy(Proxy.NO_PROXY)
+                        .connectTimeout(10, TimeUnit.SECONDS)
+                        .readTimeout(15, TimeUnit.SECONDS)
+                        .callTimeout(20, TimeUnit.SECONDS)
+                        .build()
+                val request = Request.Builder().url(config.testUrl).get().build()
+                val startedAt = System.currentTimeMillis()
+                proxyLog.info("代理连通性", "检测到系统 VPN，使用系统网络测试自动接管路线")
+                return withContext(Dispatchers.IO) {
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw KiyoriNetworkException(
+                                KiyoriNetworkErrorCode.PROXY_CONNECT_FAILED,
+                                "The active system VPN returned HTTP ${response.code} for the connection test.",
+                            )
+                        }
+                        proxyLog.info(
+                            "代理连通性",
+                            "系统 VPN 自动接管测试完成 httpStatus=${response.code} elapsedMs=${elapsedSince(startedAt)}",
+                        )
+                        completeReadinessSuccess(readinessGeneration)
+                        response.code
+                    }
+                }
+            }
             val subscription =
                 KiyoriNetworkProxyPolicy.validateEmbeddedStart(config, isSystemVpnActive())
             val endpoint = runtime.ensureReady(
@@ -804,9 +847,15 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             }
         return when (route) {
             KiyoriNetworkRoute.Direct -> {
+                val routeName =
+                    if (systemVpnActive && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
+                        "SYSTEM_VPN"
+                    } else {
+                        "DIRECT"
+                    }
                 proxyLog.info(
                     "路由解析",
-                    "module=${module.name} route=DIRECT vpnActive=$systemVpnActive",
+                    "module=${module.name} route=$routeName vpnActive=$systemVpnActive",
                 )
                 ResolvedNetworkRoute(
                     config = config,
@@ -1282,7 +1331,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                 runtime.probeSnapshot(
                     subscription,
                     current.testUrl,
-                    current.allowConcurrentSystemVpn,
+                    current.allowConcurrentSystemVpn || isSystemVpnActive(),
                 )
             val refreshed =
                 subscription.copy(
@@ -1331,7 +1380,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         nodeName: String,
         testUrl: String,
     ): Pair<MihomoRuntimeSnapshot, Int> {
-        if (runtimeState.value.subscriptionId == subscription.id && runtimeState.value.phase == KiyoriMihomoRuntimePhase.RUNNING) {
+        if (!isSystemVpnActive() && runtimeState.value.subscriptionId == subscription.id && runtimeState.value.phase == KiyoriMihomoRuntimePhase.RUNNING) {
             val delay = runtime.testActiveNodeDelay(nodeName, testUrl)
             return runtime.refreshActiveSnapshot() to delay
         }
@@ -1339,7 +1388,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             subscription,
             nodeName,
             testUrl,
-            currentConfig().allowConcurrentSystemVpn,
+            currentConfig().allowConcurrentSystemVpn || isSystemVpnActive(),
         )
     }
 
@@ -1348,7 +1397,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         groupName: String,
         testUrl: String,
     ): Pair<MihomoRuntimeSnapshot, Map<String, Int>> {
-        if (runtimeState.value.subscriptionId == subscription.id && runtimeState.value.phase == KiyoriMihomoRuntimePhase.RUNNING) {
+        if (!isSystemVpnActive() && runtimeState.value.subscriptionId == subscription.id && runtimeState.value.phase == KiyoriMihomoRuntimePhase.RUNNING) {
             val delays = runtime.testActiveGroupDelays(groupName, testUrl)
             return runtime.refreshActiveSnapshot() to delays
         }
@@ -1356,7 +1405,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             subscription,
             groupName,
             testUrl,
-            currentConfig().allowConcurrentSystemVpn,
+            currentConfig().allowConcurrentSystemVpn || isSystemVpnActive(),
         )
     }
 
@@ -1440,6 +1489,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             }
         systemVpnActive = active
         systemVpnStateObserved = true
+        mutableSystemVpnActiveState.value = active
         return active
     }
 
@@ -1481,7 +1531,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             proxyLog.info("订阅下载", "首次导入 bootstrap=SYSTEM；允许系统 VPN 提供网络")
             return null
         }
-        if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) return null
+        if (!KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, isSystemVpnActive())) return null
         val active = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config, isSystemVpnActive())
         return runtime.ensureReady(
             active,
@@ -1942,6 +1992,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     private fun currentDiagnosticRoute(module: KiyoriNetworkModule): String {
         val config = runCatching { currentConfig() }.getOrNull() ?: return "UNKNOWN"
+        if (isSystemVpnActive() && KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) return "SYSTEM_VPN"
         return when (KiyoriNetworkProxyPolicy.effectiveMode(config, module)) {
             KiyoriNetworkConnectionMode.DIRECT -> "DIRECT"
             KiyoriNetworkConnectionMode.RULE -> "RULE"

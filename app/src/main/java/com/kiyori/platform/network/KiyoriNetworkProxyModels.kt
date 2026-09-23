@@ -324,6 +324,11 @@ object KiyoriNetworkProxyPolicy {
     fun requiresEmbeddedProxy(config: KiyoriNetworkProxyConfig): Boolean =
         config.enabled && hasConfiguredProxyRoute(config)
 
+    fun shouldRunEmbeddedProxy(
+        config: KiyoriNetworkProxyConfig,
+        isSystemVpnActive: Boolean,
+    ): Boolean = requiresEmbeddedProxy(config) && !isSystemVpnActive
+
     fun activeSubscription(config: KiyoriNetworkProxyConfig): KiyoriProxySubscription? =
         config.activeSubscriptionId?.let { activeId ->
             config.subscriptions.firstOrNull { subscription -> subscription.id == activeId }
@@ -346,6 +351,9 @@ object KiyoriNetworkProxyPolicy {
         isSystemVpnActive: Boolean,
     ): KiyoriNetworkRoute {
         validateSchema(config)
+        // 系统 VPN 活跃时让 Android 把应用流量交给该 VPN，避免内嵌核心出站再次
+        // 被外部 TUN 接管形成嵌套代理。配置中的 enabled 保持不变，VPN 消失后恢复。
+        if (isSystemVpnActive) return KiyoriNetworkRoute.Direct
         return when (effectiveMode(config, module, scriptPackageName)) {
             KiyoriNetworkConnectionMode.DIRECT -> KiyoriNetworkRoute.Direct
             KiyoriNetworkConnectionMode.RULE,

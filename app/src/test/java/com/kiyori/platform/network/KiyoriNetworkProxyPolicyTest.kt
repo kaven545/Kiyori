@@ -186,7 +186,7 @@ class KiyoriNetworkProxyPolicyTest {
     }
 
     @Test
-    fun `proxy route requires subscription and rejects unconfirmed vpn`() {
+    fun `proxy route requires subscription and uses system vpn when active`() {
         val missing =
             KiyoriNetworkProxyConfig(
                 enabled = true,
@@ -198,18 +198,17 @@ class KiyoriNetworkProxyPolicyTest {
                 KiyoriNetworkProxyPolicy.resolve(missing, KiyoriNetworkModule.BROWSER, isSystemVpnActive = false)
             }.code,
         )
-        val vpnError =
-            assertThrows(KiyoriNetworkException::class.java) {
-                KiyoriNetworkProxyPolicy.resolve(
-                    missing.copy(
-                        subscriptions = listOf(usableSubscription()),
-                        activeSubscriptionId = "subscription-1",
-                    ),
-                    KiyoriNetworkModule.BROWSER,
-                    isSystemVpnActive = true,
-                )
-            }
-        assertEquals(KiyoriNetworkErrorCode.VPN_CONFLICT, vpnError.code)
+        assertEquals(
+            KiyoriNetworkRoute.Direct,
+            KiyoriNetworkProxyPolicy.resolve(
+                missing.copy(
+                    subscriptions = listOf(usableSubscription()),
+                    activeSubscriptionId = "subscription-1",
+                ),
+                KiyoriNetworkModule.BROWSER,
+                isSystemVpnActive = true,
+            ),
+        )
     }
 
     @Test

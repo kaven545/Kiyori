@@ -6,6 +6,7 @@
 
 - 主进程 `KiyoriNetworkProxyManager` 持有加密 schema-5 配置与唯一 Mihomo。`AI_SERVICES / AI_TOOLS / BROWSER / DOWNLOADS / PLAYER / SCRIPTS / APP_SERVICES` 统一遵循 `RULE / GLOBAL / DIRECT`。
 - `RULE` 在保留的订阅规则前应用自定义匹配；`GLOBAL` 使用 `KIYORI_APP_PROXY`；`DIRECT` 只绕过应用内代理，仍可能经过 Android 系统 VPN。
+- 检测到 Android 系统 VPN 时，所有原本需要内嵌代理的模块临时切到系统网络路径，停止唯一 Mihomo 并清除 WebView 覆盖；持久化的 `enabled` 与路由配置保持不变，VPN 消失后由网络 callback 自动恢复。
 - 仅传统 JsEngine 脚本可按已安装包设置 `INHERIT / DIRECT / PROXY`，包含停用但可执行的包；ToolPkg 属于 `AI_TOOLS`，不冒充传统脚本。
 - 当前网站显式禁用代理对该完整域名及其子域名具有最高应用代理优先级，不绕过系统 VPN。
 - 加密配置跨进程读取时同时比较文件 metadata 与加密头/随机 IV，避免播放器进程读到旧保存结果。
@@ -30,9 +31,7 @@
 - 设置页临时订阅探测在 IO 块内交还资源句柄；取消跨调度器返回或测速后，仍以不可取消清理
   关闭该探测进程并清除私有目录。取消保持取消语义，不冒充订阅下载失败或主核心错误。
 - 自定义规则独立保存，订阅更新只替换订阅规则；不覆盖自定义规则。
-- 默认拒绝与外部系统 VPN 并存；用户明确允许后，内嵌核心的出站不再嵌套进系统 VPN，
-  路径为应用 → Kiyori Mihomo → 应用内出站底座 → 物理网络 → 节点。模块 `DIRECT` 不受该开关影响，
-  仍可能经过系统 VPN。
+- 外部系统 VPN 活跃时不与内嵌核心同时承载应用流量，避免 Clash TUN 再次接管 Mihomo 出站形成嵌套代理；应用请求交给系统 VPN，内部启用偏好保留并在 VPN 消失后恢复。模块 `DIRECT` 也仍走 Android 系统网络。
 - 出站底座是主进程内的回环 SOCKS5 中继，与核心进程同生共死，随机端口且只接受随机用户名口令；
   监听地址固定为运行配置写给核心的 `127.0.0.1`，不使用 `InetAddress.getLoopbackAddress()`
   （Android 上是 `::1`，核心只会得到 connection refused）。启动阶段应用先自己完成一次握手，
@@ -56,7 +55,7 @@
   不因某个请求的一次控制面超时停止所有连接。启动就绪检查与既有后台连续健康检查继续生效，
   请求本身的连接失败原样返回，不自动重发；日志中的健康字段仍是最近探测快照。
 - `enabled=true` 只允许在当前订阅存在、清洗配置非空且具有 root route 时持久化；从关闭切到开启、导入、替换、切换和编辑订阅均在保存前用包含订阅规则与当前自定义规则的 RULE runtime 执行 Mihomo `-t`。
-- 系统网络 callback 合并网络增删及能力变化，在既有 `mutationMutex` 内重读最新配置与全部网络的 VPN transport 后协调。VPN 冲突停止核心并清理 WebView 覆盖；不创建第二核心或静默直连。
+- 系统网络 callback 合并网络增删及能力变化，在既有 `mutationMutex` 内重读最新配置与全部网络的 VPN transport 后协调。检测到 VPN 时停止核心、清理 WebView 覆盖并自动切给系统 VPN；VPN 消失后重启核心并恢复 WebView 覆盖，不修改已保存设置。
 - 首个真实 WebView 完成 provider、能力和脚本桥初始化后安装进程代理覆盖；就绪前阻止远程主文档，包括恢复、Back、Forward、Refresh。`about:`、`file:` 等本地文档不等待。
 - 协调失败使导航明确失败；之后成功配置会发布新 generation，允许后续导航。
 - `UNEXPECTED_PROCESS_EXIT` 与连续两次 `HEALTH_CHECK_FAILED` 进入同一恢复协调；显式关闭、VPN 冲突、配置替换和启动失败不冒充该触发器。

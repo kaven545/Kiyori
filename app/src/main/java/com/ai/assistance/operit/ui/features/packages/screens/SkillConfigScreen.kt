@@ -84,7 +84,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -1047,7 +1049,7 @@ private fun SkillListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accentColor = MaterialTheme.colorScheme.primary
+    val accentColor = KiyoriSemanticTone.ORANGE.resolveColors().icon
     var visibleToAi by remember(skill.name) {
         mutableStateOf(skillVisibilityPreferences.isSkillVisibleToAi(skill.name))
     }

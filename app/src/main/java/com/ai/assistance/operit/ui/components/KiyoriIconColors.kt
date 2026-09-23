@@ -6,20 +6,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.kiyoriIconRole
 import com.kiyori.design.theme.resolveKiyoriIconColors
-import com.kiyori.design.theme.resolveColors
 
 /** 只用于中性表面上的功能图标。按钮前景、状态、用户自选颜色由原调用方保留。 */
 @Composable
 internal fun kiyoriIconColors(
     imageVector: ImageVector,
     tone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
-) = kiyoriIconRole(imageVector.name).let { role ->
-    if (role != null) {
-        resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    } else tone.resolveColors()
-}
+    toneIsAuthoritative: Boolean = false,
+) = resolveKiyoriIconColors(
+    iconName = imageVector.name,
+    tone = tone,
+    isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+    toneIsAuthoritative = toneIsAuthoritative,
+)
 
 @Composable
 internal fun kiyoriIconColor(imageVector: ImageVector): Color = kiyoriIconColors(imageVector).icon

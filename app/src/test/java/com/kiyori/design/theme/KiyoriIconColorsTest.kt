@@ -43,6 +43,28 @@ class KiyoriIconColorsTest {
     }
 
     @Test
+    fun `explicit page tones override generic glyph identities only when requested`() {
+        for (dark in listOf(false, true)) {
+            assertEquals(
+                resolveKiyoriSemanticColors(KiyoriSemanticTone.PINK, dark),
+                resolveKiyoriIconColors("Extension", KiyoriSemanticTone.PINK, dark, toneIsAuthoritative = true),
+            )
+            assertEquals(
+                resolveKiyoriSemanticColors(KiyoriSemanticTone.PURPLE, dark),
+                resolveKiyoriIconColors("Apps", KiyoriSemanticTone.PURPLE, dark, toneIsAuthoritative = true),
+            )
+            assertEquals(
+                resolveKiyoriSemanticColors(KiyoriSemanticTone.RED, dark),
+                resolveKiyoriIconColors("RestoreFromTrash", KiyoriSemanticTone.RED, dark, toneIsAuthoritative = true),
+            )
+            assertEquals(
+                resolveKiyoriIconColors(KiyoriIconRole.TOOLS, dark),
+                resolveKiyoriIconColors("Apps", KiyoriSemanticTone.PURPLE, dark),
+            )
+        }
+    }
+
+    @Test
     fun `related file and content glyphs keep cross surface identities`() {
         listOf("Download" to "FileDownload", "Folder" to "FolderOpen", "AudioFile" to "MusicNote",
             "VideoFile" to "PlayCircle", "Code" to "DataObject", "Description" to "InsertDriveFile",

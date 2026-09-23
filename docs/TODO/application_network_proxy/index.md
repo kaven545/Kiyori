@@ -11,6 +11,7 @@ date: 2026-08-23
 <details>
 <summary>本页导航</summary>
 
+- [2026-09-23 系统 VPN 自动接管](#2026-09-23-系统-vpn-自动接管)
 - [2026-09-15 系统 VPN 并存出站底座](#2026-09-15-系统-vpn-并存出站底座)
 - [2026-09-14 内置代理导致 AI 流中断](#2026-09-14-内置代理导致-ai-流中断)
 - [2026-09-07 系统兼容性、路由与设置完整性](#2026-09-07-系统兼容性路由与设置完整性)
@@ -44,6 +45,26 @@ date: 2026-08-23
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-09-23 系统 VPN 自动接管
+
+### 目标与决策
+
+用户反馈：Kiyori 内嵌代理与外部 Clash 同时开启时，网页和 AI 对话仍会失败；即使打开“允许与系统 VPN 并存”也未解决。
+2026-09-15 的日志已证明 Mihomo 核心与本地端口健康，但其出站仍可能被 Clash TUN 再次接管并超时。并存出站底座不能覆盖所有设备的 VPN 路由策略，因此改为系统 VPN 优先。
+
+系统检测到 Android VPN transport 后，应用请求不再进入内嵌 Mihomo：停止唯一核心、清除 WebView 代理覆盖，让 AI、Browser、下载等模块遵循 Android 系统 VPN 的网络路由。`enabled`、节点、规则和订阅保持不变；VPN 消失时沿用现有网络 callback 重启核心并恢复 WebView 覆盖。设置页显示实时检测状态。仅系统 VPN/TUN 可被识别；仅开放本机代理端口的外部工具仍不会被扫描或接管。
+
+“允许与系统 VPN 并存”控件改为自动接管说明；schema 中的 `allowConcurrentSystemVpn` 保留，避免重写既有加密配置。节点/策略组测速使用独立探测流程，检测到 VPN 时仍可使用现有绕行底座。
+
+### 本轮验证
+
+- 状态：实现与本机构建完成后，仍需目标设备连接真实外部 Clash，检查启停切换、AI 请求和网页导航；本专项继续保持 `verification_pending`。
+- 回归测试源码已更新 VPN 活跃时的全模块路由期望；按当前验证范围未单独运行单元测试。
+- `git diff --check`：PASS。
+- `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：PASS，2026-09-23；唯一 Debug launcher、脚本代理 runtime 与播放器 runtime packaging 门禁通过。
+- `app/build/outputs/apk/debug/app-debug.apk`：`com.kiyori / 45 / 0.1.0`，586239390 bytes，SHA-256 `F64D52B20644C4D543D961066CB299C3DE504D2425421806EE9AA8A785D5E077`；aapt 元数据、zipalign 16 KB 检查和 APK v2 单 signer 检查通过。
+- 未安装 APK、未启动/停止外部 Clash、未执行 AI 或真实网页请求；设备切换与请求验收仍待完成。
 
 ## 2026-09-15 系统 VPN 并存出站底座
 

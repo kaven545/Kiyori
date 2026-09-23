@@ -26,8 +26,9 @@ fun KiyoriSemanticIconBadge(
     iconSize: Dp = 22.dp,
     shape: Shape = RoundedCornerShape(12.dp),
     enabled: Boolean = true,
+    toneIsAuthoritative: Boolean = false,
 ) {
-    val colors = kiyoriIconColors(imageVector, tone)
+    val colors = kiyoriIconColors(imageVector, tone, toneIsAuthoritative)
     val alpha = if (enabled) 1f else 0.38f
     Surface(
         modifier = modifier.size(containerSize),
