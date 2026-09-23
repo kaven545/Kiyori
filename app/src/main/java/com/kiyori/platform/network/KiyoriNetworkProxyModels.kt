@@ -15,6 +15,27 @@ enum class KiyoriNetworkModule {
     APP_SERVICES,
 }
 
+/**
+ * External routes that Android actually applies to this process. VPN presence on the device
+ * alone is insufficient because a VPN can exclude individual applications.
+ */
+data class KiyoriExternalNetworkRouteState(
+    val appDefaultNetworkUsesVpn: Boolean = false,
+    val systemHttpProxyConfigured: Boolean = false,
+) {
+    val isActiveForApp: Boolean
+        get() = appDefaultNetworkUsesVpn || systemHttpProxyConfigured
+
+    val routeLabel: String
+        get() =
+            when {
+                appDefaultNetworkUsesVpn && systemHttpProxyConfigured -> "SYSTEM_VPN_PROXY"
+                appDefaultNetworkUsesVpn -> "SYSTEM_VPN"
+                systemHttpProxyConfigured -> "SYSTEM_PROXY"
+                else -> "DIRECT"
+            }
+}
+
 @Serializable
 enum class KiyoriNetworkConnectionMode {
     RULE,
@@ -327,7 +348,8 @@ object KiyoriNetworkProxyPolicy {
     fun shouldRunEmbeddedProxy(
         config: KiyoriNetworkProxyConfig,
         isSystemVpnActive: Boolean,
-    ): Boolean = requiresEmbeddedProxy(config) && !isSystemVpnActive
+        isSystemProxyActive: Boolean = false,
+    ): Boolean = requiresEmbeddedProxy(config) && !isSystemVpnActive && !isSystemProxyActive
 
     fun activeSubscription(config: KiyoriNetworkProxyConfig): KiyoriProxySubscription? =
         config.activeSubscriptionId?.let { activeId ->
@@ -349,11 +371,12 @@ object KiyoriNetworkProxyPolicy {
         module: KiyoriNetworkModule,
         scriptPackageName: String? = null,
         isSystemVpnActive: Boolean,
+        isSystemProxyActive: Boolean = false,
     ): KiyoriNetworkRoute {
         validateSchema(config)
-        // 系统 VPN 活跃时让 Android 把应用流量交给该 VPN，避免内嵌核心出站再次
-        // 被外部 TUN 接管形成嵌套代理。配置中的 enabled 保持不变，VPN 消失后恢复。
-        if (isSystemVpnActive) return KiyoriNetworkRoute.Direct
+        // 外部路由只接管本应用确实可用的 VPN 默认网络或系统 HTTP 代理。
+        // VPN TUN 由 Android 默认网络传输；HTTP 代理由系统 ProxySelector 选择。
+        if (isSystemVpnActive || isSystemProxyActive) return KiyoriNetworkRoute.Direct
         return when (effectiveMode(config, module, scriptPackageName)) {
             KiyoriNetworkConnectionMode.DIRECT -> KiyoriNetworkRoute.Direct
             KiyoriNetworkConnectionMode.RULE,

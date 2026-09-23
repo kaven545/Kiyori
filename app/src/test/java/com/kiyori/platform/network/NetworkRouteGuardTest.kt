@@ -24,7 +24,7 @@ class NetworkRouteGuardTest {
             val content = "data: already streaming\n\ndata: completed\n\n"
             server.enqueue(MockResponse().setBody(content).throttleBody(1, 20, TimeUnit.MILLISECONDS))
             server.enqueue(MockResponse().setBody("fresh connection"))
-            val expected = AtomicReference(Proxy.NO_PROXY)
+            val expected = AtomicReference(listOf(Proxy.NO_PROXY))
             val connections = mutableListOf<Connection>()
             val client = OkHttpClient.Builder()
                 .protocols(listOf(Protocol.H2_PRIOR_KNOWLEDGE))
@@ -39,7 +39,7 @@ class NetworkRouteGuardTest {
                 client.newCall(Request.Builder().url(server.url("/stream")).build()).execute().use { first ->
                     val body = first.body!!.source()
                     assertEquals('d'.code.toByte(), body.readByte())
-                    expected.set(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9)))
+                    expected.set(listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9))))
                     assertThrows(IOException::class.java) {
                         client.newCall(Request.Builder().url(server.url("/must-not-send")).build()).execute().close()
                     }
@@ -49,7 +49,7 @@ class NetworkRouteGuardTest {
                     assertEquals(1, server.requestCount)
                     // 单纯抛出 IOException 会让 H2 旧连接继续驻留池中，后续请求反复命中并失败。
                     // 退役必须同时保证下一请求获取新连接，不能以保护在途流为由留下不可用的池项。
-                    expected.set(Proxy.NO_PROXY)
+                    expected.set(listOf(Proxy.NO_PROXY))
                     client.newCall(Request.Builder().url(server.url("/fresh")).build()).execute().use {
                         assertEquals("fresh connection", it.body!!.string())
                     }
@@ -58,6 +58,27 @@ class NetworkRouteGuardTest {
                     assertEquals(content.substring(1), body.readUtf8())
                     assertEquals(2, server.requestCount)
                 }
+            } finally {
+                client.connectionPool.evictAll()
+                client.dispatcher.executorService.shutdownNow()
+            }
+        }
+    }
+
+    @Test
+    fun `pooled route remains valid when PAC offers it as a fallback candidate`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("accepted fallback"))
+            val proxyFallback = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9))
+            val client = OkHttpClient.Builder()
+                .proxy(Proxy.NO_PROXY)
+                .addNetworkInterceptor(networkRouteGuard { listOf(proxyFallback, Proxy.NO_PROXY) })
+                .build()
+            try {
+                client.newCall(Request.Builder().url(server.url("/pac-fallback")).build()).execute().use {
+                    assertEquals("accepted fallback", it.body!!.string())
+                }
+                assertEquals(1, server.requestCount)
             } finally {
                 client.connectionPool.evictAll()
                 client.dispatcher.executorService.shutdownNow()

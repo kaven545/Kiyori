@@ -66,6 +66,21 @@ date: 2026-08-23
 - `app/build/outputs/apk/debug/app-debug.apk`：`com.kiyori / 45 / 0.1.0`，586239390 bytes，SHA-256 `F64D52B20644C4D543D961066CB299C3DE504D2425421806EE9AA8A785D5E077`；aapt 元数据、zipalign 16 KB 检查和 APK v2 单 signer 检查通过。
 - 未安装 APK、未启动/停止外部 Clash、未执行 AI 或真实网页请求；设备切换与请求验收仍待完成。
 
+### 2026-09-23 日志复核与路由修正
+
+用户补充的当前进程日志显示，自动接管已经触发：内部 Mihomo 停止成功，后续 AI 请求标记为 `SYSTEM_VPN`。失败发生在接管之后，多个 POST 请求以 `ConnectException` 很快连接到同一合成地址 `198.18.0.34:443` 失败。日志能确认 Kiyori 不再经内嵌核心，但不能单独证明 Clash 的应用分流、DNS 映射或规则最终如何处理该连接。
+
+源码复核发现两个未闭合的系统路由边界：VPN 检测枚举设备上的任意 VPN，无法区分 VPN 是否实际作用于 Kiyori；请求在系统接管时固定选择 `Proxy.NO_PROXY`，会绕过 Android 配置的静态 HTTP 代理或 PAC。补充修正改为观察 Kiyori UID 的默认网络、静态/PAC 系统代理及代理变化，并在外部路由生效期间暂停唯一 Mihomo、清理 WebView 覆盖，外部路由消失后自动恢复。OkHttp、订阅下载和播放器路径使用相同的系统路由语义；PAC 多候选及回退列表由连接复用守卫完整比较。`198.18.0.34` 不按私网地址直连绕过，保留给外部路由处理。
+
+本轮增加系统路由策略矩阵、系统代理/PAC 选择器委派、合成地址和多候选连接守卫覆盖。目标设备的 Clash 接管后 AI、网页请求及关闭恢复仍需现场复测；即使路由交接正确，外部 Clash 对假 IP 的处理规则仍属于设备侧链路验收范围。
+
+本轮本机验证：
+
+- 四个网络代理相关测试类共 27 项通过。
+- `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过，单 Debug launcher 与脚本代理、播放器 runtime packaging 检查通过；`check_formal_readiness.py --repository . --require-main` 通过。
+- Debug APK 为 `com.kiyori / 45 / 0.1.0`，586804523 bytes，SHA-256 `7387B1058158DCBAFC0F58007ECE90B665A948E03643157469C8A3A52E76C7EE`；16 KB zipalign 与 APK v2 单 signer 验证通过。
+- 未安装 APK 或连接真实外部 Clash，AI/网页请求和启停恢复仍需目标设备验收，专项保持 `verification_pending`。
+
 ## 2026-09-15 系统 VPN 并存出站底座
 
 现场输入（当前进程代理日志，已脱敏）：内嵌代理与外部 Clash 同时开启，`代理局域网地址` 与

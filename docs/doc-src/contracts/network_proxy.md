@@ -5,10 +5,10 @@
 ## 单一配置与路由
 
 - 主进程 `KiyoriNetworkProxyManager` 持有加密 schema-5 配置与唯一 Mihomo。`AI_SERVICES / AI_TOOLS / BROWSER / DOWNLOADS / PLAYER / SCRIPTS / APP_SERVICES` 统一遵循 `RULE / GLOBAL / DIRECT`。
-- `RULE` 在保留的订阅规则前应用自定义匹配；`GLOBAL` 使用 `KIYORI_APP_PROXY`；`DIRECT` 只绕过应用内代理，仍可能经过 Android 系统 VPN。
-- 检测到 Android 系统 VPN 时，所有原本需要内嵌代理的模块临时切到系统网络路径，停止唯一 Mihomo 并清除 WebView 覆盖；持久化的 `enabled` 与路由配置保持不变，VPN 消失后由网络 callback 自动恢复。
+- `RULE` 在保留的订阅规则前应用自定义匹配；`GLOBAL` 使用 `KIYORI_APP_PROXY`；`DIRECT` 只绕过应用内代理，仍遵循 Android 系统 VPN 和 HTTP/PAC 代理。
+- Android 实际应用于 Kiyori 默认网络的系统 VPN，或 Android 默认 HTTP/PAC 代理接管时，所有原本需要内嵌代理的模块临时切到系统网络路径，停止唯一 Mihomo 并清除 WebView 覆盖；持久化的 `enabled` 与路由配置保持不变，外部路由关闭后自动恢复。按应用分流并排除 Kiyori 的 VPN 不触发暂停。
 - 仅传统 JsEngine 脚本可按已安装包设置 `INHERIT / DIRECT / PROXY`，包含停用但可执行的包；ToolPkg 属于 `AI_TOOLS`，不冒充传统脚本。
-- 当前网站显式禁用代理对该完整域名及其子域名具有最高应用代理优先级，不绕过系统 VPN。
+- 当前网站显式禁用 Kiyori 内嵌代理对该完整域名及其子域名生效，但不绕过仍适用于 Kiyori 的 Android 系统 VPN 或 HTTP/PAC 代理。
 - 加密配置跨进程读取时同时比较文件 metadata 与加密头/随机 IV，避免播放器进程读到旧保存结果。
 - 下载任务在 HEAD、Range、分段和重试之间冻结一个路由快照；URLConnection 与 OkHttp 使用相同的 loopback/私网旁路规则。
 
@@ -31,7 +31,7 @@
 - 设置页临时订阅探测在 IO 块内交还资源句柄；取消跨调度器返回或测速后，仍以不可取消清理
   关闭该探测进程并清除私有目录。取消保持取消语义，不冒充订阅下载失败或主核心错误。
 - 自定义规则独立保存，订阅更新只替换订阅规则；不覆盖自定义规则。
-- 外部系统 VPN 活跃时不与内嵌核心同时承载应用流量，避免 Clash TUN 再次接管 Mihomo 出站形成嵌套代理；应用请求交给系统 VPN，内部启用偏好保留并在 VPN 消失后恢复。模块 `DIRECT` 也仍走 Android 系统网络。
+- 外部系统 VPN 活跃时不与内嵌核心同时承载应用流量，避免 Clash TUN 再次接管 Mihomo 出站形成嵌套代理；应用请求使用 Android 默认网络。Android 配有静态 HTTP 代理或 PAC 时遵循平台 `ProxySelector` 的实时结果和候选顺序；模块 `DIRECT` 也仍受 Android 系统网络及系统代理影响。
 - 出站底座是主进程内的回环 SOCKS5 中继，与核心进程同生共死，随机端口且只接受随机用户名口令；
   监听地址固定为运行配置写给核心的 `127.0.0.1`，不使用 `InetAddress.getLoopbackAddress()`
   （Android 上是 `::1`，核心只会得到 connection refused）。启动阶段应用先自己完成一次握手，
@@ -46,7 +46,7 @@
 - 并存模式下核心使用固定的明文解析器并强制经过底座（同一地址各提供 UDP 与 TCP 一条路径），
   不保留订阅自带的 DoH 与 `fake-ip`：DoH 需要一次隧道内的引导解析，正是要避免的输入。
   该模式是 runtime 指纹的一部分，切换开关会重建核心而不是复用旧进程。
-- 首次 URL 导入在没有 active subscription 时使用 Android 系统网络，因此可以由系统 VPN 提供可达性；已有活动订阅且需要内嵌代理时，更新必须使用当前 Kiyori 路由，失败不会静默改走直连。外部 Clash 只开放本机 mixed-port 而未接入 Android VPN/TUN 时，Kiyori 不扫描或自动接管该端口。
+- 首次 URL 导入在没有 active subscription 时使用 Android 系统网络，因此可以由系统 VPN 或系统 HTTP/PAC 代理提供可达性；已有活动订阅且需要内嵌代理时，更新必须使用当前 Kiyori 路由，失败不会静默改走直连。外部 Clash 只开放本机 mixed-port、没有接入 Android VPN/TUN 且未配置系统 HTTP/PAC 代理时，Kiyori 不扫描或自动接管该端口。
 
 ## 启动与恢复
 
@@ -55,7 +55,8 @@
   不因某个请求的一次控制面超时停止所有连接。启动就绪检查与既有后台连续健康检查继续生效，
   请求本身的连接失败原样返回，不自动重发；日志中的健康字段仍是最近探测快照。
 - `enabled=true` 只允许在当前订阅存在、清洗配置非空且具有 root route 时持久化；从关闭切到开启、导入、替换、切换和编辑订阅均在保存前用包含订阅规则与当前自定义规则的 RULE runtime 执行 Mihomo `-t`。
-- 系统网络 callback 合并网络增删及能力变化，在既有 `mutationMutex` 内重读最新配置与全部网络的 VPN transport 后协调。检测到 VPN 时停止核心、清理 WebView 覆盖并自动切给系统 VPN；VPN 消失后重启核心并恢复 WebView 覆盖，不修改已保存设置。
+- 应用默认网络 callback 与系统代理变化广播合并网络、VPN 能力、静态 HTTP 代理及 PAC 变化，在既有 `mutationMutex` 内重读最新配置后协调。外部路由接管时停止核心、清理 WebView 覆盖；路由消失后重启核心并恢复 WebView 覆盖，不修改已保存设置。
+- OkHttp 与订阅请求在系统接管期间遵循 Android `ProxySelector`，保留 PAC 返回的多个候选及回退顺序；连接复用守卫只接受当前候选集合中的物理路由。播放器经主进程桥接以使用相同的系统代理选择；TUN-only 路径继续使用默认 Android 网络。
 - 首个真实 WebView 完成 provider、能力和脚本桥初始化后安装进程代理覆盖；就绪前阻止远程主文档，包括恢复、Back、Forward、Refresh。`about:`、`file:` 等本地文档不等待。
 - 协调失败使导航明确失败；之后成功配置会发布新 generation，允许后续导航。
 - `UNEXPECTED_PROCESS_EXIT` 与连续两次 `HEALTH_CHECK_FAILED` 进入同一恢复协调；显式关闭、VPN 冲突、配置替换和启动失败不冒充该触发器。

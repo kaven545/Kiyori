@@ -99,6 +99,7 @@ import com.ai.assistance.operit.ui.features.packages.screens.toImageVector
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.network.KiyoriExternalNetworkRouteState
 import com.kiyori.platform.network.KiyoriMihomoProbePhase
 import com.kiyori.platform.network.KiyoriMihomoRuntimePhase
 import com.kiyori.platform.network.KiyoriNetworkConnectionMode
@@ -242,10 +243,9 @@ internal fun KiyoriNetworkProxySettingsPage(
     val runtimeState by manager.runtimeState.collectAsState()
     val probeState by manager.probeState.collectAsState()
     val proxyLogs by manager.logEntries.collectAsState()
-    val systemVpnActive by manager.systemVpnActiveState.collectAsState()
+    val externalRouteState by manager.externalNetworkRouteState.collectAsState()
     val config = (storeState as? KiyoriNetworkProxyStoreState.Ready)?.config
     val activeSubscription = config?.let(KiyoriNetworkProxyPolicy::activeSubscription)
-    val internalProxyRequired = config?.let(KiyoriNetworkProxyPolicy::requiresEmbeddedProxy) == true
 
     var activeOperation by remember { mutableStateOf<NetworkProxyOperation?>(null) }
     var feedback by remember { mutableStateOf<NetworkProxyFeedback?>(null) }
@@ -597,7 +597,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                             config,
                             runtimeState.phase,
                             activeSubscription,
-                            systemVpnActive,
+                            externalRouteState,
                         ),
                         kind = KiyoriSettingsRowKind.TOGGLE,
                         icon = Icons.Default.VpnKey,
@@ -718,7 +718,7 @@ internal fun KiyoriNetworkProxySettingsPage(
             item(key = "network_proxy_overview_advanced") {
                 KiyoriSettingsGroupSection(
                     title = "网络选项",
-                    description = "系统 VPN 开启时应用请求遵循其路由；VPN 关闭后恢复应用内代理。",
+                    description = "系统 VPN 或 Android HTTP/PAC 代理接管时暂停内嵌代理；外部路由关闭后自动恢复。",
                 ) {
                     KiyoriSettingsRow(
                         title = "代理日志",
@@ -753,12 +753,12 @@ internal fun KiyoriNetworkProxySettingsPage(
                     )
                     KiyoriSettingsDivider()
                     Text(
-                        text = when {
-                            systemVpnActive && internalProxyRequired ->
-                                "已检测到系统 VPN：Kiyori 请求遵循系统 VPN 路由，内嵌代理配置保留并会在 VPN 关闭后自动恢复。"
-                            systemVpnActive -> "已检测到系统 VPN：Kiyori 网络请求遵循系统 VPN 的路由配置。"
-                            else -> "检测到系统 VPN 后，Kiyori 会自动暂停内嵌代理并遵循系统 VPN 路由；VPN 关闭后自动恢复，不会清除代理配置。"
-                        },
+                        text =
+                            if (externalRouteState.isActiveForApp) {
+                                "已检测到${externalSystemRouteLabel(externalRouteState)}：Kiyori 请求遵循 Android 系统路由，内嵌代理配置保留；外部路由关闭后自动恢复。"
+                            } else {
+                                "当系统 VPN 实际作用于 Kiyori，或 Android 配置 HTTP/PAC 代理时，应用会自动暂停内嵌代理并使用系统路由；所有外部路由关闭后自动恢复。按应用分流且排除 Kiyori 的 VPN 不会触发暂停。"
+                            },
                         color = LocalKiyoriSettingsColors.current.secondaryText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -1839,20 +1839,29 @@ private fun networkProxyRuntimeDescription(
     config: KiyoriNetworkProxyConfig?,
     phase: KiyoriMihomoRuntimePhase,
     activeSubscription: KiyoriProxySubscription?,
-    systemVpnActive: Boolean,
+    externalRouteState: KiyoriExternalNetworkRouteState,
 ): String =
     when {
         config == null -> "加密配置不可读取，可在本页重置"
         !KiyoriNetworkProxyPolicy.canEnable(config) -> "请先导入并选择有效订阅，才能启用应用内代理"
-        !config.enabled -> "已关闭；Kiyori 使用系统网络或外部 VPN"
-        !KiyoriNetworkProxyPolicy.hasConfiguredProxyRoute(config) -> "已开启；当前所有模块均配置为直连"
-        systemVpnActive -> "已开启；系统 VPN 接管中，VPN 关闭后自动恢复内嵌代理"
+        !config.enabled -> "已关闭；Kiyori 使用 Android 系统网络与系统代理"
+        !KiyoriNetworkProxyPolicy.hasConfiguredProxyRoute(config) -> "已开启；Kiyori 代理模块均直连，仍遵循 Android 系统路由"
+        externalRouteState.isActiveForApp ->
+            "已开启；${externalSystemRouteLabel(externalRouteState)}接管中，外部路由关闭后自动恢复内嵌代理"
         activeSubscription == null -> "已开启；需要选择当前订阅"
         phase == KiyoriMihomoRuntimePhase.RUNNING -> "运行中 · ${networkProxyConnectionModeLabel(config.defaultMode)} · ${activeSubscription.displayName}"
         phase == KiyoriMihomoRuntimePhase.STARTING -> "正在启动 ${activeSubscription.displayName}"
         phase == KiyoriMihomoRuntimePhase.STOPPING -> "正在停止内嵌 Mihomo"
         phase == KiyoriMihomoRuntimePhase.ERROR -> "运行失败；设置仍保留"
         else -> "已开启；等待代理模块发起请求"
+    }
+
+private fun externalSystemRouteLabel(state: KiyoriExternalNetworkRouteState): String =
+    when {
+        state.appDefaultNetworkUsesVpn && state.systemHttpProxyConfigured -> "系统 VPN 与 HTTP/PAC 代理"
+        state.appDefaultNetworkUsesVpn -> "系统 VPN"
+        state.systemHttpProxyConfigured -> "Android HTTP/PAC 代理"
+        else -> "Android 系统网络"
     }
 
 private fun networkProxyConnectionModeLabel(mode: KiyoriNetworkConnectionMode): String =
@@ -1897,7 +1906,7 @@ private fun networkProxyUserMessage(error: KiyoriNetworkException): String =
         KiyoriNetworkErrorCode.SUBSCRIPTION_NOT_FOUND -> "订阅已不存在，请刷新订阅库。"
         KiyoriNetworkErrorCode.SUBSCRIPTION_IN_USE -> "该订阅正在被代理路线使用，请先切换订阅或关闭应用内代理。"
         KiyoriNetworkErrorCode.VPN_CONFLICT ->
-            "检测到系统 VPN；Kiyori 请求会遵循系统 VPN 路由，内嵌代理设置会在 VPN 关闭后恢复。"
+            "检测到外部系统路由；Kiyori 请求会遵循 Android 系统路由，内嵌代理设置会在外部路由关闭后恢复。"
         KiyoriNetworkErrorCode.CORE_MISSING -> "当前 APK 未包含内嵌 Mihomo 核心。"
         KiyoriNetworkErrorCode.CORE_START_FAILED -> "内嵌 Mihomo 无法启动或 Controller 不可用。"
         KiyoriNetworkErrorCode.GROUP_SELECTION_INVALID -> "策略组或所选项目已失效，请刷新节点后重新选择。"

@@ -33,7 +33,7 @@ internal class PlayerMediaTransportResolver(context: Context) : AutoCloseable {
             KiyoriNetworkProxyManager
                 .getInstance(appContext)
                 .resolveTransportRouteBlocking(KiyoriNetworkModule.PLAYER)
-        if (route.route == KiyoriNetworkRoute.Direct) {
+        if (route.route == KiyoriNetworkRoute.Direct && !route.usesSystemProxy) {
             return PlayerMediaTransport(
                 target = uriText,
                 transport = PlayerRuntimeMediaTransport.DIRECT,

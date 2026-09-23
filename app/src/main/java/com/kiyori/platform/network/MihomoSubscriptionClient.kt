@@ -14,6 +14,7 @@ class MihomoSubscriptionClient {
     suspend fun fetchAndSanitize(
         rawUrl: String,
         proxyEndpoint: KiyoriProxyEndpoint? = null,
+        useSystemProxy: Boolean = false,
     ): SanitizedMihomoSubscription =
         try {
             withContext(Dispatchers.IO) {
@@ -21,7 +22,7 @@ class MihomoSubscriptionClient {
                     "订阅下载",
                     "正在获取订阅并识别 YAML / Base64 / URI 格式",
                 )
-                val client = createClient(proxyEndpoint)
+                val client = createClient(proxyEndpoint, useSystemProxy)
                 var current = requireHttpUrl(rawUrl)
                 repeat(MAX_REDIRECTS + 1) { redirectIndex ->
                     val request =
@@ -137,7 +138,10 @@ class MihomoSubscriptionClient {
             )
         }
 
-    private fun createClient(proxyEndpoint: KiyoriProxyEndpoint?): OkHttpClient {
+    private fun createClient(
+        proxyEndpoint: KiyoriProxyEndpoint?,
+        useSystemProxy: Boolean,
+    ): OkHttpClient {
         val builder =
             OkHttpClient.Builder()
                 .followRedirects(false)
@@ -145,7 +149,11 @@ class MihomoSubscriptionClient {
                 .readTimeout(30, TimeUnit.SECONDS)
                 .callTimeout(45, TimeUnit.SECONDS)
         if (proxyEndpoint == null) {
-            builder.proxy(Proxy.NO_PROXY)
+            if (useSystemProxy) {
+                builder.proxySelector(KiyoriSystemProxySelector())
+            } else {
+                builder.proxy(Proxy.NO_PROXY)
+            }
         } else {
             builder.proxy(
                 Proxy(

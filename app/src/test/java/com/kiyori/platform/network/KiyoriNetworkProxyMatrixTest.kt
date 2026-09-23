@@ -21,19 +21,33 @@ class KiyoriNetworkProxyMatrixTest {
 
     @Test fun `system vpn temporarily takes over every embedded proxy route`() {
         for (module in KiyoriNetworkModule.entries) for (mode in KiyoriNetworkConnectionMode.entries) {
-            for (enabled in listOf(false, true)) for (vpn in listOf(false, true)) for (coexist in listOf(false, true)) {
-                val config = base.copy(enabled = enabled, defaultMode = mode, allowConcurrentSystemVpn = coexist)
-                val expectedRoute =
-                    if (vpn || !enabled || mode == KiyoriNetworkConnectionMode.DIRECT) {
-                        KiyoriNetworkRoute.Direct
-                    } else {
-                        KiyoriNetworkRoute.EmbeddedProxy
+            for (enabled in listOf(false, true)) {
+                for (vpn in listOf(false, true)) {
+                    for (systemProxy in listOf(false, true)) {
+                        for (coexist in listOf(false, true)) {
+                            val config = base.copy(enabled = enabled, defaultMode = mode, allowConcurrentSystemVpn = coexist)
+                            val expectedRoute =
+                                if (vpn || systemProxy || !enabled || mode == KiyoriNetworkConnectionMode.DIRECT) {
+                                    KiyoriNetworkRoute.Direct
+                                } else {
+                                    KiyoriNetworkRoute.EmbeddedProxy
+                                }
+                            assertEquals(
+                                expectedRoute,
+                                KiyoriNetworkProxyPolicy.resolve(
+                                    config,
+                                    module,
+                                    isSystemVpnActive = vpn,
+                                    isSystemProxyActive = systemProxy,
+                                ),
+                            )
+                            assertEquals(
+                                enabled && mode != KiyoriNetworkConnectionMode.DIRECT && !vpn && !systemProxy,
+                                KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, vpn, systemProxy),
+                            )
+                        }
                     }
-                assertEquals(expectedRoute, KiyoriNetworkProxyPolicy.resolve(config, module, isSystemVpnActive = vpn))
-                assertEquals(
-                    enabled && mode != KiyoriNetworkConnectionMode.DIRECT && !vpn,
-                    KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(config, vpn),
-                )
+                }
             }
         }
     }

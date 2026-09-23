@@ -10,8 +10,69 @@ import kotlinx.serialization.json.Json
 import java.net.Proxy
 import java.net.InetSocketAddress
 import java.net.URI
+import java.net.ProxySelector
 
 class KiyoriNetworkProxyPolicyTest {
+    @Test
+    fun `system HTTP proxy detection accepts a valid endpoint or PAC URL`() {
+        assertTrue(isConfiguredSystemHttpProxy("127.0.0.1", 7890, null))
+        assertTrue(isConfiguredSystemHttpProxy(null, -1, "http://proxy.example/proxy.pac"))
+        assertFalse(isConfiguredSystemHttpProxy(null, -1, null))
+        assertFalse(isConfiguredSystemHttpProxy("127.0.0.1", 0, null))
+        assertFalse(isConfiguredSystemHttpProxy(" ", 7890, null))
+    }
+
+    @Test
+    fun `system selector delegates the current PAC result each time`() {
+        val first = Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy-one.example", 8080))
+        val second = Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved("proxy-two.example", 1080))
+        var selected = listOf(first, Proxy.NO_PROXY)
+        var calls = 0
+        val selector =
+            KiyoriSystemProxySelector {
+                object : ProxySelector() {
+                    override fun select(uri: URI?): List<Proxy> {
+                        calls++
+                        return selected
+                    }
+
+                    override fun connectFailed(uri: URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) = Unit
+                }
+            }
+
+        assertEquals(listOf(first, Proxy.NO_PROXY), selector.select(URI("https://example.com")))
+        selected = listOf(second)
+        assertEquals(listOf(second), selector.select(URI("https://example.com")))
+        assertEquals(2, calls)
+        assertEquals(listOf(Proxy.NO_PROXY), selector.select(null))
+    }
+
+    @Test
+    fun `configured system route does not silently fall back to direct`() {
+        assertThrows(IllegalStateException::class.java) {
+            KiyoriSystemProxySelector { null }.select(URI("https://example.com"))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            KiyoriSystemProxySelector {
+                object : ProxySelector() {
+                    override fun select(uri: URI?): List<Proxy> = emptyList()
+                    override fun connectFailed(uri: URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) = Unit
+                }
+            }.select(URI("https://example.com"))
+        }
+    }
+
+    @Test
+    fun `direct PAC candidates are not reported as failed proxies`() {
+        val proxyAddress = InetSocketAddress.createUnresolved("proxy.example", 8080)
+        val originAddress = InetSocketAddress.createUnresolved("198.18.0.34", 443)
+        val proxy = Proxy(Proxy.Type.HTTP, proxyAddress)
+
+        assertTrue(isSelectedProxyCandidate(listOf(proxy, Proxy.NO_PROXY), proxyAddress))
+        assertFalse(isSelectedProxyCandidate(listOf(Proxy.NO_PROXY), originAddress))
+        assertFalse(isSelectedProxyCandidate(listOf(proxy), null))
+    }
+
     @Test
     fun `startup reconciliation waits for the real browser WebView`() {
         assertFalse(
