@@ -8,6 +8,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentNovelTest {
+    @Test fun `narrow reading windows preserve asymmetric margins without squeezing text to one glyph`() {
+        val layout = documentNovelHorizontalLayout(210f, 100, 90)
+        assertEquals(80f, layout.width, .001f)
+        assertEquals(100f / 90f, layout.left / layout.right, .001f)
+        assertEquals(210f, layout.left + layout.width + layout.right, .001f)
+    }
+
+    @Test fun `invalid legacy typography is readable and palette changes do not reposition text`() {
+        assertEquals(10, DocumentNovelStyle(lineSpacing = 0).normalized().lineSpacing)
+        assertEquals(12, DocumentNovelStyle(textSize = 5).normalized().textSize)
+        val base = DocumentNovelStyle()
+        assertTrue(base.layoutEquals(base.copy(night = true, preset = 3, pageAnimation = 1,
+            narrationSkipSilence = true, narrationStreaming = true)))
+        assertFalse(base.layoutEquals(base.copy(right = 40)))
+        val restored = DocumentNovelStyle.fromJson(base.copy(narrationSkipSilence = true, narrationStreaming = true).json())
+        assertTrue(restored.narrationSkipSilence && restored.narrationStreaming)
+    }
+
+    @Test fun `AI chapter joins rendering fragments and honors intra section chapter boundaries`() {
+        val sections = listOf(DocumentSection("A", "abcDEF"), DocumentSection("A", "GHIjkl", chapterStart = false))
+        val chapters = listOf(DocumentOutlineEntry("A", 0, 0), DocumentOutlineEntry("B", 0, 3), DocumentOutlineEntry("C", 1, 3))
+        val chapter = documentAiChapter(sections, chapters, 1, 1)
+        assertEquals("B", chapter.title)
+        assertEquals("DEFGHI", chapter.text)
+        val refused = documentAiChapter(sections, chapters, 0, 4, limit = 5)
+        assertNull(refused.text)
+        assertEquals(6L, refused.characters)
+    }
+
+    @Test fun `visible offsets resolve hidden headings whitespace and end of book`() {
+        val paragraphs = documentNovelParagraphs("标题\n  正文\n\n  后文", "标题")
+        assertEquals(paragraphs.first().start, documentNovelDisplayOffset(paragraphs, 0))
+        assertEquals(paragraphs.last().start, documentNovelDisplayOffset(paragraphs, paragraphs.first().end + 1))
+        assertEquals(paragraphs.last().end, documentNovelDisplayOffset(paragraphs, Int.MAX_VALUE))
+    }
+
     @Test fun `page turn mode and per preset colors survive style persistence`() {
         val override = DocumentPaperColors(0xFF112233, 0xFFEEEEEE, 0xFF8899AA)
         val style = DocumentNovelStyle(preset = 2, night = true, pageAnimation = 2,

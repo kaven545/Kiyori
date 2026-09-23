@@ -17,6 +17,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -28,15 +37,16 @@ import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.componen
 
 @Composable
 internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: List<DocumentSection>, scroll: LazyListState,
-    compact: Boolean = false, liveCharacter: DocumentReadingViewportCharacter? = null, onSeeking: (Boolean) -> Unit = {}) {
+    compact: Boolean = false, liveCharacter: () -> DocumentReadingViewportCharacter? = { null }, onSeeking: (Boolean) -> Unit = {}) {
     val document = workspace.document ?: return
     val chapters = remember(sections, document.content.outline) { documentChapterStarts(sections, document.content.outline) }
     val coordinates = remember(sections, chapters) { DocumentChapterProgress(sections, chapters) }
     val index = scroll.firstVisibleItemIndex.coerceIn(0, sections.lastIndex.coerceAtLeast(0))
     val item = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
     val fraction = if (item == null || item.size == 0) 0.0 else (scroll.firstVisibleItemScrollOffset.toDouble() / item.size).coerceIn(0.0, 1.0)
-    val character = liveCharacter?.character?.takeIf {
-        liveCharacter.section == index && liveCharacter.pixelOffset == scroll.firstVisibleItemScrollOffset
+    val live = liveCharacter()
+    val character = live?.character?.takeIf {
+        live.section == index && live.pixelOffset == scroll.firstVisibleItemScrollOffset
     }
         ?: document.readingCharacter?.takeIf { document.section == index && document.readingOffset == scroll.firstVisibleItemScrollOffset }
         ?: ((sections.getOrNull(index)?.textLength ?: 0) * fraction).toInt()
@@ -46,6 +56,8 @@ internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: Li
     var seek by remember(document.id) { mutableStateOf<Float?>(null) }
     // 拖动期间冻结章节范围；滚动采样或朗读跨章不能悄悄改变松手后的目标章节。
     var seekRange by remember(document.id) { mutableStateOf<LongRange?>(null) }
+    val latestSeeking by rememberUpdatedState(onSeeking)
+    DisposableEffect(document.id) { onDispose { latestSeeking(false) } }
     val progress = coordinates.fraction(chapterIndex, index, character)
     if (compact) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -79,7 +91,7 @@ internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: Li
 /** 顶底栏隐藏时的独立信息行；调用方为它预留底部空间，避免遮住最后一行。 */
 @Composable
 internal fun DocumentNovelProgressStrip(workspace: DocumentWorkspace, sections: List<DocumentSection>, scroll: LazyListState,
-    liveCharacter: DocumentReadingViewportCharacter? = null) {
+    liveCharacter: () -> DocumentReadingViewportCharacter? = { null }) {
     val colors = workspace.editorPreferences.novel.colors()
     Surface(color = androidx.compose.ui.graphics.Color(colors.background), contentColor = androidx.compose.ui.graphics.Color(colors.secondary)) {
         DocumentNovelProgressRow(workspace, sections, scroll, compact = true, liveCharacter = liveCharacter)
@@ -98,6 +110,13 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
     var reverseOrder by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<DocumentBookmark?>(null) }
+    var locateRequest by remember { mutableIntStateOf(0) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun closeSearch() { searchExpanded = false; query = ""; if (tab == 2) tab = 0; keyboard?.hide() }
+    BackHandler(searchExpanded && pendingDelete == null) { closeSearch() }
+    LaunchedEffect(searchExpanded) { if (searchExpanded) focus.requestFocus() }
     val chapters = remember(sections, document.content.outline) { documentChapterStarts(sections, document.content.outline) }
     val current = documentChapterAt(chapters, selected, selectedCharacter ?: document.readingCharacter ?: 0)
     val displayEntries = remember(chapters, document.content.outline) { document.content.outline.ifEmpty { chapters } }
@@ -108,7 +127,6 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
     }
     val currentRow = filtered.indexOf(currentEntry).coerceAtLeast(0)
     val list = rememberLazyListState(currentRow)
-    val scope = rememberCoroutineScope()
     val marks = workspace.bookmarks.filter { it.source == document.source && it.environment == document.environment }
     val found by produceState(DocumentBookSearch(), tab, query, sections) {
         value = DocumentBookSearch(); error = null; searching = false
@@ -121,19 +139,31 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
         catch (failure: Exception) { error = "搜索失败：${failure.message ?: failure.javaClass.simpleName}" }
         finally { searching = false }
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            DocumentIconButton("返回阅读", Icons.AutoMirrored.Outlined.ArrowBack, onClick = onDismiss)
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            DocumentIconButton(if (searchExpanded) "返回目录" else "返回阅读", Icons.AutoMirrored.Outlined.ArrowBack,
+                onClick = { if (searchExpanded) closeSearch() else onDismiss() })
             if (searchExpanded) {
-                TextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
+                TextField(query, { query = it.take(1024) }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                     placeholder = { Text(if (tab == 0) "筛选章节" else "搜索全书") })
             } else {
-                TextButton({ tab = 0; query = "" }, Modifier.weight(1f)) { Text("目录", maxLines = 1) }
-                TextButton({ tab = 1; query = "" }, Modifier.weight(1f)) { Text("书签", maxLines = 1) }
+                listOf("目录", "书签").forEachIndexed { index, label ->
+                    TextButton({ tab = index; query = "" }, Modifier.weight(1f).semantics { this.selected = tab == index },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = if (tab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(label, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                            if (tab == index) HorizontalDivider(Modifier.width(24.dp).padding(top = 4.dp),
+                                thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
             }
             DocumentIconButton(if (searchExpanded) "关闭搜索" else "搜索全书",
                 if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search) {
-                if (searchExpanded) { searchExpanded = false; query = ""; if (tab == 2) tab = 0 }
+                if (searchExpanded) closeSearch()
                 else { tab = 2; query = ""; searchExpanded = true }
             }
             Box {
@@ -141,7 +171,7 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
                 DropdownMenu(menuExpanded, { menuExpanded = false }) {
                     DropdownMenuItem(text = { Text("定位当前章节") }, onClick = {
                         menuExpanded = false; tab = 0; query = ""; searchExpanded = false
-                        scope.launch { list.scrollToItem(currentRow) }
+                        locateRequest++
                     })
                     DropdownMenuItem(text = { Text(if (reverseOrder) "正序目录" else "倒序目录") }, onClick = {
                         menuExpanded = false; reverseOrder = !reverseOrder
@@ -150,17 +180,19 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
                         menuExpanded = false; tab = 0; query = ""; searchExpanded = true
                     })
                     DropdownMenuItem(text = { Text("添加当前位置书签") }, onClick = {
-                        menuExpanded = false; workspace.addBookmark()
+                        menuExpanded = false; workspace.addBookmark(); tab = 1; query = ""; searchExpanded = false
                     })
                 }
             }
         }
+        HorizontalDivider()
+        workspace.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
         if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
         error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
         when (tab) {
             0 -> {
-                LaunchedEffect(query, reverseOrder, currentEntry) {
-                    list.scrollToItem(if (query.isBlank()) currentRow.coerceAtMost((filtered.size - 1).coerceAtLeast(0)) else 0)
+                LaunchedEffect(query, reverseOrder, currentEntry, locateRequest) {
+                    if (filtered.isNotEmpty()) list.scrollToItem(if (query.isBlank()) currentRow.coerceIn(filtered.indices) else 0)
                 }
                 Box(Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), state = list,
@@ -179,12 +211,19 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
                 }
             }
             1 -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
-                itemsIndexed(marks) { _, mark ->
+                itemsIndexed(marks, key = { _, mark -> "${mark.section}:${mark.offset}:${mark.character}" }) { _, mark ->
                     ListItem(headlineContent = { Text(mark.title, maxLines = 2) },
+                        supportingContent = { Text(sections.getOrNull(mark.section)?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier.clickable { onBookmark(mark); onDismiss() },
-                        trailingContent = { DocumentIconButton("删除书签", Icons.Outlined.DeleteOutline) { workspace.removeBookmark(mark) } })
+                        trailingContent = { DocumentIconButton("删除书签", Icons.Outlined.DeleteOutline) { pendingDelete = mark } })
                 }
-                if (marks.isEmpty()) item { Text("还没有书签，可从右上角更多菜单添加当前位置。", Modifier.padding(16.dp)) }
+                if (marks.isEmpty()) item {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("还没有书签", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = workspace::addBookmark) { Text("收藏当前阅读位置") }
+                    }
+                }
             }
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
                 item { Text(when {
@@ -201,6 +240,10 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
             }
         }
     }
+    pendingDelete?.let { mark -> AlertDialog(onDismissRequest = { pendingDelete = null },
+        title = { Text("删除书签") }, text = { Text(mark.title) },
+        confirmButton = { TextButton({ workspace.removeBookmark(mark); pendingDelete = null }) { Text("删除") } },
+        dismissButton = { TextButton({ pendingDelete = null }) { Text("取消") } }) }
 }
 
 @Composable
@@ -208,7 +251,10 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
     onWorkbenchSettings: () -> Unit, onDismiss: () -> Unit) {
     val prefs = workspace.editorPreferences
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Text("阅读设置", Modifier.padding(20.dp), style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("阅读设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            DocumentIconButton("返回阅读", Icons.Outlined.Close, onClick = onDismiss)
+        }
         ListItem(headlineContent = { Text("界面与排版") },
             supportingContent = { Text("字体、行段距、左右边距、纸色和翻页动画") },
             leadingContent = { Icon(Icons.Outlined.FormatSize, null) },
@@ -230,9 +276,14 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
             trailingContent = { Switch(prefs.keepScreenOn, { workspace.updateEditorPreferences(prefs.copy(keepScreenOn = it)) }) })
         ListItem(headlineContent = { Text("亮度跟随系统") },
             trailingContent = { Switch(prefs.brightness < 0, { workspace.updateEditorPreferences(prefs.copy(brightness = if (it) -1f else .5f)) }) })
-        if (prefs.brightness >= 0) Slider(prefs.brightness.coerceIn(.02f, 1f),
-            { workspace.updateEditorPreferences(prefs.copy(brightness = it)) },
-            Modifier.padding(horizontal = 24.dp), valueRange = .02f..1f)
+        if (prefs.brightness >= 0) {
+            var brightness by remember(prefs.brightness) { mutableFloatStateOf(prefs.brightness.coerceIn(.02f, 1f)) }
+            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Slider(brightness, { brightness = it }, Modifier.weight(1f), valueRange = .02f..1f,
+                    onValueChangeFinished = { workspace.updateEditorPreferences(prefs.copy(brightness = brightness)) })
+                Text("${(brightness * 100).toInt()}%", Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
+            }
+        }
         HorizontalDivider()
         ListItem(headlineContent = { Text("搜索全书") }, leadingContent = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.clickable(onClick = onSearch))
         ListItem(headlineContent = { Text("语音引擎设置") }, leadingContent = { Icon(Icons.Outlined.RecordVoiceOver, null) },
@@ -249,7 +300,19 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
     val document = workspace.document ?: return
     val chapters = remember(sections, document.content.outline) { documentChapterStarts(sections, document.content.outline) }
     val index = documentChapterAt(chapters, state.section, state.range?.first ?: document.readingCharacter ?: 0)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val prefs = workspace.editorPreferences.novel
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("朗读", style = MaterialTheme.typography.titleMedium)
+                Text(when { state.loading -> "正在准备语音…"; state.paused -> "已暂停 · ${state.position}"
+                    state.active -> "正在朗读 · ${state.position}"; else -> "从当前阅读位置开始" },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DocumentIconButton("收起朗读面板", Icons.Outlined.Close, onClick = onDismiss)
+        }
+        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        state.error?.let { Text(it, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = index > 0, onClick = { chapters.getOrNull(index - 1)?.let { controller.relocate(it.section!!, it.offset) } }) { Text("上一章") }
             Text(chapters.getOrNull(index)?.title.orEmpty(), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -268,9 +331,24 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("语速", Modifier.width(42.dp))
-            Slider(state.rate, controller::setRate, Modifier.weight(1f), valueRange = DOCUMENT_NARRATION_RATE_MIN..DOCUMENT_NARRATION_RATE_MAX)
-            Text("${state.rate.toString().take(4)}×", Modifier.width(46.dp))
+            var rate by remember(state.rate) { mutableFloatStateOf(state.rate) }
+            Slider(rate, { rate = it }, Modifier.weight(1f), valueRange = DOCUMENT_NARRATION_RATE_MIN..DOCUMENT_NARRATION_RATE_MAX,
+                onValueChangeFinished = { controller.setRate(rate) })
+            Text(String.format(java.util.Locale.ROOT, "%.1f×", rate), Modifier.width(46.dp))
         }
+        Text("语速与播放选项用于后续合成的句子；收起面板会继续朗读。", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ListItem(headlineContent = { Text("快节奏播放") }, supportingContent = { Text(if (state.http)
+            "跳过音频中的静音和长停顿" else "适用于 HTTP 语音；系统 TTS 使用引擎自身停顿") },
+            trailingContent = { Switch(prefs.narrationSkipSilence, {
+                workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = prefs.copy(narrationSkipSilence = it)))
+            }, enabled = state.http) })
+        ListItem(headlineContent = { Text("流式播放") }, supportingContent = { Text(if (state.streamingSupported)
+            "边接收边播放；需要稳定网络和可流式解码的音频" else "需要直接返回音频的 HTTP 配置；响应处理链不支持") },
+            trailingContent = { Switch(prefs.narrationStreaming, {
+                workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = prefs.copy(narrationStreaming = it)))
+            }, enabled = state.streamingSupported || prefs.narrationStreaming) })
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Text(if (state.remainingMinutes > 0) "${state.remainingMinutes} 分钟后停止" else "定时停止", style = MaterialTheme.typography.labelMedium)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0, 5, 10, 15, 30, 60, 90, 180).forEach { minutes ->

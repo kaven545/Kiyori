@@ -71,6 +71,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     var panel by remember(document.id) { mutableStateOf(DocumentViewerPanel.NONE) }
     var directoryTab by remember(document.id) { mutableIntStateOf(0) }
     var seekingChapter by remember(document.id) { mutableStateOf(false) }
+    var aiAnchor by remember(document.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     val novel = document.kind == DocumentKind.EPUB || document.kind == DocumentKind.TEXT
     var find by rememberSaveable(document.id) { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
@@ -123,13 +124,27 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val novelChapter = documentChapterAt(novelChapters, sectionIndex, document.readingCharacter ?: 0)
     // 连续正文只保留一个列表视口；切换可见章节不能重建滚动状态。
     val readingScroll = key(document.id) { rememberLazyListState(sectionIndex, document.readingOffset) }
-    var liveReadingCharacter by remember(document.id) { mutableStateOf<DocumentReadingViewportCharacter?>(null) }
+    // 高频视口坐标只由信息行读取。此处不解引用，避免每个滚动像素重组整个查看页和抽屉。
+    val liveReadingCharacter = remember(document.id) { mutableStateOf<DocumentReadingViewportCharacter?>(null) }
     val sectionLengths = remember(sections) { sections.map { it.textLength } }
-    val sectionText by key(section) { produceState("") {
-        try { value = withContext(Dispatchers.IO) { section?.readText().orEmpty() } }
+    val needsSectionText = panel == DocumentViewerPanel.AI || find
+    val contextSection = sections.getOrNull(if (panel == DocumentViewerPanel.AI && novel && mode == DocumentViewerMode.READ)
+        aiAnchor?.first ?: sectionIndex else sectionIndex)
+    val sectionText by key(contextSection, needsSectionText) { produceState("") {
+        if (!needsSectionText) return@produceState
+        try { value = withContext(Dispatchers.IO) { contextSection?.readText().orEmpty() } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { workspace.reportReadingError(document.id, failure) }
     } }
+    val aiChapter by produceState<DocumentAiChapter?>(null, document.id, sections, panel, aiAnchor) {
+        value = null
+        if (panel == DocumentViewerPanel.AI && novel && mode == DocumentViewerMode.READ) {
+            try { value = withContext(Dispatchers.IO) { documentAiChapter(sections, novelChapters,
+                aiAnchor?.first ?: sectionIndex, aiAnchor?.second ?: document.readingCharacter ?: 0) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { workspace.reportReadingError(document.id, failure) }
+        }
+    }
     val searchable = if (document.hasTextBuffer) document.text else sectionText
     val results by produceState(DocumentSearchResult(emptyList()), searchable, search) {
         value = withContext(Dispatchers.Default) { findDocumentMatches(searchable, search) }
@@ -147,7 +162,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
 
     val narration = rememberDocumentNarration(document.id, sections, workspace::selectSection,
-        onNotice = { notice = it }, onUnconfigured = { voiceSetup = true })
+        onNotice = { notice = it }, onUnconfigured = { voiceSetup = true }, preferences = { workspace.editorPreferences.novel })
     // 停止条件：切换状态、切换文档、关闭工作台、进入编辑都必须真正停掉引擎。
     // 换文档与关闭工作台由控制器的 key 与 onDispose 覆盖，这里负责状态切换。
     LaunchedEffect(mode) {
@@ -181,7 +196,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     fun visibleNovelCharacter(): Int {
         val index = readingScroll.firstVisibleItemIndex
         val offset = readingScroll.firstVisibleItemScrollOffset
-        liveReadingCharacter?.takeIf { it.section == index && it.pixelOffset == offset }?.let { return it.character }
+        liveReadingCharacter.value?.takeIf { it.section == index && it.pixelOffset == offset }?.let { return it.character }
         document.readingCharacter?.takeIf { document.section == index && document.readingOffset == offset }?.let { return it }
         val height = readingScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
         return if (height > 0) ((sections.getOrNull(index)?.textLength ?: 0) *
@@ -191,8 +206,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         if (novel && mode == DocumentViewerMode.READ) {
             val index = readingScroll.firstVisibleItemIndex
             workspace.saveReadingPosition(document.id, index, readingScroll.firstVisibleItemScrollOffset,
-                liveReadingCharacter?.character?.takeIf { liveReadingCharacter?.section == index &&
-                    liveReadingCharacter?.pixelOffset == readingScroll.firstVisibleItemScrollOffset })
+                visibleNovelCharacter())
         }
     }
     val onAction: (DocumentViewerAction) -> Unit = { action ->
@@ -211,7 +225,12 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 }
             }
             DocumentViewerAction.MODE_READ -> requested = if (mode == DocumentViewerMode.READ) DocumentViewerMode.PREVIEW else DocumentViewerMode.READ
-            DocumentViewerAction.AI -> { if (document.kind == DocumentKind.PDF) workspace.preparePdfText(); panel = DocumentViewerPanel.AI }
+            DocumentViewerAction.AI -> {
+                aiAnchor = readingScroll.firstVisibleItemIndex to visibleNovelCharacter()
+                syncNovelPosition()
+                if (document.kind == DocumentKind.PDF) workspace.preparePdfText()
+                panel = DocumentViewerPanel.AI
+            }
             DocumentViewerAction.FIND -> find = !find
             DocumentViewerAction.TOOLS -> panel = DocumentViewerPanel.TOOLS
             DocumentViewerAction.OUTLINE -> { syncNovelPosition(); directoryTab = 0; panel = DocumentViewerPanel.OUTLINE }
@@ -263,7 +282,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4000); notice = null } }
 
-    DocumentViewerScaffold(chromeVisible, modifier = modifier, topBar = {
+    DocumentViewerScaffold(chromeVisible, modifier = modifier, readingPaper = paper.takeIf { novel }, topBar = {
         DocumentViewerTopChrome(title = document.name,
             subtitle = if (novel && mode == DocumentViewerMode.READ && !document.dirty && !document.saveUnknown)
                 "第 ${novelChapter + 1} / ${novelChapters.size.coerceAtLeast(1)} 章 · ${novelChapters.getOrNull(novelChapter)?.title.orEmpty()}"
@@ -290,7 +309,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             contextRow = when (documentViewerContextRow(document.kind, mode, narrating = narration.state.active)) {
                 DocumentViewerContextRow.CHAPTER -> { {
                     if (novel) DocumentNovelProgressRow(workspace, sections, readingScroll,
-                        liveCharacter = liveReadingCharacter, onSeeking = { seekingChapter = it })
+                        liveCharacter = { liveReadingCharacter.value }, onSeeking = { seekingChapter = it })
                     else DocumentViewerChapterRow(sections.size, sectionIndex, section, sectionLengths,
                         readingScroll, workspace::selectSection)
                 } }
@@ -326,7 +345,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     paper = paper, onLink = { pendingLink = it },
                     onScroll = onCanvasScroll,
                     onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
-                    onVisibleCharacter = { liveReadingCharacter = it },
+                    onVisibleCharacter = { liveReadingCharacter.value = it },
                     readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ && !novel },
                     readingMargin = workspace.editorPreferences.readingMargin,
                     contentPadding = if (novel && mode == DocumentViewerMode.READ) PaddingValues(bottom = if (workspace.editorPreferences.novel.showInfo) 20.dp else 0.dp)
@@ -340,7 +359,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             }
             if (!chromeVisible && novel && mode == DocumentViewerMode.READ && sections.isNotEmpty() && workspace.editorPreferences.novel.showInfo) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                    DocumentNovelProgressStrip(workspace, sections, readingScroll, liveReadingCharacter)
+                    DocumentNovelProgressStrip(workspace, sections, readingScroll) { liveReadingCharacter.value }
                 }
             }
         }
@@ -349,7 +368,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     if (panel == DocumentViewerPanel.OUTLINE && novel) Dialog(
         onDismissRequest = { panel = DocumentViewerPanel.NONE },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize()) {
+        DocumentReaderTheme(paper) { Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,
                     selectedCharacter = visibleNovelCharacter(),
@@ -357,9 +376,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     onBookmark = { narration.stop(); workspace.jumpToBookmark(it) },
                     onDismiss = { panel = DocumentViewerPanel.NONE })
             }
-        }
+        } }
     }
-    if (panel != DocumentViewerPanel.NONE && !(panel == DocumentViewerPanel.OUTLINE && novel)) KiyoriModalBottomDrawer(onDismissRequest = {
+    if (panel != DocumentViewerPanel.NONE && !(panel == DocumentViewerPanel.OUTLINE && novel)) DocumentReaderTheme(paper.takeIf { novel }) {
+    KiyoriModalBottomDrawer(onDismissRequest = {
         if (panel == DocumentViewerPanel.AI) workspace.cancelAi()
         panel = DocumentViewerPanel.NONE
     }) { dismiss ->
@@ -386,7 +406,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onOpenOffice = onOpenOffice, onSettings = onSettings,
                 onPdfText = { workspace.preparePdfText(); panel = DocumentViewerPanel.AI }, onDismiss = dismiss)
             DocumentViewerPanel.PAGE_LAYOUT -> if (novel) DocumentNovelStyleDrawer(workspace,
-                onExit = { dismiss(); requested = DocumentViewerMode.PREVIEW }) else DocumentReadingLayoutDrawer(workspace,
+                onExit = { dismiss(); requested = DocumentViewerMode.PREVIEW }, onDismiss = dismiss) else DocumentReadingLayoutDrawer(workspace,
                 onExitReading = { requested = DocumentViewerMode.PREVIEW },
                 onOutline = { panel = DocumentViewerPanel.OUTLINE }, onDismiss = dismiss)
             DocumentViewerPanel.OUTLINE -> if (novel) DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,
@@ -406,8 +426,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onSettings = { dismiss(); narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
                 onDismiss = dismiss)
             DocumentViewerPanel.AI -> DocumentAiPanel(workspace, sectionText, interaction,
-                onClose = { workspace.cancelAi(); dismiss() }, modifier = Modifier.fillMaxHeight(.88f))
+                onClose = { workspace.cancelAi(); dismiss() }, modifier = Modifier.fillMaxHeight(),
+                novelReading = novel && mode == DocumentViewerMode.READ, readingChapter = aiChapter)
             DocumentViewerPanel.NONE -> Unit
+        }
         }
     }
     // 打开抽屉后 panel 变化不会自动关闭旧抽屉；OUTLINE 由 PAGE_LAYOUT 触发时共用同一层。

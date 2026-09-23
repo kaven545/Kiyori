@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,12 +21,17 @@ import kotlin.math.roundToInt
 
 /** 原版 ReadStyleDialog 的紧凑滑杆布局；实时消费 Workspace 偏好，正文与抽屉没有第二份设置。 */
 @Composable
-internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -> Unit) {
+internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -> Unit, onDismiss: () -> Unit) {
     val style = workspace.editorPreferences.novel
     fun change(value: DocumentNovelStyle) = workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = value))
     var detail by remember { mutableStateOf<String?>(null) }
     var editingPreset by remember { mutableStateOf<Int?>(null) }
+    var reset by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("界面与排版", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            DocumentIconButton("返回阅读", Icons.Outlined.Close, onClick = onDismiss)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton({ change(style.copy(weight = (style.weight + 1) % 3)) }, contentPadding = PaddingValues(4.dp)) {
                 Text(listOf("常规", "加粗", "纤细")[style.weight])
@@ -35,9 +41,9 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
             TextButton({ detail = "边距" }, contentPadding = PaddingValues(4.dp)) { Text("边距") }
             TextButton({ detail = "信息" }, contentPadding = PaddingValues(4.dp)) { Text("信息") }
         }
-        DocumentNovelSlider("字号", style.textSize, 5..50, "${style.textSize}") { change(style.copy(textSize = it)) }
+        DocumentNovelSlider("字号", style.textSize, 12..50, "${style.textSize}") { change(style.copy(textSize = it)) }
         DocumentNovelSlider("字距", style.letterSpacing, -50..50, "${style.letterSpacing / 100f}") { change(style.copy(letterSpacing = it)) }
-        DocumentNovelSlider("行距", style.lineSpacing, 0..20, "${(style.lineSpacing - 10) / 10f}") { change(style.copy(lineSpacing = it)) }
+        DocumentNovelSlider("行距", style.lineSpacing, 10..30, "${style.lineSpacing / 10f}×") { change(style.copy(lineSpacing = it)) }
         DocumentNovelSlider("段距", style.paragraphSpacing, 0..20, "${style.paragraphSpacing / 10f}") { change(style.copy(paragraphSpacing = it)) }
         Text("翻页动画", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -65,10 +71,16 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton({ change(DocumentNovelStyle()) }) { Text("恢复默认") }
+            TextButton({ reset = true }) { Text("恢复默认") }
             TextButton(onExit) { Text("退出阅读") }
         }
     }
+    if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("恢复默认排版") },
+        text = { Text("恢复字体、间距和翻页设置；保留自定义配色与当前日夜模式。") },
+        confirmButton = { TextButton({ change(DocumentNovelStyle(preset = style.preset, night = style.night,
+            customColors = style.customColors, narrationSkipSilence = style.narrationSkipSilence,
+            narrationStreaming = style.narrationStreaming)); reset = false }) { Text("恢复") } },
+        dismissButton = { TextButton({ reset = false }) { Text("取消") } })
     detail?.let { title -> AlertDialog(onDismissRequest = { detail = null }, title = { Text(title) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             when (title) {
@@ -107,8 +119,14 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
         var invalid by remember(key) { mutableStateOf(false) }
         AlertDialog(onDismissRequest = { editingPreset = null },
             title = { Text("${documentNovelPresets[index].name} · ${if (style.night) "夜间" else "日间"}") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("长按预设可分别调整日间和夜间配色。请输入 6 位 RGB 或 8 位 ARGB 十六进制值。")
+                Surface(color = Color(documentNovelParseColor(background) ?: colors.background), shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("阅读，让文字安静地流动。", color = Color(documentNovelParseColor(textColor) ?: colors.text))
+                        Text("章节 · 阅读进度", color = Color(documentNovelParseColor(secondary) ?: colors.secondary), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 OutlinedTextField(background, { background = it; invalid = false }, label = { Text("背景") }, singleLine = true)
                 OutlinedTextField(textColor, { textColor = it; invalid = false }, label = { Text("正文") }, singleLine = true)
                 OutlinedTextField(secondary, { secondary = it; invalid = false }, label = { Text("次要文字") }, singleLine = true)
@@ -144,14 +162,14 @@ private fun DocumentNovelSlider(label: String, value: Int, bounds: IntRange, dis
     var dragging by remember { mutableStateOf<Float?>(null) }
     Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(38.dp), style = MaterialTheme.typography.labelMedium)
-        IconButton({ onChange((value - 1).coerceIn(bounds)) }, Modifier.size(36.dp), enabled = value > bounds.first) {
+        IconButton({ onChange((value - 1).coerceIn(bounds)) }, Modifier.size(40.dp), enabled = value > bounds.first) {
             Icon(Icons.Outlined.Remove, "减小$label", Modifier.size(18.dp))
         }
         Slider(dragging ?: value.toFloat(), { dragging = it }, Modifier.weight(1f), valueRange = bounds.first.toFloat()..bounds.last.toFloat(),
             steps = (bounds.last - bounds.first - 1).coerceAtLeast(0), onValueChangeFinished = {
                 dragging?.let { onChange(it.roundToInt()) }; dragging = null
             })
-        IconButton({ onChange((value + 1).coerceIn(bounds)) }, Modifier.size(36.dp), enabled = value < bounds.last) {
+        IconButton({ onChange((value + 1).coerceIn(bounds)) }, Modifier.size(40.dp), enabled = value < bounds.last) {
             Icon(Icons.Outlined.Add, "增大$label", Modifier.size(18.dp))
         }
         Text(dragging?.roundToInt()?.toString() ?: display, Modifier.width(36.dp), style = MaterialTheme.typography.labelSmall)

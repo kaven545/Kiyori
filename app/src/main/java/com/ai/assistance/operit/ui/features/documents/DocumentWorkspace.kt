@@ -952,7 +952,9 @@ internal class DocumentWorkspace internal constructor(
     fun updateEditorPreferences(value: DocumentEditorPreferences) {
         if (!settingsReady || !value.lineSpacing.isFinite() || !value.letterSpacing.isFinite() || !value.brightness.isFinite()) return
         if (value.copy(brightness = editorPreferences.brightness, keepScreenOn = editorPreferences.keepScreenOn,
-                tapToTurn = editorPreferences.tapToTurn, paper = editorPreferences.paper) != editorPreferences) preserveReadingAnchor()
+                tapToTurn = editorPreferences.tapToTurn, paper = editorPreferences.paper,
+                novel = editorPreferences.novel) != editorPreferences ||
+            !value.novel.normalized().layoutEquals(editorPreferences.novel)) preserveReadingAnchor()
         editorPreferences = value.copy(fontSize = value.fontSize.coerceIn(12, 28), lineSpacing = value.lineSpacing.coerceIn(1.2f, 2.2f),
             readingWidth = value.readingWidth.coerceIn(480, 1000),
             readingMargin = value.readingMargin.coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX),

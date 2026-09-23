@@ -20,16 +20,18 @@ import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.Editor
 
 @Composable
 internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, selection: EditorInteractionState,
-    onClose: () -> Unit, modifier: Modifier = Modifier) {
+    onClose: () -> Unit, modifier: Modifier = Modifier, novelReading: Boolean = false,
+    readingChapter: DocumentAiChapter? = null) {
     val document = workspace.document ?: return
     var instruction by remember(document.id) { mutableStateOf("") }
     var revise by remember(document.id) { mutableStateOf(false) }
-    var rangeKind by remember(document.id) { mutableStateOf(if (selection.selectionCharacters > 0) "选区" else "章节") }
+    var rangeKind by remember(document.id) { mutableStateOf(if (novelReading) "当前内容" else if (selection.selectionCharacters > 0) "选区" else "章节") }
     var scopePreview by remember { mutableStateOf(false) }
     val range = if (rangeKind == "选区" && selection.selectionStart < selection.selectionEnd && selection.selectionEnd <= document.text.length)
         DocumentMatch(selection.selectionStart, selection.selectionEnd) else null
     val text = when {
         document.kind == DocumentKind.PDF -> document.content.sections.firstOrNull()?.text.orEmpty()
+        novelReading && rangeKind == "本章" -> readingChapter?.text.orEmpty()
         rangeKind == "选区" -> range?.let { document.text.substring(it.start, it.end) }.orEmpty()
         revise || rangeKind == "全文" -> document.text
         else -> sectionText
@@ -43,11 +45,22 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("围绕当前内容提问，或生成可审阅的修改建议。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (document.editable) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (document.editable && !novelReading) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!revise, { revise = false }, label = { Text("问答") }, enabled = !workspace.aiBusy)
                 FilterChip(revise, { revise = true }, label = { Text("修改建议") }, enabled = !workspace.aiBusy)
             }
-            if (document.hasTextBuffer) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (novelReading) {
+                Text(readingChapter?.title ?: "正在读取当前章节…", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("本章", "当前内容").forEach { value ->
+                        FilterChip(rangeKind == value, { rangeKind = value }, label = { Text(value) }, enabled = !workspace.aiBusy)
+                    }
+                }
+                if (rangeKind == "本章" && readingChapter?.text == null && readingChapter != null)
+                    Text("本章 ${readingChapter.characters} 字符，超过单次 $DOCUMENT_AI_LIMIT 字符上限。可选择当前位置附近的内容。",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (rangeKind == "当前内容") Text("发送当前阅读位置所在的一段内容，可在下方核对完整范围。", style = MaterialTheme.typography.bodySmall)
+            } else if (document.hasTextBuffer) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(if (revise) listOf("选区", "全文") else listOf("章节", "选区", "全文")) { value ->
                     FilterChip(actualScope == value, { rangeKind = value }, label = { Text(value) }, enabled = !workspace.aiBusy && (value != "选区" || selection.selectionCharacters > 0))
                 }
@@ -64,7 +77,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
             if (rangeKind == "选区" && range == null) Text("先返回编辑区选择文字，再打开 AI。", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(instruction, { instruction = it }, Modifier.fillMaxWidth(), label = { Text(if (revise) "描述希望如何修改" else "输入问题") },
                 minLines = 3, maxLines = 6, enabled = !workspace.aiBusy)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(if (revise) listOf("润色表达", "修正错误", "补充注释") else listOf("总结要点", "解释内容", "检查问题")) { value ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(if (novelReading) listOf("概括本段情节", "梳理人物关系", "解释难懂的句子") else if (revise) listOf("润色表达", "修正错误", "补充注释") else listOf("总结要点", "解释内容", "检查问题")) { value ->
                 SuggestionChip(onClick = { instruction = value }, label = { Text(value) }, enabled = !workspace.aiBusy)
             } }
             if (workspace.busy || workspace.aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth())

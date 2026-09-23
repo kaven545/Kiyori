@@ -1,19 +1,33 @@
 package com.ai.assistance.operit.ui.features.documents
 
-/** 左右边距独立占用视口宽度；极窄窗口采用 Legado 同样的安全回退思想。 */
+/** 左右边距独立占用视口宽度；窄窗按原比例约束边距，至少保留半屏或 80dp 正文。 */
 internal data class DocumentNovelHorizontalLayout(val left: Float, val width: Float, val right: Float)
 
 internal fun documentNovelHorizontalLayout(viewport: Float, left: Int, right: Int): DocumentNovelHorizontalLayout {
     require(viewport.isFinite() && viewport > 0f)
     val safeLeft = left.coerceAtLeast(0).toFloat()
     val safeRight = right.coerceAtLeast(0).toFloat()
-    val a = if (safeLeft + safeRight >= viewport) minOf(20f, viewport / 4f) else safeLeft
-    val b = if (safeLeft + safeRight >= viewport) minOf(20f, viewport / 4f) else safeRight
+    val budget = viewport - minOf(80f, viewport / 2f)
+    val scale = if (safeLeft + safeRight > budget) budget / (safeLeft + safeRight) else 1f
+    val a = safeLeft * scale
+    val b = safeRight * scale
     return DocumentNovelHorizontalLayout(a, viewport - a - b, b)
 }
 
 /** 正文排版只改变显示，不改原文与字符坐标；长段分片的续行不重复缩进。 */
 internal data class DocumentNovelParagraph(val start: Int, val end: Int, val first: Boolean, val last: Boolean)
+
+/** 空白与被隐藏标题映射到最近的可见正文；导航/逐句跟随不能逐段线性扫描整片。 */
+internal fun documentNovelDisplayOffset(paragraphs: List<DocumentNovelParagraph>, offset: Int): Int {
+    if (paragraphs.isEmpty()) return 0
+    var low = 0
+    var high = paragraphs.lastIndex
+    while (low < high) {
+        val mid = (low + high) ushr 1
+        if (paragraphs[mid].end < offset) low = mid + 1 else high = mid
+    }
+    return offset.coerceIn(paragraphs[low].start, paragraphs[low].end)
+}
 
 internal fun documentNovelParagraphs(text: String, heading: String? = null): List<DocumentNovelParagraph> = buildList {
     var start = 0
@@ -87,4 +101,29 @@ internal fun documentChapterAt(chapters: List<DocumentOutlineEntry>, section: In
         if (item.section!! < section || item.section == section && item.offset <= offset) low = middle + 1 else high = middle
     }
     return (low - 1).coerceAtLeast(0)
+}
+
+internal data class DocumentAiChapter(val title: String, val text: String?, val characters: Long)
+
+/** AI 的“本章”按真实目录边界取文；超限明确返回长度，不截成渲染分片冒充完整章节。 */
+internal fun documentAiChapter(sections: List<DocumentSection>, chapters: List<DocumentOutlineEntry>,
+    section: Int, offset: Int, limit: Int = DOCUMENT_AI_LIMIT): DocumentAiChapter {
+    val index = documentChapterAt(chapters, section, offset)
+    val coordinates = DocumentChapterProgress(sections, chapters)
+    val range = coordinates.chapterRange(index)
+    val count = (range.last + 1 - range.first).coerceAtLeast(0)
+    val title = chapters.getOrNull(index)?.title ?: "正文"
+    if (count > limit) return DocumentAiChapter(title, null, count)
+    val text = buildString {
+        for ((i, entry) in sections.withIndex()) {
+            val start = coordinates.position(i, 0)
+            val end = start + entry.textLength
+            if (end <= range.first) continue
+            if (start > range.last) break
+            val body = entry.readText()
+            append(body, (range.first - start).coerceAtLeast(0).toInt(),
+                (range.last + 1 - start).coerceAtMost(body.length.toLong()).toInt())
+        }
+    }
+    return DocumentAiChapter(title, text, count)
 }

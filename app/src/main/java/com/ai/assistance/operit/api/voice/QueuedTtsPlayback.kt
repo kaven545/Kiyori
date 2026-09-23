@@ -1,276 +1,174 @@
 package com.ai.assistance.operit.api.voice
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import com.ai.assistance.operit.util.AppLogger
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import java.io.File
-import java.io.FileInputStream
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
+/** 单一语音队列。准备运行在 IO，播放器及全部状态操作固定到主线程。 */
 internal class QueuedTtsPlayback(
-    private val tag: String,
-    private val prepareAudioFile: suspend (Request) -> File?,
+    private val context: Context,
+    private val prepareAudio: suspend (Request) -> Audio?,
 ) {
     data class Request(
-        val text: String,
-        val rate: Float?,
-        val pitch: Float?,
-        val extraParams: Map<String, String>,
-        val generation: Long,
-        val completion: CompletableDeferred<Boolean>,
+        val text: String, val rate: Float?, val pitch: Float?, val extraParams: Map<String, String>,
+        val generation: Long, val completion: CompletableDeferred<Boolean>,
+        val skipSilence: Boolean = false, val streaming: Boolean = false, val onStarted: (() -> Unit)? = null,
     )
-
-    private data class PreparedRequest(
-        val request: Request,
-        val audioFile: File,
-    )
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val speakQueue = Channel<Request>(Channel.UNLIMITED)
-    private val playbackQueue = Channel<PreparedRequest>(capacity = 1)
-    private val stopGeneration = AtomicLong(0)
-    private val isPaused = AtomicBoolean(false)
-    private val _isSpeaking = MutableStateFlow(false)
-    private var mediaPlayer: MediaPlayer? = null
-
-    val speakingStateFlow: Flow<Boolean> = _isSpeaking.asStateFlow()
-    val isSpeaking: Boolean
-        get() = _isSpeaking.value
+    data class Audio(val file: File, val stream: TtsStreamingAudio? = null) {
+        fun close() { stream?.close() }
+    }
+    private data class Prepared(val request: Request, val audio: Audio)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val requests = Channel<Request>(Channel.UNLIMITED)
+    private val prepared = Channel<Prepared>(1, onUndeliveredElement = { it.audio.close(); it.request.completion.complete(false) })
+    private val generation = AtomicLong(0)
+    private val speaking = MutableStateFlow(false)
+    private var player: ExoPlayer? = null
+    private var completion: CompletableDeferred<Boolean>? = null
+    private var paused = false
+    @Volatile private var preparing: Deferred<Audio?>? = null
+    val speakingStateFlow: Flow<Boolean> = speaking.asStateFlow()
+    val isSpeaking: Boolean get() = speaking.value
 
     init {
-        scope.launch {
-            for (request in speakQueue) {
+        scope.launch(Dispatchers.IO) {
+            for (request in requests) {
+                var audio: Audio? = null
                 try {
-                    val audioFile = prepareAudioFile(request)
-                    if (audioFile == null) {
-                        request.completion.complete(false)
-                    } else {
-                        playbackQueue.send(PreparedRequest(request, audioFile))
+                    if (!isCurrent(request)) { request.completion.complete(false); continue }
+                    // 与 stop 在同一线程登记任务，消除“stop 后才登记旧下载”的窗口。
+                    val task = withContext(Dispatchers.Main.immediate) {
+                        if (!isCurrent(request)) null else scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                            prepareAudio(request).also { audio = it }
+                        }.also { preparing = it; it.start() }
                     }
-                } catch (e: Exception) {
-                    request.completion.completeExceptionally(e)
+                    if (task == null) { request.completion.complete(false); continue }
+                    task.await()
+                    if (preparing === task) preparing = null
+                    val ready = audio
+                    if (ready == null || !isCurrent(request)) {
+                        audio?.close(); request.completion.complete(false)
+                    } else {
+                        prepared.send(Prepared(request, ready)); audio = null
+                    }
+                } catch (cancelled: CancellationException) {
+                    audio?.close(); request.completion.complete(false)
+                    if (!currentCoroutineContext().isActive) throw cancelled
+                } catch (failure: Exception) {
+                    audio?.close(); request.completion.completeExceptionally(failure)
                 }
             }
         }
-
         scope.launch {
-            for (prepared in playbackQueue) {
+            for (item in prepared) {
                 try {
-                    val result = playPreparedRequest(prepared)
-                    prepared.request.completion.complete(result)
-                } catch (e: Exception) {
-                    prepared.request.completion.completeExceptionally(e)
-                }
+                    item.request.completion.complete(if (isCurrent(item.request)) play(item) else false)
+                } catch (cancelled: CancellationException) {
+                    item.request.completion.complete(false); throw cancelled
+                } catch (failure: Exception) { item.request.completion.completeExceptionally(failure) }
+                finally { withContext(NonCancellable + Dispatchers.IO) { item.audio.close() } }
             }
         }
     }
 
-    suspend fun enqueue(
-        text: String,
-        interrupt: Boolean,
-        rate: Float?,
-        pitch: Float?,
-        extraParams: Map<String, String>,
-    ): CompletableDeferred<Boolean> = withContext(Dispatchers.IO) {
-        if (interrupt) {
-            clearForInterrupt()
-        }
-
-        val completion = CompletableDeferred<Boolean>()
-        val request = Request(
-            text = text,
-            rate = rate,
-            pitch = pitch,
-            extraParams = extraParams,
-            generation = stopGeneration.get(),
-            completion = completion,
-        )
-        speakQueue.send(request)
-        completion
-    }
-
-    suspend fun speak(text: String, interrupt: Boolean, rate: Float?, pitch: Float?,
-        extraParams: Map<String, String>): Boolean = enqueue(text, interrupt, rate, pitch, extraParams).await()
-
-    suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
-        stopGeneration.incrementAndGet()
-        isPaused.set(false)
-        clearPendingRequests()
-        clearPendingPlayback()
-        stopPlaybackOnly()
-    }
-
-    suspend fun pause(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            mediaPlayer?.let {
-                if (it.isPlaying) {
-                    it.pause()
-                    isPaused.set(true)
-                    _isSpeaking.value = false
-                    return@withContext true
-                }
+    suspend fun enqueue(text: String, interrupt: Boolean, rate: Float?, pitch: Float?, extraParams: Map<String, String>,
+        skipSilence: Boolean = false, streaming: Boolean = false, onStarted: (() -> Unit)? = null): CompletableDeferred<Boolean> =
+        withContext(Dispatchers.Main.immediate) {
+            if (interrupt) stop()
+            CompletableDeferred<Boolean>().also {
+                requests.send(Request(text, rate, pitch, extraParams, generation.get(), it, skipSilence, streaming, onStarted))
             }
-            false
-        } catch (e: Exception) {
-            AppLogger.e(tag, "暂停TTS播放失败", e)
-            false
         }
+
+    suspend fun speak(text: String, interrupt: Boolean, rate: Float?, pitch: Float?, extraParams: Map<String, String>): Boolean =
+        enqueue(text, interrupt, rate, pitch, extraParams).await()
+
+    fun isCurrent(request: Request): Boolean = request.generation == generation.get()
+
+    suspend fun stop(): Boolean = withContext(Dispatchers.Main.immediate) {
+        generation.incrementAndGet()
+        preparing?.cancel(); preparing = null
+        paused = false
+        while (true) (requests.tryReceive().getOrNull() ?: break).completion.complete(false)
+        while (true) {
+            val item = prepared.tryReceive().getOrNull() ?: break
+            withContext(Dispatchers.IO) { item.audio.close() }; item.request.completion.complete(false)
+        }
+        completion?.complete(false)
+        player?.stop()
+        speaking.value = false
+        true
     }
 
-    suspend fun resume(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            mediaPlayer?.let {
-                if (!it.isPlaying) {
-                    it.start()
-                    isPaused.set(false)
-                    _isSpeaking.value = true
-                    return@withContext true
-                }
-            }
-            false
-        } catch (e: Exception) {
-            AppLogger.e(tag, "恢复TTS播放失败", e)
-            false
-        }
+    // 准备阶段也保留暂停意图；下一句就绪后不能自行恢复播放。
+    suspend fun pause(): Boolean = withContext(Dispatchers.Main.immediate) {
+        paused = true; player?.pause(); speaking.value = false; true
+    }
+    suspend fun resume(): Boolean = withContext(Dispatchers.Main.immediate) {
+        paused = false; player?.play(); true
     }
 
     fun shutdown() {
-        stopGeneration.incrementAndGet()
-        isPaused.set(false)
-        clearPendingRequests()
-        clearPendingPlayback()
-        stopPlaybackOnly()
+        scope.launch {
+            stop()
+            player?.release(); player = null
+            requests.close(); prepared.cancel()
+            scope.cancel()
+        }
+    }
+
+    private suspend fun play(item: Prepared): Boolean {
+        val engine = player ?: ExoPlayer.Builder(context.applicationContext).build().also {
+            it.setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .setUsage(C.USAGE_MEDIA).build(), true)
+            it.setHandleAudioBecomingNoisy(true)
+            player = it
+        }
+        val done = CompletableDeferred<Boolean>()
+        completion = done
+        var started = false
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                speaking.value = isPlaying
+                if (isPlaying && !started && isCurrent(item.request)) {
+                    started = true; item.request.onStarted?.invoke()
+                }
+            }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) done.complete(true) }
+            override fun onPlayerError(error: PlaybackException) { done.completeExceptionally(error) }
+        }
+        engine.addListener(listener)
         try {
-            mediaPlayer?.release()
-        } catch (e: Exception) {
-            AppLogger.w(tag, "释放TTS播放器失败", e)
-        }
-        mediaPlayer = null
-        scope.cancel()
-        speakQueue.close()
-        playbackQueue.close()
-    }
-
-    fun isCurrent(request: Request): Boolean {
-        return request.generation == stopGeneration.get()
-    }
-
-    private fun clearPendingRequests() {
-        while (true) {
-            val request = speakQueue.tryReceive().getOrNull() ?: break
-            request.completion.complete(false)
-        }
-    }
-
-    private fun clearPendingPlayback() {
-        while (true) {
-            val prepared = playbackQueue.tryReceive().getOrNull() ?: break
-            prepared.request.completion.complete(false)
-        }
-    }
-
-    private fun clearForInterrupt() {
-        stopGeneration.incrementAndGet()
-        isPaused.set(false)
-        clearPendingRequests()
-        clearPendingPlayback()
-        stopPlaybackOnly()
-    }
-
-    private fun stopPlaybackOnly(): Boolean {
-        return try {
-            isPaused.set(false)
-            mediaPlayer?.let {
-                if (it.isPlaying) {
-                    it.stop()
-                }
-                it.reset()
-                _isSpeaking.value = false
-                true
-            } ?: false
-        } catch (e: Exception) {
-            AppLogger.e(tag, "停止TTS播放失败", e)
-            false
-        }
-    }
-
-    private suspend fun playPreparedRequest(prepared: PreparedRequest): Boolean {
-        if (!isCurrent(prepared.request)) {
-            return false
-        }
-        val played = playAudioFile(prepared.audioFile)
-        return played && isCurrent(prepared.request)
-    }
-
-    private suspend fun playAudioFile(audioFile: File): Boolean {
-        if (!audioFile.exists() || audioFile.length() == 0L) {
-            AppLogger.e(tag, "Audio file is invalid: ${audioFile.absolutePath}")
-            return false
-        }
-
-        return try {
-            withContext(Dispatchers.IO) {
-                isPaused.set(false)
-                FileInputStream(audioFile).use { fis ->
-                    val mp = MediaPlayer().apply {
-                        setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .build()
-                        )
-                        setDataSource(fis.fd)
-                        prepare()
-                        start()
-                    }
-
-                    mediaPlayer?.release()
-                    mediaPlayer = mp
-                    _isSpeaking.value = true
-                }
-            }
-
-            mediaPlayer?.let {
-                while (it.isPlaying || isPaused.get()) {
-                    delay(100)
-                }
-            }
-            true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            AppLogger.e(tag, "播放TTS音频失败", e)
-            false
+            val factory = item.audio.stream?.factory() ?: DefaultDataSource.Factory(context)
+            val source = ProgressiveMediaSource.Factory(factory)
+                // 合成请求不允许播放器隐式重新 POST；失败直接交还现有语音错误通道。
+                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
+                .createMediaSource(MediaItem.fromUri(Uri.fromFile(item.audio.file)))
+            engine.skipSilenceEnabled = item.request.skipSilence
+            engine.setMediaSource(source)
+            engine.playWhenReady = !paused
+            engine.prepare()
+            return done.await() && isCurrent(item.request)
         } finally {
-            _isSpeaking.value = false
-            isPaused.set(false)
-            mediaPlayer?.apply {
-                try {
-                    if (isPlaying) {
-                        stop()
-                    }
-                } catch (_: Exception) {
-                }
-                try {
-                    release()
-                } catch (_: Exception) {
-                }
-            }
-            mediaPlayer = null
+            engine.removeListener(listener)
+            engine.stop(); engine.clearMediaItems()
+            completion = null
+            speaking.value = false
         }
     }
 }

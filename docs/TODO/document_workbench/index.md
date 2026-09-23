@@ -4,6 +4,21 @@ status: verification_pending
 
 # 统一文档工作台
 
+## TXT EPUB 阅读体验第二轮深度完善（2026-09-23）
+
+- 基线：干净 `main@7e8ff947f05fe2cd55f589ab6d7e0ddbfa68b8cf`，对照只读 `legado-E@8b8de45d7ce7bc387c795a50f6307d93d43fcca0`。
+- 目标：修正滚动与排版的性能/坐标问题，完善目录、朗读、AI 助手、界面、设置五入口及模态返回；保留单击展开栏位与章内滑条锁定语义。
+- 阶段：源码对照与问题定位 → 正文/五入口实现 → 定向回归与 Debug APK → 精确文件审计、提交推送并核对远端。
+- 范围与回滚：复用 Workspace、LazyListState、语音服务和模态抽屉；不改变源文件、Office、terminal、软件首页或依赖。基线提交可用于逐文件审查与回退，不覆盖用户工作。
+- 验收：相关 JVM、文档检查、串行 `assembleDebug`、APK 与候选提交核验；真实设备滚动帧时、左右边距截图、横屏/大字体/无障碍及真实语音为独立现场验收，保留 `verification_pending`。
+- 当前阶段：正文与五入口实现、定向 JVM 回归和最终 Debug APK 已完成；正在做精确文件审计，随后提交推送。真实设备视觉、触摸、帧时和语音听感仍保持 `verification_pending`。
+
+### 本轮本地证据（2026-09-23）
+
+- `:app:compileDebugKotlin` 已通过；定向 `testDebugUnitTest` 共 455 项，失败 0、错误 0，覆盖文档、语音队列、流式读取、阅读缓存与隐私回归。
+- `git diff --check` 已通过；架构边界检查报告的是基线中的 `DocumentViewerShell` 主题消费者快照和 M-05A2 语义颜色源/消费者快照漂移，本轮没有新增设计系统 import，不把该基线问题冒充为本轮门禁通过。
+- 串行 `:app:assembleDebug` 已通过；`app/build/outputs/apk/debug/app-debug.apk` 大小 `586239410` bytes，SHA-256 `F9732FCA4B2ED50656292DBEF827BD8D9DF3E6E2385B174BED4F75490B8A7D6E`，`aapt`、`apksigner` v2 和 `zipalign -c -v 4` 均通过。
+
 ## 2026-09-23 TXT/EPUB 阅读反馈与 Legado 对照
 
 - 状态：实现、本地回归与 Debug 产物验证完成；真实设备视觉、触摸和听感保持 `verification_pending`。

@@ -30,8 +30,10 @@ internal data class DocumentNovelStyle(
     val pageAnimation: Int = 3,
     /** 每个预设的日/夜取色可单独覆盖，键为 preset * 2 + night。 */
     val customColors: Map<Int, DocumentPaperColors> = emptyMap(),
+    val narrationSkipSilence: Boolean = false,
+    val narrationStreaming: Boolean = false,
 ) {
-    fun normalized() = copy(textSize = textSize.coerceIn(5, 50), lineSpacing = lineSpacing.coerceIn(0, 20),
+    fun normalized() = copy(textSize = textSize.coerceIn(12, 50), lineSpacing = lineSpacing.coerceIn(10, 30),
         paragraphSpacing = paragraphSpacing.coerceIn(0, 20), letterSpacing = letterSpacing.coerceIn(-50, 50),
         indent = indent.coerceIn(0, 4), weight = weight.coerceIn(0, 2), font = font.coerceIn(0, 2),
         left = left.coerceIn(0, 100), right = right.coerceIn(0, 100), top = top.coerceIn(0, 100), bottom = bottom.coerceIn(0, 100),
@@ -45,6 +47,7 @@ internal data class DocumentNovelStyle(
         .put("weight", weight).put("font", font).put("left", left).put("right", right).put("top", top).put("bottom", bottom)
         .put("titleSize", titleSize).put("titleTop", titleTop).put("titleBottom", titleBottom).put("titleMode", titleMode)
         .put("preset", preset).put("night", night).put("showInfo", showInfo).put("pageAnimation", pageAnimation)
+        .put("narrationSkipSilence", narrationSkipSilence).put("narrationStreaming", narrationStreaming)
         .put("customColors", JSONObject().also { colors -> customColors.forEach { (key, value) ->
             colors.put(key.toString(), JSONObject().put("background", value.background)
                 .put("text", value.text).put("secondary", value.secondary))
@@ -66,10 +69,17 @@ internal data class DocumentNovelStyle(
                 json.optInt("top", 5), json.optInt("bottom", 4), json.optInt("titleSize", 4),
                 json.optInt("titleTop", 0), json.optInt("titleBottom", 0), json.optInt("titleMode", 0),
                 json.optInt("preset", 0), json.optBoolean("night", false), json.optBoolean("showInfo", true),
-                json.optInt("pageAnimation", 3), overrides).normalized()
+                json.optInt("pageAnimation", 3), overrides,
+                json.optBoolean("narrationSkipSilence", false), json.optBoolean("narrationStreaming", false)).normalized()
         }
     }
 }
+
+/** 颜色/菜单行为不改变字形几何，不能因此重发字符导航而让正文跳动。 */
+internal fun DocumentNovelStyle.layoutEquals(other: DocumentNovelStyle): Boolean =
+    copy(preset = other.preset, night = other.night, showInfo = other.showInfo,
+        pageAnimation = other.pageAnimation, customColors = other.customColors,
+        narrationSkipSilence = other.narrationSkipSilence, narrationStreaming = other.narrationStreaming) == other
 
 internal data class DocumentNovelPreset(val name: String, val day: DocumentPaperColors, val night: DocumentPaperColors)
 internal val documentNovelPresets = listOf(

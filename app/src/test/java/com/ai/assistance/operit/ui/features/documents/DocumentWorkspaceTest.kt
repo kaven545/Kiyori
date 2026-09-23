@@ -38,6 +38,16 @@ class DocumentWorkspaceTest {
     private var aiFinish = "stop"
     private var aiCalls = 0
 
+    @Test fun `reading palette and voice options do not navigate but geometry changes preserve anchor`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.saveReadingPosition(workspace.document!!.id, 0, 20, 3)
+        val style = workspace.editorPreferences.novel
+        workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = style.copy(night = true, narrationSkipSilence = true)))
+        assertNull(workspace.document!!.readingTarget)
+        workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = workspace.editorPreferences.novel.copy(right = 40)))
+        assertEquals(3, workspace.document!!.readingTarget!!.offset)
+    }
+
     @Test fun `editing a TXT rebuilds its outline from the current revision and clears obsolete character anchor`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
         workspace.saveReadingPosition(workspace.document!!.id, 0, 3, 3)

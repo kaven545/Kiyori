@@ -41,6 +41,10 @@ internal data class DocumentNarrationState(
     val range: IntRange? = null,
     val rate: Float = 1f,
     val remainingMinutes: Int = 0,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val http: Boolean = false,
+    val streamingSupported: Boolean = false,
 ) {
     val position: String get() = "句 ${if (total == 0) 0 else index + 1} / $total"
 }
@@ -58,6 +62,7 @@ internal class DocumentNarrationController(
     private val onSelectSection: (Int) -> Unit,
     private val onNotice: (String) -> Unit,
     private val onUnconfigured: () -> Unit,
+    private val preferences: () -> DocumentNovelStyle,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var speaking: Job? = null
@@ -72,14 +77,17 @@ internal class DocumentNarrationController(
 
     fun start(section: Int, offset: Int = 0) {
         if (speaking?.isActive == true) return
-        state = state.copy(active = true, paused = false, section = section, index = 0, total = 0, range = null)
+        state = state.copy(active = true, paused = false, section = section, index = 0, total = 0, range = null, loading = true, error = null)
+        val ticket = navigationGeneration
         speaking = scope.launch {
             try {
                 // 等待上一轮 stop 真正完成，避免迟到的停止回调打断刚开始的新一句。
                 stopping?.join()
                 val service = voice()
                 // 未配置或初始化失败时必须把用户送到语音设置；静默不出声无从判断是文档还是引擎的问题。
-                if (!service.initialize()) { state = idle(); onUnconfigured(); return@launch }
+                if (!service.initialize()) { timer?.cancel(); timer = null; state = idle(); onUnconfigured(); return@launch }
+                state = state.copy(http = service is HttpVoiceProvider,
+                    streamingSupported = service is HttpVoiceProvider && service.supportsReadingStreaming)
                 var cursor = section
                 while (isActive) {
                     val chapters = sections()
@@ -93,20 +101,32 @@ internal class DocumentNarrationController(
                         // 播放与后续两句的生成并行，仍按原顺序消费。队列窗口固定为 3，
                         // 不把一整章网络音频预先加载到内存或磁盘。
                         val pending = ArrayDeque<Deferred<Boolean>>()
+                        val playbackSection = cursor
+                        suspend fun enqueue(index: Int): Deferred<Boolean> {
+                            val sentence = sentences[index]
+                            val prefs = preferences()
+                            check(!prefs.narrationStreaming || service.supportsReadingStreaming) {
+                                "当前语音配置使用响应处理链，请关闭流式播放后重试"
+                            }
+                            return service.enqueueReadingSentence(sentence.speechText, state.rate,
+                                prefs.narrationSkipSilence, prefs.narrationStreaming) {
+                                if (ticket == navigationGeneration && state.active) state = state.copy(
+                                    section = playbackSection, index = index, total = sentences.size,
+                                    range = sentence.range, loading = false)
+                            }
+                        }
                         var next = 0
                         repeat(minOf(3, sentences.size)) {
-                            pending.addLast(service.enqueueReadingSentence(sentences[next++].speechText, state.rate))
+                            pending.addLast(enqueue(next++))
                         }
-                        sentences.forEachIndexed { index, sentence ->
-                            state = state.copy(active = true, section = cursor, index = index,
-                                total = sentences.size, range = sentence.range)
+                        sentences.forEach {
                             check(pending.removeFirst().await()) { "语音引擎没有播放当前句，可能已被其他语音占用" }
-                            if (next < sentences.size) pending.addLast(service.enqueueReadingSentence(sentences[next++].speechText, state.rate))
+                            if (next < sentences.size) pending.addLast(enqueue(next++))
                         }
                     } else {
                         sentences.forEachIndexed { index, sentence ->
                             state = state.copy(active = true, section = cursor, index = index,
-                                total = sentences.size, range = sentence.range)
+                                total = sentences.size, range = sentence.range, loading = false)
                             val played = if (service is SimpleVoiceProvider) service.speakAndWait(sentence.speechText, state.rate)
                                 else service.speak(sentence.speechText, interrupt = false, rate = state.rate)
                             check(played) { "语音引擎没有播放当前句，可能已被其他语音占用" }
@@ -121,9 +141,9 @@ internal class DocumentNarrationController(
                 throw cancelled
             } catch (failure: Exception) {
                 timer?.cancel(); timer = null
-                state = idle()
+                state = idle().copy(error = "朗读中断：${failure.message ?: failure.javaClass.simpleName}")
                 requestStop()
-                onNotice("朗读中断：${failure.message ?: failure.javaClass.simpleName}")
+                onNotice(state.error!!)
             }
         }
     }
@@ -244,7 +264,7 @@ internal class DocumentNarrationController(
         }
     }
 
-    private fun idle() = DocumentNarrationState(rate = state.rate)
+    private fun idle() = DocumentNarrationState(rate = state.rate, http = state.http, streamingSupported = state.streamingSupported)
 
     private fun requestStop() {
         stopping = scope.launch {
@@ -261,15 +281,17 @@ internal class DocumentNarrationController(
  */
 @Composable
 internal fun rememberDocumentNarration(documentId: String, sections: List<DocumentSection>,
-    onSelectSection: (Int) -> Unit, onNotice: (String) -> Unit, onUnconfigured: () -> Unit): DocumentNarrationController {
+    onSelectSection: (Int) -> Unit, onNotice: (String) -> Unit, onUnconfigured: () -> Unit,
+    preferences: () -> DocumentNovelStyle): DocumentNarrationController {
     val context = LocalContext.current.applicationContext
     val latestSections by rememberUpdatedState(sections)
     val latestSelect by rememberUpdatedState(onSelectSection)
     val latestNotice by rememberUpdatedState(onNotice)
     val latestUnconfigured by rememberUpdatedState(onUnconfigured)
+    val latestPreferences by rememberUpdatedState(preferences)
     val controller = remember(documentId) {
         DocumentNarrationController(context, { latestSections }, { latestSelect(it) },
-            { latestNotice(it) }, { latestUnconfigured() })
+            { latestNotice(it) }, { latestUnconfigured() }, { latestPreferences() })
     }
     DisposableEffect(controller) { onDispose { controller.shutdown() } }
     return controller

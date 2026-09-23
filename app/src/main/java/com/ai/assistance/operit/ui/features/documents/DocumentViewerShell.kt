@@ -51,6 +51,7 @@ internal fun DocumentViewerScaffold(
     topBar: @Composable () -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    readingPaper: DocumentPaperColors? = null,
     content: @Composable (PaddingValues, PaddingValues) -> Unit,
 ) {
     var topHeight by remember { mutableIntStateOf(0) }
@@ -68,15 +69,19 @@ internal fun DocumentViewerScaffold(
         Box(Modifier.align(Alignment.TopCenter).onSizeChanged { topHeight = it.height }
             .graphicsLayer { translationY = -topHeight * hiddenFraction }.then(semantics)) {
             KiyoriBrowserTheme {
-                Box(Modifier.background(MaterialTheme.colorScheme.surface)
-                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
+                DocumentReaderTheme(readingPaper) {
+                    Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
+                }
             }
         }
         Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height }
             .graphicsLayer { translationY = bottomHeight * hiddenFraction }.then(semantics)) {
             KiyoriBrowserTheme {
-                Box(Modifier.background(MaterialTheme.colorScheme.surface)
-                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
+                DocumentReaderTheme(readingPaper) {
+                    Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
+                }
             }
         }
     }

@@ -18,7 +18,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -82,7 +83,7 @@ open class HttpVoiceProvider(
         get() = _isInitialized.value
 
     private val playbackQueue =
-        QueuedTtsPlayback(TAG) { request ->
+        QueuedTtsPlayback(context) { request ->
             fetchAudioFile(request)
         }
 
@@ -214,10 +215,14 @@ open class HttpVoiceProvider(
     }
 
     /** 小说朗读只预取少量后续句，返回句子真正播完的结果，停止时沿用原队列代际。 */
-    suspend fun enqueueReadingSentence(text: String, rate: Float): kotlinx.coroutines.Deferred<Boolean> =
-        playbackQueue.enqueue(text, interrupt = false, rate = rate, pitch = null, extraParams = emptyMap())
+    val supportsReadingStreaming: Boolean get() = httpConfig.responsePipeline.isEmpty()
 
-    private suspend fun fetchAudioFile(request: QueuedTtsPlayback.Request): File? {
+    suspend fun enqueueReadingSentence(text: String, rate: Float, skipSilence: Boolean = false,
+        streaming: Boolean = false, onStarted: (() -> Unit)? = null): kotlinx.coroutines.Deferred<Boolean> =
+        playbackQueue.enqueue(text, interrupt = false, rate = rate, pitch = null, extraParams = emptyMap(),
+            skipSilence = skipSilence, streaming = streaming, onStarted = onStarted)
+
+    private suspend fun fetchAudioFile(request: QueuedTtsPlayback.Request): QueuedTtsPlayback.Audio? {
         // 检查初始化状态
         if (!isInitialized) {
             val initResult = initialize()
@@ -233,6 +238,10 @@ open class HttpVoiceProvider(
         val prefs = SpeechServicesPreferences(context.applicationContext)
         val effectiveRate = request.rate ?: prefs.ttsSpeechRateFlow.first()
         val effectivePitch = request.pitch ?: prefs.ttsPitchFlow.first()
+        if (request.streaming) {
+            check(supportsReadingStreaming) { "当前语音配置使用响应处理链，不能直接流式播放" }
+            return fetchAudioFromServer(request.text, effectiveRate, effectivePitch, currentVoiceId, request.extraParams, streaming = true)
+        }
 
         try {
             // 生成缓存键
@@ -253,7 +262,7 @@ open class HttpVoiceProvider(
                     effectivePitch,
                     currentVoiceId,
                     request.extraParams
-                )
+                )?.file
                 if (audioFile != null) {
                     audioCache[cacheKey] = audioFile
                 } else {
@@ -265,7 +274,7 @@ open class HttpVoiceProvider(
                 return null
             }
 
-            return audioFile
+            return QueuedTtsPlayback.Audio(audioFile)
         } catch (e: Exception) {
             AppLogger.e(TAG, "HTTP TTS播放失败", e)
             throw e
@@ -327,8 +336,9 @@ open class HttpVoiceProvider(
         rate: Float,
         pitch: Float,
         voiceId: String?,
-        extraParams: Map<String, String>
-    ): File? = withContext(Dispatchers.IO) {
+        extraParams: Map<String, String>,
+        streaming: Boolean = false,
+    ): QueuedTtsPlayback.Audio? = withContext(Dispatchers.IO) {
         AppLogger.d(
             TAG,
             "fetchAudioFromServer len=${text.length} rate=$rate pitch=$pitch voice=${voiceId?.length ?: 0} chars extraKeys=${extraParams.keys}"
@@ -432,6 +442,17 @@ open class HttpVoiceProvider(
 
             AppLogger.i(TAG, "Executing TTS Request: ${request.method} ${HttpLogSanitizer.urlForLog(request.url)}")
             AppLogger.i(TAG, "Request Headers:\n${HttpLogSanitizer.headersForLog(request.headers)}")
+            if (streaming) {
+                val response = executeRequest(request)
+                if (!response.isSuccessful || response.body == null) {
+                    val code = response.code
+                    response.close()
+                    throw TtsException("HTTP TTS stream failed with code $code", httpStatusCode = code)
+                }
+                val file = File(cacheDir, "tts_stream_${UUID.randomUUID()}.bin")
+                try { return@withContext QueuedTtsPlayback.Audio(file, TtsStreamingAudio(response, file)) }
+                catch (failure: Exception) { response.close(); file.delete(); throw failure }
+            }
             val initialPayload = executeBinaryRequest(request, "HTTP TTS request")
             val finalPayload =
                 if (httpConfig.responsePipeline.isEmpty()) {
@@ -445,7 +466,9 @@ open class HttpVoiceProvider(
                 output.write(finalPayload.bytes)
             }
 
-            return@withContext tempFile
+            return@withContext QueuedTtsPlayback.Audio(tempFile)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "获取HTTP TTS音频失败", e)
             if (e is TtsException) throw e
@@ -573,14 +596,16 @@ open class HttpVoiceProvider(
     }
 
     private suspend fun executeRequest(request: Request): Response =
-        suspendCoroutine { continuation ->
-            httpClient.newCall(request).enqueue(object : Callback {
+        suspendCancellableCoroutine { continuation ->
+            val requestCall = httpClient.newCall(request)
+            continuation.invokeOnCancellation { requestCall.cancel() }
+            requestCall.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(e)
+                    if (continuation.isActive) continuation.resumeWithException(e)
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    continuation.resume(response)
+                    continuation.resume(response) { _, value, _ -> value.close() }
                 }
             })
         }
