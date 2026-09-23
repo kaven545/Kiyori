@@ -215,6 +215,7 @@ data class KiyoriNetworkProxyConfig(
     val subscriptions: List<KiyoriProxySubscription> = emptyList(),
     val activeSubscriptionId: String? = null,
     val proxyPrivateNetworks: Boolean = false,
+    /** Legacy schema field retained for encrypted settings compatibility; external routes now take over. */
     val allowConcurrentSystemVpn: Boolean = false,
     val testUrl: String = DEFAULT_TEST_URL,
 ) {
@@ -240,7 +241,6 @@ enum class KiyoriNetworkErrorCode {
     SUBSCRIPTION_DUPLICATE,
     SUBSCRIPTION_NOT_FOUND,
     SUBSCRIPTION_IN_USE,
-    VPN_CONFLICT,
     CORE_MISSING,
     CORE_START_FAILED,
     GROUP_SELECTION_INVALID,
@@ -272,16 +272,6 @@ sealed interface KiyoriNetworkRoute {
 data class KiyoriProxyEndpoint(
     val host: String,
     val port: Int,
-)
-
-/**
- * 内嵌核心出站底座的回环坐标与一次性凭据。存在这个绑定时，核心的全部出站都交给
- * 应用内的 SOCKS5 中继，由中继绑定非 VPN 的物理网络后再发起真实连接。
- */
-data class KiyoriVpnBypassBinding(
-    val port: Int,
-    val username: String,
-    val password: String,
 )
 
 object KiyoriNetworkProxyPolicy {
@@ -383,23 +373,14 @@ object KiyoriNetworkProxyPolicy {
             KiyoriNetworkConnectionMode.GLOBAL,
             KiyoriNetworkConnectionMode.PROXY,
             -> {
-                validateEmbeddedStart(config, isSystemVpnActive)
+                validateEmbeddedStart(config)
                 KiyoriNetworkRoute.EmbeddedProxy
             }
         }
     }
 
-    fun validateEmbeddedStart(
-        config: KiyoriNetworkProxyConfig,
-        isSystemVpnActive: Boolean,
-    ): KiyoriProxySubscription {
+    fun validateEmbeddedStart(config: KiyoriNetworkProxyConfig): KiyoriProxySubscription {
         validateSchema(config)
-        if (isSystemVpnActive && !config.allowConcurrentSystemVpn) {
-            throw KiyoriNetworkException(
-                KiyoriNetworkErrorCode.VPN_CONFLICT,
-                "A system VPN is active and concurrent embedded proxy operation is not enabled.",
-            )
-        }
         val subscription =
             activeSubscription(config)
                 ?: throw KiyoriNetworkException(

@@ -55,7 +55,7 @@ date: 2026-08-23
 
 系统检测到 Android VPN transport 后，应用请求不再进入内嵌 Mihomo：停止唯一核心、清除 WebView 代理覆盖，让 AI、Browser、下载等模块遵循 Android 系统 VPN 的网络路由。`enabled`、节点、规则和订阅保持不变；VPN 消失时沿用现有网络 callback 重启核心并恢复 WebView 覆盖。设置页显示实时检测状态。仅系统 VPN/TUN 可被识别；仅开放本机代理端口的外部工具仍不会被扫描或接管。
 
-“允许与系统 VPN 并存”控件改为自动接管说明；schema 中的 `allowConcurrentSystemVpn` 保留，避免重写既有加密配置。节点/策略组测速使用独立探测流程，检测到 VPN 时仍可使用现有绕行底座。
+“允许与系统 VPN 并存”控件改为自动接管说明；schema 中的 `allowConcurrentSystemVpn` 保留，避免重写既有加密配置。节点/策略组测速使用独立探测流程；旧绕行底座已在同日后续修正中移除。
 
 ### 本轮验证
 
@@ -80,6 +80,24 @@ date: 2026-08-23
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过，单 Debug launcher 与脚本代理、播放器 runtime packaging 检查通过；`check_formal_readiness.py --repository . --require-main` 通过。
 - Debug APK 为 `com.kiyori / 45 / 0.1.0`，586804523 bytes，SHA-256 `7387B1058158DCBAFC0F58007ECE90B665A948E03643157469C8A3A52E76C7EE`；16 KB zipalign 与 APK v2 单 signer 验证通过。
 - 未安装 APK 或连接真实外部 Clash，AI/网页请求和启停恢复仍需目标设备验收，专项保持 `verification_pending`。
+
+### 2026-09-23 06:47 UTC 日志复核与旧底座清理
+
+用户再次提供当前进程日志。`06:46:00` 内嵌 Mihomo 启动时记录 `appDefaultVpn=false`、`systemProxyConfigured=false`，但旧设置中的 `allowConcurrentSystemVpn=true` 仍让核心启动 `KIYORI-VPN-BYPASS` 回环中继，并把节点拨号与 DNS 转给它。随后天气请求和多次 AI POST 均出现 `SSLHandshakeException: connection closed`，同时 DNS 中继反复产生 `context canceled`。这证明请求失败早于外部路由接管，不能把这些失败归因于切换后的系统代理。日志不足以单独证明每次 TLS 关闭都由中继造成，但中继在无系统 VPN 时仍被启用是可由代码确认的残留。
+
+`06:47:03` 系统 VPN 与 HTTP 代理才被检测为对 Kiyori 生效，唯一 Mihomo 正常停止；`06:47:18` 和 `06:47:19` 只记录了 `APP_SERVICES / SYSTEM_VPN_PROXY` 路由，导出时没有后续请求结果。因此本日志无法证明外部 Clash 接管后的 AI/网页请求成功或失败。
+
+本轮将旧“并存出站底座”的调用、运行配置注入、回环服务及仅为其存在的测试移除。承载应用请求的主内嵌核心只在没有外部系统路由时启动，并使用订阅自身的清洗后 DNS 与出站；外部路由出现时仍沿用自动暂停，关闭后恢复。`allowConcurrentSystemVpn` 留在 schema-5 里以读取历史加密设置，但不再影响运行时。节点探测仍是显式隔离诊断，不承载应用正常请求。
+
+本轮验收以相关代理测试、Debug APK、正式准备检查和提交后新鲜克隆检查为准；目标设备需要分别验证仅内嵌代理、仅外部 Clash、从内嵌切到外部和关闭外部后自动恢复四种路径。真机验收前保持 `verification_pending`。
+
+本机验证（2026-09-23）：
+
+- `MihomoConfigSanitizerTest`、`KiyoriNetworkProxyMatrixTest`、`KiyoriNetworkProxyPolicyTest`、`KiyoriMihomoRuntimeProcessPolicyTest` 共 44 项通过，0 失败、0 跳过。
+- `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过；唯一 Debug launcher、脚本代理 runtime 和播放器 runtime 打包检查通过。
+- `check_formal_readiness.py --repository . --require-main` 通过；`check_documentation.py --repository .` 检查 539 个文件，0 个问题；`git diff --check` 通过。
+- `app/build/outputs/apk/debug/app-debug.apk` 为 `com.kiyori / 45 / 0.1.0`，586239337 bytes，SHA-256 `2CEB3EA5441507651CFD4F846655C2B28D168DEF4AC2959FF670DAE7B2C44545`；16 KB zipalign 与 APK v2 单 signer 验证通过。
+- 未在目标设备安装或操作 Clash；AI、网页、系统代理切换和关闭恢复的现场结果仍未知。
 
 ## 2026-09-15 系统 VPN 并存出站底座
 

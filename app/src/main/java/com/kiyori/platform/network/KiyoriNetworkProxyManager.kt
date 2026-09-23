@@ -589,15 +589,13 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                 }
                 return@withLock
             }
-            val subscription =
-                KiyoriNetworkProxyPolicy.validateEmbeddedStart(config, isSystemVpnActive())
+            val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
             val endpoint =
                 runtime.ensureReady(
                     subscription,
                     config.testUrl,
                     KiyoriNetworkProxyPolicy.runtimeMode(config),
                     config.customRules,
-                    config.allowConcurrentSystemVpn,
                 )
             if (
                 KiyoriNetworkProxyPolicy.effectiveMode(
@@ -650,17 +648,12 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             return
         }
         try {
-            val subscription =
-                KiyoriNetworkProxyPolicy.validateEmbeddedStart(
-                    config = config,
-                    isSystemVpnActive = isSystemVpnActive(),
-                )
+            val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
             val endpoint = runtime.ensureReady(
                 subscription,
                 config.testUrl,
                 KiyoriNetworkProxyPolicy.runtimeMode(config),
                 config.customRules,
-                config.allowConcurrentSystemVpn,
             )
             if (
                 KiyoriNetworkProxyPolicy.effectiveModuleMode(
@@ -685,15 +678,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             completeReadinessFailure(readinessGeneration, error)
             throw error
         } catch (error: KiyoriNetworkException) {
-            try {
-                if (error.code == KiyoriNetworkErrorCode.VPN_CONFLICT) {
-                    runtime.stop("vpn_conflict")
-                    clearWebViewProxy()
-                }
-            } finally {
-                proxyLog.error("运行协调", "协调失败 code=${error.code.name}")
-                completeReadinessFailure(readinessGeneration, error)
-            }
+            proxyLog.error("运行协调", "协调失败 code=${error.code.name}")
+            completeReadinessFailure(readinessGeneration, error)
             throw error
         } catch (error: Exception) {
             proxyLog.error(
@@ -758,14 +744,12 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                     }
                 }
             }
-            val subscription =
-                KiyoriNetworkProxyPolicy.validateEmbeddedStart(config, isSystemVpnActive())
+            val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
             val endpoint = runtime.ensureReady(
                 subscription,
                 config.testUrl,
                 KiyoriNetworkProxyPolicy.runtimeMode(config),
                 config.customRules,
-                config.allowConcurrentSystemVpn,
             )
             if (KiyoriNetworkProxyPolicy.effectiveMode(config, KiyoriNetworkModule.BROWSER) != KiyoriNetworkConnectionMode.DIRECT) {
                 setWebViewProxy(endpoint, config.proxyPrivateNetworks)
@@ -859,11 +843,6 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                     isSystemProxyActive = externalRoute.systemHttpProxyConfigured,
                 )
             } catch (error: KiyoriNetworkException) {
-                if (error.code == KiyoriNetworkErrorCode.VPN_CONFLICT) {
-                    runtime.stop("vpn_conflict")
-                    invalidateReadinessForRuntimeFailure()
-                    clearWebViewProxy()
-                }
                 proxyLog.error(
                     "路由解析",
                     "module=${module.name} route=REJECTED code=${error.code.name} " +
@@ -899,7 +878,6 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                     config.testUrl,
                     KiyoriNetworkProxyPolicy.runtimeMode(config),
                     config.customRules,
-                    config.allowConcurrentSystemVpn,
                 )
                 val state = runtimeState.value
                 proxyLog.info(
@@ -1385,11 +1363,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             val current = currentConfig()
             val subscription = KiyoriNetworkProxyPolicy.requireSubscription(current, subscriptionId)
             val snapshot =
-                runtime.probeSnapshot(
-                    subscription,
-                    current.testUrl,
-                    current.allowConcurrentSystemVpn || isSystemVpnActive(),
-                )
+                runtime.probeSnapshot(subscription, current.testUrl)
             val refreshed =
                 subscription.copy(
                     nodeTests = mergeSnapshot(subscription.nodeTests, snapshot, System.currentTimeMillis()),
@@ -1445,7 +1419,6 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             subscription,
             nodeName,
             testUrl,
-            currentConfig().allowConcurrentSystemVpn || isSystemVpnActive(),
         )
     }
 
@@ -1462,7 +1435,6 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             subscription,
             groupName,
             testUrl,
-            currentConfig().allowConcurrentSystemVpn || isSystemVpnActive(),
         )
     }
 
@@ -1606,17 +1578,12 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             return null
         }
         if (!shouldRunEmbeddedProxy(config)) return null
-        val active =
-            KiyoriNetworkProxyPolicy.validateEmbeddedStart(
-                config = config,
-                isSystemVpnActive = isSystemVpnActive(),
-            )
+        val active = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
         return runtime.ensureReady(
             active,
             config.testUrl,
             KiyoriNetworkProxyPolicy.runtimeMode(config),
             config.customRules,
-            config.allowConcurrentSystemVpn,
         )
     }
 
