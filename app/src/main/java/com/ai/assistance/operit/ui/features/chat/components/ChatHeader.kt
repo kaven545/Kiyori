@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.*
@@ -51,7 +51,7 @@ fun ChatHeader(
 ) {
         val displayCharacterName = activeCharacterName.toChatHeaderName()
         val historyColors = resolveKiyoriIconColors(
-                KiyoriIconRole.BOOKMARK,
+                KiyoriIconRole.BROWSER,
                 MaterialTheme.colorScheme.background.luminance() < 0.5f,
         )
         val floatingColors = com.ai.assistance.operit.ui.components.kiyoriIconColors(Icons.Rounded.PictureInPictureAlt)
@@ -77,7 +77,7 @@ fun ChatHeader(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                         Icon(
-                                                imageVector = Icons.Outlined.Forum,
+                                                imageVector = Icons.Outlined.History,
                                                 contentDescription =
                                                         if (showChatHistorySelector) stringResource(R.string.hide_history) else stringResource(R.string.show_history),
                                                 tint =
@@ -113,7 +113,7 @@ fun ChatHeader(
                                         // 会话列表与小窗是这一行的固定功能入口，保持语义色常亮：
                                         // 灰色只用于禁用，不用来表达"当前未展开"。
                                         Icon(
-                                                imageVector = Icons.Outlined.Forum,
+                                                imageVector = Icons.Outlined.History,
                                                 contentDescription =
                                                         if (showChatHistorySelector) stringResource(R.string.hide_history) else stringResource(R.string.show_history),
                                                 tint = historyIconColor?.let { Color(it) } ?: historyColors.icon,

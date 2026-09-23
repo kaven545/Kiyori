@@ -32,7 +32,7 @@ internal enum class WebSessionBrowserMenuTone(
 ) {
     ADD_BOOKMARK(0, 0, KiyoriIconRole.FAVORITE),
     BOOKMARKS(0, 1, KiyoriIconRole.BOOKMARK),
-    HISTORY(0, 2, KiyoriIconRole.HISTORY),
+    HISTORY(0, 2, KiyoriIconRole.BROWSER),
     DOWNLOADS(0, 3, KiyoriIconRole.DOWNLOAD),
     PLUGINS(0, 4, KiyoriIconRole.EXTENSION),
     FLOATING_SNIFFER(1, 1, KiyoriIconRole.MEDIA_DISCOVERY),

@@ -26,7 +26,13 @@ class KiyoriIconColorsTest {
 
     @Test
     fun `glyph variants share identity and unknown plugin glyphs remain caller owned`() {
-        for (name in listOf("Download", "Folder", "SmartToy", "Extension", "Language", "MusicNote")) {
+        val names =
+            listOf(
+                "Download", "Folder", "SmartToy", "Memory", "Extension", "Language", "MusicNote",
+                "History", "Radar", "FindReplace", "Handyman", "Inventory2", "MyLocation",
+                "PanTool", "Print", "SkipNext", "SkipPrevious",
+            )
+        for (name in names) {
             val expected = kiyoriIconRole(name)
             assertNotNull(expected)
             for (prefix in listOf("Filled", "Outlined", "Rounded", "Sharp", "TwoTone", "AutoMirrored.Filled")) {
@@ -48,6 +54,26 @@ class KiyoriIconColorsTest {
         assertNotEquals(kiyoriIconRole("Folder"), kiyoriIconRole("FolderOff"))
         assertNotEquals(kiyoriIconRole("Favorite"), kiyoriIconRole("Bookmark"))
         assertEquals(KiyoriIconRole.AI, kiyoriIconRole("KiyoriAiSparkle"))
+        assertEquals(KiyoriIconRole.MEMORY, kiyoriIconRole("Memory"))
+        assertEquals(KiyoriIconRole.BROWSER, kiyoriIconRole("History"))
+        assertEquals(KiyoriIconRole.MEDIA_DISCOVERY, kiyoriIconRole("Radar"))
+        assertNotEquals(kiyoriIconRole("Memory"), kiyoriIconRole("Apps"))
+        assertNotEquals(kiyoriIconRole("Extension"), kiyoriIconRole("Memory"))
+    }
+
+    @Test
+    fun `drawer destinations use distinct role and color identities in both themes`() {
+        val names = listOf("SmartToy", "Memory", "Extension", "Apps", "AccountTree", "Settings")
+        val roles = names.map { requireNotNull(kiyoriIconRole(it)) }
+        assertEquals(names.size, roles.toSet().size)
+        for (dark in listOf(false, true)) {
+            val colors = roles.map { resolveKiyoriIconColors(it, dark) }
+            assertEquals(names.size, colors.map { it.icon }.toSet().size)
+            val workflowIcon = resolveKiyoriIconColors(KiyoriIconRole.AUTOMATION, dark)
+            val workflowTone = resolveKiyoriSemanticColors(KiyoriSemanticTone.CYAN, dark)
+            assertEquals(workflowTone.icon, workflowIcon.icon)
+            assertEquals(workflowTone.container, workflowIcon.container)
+        }
     }
 
     @Test

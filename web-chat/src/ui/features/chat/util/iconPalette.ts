@@ -8,7 +8,8 @@ export const kiyoriIconPalette = {
   download: ['#079770', '#58DDB0'],
   upload: ['#649224', '#B3DC70'],
   ai: ['#3D73D9', '#8CB5FF'],
-  extension: ['#138C78', '#67D6B7'],
+  extension: ['#805D83', '#C8A9D3'],
+  memory: ['#6255A5', '#B9B0F0'],
   folder: ['#B07C07', '#FFD16A'],
   document: ['#427FEB', '#92B8FF'],
   code: ['#168E96', '#6FD5D9'],
@@ -28,13 +29,13 @@ export const kiyoriIconPalette = {
   favorite: ['#D64F73', '#FF9EB8'],
   storage: ['#7D7DAE', '#C1BBED'],
   reading: ['#40937D', '#87D8BA'],
-  automation: ['#147F91', '#70D1DF'],
+  automation: ['#17768B', '#65D3E8'],
   bookmark: ['#566EF0', '#9EAEFF'],
-  media_discovery: ['#D34CB3', '#FA96DE'],
+  media_discovery: ['#2675C6', '#91B9F3'],
   diagnostics: ['#DA5F4B', '#FFA38E'],
   site_settings: ['#AA7952', '#E8BC94'],
   exit: ['#C95181', '#F799B8'],
-  settings: ['#768C42', '#C4D994'],
+  settings: ['#6B7585', '#B9C1CD'],
 } as const;
 
 export const kiyoriStatusPalette = {

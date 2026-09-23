@@ -91,9 +91,7 @@ private val AI_DRAWER_PLUGIN_TONES =
         KiyoriSemanticTone.PURPLE,
         KiyoriSemanticTone.CYAN,
         KiyoriSemanticTone.ORANGE,
-        KiyoriSemanticTone.GREEN,
         KiyoriSemanticTone.PINK,
-        KiyoriSemanticTone.BLUE,
     )
 
 @Composable
@@ -545,9 +543,9 @@ private fun KiyoriAiDrawerNavigationRow(
 internal fun resolveKiyoriAiDrawerTone(entry: NavigationEntrySpec): KiyoriSemanticTone =
     when (entry.entryId) {
         "main.ai_chat" -> KiyoriSemanticTone.BLUE
-        "main.memory_base" -> KiyoriSemanticTone.GREEN
-        "main.packages" -> KiyoriSemanticTone.PURPLE
-        "main.workflow" -> KiyoriSemanticTone.ORANGE
+        "main.memory_base" -> KiyoriSemanticTone.PURPLE
+        "main.packages" -> KiyoriSemanticTone.PINK
+        "main.workflow" -> KiyoriSemanticTone.CYAN
         "main.settings" -> KiyoriSemanticTone.BLUE
         "main.toolbox" -> KiyoriSemanticTone.CYAN
         else -> {

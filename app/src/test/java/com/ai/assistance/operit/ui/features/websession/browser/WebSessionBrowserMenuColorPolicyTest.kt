@@ -96,12 +96,12 @@ class WebSessionBrowserMenuColorPolicyTest {
     }
 
     @Test
-    fun `plugin identity uses the shared vivid teal palette`() {
+    fun `plugin identity uses the shared muted plum palette`() {
         assertEquals(
             WebSessionBrowserMenuColors(
-                icon = Color(0xFF138C78),
-                container = Color(0xFFE6F6F1),
-                content = androidx.compose.ui.graphics.lerp(Color(0xFF138C78), Color.Black, 0.24f),
+                icon = Color(0xFF805D83),
+                container = Color(0xFFF4EDF5),
+                content = androidx.compose.ui.graphics.lerp(Color(0xFF805D83), Color.Black, 0.24f),
             ),
             resolveWebSessionBrowserMenuColors(
                 WebSessionBrowserMenuTone.PLUGINS,
@@ -110,8 +110,8 @@ class WebSessionBrowserMenuColorPolicyTest {
         )
         assertEquals(
             WebSessionBrowserMenuColors(
-                icon = Color(0xFF67D6B7),
-                container = Color(0xFF1D3B35),
+                icon = Color(0xFFC8A9D3),
+                container = Color(0xFF382E3B),
             ),
             resolveWebSessionBrowserMenuColors(
                 WebSessionBrowserMenuTone.PLUGINS,
@@ -127,6 +127,10 @@ class WebSessionBrowserMenuColorPolicyTest {
             WebSessionDetectedMediaBadgeTone,
         )
         listOf(false, true).forEach { isDark ->
+            assertFalse(
+                resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.HISTORY, isDark) ==
+                    resolveWebSessionBrowserMenuColors(WebSessionBrowserMenuTone.FLOATING_SNIFFER, isDark),
+            )
             assertEquals(
                 resolveWebSessionBrowserMenuColors(
                     WebSessionBrowserMenuTone.FLOATING_SNIFFER,

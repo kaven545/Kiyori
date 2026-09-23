@@ -7,6 +7,7 @@
 [data-icon-role="upload"] { color: var(--kiyori-icon-upload); }
 [data-icon-role="ai"] { color: var(--kiyori-icon-ai); }
 [data-icon-role="extension"] { color: var(--kiyori-icon-extension); }
+[data-icon-role="memory"] { color: var(--kiyori-icon-memory); }
 [data-icon-role="folder"] { color: var(--kiyori-icon-folder); }
 [data-icon-role="document"] { color: var(--kiyori-icon-document); }
 [data-icon-role="code"] { color: var(--kiyori-icon-code); }

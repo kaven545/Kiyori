@@ -4,6 +4,37 @@ status: verification_pending
 
 # 全软件图标语义配色优化
 
+## 第五轮：AI 抽屉角色消歧与浏览器蓝色身份统一
+
+2026-09-23 从干净的 `main@2f2ebaff` 开始。根据新截图反馈修正 AI 对话、记忆库、扩展、工具箱、工作流与设置入口的字形/功能色映射；统一历史图形为浏览蓝，并让资源嗅探与地址栏媒体提示共用独立蓝色。
+
+### 目标与边界
+
+- AI 对话使用可辨认的 AI 字形和蓝色身份；记忆库与工具箱使用不同且稳定的功能色；扩展降为低饱和色；工作流及设置图形与页面身份一致。
+- 对话历史换为轮廓历史图形，与浏览器历史采用同一蓝色身份；保留既有用户自定义图标颜色。
+- 浏览器菜单资源嗅探与地址栏媒体提示采用同一个独立蓝色身份，和其他菜单功能色保持区分。
+- 同图形的 Filled/Outlined/AutoMirrored 变体共用功能身份；状态色、用户自选色和无障碍语义保留。
+- 不改变尺寸、间距、布局、回调、导航、禁用态、持久化格式、运行时所有者、依赖或 terminal；不操作设备。
+
+### 实施计划
+
+1. 复核共享语义色、AI Drawer 入口图形、对话顶栏历史、浏览器嗅探和媒体提示的实际 owner。
+2. 在唯一共享色板更新 AI/记忆/扩展/工作流/设置身份，修正同一 History 与 Radar 图形的角色映射。
+3. 补充双主题身份唯一、图形一致、文字与图标对比度及抽屉/浏览器回归检查；重建 Android/WebChat 静态清单。
+4. 审阅最终差异和 APK，运行项目门禁；串行生成 Debug APK；审计精确提交清单后提交并推送 `origin/main`。
+5. 设备显示、触控与 TalkBack 仍按项目合同分别标记待验收。
+
+### 实施与验证
+
+实现保留了模块之间独立且唯一的标识色，并按图形名称统一同一图标的填充/轮廓变体：AI 对话改用 `SmartToy` 蓝色，记忆库改用 `Memory` 靛紫，工具箱保留橙色，扩展改为低饱和梅紫，工作流图标及入口共用青色，设置改用蓝灰。AI 顶栏对话历史换为轮廓 `History` 并与浏览器历史使用浏览蓝；资源嗅探 `Radar` 和地址栏媒体提示统一为独立蓝色。保留原始用户自选顶栏色、按钮尺寸、间距、回调、选中/禁用语义；未改页面布局、导航、持久化、依赖或 terminal。
+
+- `:app:testDebugUnitTest --no-daemon --console=plain --tests com.kiyori.design.theme.KiyoriIconColorsTest --tests com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuColorPolicyTest --tests com.ai.assistance.operit.ui.main.shell.KiyoriShellStateTest`：3 个套件，98 项，0 失败/错误/跳过。
+- `tools/design/icon_inventory.py --write` / 检查：2,237 条 Material 引用、316 种图形、407 个源码文件；完整检查发现并分类既有的 8 个未归类图形后通过。`tools/design/color_inventory.py --write` / 检查：1,653 条颜色表达式、187 个文件、97 个资源。
+- `node web-chat/scripts/check-theme-contrast.mjs`：20 组浅深主题适配通过。`git diff --check` 通过。
+- `ci/script/check_formal_readiness.py --repository . --require-main`：PASS。
+- 串行 `:app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，APK `app/build/outputs/apk/debug/app-debug.apk`，586,239,094 bytes，SHA-256 `B3C860BF7A4DC9E91A8181484DAEEF007C674D182C6126481058F644CB58DE35`；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36；V2 单签名与 16 KiB ZIP 对齐通过。
+- 未安装设备；明暗现场、触控、色觉与 TalkBack 保持 `verification_pending`。
+
 ## 第四轮：重复色清理与浏览器动作图形收敛
 
 2026-09-21 基线为干净的 `main@cd3d442ca`。本轮继续沿用设计层唯一色板，针对反馈修复收藏/历史、浏览器底部抽屉和扩展市场的视觉重复，并保持全部布局、回调和状态所有权不变。
