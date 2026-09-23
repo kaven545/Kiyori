@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -68,6 +70,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val mode = documentViewerModeFor(document.kind, document.editable, requested)
     var panel by remember(document.id) { mutableStateOf(DocumentViewerPanel.NONE) }
     var directoryTab by remember(document.id) { mutableIntStateOf(0) }
+    var seekingChapter by remember(document.id) { mutableStateOf(false) }
     val novel = document.kind == DocumentKind.EPUB || document.kind == DocumentKind.TEXT
     var find by rememberSaveable(document.id) { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
@@ -120,6 +123,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val novelChapter = documentChapterAt(novelChapters, sectionIndex, document.readingCharacter ?: 0)
     // 连续正文只保留一个列表视口；切换可见章节不能重建滚动状态。
     val readingScroll = key(document.id) { rememberLazyListState(sectionIndex, document.readingOffset) }
+    var liveReadingCharacter by remember(document.id) { mutableStateOf<DocumentReadingViewportCharacter?>(null) }
     val sectionLengths = remember(sections) { sections.map { it.textLength } }
     val sectionText by key(section) { produceState("") {
         try { value = withContext(Dispatchers.IO) { section?.readText().orEmpty() } }
@@ -157,14 +161,15 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val selectingOfficeText by remember(navigation) { derivedStateOf { navigation.snapshot.selectionEdge != null } }
     val threshold = with(LocalDensity.current) { DOCUMENT_CHROME_THRESHOLD.toPx() }
     val onCanvasScroll: (Float, Boolean) -> Unit = { delta, top ->
-        chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold)
+        if (!seekingChapter) chrome.value = documentChromeAfterScroll(chrome.value, delta, top, threshold,
+            revealOnReverse = !(novel && mode == DocumentViewerMode.READ))
     }
     val onCanvasTap: (Boolean) -> Unit = { selecting ->
         chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selecting))
     }
     val busy = workspace.busy || protection.operating
     val locks = DocumentChromeLocks(keyboard = WindowInsets.isImeVisible,
-        drawer = panel != DocumentViewerPanel.NONE || info || goToLine || officeExports || voiceSetup || pendingLink != null || selectingOfficeText,
+        drawer = panel != DocumentViewerPanel.NONE || seekingChapter || info || goToLine || officeExports || voiceSetup || pendingLink != null || selectingOfficeText,
         find = find, busy = busy)
     val chromeVisible = chrome.value.resolve(locks)
 
@@ -173,6 +178,23 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         saveBlocked = documentSaveBlock(workspace, document, busy), narrating = narration.state.active,
         canUndo = workspace.canUndo, canRedo = workspace.canRedo)
     val shareLocation = remember(document.source, document.environment) { FileManagerLocation(document.source, document.environment) }
+    fun visibleNovelCharacter(): Int {
+        val index = readingScroll.firstVisibleItemIndex
+        val offset = readingScroll.firstVisibleItemScrollOffset
+        liveReadingCharacter?.takeIf { it.section == index && it.pixelOffset == offset }?.let { return it.character }
+        document.readingCharacter?.takeIf { document.section == index && document.readingOffset == offset }?.let { return it }
+        val height = readingScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
+        return if (height > 0) ((sections.getOrNull(index)?.textLength ?: 0) *
+            (offset.toFloat() / height).coerceIn(0f, 1f)).toInt() else 0
+    }
+    fun syncNovelPosition() {
+        if (novel && mode == DocumentViewerMode.READ) {
+            val index = readingScroll.firstVisibleItemIndex
+            workspace.saveReadingPosition(document.id, index, readingScroll.firstVisibleItemScrollOffset,
+                liveReadingCharacter?.character?.takeIf { liveReadingCharacter?.section == index &&
+                    liveReadingCharacter?.pixelOffset == readingScroll.firstVisibleItemScrollOffset })
+        }
+    }
     val onAction: (DocumentViewerAction) -> Unit = { action ->
         when (action) {
             DocumentViewerAction.SAVE_COPY -> onSave()
@@ -192,13 +214,14 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             DocumentViewerAction.AI -> { if (document.kind == DocumentKind.PDF) workspace.preparePdfText(); panel = DocumentViewerPanel.AI }
             DocumentViewerAction.FIND -> find = !find
             DocumentViewerAction.TOOLS -> panel = DocumentViewerPanel.TOOLS
-            DocumentViewerAction.OUTLINE -> { directoryTab = 0; panel = DocumentViewerPanel.OUTLINE }
+            DocumentViewerAction.OUTLINE -> { syncNovelPosition(); directoryTab = 0; panel = DocumentViewerPanel.OUTLINE }
             DocumentViewerAction.NARRATE -> if (novel) {
-                if (!narration.state.active) narration.start(sectionIndex, document.readingCharacter ?: 0)
+                syncNovelPosition()
+                if (!narration.state.active) narration.start(readingScroll.firstVisibleItemIndex, visibleNovelCharacter())
                 panel = DocumentViewerPanel.NARRATION
             } else narration.toggle(sectionIndex, document.readingCharacter ?: 0)
-            DocumentViewerAction.PAGE_LAYOUT -> panel = DocumentViewerPanel.PAGE_LAYOUT
-            DocumentViewerAction.SETTINGS -> if (mode == DocumentViewerMode.READ) panel = DocumentViewerPanel.READING_SETTINGS else onSettings()
+            DocumentViewerAction.PAGE_LAYOUT -> { syncNovelPosition(); panel = DocumentViewerPanel.PAGE_LAYOUT }
+            DocumentViewerAction.SETTINGS -> if (mode == DocumentViewerMode.READ) { syncNovelPosition(); panel = DocumentViewerPanel.READING_SETTINGS } else onSettings()
             DocumentViewerAction.UNDO -> workspace.undoEdit()
             DocumentViewerAction.REDO -> workspace.redoEdit()
             DocumentViewerAction.GO_TO_LINE -> goToLine = true
@@ -266,7 +289,8 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         DocumentViewerBottomChrome(documentViewerBottomItems(capabilities, mode), onAction, { notice = it },
             contextRow = when (documentViewerContextRow(document.kind, mode, narrating = narration.state.active)) {
                 DocumentViewerContextRow.CHAPTER -> { {
-                    if (novel) DocumentNovelProgressRow(workspace, sections, readingScroll)
+                    if (novel) DocumentNovelProgressRow(workspace, sections, readingScroll,
+                        liveCharacter = liveReadingCharacter, onSeeking = { seekingChapter = it })
                     else DocumentViewerChapterRow(sections.size, sectionIndex, section, sectionLengths,
                         readingScroll, workspace::selectSection)
                 } }
@@ -283,7 +307,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 DocumentViewerContextRow.NONE -> null
             })
     }) { padding, readingPadding ->
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (novel && paper != null) Modifier.background(Color(paper.background)) else Modifier)) {
             // 栏显隐只切换一次有效视口；动画只作用于栏，避免 native 画布逐帧重建瓦片。
             val inset = Modifier.fillMaxSize().padding(padding)
             when {
@@ -302,6 +326,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     paper = paper, onLink = { pendingLink = it },
                     onScroll = onCanvasScroll,
                     onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
+                    onVisibleCharacter = { liveReadingCharacter = it },
                     readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ && !novel },
                     readingMargin = workspace.editorPreferences.readingMargin,
                     contentPadding = if (novel && mode == DocumentViewerMode.READ) PaddingValues(bottom = if (workspace.editorPreferences.novel.showInfo) 20.dp else 0.dp)
@@ -315,7 +340,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             }
             if (!chromeVisible && novel && mode == DocumentViewerMode.READ && sections.isNotEmpty() && workspace.editorPreferences.novel.showInfo) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                    DocumentNovelProgressStrip(workspace, sections, readingScroll)
+                    DocumentNovelProgressStrip(workspace, sections, readingScroll, liveReadingCharacter)
                 }
             }
         }
@@ -326,7 +351,8 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                DocumentNovelDirectory(workspace, sections, sectionIndex, directoryTab,
+                DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,
+                    selectedCharacter = visibleNovelCharacter(),
                     onSelect = { index, offset -> narration.stop(); workspace.navigateToText(index, offset); panel = DocumentViewerPanel.NONE },
                     onBookmark = { narration.stop(); workspace.jumpToBookmark(it) },
                     onDismiss = { panel = DocumentViewerPanel.NONE })
@@ -363,13 +389,15 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onExit = { dismiss(); requested = DocumentViewerMode.PREVIEW }) else DocumentReadingLayoutDrawer(workspace,
                 onExitReading = { requested = DocumentViewerMode.PREVIEW },
                 onOutline = { panel = DocumentViewerPanel.OUTLINE }, onDismiss = dismiss)
-            DocumentViewerPanel.OUTLINE -> if (novel) DocumentNovelDirectory(workspace, sections, sectionIndex, directoryTab,
+            DocumentViewerPanel.OUTLINE -> if (novel) DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,
+                selectedCharacter = visibleNovelCharacter(),
                 onSelect = { index, offset -> narration.stop(); workspace.navigateToText(index, offset); dismiss() },
                 onBookmark = { narration.stop(); workspace.jumpToBookmark(it) }, onDismiss = dismiss)
             else DocumentOutlinePanel(workspace, sections, sectionIndex,
                 onSelect = { index, offset -> narration.stop(); workspace.navigateToText(index, offset); dismiss() },
                 onBookmark = { narration.stop(); workspace.jumpToBookmark(it) }, onDismiss = dismiss)
             DocumentViewerPanel.READING_SETTINGS -> DocumentNovelSettings(workspace,
+                onAppearance = { panel = DocumentViewerPanel.PAGE_LAYOUT },
                 onSearch = { directoryTab = 2; panel = DocumentViewerPanel.OUTLINE },
                 onVoice = { narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
                 onWorkbenchSettings = onSettings, onDismiss = dismiss)

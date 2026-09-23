@@ -10,6 +10,8 @@ package com.ai.assistance.operit.ui.features.documents
 internal data class DocumentNarrationSentence(val start: Int, val end: Int, val text: String) {
     init { require(start in 0..end) { "句子区间无效" } }
     val range: IntRange get() = start until end
+    /** 空白仍归原文区间，但不发给 TTS 合成边界处的额外静音。 */
+    val speechText: String get() = text.trim()
 }
 
 /** 单句上限。超过这个长度的一句在多数引擎上首字延迟明显，且暂停粒度过粗。 */

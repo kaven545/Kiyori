@@ -48,6 +48,7 @@ class DocumentNarrationTest {
     @Test fun `blank runs are merged instead of becoming silent sentences`() {
         val sentences = documentNarrationSentences("\n\n开头。\n\n\n结尾。\n\n")
         assertEquals(listOf("\n\n开头。\n\n\n", "结尾。\n\n"), sentences.map { it.text })
+        assertEquals(listOf("开头。", "结尾。"), sentences.map { it.speechText })
         assertTrue(sentences.all { it.text.isNotBlank() })
     }
 

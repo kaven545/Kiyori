@@ -213,6 +213,10 @@ open class HttpVoiceProvider(
         )
     }
 
+    /** 小说朗读只预取少量后续句，返回句子真正播完的结果，停止时沿用原队列代际。 */
+    suspend fun enqueueReadingSentence(text: String, rate: Float): kotlinx.coroutines.Deferred<Boolean> =
+        playbackQueue.enqueue(text, interrupt = false, rate = rate, pitch = null, extraParams = emptyMap())
+
     private suspend fun fetchAudioFile(request: QueuedTtsPlayback.Request): File? {
         // 检查初始化状态
         if (!isInitialized) {

@@ -8,6 +8,7 @@ import java.io.FileInputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,13 +79,13 @@ internal class QueuedTtsPlayback(
         }
     }
 
-    suspend fun speak(
+    suspend fun enqueue(
         text: String,
         interrupt: Boolean,
         rate: Float?,
         pitch: Float?,
         extraParams: Map<String, String>,
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): CompletableDeferred<Boolean> = withContext(Dispatchers.IO) {
         if (interrupt) {
             clearForInterrupt()
         }
@@ -99,8 +100,11 @@ internal class QueuedTtsPlayback(
             completion = completion,
         )
         speakQueue.send(request)
-        completion.await()
+        completion
     }
+
+    suspend fun speak(text: String, interrupt: Boolean, rate: Float?, pitch: Float?,
+        extraParams: Map<String, String>): Boolean = enqueue(text, interrupt, rate, pitch, extraParams).await()
 
     suspend fun stop(): Boolean = withContext(Dispatchers.IO) {
         stopGeneration.incrementAndGet()
@@ -208,17 +212,17 @@ internal class QueuedTtsPlayback(
         if (!isCurrent(prepared.request)) {
             return false
         }
-        playAudioFile(prepared.audioFile)
-        return true
+        val played = playAudioFile(prepared.audioFile)
+        return played && isCurrent(prepared.request)
     }
 
-    private suspend fun playAudioFile(audioFile: File) {
+    private suspend fun playAudioFile(audioFile: File): Boolean {
         if (!audioFile.exists() || audioFile.length() == 0L) {
             AppLogger.e(tag, "Audio file is invalid: ${audioFile.absolutePath}")
-            return
+            return false
         }
 
-        try {
+        return try {
             withContext(Dispatchers.IO) {
                 isPaused.set(false)
                 FileInputStream(audioFile).use { fis ->
@@ -245,8 +249,12 @@ internal class QueuedTtsPlayback(
                     delay(100)
                 }
             }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(tag, "播放TTS音频失败", e)
+            false
         } finally {
             _isSpeaking.value = false
             isPaused.set(false)

@@ -23,6 +23,13 @@ class DocumentChromeVisibilityTest {
         assertTrue(scroll(hidden, 12f, 13f).visible)
     }
 
+    @Test fun `novel scrolling back and reaching top leave chrome hidden until tapped`() {
+        val hidden = DocumentChromeState(visible = false)
+        assertFalse(documentChromeAfterScroll(hidden, 40f, false, threshold, revealOnReverse = false).visible)
+        assertFalse(documentChromeAfterScroll(hidden, 40f, true, threshold, revealOnReverse = false).visible)
+        assertTrue(documentChromeAfterTap(hidden, true).visible)
+    }
+
     /** 手指小幅抖动会交替出正负位移；不清零就会把噪声累加成一次误触发。 */
     @Test fun `direction reversal clears the accumulator instead of adding up`() {
         val jitter = scroll(DocumentChromeState(), -20f, 5f)

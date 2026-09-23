@@ -1,5 +1,17 @@
 package com.ai.assistance.operit.ui.features.documents
 
+/** 左右边距独立占用视口宽度；极窄窗口采用 Legado 同样的安全回退思想。 */
+internal data class DocumentNovelHorizontalLayout(val left: Float, val width: Float, val right: Float)
+
+internal fun documentNovelHorizontalLayout(viewport: Float, left: Int, right: Int): DocumentNovelHorizontalLayout {
+    require(viewport.isFinite() && viewport > 0f)
+    val safeLeft = left.coerceAtLeast(0).toFloat()
+    val safeRight = right.coerceAtLeast(0).toFloat()
+    val a = if (safeLeft + safeRight >= viewport) minOf(20f, viewport / 4f) else safeLeft
+    val b = if (safeLeft + safeRight >= viewport) minOf(20f, viewport / 4f) else safeRight
+    return DocumentNovelHorizontalLayout(a, viewport - a - b, b)
+}
+
 /** 正文排版只改变显示，不改原文与字符坐标；长段分片的续行不重复缩进。 */
 internal data class DocumentNovelParagraph(val start: Int, val end: Int, val first: Boolean, val last: Boolean)
 

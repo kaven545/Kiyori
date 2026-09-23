@@ -714,7 +714,9 @@ internal class DocumentWorkspace internal constructor(
         if (current.id != id || current.readingTarget != null || section !in current.content.sections.indices) return
         val boundedOffset = offset.coerceAtLeast(0)
         val anchor = character?.coerceIn(0, current.content.sections[section].textLength)
-            ?: current.readingCharacter.takeIf { current.section == section }
+            // 只有同一像素位置才可沿用旧字符锚点；滚动后未测出新字符时保留旧锚点
+            // 会让百分比、目录和书签持续指向上一处正文。
+            ?: current.readingCharacter.takeIf { current.section == section && current.readingOffset == boundedOffset }
         if (current.section == section && current.readingOffset == boundedOffset && current.readingCharacter == anchor) return
         document = current.copy(section = section, readingOffset = boundedOffset, readingCharacter = anchor)
         rememberRecent(document!!)

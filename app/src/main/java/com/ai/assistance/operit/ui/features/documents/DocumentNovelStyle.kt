@@ -26,29 +26,47 @@ internal data class DocumentNovelStyle(
     val preset: Int = 0,
     val night: Boolean = false,
     val showInfo: Boolean = true,
+    /** Legado 的五种翻页入口；滚动为现有连续阅读的兼容默认值。 */
+    val pageAnimation: Int = 3,
+    /** 每个预设的日/夜取色可单独覆盖，键为 preset * 2 + night。 */
+    val customColors: Map<Int, DocumentPaperColors> = emptyMap(),
 ) {
     fun normalized() = copy(textSize = textSize.coerceIn(5, 50), lineSpacing = lineSpacing.coerceIn(0, 20),
         paragraphSpacing = paragraphSpacing.coerceIn(0, 20), letterSpacing = letterSpacing.coerceIn(-50, 50),
         indent = indent.coerceIn(0, 4), weight = weight.coerceIn(0, 2), font = font.coerceIn(0, 2),
         left = left.coerceIn(0, 100), right = right.coerceIn(0, 100), top = top.coerceIn(0, 100), bottom = bottom.coerceIn(0, 100),
         titleSize = titleSize.coerceIn(-4, 20), titleTop = titleTop.coerceIn(0, 100), titleBottom = titleBottom.coerceIn(0, 100),
-        titleMode = titleMode.coerceIn(0, 2), preset = preset.coerceIn(0, documentNovelPresets.lastIndex))
+        titleMode = titleMode.coerceIn(0, 2), preset = preset.coerceIn(0, documentNovelPresets.lastIndex),
+        pageAnimation = pageAnimation.coerceIn(0, 4),
+        customColors = customColors.filterKeys { it in 0..(documentNovelPresets.lastIndex * 2 + 1) })
 
     fun json(): JSONObject = JSONObject().put("textSize", textSize).put("lineSpacing", lineSpacing)
         .put("paragraphSpacing", paragraphSpacing).put("letterSpacing", letterSpacing).put("indent", indent)
         .put("weight", weight).put("font", font).put("left", left).put("right", right).put("top", top).put("bottom", bottom)
         .put("titleSize", titleSize).put("titleTop", titleTop).put("titleBottom", titleBottom).put("titleMode", titleMode)
-        .put("preset", preset).put("night", night).put("showInfo", showInfo)
+        .put("preset", preset).put("night", night).put("showInfo", showInfo).put("pageAnimation", pageAnimation)
+        .put("customColors", JSONObject().also { colors -> customColors.forEach { (key, value) ->
+            colors.put(key.toString(), JSONObject().put("background", value.background)
+                .put("text", value.text).put("secondary", value.secondary))
+        } })
 
     companion object {
         fun fromJson(json: JSONObject?): DocumentNovelStyle {
             if (json == null) return DocumentNovelStyle()
+            val overrides = buildMap {
+                json.optJSONObject("customColors")?.let { colors -> colors.keys().forEach { name ->
+                    val key = name.toIntOrNull() ?: return@forEach
+                    val value = colors.optJSONObject(name) ?: return@forEach
+                    put(key, DocumentPaperColors(value.optLong("background"), value.optLong("text"), value.optLong("secondary")))
+                } }
+            }
             return DocumentNovelStyle(json.optInt("textSize", 24), json.optInt("lineSpacing", 10),
                 json.optInt("paragraphSpacing", 6), json.optInt("letterSpacing", 0), json.optInt("indent", 2),
                 json.optInt("weight", 0), json.optInt("font", 0), json.optInt("left", 22), json.optInt("right", 22),
                 json.optInt("top", 5), json.optInt("bottom", 4), json.optInt("titleSize", 4),
                 json.optInt("titleTop", 0), json.optInt("titleBottom", 0), json.optInt("titleMode", 0),
-                json.optInt("preset", 0), json.optBoolean("night", false), json.optBoolean("showInfo", true)).normalized()
+                json.optInt("preset", 0), json.optBoolean("night", false), json.optBoolean("showInfo", true),
+                json.optInt("pageAnimation", 3), overrides).normalized()
         }
     }
 }
@@ -63,4 +81,5 @@ internal val documentNovelPresets = listOf(
     DocumentNovelPreset("预设5", DocumentPaperColors(0xFFABCEE0, 0xFF3D4C54, 0xFF3D4C54), DocumentPaperColors(0xFF3C3F43, 0xFF90BFF5, 0xFF90BFF5)),
 )
 
-internal fun DocumentNovelStyle.colors(): DocumentPaperColors = documentNovelPresets[preset].let { if (night) it.night else it.day }
+internal fun DocumentNovelStyle.colors(): DocumentPaperColors = customColors[preset * 2 + if (night) 1 else 0]
+    ?: documentNovelPresets[preset].let { if (night) it.night else it.day }

@@ -5,6 +5,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.ai.assistance.operit.api.voice.VoiceService
 import com.ai.assistance.operit.api.voice.VoiceServiceFactory
+import com.ai.assistance.operit.api.voice.SimpleVoiceProvider
+import com.ai.assistance.operit.api.voice.HttpVoiceProvider
 import com.ai.assistance.operit.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +18,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Deferred
+import java.util.ArrayDeque
 
 private const val DOCUMENT_NARRATION_TAG = "DocumentNarration"
 
@@ -26,7 +30,7 @@ internal const val DOCUMENT_NARRATION_RATE_MAX = 2f
  * 朗读的呈现状态。它只描述「现在念到哪一句」，正文、章节与阅读进度仍归 [DocumentWorkspace]。
  *
  * @param range 当前句在**章节原文**中的区间，用于高亮与滚动跟随。
- * @param rate 语速。引擎按每次 `speak()` 取语速，因此改动**从下一句生效**，不打断当前句。
+ * @param rate 语速。系统 TTS 从下一句生效；HTTP 队列预取 2 句，修改在预取音频播完后生效。
  */
 internal data class DocumentNarrationState(
     val active: Boolean = false,
@@ -44,9 +48,8 @@ internal data class DocumentNarrationState(
 /**
  * 逐句朗读。
  *
- * 复用 [VoiceServiceFactory] 的唯一语音服务，不新建 TTS 栈：`speak()` 挂起到该句真正播完才返回，
- * 因此「当前句」是可以精确知道的，不需要估算时长。句间间隙由引擎的预取与解码决定，
- * 这里不做任何人工填充，也不宣称无缝。
+ * 复用 [VoiceServiceFactory] 的唯一语音服务。系统 TTS 的 speak 只表示已提交，
+ * HTTP 引擎则等播放结束；两者必须分别处理，避免位置提前跑完整章或每句才开始下载下一句。
  */
 @Stable
 internal class DocumentNarrationController(
@@ -86,11 +89,27 @@ internal class DocumentNarrationController(
                     val sentences = withContext(Dispatchers.IO) {
                         documentNarrationSentences(chapters[cursor].readText()).filter { cursor != section || it.end > offset }
                     }
-                    sentences.forEachIndexed { index, sentence ->
-                        state = state.copy(active = true, section = cursor, index = index,
-                            total = sentences.size, range = sentence.range)
-                        check(service.speak(sentence.text, interrupt = false, rate = state.rate)) {
-                            "语音引擎没有播放当前句，可能已被其他语音占用"
+                    if (service is HttpVoiceProvider) {
+                        // 播放与后续两句的生成并行，仍按原顺序消费。队列窗口固定为 3，
+                        // 不把一整章网络音频预先加载到内存或磁盘。
+                        val pending = ArrayDeque<Deferred<Boolean>>()
+                        var next = 0
+                        repeat(minOf(3, sentences.size)) {
+                            pending.addLast(service.enqueueReadingSentence(sentences[next++].speechText, state.rate))
+                        }
+                        sentences.forEachIndexed { index, sentence ->
+                            state = state.copy(active = true, section = cursor, index = index,
+                                total = sentences.size, range = sentence.range)
+                            check(pending.removeFirst().await()) { "语音引擎没有播放当前句，可能已被其他语音占用" }
+                            if (next < sentences.size) pending.addLast(service.enqueueReadingSentence(sentences[next++].speechText, state.rate))
+                        }
+                    } else {
+                        sentences.forEachIndexed { index, sentence ->
+                            state = state.copy(active = true, section = cursor, index = index,
+                                total = sentences.size, range = sentence.range)
+                            val played = if (service is SimpleVoiceProvider) service.speakAndWait(sentence.speechText, state.rate)
+                                else service.speak(sentence.speechText, interrupt = false, rate = state.rate)
+                            check(played) { "语音引擎没有播放当前句，可能已被其他语音占用" }
                         }
                     }
                     cursor++

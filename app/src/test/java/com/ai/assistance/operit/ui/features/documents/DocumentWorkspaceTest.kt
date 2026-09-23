@@ -647,6 +647,17 @@ class DocumentWorkspaceTest {
         assertEquals(50, workspace.recent.single().offset)
     }
 
+    @Test fun `moving pixels without a fresh character sample clears the previous anchor`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.saveReadingPosition(id, 0, 180, 3)
+        workspace.saveReadingPosition(id, 0, 190)
+        assertNull(workspace.document!!.readingCharacter)
+        workspace.saveReadingPosition(id, 0, 190, 4)
+        workspace.saveReadingPosition(id, 0, 190)
+        assertEquals(4, workspace.document!!.readingCharacter)
+    }
+
     @Test fun `same chapter bookmark requests pixel navigation and commits actual clamped position`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
         val current = workspace.document!!

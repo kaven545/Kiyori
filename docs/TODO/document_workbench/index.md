@@ -4,6 +4,18 @@ status: verification_pending
 
 # 统一文档工作台
 
+## 2026-09-23 TXT/EPUB 阅读反馈与 Legado 对照
+
+- 状态：实现、本地回归与 Debug 产物验证完成；真实设备视觉、触摸和听感保持 `verification_pending`。
+- 目标：修复阅读菜单误展开、章内滑条收栏、边距与百分比、全屏目录、朗读句间停顿；补五种翻页动效、预设长按和阅读设置。
+- 基线与回滚点：干净 `main@a97583f7b028eec39bfb875b976fa885263e78e4`，参考本地 `legado-E@8b8de45d7ce7bc387c795a50f6307d93d43fcca0`。本轮只在 Workspace 与既有 VoiceService 所有者上扩展，不改原书、Office、terminal、包名或书源。
+- 计划：核对 Legado `ReadMenu`、`TocActivity`、`ChapterProvider`、`ReadStyleDialog`、`HttpReadAloudService` → 修正文档界面与朗读调用链 → 定向回归、正式准备与串行 Debug 构建 → 审计精确文件后按授权提交推送 `main`。
+- 取舍：Legado 的独立分页渲染和音频流媒体栈不移植进 Kiyori 的连续阅读视口；五种选项实现视口点击动效。`MediaPlayer` 不具备可靠静音剪除和边下边播能力，故不添加无效开关；HTTP 语音用有界预取解决逐句下载间隙。
+- 验收：TXT/EPUB 下滑仅收栏、单击展开，滑条拖动保持栏可见；左右边距按可见宽度独立计算，百分比读视口坐标；目录单顶栏和共用拉链；语音不会把“提交”误判成“播完”，网络音频预取保持有界。设备侧检查大字、窄屏、长目录、长书、触摸和真实 TTS。
+- 本地证据（2026-09-23）：定向 `Document*` JVM 回归 37 套件、443 项、0 失败/错误、1 项既有办公打包条件跳过；正式开发准备 PASS，`git diff --check` 通过。完整架构检查仍报既有 1 条 `ARCH040` 与 5 条 `ARCH041`；`DocumentViewerShell.kt`、`KiyoriSemanticColors.kt`、架构快照及检查脚本与起点一致，本轮未改快照以掩盖失败。
+- Debug：最终 `:app:assembleDebug --no-daemon --console=plain` 成功。`app/build/outputs/apk/debug/app-debug.apk` 为 586239410 bytes，生成于 2026-09-23 20:15:22 Asia/Shanghai，SHA-256 `56DD0F2394B09DD80D2D09E68CECA59B812C78F956A5CE92C27CFE931C44BE65`；`aapt` 核实 `com.kiyori / 45 / 0.1.0 / arm64-v8a`，V2 签名与 `zipalign -c -P 16 4` 通过。
+- 待现场验收：真实 TXT/EPUB 的单击与拖动优先级、目录长列表拉链、窄屏右边距、预设日夜切换、五种翻页视觉和系统/HTTP TTS 句间停顿；自动化与 APK 不能证明这些设备体验。候选提交、新鲜克隆与远端 ref 在交付时核对。
+
 ## 2026-09-22 小说阅读优化
 
 - 目标：取消 TXT/EPUB 阅读的文件大小与全书正文预算限制，修复编码、章节导航和阅读体验；保留文本编辑安全边界。

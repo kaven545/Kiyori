@@ -12,7 +12,7 @@ internal data class DocumentChromeState(
     val accumulated: Float = 0f,
 )
 
-/** 输入法、查找栏、抽屉与进行中的操作强制常显；到顶只在实际滚动时展开。 */
+/** 输入法、查找栏、抽屉与进行中的操作强制常显；小说回看仍由单击控制展开。 */
 internal data class DocumentChromeLocks(
     val keyboard: Boolean = false,
     val drawer: Boolean = false,
@@ -26,18 +26,20 @@ internal fun DocumentChromeState.resolve(locks: DocumentChromeLocks): Boolean = 
 
 /**
  * @param delta 与 Compose 一致的符号：正值表示内容向下移动（用户回看前文），负值表示看后文。
- * @param atTop 已经在正文顶端。顶端强制展开并清零累计，否则回到顶部后 chrome 可能仍是收起的。
+ * @param atTop 已经在正文顶端。普通文档在此展开；小说保持当前显隐并清零累计。
  */
-internal fun documentChromeAfterScroll(state: DocumentChromeState, delta: Float, atTop: Boolean, threshold: Float): DocumentChromeState {
+internal fun documentChromeAfterScroll(state: DocumentChromeState, delta: Float, atTop: Boolean, threshold: Float,
+    revealOnReverse: Boolean = true): DocumentChromeState {
     require(threshold > 0f && threshold.isFinite()) { "chrome 显隐阈值必须为正" }
     if (!delta.isFinite()) return state
     if (delta == 0f) return state
-    if (atTop) return DocumentChromeState(visible = true, accumulated = 0f)
+    if (atTop) return if (revealOnReverse) DocumentChromeState(visible = true, accumulated = 0f)
+        else state.copy(accumulated = 0f)
     val sameDirection = state.accumulated != 0f && (state.accumulated > 0f) == (delta > 0f)
     val accumulated = if (sameDirection) state.accumulated + delta else delta
     return when {
         accumulated <= -threshold -> DocumentChromeState(visible = false, accumulated = 0f)
-        accumulated >= threshold -> DocumentChromeState(visible = true, accumulated = 0f)
+        accumulated >= threshold -> DocumentChromeState(visible = if (revealOnReverse) true else state.visible, accumulated = 0f)
         else -> state.copy(accumulated = accumulated)
     }
 }

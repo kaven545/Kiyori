@@ -51,6 +51,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * 文本族的三张画布。这里只画正文：顶栏、底栏、抽屉与模式状态都归 [DocumentViewerScreen]。
@@ -86,12 +90,17 @@ internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: Work
 internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument,
     sections: List<DocumentSection>, sectionIndex: Int, scroll: LazyListState, search: DocumentSearch, highlight: Boolean,
     narrationRange: IntRange?, narrationSection: Int?, paper: DocumentPaperColors?, onLink: (String) -> Unit,
-    onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit,
+    onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit, onVisibleCharacter: (DocumentReadingViewportCharacter) -> Unit,
     readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, viewportInset: Dp = 0.dp, modifier: Modifier = Modifier) {
     val latestScroll by rememberUpdatedState(onScroll)
     val latestTap by rememberUpdatedState(onTap)
+    val latestVisibleCharacter by rememberUpdatedState(onVisibleCharacter)
     val tapToTurn by rememberUpdatedState(workspace.editorPreferences.tapToTurn && paper != null)
+    val pageAnimation by rememberUpdatedState(workspace.editorPreferences.novel.pageAnimation)
     val scope = rememberCoroutineScope()
+    val turnFraction = remember(scroll) { Animatable(0f) }
+    var turnDirection by remember(scroll) { mutableIntStateOf(1) }
+    var turning by remember(scroll) { mutableStateOf(false) }
     val novel = paper != null && document.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)
     val novelStyle = workspace.editorPreferences.novel
     var viewportOrigin by remember { mutableFloatStateOf(0f) }
@@ -138,23 +147,68 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         }
     }
     val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
+    val turnLayer = if (novel && novelStyle.pageAnimation < 3) Modifier.graphicsLayer {
+        translationX = 0f
+        rotationY = 0f
+        alpha = 1f
+        when (novelStyle.pageAnimation) {
+            0 -> if (turnFraction.value < 0f) translationX = -turnDirection * turnFraction.value * size.width
+            1 -> translationX = -turnDirection * turnFraction.value * size.width
+            2 -> {
+                rotationY = turnDirection * turnFraction.value * -75f
+                cameraDistance = size.width * 8f
+                alpha = 1f - kotlin.math.abs(turnFraction.value) * .35f
+            }
+        }
+    } else Modifier
     LazyColumn(modifier.fillMaxSize()
         .onGloballyPositioned { viewportOrigin = it.boundsInWindow().top }
         .background(paper?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surface)
+        .then(turnLayer)
         .nestedScroll(chromeScroll).pointerInput(scroll) { detectTapGestures { point ->
-            if (tapToTurn && (point.x < size.width * .28f || point.x > size.width * .72f)) {
+            if (!turning && tapToTurn && (point.x < size.width * .28f || point.x > size.width * .72f)) {
                 val direction = if (point.x < size.width * .28f) -1 else 1
-                scope.launch { scroll.animateScrollBy(direction * size.height * .85f) }
-            } else latestTap()
+                scope.launch {
+                    turning = true
+                    try {
+                        val distance = direction * size.height * .85f
+                        when (pageAnimation) {
+                            0 -> {
+                                turnDirection = direction
+                                scroll.scrollBy(distance)
+                                turnFraction.snapTo(-1f)
+                                turnFraction.animateTo(0f, tween(220))
+                            }
+                            1, 2 -> {
+                                turnDirection = direction
+                                turnFraction.animateTo(1f, tween(if (pageAnimation == 1) 180 else 250))
+                                scroll.scrollBy(distance)
+                                turnFraction.snapTo(-1f)
+                                turnFraction.animateTo(0f, tween(if (pageAnimation == 1) 180 else 250))
+                            }
+                            3 -> scroll.animateScrollBy(distance)
+                            else -> scroll.scrollBy(distance)
+                        }
+                    } finally {
+                        turning = false
+                        turnFraction.snapTo(0f)
+                    }
+                }
+            } else if (!turning) latestTap()
         } },
         state = scroll, horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(top = contentPadding.calculateTopPadding() + if (novel) novelStyle.top.dp else 24.dp,
             bottom = contentPadding.calculateBottomPadding() + if (novel) novelStyle.bottom.dp else 24.dp)) {
         itemsIndexed(sections, key = { index, _ -> index }, contentType = { _, _ -> document.kind }) { index, item ->
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 与 Legado 的 visibleWidth = viewWidth - paddingLeft - paddingRight 一致，明确给正文
+            // 一个有界宽度。不能先按整屏测量文字再画内边距，否则右侧看似被裁掉。
+            val horizontal = documentNovelHorizontalLayout(maxWidth.value.coerceAtLeast(1f), novelStyle.left, novelStyle.right)
             SelectionContainer {
-                Column(Modifier.let { if (readingWidth != null) it.widthIn(max = readingWidth.dp) else it }
-                    .fillMaxWidth().padding(start = if (novel) novelStyle.left.dp else if (readingWidth != null) readingMargin.dp else 16.dp,
-                        end = if (novel) novelStyle.right.dp else if (readingWidth != null) readingMargin.dp else 16.dp)) {
+                Column(if (novel) Modifier.width(horizontal.width.dp).offset(x = horizontal.left.dp)
+                    else Modifier.let { if (readingWidth != null) it.widthIn(max = readingWidth.dp) else it }
+                        .fillMaxWidth().padding(start = if (readingWidth != null) readingMargin.dp else 16.dp,
+                            end = if (readingWidth != null) readingMargin.dp else 16.dp)) {
                     CompositionLocalProvider(LocalContentColor provides content) {
                         if (document.kind != DocumentKind.MARKDOWN && item.chapterStart && (!novel || novelStyle.titleMode != 2)) {
                             Text(item.title, style = if (novel) documentNovelTextStyle(novelStyle, title = true) else MaterialTheme.typography.titleLarge,
@@ -169,9 +223,14 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                                 workspace.finishReadingNavigation(document.id, finished)
                                 workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
                             }, onLink = onLink, viewportTop = viewportTop,
-                            onVisibleCharacter = { character -> visibleCharacter = index to character })
+                            onVisibleCharacter = { character ->
+                                visibleCharacter = index to character
+                                latestVisibleCharacter(DocumentReadingViewportCharacter(index,
+                                    scroll.firstVisibleItemScrollOffset, character))
+                            })
                     }
                 }
+            }
             }
         }
     }

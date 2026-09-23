@@ -12,6 +12,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +68,8 @@ class SimpleVoiceProvider(
     private var currentUtteranceRangeStart: Int = 0
     private var pausedSegments: List<String> = emptyList()
     private var isPausedInternally: Boolean = false
+    private var playbackFailures = 0L
+    private var playbackStops = 0L
 
     private fun logQueueState(event: String, extra: String = "") {
         val suffix = if (extra.isNotBlank()) " $extra" else ""
@@ -205,6 +208,7 @@ class SimpleVoiceProvider(
                                     @Deprecated("Deprecated in Java")
                                     override fun onError(utteranceId: String) {
                                         synchronized(queueLock) {
+                                            playbackFailures++
                                             removeQueuedUtteranceLocked(utteranceId)
                                             if (currentUtteranceId == utteranceId) {
                                                 currentUtteranceId = null
@@ -225,6 +229,7 @@ class SimpleVoiceProvider(
                                     ) {
                                         super.onError(utteranceId, errorCode)
                                         synchronized(queueLock) {
+                                            playbackFailures++
                                             removeQueuedUtteranceLocked(utteranceId)
                                             if (currentUtteranceId == utteranceId) {
                                                 currentUtteranceId = null
@@ -285,6 +290,24 @@ class SimpleVoiceProvider(
         }
 
     /** 将文本转换为语音并播放 */
+    /** 阅读器需要真实播完的边界；普通 speak 保留原有“提交成功即返回”的 API 语义。 */
+    suspend fun speakAndWait(text: String, rate: Float): Boolean {
+        val marker = synchronized(queueLock) { playbackFailures to playbackStops }
+        if (!speak(text, interrupt = false, rate = rate)) return false
+        while (true) {
+            val result = synchronized(queueLock) {
+                when {
+                    playbackFailures != marker.first || playbackStops != marker.second -> false
+                    !isPausedInternally && queuedUtterances.isEmpty() -> true
+                    else -> null
+                }
+            }
+            if (result != null) return result
+            delay(40)
+        }
+    }
+
+    /** 将文本转换为语音并播放 */
     override suspend fun speak(
         text: String,
         interrupt: Boolean,
@@ -326,6 +349,7 @@ class SimpleVoiceProvider(
                     val success =
                         synchronized(queueLock) {
                             if (interrupt) {
+                                playbackStops++
                                 AppLogger.d(
                                     TAG,
                                     "speak request flushing existing queue size=${queuedUtterances.size}"
@@ -395,6 +419,7 @@ class SimpleVoiceProvider(
             AppLogger.d(TAG, "stop request speaking=$isSpeaking")
             tts?.let { textToSpeech ->
                 synchronized(queueLock) {
+                    playbackStops++
                     queuedUtterances.clear()
                     pausedSegments = emptyList()
                     isPausedInternally = false

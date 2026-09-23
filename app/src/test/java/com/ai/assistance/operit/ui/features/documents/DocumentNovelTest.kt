@@ -8,6 +8,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentNovelTest {
+    @Test fun `page turn mode and per preset colors survive style persistence`() {
+        val override = DocumentPaperColors(0xFF112233, 0xFFEEEEEE, 0xFF8899AA)
+        val style = DocumentNovelStyle(preset = 2, night = true, pageAnimation = 2,
+            customColors = mapOf(5 to override))
+        val restored = DocumentNovelStyle.fromJson(style.json())
+        assertEquals(2, restored.pageAnimation)
+        assertEquals(override, restored.colors())
+        assertEquals(documentNovelPresets[2].day, restored.copy(night = false).colors())
+        assertEquals(3, DocumentNovelStyle.fromJson(null).pageAnimation)
+    }
+
+    @Test fun `asymmetric novel margins reserve the specified right edge`() {
+        assertEquals(DocumentNovelHorizontalLayout(12f, 316f, 32f),
+            documentNovelHorizontalLayout(360f, 12, 32))
+        assertEquals(DocumentNovelHorizontalLayout(20f, 40f, 20f),
+            documentNovelHorizontalLayout(80f, 80, 80))
+    }
+
     private fun txt(text: String, charset: Charset = Charsets.UTF_8, test: (DocumentContent) -> Unit) {
         val source = File.createTempFile("novel-", ".txt")
         val store = File(source.path + ".reading")

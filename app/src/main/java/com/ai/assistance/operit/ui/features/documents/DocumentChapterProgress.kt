@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.ui.features.documents
 
+/** 字符采样只在同一列表项和像素位置有效；滚动后的旧采样不能冒充即时进度。 */
+internal data class DocumentReadingViewportCharacter(val section: Int, val pixelOffset: Int, val character: Int)
+
 /** 字符坐标只用于章内进度；渲染分片和 EPUB spine 均不是章节。 */
 internal class DocumentChapterProgress(
     sections: List<DocumentSection>,
