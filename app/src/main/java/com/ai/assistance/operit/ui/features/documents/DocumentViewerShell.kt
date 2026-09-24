@@ -52,6 +52,8 @@ internal fun DocumentViewerScaffold(
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     readingPaper: DocumentPaperColors? = null,
+    hideStatusBar: Boolean = false,
+    hideNavigationBar: Boolean = false,
     content: @Composable (PaddingValues, PaddingValues) -> Unit,
 ) {
     var topHeight by remember { mutableIntStateOf(0) }
@@ -59,7 +61,7 @@ internal fun DocumentViewerScaffold(
     val density = LocalDensity.current
     val hiddenFraction by animateFloatAsState(if (chromeVisible) 0f else 1f,
         tween(DOCUMENT_CHROME_ANIMATION_MILLIS), label = "documentChromeTop")
-    DocumentViewerSystemBars(chromeVisible)
+    DocumentViewerSystemBars(chromeVisible, readingPaper, hideStatusBar, hideNavigationBar)
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clipToBounds()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         val expanded = PaddingValues(top = with(density) { topHeight.toDp() }, bottom = with(density) { bottomHeight.toDp() })
@@ -71,7 +73,8 @@ internal fun DocumentViewerScaffold(
             KiyoriBrowserTheme {
                 DocumentReaderTheme(readingPaper) {
                     Box(Modifier.background(MaterialTheme.colorScheme.surface)
-                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
+                        .windowInsetsPadding(if (hideStatusBar) WindowInsets(0, 0, 0, 0)
+                            else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
                 }
             }
         }
@@ -80,7 +83,8 @@ internal fun DocumentViewerScaffold(
             KiyoriBrowserTheme {
                 DocumentReaderTheme(readingPaper) {
                     Box(Modifier.background(MaterialTheme.colorScheme.surface)
-                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
+                        .windowInsetsPadding(if (hideNavigationBar) WindowInsets(0, 0, 0, 0)
+                            else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
                 }
             }
         }
@@ -89,7 +93,8 @@ internal fun DocumentViewerScaffold(
 
 /** 只操作工作台 Dialog 的窗口；离开查看页即还原，不改变后面的工具箱 Activity。 */
 @Composable
-private fun DocumentViewerSystemBars(visible: Boolean) {
+private fun DocumentViewerSystemBars(visible: Boolean, paper: DocumentPaperColors?, hideStatusBar: Boolean,
+    hideNavigationBar: Boolean) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
     DisposableEffect(controller) {
@@ -100,9 +105,12 @@ private fun DocumentViewerSystemBars(visible: Boolean) {
             controller.systemBarsBehavior = previousBehavior
         }
     }
-    LaunchedEffect(controller, visible) {
-        if (visible) controller.show(WindowInsetsCompat.Type.systemBars())
-        else controller.hide(WindowInsetsCompat.Type.systemBars())
+    DocumentReaderWindowAppearance(paper)
+    LaunchedEffect(controller, visible, hideStatusBar, hideNavigationBar) {
+        if (visible && !hideStatusBar) controller.show(WindowInsetsCompat.Type.statusBars())
+        else controller.hide(WindowInsetsCompat.Type.statusBars())
+        if (visible && !hideNavigationBar) controller.show(WindowInsetsCompat.Type.navigationBars())
+        else controller.hide(WindowInsetsCompat.Type.navigationBars())
     }
 }
 
@@ -120,7 +128,7 @@ internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: (
                 actions.forEach { item -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.fillMaxWidth())
                 } }
-            } else DocumentTopBar(title = title, onBack = onBack, backEnabled = backEnabled, subtitle = subtitle, actions = {
+            } else DocumentTopBar(title = title, onBack = onBack, backEnabled = backEnabled, subtitle = subtitle, inheritTheme = true, actions = {
                 actions.forEach { item -> DocumentViewerChromeButton(item, openedCount, onAction, onBlocked) }
             })
             secondRow?.invoke()

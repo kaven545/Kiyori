@@ -75,7 +75,8 @@ internal enum class DocumentPaperTheme(val label: String) {
 }
 
 /** 阅读画布的实际取色。ARGB 常量，由调用方转成 Compose Color。 */
-internal data class DocumentPaperColors(val background: Long, val text: Long, val secondary: Long)
+internal data class DocumentPaperColors(val background: Long, val text: Long, val secondary: Long,
+    val accent: Long? = null, val darkStatusIcons: Boolean? = null)
 
 /** 系统深色下 [DocumentPaperTheme.SYSTEM] 解析为夜间；用户显式选择的纸色不受系统影响。 */
 internal fun documentPaperThemeFor(preference: DocumentPaperTheme, systemDark: Boolean): DocumentPaperTheme = when {

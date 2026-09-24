@@ -13,6 +13,14 @@ internal class DocumentChapterProgress(
         lengths.forEachIndexed { index, length -> positions[index + 1] = positions[index] + length }
     }
 
+    val bookRange: LongRange get() = 0L until positions.last()
+
+    fun fraction(range: LongRange, section: Int, character: Int): Float {
+        val length = range.last + 1 - range.first
+        if (length <= 0) return 0f
+        return ((position(section, character) - range.first).toDouble() / length).coerceIn(0.0, 1.0).toFloat()
+    }
+
     fun position(section: Int, character: Int): Long =
         positions[section.coerceIn(0, lengths.size)] + character.coerceIn(0, lengths.getOrElse(section) { 0 })
 
@@ -24,9 +32,7 @@ internal class DocumentChapterProgress(
 
     fun fraction(chapter: Int, section: Int, character: Int): Float {
         val range = chapterRange(chapter)
-        val length = range.last + 1 - range.first
-        if (length <= 0) return 0f
-        return ((position(section, character) - range.first).toDouble() / length).coerceIn(0.0, 1.0).toFloat()
+        return fraction(range, section, character)
     }
 
     /** 二分使用 upper-bound；空插图片段共享偏移时必须定位到后面的正文。 */

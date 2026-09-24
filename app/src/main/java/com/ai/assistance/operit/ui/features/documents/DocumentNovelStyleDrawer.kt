@@ -1,10 +1,11 @@
 package com.ai.assistance.operit.ui.features.documents
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -12,166 +13,142 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import kotlin.math.roundToInt
 
-/** 原版 ReadStyleDialog 的紧凑滑杆布局；实时消费 Workspace 偏好，正文与抽屉没有第二份设置。 */
+/** ReadStyleDialog 的功能分组；偏好预览与提交均由 Workspace 持有。 */
 @Composable
 internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -> Unit, onDismiss: () -> Unit) {
     val style = workspace.editorPreferences.novel
     fun change(value: DocumentNovelStyle) = workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = value))
-    var detail by remember { mutableStateOf<String?>(null) }
-    var editingPreset by remember { mutableStateOf<Int?>(null) }
-    var reset by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingPreset by rememberSaveable { mutableStateOf<Int?>(null) }
+    var reset by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(workspace) { onDispose { workspace.cancelEditorPreferencePreview() } }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("界面与排版", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("界面与排版", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             DocumentIconButton("返回阅读", Icons.Outlined.Close, onClick = onDismiss)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton({ change(style.copy(weight = (style.weight + 1) % 3)) }, contentPadding = PaddingValues(4.dp)) {
-                Text(listOf("常规", "加粗", "纤细")[style.weight])
-            }
-            TextButton({ detail = "字体" }, contentPadding = PaddingValues(4.dp)) { Text("字体") }
-            TextButton({ detail = "缩进" }, contentPadding = PaddingValues(4.dp)) { Text("缩进") }
-            TextButton({ detail = "边距" }, contentPadding = PaddingValues(4.dp)) { Text("边距") }
-            TextButton({ detail = "信息" }, contentPadding = PaddingValues(4.dp)) { Text("信息") }
-        }
-        DocumentNovelSlider("字号", style.textSize, 12..50, "${style.textSize}") { change(style.copy(textSize = it)) }
-        DocumentNovelSlider("字距", style.letterSpacing, -50..50, "${style.letterSpacing / 100f}") { change(style.copy(letterSpacing = it)) }
-        DocumentNovelSlider("行距", style.lineSpacing, 10..30, "${style.lineSpacing / 10f}×") { change(style.copy(lineSpacing = it)) }
-        DocumentNovelSlider("段距", style.paragraphSpacing, 0..20, "${style.paragraphSpacing / 10f}") { change(style.copy(paragraphSpacing = it)) }
-        Text("翻页动画", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+        Text("拖动即时预览，松手保存；取消拖动恢复原值。", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ change(style.copy(weight = (style.weight + 1) % 3)) }) { Text(listOf("常规", "加粗", "纤细")[style.weight]) }
+            listOf("字体", "缩进", "边距", "标题与信息").forEach { label -> TextButton({ detail = label }) { Text(label) } }
+        }
+        DocumentNovelStyleSlider(workspace, "字号", style.textSize, 12..50) { s, v -> s.copy(textSize = v) }
+        DocumentNovelStyleSlider(workspace, "字距", style.letterSpacing, -50..50, "${style.letterSpacing / 100f}em") { s, v -> s.copy(letterSpacing = v) }
+        DocumentNovelStyleSlider(workspace, "行距", style.lineSpacing, 10..30, "${style.lineSpacing / 10f}×") { s, v -> s.copy(lineSpacing = v) }
+        DocumentNovelStyleSlider(workspace, "段距", style.paragraphSpacing, 0..20, "${style.paragraphSpacing / 10f}×") { s, v -> s.copy(paragraphSpacing = v) }
+        val justify = workspace.editorPreferences.justify
+        FilterChip(justify, { workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = !justify)) },
+            label = { Text(if (justify) "两端对齐" else "左对齐") })
+        Text("翻页方式", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { index, label ->
-                FilterChip(style.pageAnimation == index, {
-                    workspace.updateEditorPreferences(workspace.editorPreferences.copy(
-                        novel = style.copy(pageAnimation = index), tapToTurn = true))
-                }, label = { Text(label) })
+                FilterChip(style.pageAnimation == index, { change(style.copy(pageAnimation = index)) }, label = { Text(label) })
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        Text(if (style.pageAnimation == 3) "上下滑动连续阅读。" else "左右滑动翻页；点击翻页区域可在阅读设置中调整。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("背景与文字", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-            TextButton({ change(style.copy(night = !style.night)) }) { Text(if (style.night) "日间" else "夜间") }
+            Text("背景与文字", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            TextButton({ change(style.copy(night = !style.night)) }) { Text(if (style.night) "切换日间" else "切换夜间") }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            documentNovelPresets.forEachIndexed { index, preset ->
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            documentNovelPresets.forEachIndexed { index, _ ->
                 val colors = style.copy(preset = index).colors()
                 Surface(Modifier.combinedClickable(onClick = { change(style.copy(preset = index)) },
-                    onLongClick = { change(style.copy(preset = index)); editingPreset = index }),
+                    onLongClickLabel = "编辑${style.presetName(index)}", onLongClick = { editingPreset = index }),
                     shape = RoundedCornerShape(16.dp), color = Color(colors.background), contentColor = Color(colors.text),
                     border = BorderStroke(if (style.preset == index) 2.dp else 1.dp, Color(colors.text))) {
-                    Text(preset.name, Modifier.padding(horizontal = 14.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium)
+                    Text(style.presetName(index), Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
+        Text("长按预设编辑日夜配色，或使用下方按钮。", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+        TextButton({ editingPreset = style.preset }) { Text("编辑当前预设") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton({ reset = true }) { Text("恢复默认") }
+            TextButton({ reset = true }) { Text("恢复默认排版") }
             TextButton(onExit) { Text("退出阅读") }
         }
     }
     if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("恢复默认排版") },
-        text = { Text("恢复字体、间距和翻页设置；保留自定义配色与当前日夜模式。") },
-        confirmButton = { TextButton({ change(DocumentNovelStyle(preset = style.preset, night = style.night,
-            customColors = style.customColors, narrationSkipSilence = style.narrationSkipSilence,
-            narrationStreaming = style.narrationStreaming)); reset = false }) { Text("恢复") } },
-        dismissButton = { TextButton({ reset = false }) { Text("取消") } })
-    detail?.let { title -> AlertDialog(onDismissRequest = { detail = null }, title = { Text(title) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+        text = { Text("恢复字体、间距和翻页方式，保留自定义预设、日夜模式及阅读设置。") },
+        confirmButton = { TextButton({
+            change(style.copy(textSize = 24, lineSpacing = 11, paragraphSpacing = 2, letterSpacing = 0,
+                indent = 2, weight = 0, font = 0, left = 22, right = 22, top = 8, bottom = 8,
+                titleSize = 4, titleTop = 0, titleBottom = 0, titleMode = 0, pageAnimation = 3))
+            reset = false
+        }) { Text("恢复") } }, dismissButton = { TextButton({ reset = false }) { Text("取消") } })
+    detail?.let { title -> AlertDialog(onDismissRequest = { workspace.cancelEditorPreferencePreview(); detail = null },
+        title = { Text(title) }, text = { DocumentReaderDialogStyle(workspace); Column(Modifier.verticalScroll(rememberScrollState())) {
             when (title) {
                 "字体" -> listOf("系统字体", "衬线字体", "等宽字体").forEachIndexed { index, label ->
-                    TextButton({ change(style.copy(font = index)) }) { Text(if (style.font == index) "✓ $label" else label) }
+                    DocumentNovelChoice(label, style.font == index) { change(style.copy(font = index)) }
                 }
-                "缩进" -> (0..4).forEach { count -> TextButton({ change(style.copy(indent = count)) }) {
-                    Text(if (style.indent == count) "✓ $count 字" else "$count 字")
-                } }
+                "缩进" -> (0..4).forEach { count -> DocumentNovelChoice("首行 $count 字", style.indent == count) { change(style.copy(indent = count)) } }
                 "边距" -> {
-                    DocumentNovelSlider("左", style.left, 0..100) { change(style.copy(left = it)) }
-                    DocumentNovelSlider("右", style.right, 0..100) { change(style.copy(right = it)) }
-                    DocumentNovelSlider("上", style.top, 0..100) { change(style.copy(top = it)) }
-                    DocumentNovelSlider("下", style.bottom, 0..100) { change(style.copy(bottom = it)) }
+                    DocumentNovelStyleSlider(workspace, "左", style.left, 0..100) { s, v -> s.copy(left = v) }
+                    DocumentNovelStyleSlider(workspace, "右", style.right, 0..100) { s, v -> s.copy(right = v) }
+                    DocumentNovelStyleSlider(workspace, "上", style.top, 0..100) { s, v -> s.copy(top = v) }
+                    DocumentNovelStyleSlider(workspace, "下", style.bottom, 0..100) { s, v -> s.copy(bottom = v) }
                 }
-                "信息" -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("底部阅读信息", Modifier.weight(1f))
-                        Switch(style.showInfo, { change(style.copy(showInfo = it)) })
-                    }
+                "标题与信息" -> {
+                    DocumentNovelSwitch("底部阅读信息", "收起菜单时显示章节和进度", style.showInfo) { change(style.copy(showInfo = it)) }
                     listOf("标题居左", "标题居中", "隐藏标题").forEachIndexed { index, label ->
-                        TextButton({ change(style.copy(titleMode = index)) }) { Text(if (style.titleMode == index) "✓ $label" else label) }
+                        DocumentNovelChoice(label, style.titleMode == index) { change(style.copy(titleMode = index)) }
                     }
-                    DocumentNovelSlider("标题字号", style.titleSize, -4..20) { change(style.copy(titleSize = it)) }
-                    DocumentNovelSlider("标题上距", style.titleTop, 0..100) { change(style.copy(titleTop = it)) }
-                    DocumentNovelSlider("标题下距", style.titleBottom, 0..100) { change(style.copy(titleBottom = it)) }
+                    DocumentNovelStyleSlider(workspace, "字号差", style.titleSize, -4..20) { s, v -> s.copy(titleSize = v) }
+                    DocumentNovelStyleSlider(workspace, "标题上", style.titleTop, 0..100) { s, v -> s.copy(titleTop = v) }
+                    DocumentNovelStyleSlider(workspace, "标题下", style.titleBottom, 0..100) { s, v -> s.copy(titleBottom = v) }
                 }
             }
-        } }, confirmButton = { TextButton({ detail = null }) { Text("完成") } }) }
-    editingPreset?.let { index ->
-        val key = index * 2 + if (style.night) 1 else 0
-        val colors = style.copy(preset = index).colors()
-        var background by remember(key) { mutableStateOf(documentNovelColorHex(colors.background)) }
-        var textColor by remember(key) { mutableStateOf(documentNovelColorHex(colors.text)) }
-        var secondary by remember(key) { mutableStateOf(documentNovelColorHex(colors.secondary)) }
-        var invalid by remember(key) { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { editingPreset = null },
-            title = { Text("${documentNovelPresets[index].name} · ${if (style.night) "夜间" else "日间"}") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("长按预设可分别调整日间和夜间配色。请输入 6 位 RGB 或 8 位 ARGB 十六进制值。")
-                Surface(color = Color(documentNovelParseColor(background) ?: colors.background), shape = MaterialTheme.shapes.medium) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("阅读，让文字安静地流动。", color = Color(documentNovelParseColor(textColor) ?: colors.text))
-                        Text("章节 · 阅读进度", color = Color(documentNovelParseColor(secondary) ?: colors.secondary), style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                OutlinedTextField(background, { background = it; invalid = false }, label = { Text("背景") }, singleLine = true)
-                OutlinedTextField(textColor, { textColor = it; invalid = false }, label = { Text("正文") }, singleLine = true)
-                OutlinedTextField(secondary, { secondary = it; invalid = false }, label = { Text("次要文字") }, singleLine = true)
-                if (invalid) Text("颜色格式无效，请检查后再保存。", color = MaterialTheme.colorScheme.error)
-            } },
-            confirmButton = { TextButton({
-                val values = listOf(background, textColor, secondary).map(::documentNovelParseColor)
-                if (values.any { it == null }) invalid = true
-                else {
-                    change(style.copy(customColors = style.customColors + (key to DocumentPaperColors(values[0]!!, values[1]!!, values[2]!!))))
-                    editingPreset = null
-                }
-            }) { Text("保存") } },
-            dismissButton = { TextButton({
-                change(style.copy(customColors = style.customColors - key))
-                editingPreset = null
-            }) { Text("恢复预设") } })
+    } }, confirmButton = { TextButton({ workspace.cancelEditorPreferencePreview(); detail = null }) { Text("完成") } }) }
+    editingPreset?.let { index -> DocumentNovelPresetEditor(workspace, index) { editingPreset = null } }
     }
 }
 
-private fun documentNovelColorHex(value: Long): String = "#" + value.toString(16).padStart(8, '0').uppercase()
-
-private fun documentNovelParseColor(value: String): Long? {
-    val digits = value.trim().removePrefix("#")
-    if (digits.length != 6 && digits.length != 8 || digits.any { !it.isDigit() && it.lowercaseChar() !in 'a'..'f' }) return null
-    val color = digits.toLongOrNull(16) ?: return null
-    return if (digits.length == 6) color or 0xFF000000 else color
+@Composable
+internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: String, value: Int, bounds: IntRange,
+    display: String = value.toString(), transform: (DocumentNovelStyle, Int) -> DocumentNovelStyle) {
+    fun set(number: Int, preview: Boolean) {
+        val prefs = workspace.editorPreferences
+        val updated = prefs.copy(novel = transform(prefs.novel, number.coerceIn(bounds)))
+        if (preview) workspace.previewEditorPreferences(updated) else workspace.updateEditorPreferences(updated)
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.widthIn(min = 54.dp, max = 54.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(display, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        IconButton({ set(value - 1, false) }, enabled = value > bounds.first, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Outlined.Remove, "减小$label", modifier = Modifier.size(18.dp))
+        }
+        DocumentReaderSlider(value.toFloat(), { set(it.roundToInt(), true) },
+                onCommit = { workspace.updateEditorPreferences(workspace.editorPreferences) },
+                onCancel = workspace::cancelEditorPreferencePreview, modifier = Modifier.weight(1f).height(36.dp),
+                valueRange = bounds.first.toFloat()..bounds.last.toFloat(), steps = bounds.last - bounds.first - 1)
+        IconButton({ set(value + 1, false) }, enabled = value < bounds.last, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Outlined.Add, "增大$label", modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
-/** 拖动只预览当前值，松手提交一次，避免每一像素都写偏好和重新定位正文。 */
 @Composable
-private fun DocumentNovelSlider(label: String, value: Int, bounds: IntRange, display: String = value.toString(), onChange: (Int) -> Unit) {
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(38.dp), style = MaterialTheme.typography.labelMedium)
-        IconButton({ onChange((value - 1).coerceIn(bounds)) }, Modifier.size(40.dp), enabled = value > bounds.first) {
-            Icon(Icons.Outlined.Remove, "减小$label", Modifier.size(18.dp))
-        }
-        Slider(dragging ?: value.toFloat(), { dragging = it }, Modifier.weight(1f), valueRange = bounds.first.toFloat()..bounds.last.toFloat(),
-            steps = (bounds.last - bounds.first - 1).coerceAtLeast(0), onValueChangeFinished = {
-                dragging?.let { onChange(it.roundToInt()) }; dragging = null
-            })
-        IconButton({ onChange((value + 1).coerceIn(bounds)) }, Modifier.size(40.dp), enabled = value < bounds.last) {
-            Icon(Icons.Outlined.Add, "增大$label", Modifier.size(18.dp))
-        }
-        Text(dragging?.roundToInt()?.toString() ?: display, Modifier.width(36.dp), style = MaterialTheme.typography.labelSmall)
+internal fun DocumentNovelChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected, onClick = null)
+        Text(label, Modifier.padding(start = 8.dp))
     }
 }

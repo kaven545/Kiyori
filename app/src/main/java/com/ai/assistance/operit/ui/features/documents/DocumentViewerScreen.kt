@@ -282,7 +282,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4000); notice = null } }
 
-    DocumentViewerScaffold(chromeVisible, modifier = modifier, readingPaper = paper.takeIf { novel }, topBar = {
+    DocumentViewerScaffold(chromeVisible, modifier = modifier, readingPaper = paper.takeIf { novel },
+        hideStatusBar = novel && mode == DocumentViewerMode.READ && workspace.editorPreferences.novel.hideStatusBar,
+        hideNavigationBar = novel && mode == DocumentViewerMode.READ && workspace.editorPreferences.novel.hideNavigationBar, topBar = {
         DocumentViewerTopChrome(title = document.name,
             subtitle = if (novel && mode == DocumentViewerMode.READ && !document.dirty && !document.saveUnknown)
                 "第 ${novelChapter + 1} / ${novelChapters.size.coerceAtLeast(1)} 章 · ${novelChapters.getOrNull(novelChapter)?.title.orEmpty()}"
@@ -309,7 +311,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             contextRow = when (documentViewerContextRow(document.kind, mode, narrating = narration.state.active)) {
                 DocumentViewerContextRow.CHAPTER -> { {
                     if (novel) DocumentNovelProgressRow(workspace, sections, readingScroll,
-                        liveCharacter = { liveReadingCharacter.value }, onSeeking = { seekingChapter = it })
+                        liveCharacter = { liveReadingCharacter.value }, onSeeking = { seekingChapter = it; if (it) narration.stop() })
                     else DocumentViewerChapterRow(sections.size, sectionIndex, section, sectionLengths,
                         readingScroll, workspace::selectSection)
                 } }
@@ -344,13 +346,18 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     narrationSection = narration.state.section.takeIf { narration.state.active },
                     paper = paper, onLink = { pendingLink = it },
                     onScroll = onCanvasScroll,
-                    onTap = { chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
+                    onTap = { if (!seekingChapter) chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selectingText = false)) },
                     onVisibleCharacter = { liveReadingCharacter.value = it },
                     readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ && !novel },
                     readingMargin = workspace.editorPreferences.readingMargin,
-                    contentPadding = if (novel && mode == DocumentViewerMode.READ) PaddingValues(bottom = if (workspace.editorPreferences.novel.showInfo) 20.dp else 0.dp)
+                    contentPadding = if (novel && mode == DocumentViewerMode.READ) PaddingValues(
+                        top = if (workspace.editorPreferences.novel.pageAnimation in 0..2) padding.calculateTopPadding() else 0.dp,
+                        bottom = (if (workspace.editorPreferences.novel.pageAnimation in 0..2) padding.calculateBottomPadding() else 0.dp) +
+                            if (workspace.editorPreferences.novel.showInfo) 20.dp else 0.dp)
                         else readingPadding,
-                    viewportInset = padding.calculateTopPadding(), modifier = Modifier.fillMaxSize())
+                    viewportInset = padding.calculateTopPadding(), viewportBottomInset = padding.calculateBottomPadding(),
+                    inputEnabled = panel == DocumentViewerPanel.NONE && !seekingChapter && !find,
+                    modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding())) {
                 workspace.error?.let { DocumentFeedback(it, error = true, onDismiss = workspace::dismissError) }
@@ -368,7 +375,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     if (panel == DocumentViewerPanel.OUTLINE && novel) Dialog(
         onDismissRequest = { panel = DocumentViewerPanel.NONE },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        DocumentReaderTheme(paper) { Surface(Modifier.fillMaxSize()) {
+        DocumentReaderTheme(paper) {
+            DocumentReaderDialogStyle(workspace)
+            Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,
                     selectedCharacter = visibleNovelCharacter(),
@@ -383,6 +392,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         if (panel == DocumentViewerPanel.AI) workspace.cancelAi()
         panel = DocumentViewerPanel.NONE
     }) { dismiss ->
+        if (novel && mode == DocumentViewerMode.READ) DocumentReaderDialogStyle(workspace)
         when (panel) {
             DocumentViewerPanel.FILE -> DocumentFileActionsDrawer(workspace, document,
                 onWindows = { dismiss(); onWindows() },
@@ -427,7 +437,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onDismiss = dismiss)
             DocumentViewerPanel.AI -> DocumentAiPanel(workspace, sectionText, interaction,
                 onClose = { workspace.cancelAi(); dismiss() }, modifier = Modifier.fillMaxHeight(),
-                novelReading = novel && mode == DocumentViewerMode.READ, readingChapter = aiChapter)
+                novelReading = novel && mode == DocumentViewerMode.READ, readingChapter = aiChapter, readingAnchor = aiAnchor)
             DocumentViewerPanel.NONE -> Unit
         }
         }

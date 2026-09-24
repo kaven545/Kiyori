@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -25,6 +26,7 @@ internal fun Modifier.documentPageTurn(
     turning: Boolean,
     mode: Int,
     direction: Int,
+    clipBottom: Float?,
     paper: Color,
 ): Modifier = drawWithContent {
     if (!turning || mode >= 3) {
@@ -35,17 +37,22 @@ internal fun Modifier.documentPageTurn(
         val width = size.width
         // 位图冻结嵌套 Lazy 项的图层；仅录制父层无法阻止子层在滚动后更新为下一屏。
         val previous = checkNotNull(snapshot)
+        fun drawPrevious() {
+            val bottom = clipBottom?.coerceIn(0f, size.height)
+            if (bottom == null) drawImage(previous)
+            else clipRect(left = 0f, top = 0f, right = width, bottom = bottom) { drawImage(previous) }
+        }
         when (mode) {
             0 -> if (direction > 0) {
                 drawContent()
-                translate(left = -p * width) { drawImage(previous) }
+                translate(left = -p * width) { drawPrevious() }
             } else {
-                drawImage(previous)
+                drawPrevious()
                 translate(left = -(1f - p) * width) { this@drawWithContent.drawContent() }
             }
             1 -> {
                 translate(left = direction * (1f - p) * width) { this@drawWithContent.drawContent() }
-                translate(left = -direction * p * width) { drawImage(previous) }
+                translate(left = -direction * p * width) { drawPrevious() }
             }
             else -> {
                 drawContent()
@@ -63,7 +70,7 @@ internal fun Modifier.documentPageTurn(
                     }
                     close()
                 }
-                clipPath(curve) { drawImage(previous) }
+                clipPath(curve) { drawPrevious() }
                 if (bend > .1f) {
                     val fold = Path().apply {
                         moveTo(edge, 0f)

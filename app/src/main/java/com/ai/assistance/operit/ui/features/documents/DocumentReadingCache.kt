@@ -14,12 +14,16 @@ internal class DocumentReadingCache(private val capacity: Int = 6) {
 
     init { require(capacity > 0) }
 
+    fun peek(index: Int): String? = synchronized(entries) { entries[index] }
+
     suspend fun read(index: Int, section: DocumentSection): String = withContext(Dispatchers.IO) {
         require(index >= 0) { "阅读片段索引不能为负数" }
         mutex.withLock {
-            entries[index] ?: section.readText().also { text ->
-                entries[index] = text
-                while (entries.size > capacity) entries.remove(entries.keys.first())
+            peek(index) ?: section.readText().also { text ->
+                synchronized(entries) {
+                    entries[index] = text
+                    while (entries.size > capacity) entries.remove(entries.keys.first())
+                }
             }
         }
     }

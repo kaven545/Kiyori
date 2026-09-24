@@ -3,6 +3,32 @@ package com.ai.assistance.operit.ui.features.documents
 /** 左右边距独立占用视口宽度；窄窗按原比例约束边距，至少保留半屏或 80dp 正文。 */
 internal data class DocumentNovelHorizontalLayout(val left: Float, val width: Float, val right: Float)
 
+/** 翻页边缘至少留出一整行高度；已有系统栏留白也计入，避免重复缩小正文区域。 */
+internal fun documentNovelPageEdgeInset(lineHeightDp: Float, userMargin: Int, existingInsetDp: Float = 0f): Float {
+    require(lineHeightDp.isFinite() && lineHeightDp > 0f)
+    require(existingInsetDp.isFinite() && existingInsetDp >= 0f)
+    return maxOf(userMargin.coerceAtLeast(0).toFloat(), lineHeightDp - existingInsetDp)
+}
+
+internal data class DocumentNovelPageLine(val top: Float, val bottom: Float)
+
+internal fun documentNovelPageAlignmentOffset(viewportTop: Float, lines: List<DocumentNovelPageLine>): Float? =
+    lines.firstOrNull { viewportTop >= it.top && viewportTop < it.bottom }?.let { it.top - viewportTop }
+
+internal fun documentNovelPageForwardOffset(viewportTop: Float, viewportBottom: Float,
+    lines: List<DocumentNovelPageLine>, fallback: Float): Float =
+    lines.firstOrNull { viewportBottom >= it.top && viewportBottom < it.bottom }
+        ?.let { it.top - viewportTop }?.takeIf { it > 1f } ?: fallback
+
+internal fun documentNovelPageBackwardOffset(viewportTop: Float, viewportBottom: Float, lineHeight: Float,
+    lines: List<DocumentNovelPageLine>, fallback: Float): Float {
+    val target = viewportTop - (viewportBottom - viewportTop) + lineHeight
+    val boundary = lines.asSequence().map { it.top }
+        .filter { it < viewportTop && it <= target }
+        .maxOrNull()
+    return boundary?.minus(viewportTop)?.takeIf { it < -1f } ?: fallback
+}
+
 internal fun documentNovelHorizontalLayout(viewport: Float, left: Int, right: Int): DocumentNovelHorizontalLayout {
     require(viewport.isFinite() && viewport > 0f)
     val safeLeft = left.coerceAtLeast(0).toFloat()
@@ -16,18 +42,6 @@ internal fun documentNovelHorizontalLayout(viewport: Float, left: Int, right: In
 
 /** 正文排版只改变显示，不改原文与字符坐标；长段分片的续行不重复缩进。 */
 internal data class DocumentNovelParagraph(val start: Int, val end: Int, val first: Boolean, val last: Boolean)
-
-/** 空白与被隐藏标题映射到最近的可见正文；导航/逐句跟随不能逐段线性扫描整片。 */
-internal fun documentNovelDisplayOffset(paragraphs: List<DocumentNovelParagraph>, offset: Int): Int {
-    if (paragraphs.isEmpty()) return 0
-    var low = 0
-    var high = paragraphs.lastIndex
-    while (low < high) {
-        val mid = (low + high) ushr 1
-        if (paragraphs[mid].end < offset) low = mid + 1 else high = mid
-    }
-    return offset.coerceIn(paragraphs[low].start, paragraphs[low].end)
-}
 
 internal fun documentNovelParagraphs(text: String, heading: String? = null): List<DocumentNovelParagraph> = buildList {
     var start = 0

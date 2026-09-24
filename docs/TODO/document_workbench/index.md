@@ -4,6 +4,25 @@ status: verification_pending
 
 # 统一文档工作台
 
+## TXT EPUB 阅读体验实现交接（2026-09-24）
+
+- 基线与回滚点：干净 `main@554ca0cfa298e48b597b039a7f4187bbd1f59824`；参考只读 `legado-E@8b8de45d7ce7`。
+- 目标与范围：承接 Luna 的只读结论，修复阅读主题与系统栏、进度触摸生命周期、目录绝对定位、非滚动模式和密集段落布局，完善界面预览、预设编辑、阅读设置与 AI 来源。
+- 阶段：核心交互 → 有界正文与设置/AI → 代码交接；保留 Workspace、LazyListState、模型和语音唯一所有者。
+- 约束：不改原书、Office、terminal 或依赖，不提交推送。用户要求代码编写完成立即停止，因此本轮不运行构建、测试或设备操作，由 Luna 接手收尾。
+- 风险与验收：文字投影必须保持 UTF-16 坐标；预览不得泄漏到持久状态；滑条取消必须解锁；嵌套窗口必须恢复系统栏。Luna 需审阅最终差异、运行新增与相关 JVM 回归、文档检查及串行 Debug 构建，再按设备授权验收触摸、视觉和帧时。
+- 状态：实现与本地验证完成；真实设备触摸、视觉和帧时仍为 `verification_pending`。
+
+### 收尾证据（2026-09-24）
+
+- 交接代码存在两处编译错误，已修复：`DocumentReaderTheme.kt` 在顶层声明之后残留 `import androidx.compose.ui.graphics.{Color,lerp,luminance}`；`DocumentTextCanvas.kt` 误把 `nativeKeyEvent`（`KeyEvent` 成员属性）当顶层导入。修复后 `:app:compileDebugKotlin`、`:app:compileDebugUnitTestKotlin`、`:app:compileDebugAndroidTestKotlin` 均通过。
+- 清理本轮替换产生的失效实现：正文投影改用 `DocumentNovelTextBlock` 后 `documentNovelDisplayOffset` 已无生产调用方，删除该函数并把仅验证它的用例改为直接断言 `documentNovelParagraphs` 的标题隐藏与源坐标；同时移除本轮新引入的未使用导入（`DocumentTextCanvas` 的 `TextIndent`、`DocumentNovelPresetEditor` 的 `Alignment`）。
+- 定向 `:app:testDebugUnitTest --tests '...documents.*'`：458 项，失败 0、错误 0、跳过 1；新增 `DocumentNovelReaderRefinementTest`（6 项）与 `DocumentWorkspaceTest` 预览事务/AI 来源用例已执行。
+- 文档检查 `check_documentation.py --base 554ca0cfa298`：539 个文件 0 个问题。
+- 串行 `:app:assembleDebug` 通过；`app/build/outputs/apk/debug/app-debug.apk` 大小 `586246466` bytes，SHA-256 `529505A7507E68DB49A1DCFC3AE7CE3F0BF0963E61D7EA2D7241B6F284FE7144`，`apksigner` v2 校验与 `zipalign -c 4` 通过。
+- `check_architecture_boundaries.py` 仍报 ARCH040 M-05A1 / ARCH041 M-05A2 漂移；已在干净基线工作树 `main@554ca0cfa298` 复跑，失败项数量与代码集合完全一致（7 项，零差异），确认为基线既有快照漂移，本轮未新增设计系统 import 漂移。
+- `:app:compileDebugAndroidTestKotlin` 只证明新增的 `DocumentReaderSliderAndroidTest` 可编译；触摸取消、对角线拖动与离场解锁断言仍需真机运行，不把编译当作设备证据。
+
 ## TXT EPUB 阅读体验第二轮深度完善（2026-09-23）
 
 - 基线：干净 `main@7e8ff947f05fe2cd55f589ab6d7e0ddbfa68b8cf`，对照只读 `legado-E@8b8de45d7ce7bc387c795a50f6307d93d43fcca0`。
@@ -689,3 +708,15 @@ Browser/AI 来源保持、广告规则子页逐级返回。
 最终 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，583,670,491 字节，
 SHA-256 为 `985277088f883f4fefd694724bea78f501e164ce09fed5bb8eabb2b3c271894b`。
 候选提交、克隆与推送结果在最终交付回执核对；不在提交正文预写其自身提交号。
+
+## TXT/EPUB 阅读排版与翻页安全（2026-09-25）
+
+- 基线：`main` / `554ca0cfa298e48b597b039a7f4187bbd1f59824`。接续工作区中已有的同领域未提交实现；不重置、覆盖或拆散该项工作。
+- 目标：依照 `D:\10_Project\legado-E` 的小说阅读排版与翻页边界，修复段距最小值残留空行、TXT/EPUB 行宽对齐、覆盖/滑动/仿真裁字、界面抽屉误触及目录拉链章节名浮窗。
+- 实现：段距为 0 时不生成额外空段；新默认行距 `1.1×`、段距 `0.2×`、上下边距 `8dp`；TXT/EPUB 默认两端对齐，并在“界面”抽屉保留原有对齐偏好开关，同时保留首行缩进与源字符坐标。页式翻动计入系统栏与字体行高安全边界、按已测量行顶对齐前后翻页，并从旧页快照隐藏跨页半行；目录拉链只定位列表，不弹章节名；界面抽屉收紧留白并把字号、字距、行距、段距控件压成紧凑单行。
+- 持久化与恢复：候选实现增加可缺省读取的阅读设置 JSON 键（预设名、系统栏、按键、选区/图片与进度选项）；缺失字段按默认值读取并有序列化回归，无破坏性迁移。本次段距/翻页修复未新增持久字段；既有已保存字号/间距继续保留，新默认作用于缺省值与“恢复默认排版”。
+- 验证（2026-09-25）：文档工作台 JVM 共 39 个测试类、461 项，0 失败、0 错误、1 项跳过（`DocumentOfficePackagedRuntimeTest` 因缺少显式真实 APK 输入按条件跳过）；`compileDebugAndroidTestKotlin` PASS（未运行设备用例）；文档检查 539 个文件、0 问题；正式开发准备 PASS。
+- Debug：`:app:assembleDebug --no-daemon --console=plain` 成功，1m 15s；`aapt` 确认 `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36；V2 APK 签名与 16 KiB ZIP 对齐通过。
+- 产物：`app/build/outputs/apk/debug/app-debug.apk`，586,246,466 字节，观察时间 `2026-09-25 00:31:12 Asia/Shanghai`，SHA-256 `CCC1EF0B48FC1C7A3254501E9C8C6BC0274C43BAEFA4024C50DD2F9F5B421AE7`。
+- 现场边界：尚未安装或操作设备。覆盖/滑动/仿真视觉和触摸、目录快拖、不同字体倍率与 EPUB 样本现场验收保持 `verification_pending`。
+- Git 交付：用户已授权全部提交推送；候选树、子模块、敏感文件、构建产物与远端 `main` 结果由最终交付回执核验，不在候选提交内预写自身提交号。

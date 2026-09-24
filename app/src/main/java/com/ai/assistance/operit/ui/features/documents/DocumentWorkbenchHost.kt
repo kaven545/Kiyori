@@ -67,10 +67,14 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false,
         dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
         KiyoriSettingsTheme {
-            DocumentWindowStyle()
+            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+            val appearance = remember(window) { DocumentWindowAppearance(window) }
+            CompositionLocalProvider(LocalDocumentWindowAppearance provides appearance) {
+            DocumentWindowStyle(appearance.paper.value)
             // 外层负责系统栏安全区的底色，必须与工作台内容的 surface 一致。
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 DocumentWorkbench(workspace, openOffice, openVoiceSettings, onOpenWebLink, fileManager, onFileLocation, onOpenAiDialogue, onOpenBrowser)
+            }
             }
         }
     }
@@ -91,10 +95,11 @@ private fun DocumentOfficePreviewEffect(workspace: DocumentWorkspace) {
 }
 
 @Composable
-private fun DocumentWindowStyle() {
+private fun DocumentWindowStyle(paper: DocumentPaperColors?) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-    val light = MaterialTheme.colorScheme.surface.luminance() > .5f
-    val background = MaterialTheme.colorScheme.surface.toArgb()
+    val surface = paper?.let { androidx.compose.ui.graphics.Color(it.background) } ?: MaterialTheme.colorScheme.surface
+    val light = paper?.darkStatusIcons ?: (surface.luminance() > .5f)
+    val background = surface.toArgb()
     SideEffect {
         window?.let {
             it.setDimAmount(0f)

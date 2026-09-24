@@ -37,11 +37,12 @@ class DocumentNovelTest {
         assertEquals(6L, refused.characters)
     }
 
-    @Test fun `visible offsets resolve hidden headings whitespace and end of book`() {
-        val paragraphs = documentNovelParagraphs("标题\n  正文\n\n  后文", "标题")
-        assertEquals(paragraphs.first().start, documentNovelDisplayOffset(paragraphs, 0))
-        assertEquals(paragraphs.last().start, documentNovelDisplayOffset(paragraphs, paragraphs.first().end + 1))
-        assertEquals(paragraphs.last().end, documentNovelDisplayOffset(paragraphs, Int.MAX_VALUE))
+    @Test fun `paragraph projection hides the heading and blank lines while keeping source coordinates`() {
+        val text = "标题\n  正文\n\n  后文"
+        val paragraphs = documentNovelParagraphs(text, "标题")
+        assertEquals(listOf("正文" to text.indexOf("正文"), "后文" to text.indexOf("后文")),
+            paragraphs.map { text.substring(it.start, it.end) to it.start })
+        assertTrue(paragraphs.all { it.first && it.last })
     }
 
     @Test fun `page turn mode and per preset colors survive style persistence`() {
@@ -53,6 +54,27 @@ class DocumentNovelTest {
         assertEquals(override, restored.colors())
         assertEquals(documentNovelPresets[2].day, restored.copy(night = false).colors())
         assertEquals(3, DocumentNovelStyle.fromJson(null).pageAnimation)
+    }
+
+    @Test fun `default novel spacing is compact and page margins retain a glyph safety inset`() {
+        val style = DocumentNovelStyle()
+        assertEquals(11, style.lineSpacing)
+        assertEquals(2, style.paragraphSpacing)
+        assertEquals(8, style.top)
+        assertEquals(8, style.bottom)
+        assertEquals(28f, documentNovelPageEdgeInset(28f, 0), .001f)
+        assertEquals(20f, documentNovelPageEdgeInset(28f, 20, existingInsetDp = 8f), .001f)
+        assertEquals(8f, documentNovelPageEdgeInset(28f, 8, existingInsetDp = 32f), .001f)
+        assertEquals(style, DocumentNovelStyle.fromJson(style.json()))
+    }
+
+    @Test fun `page turns choose line boundaries instead of cutting a line at either edge`() {
+        val lines = listOf(DocumentNovelPageLine(0f, 24f), DocumentNovelPageLine(24f, 48f),
+            DocumentNovelPageLine(48f, 72f), DocumentNovelPageLine(72f, 96f), DocumentNovelPageLine(96f, 120f))
+        assertEquals(-4f, documentNovelPageAlignmentOffset(28f, lines)!!, .001f)
+        assertEquals(48f, documentNovelPageForwardOffset(24f, 75f, lines, 40f), .001f)
+        assertEquals(-24f, documentNovelPageBackwardOffset(96f, 120f, 24f, lines, -40f), .001f)
+        assertEquals(-40f, documentNovelPageBackwardOffset(0f, 40f, 24f, lines, -40f), .001f)
     }
 
     @Test fun `asymmetric novel margins reserve the specified right edge`() {
@@ -193,6 +215,12 @@ class DocumentNovelTest {
         assertEquals(1, huge.count { it.first })
         assertEquals(1, huge.count { it.last })
         assertTrue(huge.all { it.start % 2 == 0 && it.end % 2 == 0 })
+    }
+
+    @Test fun `zero paragraph spacing omits the extra blank line`() {
+        val text = "第一段\n第二段"
+        assertEquals("第一段\n\n第二段", documentNovelTextBlocks(text, paragraphSpacing = 2).single().text)
+        assertEquals("第一段\n第二段", documentNovelTextBlocks(text, paragraphSpacing = 0).single().text)
     }
 
     private fun epub(chapter: String, images: Map<String, ByteArray> = emptyMap(), block: (DocumentContent) -> Unit) {

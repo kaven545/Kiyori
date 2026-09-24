@@ -47,6 +47,10 @@ internal enum class DocumentReadingCoordinate { CHARACTER, PIXEL }
 internal data class DocumentReadingTarget(val sequence: Long, val section: Int, val offset: Int,
     val coordinate: DocumentReadingCoordinate = DocumentReadingCoordinate.CHARACTER)
 
+/** 仅保留在当前会话内，回答的来源在章节跳转后仍可审阅，不写入阅读持久状态。 */
+internal data class DocumentAiSource(val documentId: String, val revision: Long, val book: String,
+    val chapter: String, val scope: String, val section: Int, val offset: Int, val characters: Int, val instruction: String)
+
 internal data class DocumentOfficeExportTicket(val token: String, val identity: String, val generation: Long,
     val contentRevision: Long, val kind: DocumentKind, val suggestedName: String) {
     val mimeType: String get() = when (kind) {
@@ -100,11 +104,15 @@ internal class DocumentWorkspace internal constructor(
     var error by mutableStateOf<String?>(null); private set
     var message by mutableStateOf<String?>(null); private set
     var answer by mutableStateOf<String?>(null); private set
+    var aiSource by mutableStateOf<DocumentAiSource?>(null); private set
     var proposal by mutableStateOf<DocumentRevision?>(null); private set
     var recent by mutableStateOf<List<RecentDocument>>(emptyList()); private set
     var fontSize by mutableStateOf(18f); private set
     var softWrap by mutableStateOf(true); private set
     var editorPreferences by mutableStateOf(DocumentEditorPreferences()); private set
+    // 预览事务只存在于内存。其它事件写 state.json 时仍取事务开始前的已提交值。
+    private var preferencePreviewOriginal: DocumentEditorPreferences? = null
+    private var preferencePreviewAnchor: Triple<String, Int, Int>? = null
     var bookmarks by mutableStateOf<List<DocumentBookmark>>(emptyList()); private set
     var recoveryAvailable by mutableStateOf(false); private set
     var settingsReady by mutableStateOf(false); private set
@@ -711,6 +719,7 @@ internal class DocumentWorkspace internal constructor(
     /** 连续列表的当前章节由可见项派生；回报滚动不能再制造一次目录跳转。 */
     fun saveReadingPosition(id: String, section: Int, offset: Int, character: Int? = null) {
         val current = document ?: return
+        if (preferencePreviewOriginal != null) return
         if (current.id != id || current.readingTarget != null || section !in current.content.sections.indices) return
         val boundedOffset = offset.coerceAtLeast(0)
         val anchor = character?.coerceIn(0, current.content.sections[section].textLength)
@@ -951,16 +960,44 @@ internal class DocumentWorkspace internal constructor(
 
     fun updateEditorPreferences(value: DocumentEditorPreferences) {
         if (!settingsReady || !value.lineSpacing.isFinite() || !value.letterSpacing.isFinite() || !value.brightness.isFinite()) return
-        if (value.copy(brightness = editorPreferences.brightness, keepScreenOn = editorPreferences.keepScreenOn,
+        val original = preferencePreviewOriginal
+        val anchor = preferencePreviewAnchor
+        preferencePreviewOriginal = null
+        preferencePreviewAnchor = null
+        if (original != null) editorPreferences = original
+        val geometryChanged = value.copy(brightness = editorPreferences.brightness, keepScreenOn = editorPreferences.keepScreenOn,
                 tapToTurn = editorPreferences.tapToTurn, paper = editorPreferences.paper,
                 novel = editorPreferences.novel) != editorPreferences ||
-            !value.novel.normalized().layoutEquals(editorPreferences.novel)) preserveReadingAnchor()
+            !value.novel.normalized().layoutEquals(editorPreferences.novel)
+        if (geometryChanged && anchor == null) preserveReadingAnchor()
         editorPreferences = value.copy(fontSize = value.fontSize.coerceIn(12, 28), lineSpacing = value.lineSpacing.coerceIn(1.2f, 2.2f),
             readingWidth = value.readingWidth.coerceIn(480, 1000),
             readingMargin = value.readingMargin.coerceIn(DOCUMENT_READING_MARGIN_MIN, DOCUMENT_READING_MARGIN_MAX),
             paragraphSpacing = value.paragraphSpacing.coerceIn(0, 32), paragraphIndent = value.paragraphIndent.coerceIn(0, 4),
             letterSpacing = value.letterSpacing.coerceIn(0f, 4f), brightness = value.brightness.coerceIn(-1f, 1f), novel = value.novel.normalized())
+        if (geometryChanged && anchor != null && document?.id == anchor.first) navigateToText(anchor.second, anchor.third)
         persistState()
+    }
+
+    fun previewEditorPreferences(value: DocumentEditorPreferences) {
+        if (!settingsReady || !value.brightness.isFinite()) return
+        if (preferencePreviewOriginal == null) {
+            preferencePreviewOriginal = editorPreferences
+            document?.let { current -> current.readingCharacter?.let { character ->
+                preferencePreviewAnchor = Triple(current.id, current.section, character)
+            } }
+        }
+        editorPreferences = value.copy(novel = value.novel.normalized(), brightness = value.brightness.coerceIn(-1f, 1f))
+    }
+
+    fun cancelEditorPreferencePreview() {
+        val original = preferencePreviewOriginal ?: return
+        val anchor = preferencePreviewAnchor
+        val geometryChanged = !editorPreferences.novel.layoutEquals(original.novel)
+        preferencePreviewOriginal = null
+        preferencePreviewAnchor = null
+        editorPreferences = original
+        if (geometryChanged && anchor != null && document?.id == anchor.first) navigateToText(anchor.second, anchor.third)
     }
 
     private fun preserveReadingAnchor() {
@@ -1042,6 +1079,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     private fun persistState() {
+        val editorPreferences = preferencePreviewOriginal ?: this.editorPreferences
         if (!storageHealthy) return
         val ticket = ++stateRevision
         val json = JSONObject().put("fontSize", fontSize.toInt()).put("softWrap", softWrap).put("gridView", gridView)
@@ -1181,9 +1219,13 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
-    fun askAi(instruction: String, revise: Boolean, text: String, range: DocumentMatch? = null) {
+    fun askAi(instruction: String, revise: Boolean, text: String, range: DocumentMatch? = null, source: DocumentAiSource? = null) {
         val current = document ?: return
         if (aiBusy || busy || instruction.isBlank()) return
+        if (text.isBlank()) { error = "所选范围没有可发送的正文"; return }
+        if (source != null && (source.documentId != current.id || source.revision != current.revision)) {
+            error = "发送范围所属文档已变化，请重新选择"; return
+        }
         if (text.length > DOCUMENT_AI_LIMIT) { error = "所选内容超过 $DOCUMENT_AI_LIMIT 字符，请缩小范围"; return }
         val selected = range ?: DocumentMatch(0, current.text.length)
         if (revise && (!current.editable || selected.start < 0 || selected.end !in selected.start..current.text.length ||
@@ -1192,6 +1234,9 @@ internal class DocumentWorkspace internal constructor(
         val ticket = generation
         val aiTicket = ++aiGeneration
         answer = null; proposal = null; aiBusy = true
+        aiSource = source?.copy(instruction = instruction, characters = text.length) ?: DocumentAiSource(current.id,
+            current.revision, current.name, current.content.sections.getOrNull(current.section)?.title.orEmpty(),
+            if (revise) "修改建议" else "当前内容", current.section, range?.start ?: 0, text.length, instruction)
         aiJob = scope.launch {
             try {
                 val turns = JSONArray().put(JSONObject().put("kind", "SYSTEM").put("content",

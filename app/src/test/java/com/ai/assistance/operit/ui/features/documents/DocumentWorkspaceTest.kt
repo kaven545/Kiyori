@@ -38,6 +38,53 @@ class DocumentWorkspaceTest {
     private var aiFinish = "stop"
     private var aiCalls = 0
 
+    @Test fun `style preview cannot leak through unrelated state writes and commits its original anchor once`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document!!
+        workspace.saveReadingPosition(document.id, 0, 20, 3)
+        val original = workspace.editorPreferences
+        workspace.previewEditorPreferences(original.copy(novel = original.novel.copy(textSize = 32)))
+        workspace.saveReadingPosition(document.id, 0, 100, 6)
+        workspace.addBookmark(); scheduler.advanceUntilIdle()
+        val state = org.json.JSONObject(File(root, "document_workbench/state.json").readText())
+        assertEquals(original.novel.textSize, state.getJSONObject("novelStyle").getInt("textSize"))
+        assertEquals(3, workspace.document!!.readingCharacter)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.updateEditorPreferences(workspace.editorPreferences)
+        assertEquals(32, workspace.editorPreferences.novel.textSize)
+        assertEquals(3, workspace.document!!.readingTarget!!.offset)
+        scheduler.advanceUntilIdle()
+        assertEquals(32, org.json.JSONObject(File(root, "document_workbench/state.json").readText()).getJSONObject("novelStyle").getInt("textSize"))
+    }
+
+    @Test fun `brightness preview cancels without navigation or changing saved settings`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.saveReadingPosition(workspace.document!!.id, 0, 10, 2)
+        val original = workspace.editorPreferences
+        workspace.previewEditorPreferences(original.copy(brightness = .4f))
+        assertEquals(.4f, workspace.editorPreferences.brightness, .0001f)
+        workspace.cancelEditorPreferencePreview()
+        assertEquals(original, workspace.editorPreferences)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.previewEditorPreferences(original.copy(brightness = .7f))
+        workspace.updateEditorPreferences(workspace.editorPreferences)
+        assertNull(workspace.document!!.readingTarget)
+        assertEquals(.7f, workspace.editorPreferences.brightness, .0001f)
+    }
+
+    @Test fun `AI answer keeps the submitted question and source after a reading jump`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document!!
+        val source = DocumentAiSource(document.id, document.revision, document.name, "原章节", "当前片段", 0, 0, 8, "解释")
+        workspace.askAi("解释", false, "original", source = source); scheduler.runCurrent()
+        workspace.navigateToText(0, 4)
+        assertEquals("AI replacement", workspace.answer)
+        assertEquals(source, workspace.aiSource)
+        workspace.askAi("错误来源", false, "original", source = source.copy(documentId = "other")); scheduler.runCurrent()
+        assertEquals(1, aiCalls)
+        assertEquals(source, workspace.aiSource)
+    }
+
     @Test fun `reading palette and voice options do not navigate but geometry changes preserve anchor`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
         workspace.saveReadingPosition(workspace.document!!.id, 0, 20, 3)

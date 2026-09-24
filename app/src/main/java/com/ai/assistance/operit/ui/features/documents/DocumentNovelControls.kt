@@ -13,6 +13,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,8 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.lazy.LazyListState
-import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.FileManagerScrollIndicator
+import com.ai.assistance.operit.ui.components.KiyoriScrollHandle
+import kotlin.math.roundToInt
 
 @Composable
 internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: List<DocumentSection>, scroll: LazyListState,
@@ -52,16 +57,24 @@ internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: Li
         ?: ((sections.getOrNull(index)?.textLength ?: 0) * fraction).toInt()
     val chapterIndex = documentChapterAt(chapters, index, character)
     val chapter = chapters.getOrNull(chapterIndex)
-    val range = coordinates.chapterRange(chapterIndex)
+    val wholeBook = workspace.editorPreferences.novel.bookProgress
+    val range = if (wholeBook) coordinates.bookRange else coordinates.chapterRange(chapterIndex)
     var seek by remember(document.id) { mutableStateOf<Float?>(null) }
     // 拖动期间冻结章节范围；滚动采样或朗读跨章不能悄悄改变松手后的目标章节。
     var seekRange by remember(document.id) { mutableStateOf<LongRange?>(null) }
+    var pendingSeek by remember(document.id) { mutableStateOf<DocumentReadingTarget?>(null) }
     val latestSeeking by rememberUpdatedState(onSeeking)
     DisposableEffect(document.id) { onDispose { latestSeeking(false) } }
-    val progress = coordinates.fraction(chapterIndex, index, character)
+    LaunchedEffect(document.readingTarget, pendingSeek) {
+        if (pendingSeek != null && document.readingTarget != pendingSeek) {
+            // 正文确认字符定位后才交回实际进度，避免松手瞬间先跳回旧值再跳到新值。
+            seek = null; seekRange = null; pendingSeek = null; latestSeeking(false)
+        }
+    }
+    val progress = coordinates.fraction(range, index, character)
     if (compact) {
         Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${chapter?.title ?: "正文"}  ${documentReadingPercent(progress)}%", Modifier.weight(1f),
+            Text("${chapter?.title ?: "正文"}  ${if (wholeBook) "全书 " else ""}${documentReadingPercent(progress)}%", Modifier.weight(1f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
             Text("${chapterIndex + 1}/${chapters.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall)
         }
@@ -69,22 +82,27 @@ internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: Li
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = chapterIndex > 0, onClick = {
+            TextButton(enabled = seek == null && chapterIndex > 0, onClick = {
                 chapters.getOrNull(chapterIndex - 1)?.let { workspace.navigateToText(it.section!!, it.offset) }
             }) { Text("上一章") }
-            Slider(seek ?: progress, { if (seek == null) { seekRange = range; onSeeking(true) }; seek = it }, Modifier.weight(1f), enabled = !range.isEmpty(),
-                onValueChangeFinished = {
+            DocumentReaderSlider(seek ?: progress, onStart = {
+                seekRange = range; seek = progress; onSeeking(true)
+            }, onPreview = { seek = it }, modifier = Modifier.weight(1f), enabled = !range.isEmpty() && pendingSeek == null,
+                onCommit = {
                     seek?.let { value ->
-                        coordinates.seek(seekRange ?: range, value)?.let { (section, offset) -> workspace.navigateToText(section, offset) }
+                        coordinates.seek(seekRange ?: range, value)?.let { (section, offset) ->
+                            workspace.navigateToText(section, offset)
+                            pendingSeek = workspace.document?.readingTarget
+                        }
                     }
-                    seek = null
-                    seekRange = null
-                    onSeeking(false)
-                })
-            TextButton(enabled = chapterIndex < chapters.lastIndex, onClick = {
+                    if (pendingSeek == null) { seek = null; seekRange = null; onSeeking(false) }
+                }, onCancel = { seek = null; seekRange = null; onSeeking(false) })
+            TextButton(enabled = seek == null && chapterIndex < chapters.lastIndex, onClick = {
                 chapters.getOrNull(chapterIndex + 1)?.let { workspace.navigateToText(it.section!!, it.offset) }
             }) { Text("下一章") }
         }
+        Text("${if (wholeBook) "全书" else "本章"} ${documentReadingPercent(seek ?: progress)}%",
+            Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -191,7 +209,7 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
         error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
         when (tab) {
             0 -> {
-                LaunchedEffect(query, reverseOrder, currentEntry, locateRequest) {
+                LaunchedEffect(query, reverseOrder, locateRequest) {
                     if (filtered.isNotEmpty()) list.scrollToItem(if (query.isBlank()) currentRow.coerceIn(filtered.indices) else 0)
                 }
                 Box(Modifier.weight(1f)) {
@@ -207,7 +225,7 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
                     }
                     if (filtered.isEmpty()) item { Text("没有匹配的章节", Modifier.padding(16.dp)) }
                 }
-                FileManagerScrollIndicator(list, Modifier.align(Alignment.TopEnd).fillMaxHeight().width(32.dp))
+                DocumentNovelDirectoryHandle(list, filtered, Modifier.align(Alignment.TopEnd).fillMaxHeight().width(32.dp))
                 }
             }
             1 -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
@@ -246,10 +264,40 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
         dismissButton = { TextButton({ pendingDelete = null }) { Text("取消") } }) }
 }
 
+/** 目录按筛选后的行号定位；不等高行的像素估算不能反过来修正手指位置。 */
+@Composable
+private fun DocumentNovelDirectoryHandle(list: LazyListState, entries: List<DocumentOutlineEntry>, modifier: Modifier) {
+    if (entries.size < 2) return
+    var target by remember(entries) { mutableStateOf<Int?>(null) }
+    // 每帧至多消费最新目标；requestScrollToItem 取消旧滚动，不留下协程队列或相对位移尾巴。
+    LaunchedEffect(entries, list) {
+        snapshotFlow { target }.collectLatest { index ->
+            if (index != null) {
+                withFrameNanos { }
+                val latest = target ?: return@collectLatest
+                list.requestScrollToItem(latest)
+            }
+        }
+    }
+    val fraction by remember(list, entries.size) { derivedStateOf {
+        if (!list.canScrollForward) 1f else list.firstVisibleItemIndex.toFloat() / entries.lastIndex
+    } }
+    Box(modifier) {
+        KiyoriScrollHandle(fraction, { value -> target = (value * entries.lastIndex).roundToInt().coerceIn(entries.indices) },
+            "快速定位目录，共 ${entries.size} 项", Modifier.fillMaxSize(), onDragging = { active ->
+                if (!active) target?.let { list.requestScrollToItem(it) }
+            })
+    }
+}
+
 @Composable
 internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: () -> Unit, onSearch: () -> Unit, onVoice: () -> Unit,
     onWorkbenchSettings: () -> Unit, onDismiss: () -> Unit) {
     val prefs = workspace.editorPreferences
+    val style = prefs.novel
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    fun change(value: DocumentNovelStyle) = workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = value))
+    DisposableEffect(workspace) { onDispose { workspace.cancelEditorPreferencePreview() } }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("阅读设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -260,29 +308,11 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
             leadingContent = { Icon(Icons.Outlined.FormatSize, null) },
             modifier = Modifier.clickable { onAppearance() })
         HorizontalDivider()
-        ListItem(headlineContent = { Text("点击两侧翻动一屏") },
-            supportingContent = { Text("左侧向前，右侧向后；点击中间切换顶栏和底栏。") },
-            trailingContent = { Switch(prefs.tapToTurn, { workspace.updateEditorPreferences(prefs.copy(tapToTurn = it)) }) })
-        ListItem(headlineContent = { Text("两端对齐") },
-            supportingContent = { Text("按正文可用宽度排版，不改变原书内容。") },
-            trailingContent = { Switch(prefs.justify, { workspace.updateEditorPreferences(prefs.copy(justify = it)) }) })
-        ListItem(headlineContent = { Text("底部阅读信息") },
-            supportingContent = { Text("隐藏菜单时显示章节、章内百分比与章节数。") },
-            trailingContent = { Switch(prefs.novel.showInfo, {
-                workspace.updateEditorPreferences(prefs.copy(novel = prefs.novel.copy(showInfo = it)))
-            }) })
-        HorizontalDivider()
-        ListItem(headlineContent = { Text("屏幕常亮") },
-            trailingContent = { Switch(prefs.keepScreenOn, { workspace.updateEditorPreferences(prefs.copy(keepScreenOn = it)) }) })
-        ListItem(headlineContent = { Text("亮度跟随系统") },
-            trailingContent = { Switch(prefs.brightness < 0, { workspace.updateEditorPreferences(prefs.copy(brightness = if (it) -1f else .5f)) }) })
-        if (prefs.brightness >= 0) {
-            var brightness by remember(prefs.brightness) { mutableFloatStateOf(prefs.brightness.coerceIn(.02f, 1f)) }
-            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Slider(brightness, { brightness = it }, Modifier.weight(1f), valueRange = .02f..1f,
-                    onValueChangeFinished = { workspace.updateEditorPreferences(prefs.copy(brightness = brightness)) })
-                Text("${(brightness * 100).toInt()}%", Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
-            }
+        listOf("手势与翻页" to "点击区域、方向、滑动灵敏度", "屏幕与系统栏" to "亮度、常亮、状态栏与导航栏",
+            "排版与阅读信息" to "对齐、信息行和进度范围", "选择与图片" to "长按选字、书内图片缩放",
+            "输入设备" to "音量键、方向键与翻页键").forEach { (title, subtitle) ->
+            ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) },
+                trailingContent = { Icon(Icons.Outlined.ChevronRight, null) }, modifier = Modifier.clickable { group = title })
         }
         HorizontalDivider()
         ListItem(headlineContent = { Text("搜索全书") }, leadingContent = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.clickable(onClick = onSearch))
@@ -291,6 +321,62 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
         ListItem(headlineContent = { Text("工作台设置") }, leadingContent = { Icon(Icons.Outlined.Settings, null) },
             modifier = Modifier.clickable { onDismiss(); onWorkbenchSettings() })
     }
+    group?.let { title ->
+        AlertDialog(onDismissRequest = { workspace.cancelEditorPreferencePreview(); group = null }, title = { Text(title) },
+            text = { DocumentReaderDialogStyle(workspace); Column(Modifier.verticalScroll(rememberScrollState())) {
+                when (title) {
+                    "手势与翻页" -> {
+                        DocumentNovelSwitch("点击两侧翻页", "中间区域用于展开或收起菜单", prefs.tapToTurn) {
+                            workspace.updateEditorPreferences(prefs.copy(tapToTurn = it))
+                        }
+                        if (prefs.tapToTurn) {
+                            DocumentNovelSwitch("反转点击方向", "右侧上一页，左侧下一页", style.reverseTap) { change(style.copy(reverseTap = it)) }
+                            DocumentNovelStyleSlider(workspace, "每侧点击区域", style.tapZone, 15..40, "${style.tapZone}%") { s, v -> s.copy(tapZone = v) }
+                        }
+                        DocumentNovelStyleSlider(workspace, "横向翻页距离", style.swipeThreshold, 5..30, "屏宽 ${style.swipeThreshold}%") { s, v -> s.copy(swipeThreshold = v) }
+                        Text("仅滚动模式允许上下拖动。其它模式使用横向手势或已开启的点击/按键翻页。", style = MaterialTheme.typography.bodySmall)
+                    }
+                    "屏幕与系统栏" -> {
+                        DocumentNovelSwitch("屏幕常亮", "仅在阅读视图生效", prefs.keepScreenOn) { workspace.updateEditorPreferences(prefs.copy(keepScreenOn = it)) }
+                        DocumentNovelSwitch("亮度跟随系统", "关闭后可为阅读单独设置亮度", prefs.brightness < 0) {
+                            workspace.updateEditorPreferences(prefs.copy(brightness = if (it) -1f else .5f))
+                        }
+                        if (prefs.brightness >= 0) {
+                            Text("阅读亮度 ${(prefs.brightness * 100).roundToInt()}%")
+                            DocumentReaderSlider(prefs.brightness.coerceIn(.02f, 1f),
+                                { workspace.previewEditorPreferences(workspace.editorPreferences.copy(brightness = it)) },
+                                { workspace.updateEditorPreferences(workspace.editorPreferences) }, workspace::cancelEditorPreferencePreview,
+                                valueRange = .02f..1f)
+                        }
+                        DocumentNovelSwitch("隐藏状态栏", "可从屏幕顶部滑动临时查看系统栏", style.hideStatusBar) { change(style.copy(hideStatusBar = it)) }
+                        DocumentNovelSwitch("隐藏系统导航栏", "系统手势仍可临时唤出", style.hideNavigationBar) { change(style.copy(hideNavigationBar = it)) }
+                    }
+                    "排版与阅读信息" -> {
+                        DocumentNovelSwitch("底部阅读信息", "收起菜单后显示章节和进度", style.showInfo) { change(style.copy(showInfo = it)) }
+                        Text("进度条范围", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                        DocumentNovelChoice("当前章节", !style.bookProgress) { change(style.copy(bookProgress = false)) }
+                        DocumentNovelChoice("全书字符进度", style.bookProgress) { change(style.copy(bookProgress = true)) }
+                        Text("进度按正文字符计算；字号改变不会让全书进度重新分页。", style = MaterialTheme.typography.bodySmall)
+                    }
+                    "选择与图片" -> {
+                        DocumentNovelSwitch("长按选择正文", "使用系统选区工具复制原文", style.selectText) { change(style.copy(selectText = it)) }
+                        DocumentNovelSwitch("点击图片放大", "EPUB 包内插图可双指缩放、拖动查看", style.imageZoom) { change(style.copy(imageZoom = it)) }
+                    }
+                    "输入设备" -> {
+                        DocumentNovelSwitch("音量键翻页", "阅读正文获焦点时，音量键不调节音量", style.volumeKeys) { change(style.copy(volumeKeys = it)) }
+                        if (style.volumeKeys) DocumentNovelSwitch("反转音量键方向", "音量加下一页，音量减上一页", style.reverseVolumeKeys) { change(style.copy(reverseVolumeKeys = it)) }
+                        DocumentNovelSwitch("键盘翻页", "左右方向键、Page Up/Down 和空格；打开面板时暂停接管", style.keyboardPaging) { change(style.copy(keyboardPaging = it)) }
+                    }
+                }
+            } }, confirmButton = { TextButton({ workspace.cancelEditorPreferencePreview(); group = null }) { Text("返回设置") } })
+    }
+}
+
+@Composable
+internal fun DocumentNovelSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) },
+        modifier = Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        trailingContent = { Switch(checked, onCheckedChange = null) })
 }
 
 @Composable

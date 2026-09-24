@@ -9,16 +9,16 @@ import org.json.JSONObject
  */
 internal data class DocumentNovelStyle(
     val textSize: Int = 24,
-    val lineSpacing: Int = 10,
-    val paragraphSpacing: Int = 6,
+    val lineSpacing: Int = 11,
+    val paragraphSpacing: Int = 2,
     val letterSpacing: Int = 0,
     val indent: Int = 2,
     val weight: Int = 0,
     val font: Int = 0,
     val left: Int = 22,
     val right: Int = 22,
-    val top: Int = 5,
-    val bottom: Int = 4,
+    val top: Int = 8,
+    val bottom: Int = 8,
     val titleSize: Int = 4,
     val titleTop: Int = 0,
     val titleBottom: Int = 0,
@@ -32,6 +32,18 @@ internal data class DocumentNovelStyle(
     val customColors: Map<Int, DocumentPaperColors> = emptyMap(),
     val narrationSkipSilence: Boolean = false,
     val narrationStreaming: Boolean = false,
+    val presetNames: Map<Int, String> = emptyMap(),
+    val hideStatusBar: Boolean = false,
+    val hideNavigationBar: Boolean = false,
+    val volumeKeys: Boolean = false,
+    val reverseVolumeKeys: Boolean = false,
+    val keyboardPaging: Boolean = true,
+    val tapZone: Int = 28,
+    val reverseTap: Boolean = false,
+    val swipeThreshold: Int = 12,
+    val selectText: Boolean = true,
+    val imageZoom: Boolean = true,
+    val bookProgress: Boolean = false,
 ) {
     fun normalized() = copy(textSize = textSize.coerceIn(12, 50), lineSpacing = lineSpacing.coerceIn(10, 30),
         paragraphSpacing = paragraphSpacing.coerceIn(0, 20), letterSpacing = letterSpacing.coerceIn(-50, 50),
@@ -40,6 +52,9 @@ internal data class DocumentNovelStyle(
         titleSize = titleSize.coerceIn(-4, 20), titleTop = titleTop.coerceIn(0, 100), titleBottom = titleBottom.coerceIn(0, 100),
         titleMode = titleMode.coerceIn(0, 2), preset = preset.coerceIn(0, documentNovelPresets.lastIndex),
         pageAnimation = pageAnimation.coerceIn(0, 4),
+        tapZone = tapZone.coerceIn(15, 40), swipeThreshold = swipeThreshold.coerceIn(5, 30),
+        presetNames = presetNames.filterKeys { it in documentNovelPresets.indices }
+            .mapValues { it.value.trim().take(24) }.filterValues { it.isNotEmpty() },
         customColors = customColors.filterKeys { it in 0..(documentNovelPresets.lastIndex * 2 + 1) })
 
     fun json(): JSONObject = JSONObject().put("textSize", textSize).put("lineSpacing", lineSpacing)
@@ -48,9 +63,15 @@ internal data class DocumentNovelStyle(
         .put("titleSize", titleSize).put("titleTop", titleTop).put("titleBottom", titleBottom).put("titleMode", titleMode)
         .put("preset", preset).put("night", night).put("showInfo", showInfo).put("pageAnimation", pageAnimation)
         .put("narrationSkipSilence", narrationSkipSilence).put("narrationStreaming", narrationStreaming)
+        .put("hideStatusBar", hideStatusBar).put("hideNavigationBar", hideNavigationBar)
+        .put("volumeKeys", volumeKeys).put("reverseVolumeKeys", reverseVolumeKeys).put("keyboardPaging", keyboardPaging)
+        .put("tapZone", tapZone).put("reverseTap", reverseTap).put("swipeThreshold", swipeThreshold)
+        .put("selectText", selectText).put("imageZoom", imageZoom).put("bookProgress", bookProgress)
+        .put("presetNames", JSONObject().also { names -> presetNames.forEach { (key, value) -> names.put(key.toString(), value) } })
         .put("customColors", JSONObject().also { colors -> customColors.forEach { (key, value) ->
             colors.put(key.toString(), JSONObject().put("background", value.background)
-                .put("text", value.text).put("secondary", value.secondary))
+                .put("text", value.text).put("secondary", value.secondary).put("accent", value.accent)
+                .put("darkStatusIcons", value.darkStatusIcons))
         } })
 
     companion object {
@@ -60,26 +81,40 @@ internal data class DocumentNovelStyle(
                 json.optJSONObject("customColors")?.let { colors -> colors.keys().forEach { name ->
                     val key = name.toIntOrNull() ?: return@forEach
                     val value = colors.optJSONObject(name) ?: return@forEach
-                    put(key, DocumentPaperColors(value.optLong("background"), value.optLong("text"), value.optLong("secondary")))
+                    put(key, DocumentPaperColors(value.optLong("background"), value.optLong("text"), value.optLong("secondary"),
+                        if (value.has("accent") && !value.isNull("accent")) value.optLong("accent") else null,
+                        if (value.has("darkStatusIcons") && !value.isNull("darkStatusIcons")) value.optBoolean("darkStatusIcons") else null))
                 } }
             }
-            return DocumentNovelStyle(json.optInt("textSize", 24), json.optInt("lineSpacing", 10),
-                json.optInt("paragraphSpacing", 6), json.optInt("letterSpacing", 0), json.optInt("indent", 2),
+            return DocumentNovelStyle(json.optInt("textSize", 24), json.optInt("lineSpacing", 11),
+                json.optInt("paragraphSpacing", 2), json.optInt("letterSpacing", 0), json.optInt("indent", 2),
                 json.optInt("weight", 0), json.optInt("font", 0), json.optInt("left", 22), json.optInt("right", 22),
-                json.optInt("top", 5), json.optInt("bottom", 4), json.optInt("titleSize", 4),
+                json.optInt("top", 8), json.optInt("bottom", 8), json.optInt("titleSize", 4),
                 json.optInt("titleTop", 0), json.optInt("titleBottom", 0), json.optInt("titleMode", 0),
                 json.optInt("preset", 0), json.optBoolean("night", false), json.optBoolean("showInfo", true),
                 json.optInt("pageAnimation", 3), overrides,
-                json.optBoolean("narrationSkipSilence", false), json.optBoolean("narrationStreaming", false)).normalized()
+                json.optBoolean("narrationSkipSilence", false), json.optBoolean("narrationStreaming", false),
+                presetNames = buildMap { json.optJSONObject("presetNames")?.let { names ->
+                    names.keys().forEach { key -> key.toIntOrNull()?.let { put(it, names.optString(key)) } }
+                } },
+                hideStatusBar = json.optBoolean("hideStatusBar", false), hideNavigationBar = json.optBoolean("hideNavigationBar", false),
+                volumeKeys = json.optBoolean("volumeKeys", false), reverseVolumeKeys = json.optBoolean("reverseVolumeKeys", false),
+                keyboardPaging = json.optBoolean("keyboardPaging", true), tapZone = json.optInt("tapZone", 28),
+                reverseTap = json.optBoolean("reverseTap", false), swipeThreshold = json.optInt("swipeThreshold", 12),
+                selectText = json.optBoolean("selectText", true), imageZoom = json.optBoolean("imageZoom", true),
+                bookProgress = json.optBoolean("bookProgress", false)).normalized()
         }
     }
 }
 
 /** 颜色/菜单行为不改变字形几何，不能因此重发字符导航而让正文跳动。 */
 internal fun DocumentNovelStyle.layoutEquals(other: DocumentNovelStyle): Boolean =
-    copy(preset = other.preset, night = other.night, showInfo = other.showInfo,
-        pageAnimation = other.pageAnimation, customColors = other.customColors,
-        narrationSkipSilence = other.narrationSkipSilence, narrationStreaming = other.narrationStreaming) == other
+    textSize == other.textSize && lineSpacing == other.lineSpacing && paragraphSpacing == other.paragraphSpacing &&
+        letterSpacing == other.letterSpacing && indent == other.indent && weight == other.weight && font == other.font &&
+        left == other.left && right == other.right && top == other.top && bottom == other.bottom &&
+        titleSize == other.titleSize && titleTop == other.titleTop && titleBottom == other.titleBottom && titleMode == other.titleMode
+
+internal fun DocumentNovelStyle.presetName(index: Int = preset): String = presetNames[index] ?: documentNovelPresets[index].name
 
 internal data class DocumentNovelPreset(val name: String, val day: DocumentPaperColors, val night: DocumentPaperColors)
 internal val documentNovelPresets = listOf(

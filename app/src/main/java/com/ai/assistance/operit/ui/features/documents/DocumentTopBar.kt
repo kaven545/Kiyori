@@ -24,9 +24,10 @@ import com.kiyori.design.theme.KiyoriBrowserTheme
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DocumentTopBar(title: String, onBack: () -> Unit, backEnabled: Boolean = true,
-    subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    KiyoriBrowserTheme {
+    subtitle: String? = null, inheritTheme: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+    val bar: @Composable () -> Unit = {
         TopAppBar(windowInsets = WindowInsets(0, 0, 0, 0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             title = { Column {
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1,
@@ -35,6 +36,7 @@ internal fun DocumentTopBar(title: String, onBack: () -> Unit, backEnabled: Bool
             navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
             actions = actions)
     }
+    if (inheritTheme) bar() else KiyoriBrowserTheme(content = bar)
 }
 
 @Composable

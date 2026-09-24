@@ -40,15 +40,16 @@ class DocumentChapterProgressTest {
     @Test fun `novel defaults match reference units without changing general editor preferences`() {
         val general = DocumentEditorPreferences()
         assertEquals(1.65f, general.lineSpacing, .00001f)
+        assertTrue(general.justify)
         val novel = general.novel
         assertEquals(24, novel.textSize)
         assertEquals(4, novel.titleSize)
-        assertEquals(10, novel.lineSpacing)
-        assertEquals(6, novel.paragraphSpacing)
+        assertEquals(11, novel.lineSpacing)
+        assertEquals(2, novel.paragraphSpacing)
         assertEquals(22, novel.left)
         assertEquals(22, novel.right)
-        assertEquals(5, novel.top)
-        assertEquals(4, novel.bottom)
+        assertEquals(8, novel.top)
+        assertEquals(8, novel.bottom)
         assertEquals(0xFFC0EDC6, novel.colors().background)
         assertEquals(0xFF000000, novel.copy(night = true).colors().background)
     }
