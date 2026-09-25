@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.ClipEntry
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.EditorInteractionState
 
 @Composable
@@ -52,6 +53,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
         else -> sectionText
     }
     val actualScope = if (document.kind == DocumentKind.PDF) "第 ${document.section + 1} 页" else if (revise && rangeKind != "选区") "全文" else rangeKind
+    val previewRanges = remember(text) { documentReadingTextRanges(text) }
     LaunchedEffect(text, actualScope) { previewPage = 0 }
     Column(modifier.fillMaxWidth().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,11 +91,10 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                     Text("使用当前对话模型，点击发送才会提供内容。", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { scopePreview = !scopePreview }) { Text(if (scopePreview) "收起范围" else "查看发送内容") }
                     if (scopePreview) {
-                        val pages = ((text.length + 1999) / 2000).coerceAtLeast(1)
+                        val pages = previewRanges.size
                         val page = previewPage.coerceIn(0, pages - 1)
-                        val start = (page * 2000).coerceAtMost(text.length)
-                        val end = ((page + 1) * 2000).coerceAtMost(text.length)
-                        SelectionContainer { Text(text.substring(start, end), style = MaterialTheme.typography.bodySmall) }
+                        val preview = previewRanges[page]
+                        SelectionContainer { Text(text.substring(preview.start, preview.end), style = MaterialTheme.typography.bodySmall) }
                         if (pages > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(enabled = page > 0, onClick = { previewPage = page - 1 }) { Text("上一段") }
                             Text("${page + 1}/$pages", Modifier.weight(1f))
@@ -117,7 +118,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.small) {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Text("${source.book} · ${source.chapter}", style = MaterialTheme.typography.labelLarge)
-                            Text("${source.scope} · ${source.characters} 字符 · 第 ${source.section + 1} 片段", style = MaterialTheme.typography.bodySmall)
+                            Text("${source.scope} · ${source.characters} 字符", style = MaterialTheme.typography.bodySmall)
                             Text("问题：${source.instruction}", style = MaterialTheme.typography.bodySmall)
                             if (source.revision != document.revision || readingAnchor?.first?.let { it != source.section } == true)
                                 Text("来源与当前阅读位置或修订不同。", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
@@ -165,7 +166,8 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
         }
     }
     if (selectingExcerpt) {
-        var field by remember(sectionText) { mutableStateOf(TextFieldValue(sectionText)) }
+        var field by remember(sectionText) { mutableStateOf(TextFieldValue(sectionText,
+            (novelSelection ?: excerpt)?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)) }
         AlertDialog(onDismissRequest = { selectingExcerpt = false }, title = { Text("选择发送原文") }, text = {
             DocumentReaderDialogStyle(workspace)
             Column {

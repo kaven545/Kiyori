@@ -25,6 +25,25 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [28, 35], manifest = Config.NONE, application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DocumentNovelTypesettingTest {
+    @Test fun `native paragraph layout remains continuous across fractional viewports and block boundaries`() {
+        val source = (0..90).joinToString("\n") { "第${it}段：中文English😀与é组合文字，翻页后必须连续且完整。".repeat(it % 3 + 1) }
+        for (fontScale in listOf(1f, 1.3f, 1.75f)) for (gap in listOf(0, 7, 21)) {
+            val engine = TextMeasurer(createFontFamilyResolver(RuntimeEnvironment.getApplication()), Density(1.25f, fontScale), LayoutDirection.Ltr)
+            val lines = ArrayList<DocumentNovelPageLine>()
+            var origin = 0f
+            for (block in documentNovelTextBlocks(source, paragraphSpacing = gap, indent = 2)) {
+                val textStyle = style.copy(lineHeight = 33.3.sp)
+                val measured = engine.measure(documentNovelJustifiedText(block, documentNovelAnnotatedBlock(block, gap.sp),
+                    textStyle, 343, engine), textStyle, constraints = Constraints(maxWidth = 343))
+                for (line in 0 until measured.lineCount) {
+                    if (measured.getLineEnd(line, true) > measured.getLineStart(line))
+                        lines += DocumentNovelPageLine(origin + measured.getLineTop(line), origin + measured.getLineBottom(line))
+                }
+                origin += measured.size.height + gap * 1.25f * fontScale
+            }
+            for (height in listOf(257.3f, 511.65f)) DocumentReadingContinuityTest.assertContinuousPages(lines, height)
+        }
+    }
     @Test fun `multiple paragraphs nonzero letter spacing and emoji preserve measured edges`() {
         val engine = measurer()
         val source = "风吹过树林，书页轻轻翻动，正在验证复杂段落的左右边缘。".repeat(6) + "\n" +

@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -27,6 +26,12 @@ internal class DocumentReadingPageDrag(val direction: Int, val width: Int) {
     val fraction: Float get() = (-direction * distance / width.coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
+/** 短促甩动使用释放速度，慢拖使用距离；反向收手不应被之前的速度强行提交。 */
+internal fun documentReadingCompletesDrag(distance: Float, width: Int, threshold: Int, velocity: Float,
+    minimumFlingVelocity: Float, minimumFlingDistance: Float): Boolean =
+    kotlin.math.abs(distance) > width * threshold / 100f ||
+        (kotlin.math.abs(distance) >= minimumFlingDistance && kotlin.math.abs(velocity) >= minimumFlingVelocity && distance * velocity > 0f)
+
 /**
  * 保存翻动前的画面，正文只滚动一次。进度仅在绘制阶段读取，不逐帧测量整本书。
  * 覆盖/滑动分别保留两页；仿真用曲线裁切、折页背面和阴影，避免旋转整块正文时露出空屏。
@@ -40,7 +45,6 @@ internal fun Modifier.documentPageTurn(
     turning: Boolean,
     mode: Int,
     direction: Int,
-    clipBottom: Float?,
     paper: Color,
 ): Modifier = drawWithContent {
     // 始终只录制正文，准备目标页时也不能把动画本身录入下一次快照。
@@ -58,11 +62,8 @@ internal fun Modifier.documentPageTurn(
         }
         fun drawNext() { drawImage(incoming) }
         fun drawPrevious() {
-            // 每页必须不透明；裁掉边界半行后仍绘制纸色，否则两页文字会相互透出。
-            drawRect(paper)
-            val bottom = clipBottom?.coerceIn(0f, size.height)
-            if (bottom == null) drawImage(previous)
-            else clipRect(left = 0f, top = 0f, right = width, bottom = bottom) { drawImage(previous) }
+            // 冻结的页图已含完整行边界及不透明纸色，直接复用静止画面。
+            drawImage(previous)
         }
         when (mode) {
             0 -> if (direction > 0) {

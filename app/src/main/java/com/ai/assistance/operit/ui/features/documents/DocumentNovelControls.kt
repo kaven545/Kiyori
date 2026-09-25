@@ -266,7 +266,9 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
             Text(if (tab == 1) "${marks.size} 个书签" else "第 ${current + 1} / ${chapters.size.coerceAtLeast(1)} 章",
                 Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
             TextButton({ tab = 0; query = ""; searchExpanded = false; keyboard?.hide(); locateRequest++ }) { Text("定位当前章节") }
-            DocumentIconButton("添加当前位置书签", Icons.Outlined.BookmarkAdd) { workspace.addBookmark(); tab = 1 }
+            DocumentIconButton("添加当前位置书签", Icons.Outlined.BookmarkAdd) {
+                workspace.addBookmark(); closeSearch(); tab = 1
+            }
         }
     }
     pendingDelete?.let { mark -> AlertDialog(onDismissRequest = { pendingDelete = null },
@@ -308,12 +310,16 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
     val style = prefs.novel
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     fun change(value: DocumentNovelStyle) = workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = value))
+    fun back() { workspace.cancelEditorPreferencePreview(); group = null }
+    BackHandler(group != null) { back() }
     DisposableEffect(workspace) { onDispose { workspace.cancelEditorPreferencePreview() } }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("阅读设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (group != null) DocumentIconButton("返回阅读设置", Icons.AutoMirrored.Outlined.ArrowBack) { back() }
+            Text(group ?: "阅读设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             DocumentIconButton("返回阅读", Icons.Outlined.Close, onClick = onDismiss)
         }
+        if (group == null) {
         ListItem(headlineContent = { Text("界面与排版") },
             supportingContent = { Text("字体、行段距、左右边距、纸色和翻页动画") },
             leadingContent = { Icon(Icons.Outlined.FormatSize, null) },
@@ -331,11 +337,9 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
             modifier = Modifier.clickable { onDismiss(); onVoice() })
         ListItem(headlineContent = { Text("工作台设置") }, leadingContent = { Icon(Icons.Outlined.Settings, null) },
             modifier = Modifier.clickable { onDismiss(); onWorkbenchSettings() })
-    }
-    group?.let { title ->
-        AlertDialog(onDismissRequest = { workspace.cancelEditorPreferencePreview(); group = null }, title = { Text(title) },
-            text = { DocumentReaderDialogStyle(workspace); Column(Modifier.verticalScroll(rememberScrollState())) {
-                when (title) {
+        } else {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                when (group) {
                     "手势与翻页" -> {
                         DocumentNovelSwitch("点击两侧翻页", "中间区域用于展开或收起菜单", prefs.tapToTurn) {
                             workspace.updateEditorPreferences(prefs.copy(tapToTurn = it))
@@ -382,7 +386,8 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
                         DocumentNovelSwitch("键盘翻页", "左右方向键、Page Up/Down 和空格；打开面板时暂停接管", style.keyboardPaging) { change(style.copy(keyboardPaging = it)) }
                     }
                 }
-            } }, confirmButton = { TextButton({ workspace.cancelEditorPreferencePreview(); group = null }) { Text("返回设置") } })
+            }
+        }
     }
 }
 
@@ -399,7 +404,8 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
     val state = controller.state
     val document = workspace.document ?: return
     val chapters = remember(sections, document.content.outline) { documentChapterStarts(sections, document.content.outline) }
-    val index = documentChapterAt(chapters, state.section, state.range?.first ?: document.readingCharacter ?: 0)
+    val anchor = documentNarrationAnchor(state, document.section, document.readingCharacter ?: 0)
+    val index = documentChapterAt(chapters, anchor.first, anchor.second)
     val prefs = workspace.editorPreferences.novel
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -420,14 +426,18 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
             TextButton(enabled = index < chapters.lastIndex, onClick = { chapters.getOrNull(index + 1)?.let { controller.relocate(it.section!!, it.offset) } }) { Text("下一章") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            DocumentIconButton("上一段", Icons.Outlined.SkipPrevious) { controller.moveParagraph(false) }
+            DocumentIconButton("上一段", Icons.Outlined.SkipPrevious, enabled = !state.loading) {
+                controller.moveParagraph(false, anchor.first, anchor.second)
+            }
             DocumentIconButton(if (state.active && !state.paused) "暂停" else "播放",
-                if (state.active && !state.paused) Icons.Outlined.Pause else Icons.Outlined.PlayArrow) {
+                if (state.active && !state.paused) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, enabled = !state.loading) {
                 when { !state.active -> controller.start(document.section, document.readingCharacter ?: 0)
                     state.paused -> controller.resume(); else -> controller.pause() }
             }
-            DocumentIconButton("下一段", Icons.Outlined.SkipNext) { controller.moveParagraph(true) }
-            DocumentIconButton("停止", Icons.Outlined.Stop) { controller.stop(); onDismiss() }
+            DocumentIconButton("下一段", Icons.Outlined.SkipNext, enabled = !state.loading) {
+                controller.moveParagraph(true, anchor.first, anchor.second)
+            }
+            DocumentIconButton("停止", Icons.Outlined.Stop, enabled = state.active) { controller.stop() }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("语速", Modifier.width(42.dp))

@@ -10,7 +10,11 @@ internal fun documentNovelPageEdgeInset(lineHeightDp: Float, userMargin: Int, ex
     return maxOf(userMargin.coerceAtLeast(0).toFloat(), lineHeightDp - existingInsetDp)
 }
 
-internal data class DocumentNovelPageLine(val top: Float, val bottom: Float)
+internal data class DocumentNovelPageLine(val top: Float, val bottom: Float, val image: Boolean = false)
+
+// LazyList 的页首是整数像素，TextLayoutResult 的行边界是浮点数。绝对目标取整后最多
+// 相差半像素；绘制与翻页必须共用此规则，否则 0.1px 的误差也会被当作整行越界。
+internal const val DOCUMENT_PAGE_PIXEL_TOLERANCE = .501f
 
 internal data class DocumentNovelVerticalLayout(val top: Float, val bottom: Float, val canFitLine: Boolean)
 
@@ -28,24 +32,45 @@ internal fun documentNovelVerticalLayout(height: Float, lineHeight: Float, prote
     return DocumentNovelVerticalLayout(protectedTop + extraTop * scale, protectedBottom + extraBottom * scale, true)
 }
 
-internal fun documentNovelPageAlignmentOffset(viewportTop: Float, lines: List<DocumentNovelPageLine>): Float? =
-    lines.firstOrNull { viewportTop >= it.top && viewportTop < it.bottom }?.let { it.top - viewportTop }
+internal fun documentNovelPageAlignmentOffset(viewportTop: Float, lines: List<DocumentNovelPageLine>): Float? {
+    if (lines.any { it.image && it.top <= viewportTop + DOCUMENT_PAGE_PIXEL_TOLERANCE && it.bottom > viewportTop }) return 0f
+    val line = lines.asSequence().filter { it.bottom > viewportTop + DOCUMENT_PAGE_PIXEL_TOLERANCE }
+        .minByOrNull { it.top } ?: return null
+    // 页首落在段距或块间空白时也要前移到下一行；不能把这段留白变成一行空白页首。
+    return (line.top - viewportTop).takeIf { kotlin.math.abs(it) > DOCUMENT_PAGE_PIXEL_TOLERANCE } ?: 0f
+}
 
 internal fun documentNovelPreviousPageAlignmentOffset(viewportTop: Float, lines: List<DocumentNovelPageLine>): Float? {
-    val crossing = lines.firstOrNull { viewportTop > it.top + .5f && viewportTop < it.bottom } ?: return null
-    return lines.filter { it.top >= crossing.bottom - .5f }.minOfOrNull { it.top }?.minus(viewportTop)
+    if (lines.any { it.image && it.top <= viewportTop + DOCUMENT_PAGE_PIXEL_TOLERANCE && it.bottom > viewportTop }) return 0f
+    val crossing = lines.firstOrNull { viewportTop > it.top + DOCUMENT_PAGE_PIXEL_TOLERANCE && viewportTop < it.bottom }
+    if (crossing == null) return lines.filter { it.top >= viewportTop - DOCUMENT_PAGE_PIXEL_TOLERANCE }
+        .minOfOrNull { it.top }?.minus(viewportTop)?.takeIf { it > DOCUMENT_PAGE_PIXEL_TOLERANCE }
+    return lines.filter { it.top >= crossing.bottom - DOCUMENT_PAGE_PIXEL_TOLERANCE }.minOfOrNull { it.top }?.minus(viewportTop)
 }
 
 internal fun documentNovelPageForwardOffset(viewportTop: Float, viewportBottom: Float,
-    lines: List<DocumentNovelPageLine>, fallback: Float): Float =
-    lines.filter { it.bottom > viewportBottom && it.top > viewportTop + 1f }.minByOrNull { it.top }
-        ?.let { it.top - viewportTop }?.takeIf { it > 1f } ?: fallback
+    lines: List<DocumentNovelPageLine>, fallback: Float): Float {
+    // 长插图可以连续翻看；图片是阅读内容的边界，不能越过它直接找到后面的文字。
+    val image = lines.firstOrNull { it.image && it.top < viewportBottom && it.bottom > viewportBottom + DOCUMENT_PAGE_PIXEL_TOLERANCE }
+    if (image != null) return if (image.top > viewportTop + DOCUMENT_PAGE_PIXEL_TOLERANCE) image.top - viewportTop
+        else viewportBottom - viewportTop
+    return lines.asSequence().filter { it.bottom > viewportBottom + DOCUMENT_PAGE_PIXEL_TOLERANCE &&
+        it.top > viewportTop + DOCUMENT_PAGE_PIXEL_TOLERANCE }.minByOrNull { it.top }
+        ?.let { it.top - viewportTop } ?: fallback
+}
 
 /** 当前页只画完全落入内容视口的行；上下各保留纸色，而不是让半行进入安全边距。 */
 internal fun documentNovelPageVisibleBounds(top: Float, bottom: Float, lines: List<DocumentNovelPageLine>): Pair<Float, Float> {
-    val ordered = lines.sortedBy { it.top }
-    val start = ordered.firstOrNull { it.bottom > top && it.top < top }?.bottom ?: top
-    val end = ordered.firstOrNull { it.top < bottom && it.bottom > bottom }?.top ?: bottom
+    val ordered = lines.filterNot { it.image }.sortedBy { it.top }
+    val first = ordered.firstOrNull { it.bottom > top + DOCUMENT_PAGE_PIXEL_TOLERANCE }
+    val start = when {
+        first == null -> top
+        first.top < top - DOCUMENT_PAGE_PIXEL_TOLERANCE -> first.bottom
+        else -> minOf(top, first.top)
+    }
+    val crossing = ordered.firstOrNull { it.top < bottom && it.bottom > bottom + DOCUMENT_PAGE_PIXEL_TOLERANCE }
+    val last = ordered.lastOrNull { it.bottom <= bottom + DOCUMENT_PAGE_PIXEL_TOLERANCE }
+    val end = crossing?.top ?: maxOf(bottom, last?.bottom ?: bottom)
     return start to maxOf(start, end)
 }
 
@@ -54,7 +79,7 @@ internal fun documentNovelPageBackwardOffset(viewportTop: Float, viewportBottom:
     val target = viewportTop - (viewportBottom - viewportTop)
     // 前页必须容纳直到当前页首的全部完整行。向更早的行取整会把两页交界的一行漏掉。
     val boundary = lines.asSequence().map { it.top }
-        .filter { it < viewportTop && it >= target }
+        .filter { it < viewportTop - DOCUMENT_PAGE_PIXEL_TOLERANCE && it >= target - DOCUMENT_PAGE_PIXEL_TOLERANCE }
         .minOrNull()
     return boundary?.minus(viewportTop)?.takeIf { it < -1f } ?: fallback
 }

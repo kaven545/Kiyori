@@ -49,6 +49,11 @@ internal data class DocumentNarrationState(
     val position: String get() = "句 ${if (total == 0) 0 else index + 1} / $total"
 }
 
+/** 停止后状态不再持有阅读位置；面板必须回到 Workspace 当前锚点，不能跳到第一个片段。 */
+internal fun documentNarrationAnchor(state: DocumentNarrationState, section: Int, offset: Int): Pair<Int, Int> =
+    if (state.active) state.section to (state.range?.first ?: offset.takeIf { state.section == section } ?: 0)
+    else section to offset
+
 /**
  * 逐句朗读。
  *
@@ -151,12 +156,16 @@ internal class DocumentNarrationController(
     /** 暂停不结束会话：引擎停在当前句，恢复后从同一句继续，不重念也不跳句。 */
     fun pause() {
         if (!state.active || state.paused) return
+        val ticket = navigationGeneration
         state = state.copy(paused = true)
         scope.launch {
             try {
-                if (!voice().pause()) { state = state.copy(paused = false); onNotice("当前没有正在播放的语音，无法暂停") }
+                if (!voice().pause() && ticket == navigationGeneration && state.active) {
+                    state = state.copy(paused = false); onNotice("当前没有正在播放的语音，无法暂停")
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
+                if (ticket != navigationGeneration || !state.active) return@launch
                 state = state.copy(paused = false)
                 onNotice("暂停朗读失败：${failure.message ?: failure.javaClass.simpleName}")
             }
@@ -165,12 +174,16 @@ internal class DocumentNarrationController(
 
     fun resume() {
         if (!state.active || !state.paused) return
+        val ticket = navigationGeneration
         state = state.copy(paused = false)
         scope.launch {
             try {
-                if (!voice().resume()) { state = state.copy(paused = true); onNotice("语音引擎没有恢复播放") }
+                if (!voice().resume() && ticket == navigationGeneration && state.active) {
+                    state = state.copy(paused = true); onNotice("语音引擎没有恢复播放")
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
+                if (ticket != navigationGeneration || !state.active) return@launch
                 state = state.copy(paused = true)
                 onNotice("恢复朗读失败：${failure.message ?: failure.javaClass.simpleName}")
             }
@@ -199,17 +212,18 @@ internal class DocumentNarrationController(
     }
 
     /** 跳转先等待旧音频停止；异步读取结果必须属于最后一次导航请求。 */
-    fun moveParagraph(forward: Boolean) {
+    fun moveParagraph(forward: Boolean, readingSection: Int, readingOffset: Int) {
         val current = state
+        val anchor = documentNarrationAnchor(current, readingSection, readingOffset)
         val ticket = ++navigationGeneration
         scope.launch {
             try {
                 val destination = withContext(Dispatchers.IO) {
                     val book = sections()
-                    var part = current.section.coerceIn(0, book.lastIndex.coerceAtLeast(0))
+                    var part = anchor.first.coerceIn(0, book.lastIndex.coerceAtLeast(0))
                     if (book.isEmpty()) return@withContext null
                     val text = book[part].readText()
-                    val offset = (current.range?.first ?: 0).coerceIn(0, text.length)
+                    val offset = anchor.second.coerceIn(0, text.length)
                     if (forward) {
                         val end = text.indexOf('\n', offset)
                         if (end >= 0 && end + 1 < text.length) part to end + 1
@@ -267,8 +281,10 @@ internal class DocumentNarrationController(
     private fun idle() = DocumentNarrationState(rate = state.rate, http = state.http, streamingSupported = state.streamingSupported)
 
     private fun requestStop() {
+        val previous = stopping
         stopping = scope.launch {
-            try { voice().stop() }
+            // 连续切章时，新 stop 必须包含之前尚未完成的 stop；否则旧停止会打断新播放。
+            try { previous?.join(); voice().stop() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { onNotice("停止朗读失败：${failure.message ?: failure.javaClass.simpleName}") }
         }

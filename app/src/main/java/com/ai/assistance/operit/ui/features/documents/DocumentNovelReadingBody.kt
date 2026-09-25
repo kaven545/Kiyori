@@ -2,7 +2,6 @@ package com.ai.assistance.operit.ui.features.documents
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
@@ -23,31 +22,48 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** 布局派生数据仅在翻页时读取，不是第二个阅读位置，也不随每帧测量触发重组。 */
 internal class DocumentReadingPageGeometry {
-    private val blocks = mutableMapOf<Any, Pair<LayoutCoordinates, TextLayoutResult>>()
+    private class Block(var coordinates: LayoutCoordinates, val layout: TextLayoutResult) {
+        val lines = (0 until layout.lineCount).mapNotNull { line ->
+            if (layout.getLineEnd(line, visibleEnd = true) <= layout.getLineStart(line) ||
+                layout.getLineBottom(line) <= layout.getLineTop(line)) null
+            else DocumentNovelPageLine(layout.getLineTop(line), layout.getLineBottom(line))
+        }
+    }
+    private val blocks = mutableMapOf<Any, Block>()
+    private val images = mutableMapOf<Int, LayoutCoordinates>()
     private val readySections = mutableSetOf<Int>()
     fun ready(section: Int) { readySections.add(section) }
-    fun forget(section: Int) { readySections.remove(section) }
+    fun forget(section: Int) { readySections.remove(section); if (images.remove(section) != null) revision++ }
+    fun image(section: Int, coordinates: LayoutCoordinates) {
+        if (images.put(section, coordinates) == null) revision++
+        ready(section)
+    }
     fun isReady(section: Int): Boolean = section in readySections
     var revision by mutableIntStateOf(0); private set
     fun update(key: Any, coordinates: LayoutCoordinates, layout: TextLayoutResult) {
-        val previous = blocks.put(key, coordinates to layout)
+        val previous = blocks[key]
         // 滚动只改变坐标，不改变行几何；逐像素发 Compose 状态会反复重启定位并拖慢滚动。
-        if (previous == null || previous.second != layout) revision++
+        if (previous == null || previous.layout != layout) {
+            blocks[key] = Block(coordinates, layout)
+            revision++
+        } else previous.coordinates = coordinates
     }
     fun remove(key: Any) { if (blocks.remove(key) != null) revision++ }
     private fun lines(): List<DocumentNovelPageLine> = buildList {
         revision // 绘制读此代际，异步正文/字体完成测量后主动刷新完整行裁切。
-        for ((coordinates, layout) in blocks.values) {
+        for (block in blocks.values) {
+            val coordinates = block.coordinates
             if (!coordinates.isAttached) continue
             val origin = coordinates.positionInWindow().y
-            for (line in 0 until layout.lineCount) {
-                if (layout.getLineEnd(line, visibleEnd = true) <= layout.getLineStart(line) ||
-                    layout.getLineBottom(line) <= layout.getLineTop(line)) continue
-                add(DocumentNovelPageLine(origin + layout.getLineTop(line), origin + layout.getLineBottom(line)))
-            }
+            block.lines.forEach { add(DocumentNovelPageLine(origin + it.top, origin + it.bottom)) }
+        }
+        for (coordinates in images.values) if (coordinates.isAttached) {
+            val top = coordinates.positionInWindow().y
+            add(DocumentNovelPageLine(top, top + coordinates.size.height, image = true))
         }
     }
     fun alignmentOffset(top: Float, direction: Int = 1): Float =
@@ -55,13 +71,10 @@ internal class DocumentReadingPageGeometry {
         else documentNovelPreviousPageAlignmentOffset(top, lines())) ?: 0f
     fun nextLineDistance(top: Float, bottom: Float): Float? =
         documentNovelPageForwardOffset(top, bottom, lines(), Float.NaN).takeIf { it.isFinite() }
-    fun nextDistance(top: Float, bottom: Float, fallback: Float): Float {
-        return nextLineDistance(top, bottom) ?: fallback
-    }
     fun previousDistance(top: Float, bottom: Float, fallback: Float): Float =
         documentNovelPageBackwardOffset(top, bottom, lines(), fallback)
     fun visibleBounds(top: Float, bottom: Float): Pair<Float, Float> = documentNovelPageVisibleBounds(top, bottom, lines())
-    fun hasLineAfter(bottom: Float): Boolean = lines().any { it.bottom > bottom + .5f }
+    fun hasLineAfter(bottom: Float): Boolean = lines().any { it.bottom > bottom + DOCUMENT_PAGE_PIXEL_TOLERANCE }
 }
 
 @Composable
@@ -96,7 +109,8 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
     val matches = remember(text, search) { search?.let { findDocumentMatches(text, it).matches }.orEmpty() }
     val matchColor = MaterialTheme.colorScheme.tertiaryContainer
     val narrationColor = Color(paper.text).copy(alpha = .18f)
-    val measurer = rememberTextMeasurer(cacheSize = 256)
+    // 每个正文分片已有 remember(typeset)；重复保留 256 份原生排版会随相邻分片成倍驻留。
+    val measurer = rememberTextMeasurer(cacheSize = 8)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val width = constraints.maxWidth
     DisposableEffect(geometry, sectionIndex, blocks, style, width) {
@@ -134,7 +148,8 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
                     val node = snapshotFlow { coordinates }.first { it?.isAttached == true }!!
                     val line = measured.getLineForOffset(block.displayOffset(target.offset))
                     // bringIntoView 只保证目标可见，可能把章内 80% 留在屏底；进度导航要对齐实际视口顶行。
-                    scroll.scrollBy(node.positionInWindow().y + measured.getLineTop(line) - viewportTop)
+                    val distance = node.positionInWindow().y + measured.getLineTop(line) - viewportTop
+                    scroll.scrollToItem(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset + distance.roundToInt())
                     withFrameNanos { }
                     onNavigationFinished(target)
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -152,8 +167,14 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
                         layout?.let { measured ->
                             geometry.update(geometryKey, node, measured)
                             val top = node.positionInWindow().y
-                            if (top <= viewportTop && top + measured.size.height > viewportTop) {
-                                val line = measured.getLineForVerticalPosition(viewportTop - top)
+                            if (top <= viewportTop + DOCUMENT_PAGE_PIXEL_TOLERANCE &&
+                                top + measured.size.height > viewportTop + DOCUMENT_PAGE_PIXEL_TOLERANCE) {
+                                var line = measured.getLineForVerticalPosition((viewportTop - top).coerceAtLeast(0f))
+                                // 与绘制共享取整规则；页首在换行空布局行时，进度/AI/书签指向
+                                // 下一实际正文行，不能保留上一个块或上一个物理片段的字符。
+                                while (line < measured.lineCount - 1 &&
+                                    (measured.getLineBottom(line) <= viewportTop - top + DOCUMENT_PAGE_PIXEL_TOLERANCE ||
+                                        measured.getLineEnd(line, true) <= measured.getLineStart(line))) line++
                                 onVisibleCharacter(block.sourceOffset(measured.getLineStart(line)))
                             }
                         }

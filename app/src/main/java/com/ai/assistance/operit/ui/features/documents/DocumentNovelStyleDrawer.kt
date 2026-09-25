@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import kotlin.math.roundToInt
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,6 +69,12 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
         DocumentNovelStyleSlider(workspace, "字距", style.letterSpacing, -50..50, "${style.letterSpacing / 100f}em") { s, v -> s.copy(letterSpacing = v) }
         DocumentNovelStyleSlider(workspace, "行距", style.lineSpacing, 10..30, "${style.lineSpacing / 10f}×") { s, v -> s.copy(lineSpacing = v) }
         DocumentNovelStyleSlider(workspace, "段距", style.paragraphSpacing, 0..20, "${style.paragraphSpacing / 10f}×") { s, v -> s.copy(paragraphSpacing = v) }
+        Row(Modifier.fillMaxWidth().toggleable(workspace.editorPreferences.justify, role = Role.Switch) {
+            workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = it))
+        }, verticalAlignment = Alignment.CenterVertically) {
+            Text("两端对齐", Modifier.weight(1f), fontSize = 14.sp)
+            Switch(workspace.editorPreferences.justify, onCheckedChange = null)
+        }
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = .8.dp)
         Text("翻页动画", Modifier.padding(horizontal = 16.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -112,7 +119,8 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
                 change(added); editingPreset = added.preset
             }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Add, "添加阅读预设") }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onExit) { Text("退出阅读") }
             TextButton({ reset = true }) { Text("恢复默认排版") }
             TextButton(onDismiss) { Text("完成") }
         }
@@ -167,10 +175,6 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
                     }
                 }
                 "信息" -> {
-                    val justify = workspace.editorPreferences.justify
-                    DocumentNovelSwitch("两端对齐", "段末短行保持自然长度", justify) {
-                        workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = it))
-                    }
                     DocumentNovelSwitch("阅读信息", "控制页眉和页脚的信息显示", style.showInfo) { change(style.copy(showInfo = it)) }
                     listOf("标题居左", "标题居中", "隐藏标题").forEachIndexed { index, label ->
                         DocumentNovelChoice(label, style.titleMode == index) { change(style.copy(titleMode = index)) }
@@ -186,9 +190,6 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
                     TextButton({ change(style.copy(info = style.info.copy(color = null, dividerColor = null))) }) { Text("颜色跟随预设") }
                     TextButton({ change(style.copy(night = !style.night)) }) { Text(if (style.night) "切换日间" else "切换夜间") }
                     TextButton({ editingPreset = style.preset; detail = null }) { Text("编辑当前预设") }
-                    TextButton({ reset = true; detail = null }) { Text("恢复默认排版") }
-                    TextButton(onExit) { Text("退出阅读") }
-                    TextButton(onDismiss) { Text("返回阅读") }
                 }
             }
     } }, confirmButton = { TextButton({ workspace.cancelEditorPreferencePreview(); detail = null }) { Text("完成") } }) }
@@ -224,7 +225,16 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
         val updated = prefs.copy(novel = transform(prefs.novel, number.coerceIn(bounds)))
         if (preview) workspace.previewEditorPreferences(updated) else workspace.updateEditorPreferences(updated)
     }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // 主面板的短标签维持紧凑行；设置中的长标签和大字体不能被固定 44dp 截成半句。
+    val separateLabel = label.length > 3 || maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f
+    Column {
+    if (separateLabel) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(display, style = MaterialTheme.typography.labelMedium)
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!separateLabel)
         Text(label, Modifier.width(44.dp), fontSize = 14.sp, maxLines = 1)
         IconButton({ set(value - 1, false) }, enabled = value > bounds.first, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Outlined.Remove, "减小$label", modifier = Modifier.size(18.dp))
@@ -236,7 +246,9 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
         IconButton({ set(value + 1, false) }, enabled = value < bounds.last, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Outlined.Add, "增大$label", modifier = Modifier.size(18.dp))
         }
-        Text(display, Modifier.width(48.dp), fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1)
+        if (!separateLabel) Text(display, Modifier.width(60.dp), fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1)
+    }
+    }
     }
 }
 

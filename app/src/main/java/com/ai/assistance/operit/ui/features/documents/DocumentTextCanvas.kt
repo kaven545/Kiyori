@@ -55,7 +55,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -67,6 +66,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
+import kotlin.math.roundToInt
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 
 /**
  * 文本族的三张画布。这里只画正文：顶栏、底栏、抽屉与模式状态都归 [DocumentViewerScreen]。
@@ -121,7 +122,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     var turnDirection by remember(scroll) { mutableIntStateOf(1) }
     var turning by remember(scroll) { mutableStateOf(false) }
     var capturing by remember(scroll) { mutableStateOf(false) }
-    var outgoingPageClipBottom by remember(scroll) { mutableStateOf<Float?>(null) }
+    var positioning by remember(scroll) { mutableStateOf(false) }
     val novel = paper != null && document.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)
     val novelStyle = workspace.editorPreferences.novel
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -149,6 +150,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     LaunchedEffect(inputEnabled, novel) { if (inputEnabled && novel) focus.requestFocus() }
     val pageGeometry = remember(document.id) { DocumentReadingPageGeometry() }
     val pageHistory = remember(document.id) { DocumentReadingPageHistory() }
+    var pageEndAnchor by remember(document.id) { mutableStateOf<DocumentReadingPageAnchor?>(null) }
     val density = LocalDensity.current
     val measuredTextStyle = if (novel) documentNovelTextStyle(novelStyle) else null
     val lineHeight = with(density) { measuredTextStyle?.lineHeight?.toPx() ?: 24f }
@@ -206,7 +208,26 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     var layoutStyle by remember(document.id) { mutableStateOf(novelStyle) }
     if (!layoutStyle.layoutEquals(novelStyle)) layoutStyle = novelStyle
     fun anchor() = DocumentReadingPageAnchor(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+    fun pageBottom(height: Float): Float {
+        val end = pageEndAnchor ?: return height - bottomInset
+        val item = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == end.section } ?: return height - bottomInset
+        return minOf(height - bottomInset, topInset + item.offset + end.offset)
+    }
+    var settledLayout by remember(scroll) { mutableStateOf<List<Triple<Int, Int, Int>>?>(null) }
+    fun layoutSignature(): List<Triple<Int, Int, Int>> =
+        scroll.layoutInfo.visibleItemsInfo.map { Triple(it.index, it.offset, it.size) } + listOf(
+            Triple(-1, pageGeometry.revision, 0), Triple(-2, viewportWidth, viewportHeight),
+            Triple(-3, topInset.toBits(), bottomInset.toBits()))
+    suspend fun movePage(distance: Float) {
+        // scrollBy 会积累未消费的小数，下一页的取整误差可能接近 1px。以当前整数锚点
+        // 计算绝对目标，每次误差限定在半像素，并与行裁切共用同一容差。
+        scroll.scrollToItem(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset + distance.roundToInt())
+    }
     suspend fun awaitPageLayout() {
+        // 上次已跨过绘制帧且内容/视口没有变化时，直接冻结当前页；每次手势不再先空等
+        // 四帧。新页、异步正文、字体、尺寸与高亮变化仍必须经过完整的稳定布局检查。
+        if (!scroll.isScrollInProgress && settledLayout == layoutSignature() &&
+            scroll.layoutInfo.visibleItemsInfo.all { pageGeometry.isReady(it.index) }) return
         // 等待可见正文完成读取/转换/测量，并跨过绘制帧；不能把 120dp 占位录成目标页。
         withTimeout(10_000) {
             var previous: List<Triple<Int, Int, Int>>? = null
@@ -214,18 +235,33 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
             while (stableFrames < 2) {
                 withFrameNanos { }
                 val items = scroll.layoutInfo.visibleItemsInfo
-                val signature = items.map { Triple(it.index, it.offset, it.size) } + Triple(-1, pageGeometry.revision, 0)
+                val signature = layoutSignature()
                 val ready = items.isNotEmpty() && items.all { pageGeometry.isReady(it.index) }
                 stableFrames = if (ready && signature == previous) stableFrames + 1 else 0
                 previous = signature
             }
             withFrameNanos { }
+            settledLayout = previous
         }
     }
     LaunchedEffect(pageTurnLayout, viewportWidth, viewportHeight, topInset, bottomInset, layoutStyle, sections, document.revision,
-        workspace.editorPreferences.justify) {
+        workspace.editorPreferences.justify, target, density) {
         turnJob?.cancel()
+        turnJob?.join()
         pageHistory.clear()
+        pageEndAnchor = null
+        settledLayout = null
+        if (pageTurnLayout && viewportHeight > 0 && fitsLine && readingTarget == null) {
+            positioning = true
+            try {
+                awaitPageLayout()
+                // 书首标题的主动留白仍由排版设置控制；恢复到正文中间才对齐完整首行。
+                val correction = if (scroll.canScrollBackward) pageGeometry.alignmentOffset(viewportTop) else 0f
+                if (kotlin.math.abs(correction) > DOCUMENT_PAGE_PIXEL_TOLERANCE) movePage(correction)
+            } catch (failure: TimeoutCancellationException) {
+                workspace.reportReadingError(document.id, IllegalStateException("正文尚未完成排版，请重新打开文档", failure))
+            } finally { positioning = false }
+        }
     }
     LaunchedEffect(target, scroll, sections) {
         positionedTarget = null
@@ -233,6 +269,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         turnJob?.cancel()
         turnJob?.join()
         pageHistory.clear()
+        pageEndAnchor = null
         try {
             scroll.scrollToItem(target.section, if (target.coordinate == DocumentReadingCoordinate.PIXEL) target.offset else 0)
             if (target.coordinate == DocumentReadingCoordinate.CHARACTER) positionedTarget = target
@@ -246,11 +283,11 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     LaunchedEffect(scroll) {
         snapshotFlow { Triple(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, visibleCharacter) }
             .distinctUntilChanged().debounce(350).collect { (index, offset, anchor) ->
-                if (latestFitsLine && !capturing && !turning) workspace.saveReadingPosition(document.id, index, offset, anchor?.second?.takeIf { anchor.first == index })
+                if (latestFitsLine && !capturing && !turning && !positioning) workspace.saveReadingPosition(document.id, index, offset, anchor?.second?.takeIf { anchor.first == index })
             }
     }
     DisposableEffect(scroll) {
-        onDispose { if (latestFitsLine && !capturing && !turning) workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset,
+        onDispose { if (latestFitsLine && !capturing && !turning && !positioning) workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset,
             visibleCharacter?.second?.takeIf { visibleCharacter?.first == scroll.firstVisibleItemIndex }) }
     }
     // 朗读可以跨章；先让目标项进入组合，再由正文测量定位到句子。
@@ -269,7 +306,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     }
     val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
     fun turnPage(direction: Int, height: Int, drag: DocumentReadingPageDrag? = null) {
-        if (!fitsLine || readingTarget != null) return
+        if (!fitsLine || readingTarget != null || positioning) return
         if (turning || capturing || direction > 0 && !scroll.canScrollForward || direction < 0 && !scroll.canScrollBackward) return
         if (pageTurnLayout && direction > 0 && scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.let { last ->
             last.index == sections.lastIndex && pageGeometry.isReady(last.index) &&
@@ -280,7 +317,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         latestPageTurn()
         pageDrag = drag
         turnJob = scope.launch {
-            val original = anchor()
+            var original = anchor()
+            val originalEnd = pageEndAnchor
             var committed = false
             try {
                 // 普通 Markdown 等文本没有小说行几何，继续使用自身的连续滚动路径。
@@ -292,32 +330,39 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                     return@launch
                 }
                 awaitPageLayout()
+                original = anchor()
                 val known = pageHistory.adjacent(original, direction)
                 val forwardDistance = if (direction > 0)
-                    pageGeometry.nextLineDistance(viewportTop, viewportTop + available) else null
+                    pageGeometry.nextLineDistance(viewportTop, viewportOrigin + pageBottom(height.toFloat())) else null
                 val distance = when {
                     direction > 0 -> forwardDistance ?: available
                     else -> pageGeometry.previousDistance(viewportTop, viewportTop + available, -available)
                 }
-                // 将延续到下一页的边界行整体隐藏在旧页，避免快照只显示被裁断的半行。
-                outgoingPageClipBottom = if (pageAnimation < 3 && direction > 0 && forwardDistance != null)
-                    (topInset + forwardDistance).coerceIn(topInset, (height - bottomInset).coerceAtLeast(topInset)) else null
-                outgoingSnapshot = outgoingPage.toImageBitmap()
-                turning = true
+                // 静止页和两张快照均经过 visibleBounds；动画不能再次用不同规则裁掉边缘。
+                if (animation < 3) outgoingSnapshot = outgoingPage.toImageBitmap()
+                turning = animation < 3
                 turnDirection = direction
                 turnFraction.snapTo(0f)
                 if (known != null) scroll.scrollToItem(known.section, known.offset)
-                else scroll.scrollBy(distance)
+                else movePage(distance)
                 awaitPageLayout()
                 if (known == null) {
                     // 仅新页准备阶段允许一次行顶对齐；静止/动画结束后绝不再次移动正文。
                     val correction = pageGeometry.alignmentOffset(viewportTop, direction)
-                    if (kotlin.math.abs(correction) > 1f) {
-                        scroll.scrollBy(correction)
+                    if (kotlin.math.abs(correction) > DOCUMENT_PAGE_PIXEL_TOLERANCE) {
+                        movePage(correction)
                         awaitPageLayout()
                     }
                 }
                 val destination = anchor()
+                // 首次回翻遇到大小行高/段距时，装满前页可能重画当前页首。原页首就是前页
+                // 的独占终点；直到再次显式导航/重排前，绘制和正向返回都保留同一边界。
+                val destinationEnd = if (direction < 0) original else pageHistory.adjacent(destination, 1)
+                if (pageEndAnchor != destinationEnd) {
+                    pageEndAnchor = destinationEnd
+                    settledLayout = null
+                    awaitPageLayout()
+                }
                 if (animation < 3) {
                     incomingSnapshot = outgoingPage.toImageBitmap()
                     val complete = drag?.released?.await() ?: true
@@ -335,11 +380,13 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { workspace.reportReadingError(document.id, failure) }
             finally {
-                if (!committed) withContext(NonCancellable) { scroll.scrollToItem(original.section, original.offset) }
+                if (!committed) withContext(NonCancellable) {
+                    pageEndAnchor = originalEnd
+                    scroll.scrollToItem(original.section, original.offset)
+                }
                 turning = false
                 outgoingSnapshot = null
                 incomingSnapshot = null
-                outgoingPageClipBottom = null
                 pageDrag = null
                 capturing = false
                 if (committed) workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex,
@@ -350,7 +397,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     val latestTurn by rememberUpdatedState { direction: Int, height: Int -> turnPage(direction, height) }
     val latestDragTurn by rememberUpdatedState { drag: DocumentReadingPageDrag, height: Int -> turnPage(drag.direction, height, drag) }
     val turnLayer = if (novel && novelStyle.pageAnimation != 3) Modifier.documentPageTurn(outgoingPage, outgoingSnapshot, incomingSnapshot, pageDrag, turnFraction, turning,
-        novelStyle.pageAnimation, turnDirection, outgoingPageClipBottom, Color(paper.background)) else Modifier
+        novelStyle.pageAnimation, turnDirection, Color(paper.background)) else Modifier
     Box(modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()
         .onGloballyPositioned { viewportOrigin = it.boundsInWindow().top; viewportHeight = it.size.height; viewportWidth = it.size.width }
@@ -358,7 +405,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         .then(turnLayer)
         .then(if (pageTurnLayout) Modifier.drawWithContent {
             if (!fitsLine) return@drawWithContent
-            val (top, bottom) = pageGeometry.visibleBounds(viewportOrigin + topInset, viewportOrigin + size.height - bottomInset)
+            val (top, bottom) = pageGeometry.visibleBounds(viewportOrigin + topInset, viewportOrigin + pageBottom(size.height))
             // 静止页面和下一页同样裁到完整行；旧页录制经过同一路径，不只在动画时遮半行。
             val clipTop = (top - viewportOrigin).coerceIn(0f, size.height)
             clipRect(top = clipTop, bottom = (bottom - viewportOrigin).coerceIn(clipTop, size.height)) {
@@ -382,19 +429,22 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                 val direction = (if (point.x < size.width * zone) -1 else 1) * if (latestStyle.reverseTap) -1 else 1
                 latestTurn(direction, size.height)
             } else if (!turning && !capturing) latestTap()
-        } }.then(if (novel && pageAnimation != 3) Modifier.pointerInput(scroll) {
+        } }.then(if (novel && pageAnimation != 3) Modifier.pointerInput(scroll, density) {
             var distance = 0f
             var gesture: DocumentReadingPageDrag? = null
-            detectHorizontalDragGestures(onDragStart = { distance = 0f; gesture = null },
+            val velocity = VelocityTracker()
+            detectHorizontalDragGestures(onDragStart = { distance = 0f; gesture = null; velocity.resetTracking() },
                 onDragCancel = { gesture?.released?.complete(false); gesture = null },
                 onDragEnd = {
-                    val complete = latestInputEnabled && kotlin.math.abs(distance) > size.width * latestStyle.swipeThreshold / 100f
+                    val complete = latestInputEnabled && documentReadingCompletesDrag(distance, size.width,
+                        latestStyle.swipeThreshold, velocity.calculateVelocity().x, 800.dp.toPx(), 8.dp.toPx())
                     val active = gesture
                     if (active != null) active.released.complete(complete && active.fraction > 0f)
                     else if (complete && pageAnimation == 4) latestTurn(if (distance < 0) 1 else -1, size.height)
                     gesture = null
                 }) { change, delta ->
                 if (latestInputEnabled) {
+                    velocity.addPosition(change.uptimeMillis, change.position)
                     change.consume(); distance += delta
                     if (gesture == null && !capturing && !turning && pageAnimation < 3 && kotlin.math.abs(distance) > 1f) {
                         gesture = DocumentReadingPageDrag(if (distance < 0) 1 else -1, size.width)
@@ -467,7 +517,7 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
     if (section?.image != null) {
         DisposableEffect(pageGeometry, sectionIndex) { onDispose { pageGeometry.forget(sectionIndex) } }
         DocumentNovelImageCanvas(section.image, workspace, zoomEnabled = workspace.editorPreferences.novel.imageZoom,
-            onReady = { pageGeometry.ready(sectionIndex) })
+            onReady = { pageGeometry.image(sectionIndex, it) })
         LaunchedEffect(target) { if (target?.section == sectionIndex) onNavigationFinished(target) }
         return
     }

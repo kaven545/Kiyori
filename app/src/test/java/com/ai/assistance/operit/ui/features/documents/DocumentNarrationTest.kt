@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentNarrationTest {
+    @Test fun `stopped narration uses reader anchor while active narration uses its own sentence`() {
+        assertEquals(12 to 350, documentNarrationAnchor(DocumentNarrationState(), 12, 350))
+        assertEquals(8 to 70, documentNarrationAnchor(DocumentNarrationState(active = true, section = 8, range = 70..90), 12, 350))
+        assertEquals(8 to 0, documentNarrationAnchor(DocumentNarrationState(active = true, section = 8, loading = true), 12, 350))
+        assertEquals(12 to 350, documentNarrationAnchor(DocumentNarrationState(active = true, section = 12, loading = true), 12, 350))
+    }
     private fun spoken(text: String, limit: Int = DOCUMENT_NARRATION_SENTENCE_LIMIT) =
         documentNarrationSentences(text, limit).map { it.text }
 

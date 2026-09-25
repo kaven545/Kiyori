@@ -51,7 +51,7 @@ private fun readDocumentNovelImage(image: DocumentNovelImage): Bitmap =
 
 @Composable
 internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: DocumentWorkspace, zoomEnabled: Boolean = true,
-    onReady: () -> Unit = {}) {
+    onReady: (androidx.compose.ui.layout.LayoutCoordinates) -> Unit = {}) {
     var enlarged by remember(image) { mutableStateOf(false) }
     var error by remember(image) { mutableStateOf<String?>(null) }
     val bitmap by produceState<Bitmap?>(null, image) {
@@ -65,7 +65,7 @@ internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: Docu
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val height = (maxWidth.value * loaded.height / loaded.width).coerceIn(48f, 960f).dp
             Image(loaded.asImageBitmap(), image.description, Modifier.fillMaxWidth().height(height)
-                .onGloballyPositioned { onReady() }
+                .onGloballyPositioned { onReady(it) }
                 .then(if (zoomEnabled) Modifier.clickable(onClickLabel = "放大图片") { enlarged = true } else Modifier), contentScale = ContentScale.Fit)
         }
         if (enlarged && zoomEnabled) Dialog(onDismissRequest = { enlarged = false },
@@ -98,7 +98,7 @@ internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: Docu
             }
             }
         }
-    } else Box(Modifier.fillMaxWidth().height(200.dp).onGloballyPositioned { if (error != null) onReady() }, contentAlignment = Alignment.Center) {
+    } else Box(Modifier.fillMaxWidth().height(200.dp).onGloballyPositioned { if (error != null) onReady(it) }, contentAlignment = Alignment.Center) {
         if (error == null) CircularProgressIndicator() else Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
     }
 }
