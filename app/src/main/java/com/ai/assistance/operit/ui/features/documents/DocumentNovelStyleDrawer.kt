@@ -112,6 +112,10 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
                 change(added); editingPreset = added.preset
             }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Add, "添加阅读预设") }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton({ reset = true }) { Text("恢复默认排版") }
+            TextButton(onDismiss) { Text("完成") }
+        }
     }
     if (reset) AlertDialog(onDismissRequest = { reset = false }, title = { Text("恢复默认排版") },
         text = { Text("恢复字体、间距和翻页方式，保留自定义预设、日夜模式及阅读设置。") },

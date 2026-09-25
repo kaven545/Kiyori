@@ -72,9 +72,15 @@ class DocumentNovelTest {
         val lines = listOf(DocumentNovelPageLine(0f, 24f), DocumentNovelPageLine(24f, 48f),
             DocumentNovelPageLine(48f, 72f), DocumentNovelPageLine(72f, 96f), DocumentNovelPageLine(96f, 120f))
         assertEquals(-4f, documentNovelPageAlignmentOffset(28f, lines)!!, .001f)
+        assertEquals(20f, documentNovelPreviousPageAlignmentOffset(28f, lines)!!, .001f)
+        assertNull(documentNovelPreviousPageAlignmentOffset(24f, lines))
         assertEquals(48f, documentNovelPageForwardOffset(24f, 75f, lines, 40f), .001f)
-        assertEquals(-24f, documentNovelPageBackwardOffset(96f, 120f, 24f, lines, -40f), .001f)
-        assertEquals(-40f, documentNovelPageBackwardOffset(0f, 40f, 24f, lines, -40f), .001f)
+        assertEquals(-24f, documentNovelPageBackwardOffset(96f, 120f, lines, -40f), .001f)
+        assertEquals(-40f, documentNovelPageBackwardOffset(0f, 40f, lines, -40f), .001f)
+        val back = documentNovelPageBackwardOffset(96f, 171f, lines, -75f)
+        assertEquals(-72f, back, .001f)
+        // 24..99 的前页完整容纳 24..96，向前再翻恰好接回 96，不丢 72..96 这一行。
+        assertEquals(72f, documentNovelPageForwardOffset(96f + back, 171f + back, lines, 75f), .001f)
     }
 
     @Test fun `asymmetric novel margins reserve the specified right edge`() {

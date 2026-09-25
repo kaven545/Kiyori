@@ -255,6 +255,13 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
                 }
             }
         }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (tab == 1) "${marks.size} 个书签" else "第 ${current + 1} / ${chapters.size.coerceAtLeast(1)} 章",
+                Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            TextButton({ tab = 0; query = ""; searchExpanded = false; keyboard?.hide(); locateRequest++ }) { Text("定位当前章节") }
+            DocumentIconButton("添加当前位置书签", Icons.Outlined.BookmarkAdd) { workspace.addBookmark(); tab = 1 }
+        }
     }
     pendingDelete?.let { mark -> AlertDialog(onDismissRequest = { pendingDelete = null },
         title = { Text("删除书签") }, text = { Text(mark.title) },
@@ -350,6 +357,9 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
                         DocumentNovelSwitch("隐藏系统导航栏", "系统手势仍可临时唤出", style.hideNavigationBar) { change(style.copy(hideNavigationBar = it)) }
                     }
                     "排版与阅读信息" -> {
+                        DocumentNovelSwitch("两端对齐", "对齐正文左右边缘，段末短行保持自然长度", prefs.justify) {
+                            workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = it))
+                        }
                         DocumentNovelSwitch("底部阅读信息", "收起菜单后显示章节和进度", style.showInfo) { change(style.copy(showInfo = it)) }
                         Text("进度条范围", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
                         DocumentNovelChoice("当前章节", !style.bookProgress) { change(style.copy(bookProgress = false)) }
@@ -416,8 +426,14 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("语速", Modifier.width(42.dp))
             var rate by remember(state.rate) { mutableFloatStateOf(state.rate) }
-            Slider(rate, { rate = it }, Modifier.weight(1f), valueRange = DOCUMENT_NARRATION_RATE_MIN..DOCUMENT_NARRATION_RATE_MAX,
-                onValueChangeFinished = { controller.setRate(rate) })
+            IconButton(enabled = rate > DOCUMENT_NARRATION_RATE_MIN, onClick = { controller.setRate((rate * 10 - 1).roundToInt() / 10f) }) {
+                Icon(Icons.Outlined.Remove, "降低语速")
+            }
+            DocumentReaderSlider(rate, { rate = it }, { controller.setRate(rate) }, { rate = state.rate },
+                Modifier.weight(1f), valueRange = DOCUMENT_NARRATION_RATE_MIN..DOCUMENT_NARRATION_RATE_MAX)
+            IconButton(enabled = rate < DOCUMENT_NARRATION_RATE_MAX, onClick = { controller.setRate((rate * 10 + 1).roundToInt() / 10f) }) {
+                Icon(Icons.Outlined.Add, "提高语速")
+            }
             Text(String.format(java.util.Locale.ROOT, "%.1f×", rate), Modifier.width(46.dp))
         }
         Text("语速与播放选项用于后续合成的句子；收起面板会继续朗读。", style = MaterialTheme.typography.bodySmall,
@@ -436,7 +452,8 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
         Text(if (state.remainingMinutes > 0) "${state.remainingMinutes} 分钟后停止" else "定时停止", style = MaterialTheme.typography.labelMedium)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0, 5, 10, 15, 30, 60, 90, 180).forEach { minutes ->
-                FilterChip(state.remainingMinutes == minutes, { controller.setTimer(minutes) }, label = { Text(if (minutes == 0) "关闭" else "$minutes 分钟") })
+                // 剩余时间不是预设选择；倒计时经过 15/10/5 分钟不能自动点亮另一档。
+                AssistChip({ controller.setTimer(minutes) }, label = { Text(if (minutes == 0) "关闭" else "$minutes 分钟") })
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

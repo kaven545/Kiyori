@@ -31,6 +31,11 @@ internal fun documentNovelVerticalLayout(height: Float, lineHeight: Float, prote
 internal fun documentNovelPageAlignmentOffset(viewportTop: Float, lines: List<DocumentNovelPageLine>): Float? =
     lines.firstOrNull { viewportTop >= it.top && viewportTop < it.bottom }?.let { it.top - viewportTop }
 
+internal fun documentNovelPreviousPageAlignmentOffset(viewportTop: Float, lines: List<DocumentNovelPageLine>): Float? {
+    val crossing = lines.firstOrNull { viewportTop > it.top + .5f && viewportTop < it.bottom } ?: return null
+    return lines.filter { it.top >= crossing.bottom - .5f }.minOfOrNull { it.top }?.minus(viewportTop)
+}
+
 internal fun documentNovelPageForwardOffset(viewportTop: Float, viewportBottom: Float,
     lines: List<DocumentNovelPageLine>, fallback: Float): Float =
     lines.filter { it.bottom > viewportBottom && it.top > viewportTop + 1f }.minByOrNull { it.top }
@@ -44,12 +49,13 @@ internal fun documentNovelPageVisibleBounds(top: Float, bottom: Float, lines: Li
     return start to maxOf(start, end)
 }
 
-internal fun documentNovelPageBackwardOffset(viewportTop: Float, viewportBottom: Float, lineHeight: Float,
+internal fun documentNovelPageBackwardOffset(viewportTop: Float, viewportBottom: Float,
     lines: List<DocumentNovelPageLine>, fallback: Float): Float {
-    val target = viewportTop - (viewportBottom - viewportTop) + lineHeight
+    val target = viewportTop - (viewportBottom - viewportTop)
+    // 前页必须容纳直到当前页首的全部完整行。向更早的行取整会把两页交界的一行漏掉。
     val boundary = lines.asSequence().map { it.top }
-        .filter { it < viewportTop && it <= target }
-        .maxOrNull()
+        .filter { it < viewportTop && it >= target }
+        .minOrNull()
     return boundary?.minus(viewportTop)?.takeIf { it < -1f } ?: fallback
 }
 
@@ -144,6 +150,18 @@ internal fun documentChapterAt(chapters: List<DocumentOutlineEntry>, section: In
 }
 
 internal data class DocumentAiChapter(val title: String, val text: String?, val characters: Long)
+
+/** 默认 AI 选段只取阅读锚点所在自然段；不把整个存储片段误当成当前屏幕。 */
+internal fun documentNovelExcerpt(text: String, offset: Int): DocumentMatch? {
+    if (text.isBlank()) return null
+    var at = offset.coerceIn(0, text.lastIndex)
+    while (at < text.lastIndex && (text[at] == '\n' || text[at] == '\r')) at++
+    var start = at
+    var end = at
+    while (start > 0 && text[start - 1] != '\n' && text[start - 1] != '\r') start--
+    while (end < text.length && text[end] != '\n' && text[end] != '\r') end++
+    return DocumentMatch(start, end).takeIf { start < end }
+}
 
 /** AI 的“本章”按真实目录边界取文；超限明确返回长度，不截成渲染分片冒充完整章节。 */
 internal fun documentAiChapter(sections: List<DocumentSection>, chapters: List<DocumentOutlineEntry>,

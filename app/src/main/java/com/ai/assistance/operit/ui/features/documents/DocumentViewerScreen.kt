@@ -351,13 +351,14 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ && !novel },
                     readingMargin = workspace.editorPreferences.readingMargin,
                     contentPadding = if (novel && mode == DocumentViewerMode.READ) PaddingValues(
-                        top = (if (workspace.editorPreferences.novel.pageAnimation in 0..2) padding.calculateTopPadding() else 0.dp) +
-                            workspace.editorPreferences.novel.let { if (it.info.headerVisible(it)) documentNovelInfoHeight(it, true) else 0.dp },
-                        bottom = (if (workspace.editorPreferences.novel.pageAnimation in 0..2) padding.calculateBottomPadding() else 0.dp) +
-                            workspace.editorPreferences.novel.let { if (it.info.footerVisible(it)) documentNovelInfoHeight(it, false) else 0.dp })
+                        // 阅读菜单覆盖正文，不能参与分页几何；信息行占位在菜单显隐时保持一致。
+                        top = workspace.editorPreferences.novel.let { if (it.info.headerVisible(it)) documentNovelInfoHeight(it, true) else 0.dp },
+                        bottom = workspace.editorPreferences.novel.let { if (it.info.footerVisible(it)) documentNovelInfoHeight(it, false) else 0.dp })
                         else readingPadding,
-                    viewportInset = padding.calculateTopPadding(), viewportBottomInset = padding.calculateBottomPadding(),
+                    viewportInset = if (novel && mode == DocumentViewerMode.READ) 0.dp else padding.calculateTopPadding(),
+                    viewportBottomInset = if (novel && mode == DocumentViewerMode.READ) 0.dp else padding.calculateBottomPadding(),
                     inputEnabled = panel == DocumentViewerPanel.NONE && !seekingChapter && !find,
+                    onPageTurn = { if (narration.state.active) narration.stop() },
                     modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding())) {
@@ -400,7 +401,29 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             onExit = { panel = DocumentViewerPanel.NONE; requested = DocumentViewerMode.PREVIEW },
             onDismiss = { panel = DocumentViewerPanel.NONE })
     }
-    if (panel != DocumentViewerPanel.NONE && !(novel && panel in setOf(DocumentViewerPanel.OUTLINE, DocumentViewerPanel.PAGE_LAYOUT))) DocumentReaderTheme(paper.takeIf { novel }) {
+    val readingBottomPanel = novel && panel in setOf(DocumentViewerPanel.READING_SETTINGS, DocumentViewerPanel.NARRATION, DocumentViewerPanel.AI) &&
+        (panel != DocumentViewerPanel.AI || mode == DocumentViewerMode.READ)
+    if (readingBottomPanel) DocumentReaderTheme(paper) {
+        val dismiss = { if (panel == DocumentViewerPanel.AI) workspace.cancelAi(); panel = DocumentViewerPanel.NONE }
+        DocumentNovelBottomDialog(workspace, dismiss) {
+            when (panel) {
+                DocumentViewerPanel.READING_SETTINGS -> DocumentNovelSettings(workspace,
+                    onAppearance = { panel = DocumentViewerPanel.PAGE_LAYOUT },
+                    onSearch = { directoryTab = 2; panel = DocumentViewerPanel.OUTLINE },
+                    onVoice = { narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
+                    onWorkbenchSettings = onSettings, onDismiss = dismiss)
+                DocumentViewerPanel.NARRATION -> DocumentNovelNarrationDrawer(workspace, sections, narration,
+                    onDirectory = { directoryTab = 0; panel = DocumentViewerPanel.OUTLINE },
+                    onSettings = { dismiss(); narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
+                    onDismiss = dismiss)
+                DocumentViewerPanel.AI -> DocumentAiPanel(workspace, sectionText, interaction,
+                    onClose = dismiss, modifier = Modifier.fillMaxHeight(),
+                    novelReading = mode == DocumentViewerMode.READ, readingChapter = aiChapter, readingAnchor = aiAnchor)
+                else -> Unit
+            }
+        }
+    }
+    if (panel != DocumentViewerPanel.NONE && !readingBottomPanel && !(novel && panel in setOf(DocumentViewerPanel.OUTLINE, DocumentViewerPanel.PAGE_LAYOUT))) DocumentReaderTheme(paper.takeIf { novel }) {
     KiyoriModalBottomDrawer(onDismissRequest = {
         if (panel == DocumentViewerPanel.AI) workspace.cancelAi()
         panel = DocumentViewerPanel.NONE
@@ -438,15 +461,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             else DocumentOutlinePanel(workspace, sections, sectionIndex,
                 onSelect = { index, offset -> narration.stop(); workspace.navigateToText(index, offset); dismiss() },
                 onBookmark = { narration.stop(); workspace.jumpToBookmark(it) }, onDismiss = dismiss)
-            DocumentViewerPanel.READING_SETTINGS -> DocumentNovelSettings(workspace,
-                onAppearance = { panel = DocumentViewerPanel.PAGE_LAYOUT },
-                onSearch = { directoryTab = 2; panel = DocumentViewerPanel.OUTLINE },
-                onVoice = { narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
-                onWorkbenchSettings = onSettings, onDismiss = dismiss)
-            DocumentViewerPanel.NARRATION -> DocumentNovelNarrationDrawer(workspace, sections, narration,
-                onDirectory = { directoryTab = 0; panel = DocumentViewerPanel.OUTLINE },
-                onSettings = { dismiss(); narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
-                onDismiss = dismiss)
+            DocumentViewerPanel.READING_SETTINGS, DocumentViewerPanel.NARRATION -> Unit
             DocumentViewerPanel.AI -> DocumentAiPanel(workspace, sectionText, interaction,
                 onClose = { workspace.cancelAi(); dismiss() }, modifier = Modifier.fillMaxHeight(),
                 novelReading = novel && mode == DocumentViewerMode.READ, readingChapter = aiChapter, readingAnchor = aiAnchor)

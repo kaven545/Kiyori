@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -49,7 +50,8 @@ private fun readDocumentNovelImage(image: DocumentNovelImage): Bitmap =
     }
 
 @Composable
-internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: DocumentWorkspace, zoomEnabled: Boolean = true) {
+internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: DocumentWorkspace, zoomEnabled: Boolean = true,
+    onReady: () -> Unit = {}) {
     var enlarged by remember(image) { mutableStateOf(false) }
     var error by remember(image) { mutableStateOf<String?>(null) }
     val bitmap by produceState<Bitmap?>(null, image) {
@@ -63,6 +65,7 @@ internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: Docu
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val height = (maxWidth.value * loaded.height / loaded.width).coerceIn(48f, 960f).dp
             Image(loaded.asImageBitmap(), image.description, Modifier.fillMaxWidth().height(height)
+                .onGloballyPositioned { onReady() }
                 .then(if (zoomEnabled) Modifier.clickable(onClickLabel = "放大图片") { enlarged = true } else Modifier), contentScale = ContentScale.Fit)
         }
         if (enlarged && zoomEnabled) Dialog(onDismissRequest = { enlarged = false },
@@ -95,7 +98,7 @@ internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: Docu
             }
             }
         }
-    } else Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+    } else Box(Modifier.fillMaxWidth().height(200.dp).onGloballyPositioned { if (error != null) onReady() }, contentAlignment = Alignment.Center) {
         if (error == null) CircularProgressIndicator() else Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
     }
 }

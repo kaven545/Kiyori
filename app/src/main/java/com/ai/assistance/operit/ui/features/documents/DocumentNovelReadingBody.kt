@@ -27,10 +27,15 @@ import kotlinx.coroutines.withContext
 /** 布局派生数据仅在翻页时读取，不是第二个阅读位置，也不随每帧测量触发重组。 */
 internal class DocumentReadingPageGeometry {
     private val blocks = mutableMapOf<Any, Pair<LayoutCoordinates, TextLayoutResult>>()
+    private val readySections = mutableSetOf<Int>()
+    fun ready(section: Int) { readySections.add(section) }
+    fun forget(section: Int) { readySections.remove(section) }
+    fun isReady(section: Int): Boolean = section in readySections
     var revision by mutableIntStateOf(0); private set
     fun update(key: Any, coordinates: LayoutCoordinates, layout: TextLayoutResult) {
-        blocks[key] = coordinates to layout
-        revision++
+        val previous = blocks.put(key, coordinates to layout)
+        // 滚动只改变坐标，不改变行几何；逐像素发 Compose 状态会反复重启定位并拖慢滚动。
+        if (previous == null || previous.second != layout) revision++
     }
     fun remove(key: Any) { if (blocks.remove(key) != null) revision++ }
     private fun lines(): List<DocumentNovelPageLine> = buildList {
@@ -45,14 +50,16 @@ internal class DocumentReadingPageGeometry {
             }
         }
     }
-    fun alignmentOffset(top: Float): Float = documentNovelPageAlignmentOffset(top, lines()) ?: 0f
+    fun alignmentOffset(top: Float, direction: Int = 1): Float =
+        (if (direction > 0) documentNovelPageAlignmentOffset(top, lines())
+        else documentNovelPreviousPageAlignmentOffset(top, lines())) ?: 0f
     fun nextLineDistance(top: Float, bottom: Float): Float? =
         documentNovelPageForwardOffset(top, bottom, lines(), Float.NaN).takeIf { it.isFinite() }
     fun nextDistance(top: Float, bottom: Float, fallback: Float): Float {
         return nextLineDistance(top, bottom) ?: fallback
     }
-    fun previousDistance(top: Float, bottom: Float, lineHeight: Float, fallback: Float): Float =
-        documentNovelPageBackwardOffset(top, bottom, lineHeight, lines(), fallback)
+    fun previousDistance(top: Float, bottom: Float, fallback: Float): Float =
+        documentNovelPageBackwardOffset(top, bottom, lines(), fallback)
     fun visibleBounds(top: Float, bottom: Float): Pair<Float, Float> = documentNovelPageVisibleBounds(top, bottom, lines())
     fun hasLineAfter(bottom: Float): Boolean = lines().any { it.bottom > bottom + .5f }
 }
@@ -92,7 +99,10 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
     val measurer = rememberTextMeasurer(cacheSize = 256)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val width = constraints.maxWidth
-    Column {
+    DisposableEffect(geometry, sectionIndex, blocks, style, width) {
+        onDispose { geometry.forget(sectionIndex) }
+    }
+    Column(Modifier.onGloballyPositioned { geometry.ready(sectionIndex) }) {
         blocks.forEachIndexed { index, block -> key(block.start) {
             val requester = remember { BringIntoViewRequester() }
             val geometryKey = remember { Any() }
@@ -115,18 +125,19 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
                     narrationRange?.takeUnless { it.isEmpty() }?.let { mark(it.first, it.last + 1, narrationColor) }
                 }
             }
-            LaunchedEffect(target, styled, style) {
+            LaunchedEffect(target, typeset, style, width) {
                 if (target?.coordinate != DocumentReadingCoordinate.CHARACTER || target.section != sectionIndex ||
                     (index > 0 && target.offset < block.start) || !owns(target.offset)) return@LaunchedEffect
                 try {
-                    val measured = snapshotFlow { layout }.first { it?.layoutInput?.text == styled &&
+                    val measured = snapshotFlow { layout }.first { it?.layoutInput?.text?.text == typeset.text &&
                         it.layoutInput.style.fontSize == style.fontSize && it.layoutInput.style.lineHeight == style.lineHeight }!!
                     val node = snapshotFlow { coordinates }.first { it?.isAttached == true }!!
                     val line = measured.getLineForOffset(block.displayOffset(target.offset))
                     // bringIntoView 只保证目标可见，可能把章内 80% 留在屏底；进度导航要对齐实际视口顶行。
                     scroll.scrollBy(node.positionInWindow().y + measured.getLineTop(line) - viewportTop)
                     withFrameNanos { }
-                } finally { onNavigationFinished(target) }
+                    onNavigationFinished(target)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             }
             LaunchedEffect(narrationRange, styled, style) {
                 val offset = narrationRange?.first ?: return@LaunchedEffect

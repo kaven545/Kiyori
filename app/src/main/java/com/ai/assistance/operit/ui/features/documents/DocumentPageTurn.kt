@@ -14,6 +14,18 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.CompletableDeferred
+
+internal class DocumentReadingPageDrag(val direction: Int, val width: Int) {
+    var distance by mutableFloatStateOf(0f)
+    var settling by mutableStateOf(false)
+    val released = CompletableDeferred<Boolean>()
+    val fraction: Float get() = (-direction * distance / width.coerceAtLeast(1)).coerceIn(0f, 1f)
+}
 
 /**
  * 保存翻动前的画面，正文只滚动一次。进度仅在绘制阶段读取，不逐帧测量整本书。
@@ -22,6 +34,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 internal fun Modifier.documentPageTurn(
     outgoing: GraphicsLayer,
     snapshot: ImageBitmap?,
+    incoming: ImageBitmap?,
+    drag: DocumentReadingPageDrag?,
     progress: Animatable<Float, AnimationVector1D>,
     turning: Boolean,
     mode: Int,
@@ -29,33 +43,41 @@ internal fun Modifier.documentPageTurn(
     clipBottom: Float?,
     paper: Color,
 ): Modifier = drawWithContent {
-    if (!turning || mode >= 3) {
-        outgoing.record { drawRect(paper); this@drawWithContent.drawContent() }
+    // 始终只录制正文，准备目标页时也不能把动画本身录入下一次快照。
+    if (!turning || incoming == null) outgoing.record { drawRect(paper); this@drawWithContent.drawContent() }
+    if (!turning || mode == 3) {
         drawLayer(outgoing)
     } else {
-        val p = progress.value.coerceIn(0f, 1f)
+        val p = if (drag != null && !drag.settling) drag.fraction else progress.value.coerceIn(0f, 1f)
         val width = size.width
         // 位图冻结嵌套 Lazy 项的图层；仅录制父层无法阻止子层在滚动后更新为下一屏。
         val previous = checkNotNull(snapshot)
+        if (incoming == null) {
+            drawImage(previous)
+            return@drawWithContent
+        }
+        fun drawNext() { drawImage(incoming) }
         fun drawPrevious() {
+            // 每页必须不透明；裁掉边界半行后仍绘制纸色，否则两页文字会相互透出。
+            drawRect(paper)
             val bottom = clipBottom?.coerceIn(0f, size.height)
             if (bottom == null) drawImage(previous)
             else clipRect(left = 0f, top = 0f, right = width, bottom = bottom) { drawImage(previous) }
         }
         when (mode) {
             0 -> if (direction > 0) {
-                drawContent()
+                drawNext()
                 translate(left = -p * width) { drawPrevious() }
             } else {
                 drawPrevious()
-                translate(left = -(1f - p) * width) { this@drawWithContent.drawContent() }
+                translate(left = -(1f - p) * width) { drawNext() }
             }
             1 -> {
-                translate(left = direction * (1f - p) * width) { this@drawWithContent.drawContent() }
+                translate(left = direction * (1f - p) * width) { drawNext() }
                 translate(left = -direction * p * width) { drawPrevious() }
             }
             else -> {
-                drawContent()
+                drawNext()
                 val edge = if (direction > 0) width * (1f - p) else width * p
                 val bend = width * .12f * kotlin.math.sin(p * Math.PI).toFloat()
                 val curve = Path().apply {

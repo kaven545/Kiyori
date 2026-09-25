@@ -4,6 +4,21 @@ status: verification_pending
 
 # 统一文档工作台
 
+## TXT/EPUB 稳定分页与阅读入口（2026-09-25）
+
+- 基线：`main@3ac46e8895d6d44635d86f74e93511d2fe9fa297`，工作区干净；参考 `legado-E@8b8de45d7ce7bc387c795a50f6307d93d43fcca0`。
+- 目标：修复覆盖、滑动、仿真翻页时内容二次跳变、往返漂移及菜单压缩正文，完善滚动和目录、朗读、AI 助手、界面、设置入口。
+- 计划：先闭合固定视口、页首往返与双页冻结事务；再核对章节加载、滚动测量、弹层切换和五入口；最后定向回归、串行 Debug 构建、候选树审计及提交推送。
+- 参考链：Legado `HorizontalPageDelegate` / `SlidePageDelegate` 冻结前后页，`TextPageFactory` 用确定的页索引前进后退，`ReadMenu` 独立覆盖正文，`ReadAloudDialog` / `MoreConfigDialog` 为底部面板。
+- 边界：复用 `DocumentWorkspace`、`LazyListState`、现有朗读与 AI 所有者，不变更源文本、持久格式、依赖或 Office；回滚单位为本轮提交。
+- 验收：翻页锚点的逆操作及失效、正文几何不依赖菜单、双页动画不读取变化中的正文、失败恢复、文档工作台 JVM 与 Debug APK；真实触摸、字体/插图和帧时间保留 `verification_pending`。
+- 实现：移除菜单高度对小说内容边距的影响；前后两张不透明页图、目标加载/测量完成条件、手指跟随与取消回弹；同代际 256 条有界页首边界保证往返，首次后翻向完整容纳的页首取整，避免交界漏行。滚动位置不再触发行几何代际和额外校正，动画结束不再次定位。
+- 五入口：目录常驻当前位置/书签；朗读语速滑杆与加减、倒计时动作、手动翻页停止语音跟随；AI 默认附近选段并预览；界面补回可达的恢复默认/完成；设置补齐两端对齐入口。界面、朗读、AI、设置共用无暗幕底部窗口。
+- 第一轮本地证据：文档工作台 43 类 493 项，0 失败、0 错误、1 条件跳过；文档 539 文件 0 问题；正式准备 PASS。随后首次后翻边界及图片就绪条件有补充，最终证据以下方收尾记录为准。
+- 最终本地验证：`:app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.documents.*' :app:compileDebugAndroidTestKotlin --no-daemon --console=plain` 成功（5m 12s），43 类 493 项，0 失败/错误，1 项 `DocumentOfficePackagedRuntimeTest` 因未传显式 APK 按条件跳过；新增连续往返与菜单显隐 Android 用例仅编译，未执行设备测试。
+- Debug：`:app:assembleDebug --no-daemon --console=plain` 成功（3m 55s）。`app/build/outputs/apk/debug/app-debug.apk` 为 581,366,603 字节，观察时间 `2026-09-25 18:10:46 Asia/Shanghai`，SHA-256 `4F7E0E4CDF563F049D6C6938C611A47CE656955E79246228C31264F4A09511AB`；`aapt` 确认 `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36，V2 签名及 16 KiB ZIP 对齐通过。
+- 交付边界：16 个预期文件，未改子模块/依赖/持久格式，无凭据、构建产物、工作日志或链接文件进入候选清单。设备触摸、帧时间、不同字体/插图样本、真实 TTS/模型验收仍为 `verification_pending`；提交推送与候选克隆结果在最终回执核对。
+
 ## 阅读设置与小视口继续对照（2026-09-25）
 
 - 基线：干净 `main@056b3b1816da736ce10d57fc1b32e3ffcbb73283`；沿用本任务既有提交推送授权及 Legado 只读参考。
