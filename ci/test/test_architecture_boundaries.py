@@ -2191,6 +2191,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         imports_by_consumer: dict[str, set[str]] = {}
         expected_import_consumers = {
             "KiyoriBrowserTheme": {
+                "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentViewerShell.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
@@ -2438,7 +2439,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "Color(0xFF67D7A5), Color(0xFF17382D))\n"
             "            KiyoriSemanticTone.PURPLE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFFB7A7FF), Color(0xFF2D254A))\n"
+            "Color(0xFF8CB5FF), Color(0xFF26364F))\n"
             "            KiyoriSemanticTone.ORANGE ->\n"
             "                KiyoriSemanticColors("
             "Color(0xFFFFB76A), Color(0xFF432B16))\n"
@@ -2462,7 +2463,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "Color(0xFF16734F), Color(0xFFE6F5EE))\n"
             "            KiyoriSemanticTone.PURPLE ->\n"
             "                KiyoriSemanticColors("
-            "Color(0xFF7056D9), Color(0xFFF0ECFF))\n"
+            "Color(0xFF2B5FAF), Color(0xFFEAF1FF))\n"
             "            KiyoriSemanticTone.ORANGE ->\n"
             "                KiyoriSemanticColors("
             "Color(0xFFA85A12), Color(0xFFFFF0DF))\n"
@@ -2629,7 +2630,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             if index < stable_id_consumer_indices[0] or index == page_source_consumer_index:
                 symbols.append("KiyoriSemanticTone")
             # 图标身份解析收敛到共享组件；旧页面移除五项 import，共享组件增加两项。
-            if index < stable_id_consumer_indices[0] - 6 or index == page_source_consumer_index:
+            if index < stable_id_consumer_indices[0] - 7 or index == page_source_consumer_index:
                 symbols.append("resolveColors")
             if index in stable_id_consumer_indices:
                 symbols.append("kiyoriSemanticToneForStableId")

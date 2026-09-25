@@ -187,7 +187,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
             "脚本规则",
             "代理日志",
             "代理局域网地址",
-            "允许与系统 VPN 并存",
+            "系统 VPN 或 Android HTTP/PAC 代理接管时暂停内嵌代理；外部路由关闭后自动恢复。",
             "重置网络代理",
             "添加订阅地址",
             "导入订阅文件",
@@ -209,7 +209,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("LazyColumn", page)
         self.assertIn("colors.accent.copy(alpha = 0.14f)", page)
         self.assertIn("this.selected = selected", page)
-        self.assertIn("最多保留最近 1000 条", page)
+        self.assertIn("最多保留 1000 条，核心重复输出按一秒窗口合并，请求失败逐条保留。", page)
 
     def test_extension_script_long_press_uses_the_shared_proxy_rule_owner(self) -> None:
         screen = self.read_operit("ui/features/packages/screens/PackageManagerScreen.kt")

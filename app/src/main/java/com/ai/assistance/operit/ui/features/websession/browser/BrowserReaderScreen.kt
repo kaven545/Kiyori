@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import androidx.core.net.toUri
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.speech.tts.TextToSpeech
@@ -116,7 +117,7 @@ internal fun BrowserReaderScreen(
 ) {
     val context = LocalContext.current
     val siteLabel = remember(tools.url) {
-        runCatching { Uri.parse(tools.url).host.orEmpty() }.getOrDefault("").ifBlank { tools.url }
+        runCatching { tools.url.toUri().host.orEmpty() }.getOrDefault("").ifBlank { tools.url }
     }
     var article by remember(documentKey) { mutableStateOf<BrowserReaderArticle?>(null) }
     var extractionAttempt by remember(documentKey) { mutableIntStateOf(0) }

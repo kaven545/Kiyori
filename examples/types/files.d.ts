@@ -13,7 +13,7 @@ import {
  */
 export type FileEnvironment = "android" | "linux" | `repo:${string}`;
 
-export type ApplyFileType = "replace" | "delete" | "create";
+export type ApplyFileType = "replace" | "delete" | "create" | "overwrite";
 
 /**
  * File operations namespace
@@ -176,9 +176,9 @@ export namespace Files {
     /**
      * Apply AI-generated content to a file with intelligent merging
      * @param path - Path to file
-     * @param type - Operation type: replace | delete | create
+     * @param type - Operation type: replace | delete | create | overwrite
      * @param old - Exact content to match (required for replace/delete)
-     * @param newContent - New content to insert (required for replace/create)
+     * @param newContent - New content (required for replace/create/overwrite; overwrite accepts empty content)
      * @param environment - Execution environment ("android" or "linux"), default "android"
      */
     function apply(path: string, type: ApplyFileType, old?: string, newContent?: string, environment?: FileEnvironment): Promise<FileApplyResultData>;

@@ -321,6 +321,7 @@ class DocumentWorkspaceTest {
         Dispatchers.setMain(dispatcher)
         root = java.nio.file.Files.createTempDirectory("document-session-").toFile()
         whenever(context.noBackupFilesDir).thenReturn(root)
+        whenever(context.applicationContext).thenReturn(context)
         // Android AtomicFile 的协议由平台实现；这里用真实私有临时文件验证会话保存/恢复次序。
         atomic = Mockito.mockConstruction(AtomicFile::class.java) { mock, construction ->
             val file = construction.arguments()[0] as File

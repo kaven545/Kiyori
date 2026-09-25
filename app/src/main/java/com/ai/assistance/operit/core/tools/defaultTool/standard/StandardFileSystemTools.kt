@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -1900,7 +1901,10 @@ open class StandardFileSystemTools(protected val context: Context) {
                 if (append && file.exists()) {
                     file.appendText(content)
                 } else {
-                    file.writeText(content)
+                    writeLocalTextStaged(file, content,
+                        expectedContent = tool.parameters.firstOrNull { it.name == "expected_content" }?.value,
+                        createOnly = tool.parameters.firstOrNull { it.name == "create_only" }?.value == "true",
+                        checkActive = { coroutineContext.ensureActive() })
                 }
 
                 // Verify write was successful
@@ -1957,6 +1961,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                     ),
                     error = ""
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error writing to file", e)
 
@@ -3915,7 +3921,12 @@ open class StandardFileSystemTools(protected val context: Context) {
         val newParam = tool.parameters.find { it.name == "new" }?.value
         ToolProgressBus.update(tool.name, 0f, "Preparing...")
         try {
-            PathValidator.validateAndroidPath(path, tool.name)?.let {
+            val invalidPath = when {
+                isSafEnvironment(environment) -> null
+                isLinuxEnvironment(environment) -> PathValidator.validateLinuxPath(path, tool.name)
+                else -> PathValidator.validateAndroidPath(path, tool.name)
+            }
+            invalidPath?.let {
                 emit(it)
                 return@flow
             }
@@ -3949,9 +3960,9 @@ open class StandardFileSystemTools(protected val context: Context) {
                                 operation = "apply",
                                 path = path,
                                 successful = false,
-                                details = "Type parameter is required (replace | delete | create)"
+                                details = "Type parameter is required (replace | delete | create | overwrite)"
                             ),
-                        error = "Type parameter is required (replace | delete | create)"
+                        error = "Type parameter is required (replace | delete | create | overwrite)"
                     )
                 )
                 return@flow
@@ -3968,9 +3979,13 @@ open class StandardFileSystemTools(protected val context: Context) {
                     )
                 )
 
-            if (!fileExistsResult.success ||
-                !(fileExistsResult.result as FileExistsData).exists
-            ) {
+            // 查询失败不能被当成不存在，否则权限/传输错误会转成意外创建或覆盖。
+            if (!fileExistsResult.success || fileExistsResult.result !is FileExistsData) {
+                emit(fileExistsResult.copy(toolName = tool.name, success = false,
+                    error = fileExistsResult.error ?: "Unable to determine whether the file exists"))
+                return@flow
+            }
+            if (!fileExistsResult.result.exists) {
                 if (operationType != "create") {
                     emit(
                         ToolResult(
@@ -3990,7 +4005,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 }
 
                 val newContent = newParam ?: ""
-                if (newContent.isBlank()) {
+                if (newParam == null) {
                     emit(
                         ToolResult(
                             toolName = tool.name,
@@ -4012,6 +4027,10 @@ open class StandardFileSystemTools(protected val context: Context) {
                 ToolProgressBus.update(tool.name, 0.4f, "Creating file...")
                 AppLogger.d(TAG, "File does not exist. Creating new file '$path'...")
 
+                val diffContent = withContext(Dispatchers.Default) {
+                    FileBindingService(context).generateUnifiedDiff("", newContent)
+                }
+
                 val writeResult =
                     writeFile(
                         AITool(
@@ -4020,12 +4039,11 @@ open class StandardFileSystemTools(protected val context: Context) {
                                 listOf(
                                     ToolParameter("path", path),
                                     ToolParameter("content", newContent),
+                                    ToolParameter("create_only", "true"),
                                     ToolParameter("environment", environment ?: "")
                                 )
                         )
                     )
-
-                val diffContent = FileBindingService(context).generateUnifiedDiff("", newContent)
 
                 if (writeResult.success) {
                     ToolProgressBus.update(tool.name, 1f, "Completed")
@@ -4070,7 +4088,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             if (operationType == "create") {
                 val errorMsg =
-                    "If you need to rewrite a whole existing file: do NOT use apply_file to overwrite it. Instead, call delete_file first, then write_file."
+                    "File already exists. Use type=replace for a targeted edit or type=overwrite with the complete 'new' content. Do not delete the original file first."
                 emit(
                     ToolResult(
                         toolName = tool.name,
@@ -4120,10 +4138,20 @@ open class StandardFileSystemTools(protected val context: Context) {
                 return@flow
             }
 
-            val originalContent = (readResult.result as? FileContentData)?.content ?: ""
+            val originalContent = (readResult.result as? FileContentData)?.content
+                ?: error("File read did not return editable text")
+
+            if (operationType == "overwrite") {
+                requireNotNull(newParam) { "Parameter 'new' is required for type=overwrite (empty content is allowed)" }
+                // 可选完整 old 是乐观并发检查，不做模糊匹配；避免覆盖模型读取后的修改。
+                require(oldParam == null || oldParam == originalContent) {
+                    "File changed since it was read; read it again before overwriting"
+                }
+            }
 
             val editOperations =
                 when (operationType) {
+                    "overwrite" -> emptyList()
                     "replace" -> {
                         val oldContent = oldParam ?: ""
                         val newContent = newParam ?: ""
@@ -4191,9 +4219,9 @@ open class StandardFileSystemTools(protected val context: Context) {
                                         env = environment.orEmpty().trim().ifBlank { "android" },
                                         path = path,
                                         successful = false,
-                                        details = "Unsupported type: $operationType (expected replace | delete | create)"
+                                        details = "Unsupported type: $operationType (expected replace | delete | create | overwrite)"
                                     ),
-                                error = "Unsupported type: $operationType (expected replace | delete | create)"
+                                error = "Unsupported type: $operationType (expected replace | delete | create | overwrite)"
                             )
                         )
                         return@flow
@@ -4202,7 +4230,9 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             ToolProgressBus.update(tool.name, 0.2f, "Applying patch...")
             val lastEmitMs = java.util.concurrent.atomic.AtomicLong(0L)
-            val bindingResult =
+            val bindingResult = if (operationType == "overwrite") {
+                newParam!! to ""
+            } else {
                 EnhancedAIService.applyFileBindingOperations(context, originalContent, editOperations) { p, msg ->
                     val now = System.currentTimeMillis()
                     val last = lastEmitMs.get()
@@ -4212,6 +4242,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                     val mapped = (0.2f + 0.6f * p).coerceIn(0f, 0.99f)
                     ToolProgressBus.update(tool.name, mapped, msg)
                 }
+            }
             val mergedContent = bindingResult.first
             val aiInstructions = bindingResult.second
 
@@ -4235,6 +4266,10 @@ open class StandardFileSystemTools(protected val context: Context) {
                 return@flow
             }
 
+            // 所有可能失败的差异计算在写入前完成；不能已覆盖磁盘后因 UI diff 失败报“未写入”。
+            val diffContent = withContext(Dispatchers.Default) {
+                FileBindingService(context).generateUnifiedDiff(originalContent, mergedContent, fullReplacement = operationType == "overwrite")
+            }
             ToolProgressBus.update(tool.name, 0.85f, "Writing file...")
             val writeResult =
                 writeFile(
@@ -4244,6 +4279,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                         listOf(
                             ToolParameter("path", path),
                             ToolParameter("content", mergedContent),
+                            ToolParameter("expected_content", originalContent),
                             ToolParameter("append", "false"),
                             ToolParameter("environment", environment ?: "")
                         )
@@ -4279,9 +4315,6 @@ open class StandardFileSystemTools(protected val context: Context) {
                     details = "Successfully applied AI code to file: $path"
                 )
 
-            ToolProgressBus.update(tool.name, 0.92f, "Generating diff...")
-            val diffContent =
-                FileBindingService(context).generateUnifiedDiff(originalContent, mergedContent)
             ToolProgressBus.update(tool.name, 1f, "Completed")
 
             emit(
@@ -4302,6 +4335,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         }
     }
         .catch { e ->
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error applying file binding", e)
             val path = tool.parameters.find { it.name == "path" }?.value ?: "unknown"
             emit(
@@ -4320,6 +4354,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             )
         }
+
+        .flowOn(Dispatchers.IO)
 
     /** Download file from URL */
     open suspend fun downloadFile(tool: AITool): ToolResult {

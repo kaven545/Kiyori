@@ -2762,7 +2762,7 @@
 
     <!-- ModelParametersSection strings -->
     <string name="max_tokens_name">Max Tokens</string>
-    <string name="max_tokens_description">Controls the maximum number of tokens AI generates each time</string>
+    <string name="max_tokens_description">Limits generated tokens, including reasoning. A low limit may be exhausted before the answer. A higher limit may increase time and cost, within the model context limit.</string>
     <string name="temperature_name">Temperature</string>
     <string name="temperature_description">Controls output randomness. Lower values are more deterministic, higher values are more random</string>
     <string name="top_p_name">Top-P Sampling</string>
@@ -4469,7 +4469,7 @@
 
 
     <string name="model_param_max_tokens">Max tokens</string>
-    <string name="model_param_max_tokens_desc">Controls the maximum number of tokens the AI can generate per response</string>
+    <string name="model_param_max_tokens_desc">Limits generated tokens, including reasoning. A low limit may be exhausted before the answer. A higher limit may increase time and cost, within the model context limit.</string>
     <string name="model_param_temperature">Temperature</string>
     <string name="model_param_temperature_desc">Controls output randomness. Lower values are more deterministic; higher values are more random</string>
     <string name="model_param_top_p">Top-p sampling</string>
@@ -5611,10 +5611,6 @@
     <string name="web_session_no_tabs">No tabs</string>
     <string name="web_session_history">History</string>
     <string name="web_session_history_title">History</string>
-    <plurals name="web_session_history_count">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
-    </plurals>
     <string name="web_session_history_delete">Delete</string>
     <string name="web_session_history_search_hint">Search title, link, or source page</string>
     <string name="web_session_history_filter_all">All</string>
@@ -6378,10 +6374,6 @@
     <string name="web_session_diagnostics_detail_host">Page</string>
     <string name="web_session_network_log_empty">No network requests have been recorded for this page</string>
     <string name="web_session_network_log_empty_filter">No network requests match this filter</string>
-    <plurals name="web_session_network_log_count">
-        <item quantity="one">%1$d request</item>
-        <item quantity="other">%1$d requests</item>
-    </plurals>
     <string name="web_session_network_log_clear">Clear</string>
     <string name="web_session_network_log_search_hint">Search URLs or request methods</string>
     <string name="web_session_network_log_filter_all">All</string>
@@ -6963,4 +6955,5 @@
     <string name="chat_history_pinned_state">Pinned</string>
     <string name="chat_history_locked_state">Locked</string>
     <string name="chat_history_streaming_state">Generating</string>
+    <string name="message_output_token_limit">Generation reached the output token or context length limit. Reasoning also uses output tokens; this is not a connection timeout. Increase maximum output tokens in model settings, shorten the context, or reduce reasoning effort before continuing. Incomplete tools will not execute.</string>
 </resources>

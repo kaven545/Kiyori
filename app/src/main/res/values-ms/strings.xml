@@ -2228,7 +2228,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="select_api_provider_title">Pilih Pembekal API</string>
     <string name="search_providers">Cari Pembekal</string>
     <string name="max_tokens_name">Bilangan Token Maksimum Dijana</string>
-    <string name="max_tokens_description">Mengawal bilangan maksimum token yang dijana oleh AI setiap kali</string>
+    <string name="max_tokens_description">Mengehadkan token yang dijana, termasuk penaakulan. Had rendah boleh habis sebelum jawapan. Had lebih tinggi boleh menambah masa dan kos, dalam had konteks model.</string>
     <string name="temperature_name">Suhu</string>
     <string name="temperature_description">Mengawal keacakan output. Nilai rendah lebih deterministik, nilai tinggi lebih rawak</string>
     <string name="top_p_name">Persampelan Top-P</string>
@@ -3765,7 +3765,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="pkg_tool_list">Senarai Alat</string>
     <string name="pkg_no_tools">Tiada alat tersedia buat masa ini</string>
     <string name="model_param_max_tokens">Bilangan Token Maksimum</string>
-    <string name="model_param_max_tokens_desc">Mengawal bilangan token maksimum yang dijana oleh AI setiap kali</string>
+    <string name="model_param_max_tokens_desc">Mengehadkan token yang dijana, termasuk penaakulan. Had rendah boleh habis sebelum jawapan. Had lebih tinggi boleh menambah masa dan kos, dalam had konteks model.</string>
     <string name="model_param_temperature">Suhu</string>
     <string name="model_param_temperature_desc">Mengawal keacakan output. Nilai rendah lebih deterministik, nilai tinggi lebih rawak</string>
     <string name="model_param_top_p">Persampelan Top-P</string>
@@ -5395,9 +5395,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="web_session_diagnostics_detail_host">Halaman</string>
     <string name="web_session_network_log_empty">Belum ada permintaan rangkaian untuk halaman ini</string>
     <string name="web_session_network_log_empty_filter">Tiada permintaan rangkaian untuk penapis ini</string>
-    <plurals name="web_session_network_log_count">
-        <item quantity="other">%1$d permintaan</item>
-    </plurals>
     <string name="web_session_network_log_clear">Kosongkan</string>
     <string name="web_session_network_log_search_hint">Cari URL atau kaedah permintaan</string>
     <string name="web_session_network_log_filter_all">Semua</string>
@@ -5501,9 +5498,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="browser_download_result_open">Buka fail</string>
     <string name="web_session_download_confirm_destination">Simpan ke: %1$s</string>
     <string name="web_session_history_title">Sejarah</string>
-    <plurals name="web_session_history_count">
-        <item quantity="other">%1$d item</item>
-    </plurals>
     <string name="web_session_history_delete">Padam</string>
     <string name="web_session_history_search_hint">Cari tajuk, pautan atau halaman sumber</string>
     <string name="web_session_history_filter_all">Semua</string>
@@ -6250,4 +6244,5 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_history_pinned_state">Dipinkan</string>
     <string name="chat_history_locked_state">Dikunci</string>
     <string name="chat_history_streaming_state">Sedang menjana</string>
+    <string name="message_output_token_limit">Penjanaan mencapai had token output atau panjang konteks. Penaakulan turut menggunakan token output; ini bukan tamat masa sambungan. Tingkatkan token output maksimum dalam tetapan model, pendekkan konteks atau kurangkan usaha penaakulan sebelum meneruskan. Alat yang tidak lengkap tidak akan dijalankan.</string>
 </resources>

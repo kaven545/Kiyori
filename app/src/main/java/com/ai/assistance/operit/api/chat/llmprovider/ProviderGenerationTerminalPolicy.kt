@@ -16,6 +16,7 @@ internal object ProviderGenerationTerminalPolicy {
     }
 
     fun requireAnthropicSuccess(reason: String?) {
+        if (reason == "max_tokens") throw ModelOutputLimitException("ANTHROPIC_INCOMPLETE: stop_reason=max_tokens")
         when (reason) {
             "end_turn", "tool_use", "stop_sequence", "refusal" -> Unit
             else -> throw AnthropicProtocolException(

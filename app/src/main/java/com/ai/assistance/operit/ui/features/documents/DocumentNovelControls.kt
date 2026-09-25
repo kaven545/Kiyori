@@ -46,15 +46,21 @@ internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: Li
     val document = workspace.document ?: return
     val chapters = remember(sections, document.content.outline) { documentChapterStarts(sections, document.content.outline) }
     val coordinates = remember(sections, chapters) { DocumentChapterProgress(sections, chapters) }
-    val index = scroll.firstVisibleItemIndex.coerceIn(0, sections.lastIndex.coerceAtLeast(0))
-    val item = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-    val fraction = if (item == null || item.size == 0) 0.0 else (scroll.firstVisibleItemScrollOffset.toDouble() / item.size).coerceIn(0.0, 1.0)
-    val live = liveCharacter()
-    val character = live?.character?.takeIf {
-        live.section == index && live.pixelOffset == scroll.firstVisibleItemScrollOffset
-    }
-        ?: document.readingCharacter?.takeIf { document.section == index && document.readingOffset == scroll.firstVisibleItemScrollOffset }
-        ?: ((sections.getOrNull(index)?.textLength ?: 0) * fraction).toInt()
+    val latestDocument by rememberUpdatedState(document)
+    val latestCharacter by rememberUpdatedState(liveCharacter)
+    // 只在阅读字符位置改变时刷新信息行；不让每个滚动像素重组整组控制按钮。
+    val position by remember(scroll, sections) { derivedStateOf {
+        val index = scroll.firstVisibleItemIndex.coerceIn(0, sections.lastIndex.coerceAtLeast(0))
+        val offset = scroll.firstVisibleItemScrollOffset
+        val item = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        val fraction = if (item == null || item.size == 0) 0.0 else (offset.toDouble() / item.size).coerceIn(0.0, 1.0)
+        val live = latestCharacter()
+        val character = live?.character?.takeIf { live.section == index && live.pixelOffset == offset }
+            ?: latestDocument.readingCharacter?.takeIf { latestDocument.section == index && latestDocument.readingOffset == offset }
+            ?: ((sections.getOrNull(index)?.textLength ?: 0) * fraction).toInt()
+        index to character
+    } }
+    val (index, character) = position
     val chapterIndex = documentChapterAt(chapters, index, character)
     val chapter = chapters.getOrNull(chapterIndex)
     val wholeBook = workspace.editorPreferences.novel.bookProgress

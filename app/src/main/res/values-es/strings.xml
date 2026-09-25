@@ -733,7 +733,7 @@
     <string name="search_providers">Buscar proveedores</string>
     <!-- ModelParametersSection strings -->
     <string name="max_tokens_name">Tokens Máximos</string>
-    <string name="max_tokens_description">Controla el número máximo de tokens que la IA genera cada vez</string>
+    <string name="max_tokens_description">Limita los tokens generados, incluido el razonamiento. Un límite bajo puede agotarse antes de la respuesta. Aumentarlo puede elevar el tiempo y el coste, dentro del límite de contexto del modelo.</string>
     <string name="temperature_name">Temperatura</string>
     <string name="temperature_description">Controla la aleatoriedad de la salida. Valores más bajos son más determinísticos, valores más altos son más aleatorios</string>
     <string name="top_p_name">Muestreo Top-P</string>
@@ -3707,7 +3707,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="pkg_tool_list">Lista de herramientas</string>
     <string name="pkg_no_tools">No hay herramientas disponibles</string>
     <string name="model_param_max_tokens">Máximo de tokens generados</string>
-    <string name="model_param_max_tokens_desc">Controla la cantidad máxima de tokens que la IA puede generar por respuesta</string>
+    <string name="model_param_max_tokens_desc">Limita los tokens generados, incluido el razonamiento. Un límite bajo puede agotarse antes de la respuesta. Aumentarlo puede elevar el tiempo y el coste, dentro del límite de contexto del modelo.</string>
     <string name="model_param_temperature">Temperatura</string>
     <string name="model_param_temperature_desc">Controla la aleatoriedad de la salida. Valores más bajos son más deterministas, valores más altos son más aleatorios</string>
     <string name="model_param_top_p">Muestreo Top-P</string>
@@ -5493,11 +5493,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="web_session_diagnostics_detail_host">Página</string>
     <string name="web_session_network_log_empty">Esta página aún no tiene solicitudes de red registradas</string>
     <string name="web_session_network_log_empty_filter">No hay solicitudes de red para este filtro</string>
-    <plurals name="web_session_network_log_count">
-        <item quantity="one">%1$d solicitudes</item>
-        <item quantity="many">%1$d solicitudes</item>
-        <item quantity="other">%1$d solicitudes</item>
-    </plurals>
     <string name="web_session_network_log_clear">Borrar</string>
     <string name="web_session_network_log_search_hint">Buscar URL o métodos de solicitud</string>
     <string name="web_session_network_log_filter_all">Todo</string>
@@ -5603,11 +5598,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="browser_download_result_open">Abrir archivo</string>
     <string name="web_session_download_confirm_destination">Guardar en: %1$s</string>
     <string name="web_session_history_title">Historial</string>
-    <plurals name="web_session_history_count">
-        <item quantity="one">%1$d elementos</item>
-        <item quantity="many">%1$d elementos</item>
-        <item quantity="other">%1$d elementos</item>
-    </plurals>
     <string name="web_session_history_delete">Eliminar</string>
     <string name="web_session_history_search_hint">Buscar por título, enlace o página de origen</string>
     <string name="web_session_history_filter_all">Todos</string>
@@ -6364,4 +6354,5 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_history_pinned_state">Fijada</string>
     <string name="chat_history_locked_state">Bloqueada</string>
     <string name="chat_history_streaming_state">Generando</string>
+    <string name="message_output_token_limit">La generación alcanzó el límite de tokens de salida o de contexto. El razonamiento también consume tokens de salida; no es un tiempo de espera de conexión. Aumenta el máximo de tokens en los ajustes del modelo, acorta el contexto o reduce el esfuerzo de razonamiento antes de continuar. Las herramientas incompletas no se ejecutarán.</string>
 </resources>

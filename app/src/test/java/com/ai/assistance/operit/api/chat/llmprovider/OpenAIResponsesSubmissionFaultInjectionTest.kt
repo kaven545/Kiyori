@@ -314,6 +314,7 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
                     }.exceptionOrNull()
                     assertTrue("failure=$failure", failure is OpenAIResponsesTerminalException)
                     assertEquals(eventType, (failure as OpenAIResponsesTerminalException).eventType)
+                    assertEquals(eventType == "response.incomplete", failure.isModelOutputLimit())
                     assertEquals("retained text", received.toString())
                     assertEquals(1, server.requestCount)
                     verifyNoInteractions(repository)

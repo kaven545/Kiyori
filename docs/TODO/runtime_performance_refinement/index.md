@@ -4,6 +4,85 @@ status: verification_pending
 
 # 全页面运行性能优化
 
+## 2026-09-25 可靠性与全模块性能轮次
+
+起点为干净 `main` / `1e214b428f6011cdc9685a061e9615ccee06cc81`，状态 `in_progress`。
+本轮优先修复长思考中断和已有文件更新重名，再审计启动、AI、浏览器、播放器、文件管理、
+文档、下载、设置和共享状态热路径。用户授权最终全部提交推送；不发布、不操作设备、不升级依赖。
+
+| 阶段 | 计划与影响范围 | 验收与风险 |
+| --- | --- | --- |
+| R1 AI 请求 | 追踪 Provider、SSE、超时、思考终态和取消；补充长流与心跳回归 | 不重发未知提交、不伪造成功；真实 DeepSeek/中转单独验收 |
+| R2 文件写入 | 核对 apply_file 提示、操作类型、存储后端和编辑事务，消除先删再写指引 | 已有内容在失败时受保护；创建、覆盖、冲突、空文件与取消回归 |
+| R3 热路径 | 核对主要模块 IO、重复计算、快照、协程与生命周期，按源码证据修复 | 保持唯一 owner、布局和外部契约；算法验证不宣称设备提速 |
+| R4 质量 | 九模块全量 Lint，核查历史 baseline，修复实际诊断；相关测试和 Debug APK | 不扩 baseline 或用 suppression 隐藏问题；构建串行 |
+| R5 交付 | 文档与差异审查、精确暂存、候选提交检查、新鲜克隆、推送与 ref 核对 | 起点及分项提交可回退；保留设备与真实服务 verification_pending |
+
+依赖既有工具链与固定 terminal gitlink。每阶段完成后记录实际证据；本节不覆盖下方历史结果。
+
+### 当前发现与实现
+
+- 用户补充的实际错误为 `AI_CHAT_INCOMPLETE: finish_reason=length`：属于输出额度或上下文
+  限制，不是超时。当前 Flash/Pro 的未设置额度思考请求补全已核实上限；用户显式额度仍优先。
+  生成截断按专用错误呈现，不伪造成功或执行残缺工具。终态同块 usage 先入账。
+- Chat 思考空白分片被 `ifBlank` 丢弃会造成完整快照冲突；已保留空白并补长流回归。
+- `apply_file` 的“先删后写”来自工具自身提示与错误指引，已新增明确 `overwrite`，保留创建
+  冲突和局部编辑边界。普通 Android 非追加写入分阶段编码/同步/提交，失败保留原文件；diff
+  在后台、写入前生成。不同存储后端的原子性不能混为一谈。
+- SAF 文档路径误判为待新建子路径，且树内文档被误投影为根目录；已保留文档身份，查同名
+  后更新，短内容用 `wt` 截断。补充 Android URI 回归；实际 DocumentsProvider 仍需设备验收。
+- 浏览器持久化字段先去重再后台解码；资源 URL 规范化保留百分号转义与签名查询。播放器
+  相同快照不重复 Binder 发布，换文件/回调/生命周期重置去重。文档阅读派生位置与无装箱状态减少无效订阅。
+- 启动语言在首帧前的同步读取仍是当前初始化契约；没有为追求异步而先展示错误语言。
+  文件缩略图既有 Coil 缓存和两项并发限制、浏览器唯一 WebView、下载 owner、Markdown 稳定节点复用不重复实现。
+- 架构检查发现 `7da070f7d` 已交付语义色与导入消费者未同步快照：逐项核对历史差异后更新
+  精确 hash/颜色/导入数量及对应夹具；没有放宽所有权检查。
+
+### 本地验证进展
+
+- 首轮根 `lintDebug`：24 errors、127 warnings、5 hints；原 baseline 过滤 905 errors、
+  1965 warnings、123 hints。23 项新增错误为 Media3 opt-in，1 项为 Compose 资源读取，均已修复待重算。
+- 首批定向回归通过；随后扩展 59 suites / 574 tests，failures/errors 0、skipped 1。
+- 第一轮根 `testDebugUnitTest`：615 suites / 3908 tests，5 failures、0 errors、4 skipped。
+  已定位专用错误类型断言、编码器尾部校验与两个历史 UI 源码断言；修复后必须重跑，不记为最终通过。
+- Python 首轮 402 tests、2 failures、2 skipped；网络代理旧文案和架构 fixture 修复后，相关
+  128 tests 通过；语义色 fixture 更新后相关 114 tests 通过。完整最终检查尚未收尾。
+- WebChat `typecheck`、`test:toolpkg:types`、正式准备与文档结构检查通过；539 Markdown、零问题。
+- 正在生成独立 `app/build/lint-baseline-current.xml`，只允许删除旧 baseline 已失效交集，不吸收新诊断。
+  固定依赖、ARM64 产品范围及同步 `commit()` 返回值相关提示需解释，不能为消提示改变正确行为。
+- 设备帧时间、真实 DeepSeek/网关、SAF、Shizuku/Linux 文件后端与播放触控维持 `verification_pending`。
+
+### 稳定源码回归
+
+- 最终根 `testDebugUnitTest` 的 XML 汇总：617 suites / 3915 tests，failures/errors 0、skipped 4。
+  跳过项是实际办公 runtime 输入、Bilibili live 样本、terminal 真实 Bash PTY 与 Shell 环境。
+- Python 全量 402 tests 通过、skipped 2；Node 284 tests，268 passed、16 skipped、0 failed；
+  办公引擎 pytest 287 passed。WebChat 和工具包类型检查通过。
+- 架构检查与正式准备通过；文档结构 539 个文件、零问题。远端 fetch 后起点 `main` 与
+  `origin/main` 为 0/0；terminal gitlink 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`。
+- 整文件覆盖 diff 不再执行最短编辑搜索，直接生成完整替换块；一万行旧/新正文回归保留
+  所有末行与计数。测试是算法与正确性证据，不是 Android 耗时测量。
+- 确认无运行时引用后移除 3 张旧文件存储图标、2 组未用 plural；其历史图标清单保留原观察记录。
+- 一次 Lint 生成在源码变动期间长期停留 PSI 注释遍历，已停止且未产出 baseline；随后冻结
+  源码重新全量生成。最终 Lint、APK 与 Git 交付证据必须在完成后补齐。
+
+### 最终制品与 Lint 交集
+
+- 冻结源码的全量 JVM + 独立 Lint 清单生成 `BUILD SUCCESSFUL in 33m 54s`；完整清单 3076 条，
+  交集 retained 2993、stale 4、current-only 83。仅删除失效记录并同步校验和，未扩大 baseline。
+  最后修正其中 1 条缩进、1 条 URI KTX 提示；根 Lint 正在最终确认。
+- 剩余预计诊断：59 条固定依赖版本建议；18 条同步 `commit()` 的 KTX 建议（必须保留返回值
+  检测）；3 条 `/sdcard` 历史输入兼容别名；1 条已明确只保留 Application Context 的文档单例。
+  terminal 独立报告还保留 ARM64 产品范围导致的 ChromeOS ABI 提示。本轮未升级依赖或修改 terminal。
+- `app/build/outputs/apk/debug/app-debug.apk`：2026-09-25 22:10:01 +08:00，585653959 字节，
+  SHA-256 `71A2238DFB17B5E8112E4F7B10D4322123F7C17066904C78FD910BA034C66F99`。
+  `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36、compileSdk 37，仅 arm64-v8a。
+  单 launcher、v2 签名与 16 KB ZIP 对齐通过；68 个库及 shell launcher 共 69 个 ELF 的
+  AArch64 身份、PT_LOAD 至少 0x4000 通过，无重复库名或 libsudo.so。
+- APK 未安装；上述结果不替代长思考真实服务、SAF/设备文件事务、播放与帧时间验收。
+
+## 2026-09-18 轮次背景
+
 本轮从 `20f0ca30b07693934dbc589f84464d17c691e820` 的干净 `main` 开始，覆盖启动、
 浏览器、AI 对话、文件管理、设置与共享导航。目标是消除可证实的重复 IO、主线程大集合计算、
 平方级选择处理和无效重组；设备帧时间与冷启动耗时必须另行实测，不承诺绝对无卡顿。

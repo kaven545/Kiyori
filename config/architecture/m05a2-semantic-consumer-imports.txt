@@ -1,5 +1,4 @@
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriIconColors.kt	com.kiyori.design.theme.KiyoriSemanticTone
-app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriIconColors.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSemanticIconBadge.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSemanticIconBadge.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriToolbarAction.kt	com.kiyori.design.theme.KiyoriSemanticTone
@@ -34,6 +33,8 @@ app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageM
 app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerScreen.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PluginTabContent.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PluginTabContent.kt	com.kiyori.design.theme.resolveColors
+app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/SkillConfigScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/SkillConfigScreen.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/WaifuModeSettingsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
@@ -127,5 +128,6 @@ app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScree
 app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriPermissionPresentation.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/test/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerVisualPolicyTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/test/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/WebSessionBrowserVisualPolicyTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileStorageTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriSettingsPagesTest.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellStateTest.kt	com.kiyori.design.theme.KiyoriSemanticTone

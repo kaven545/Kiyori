@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Base64
+import androidx.core.net.toUri
 import com.ai.assistance.operit.core.tools.BinaryFileContentData
 import com.ai.assistance.operit.core.tools.DirectoryListingData
 import com.ai.assistance.operit.core.tools.FileContentData
@@ -72,8 +73,12 @@ class SafFileSystemTools(
     }
 
     private suspend fun resolveSafPathToDocumentUriOrNull(path: String, environment: String?): Uri? {
-        // Already a content uri
-        if (isContentUri(path)) return runCatching { Uri.parse(path) }.getOrNull()
+        // 合成子路径必须先按名称解析；不能把追加的文件名当成 document ID。
+        if (isContentUri(path)) {
+            val child = splitSyntheticChildPath(path)
+            return if (child == null) Uri.parse(path)
+            else findChildForWrite(Uri.parse(child.first), child.second)
+        }
 
         val treeUri = resolveTreeUriFromEnvironment(environment) ?: return null
         val authority = treeUri.authority ?: return null
@@ -99,7 +104,7 @@ class SafFileSystemTools(
                 null,
                 null,
                 null
-            ) ?: return null
+            ) ?: error("Unable to query repository directory")
 
             var nextDocId: String? = null
             cursor.use {
@@ -132,14 +137,7 @@ class SafFileSystemTools(
     }
 
     private fun splitSyntheticChildPath(path: String): Pair<String, String>? {
-        val idx = path.lastIndexOf('/')
-        if (idx <= 0 || idx >= path.length - 1) return null
-        val parent = path.substring(0, idx)
-        val name = path.substring(idx + 1)
-        if (parent.startsWith("content://", ignoreCase = true) && name.isNotBlank()) {
-            return parent to name
-        }
-        return null
+        return SafDocumentPaths.syntheticChild(path)
     }
 
     private fun requireSafCreateMimeType(fileName: String): String {
@@ -205,7 +203,8 @@ class SafFileSystemTools(
                             result = FileOperationData(operation = "write_binary", env = envLabel, path = path, successful = false, details = "Invalid repository path"),
                             error = "Invalid repository path: $parentStr"
                         )
-                    val created = createChildDocumentOrNull(parentUri, name, requireSafCreateMimeType(name))
+                    val created = findChildForWrite(parentUri, name)
+                        ?: createChildDocumentOrNull(parentUri, name, requireSafCreateMimeType(name))
                         ?: return@withContext ToolResult(
                             toolName = tool.name,
                             success = false,
@@ -245,7 +244,7 @@ class SafFileSystemTools(
                         )
                 }
 
-                val output = openOutputStreamOrNull(targetUri, "w")
+                val output = openOutputStreamOrNull(targetUri, "wt")
                     ?: return@withContext ToolResult(
                         toolName = tool.name,
                         success = false,
@@ -602,11 +601,7 @@ class SafFileSystemTools(
 
 
     private fun toTreeDocumentUri(uri: Uri): Uri? {
-        val authority = uri.authority ?: return null
-        val treeId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
-        val treeUri = DocumentsContract.buildTreeDocumentUri(authority, treeId)
-        val docId = if (DocumentsContract.isTreeUri(uri)) treeId else runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: treeId
-        return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+        return SafDocumentPaths.treeDocument(uri)
     }
 
     private fun queryMimeType(uri: Uri): String? {
@@ -631,7 +626,7 @@ class SafFileSystemTools(
     private fun isDirectoryUri(uri: Uri): Boolean {
         val docUri = toTreeDocumentUri(uri) ?: uri
         val mime = queryMimeType(docUri)
-        return mime == DocumentsContract.Document.MIME_TYPE_DIR || DocumentsContract.isTreeUri(uri)
+        return mime == DocumentsContract.Document.MIME_TYPE_DIR || isRootTreeUri(uri)
     }
 
     private fun openInputStreamOrNull(uri: Uri) = runCatching { contentResolver.openInputStream(uri) }.getOrNull()
@@ -657,7 +652,7 @@ class SafFileSystemTools(
     private fun ensureDirectoryDocumentUriOrNull(uri: Uri): Uri? {
         val docUri = toTreeDocumentUri(uri) ?: return null
         val mime = queryMimeType(docUri)
-        return if (mime == DocumentsContract.Document.MIME_TYPE_DIR || DocumentsContract.isTreeUri(uri)) docUri else null
+        return if (mime == DocumentsContract.Document.MIME_TYPE_DIR || isRootTreeUri(uri)) docUri else null
     }
 
     private fun createChildDocumentOrNull(parentDirUri: Uri, name: String, mimeType: String): Uri? {
@@ -665,15 +660,36 @@ class SafFileSystemTools(
         return DocumentsContract.createDocument(contentResolver, parentDocUri, mimeType, name)
     }
 
+    private fun findChildForWrite(parentUri: Uri, name: String): Uri? {
+        val parentDocument = ensureDirectoryDocumentUriOrNull(parentUri)
+            ?: error("Invalid parent directory")
+        val query = resolveChildrenQueryUri(parentDocument) ?: error("Parent is not tree-backed")
+        val cursor = contentResolver.query(query.first, arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        ), null, null, null) ?: error("Unable to query destination directory")
+        var match: Uri? = null
+        cursor.use {
+            val idColumn = it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameColumn = it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (it.moveToNext()) {
+                if (it.getString(nameColumn) != name) continue
+                check(match == null) { "Ambiguous destination: multiple files have the same name" }
+                match = DocumentsContract.buildDocumentUriUsingTree(parentDocument, it.getString(idColumn))
+            }
+        }
+        return match
+    }
+
     private fun resolveSourceDocumentUriOrNull(sourceStr: String): Uri? {
-        val sourceUri = runCatching { Uri.parse(sourceStr) }.getOrNull() ?: return null
+        val sourceUri = runCatching { sourceStr.toUri() }.getOrNull() ?: return null
         return toTreeDocumentUri(sourceUri) ?: sourceUri
     }
 
     private fun deleteRecursive(uri: Uri) {
         val docUri = toTreeDocumentUri(uri) ?: uri
         val mime = queryMimeType(docUri)
-        if (mime == DocumentsContract.Document.MIME_TYPE_DIR || DocumentsContract.isTreeUri(uri)) {
+        if (mime == DocumentsContract.Document.MIME_TYPE_DIR || isRootTreeUri(uri)) {
             val childrenQuery = resolveChildrenQueryUri(uri) ?: resolveChildrenQueryUri(docUri)
             if (childrenQuery != null) {
                 val treeUri = toTreeUriOrNull(uri) ?: toTreeUriOrNull(docUri)
@@ -867,7 +883,8 @@ class SafFileSystemTools(
                             error = "Invalid repository path: $parentStr"
                         )
 
-                    val created = createChildDocumentOrNull(parentUri, name, requireSafCreateMimeType(name))
+                    val created = findChildForWrite(parentUri, name)
+                        ?: createChildDocumentOrNull(parentUri, name, requireSafCreateMimeType(name))
                         ?: return@withContext ToolResult(
                             toolName = tool.name,
                             success = false,
@@ -947,7 +964,8 @@ class SafFileSystemTools(
                     )
                 }
 
-                val mode = if (append) "wa" else "w"
+                // SAF 的 w 不保证截断；短正文覆盖必须使用 wt，避免残留原文件尾部。
+                val mode = if (append) "wa" else "wt"
                 val output = openOutputStreamOrNull(targetUri, mode)
                     ?: return@withContext ToolResult(
                         toolName = tool.name,
@@ -1102,6 +1120,9 @@ class SafFileSystemTools(
         return android.provider.DocumentsContract.buildTreeDocumentUri(authority, treeId)
     }
 
+    private fun isRootTreeUri(uri: Uri): Boolean =
+        DocumentsContract.isTreeUri(uri) && !DocumentsContract.isDocumentUri(context, uri)
+
     private fun resolveChildrenQueryUri(pathUri: Uri): Pair<Uri, String>? {
         val treeUri = toTreeUriOrNull(pathUri) ?: return null
         val docId = when {
@@ -1204,14 +1225,18 @@ class SafFileSystemTools(
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
         val envLabel = resolveEnvLabel(environment)
-        val uri = resolveSafPathToDocumentUriOrNull(path, environment)
-            ?: return ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Invalid repository path: $path")
-
         return withContext(Dispatchers.IO) {
             try {
+                val uri = resolveSafPathToDocumentUriOrNull(path, environment)
+                if (uri == null) {
+                    val parts = splitSyntheticChildPath(path) ?: splitParentAndNameForAbsolutePath(path)
+                    val parent = parts?.let { resolveSafPathToDocumentUriOrNull(it.first, environment) }
+                    require(parent != null && isDirectoryUri(parent)) { "Invalid repository parent: $path" }
+                    return@withContext ToolResult(tool.name, true, FileExistsData(path, exists = false, env = envLabel))
+                }
                 val docUri = toTreeDocumentUri(uri) ?: uri
                 val mime = queryMimeType(docUri)
-                val isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR || DocumentsContract.isTreeUri(uri)
+                val isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR || isRootTreeUri(uri)
                 if (isDirectory) {
                     return@withContext ToolResult(
                         toolName = tool.name,
@@ -1273,7 +1298,7 @@ class SafFileSystemTools(
             try {
                 val displayName = queryDisplayName(uri) ?: ""
                 val size = querySize(uri) ?: 0L
-                val fileType = if (android.provider.DocumentsContract.isTreeUri(uri)) "directory" else "file"
+                val fileType = if (isDirectoryUri(uri)) "directory" else "file"
                 val lastModified = formatLastModified(queryLastModifiedMillis(uri))
                 val rawInfo = buildString {
                     append("Uri: $path\n")

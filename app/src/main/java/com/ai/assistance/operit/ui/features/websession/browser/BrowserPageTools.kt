@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -119,7 +120,7 @@ internal fun BrowserPageToolsUi(tools: BrowserPageTools) {
                 }
                 BrowserPageTool.SHORTCUT -> {
                     tools.selected = null
-                    val uri = Uri.parse(tools.url)
+                    val uri = tools.url.toUri()
                     check(uri.scheme in listOf("http", "https")) { "当前页面不能添加桌面" }
                     val manager = context.getSystemService(ShortcutManager::class.java)
                     check(manager.isRequestPinShortcutSupported) { "当前桌面不支持添加快捷方式" }

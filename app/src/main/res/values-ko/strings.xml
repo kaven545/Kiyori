@@ -2207,7 +2207,7 @@
     <string name="select_api_provider_title">API 제공업체 선택</string>
     <string name="search_providers">제공업체 검색</string>
     <string name="max_tokens_name">최대 토큰</string>
-    <string name="max_tokens_description">AI가 매번 생성하는 최대 토큰 수를 제어합니다.</string>
+    <string name="max_tokens_description">추론을 포함한 생성 토큰을 제한합니다. 한도가 낮으면 답변 전에 소진될 수 있습니다. 한도를 높이면 모델 컨텍스트 범위 내에서 시간과 비용이 늘어날 수 있습니다.</string>
     <string name="temperature_name">온도</string>
     <string name="temperature_description">출력 무작위성을 제어합니다. 값이 낮을수록 더 결정적이며, 값이 높을수록 무작위적입니다.</string>
     <string name="top_p_name">Top-P 샘플링</string>
@@ -3810,7 +3810,7 @@
     <string name="pkg_tool_list">도구 목록</string>
     <string name="pkg_no_tools">사용 가능한 도구 없음</string>
     <string name="model_param_max_tokens">최대 토큰</string>
-    <string name="model_param_max_tokens_desc">AI가 응답당 생성할 수 있는 최대 토큰 수를 제어합니다.</string>
+    <string name="model_param_max_tokens_desc">추론을 포함한 생성 토큰을 제한합니다. 한도가 낮으면 답변 전에 소진될 수 있습니다. 한도를 높이면 모델 컨텍스트 범위 내에서 시간과 비용이 늘어날 수 있습니다.</string>
     <string name="model_param_temperature">온도</string>
     <string name="model_param_temperature_desc">출력 무작위성을 제어합니다. 값이 낮을수록 더 결정적입니다. 값이 높을수록 더 무작위적입니다.</string>
     <string name="model_param_top_p">Top-p 샘플링</string>
@@ -5245,9 +5245,6 @@
     <string name="web_session_diagnostics_detail_host">페이지</string>
     <string name="web_session_network_log_empty">현재 페이지에 기록된 네트워크 요청이 없습니다</string>
     <string name="web_session_network_log_empty_filter">현재 필터에 맞는 네트워크 요청이 없습니다</string>
-    <plurals name="web_session_network_log_count">
-        <item quantity="other">%1$d개 요청</item>
-    </plurals>
     <string name="web_session_network_log_clear">지우기</string>
     <string name="web_session_network_log_search_hint">URL 또는 요청 메서드 검색</string>
     <string name="web_session_network_log_filter_all">전체</string>
@@ -5351,9 +5348,6 @@
     <string name="browser_download_result_open">파일 열기</string>
     <string name="web_session_download_confirm_destination">저장 위치: %1$s</string>
     <string name="web_session_history_title">방문 기록</string>
-    <plurals name="web_session_history_count">
-        <item quantity="other">%1$d개</item>
-    </plurals>
     <string name="web_session_history_delete">삭제</string>
     <string name="web_session_history_search_hint">제목, 링크 또는 원본 페이지 검색</string>
     <string name="web_session_history_filter_all">모두</string>
@@ -6100,4 +6094,5 @@
     <string name="chat_history_pinned_state">고정됨</string>
     <string name="chat_history_locked_state">잠김</string>
     <string name="chat_history_streaming_state">생성 중</string>
+    <string name="message_output_token_limit">출력 토큰 또는 컨텍스트 길이 한도에 도달했습니다. 추론도 출력 토큰을 사용하며 연결 시간 초과가 아닙니다. 모델 설정에서 최대 출력 토큰을 늘리거나 컨텍스트 또는 추론 강도를 줄인 후 계속하세요. 완성되지 않은 도구 호출은 실행되지 않습니다.</string>
 </resources>

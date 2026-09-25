@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import androidx.core.graphics.drawable.toDrawable
 import android.content.Intent
 import android.app.Activity
 import android.os.Build
@@ -105,7 +106,7 @@ private fun DocumentWindowStyle(paper: DocumentPaperColors?) {
             it.setDimAmount(0f)
             // SurfaceView 会在宿主窗口中打透明区域；模态窗口若沿用透明背景，
             // 编辑器换尺寸/销毁时会短暂露出下层工具箱。窗口自身也必须是不透明底色。
-            it.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
+            it.setBackgroundDrawable(background.toDrawable())
             @Suppress("DEPRECATION")
             it.statusBarColor = android.graphics.Color.TRANSPARENT
             @Suppress("DEPRECATION")

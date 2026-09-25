@@ -155,7 +155,8 @@ class NativeProtocolAttemptBoundaryTest {
                         assertTrue(output.toString().startsWith("answer"))
                     } else {
                         assertNotNull("$stream $reason", error)
-                        assertTrue(error!!.message.orEmpty().contains("did not complete"))
+                        if (reason == "max_tokens") assertTrue(error!!.isModelOutputLimit())
+                        else assertTrue(error!!.message.orEmpty().contains("did not complete"))
                     }
                     assertEquals(1, server.requestCount)
                     assertEquals(0, retries)

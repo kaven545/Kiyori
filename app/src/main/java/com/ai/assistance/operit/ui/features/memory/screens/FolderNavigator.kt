@@ -405,8 +405,8 @@ private fun FolderItem(
     onToggleExpand: () -> Unit,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val backgroundColor = if (isSelected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)

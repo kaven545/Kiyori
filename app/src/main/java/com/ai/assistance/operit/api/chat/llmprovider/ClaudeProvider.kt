@@ -1291,6 +1291,7 @@ class ClaudeProvider(
             ?.currentValue
         val maxTokensValue = (maxTokensFromParams as? Number)?.toInt()?.takeIf { it > 0 }
             ?: jsonObject.optInt("max_tokens", 0).takeIf { it > 0 }
+            ?: DeepSeekModelContract.thinkingOutputLimit(modelName).takeIf { enableThinking }
             ?: resolveOfficialAnthropicMaxTokens()
             ?: DEFAULT_MAX_TOKENS
         jsonObject.put("max_tokens", maxTokensValue)

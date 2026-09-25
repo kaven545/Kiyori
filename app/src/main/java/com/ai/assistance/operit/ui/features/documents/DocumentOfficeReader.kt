@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
@@ -320,7 +321,7 @@ private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOf
                     val bitmap = cache.get(key) ?: run {
                         val tile = engine.renderTile(request) ?: return@repeatOnLifecycle
                         val result = withContext(Dispatchers.Default) {
-                            Bitmap.createBitmap(request.pixelWidth, request.pixelHeight, Bitmap.Config.ARGB_8888).apply {
+                            createBitmap(request.pixelWidth, request.pixelHeight, Bitmap.Config.ARGB_8888).apply {
                                 copyPixelsFromBuffer(ByteBuffer.wrap(tile.androidRgba()))
                             }
                         }

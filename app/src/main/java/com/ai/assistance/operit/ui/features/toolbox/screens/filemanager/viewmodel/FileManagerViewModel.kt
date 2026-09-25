@@ -2152,7 +2152,6 @@ class FileManagerViewModel(
     override fun onCleared() {
         closed = true
         stopTransferAfterCurrent()
-        super.onCleared()
     }
 
     init {

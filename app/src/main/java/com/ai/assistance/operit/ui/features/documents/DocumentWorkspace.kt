@@ -1,11 +1,14 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import androidx.core.net.toUri
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.FileOperationData
@@ -63,20 +66,21 @@ internal data class DocumentOfficeExportTicket(val token: String, val identity: 
 
 /** 全应用唯一文档会话。UI 只投影该状态；文件管理器不再保有第二份可写文本。 */
 internal class DocumentWorkspace internal constructor(
-    private val context: Context,
+    context: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val loadOverride: (suspend (String, String?, String?, Boolean) -> WorkspaceDocument)? = null,
-    private val executeTool: suspend (AITool) -> com.ai.assistance.operit.data.model.ToolResult = { AIToolHandler.getInstance(context).executeTool(it) },
+    private val executeTool: suspend (AITool) -> com.ai.assistance.operit.data.model.ToolResult = context.applicationContext.let { app -> { AIToolHandler.getInstance(app).executeTool(it) } },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    private val callModel: suspend (AITool) -> com.ai.assistance.operit.data.model.ToolResult = { StandardChatManagerTool(context).callChatModel(it) },
-    private val officeFactory: suspend () -> DocumentOfficeEngine = { DocumentOfficeRuntime.engine(context) },
+    private val callModel: suspend (AITool) -> com.ai.assistance.operit.data.model.ToolResult = context.applicationContext.let { app -> { StandardChatManagerTool(app).callChatModel(it) } },
+    private val officeFactory: suspend () -> DocumentOfficeEngine = context.applicationContext.let { app -> { DocumentOfficeRuntime.engine(app) } },
 ) {
+    private val context = context.applicationContext
     private val storageLock = Mutex()
     private val root get() = File(context.noBackupFilesDir, "document_workbench")
     private var generation = 0L
     private var presentationSequence = 0L
     /** 入口意图：负数请求首页，正数请求已成功打开的正文；实际子页状态仍由 Host 持有。 */
-    var presentationRequest by mutableStateOf(0L); private set
+    var presentationRequest by mutableLongStateOf(0L); private set
     private var readingTargetSequence = 0L
     private var loadJob: Job? = null
     private var aiJob: Job? = null
@@ -107,7 +111,7 @@ internal class DocumentWorkspace internal constructor(
     var aiSource by mutableStateOf<DocumentAiSource?>(null); private set
     var proposal by mutableStateOf<DocumentRevision?>(null); private set
     var recent by mutableStateOf<List<RecentDocument>>(emptyList()); private set
-    var fontSize by mutableStateOf(18f); private set
+    var fontSize by mutableFloatStateOf(18f); private set
     var softWrap by mutableStateOf(true); private set
     var editorPreferences by mutableStateOf(DocumentEditorPreferences()); private set
     // 预览事务只存在于内存。其它事件写 state.json 时仍取事务开始前的已提交值。
@@ -117,7 +121,7 @@ internal class DocumentWorkspace internal constructor(
     var bookmarks by mutableStateOf<List<DocumentBookmark>>(emptyList()); private set
     var recoveryAvailable by mutableStateOf(false); private set
     var settingsReady by mutableStateOf(false); private set
-    var writeGeneration by mutableStateOf(0L); private set
+    var writeGeneration by mutableLongStateOf(0L); private set
     var officeEngine by mutableStateOf<DocumentOfficeEngine?>(null); private set
     // 与当前文档生命周期绑定；关闭瞬时提示不能抹掉画布无法打开的原因。
     var officeOpenError by mutableStateOf<String?>(null); private set
@@ -480,7 +484,7 @@ internal class DocumentWorkspace internal constructor(
                         })
                     }
                     loadOverride?.let { return@withContext it(source, name, environment, forceText) }
-                    val uri = Uri.parse(source)
+                    val uri = source.toUri()
                     val displayName = name ?: if (uri.scheme == "content") {
                         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                             if (it.moveToFirst()) it.getString(0) else null

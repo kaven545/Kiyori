@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager
 
+import androidx.core.net.toUri
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -839,7 +840,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
 }
 
 private fun storageBookmarkDisplayPath(rawUri: String): String {
-    val uri = Uri.parse(rawUri)
+    val uri = rawUri.toUri()
     if (uri.authority != "com.android.externalstorage.documents") return rawUri
     val document = runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return rawUri
     val volume = document.substringBefore(':')

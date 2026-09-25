@@ -17,7 +17,7 @@
     <string name="library_restore">Restore</string>
     <string name="library_graph">Relationships</string>
     <string name="library_graph_limit">The graph shows the first 200 results. Use the list for all results.</string>
-    <string name="library_count">%1$d items</string>
+    <string name="library_count">Items: %1$d</string>
     <string name="library_retry">Retry</string>
     <string name="library_import">Import document</string>
     <string name="library_new_memory">New memory</string>
@@ -96,14 +96,14 @@
     <string name="library_import_reading">Reading %1$d / %2$d</string>
     <string name="library_import_saving">Saving %1$d / %2$d · %3$s</string>
     <string name="library_import_failure_item">Item %1$d: %2$s</string>
-    <string name="library_import_summary">Saved %1$d, %2$d left to retry</string>
-    <string name="library_import_result">Document import: saved %1$d, %2$d left to retry</string>
+    <string name="library_import_summary">Saved: %1$d · Awaiting retry: %2$d</string>
+    <string name="library_import_result">Document import — Saved: %1$d · Awaiting retry: %2$d</string>
     <string name="library_settings_auto_hint">The automatic organisation switch applies immediately; other changes need Save.</string>
     <string name="library_space">Memory space</string>
     <string name="library_folders">Folders</string>
     <string name="library_link_node_missing">Entry is outside the current scope</string>
     <string name="library_folder_up">Go to parent folder</string>
-    <string name="library_folder_count">%1$d folders · %2$d items</string>
+    <string name="library_folder_count">Folders: %1$d · Items: %2$d</string>
     <string name="library_folder_empty">This location is empty</string>
     <string name="library_folder_empty_hint">Add an entry here, or create a subfolder first.</string>
     <string name="library_rebuild_requires_save">Save the cloud configuration before rebuilding the index.</string>
@@ -115,7 +115,7 @@
     <string name="library_diary_status_all">All statuses</string>
     <string name="library_diary_status_active">In progress</string>
     <string name="library_diary_status_closed">Completed</string>
-    <string name="library_diary_entries">%1$d entries</string>
+    <string name="library_diary_entries">Entries: %1$d</string>
     <string name="library_diary_append_hint">Note the progress, decision or evidence</string>
     <string name="library_diary_append_action">Add entry</string>
     <string name="library_diary_close">Close diary</string>

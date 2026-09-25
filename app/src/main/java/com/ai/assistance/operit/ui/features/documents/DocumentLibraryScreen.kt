@@ -44,7 +44,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
     var sort by rememberSaveable { mutableStateOf(DocumentListSort.RECENT) }
     var reverse by rememberSaveable { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
-    var selectedKeys by remember { mutableStateOf(arrayListOf<String>()) }
+    var selectedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
     var panel by remember { mutableStateOf<DocumentLibraryPanel?>(null) }
     var removal by remember { mutableStateOf<List<RecentDocument>?>(null) }
     var busyExit by remember { mutableStateOf(false) }

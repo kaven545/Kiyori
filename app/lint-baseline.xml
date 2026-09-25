@@ -14135,17 +14135,6 @@
     <issue
         id="ObsoleteSdkInt"
         message="Unnecessary; `SDK_INT` is always >= 26"
-        errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/FloatingWindowDelegate.kt"
-            line="199"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="ObsoleteSdkInt"
-        message="Unnecessary; `SDK_INT` is always >= 26"
         errorLine1="        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {"
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -15336,28 +15325,6 @@
             file="src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt"
             line="234"
             column="27"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="        listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0"
-        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt"
-            line="238"
-            column="19"/>
-    </issue>
-
-    <issue
-        id="FrequentlyChangingValue"
-        message="Reading a value annotated with @FrequentlyChangingValue inside composition"
-        errorLine1="        listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0"
-        errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt"
-            line="238"
-            column="58"/>
     </issue>
 
     <issue
@@ -17205,17 +17172,6 @@
         <location
             file="src/main/res/values/strings.xml"
             line="2274"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.pause` appears to be unused"
-        errorLine1="    &lt;string name=&quot;pause&quot;>暂停&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="2374"
             column="13"/>
     </issue>
 

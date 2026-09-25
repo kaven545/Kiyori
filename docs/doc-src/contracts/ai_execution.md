@@ -103,6 +103,17 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 
 ## 请求、终态与重放
 
+- `length` / `max_tokens` / `max_output_tokens` 是已知生成额度耗尽，不属于连接超时。
+  UI 明确说明思考也占用输出额度，并给出模型额度、上下文和思考强度的调整方向；截断的工具
+  参数不能执行或伪造闭合，安全部分仍由原 replay owner 保存。Chat 在传播终态前先记录同块真实 usage。
+- 当前 DeepSeek Flash/Pro 思考模型在未显式配置输出额度时采用 `393216` 上限，Chat、Responses
+  与 Anthropic Messages 使用各自字段；显式参数、未知模型及旧 `deepseek-chat/reasoner` 别名不被
+  擅自覆盖。依据 [DeepSeek Chat API](https://api-docs.deepseek.com/api/create-chat-completion/)
+  （2026-09-25 核对）的 384K 上限；网关能力与输入加输出的上下文容量仍由服务端验证，不自动换路或重发。
+  提高上限允许更长的生成，也可能增加耗时与费用；它不是保证完成的无限额度。
+- Chat 的 `reasoning_content` 保留独立空格、换行和制表分片，仅空字符串使用兼容 `reasoning`
+  字段；完整思考快照继续严格比较，不能因丢弃空白而误报分叉。
+
 - SSE 读取器保留 HTTP 断流前已消费的尾行，包括未带换行符的尾部；只交付实际字符，
   由 Provider 校验 JSON 与语义终态。真实完成事件可以结束等待，残缺 JSON 或只有正文不能
   冒充完成，原始传输异常继续传播。兼容 Responses 中断保留已观察到的 response ID，

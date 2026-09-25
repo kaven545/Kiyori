@@ -40,16 +40,22 @@ class KiyoriStartupExperienceSurfaceTest {
     }
 
     @Test
-    fun `onboarding redesign keeps the reference light dark and geometry tokens`() {
+    fun `onboarding uses shared light dark colors and retains reference geometry`() {
         val design = repositoryFile(
             "app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingDesign.kt",
         ).readText()
         listOf(
-            "0xFFF3F5F8", "0xFFFFFFFF", "0xFF2F6BFF", "0xFF0E1116", "0xFF171B22", "0xFF5E8DFF",
+            "resolveKiyoriColorScheme(isDark)", "resolveKiyoriSettingsColors(isDark)",
+            "background = settings.pageBackground", "surface = settings.cardBackground", "primary = scheme.primary",
             "TopBarHeight = 48", "ProgressHeight = 4", "ProgressGap = 6", "MapHeight = 104",
             "CardRadius = 16", "CardMinHeight = 122", "PrimaryButtonHeight = 50",
             "PrimaryButtonRadius = 15",
         ).forEach { token -> assertTrue(token, design.contains(token)) }
+        for (dark in listOf(false, true)) {
+            val actual = resolveKiyoriOnboardingColors(dark)
+            org.junit.Assert.assertEquals(com.kiyori.design.theme.resolveKiyoriColorScheme(dark).primary, actual.primary)
+            org.junit.Assert.assertEquals(com.kiyori.design.theme.resolveKiyoriSettingsColors(dark).pageBackground, actual.background)
+        }
     }
 
     @Test

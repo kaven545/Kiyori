@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -58,7 +60,7 @@ internal class DocumentPreviewStore(private val context: Context, private val di
     private suspend fun officeKey(row: RecentDocument, snapshot: File? = null): String {
         val checksum = MessageDigest.getInstance("SHA-256")
         val input = snapshot?.inputStream() ?: if (row.source.startsWith("content:"))
-            requireNotNull(context.contentResolver.openInputStream(Uri.parse(row.source))) else sourceFile(row).inputStream()
+            requireNotNull(context.contentResolver.openInputStream(row.source.toUri())) else sourceFile(row).inputStream()
         input.use { stream ->
             val buffer = ByteArray(32768); var total = 0L
             while (true) {
@@ -103,7 +105,7 @@ internal class DocumentPreviewStore(private val context: Context, private val di
                         directory.mkdirs()
                         File.createTempFile("preview-", ".snapshot", directory).also { local ->
                             temporary = local
-                            requireNotNull(context.contentResolver.openInputStream(Uri.parse(row.source))).use { input ->
+                            requireNotNull(context.contentResolver.openInputStream(row.source.toUri())).use { input ->
                                 local.outputStream().use { output ->
                                     val buffer = ByteArray(32768); var total = 0L
                                     while (true) {
@@ -152,7 +154,7 @@ internal class DocumentPreviewStore(private val context: Context, private val di
             val request = documentFirstPageTile(view) ?: return
             val tile = engine.renderTile(request) ?: return
             withContext(dispatcher) { lock.withLock {
-                val bitmap = Bitmap.createBitmap(request.pixelWidth, request.pixelHeight, Bitmap.Config.ARGB_8888)
+                val bitmap = createBitmap(request.pixelWidth, request.pixelHeight, Bitmap.Config.ARGB_8888)
                 bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(tile.androidRgba()))
                 val identity = officeKey(row, document.snapshot)
                 office[identity] = DocumentPreview(bitmap)
@@ -182,14 +184,14 @@ internal class DocumentPreviewStore(private val context: Context, private val di
             require(renderer.pageCount > 0) { "PDF 没有页面" }
             renderer.openPage(0).use { page ->
                 val scale = 360f / maxOf(page.width, page.height)
-                Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
+                createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
                     it.eraseColor(Color.WHITE); page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 }
             }
         }
     }
 
-    private fun text(content: String): Bitmap = Bitmap.createBitmap(360, 240, Bitmap.Config.ARGB_8888).also { bitmap ->
+    private fun text(content: String): Bitmap = createBitmap(360, 240, Bitmap.Config.ARGB_8888).also { bitmap ->
         bitmap.eraseColor(Color.WHITE)
         val canvas = Canvas(bitmap); canvas.translate(16f, 14f)
         val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 40, 40); textSize = 13f }
@@ -199,8 +201,8 @@ internal class DocumentPreviewStore(private val context: Context, private val di
 }
 
 @Composable
-internal fun DocumentFirstPage(workspace: DocumentWorkspace, row: RecentDocument, opened: WorkspaceDocument? = null,
-    modifier: Modifier = Modifier) {
+internal fun DocumentFirstPage(workspace: DocumentWorkspace, row: RecentDocument, modifier: Modifier = Modifier,
+    opened: WorkspaceDocument? = null) {
     val preview by produceState<DocumentPreview?>(null, row.recordKey(), opened?.id, opened?.revision, workspace.previews.revision) {
         value = null
         value = workspace.previews.load(row, opened)

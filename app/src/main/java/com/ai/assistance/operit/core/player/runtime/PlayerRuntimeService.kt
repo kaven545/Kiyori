@@ -38,6 +38,7 @@ internal class PlayerRuntimeService : Service() {
     private var currentMediaSource: String? = null
     private var lastMediaIdentitySnapshot: PlayerRuntimeMediaIdentitySnapshot? = null
     private var progressRunning = false
+    private var lastPlaybackSnapshot: PlayerRuntimePlaybackSnapshot? = null
     private var thumbnailWorkerRunning = false
     private var pendingThumbnailRequest: PendingThumbnailRequest? = null
     private var activeThumbnailRequest: PendingThumbnailRequest? = null
@@ -226,12 +227,15 @@ internal class PlayerRuntimeService : Service() {
                                 fullVideoCacheFileBytes = progress.fullVideoCacheFileBytes,
                                 fullVideoCacheExpectedBytes = progress.fullVideoCacheExpectedBytes,
                             )
+                        // 暂停/缓冲稳定时不重复跨进程传输同一快照；仍定期读取缓存和网络变化。
+                        if (snapshot == lastPlaybackSnapshot) return@onSuccess
                         emit { currentCallback, generation, sequence ->
                             currentCallback.onPlaybackSnapshot(
                                 generation,
                                 sequence,
                                 snapshot,
                             )
+                            lastPlaybackSnapshot = snapshot
                         }
                     }
                     .onFailure { error ->
@@ -256,6 +260,7 @@ internal class PlayerRuntimeService : Service() {
                 runtimeHandler.post {
                     this@PlayerRuntimeService.callback = callback
                     callbackGeneration = runtimeGeneration
+                    lastPlaybackSnapshot = null
                 }
             }
 
@@ -352,6 +357,7 @@ internal class PlayerRuntimeService : Service() {
                             }
                         }
                     currentLoadCommandId = commandId
+                    lastPlaybackSnapshot = null
                     currentMediaSource = target
                     lastMediaIdentitySnapshot = null
                     pendingThumbnailRequest?.temporaryFile?.delete()
@@ -872,6 +878,7 @@ internal class PlayerRuntimeService : Service() {
 
     private fun stopProgressEmitter() {
         progressRunning = false
+        lastPlaybackSnapshot = null
         if (::runtimeHandler.isInitialized) {
             runtimeHandler.removeCallbacks(progressEmitter)
         }

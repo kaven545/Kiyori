@@ -2049,7 +2049,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="select_api_provider_title">Pilih Penyedia API</string>
     <string name="search_providers">Cari penyedia</string>
     <string name="max_tokens_name">Jumlah Token Maksimum</string>
-    <string name="max_tokens_description">Mengontrol jumlah maksimum token yang dihasilkan AI setiap kali</string>
+    <string name="max_tokens_description">Membatasi token yang dihasilkan, termasuk penalaran. Batas rendah dapat habis sebelum jawaban. Batas lebih tinggi dapat menambah waktu dan biaya, dalam batas konteks model.</string>
 
     <string name="parameter_default_value">Nilai default</string>
     <string name="parameter_name_required">Nama parameter tidak boleh kosong</string>
@@ -3769,7 +3769,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="memory_embedding_error_invalid_first_item">Respons vektor data[0] bukan objek: %1$s</string>
 
     <string name="model_param_max_tokens">Jumlah Token Maksimum</string>
-    <string name="model_param_max_tokens_desc">Mengontrol jumlah maksimum token yang dihasilkan AI setiap kali</string>
+    <string name="model_param_max_tokens_desc">Membatasi token yang dihasilkan, termasuk penalaran. Batas rendah dapat habis sebelum jawaban. Batas lebih tinggi dapat menambah waktu dan biaya, dalam batas konteks model.</string>
     <string name="model_param_temperature">Temperatur</string>
     <string name="model_param_temperature_desc">Mengontrol keacakan output. Nilai lebih rendah lebih deterministik, nilai lebih tinggi lebih acak</string>
     <string name="model_param_top_p">Sampling Top-P</string>
@@ -5399,9 +5399,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="web_session_diagnostics_detail_host">Halaman</string>
     <string name="web_session_network_log_empty">Belum ada permintaan jaringan untuk halaman ini</string>
     <string name="web_session_network_log_empty_filter">Tidak ada permintaan jaringan untuk filter ini</string>
-    <plurals name="web_session_network_log_count">
-        <item quantity="other">%1$d permintaan</item>
-    </plurals>
     <string name="web_session_network_log_clear">Hapus</string>
     <string name="web_session_network_log_search_hint">Cari URL atau metode permintaan</string>
     <string name="web_session_network_log_filter_all">Semua</string>
@@ -5505,9 +5502,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="browser_download_result_open">Buka file</string>
     <string name="web_session_download_confirm_destination">Simpan ke: %1$s</string>
     <string name="web_session_history_title">Riwayat</string>
-    <plurals name="web_session_history_count">
-        <item quantity="other">%1$d item</item>
-    </plurals>
     <string name="web_session_history_delete">Hapus</string>
     <string name="web_session_history_search_hint">Cari judul, tautan, atau halaman sumber</string>
     <string name="web_session_history_filter_all">Semua</string>
@@ -6254,4 +6248,5 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_history_pinned_state">Disematkan</string>
     <string name="chat_history_locked_state">Dikunci</string>
     <string name="chat_history_streaming_state">Sedang menghasilkan</string>
+    <string name="message_output_token_limit">Generasi mencapai batas token keluaran atau panjang konteks. Penalaran juga memakai token keluaran; ini bukan batas waktu koneksi. Naikkan token keluaran maksimum di pengaturan model, persingkat konteks, atau kurangi tingkat penalaran sebelum melanjutkan. Alat yang belum lengkap tidak akan dijalankan.</string>
 </resources>

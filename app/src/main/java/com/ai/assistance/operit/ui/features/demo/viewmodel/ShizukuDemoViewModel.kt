@@ -195,7 +195,6 @@ class ShizukuDemoViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Cleanup when ViewModel is cleared */
     override fun onCleared() {
-        super.onCleared()
         stateManager.cleanup()
     }
 

@@ -2078,7 +2078,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="select_api_provider_title">Escolha o provedor de API</string>
     <string name="search_providers">Provedor de pesquisa</string>
     <string name="max_tokens_name">Número máximo de tokens gerados</string>
-    <string name="max_tokens_description">Controle o número máximo de tokens gerados pela IA de cada vez</string>
+    <string name="max_tokens_description">Limita os tokens gerados, incluindo o raciocínio. Um limite baixo pode acabar antes da resposta. Aumentá-lo pode elevar o tempo e o custo, dentro do limite de contexto do modelo.</string>
     <string name="temperature_name">temperatura</string>
     <string name="temperature_description">Controle a aleatoriedade da saída. Valores mais baixos são mais determinísticos, valores mais altos são mais aleatórios</string>
     <string name="top_p_name">Amostragem Top-P</string>
@@ -3491,7 +3491,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="pkg_tool_list">Lista de ferramentas</string>
     <string name="pkg_no_tools">Nenhuma ferramenta disponível ainda</string>
     <string name="model_param_max_tokens">Número máximo de tokens gerados</string>
-    <string name="model_param_max_tokens_desc">Controle o número máximo de tokens gerados pela IA de cada vez</string>
+    <string name="model_param_max_tokens_desc">Limita os tokens gerados, incluindo o raciocínio. Um limite baixo pode acabar antes da resposta. Aumentá-lo pode elevar o tempo e o custo, dentro do limite de contexto do modelo.</string>
     <string name="model_param_temperature">temperatura</string>
     <string name="model_param_temperature_desc">Controle a aleatoriedade da saída. Valores mais baixos são mais determinísticos, valores mais altos são mais aleatórios</string>
     <string name="model_param_top_p">Amostragem Top-P</string>
@@ -5266,11 +5266,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="web_session_diagnostics_detail_host">Página</string>
     <string name="web_session_network_log_empty">Esta página ainda não tem solicitações de rede registradas</string>
     <string name="web_session_network_log_empty_filter">Nenhuma solicitação de rede corresponde a este filtro</string>
-    <plurals name="web_session_network_log_count">
-        <item quantity="one">%1$d solicitações</item>
-        <item quantity="many">%1$d solicitações</item>
-        <item quantity="other">%1$d solicitações</item>
-    </plurals>
     <string name="web_session_network_log_clear">Limpar</string>
     <string name="web_session_network_log_search_hint">Pesquisar URLs ou métodos de solicitação</string>
     <string name="web_session_network_log_filter_all">Tudo</string>
@@ -5376,11 +5371,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="browser_download_result_open">Abrir arquivo</string>
     <string name="web_session_download_confirm_destination">Salvar em: %1$s</string>
     <string name="web_session_history_title">Histórico</string>
-    <plurals name="web_session_history_count">
-        <item quantity="one">%1$d itens</item>
-        <item quantity="many">%1$d itens</item>
-        <item quantity="other">%1$d itens</item>
-    </plurals>
     <string name="web_session_history_delete">Excluir</string>
     <string name="web_session_history_search_hint">Pesquisar título, link ou página de origem</string>
     <string name="web_session_history_filter_all">Todos</string>
@@ -6137,4 +6127,5 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="chat_history_pinned_state">Fixada</string>
     <string name="chat_history_locked_state">Bloqueada</string>
     <string name="chat_history_streaming_state">Gerando</string>
+    <string name="message_output_token_limit">A geração atingiu o limite de tokens de saída ou de contexto. O raciocínio também consome tokens de saída; não é um tempo limite de conexão. Aumente o máximo de tokens nas configurações do modelo, reduza o contexto ou o esforço de raciocínio antes de continuar. Ferramentas incompletas não serão executadas.</string>
 </resources>

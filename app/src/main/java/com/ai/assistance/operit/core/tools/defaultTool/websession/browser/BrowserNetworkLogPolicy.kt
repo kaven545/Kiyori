@@ -332,16 +332,18 @@ internal fun normalizeBrowserResourceIdentityUrl(url: String): String {
             } else {
                 uri.port
             }
-        URI(
-                scheme,
-                uri.userInfo,
-                host,
-                port,
-                uri.rawPath.orEmpty().ifBlank { "/" },
-                uri.rawQuery,
-                null,
-            )
-            .toASCIIString()
+        // 多参数 URI 构造器接收未转义 path/query，会把已有 % 再编码为 %25。
+        // 只规范 scheme/host/port，签名查询与编码路径必须保持原字节且规范化幂等。
+        val authority = buildString {
+            uri.rawUserInfo?.let { append(it).append('@') }
+            append(host)
+            if (port >= 0) append(':').append(port)
+        }
+        URI(buildString {
+            append(scheme).append("://").append(authority)
+            append(uri.rawPath.orEmpty().ifBlank { "/" })
+            uri.rawQuery?.let { append('?').append(it) }
+        }).toASCIIString()
     }.getOrElse {
         trimmed.substringBefore('#')
     }

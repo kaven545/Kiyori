@@ -407,6 +407,7 @@ M05A1_DECLARATION_OWNERS = {
 }
 M05A1_EXPECTED_IMPORT_CONSUMERS = {
     "KiyoriBrowserTheme": {
+        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentViewerShell.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
@@ -542,9 +543,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 75
-M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 4
-M05A2_CONSUMER_IMPORT_COUNT = 131
+M05A2_PRODUCTION_CONSUMER_COUNT = 76
+M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
+M05A2_CONSUMER_IMPORT_COUNT = 133
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -567,8 +568,8 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
     "FF163044",
     "FF67D7A5",
     "FF17382D",
-    "FFB7A7FF",
-    "FF2D254A",
+    "FF8CB5FF",
+    "FF26364F",
     "FFFFB76A",
     "FF432B16",
     "FFFF8A8A",
@@ -581,8 +582,8 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
     "FFE8F3FE",
     "FF16734F",
     "FFE6F5EE",
-    "FF7056D9",
-    "FFF0ECFF",
+    "FF2B5FAF",
+    "FFEAF1FF",
     "FFA85A12",
     "FFFFF0DF",
     "FFBA3A42",

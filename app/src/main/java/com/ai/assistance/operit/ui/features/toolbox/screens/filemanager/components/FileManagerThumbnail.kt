@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.scale
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.media.MediaMetadataRetriever
@@ -91,10 +93,10 @@ private class FileManagerVideoFrameFetcher(private val source: FileManagerVideoF
                 // API 26 只能先取帧；按实际帧尺寸立即缩小并回收原位图，避免缓存原始 4K 画面。
                 val (scaledWidth, scaledHeight) = fileManagerVideoDecodeSize(decoded.width, decoded.height, 0, source.pixels)
                 if (decoded.width != scaledWidth || decoded.height != scaledHeight) {
-                    frame = Bitmap.createScaledBitmap(decoded, scaledWidth, scaledHeight, true)
+                    frame = decoded.scale(scaledWidth, scaledHeight, true)
                     if (frame !== decoded) decoded.recycle()
                 }
-                val result = DrawableResult(BitmapDrawable(options.context.resources, checkNotNull(frame)), true, DataSource.DISK)
+                val result = DrawableResult(checkNotNull(frame).toDrawable(options.context.resources), true, DataSource.DISK)
                 frame = null // 成功发布后由 Coil 管理，取消或异常路径才在本地回收。
                 result
             } finally {

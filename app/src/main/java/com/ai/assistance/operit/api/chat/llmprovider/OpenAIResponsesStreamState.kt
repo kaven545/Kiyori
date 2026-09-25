@@ -328,7 +328,8 @@ internal class OpenAIResponsesMissingTerminalException(message: String) : IOExce
 internal class OpenAIResponsesTerminalException(
     val eventType: String,
     message: String,
-) : IOException(message)
+    cause: Throwable? = null,
+) : IOException(message, cause)
 
 internal class OpenAIResponsesTransportInterruptedException(
     val responseId: String,

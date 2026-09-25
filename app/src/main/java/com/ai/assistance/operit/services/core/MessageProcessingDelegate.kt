@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.services.core
 
+import com.ai.assistance.operit.api.chat.llmprovider.isModelOutputLimit
+
 import android.content.Context
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.ChatUtils
@@ -2428,6 +2430,8 @@ class MessageProcessingDelegate(
                 if (responsesFailure.responseStarted) R.string.message_responses_stream_interrupted
                 else R.string.message_responses_submission_unknown
             )
+            else if (error.isModelOutputLimit())
+                context.getString(R.string.message_output_token_limit)
             else error.message
                 ?.takeIf { it.isNotBlank() }
                 ?: error::class.java.simpleName

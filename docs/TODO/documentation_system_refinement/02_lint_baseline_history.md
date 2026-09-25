@@ -3,6 +3,22 @@
 本文保留已记录的基线演进，2026-09-12 从 CI 入口迁入并补充本轮交集证据。
 版本、数量与摘要只描述各次观察，不是当前报告。现行维护入口见 [CI 指南](../../../ci/README.md#android-lint-基线)。
 
+## 2026-09-25 可靠性与性能轮次交集
+
+起点 `main@1e214b428f6011cdc9685a061e9615ccee06cc81`，AGP 9.3.1 / Gradle 9.7.1。
+冻结源码后生成独立 `app/build/lint-baseline-current.xml`，完整清单 3076 条；不将当前新诊断
+合并到正式 baseline。结构化交集 `retained=2993 / stale=4 / current-only=83`，仅删除
+1 条 ObsoleteSdkInt、2 条 FrequentlyChangingValue、1 条 UnusedResources 的失效记录。
+
+新 SHA-256 为 `c039fdf3990e5911bb3193534c8e44d1bdfc1508df4fe69b7d6a6d227b792bfd`，
+归一化检查与 3 项脚本测试通过。先前分析期间源码变化的一次运行已停止且未产出可用清单。
+完整清单生成后，另修缩进和 URI KTX 两项；最终根 Lint 与 APK 以
+[运行性能专项](../runtime_performance_refinement/index.md) 的实际收尾证据为准。
+
+2993 条 baseline 仍包括历史 Compose 资源读取、翻译、命名和样式等技术债；本轮通过新增错误
+门槛不表示全仓零问题。固定依赖版本、ARM64 范围、同步持久化返回值和 Application Context
+相关提示分别保留审阅说明，不新增 suppression 或扩大基线。
+
 ## 2026-09-17 未使用字符串清理与翻译补齐
 
 在 `main@0a7ff5dd4` 基础上删除 1690 个无消费者的字符串资源、补齐 861 条缺失翻译、

@@ -256,7 +256,7 @@ internal fun rememberDeviceStorageCapacity(
     writing: Boolean = false,
 ): KiyoriDeviceStorageCapacityState {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
+    var resumeKey by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) resumeKey++

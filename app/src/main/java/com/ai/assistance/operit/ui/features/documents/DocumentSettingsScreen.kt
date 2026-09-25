@@ -120,7 +120,7 @@ private fun <T> documentPreferenceSelection(title: String, current: T, values: L
 
 @Composable
 internal fun DocumentCreateDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var templateIndex by rememberSaveable { mutableStateOf(0) }
+    var templateIndex by rememberSaveable { mutableIntStateOf(0) }
     val template = documentTemplates[templateIndex]
     var name by rememberSaveable { mutableStateOf(template.name) }
     val valid = name.isNotBlank() && DocumentKind.detect(name)?.editable == true && name.none { it == '/' || it == '\\' || it.code < 32 }

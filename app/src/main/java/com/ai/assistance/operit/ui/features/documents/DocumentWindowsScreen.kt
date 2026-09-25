@@ -159,7 +159,7 @@ private fun WindowCard(workspace: DocumentWorkspace, row: RecentDocument, docume
         border = BorderStroke(if (active) 2.dp else 1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
         Column {
             Box {
-                DocumentFirstPage(workspace, row, document)
+                DocumentFirstPage(workspace, row, opened = document)
                 Surface(Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp), shape = CircleShape,
                     color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface) {
                     Box(contentAlignment = Alignment.Center) { Text(number.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }

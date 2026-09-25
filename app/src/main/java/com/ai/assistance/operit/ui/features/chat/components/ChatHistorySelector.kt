@@ -1183,6 +1183,7 @@ fun ChatHistorySelector(
 
     val unboundCharacterText = stringResource(R.string.unbound_character_card)
     val groupPrefix = stringResource(R.string.character_group_binding_prefix)
+    val bindingResources = LocalResources.current
     val flatItems =
             remember(
                     filteredHistories,
@@ -1194,6 +1195,7 @@ fun ChatHistorySelector(
                     availableCharacterGroups,
                     groupNameById,
                     groupPrefix,
+                    bindingResources,
                     historyDisplayMode,
                     activePrompt,
                     availableCharacterCards,
@@ -1219,7 +1221,7 @@ fun ChatHistorySelector(
                                     if (!groupName.isNullOrBlank()) {
                                         "$groupPrefix: $groupName"
                                     } else {
-                                        context.getString(R.string.missing_character_group_id, groupId)
+                                        bindingResources.getString(R.string.missing_character_group_id, groupId)
                                     }
                                 return BindingBucket(
                                     key = "binding::group::$groupId",

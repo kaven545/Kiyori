@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** 单一语音队列。准备运行在 IO，播放器及全部状态操作固定到主线程。 */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class QueuedTtsPlayback(
     private val context: Context,
     private val prepareAudio: suspend (Request) -> Audio?,

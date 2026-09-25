@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -119,7 +120,7 @@ private fun DocumentPdfPage(file: File, index: Int, size: DocumentPdfPageSize) {
                         renderer.openPage(index).use { page ->
                             val factor = minOf(1800f / maxOf(page.width, page.height).coerceAtLeast(1),
                                 kotlin.math.sqrt(3_000_000f / (page.width.toFloat() * page.height).coerceAtLeast(1f)))
-                            Bitmap.createBitmap((page.width * factor).toInt().coerceAtLeast(1),
+                            createBitmap((page.width * factor).toInt().coerceAtLeast(1),
                                 (page.height * factor).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
                                 it.eraseColor(android.graphics.Color.WHITE)
                                 page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

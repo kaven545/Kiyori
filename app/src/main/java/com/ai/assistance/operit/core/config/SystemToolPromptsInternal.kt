@@ -32,9 +32,9 @@ object SystemToolPromptsInternal {
                                 listOf(
                                     ToolParameterSchema(name = "path", type = "string", description = "file path", required = true),
                                     ToolParameterSchema(name = "environment", type = "string", description = "optional, same as read_file environment", required = false),
-                                    ToolParameterSchema(name = "type", type = "string", description = "operation type: replace | delete | create", required = true),
+                                    ToolParameterSchema(name = "type", type = "string", description = "operation type: replace | delete | create | overwrite", required = true),
                                     ToolParameterSchema(name = "old", type = "string", description = "the exact content to be matched and replaced/deleted (required for replace/delete)", required = false),
-                                    ToolParameterSchema(name = "new", type = "string", description = "the new content to insert (required for replace/create)", required = false)
+                                    ToolParameterSchema(name = "new", type = "string", description = "the new content (required for replace/create/overwrite; overwrite accepts empty content)", required = false)
                                 ),
                             details = """
   - **How it works**:
@@ -46,11 +46,12 @@ object SystemToolPromptsInternal {
       - `replace`: replace the matched `old` content with `new`
       - `delete`: delete the matched `old` content
       - `create`: create the file when it does not exist (write `new` as full file content)
+      - `overwrite`: rewrite an existing file with complete `new` content; optional `old` must exactly equal the complete current file
     - `old`: required for `replace` / `delete`
-    - `new`: required for `replace` / `create`
+    - `new`: required for `replace` / `create` / `overwrite`
 
   - **CRITICAL RULES**:
-    1. **If you need to rewrite a whole existing file**: do **NOT** use apply_file to overwrite it. Instead, call `delete_file` first, then use `apply_file` with `type=create`.
+    1. **If you need to rewrite a whole existing file**: use `type=overwrite` with its complete new content. Never delete the original first. Read/check the destination before generating a large file; `create` never intentionally overwrites an existing file.
     2. **If you need to modify an existing file**: you **MUST** use `type=replace` (or `type=delete`) and provide `old` / `new`. Do **NOT** delete the whole file and rewrite it.
 """
                         ),
@@ -3078,9 +3079,9 @@ object SystemToolPromptsInternal {
                                 listOf(
                                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
                                     ToolParameterSchema(name = "environment", type = "string", description = "可选，同 read_file 的 environment", required = false),
-                                    ToolParameterSchema(name = "type", type = "string", description = "操作类型：replace | delete | create", required = true),
+                                    ToolParameterSchema(name = "type", type = "string", description = "操作类型：replace | delete | create | overwrite", required = true),
                                     ToolParameterSchema(name = "old", type = "string", description = "用于匹配/替换/删除的原始内容（replace/delete必填）", required = false),
-                                    ToolParameterSchema(name = "new", type = "string", description = "要插入的新内容（replace/create必填）", required = false)
+                                    ToolParameterSchema(name = "new", type = "string", description = "新内容（replace/create/overwrite必填；overwrite允许空内容）", required = false)
                                 ),
                             details = """
   - **工作原理**:
@@ -3092,11 +3093,12 @@ object SystemToolPromptsInternal {
       - `replace`: 用 `new` 替换匹配到的 `old`
       - `delete`: 删除匹配到的 `old`
       - `create`: 当文件不存在时创建文件（用 `new` 作为完整文件内容）
+      - `overwrite`: 用完整 `new` 重写已有文件；可选 `old` 必须与当前完整文件精确一致
     - `old`: `replace` / `delete` 必填
-    - `new`: `replace` / `create` 必填
+    - `new`: `replace` / `create` / `overwrite` 必填
 
   - **关键规则**:
-    1. **如果需要重写整个已存在文件**：不要用 apply_file 直接覆盖。请先 `delete_file`，再使用 `apply_file` 且 `type=create`。
+    1. **如果需要重写整个已存在文件**：使用 `type=overwrite` 和完整新内容，绝不要先删除原文件。生成大文件前先读取或检查目标；`create` 不用于覆盖已有文件。
     2. **如果需要修改已存在文件**：必须用 `type=replace`（或 `type=delete`）并提供 `old/new`（或 `old`）。不要删除整个文件再重写。
 """
                         ),

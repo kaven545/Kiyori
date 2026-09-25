@@ -73,7 +73,7 @@ class FileBindingService(context: Context) {
     ): Pair<String, String> {
         if (originalContent.isNotEmpty() && !aiGeneratedCode.contains("[START-")) {
             val errorMsg =
-                "If you want to rewrite an entire existing file: please delete_file first then use apply_file with type=create (do not overwrite directly)." +
+                "If you want to rewrite an entire existing file: use apply_file with type=overwrite and complete new content; never delete the original first. " +
                 "If you want to modify a file: please use apply_file with type=replace/delete and provide old/new (or old)."
             AppLogger.w(TAG, "Refusing full overwrite for existing content without structured edit blocks. $errorMsg")
             return Pair(originalContent, errorMsg)
@@ -157,10 +157,17 @@ class FileBindingService(context: Context) {
      * @param modified The modified text content.
      * @return A formatted string representing the unified diff.
      */
-    fun generateUnifiedDiff(original: String, modified: String): String {
+    fun generateUnifiedDiff(original: String, modified: String, fullReplacement: Boolean = false): String {
+        if (original == modified) return "No changes detected (files are identical)"
         val originalLines = if (original.isEmpty()) emptyList() else original.lines()
         val modifiedLines = if (modified.isEmpty()) emptyList() else modified.lines()
-        val patch = DiffUtils.diff(originalLines, modifiedLines)
+        // 显式整文件重写直接展示整块变化，避免对完全不同的大文件做平方级最短编辑搜索。
+        val patch = if (fullReplacement) com.github.difflib.patch.Patch<String>().apply {
+            addDelta(com.github.difflib.patch.ChangeDelta(
+                com.github.difflib.patch.Chunk(0, originalLines),
+                com.github.difflib.patch.Chunk(0, modifiedLines),
+            ))
+        } else DiffUtils.diff(originalLines, modifiedLines)
 
         if (patch.deltas.isEmpty()) {
             return "No changes detected (files are identical)"

@@ -2,6 +2,7 @@ package com.ai.assistance.operit.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /**
  * Central provider for environment-like configuration values used by tool packages.
@@ -80,14 +81,13 @@ class EnvPreferences private constructor(context: Context) {
     /** Replace all stored environment values with the given map. */
     @Synchronized
     fun setAllEnv(variables: Map<String, String>) {
-        val editor = prefs.edit().clear()
-        variables.forEach { (k, v) ->
-            val key = k.trim()
-            if (key.isNotEmpty()) {
-                editor.putString(key, v)
+        prefs.edit {
+            clear()
+            variables.forEach { (k, v) ->
+                val key = k.trim()
+                if (key.isNotEmpty()) putString(key, v)
             }
         }
-        editor.apply()
     }
 
     /** 在 IO 调用；校验与批次写入共用所有写入口的锁，失败不报告保存成功。 */

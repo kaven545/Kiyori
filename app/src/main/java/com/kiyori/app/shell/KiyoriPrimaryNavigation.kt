@@ -155,6 +155,7 @@ internal fun KiyoriPrimaryRootPage(
     onOpenDownloadSettings: () -> Unit,
     onOpenFileManagerLocation: (path: String, environment: String?) -> Unit,
     onOpenCategory: (FileManagerCategory) -> Unit,
+    modifier: Modifier = Modifier,
     categoryCounts: Map<FileManagerCategory, Int> = emptyMap(),
     fileManager: FileManagerViewModel? = null,
     fileHomePage: String? = null,
@@ -168,7 +169,6 @@ internal fun KiyoriPrimaryRootPage(
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     when (destination) {
         PrimaryDestination.MINI_APP_HOME -> {

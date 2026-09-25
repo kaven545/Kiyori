@@ -12,6 +12,9 @@ import java.net.URISyntaxException
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,33 +50,33 @@ internal class WebSessionHistoryStore private constructor(private val context: C
     }
 
     val bookmarksFlow: Flow<List<WebSessionBookmark>> =
-        context.webSessionHistoryDataStore.data.map { preferences ->
-            decodeBookmarks(preferences[KEY_BOOKMARKS])
+        context.webSessionHistoryDataStore.data.map { it[KEY_BOOKMARKS] }.distinctUntilChanged().map { encoded ->
+            decodeBookmarks(encoded)
                 .sortedWith(compareBy<WebSessionBookmark> { it.order }.thenByDescending { it.updatedAt })
-        }
+        }.flowOn(Dispatchers.Default)
 
     val bookmarkFoldersFlow: Flow<List<WebSessionBookmarkFolder>> =
-        context.webSessionHistoryDataStore.data.map { preferences ->
-            decodeBookmarkFolders(preferences[KEY_BOOKMARK_FOLDERS])
+        context.webSessionHistoryDataStore.data.map { it[KEY_BOOKMARK_FOLDERS] }.distinctUntilChanged().map { encoded ->
+            decodeBookmarkFolders(encoded)
                 .sortedWith(compareBy<WebSessionBookmarkFolder> { it.order }.thenBy { it.createdAt })
-        }
+        }.flowOn(Dispatchers.Default)
 
     val historyFlow: Flow<List<WebSessionHistoryEntry>> =
-        context.webSessionHistoryDataStore.data.map { preferences ->
-            decodeHistory(preferences[KEY_HISTORY])
+        context.webSessionHistoryDataStore.data.map { it[KEY_HISTORY] }.distinctUntilChanged().map { encoded ->
+            decodeHistory(encoded)
                 .sortedByDescending { it.visitedAt }
-        }
+        }.flowOn(Dispatchers.Default)
 
     val searchEngineFlow: Flow<WebSessionSearchEngine> =
-        context.webSessionHistoryDataStore.data.map { preferences ->
-            WebSessionSearchEngine.fromId(preferences[KEY_SEARCH_ENGINE])
+        context.webSessionHistoryDataStore.data.map { it[KEY_SEARCH_ENGINE] }.distinctUntilChanged().map {
+            WebSessionSearchEngine.fromId(it)
         }
 
     val searchHistoryFlow: Flow<List<WebSessionSearchRecord>> =
-        context.webSessionHistoryDataStore.data.map { preferences ->
-            decodeSearchHistory(preferences[KEY_SEARCH_HISTORY])
+        context.webSessionHistoryDataStore.data.map { it[KEY_SEARCH_HISTORY] }.distinctUntilChanged().map { encoded ->
+            decodeSearchHistory(encoded)
                 .sortedByDescending { it.createdAt }
-        }
+        }.flowOn(Dispatchers.Default)
 
     suspend fun recordVisit(url: String, title: String, isReload: Boolean) {
         val normalizedUrl = normalizeUrl(url) ?: return

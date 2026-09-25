@@ -438,7 +438,6 @@ class UIDebuggerViewModel : ViewModel() {
      * ViewModel清理时停止监听
      */
     override fun onCleared() {
-        super.onCleared()
         viewModelScope.launch {
             currentActionListener?.stopListening()
             currentActionListener = null

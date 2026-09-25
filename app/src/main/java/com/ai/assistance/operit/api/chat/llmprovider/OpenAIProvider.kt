@@ -575,6 +575,7 @@ open class OpenAIProvider(
         if (!useResponsesApi && DeepSeekModelContract.applies(providerType, modelName)) {
             val request = JSONObject(jsonString)
             request.put("thinking", JSONObject().put("type", if (enableThinking) "enabled" else "disabled"))
+            DeepSeekModelContract.applyThinkingOutputLimit(request, modelName, enableThinking, responses = false)
             if (enableThinking && !request.has("reasoning_effort")) {
                 val quality = runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
                 request.put("reasoning_effort", DeepSeekReasoningPolicy.effort(quality))
@@ -1549,7 +1550,7 @@ open class OpenAIProvider(
         checkCancellation(context, session, exception)
 
         // 明确终态与本地解析错误不是“是否提交未知”；不能用网络重试改变这些事实。
-        if (exception is OpenAIResponsesTerminalException ||
+        if (exception.isModelOutputLimit() || exception is OpenAIResponsesTerminalException ||
             exception is OpenAIResponsesProtocolException ||
             exception is OpenAIResponsesEventProcessingException
         ) {
@@ -2541,9 +2542,12 @@ open class OpenAIProvider(
                         ?: responseObj?.optString("status", "")
                             ?.takeIf { it.isNotBlank() }
                         ?: eventType
+                applyUsageToCounters(responseObj?.optJSONObject("usage"), onTokensUpdated)
                 throw OpenAIResponsesTerminalException(
                     eventType = eventType,
-                    message = context.getString(R.string.openai_error_response_failed, details)
+                    message = context.getString(R.string.openai_error_response_failed, details),
+                    cause = if (eventType == "response.incomplete" && details == "max_output_tokens")
+                        ModelOutputLimitException("RESPONSES_INCOMPLETE: max_output_tokens") else null,
                 )
             }
         }
@@ -2597,6 +2601,9 @@ open class OpenAIProvider(
         }
 
         // 截断和过滤不是成功终态；关闭尚未完整的工具 XML 会使其提前进入副作用执行。
+        if (normalizedFinishReason == "length") {
+            throw ModelOutputLimitException("AI_CHAT_INCOMPLETE: finish_reason=length")
+        }
         require(normalizedFinishReason in setOf("stop", "tool_calls", "function_call")) {
             "AI_CHAT_INCOMPLETE: finish_reason=$normalizedFinishReason"
         }
@@ -2705,9 +2712,7 @@ open class OpenAIProvider(
             }
 
             // 处理内容
-            val reasoningContent = delta.optString("reasoning_content", "").ifBlank {
-                delta.optString("reasoning", "")
-            }
+            val reasoningContent = OpenAIResponseTerminalPolicy.chatReasoning(delta)
             val regularContent = delta.optString("content", "")
             processContentDelta(reasoningContent, regularContent, state, emitter)
         }
@@ -2715,9 +2720,7 @@ open class OpenAIProvider(
         run {
             val message = choice.optJSONObject("message")
             if (message != null) {
-                val reasoningContent = message.optString("reasoning_content", "").ifBlank {
-                    message.optString("reasoning", "")
-                }
+                val reasoningContent = OpenAIResponseTerminalPolicy.chatReasoning(message)
                 val regularContent = message.optString("content", "")
 
                 // 先处理思考内容（如果有）
@@ -2736,10 +2739,11 @@ open class OpenAIProvider(
                 }
             }
         }
+        // DeepSeek 把真实 usage 放在 length 终态同块；必须先入账再传播截断。
+        applyUsageToCounters(usage, onTokensUpdated)
         if (!choice.isNull("finish_reason")) {
             handleFinishReason(choice.optString("finish_reason"), state)
         }
-        applyUsageToCounters(usage, onTokensUpdated)
     }
 
     /**
@@ -3800,7 +3804,14 @@ open class OpenAIProvider(
                                 val jsonResponse = JSONObject(responseText)
                                 throwIfOpenAiErrorPayload(context, jsonResponse)
                                 val handledImages = tryHandleOpenAiImageResponse(jsonResponse, emitter, null)
-                                if (!handledImages) OpenAIResponseTerminalPolicy.requireComplete(jsonResponse, useResponsesApi)
+                                if (!handledImages) {
+                                    try {
+                                        OpenAIResponseTerminalPolicy.requireComplete(jsonResponse, useResponsesApi)
+                                    } catch (limit: ModelOutputLimitException) {
+                                        applyUsageToCounters(jsonResponse.optJSONObject("usage"), onTokensUpdated)
+                                        throw limit
+                                    }
+                                }
 
                                 if (useResponsesApi) {
                                     val parsed = OpenAIResponsesPayloadAdapter.parseNonStreamingResponse(jsonResponse)

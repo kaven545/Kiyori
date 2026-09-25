@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.core.tools.packTool
 
+import androidx.core.content.edit
+
 import android.content.Context
 import android.os.Looper
 import com.ai.assistance.operit.core.chat.logMessageTiming
@@ -3813,7 +3815,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
     private fun saveDisabledPackages(disabledPackages: List<String>) {
         val prefs = context.getSharedPreferences(PACKAGE_PREFS, Context.MODE_PRIVATE)
         val updatedJson = Json.encodeToString(disabledPackages)
-        prefs.edit().putString(DISABLED_PACKAGES_KEY, updatedJson).apply()
+        prefs.edit { putString(DISABLED_PACKAGES_KEY, updatedJson) }
     }
 
     internal fun saveEnabledPackageNames(enabledPackageNames: List<String>) {

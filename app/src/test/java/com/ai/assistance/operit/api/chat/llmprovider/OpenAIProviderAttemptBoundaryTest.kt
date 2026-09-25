@@ -32,6 +32,30 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 class OpenAIProviderAttemptBoundaryTest {
+    @Test fun lengthTerminalKeepsUsageAndReasoningWithoutSubmittingAgain() = runTest {
+        Mockito.mockStatic(com.kiyori.platform.logging.KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setBody(
+                    "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"thinking\"}}]}\n\n" +
+                    "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\" \\n\"}}]}\n\n" +
+                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":4096,\"total_tokens\":4196}}\n\n"))
+                server.start()
+                val provider = FaultInjectionProvider(server.url("/v1/chat/completions").toString(), OkHttpClient())
+                val output = StringBuilder()
+                var outputTokens = 0
+                val failure = runCatching {
+                    provider.sendMessage(mock(), listOf(PromptTurn(PromptTurnKind.USER, "hello")),
+                        emptyList(), true, true, null, providerRequestContext = null,
+                        onTokensUpdated = { _, _, tokens -> outputTokens = tokens }).collect { output.append(it) }
+                }.exceptionOrNull()
+                assertTrue(requireNotNull(failure).isModelOutputLimit())
+                assertTrue(output.toString().contains("thinking \n"))
+                assertEquals(4096, outputTokens)
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
     @Test
     fun repeatedMessageSnapshotDoesNotRepeatVisibleAnswer() = runTest {
         Mockito.mockStatic(com.kiyori.platform.logging.KiyoriLogger::class.java).use {

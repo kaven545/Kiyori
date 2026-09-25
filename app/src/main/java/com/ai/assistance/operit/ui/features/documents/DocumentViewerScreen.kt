@@ -124,6 +124,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val novelChapter = documentChapterAt(novelChapters, sectionIndex, document.readingCharacter ?: 0)
     // 连续正文只保留一个列表视口；切换可见章节不能重建滚动状态。
     val readingScroll = key(document.id) { rememberLazyListState(sectionIndex, document.readingOffset) }
+    val visibleSectionIndex by remember(readingScroll) { derivedStateOf { readingScroll.firstVisibleItemIndex } }
     // 高频视口坐标只由信息行读取。此处不解引用，避免每个滚动像素重组整个查看页和抽屉。
     val liveReadingCharacter = remember(document.id) { mutableStateOf<DocumentReadingViewportCharacter?>(null) }
     val sectionLengths = remember(sections) { sections.map { it.textLength } }
@@ -388,7 +389,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             DocumentReaderDialogStyle(workspace)
             Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,
+                DocumentNovelDirectory(workspace, sections, visibleSectionIndex, directoryTab,
                     selectedCharacter = visibleNovelCharacter(),
                     onSelect = { index, offset -> narration.stop(); workspace.navigateToText(index, offset); panel = DocumentViewerPanel.NONE },
                     onBookmark = { narration.stop(); workspace.jumpToBookmark(it) },
@@ -454,7 +455,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             DocumentViewerPanel.PAGE_LAYOUT -> DocumentReadingLayoutDrawer(workspace,
                 onExitReading = { requested = DocumentViewerMode.PREVIEW },
                 onOutline = { panel = DocumentViewerPanel.OUTLINE }, onDismiss = dismiss)
-            DocumentViewerPanel.OUTLINE -> if (novel) DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,
+            DocumentViewerPanel.OUTLINE -> if (novel) DocumentNovelDirectory(workspace, sections, visibleSectionIndex, directoryTab,
                 selectedCharacter = visibleNovelCharacter(),
                 onSelect = { index, offset -> narration.stop(); workspace.navigateToText(index, offset); dismiss() },
                 onBookmark = { narration.stop(); workspace.jumpToBookmark(it) }, onDismiss = dismiss)
@@ -556,19 +557,24 @@ private fun DocumentViewerChapterRow(count: Int, index: Int, section: DocumentSe
     val scope = rememberCoroutineScope()
     var dragging by remember(index) { mutableStateOf<Float?>(null) }
     val last = (count - 1).coerceAtLeast(0)
-    val visible = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-    val range = visible?.let {
-        if (index == last) (it.size - scroll.layoutInfo.viewportEndOffset + scroll.layoutInfo.afterContentPadding).coerceAtLeast(0)
-        else (it.size - 1).coerceAtLeast(0)
-    } ?: 0
-    val measured = when {
-        !scroll.canScrollForward && visible != null -> 1f
-        range > 0 -> (scroll.firstVisibleItemScrollOffset.toFloat() / range).coerceIn(0f, 1f)
-        else -> 0f
-    }
+    val measurement by remember(scroll, index, last) { derivedStateOf {
+        val layout = scroll.layoutInfo
+        val visible = layout.visibleItemsInfo.firstOrNull { it.index == index }
+        val range = visible?.let {
+            if (index == last) (it.size - layout.viewportEndOffset + layout.afterContentPadding).coerceAtLeast(0)
+            else (it.size - 1).coerceAtLeast(0)
+        } ?: 0
+        val measured = when {
+            !scroll.canScrollForward && visible != null -> 1f
+            range > 0 -> (scroll.firstVisibleItemScrollOffset.toFloat() / range).coerceIn(0f, 1f)
+            else -> 0f
+        }
+        Triple(range, measured, !scroll.canScrollForward && layout.totalItemsCount > 0)
+    } }
+    val (range, measured, atEnd) = measurement
     val fraction = dragging ?: measured
     val progress = documentReadingProgress(lengths, index, fraction).let {
-        if (!scroll.canScrollForward && scroll.layoutInfo.totalItemsCount > 0) it.copy(book = 1f) else it
+        if (atEnd) it.copy(book = 1f) else it
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {

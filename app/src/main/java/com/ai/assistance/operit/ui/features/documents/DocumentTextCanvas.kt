@@ -103,8 +103,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     sections: List<DocumentSection>, sectionIndex: Int, scroll: LazyListState, search: DocumentSearch, highlight: Boolean,
     narrationRange: IntRange?, narrationSection: Int?, paper: DocumentPaperColors?, onLink: (String) -> Unit,
     onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit, onVisibleCharacter: (DocumentReadingViewportCharacter) -> Unit,
-    readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, viewportInset: Dp = 0.dp,
-    viewportBottomInset: Dp = 0.dp, inputEnabled: Boolean = true, onPageTurn: () -> Unit = {}, modifier: Modifier = Modifier) {
+    readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, modifier: Modifier = Modifier, viewportInset: Dp = 0.dp,
+    viewportBottomInset: Dp = 0.dp, inputEnabled: Boolean = true, onPageTurn: () -> Unit = {}) {
     val latestScroll by rememberUpdatedState(onScroll)
     val latestTap by rememberUpdatedState(onTap)
     val latestVisibleCharacter by rememberUpdatedState(onVisibleCharacter)

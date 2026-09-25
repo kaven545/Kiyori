@@ -129,7 +129,7 @@ internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: (
                     DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.fillMaxWidth())
                 } }
             } else DocumentTopBar(title = title, onBack = onBack, backEnabled = backEnabled, subtitle = subtitle, inheritTheme = true, actions = {
-                actions.forEach { item -> DocumentViewerChromeButton(item, openedCount, onAction, onBlocked) }
+                actions.forEach { item -> DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.width(48.dp)) }
             })
             secondRow?.invoke()
             findBar?.invoke()
@@ -162,7 +162,7 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
  */
 @Composable
 private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount: Int,
-    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier.width(48.dp), showLabel: Boolean = false) {
+    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier, showLabel: Boolean = false) {
     val description = item.blockedReason?.let { "${item.label}，${it}" } ?: item.label
     val tint = when {
         !item.enabled -> MaterialTheme.colorScheme.onSurfaceVariant

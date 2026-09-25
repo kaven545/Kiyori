@@ -8,6 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.Segment
 import androidx.compose.material.icons.outlined.*
@@ -95,7 +98,7 @@ internal fun DocumentToolsDrawer(workspace: DocumentWorkspace, document: Workspa
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             document.kind == DocumentKind.PDF -> {
-                DocumentDrawerAction("提取文字供 AI 使用", Icons.Outlined.TextSnippet, null) { onDismiss(); onPdfText() }
+                DocumentDrawerAction("提取文字供 AI 使用", Icons.AutoMirrored.Outlined.TextSnippet, null) { onDismiss(); onPdfText() }
                 Text("PDF 只提供页面渲染，没有可搜索的文字层。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -243,9 +246,9 @@ private fun documentFileActionIcon(action: DocumentFileAction): ImageVector = wh
     DocumentFileAction.FIND -> Icons.Outlined.FindReplace
     DocumentFileAction.SHARE -> Icons.Outlined.Share
     DocumentFileAction.INFO -> Icons.Outlined.Description
-    DocumentFileAction.OPEN_WITH -> Icons.Outlined.OpenInNew
+    DocumentFileAction.OPEN_WITH -> Icons.AutoMirrored.Outlined.OpenInNew
     DocumentFileAction.RENAME -> Icons.Outlined.DriveFileRenameOutline
-    DocumentFileAction.MOVE -> Icons.Outlined.DriveFileMove
+    DocumentFileAction.MOVE -> Icons.AutoMirrored.Outlined.DriveFileMove
     DocumentFileAction.COPY -> Icons.Outlined.ContentCopy
     DocumentFileAction.PRINT -> Icons.Outlined.Print
     DocumentFileAction.CLOSE -> Icons.Outlined.Close

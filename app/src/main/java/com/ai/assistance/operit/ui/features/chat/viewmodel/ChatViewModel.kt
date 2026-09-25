@@ -134,7 +134,7 @@ sealed interface WorkspaceRewindState {
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ChatViewModel(
     private val context: Context,
-    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     companion object {
@@ -2573,7 +2573,6 @@ class ChatViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
         inputProcessingStateListenerJob?.cancel()
         voiceStateCollectionJob?.cancel()
         // 清理悬浮窗资源

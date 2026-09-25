@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserNetworkLogPolicyTest {
+    @Test fun `encoded resource identity is idempotent and keeps signed query bytes`() {
+        val normalized = "https://example.com/a%2Fb%20c.mp4?sig=a%2Bb%2F%3D&next=%2520"
+        assertEquals(normalized, normalizeBrowserResourceIdentityUrl(normalized + "#preview"))
+        assertEquals(normalized, normalizeBrowserResourceIdentityUrl(normalizeBrowserResourceIdentityUrl(normalized)))
+        assertEquals("https://[::1]/a%2Fb", normalizeBrowserResourceIdentityUrl("HTTPS://[::1]:443/a%2Fb#x"))
+    }
+
     @Test
     fun `classification uses main frame accept header and URL extension`() {
         assertEquals(

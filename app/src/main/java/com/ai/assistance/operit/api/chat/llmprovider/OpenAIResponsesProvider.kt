@@ -96,6 +96,7 @@ class OpenAIResponsesProvider(
             stream = stream,
         )
         OpenAIPromptCachePolicy.markStablePrefix(jsonObject, compiledRequest.profile)
+        DeepSeekModelContract.applyThinkingOutputLimit(jsonObject, modelName, enableThinking, responses = true)
 
         return createJsonRequestBody(jsonObject.toString())
     }
