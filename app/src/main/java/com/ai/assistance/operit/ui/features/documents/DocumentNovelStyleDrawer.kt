@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -25,6 +26,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
@@ -50,9 +55,12 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
         // ReadStyleDialog 的首行入口；窄窗可水平滚动，不能压缩文字或让触摸目标相互重叠。
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            DocumentNovelStyleButton("常/粗/细") { detail = "字重" }
-            listOf("字体", "缩进", "简/繁", "边距", "信息").forEach { label -> DocumentNovelStyleButton(label) { detail = label } }
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DocumentNovelStyleButton("常/粗/细", style.weight * 2, listOf("常规", "加粗", "纤细")[style.weight]) { detail = "字重" }
+            listOf("字体", "缩进", "简/繁", "边距", "信息").forEach { label ->
+                DocumentNovelStyleButton(label, if (label == "简/繁" && style.chineseMode != 0) (style.chineseMode - 1) * 2 else null,
+                    if (label == "简/繁") listOf("原文", "简体", "繁体")[style.chineseMode] else null) { detail = label }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -77,10 +85,10 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = .8.dp)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("背景与文字", Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.clickable(role = Role.Checkbox) { change(style.setShareLayout(!style.shareLayout)) },
+            Row(Modifier.toggleable(value = style.shareLayout, role = Role.Checkbox, onValueChange = { change(style.setShareLayout(it)) }),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("共享排版", fontSize = 14.sp)
-                Checkbox(style.shareLayout, onCheckedChange = { change(style.setShareLayout(it)) }, modifier = Modifier.size(36.dp))
+                Checkbox(style.shareLayout, onCheckedChange = null, modifier = Modifier.size(36.dp))
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
@@ -159,7 +167,7 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
                     DocumentNovelSwitch("两端对齐", "段末短行保持自然长度", justify) {
                         workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = it))
                     }
-                    DocumentNovelSwitch("底部阅读信息", "收起菜单时显示章节和进度", style.showInfo) { change(style.copy(showInfo = it)) }
+                    DocumentNovelSwitch("阅读信息", "控制页眉和页脚的信息显示", style.showInfo) { change(style.copy(showInfo = it)) }
                     listOf("标题居左", "标题居中", "隐藏标题").forEachIndexed { index, label ->
                         DocumentNovelChoice(label, style.titleMode == index) { change(style.copy(titleMode = index)) }
                     }
@@ -190,11 +198,18 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
 }
 
 @Composable
-private fun DocumentNovelStyleButton(label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(3.dp), color = Color.Transparent,
+private fun DocumentNovelStyleButton(label: String, highlighted: Int? = null, state: String? = null, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.semantics { if (state != null) stateDescription = state },
+        shape = RoundedCornerShape(3.dp), color = Color.Transparent,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Text(label, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), fontSize = 14.sp)
+        Text(documentNovelChoiceLabel(label, highlighted, MaterialTheme.colorScheme.primary),
+            Modifier.padding(horizontal = 6.dp, vertical = 4.dp), fontSize = 14.sp)
     }
+}
+
+internal fun documentNovelChoiceLabel(label: String, highlighted: Int?, color: Color): AnnotatedString = buildAnnotatedString {
+    append(label)
+    if (highlighted != null && highlighted in label.indices) addStyle(SpanStyle(color = color), highlighted, highlighted + 1)
 }
 
 @Composable

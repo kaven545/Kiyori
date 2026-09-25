@@ -44,7 +44,17 @@ internal data class DocumentNovelInfoStyle(
 ) {
     fun headerVisible(style: DocumentNovelStyle) = style.showInfo && (headerMode == 1 || headerMode == 0 && style.hideStatusBar)
     fun footerVisible(style: DocumentNovelStyle) = style.showInfo && footerMode != 2
-    fun height(header: Boolean) = 20 + if (header) headerTop + headerBottom else footerTop + footerBottom
+    fun slots(): List<Int> = listOf(headerLeft, headerMiddle, headerRight, footerLeft, footerMiddle, footerRight)
+
+    /** Legado TipConfigDialog.clearRepeat：非空信息在六个位置中唯一，主动选择才调整旧配置。 */
+    fun selectSlot(slot: Int, value: Int): DocumentNovelInfoStyle {
+        require(slot in 0..5 && value in documentNovelInfoLabels.indices)
+        val selected = slots().mapIndexed { index, current ->
+            when { index == slot -> value; value != 0 && current == value -> 0; else -> current }
+        }
+        return copy(headerLeft = selected[0], headerMiddle = selected[1], headerRight = selected[2],
+            footerLeft = selected[3], footerMiddle = selected[4], footerRight = selected[5])
+    }
     fun json() = JSONObject().apply {
         put("headerMode", headerMode); put("footerMode", footerMode)
         put("headerLeft", headerLeft); put("headerMiddle", headerMiddle); put("headerRight", headerRight)
@@ -100,7 +110,8 @@ internal fun DocumentNovelInfoRow(style: DocumentNovelStyle, header: Boolean, bo
         if (line && !header) HorizontalDivider(color = Color(info.dividerColor ?: paper.secondary).copy(alpha = .35f))
         val textHeight = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
         Row(Modifier.fillMaxWidth().heightIn(min = maxOf(20.dp, textHeight)), verticalAlignment = Alignment.CenterVertically) {
-            fields.forEachIndexed { index, field -> Text(values[field], Modifier.weight(if (field == 2 || field == 1) 2f else 1f),
+            // 三槽等宽使中间信息始终在页面中心；书名长短不能挤走中间槽。
+            fields.forEachIndexed { index, field -> Text(values[field], Modifier.weight(1f),
                 color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = when (index) { 0 -> TextAlign.Start; 1 -> TextAlign.Center; else -> TextAlign.End }) }
         }
@@ -110,30 +121,32 @@ internal fun DocumentNovelInfoRow(style: DocumentNovelStyle, header: Boolean, bo
 
 @Composable
 internal fun DocumentNovelInfoChoices(style: DocumentNovelStyle, change: (DocumentNovelStyle) -> Unit) {
-    var field by remember { mutableStateOf<String?>(null) }
+    var field by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     val info = style.info
     listOf("页眉" to true, "页脚" to false).forEach { (label, header) ->
         Text(label, style = MaterialTheme.typography.titleSmall)
         val mode = if (header) info.headerMode else info.footerMode
-        val modes = if (header) listOf("隐藏状态栏时显示", "显示", "隐藏") else listOf("显示", "显示", "隐藏")
-        Row { modes.forEachIndexed { index, name -> if (header || index != 0)
-            TextButton({ change(style.copy(info = if (header) info.copy(headerMode = index) else info.copy(footerMode = index))) }) {
-                Text(name, color = if (mode == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        val modes = if (header) listOf(0 to "隐藏状态栏时显示", 1 to "显示", 2 to "隐藏") else listOf(1 to "显示", 2 to "隐藏")
+        modes.forEach { (index, name) ->
+            DocumentNovelChoice(name, if (header) mode == index else (mode == 2) == (index == 2)) {
+                change(style.copy(info = if (header) info.copy(headerMode = index) else info.copy(footerMode = index)))
             }
-        } }
+        }
         val fields = if (header) listOf(info.headerLeft, info.headerMiddle, info.headerRight) else listOf(info.footerLeft, info.footerMiddle, info.footerRight)
         Row(Modifier.fillMaxWidth()) { fields.forEachIndexed { index, value ->
-            TextButton({ field = "$label$index" }, modifier = Modifier.weight(1f)) { Text(documentNovelInfoLabels[value], maxLines = 1) }
+            TextButton({ field = (if (header) 0 else 3) + index }, modifier = Modifier.weight(1f)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(listOf("左侧", "中间", "右侧")[index], style = MaterialTheme.typography.labelSmall)
+                    Text(documentNovelInfoLabels[value], maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         } }
     }
-    field?.let { selected -> AlertDialog(onDismissRequest = { field = null }, title = { Text("阅读信息") },
+    field?.let { selected -> AlertDialog(onDismissRequest = { field = null },
+        title = { Text("${if (selected < 3) "页眉" else "页脚"} · ${listOf("左侧", "中间", "右侧")[selected % 3]}") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            documentNovelInfoLabels.forEachIndexed { value, label -> TextButton({
-                val changed = when (selected) {
-                    "页眉0" -> info.copy(headerLeft = value); "页眉1" -> info.copy(headerMiddle = value); "页眉2" -> info.copy(headerRight = value)
-                    "页脚0" -> info.copy(footerLeft = value); "页脚1" -> info.copy(footerMiddle = value); else -> info.copy(footerRight = value)
-                }
-                change(style.copy(info = changed)); field = null
-            }) { Text(label) } }
+            documentNovelInfoLabels.forEachIndexed { value, label -> DocumentNovelChoice(label, info.slots()[selected] == value) {
+                change(style.copy(info = info.selectSlot(selected, value))); field = null
+            } }
         } }, confirmButton = { TextButton({ field = null }) { Text("取消") } }) }
 }

@@ -12,6 +12,22 @@ internal fun documentNovelPageEdgeInset(lineHeightDp: Float, userMargin: Int, ex
 
 internal data class DocumentNovelPageLine(val top: Float, val bottom: Float)
 
+internal data class DocumentNovelVerticalLayout(val top: Float, val bottom: Float, val canFitLine: Boolean)
+
+/** 系统栏/信息栏不可侵占；其余上下留白按比例收缩，至少给正文保留完整一行。 */
+internal fun documentNovelVerticalLayout(height: Float, lineHeight: Float, protectedTop: Float, protectedBottom: Float,
+    requestedTop: Float, requestedBottom: Float): DocumentNovelVerticalLayout {
+    require(height.isFinite() && height >= 0f && lineHeight.isFinite() && lineHeight > 0f)
+    require(listOf(protectedTop, protectedBottom, requestedTop, requestedBottom).all { it.isFinite() && it >= 0f })
+    val room = height - protectedTop - protectedBottom
+    if (room < lineHeight) return DocumentNovelVerticalLayout(protectedTop, protectedBottom, false)
+    val extraTop = (requestedTop - protectedTop).coerceAtLeast(0f)
+    val extraBottom = (requestedBottom - protectedBottom).coerceAtLeast(0f)
+    val budget = room - lineHeight
+    val scale = if (extraTop + extraBottom > budget) budget / (extraTop + extraBottom) else 1f
+    return DocumentNovelVerticalLayout(protectedTop + extraTop * scale, protectedBottom + extraBottom * scale, true)
+}
+
 internal fun documentNovelPageAlignmentOffset(viewportTop: Float, lines: List<DocumentNovelPageLine>): Float? =
     lines.firstOrNull { viewportTop >= it.top && viewportTop < it.bottom }?.let { it.top - viewportTop }
 

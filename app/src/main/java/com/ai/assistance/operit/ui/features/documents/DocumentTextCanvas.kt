@@ -170,8 +170,19 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         if (pageTurnLayout) documentNovelPageEdgeInset(safeLineHeight, novelStyle.bottom,
             contentPadding.calculateBottomPadding().value).dp else novelStyle.bottom.dp
     } else 24.dp
-    val listTopInset = contentPadding.calculateTopPadding() + novelTopInset
-    val listBottomInset = contentPadding.calculateBottomPadding() + novelBottomInset
+    val requestedListTopInset = contentPadding.calculateTopPadding() + novelTopInset
+    val requestedListBottomInset = contentPadding.calculateBottomPadding() + novelBottomInset
+    val minimumLineHeight = if (pageTurnLayout) maxOf(lineHeight,
+        documentNovelFontHeight(novelStyle, title = true) * novelStyle.lineSpacing / 10f) else lineHeight
+    val verticalLayout = if (pageTurnLayout && viewportHeight > 0) with(density) {
+        documentNovelVerticalLayout(viewportHeight.toFloat(), kotlin.math.ceil(minimumLineHeight),
+            contentPadding.calculateTopPadding().toPx(), contentPadding.calculateBottomPadding().toPx(),
+            requestedListTopInset.toPx(), requestedListBottomInset.toPx())
+    } else null
+    val fitsLine = verticalLayout?.canFitLine != false
+    val latestFitsLine by rememberUpdatedState(fitsLine)
+    val listTopInset = verticalLayout?.let { with(density) { it.top.toDp() } } ?: requestedListTopInset
+    val listBottomInset = verticalLayout?.let { with(density) { it.bottom.toDp() } } ?: requestedListBottomInset
     val topInset = with(LocalDensity.current) {
         if (pageTurnLayout) listTopInset.toPx() else viewportInset.toPx()
     }
@@ -183,7 +194,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     val target = readingTarget
     var positionedTarget by remember(document.id) { mutableStateOf<DocumentReadingTarget?>(null) }
     LaunchedEffect(pageTurnLayout, scroll, viewportTop, target, novelStyle, workspace.editorPreferences.justify, pageGeometry.revision) {
-        if (!pageTurnLayout || target != null || turning || capturing) return@LaunchedEffect
+        if (!pageTurnLayout || !fitsLine || target != null || turning || capturing) return@LaunchedEffect
         withFrameNanos { }
         val correction = pageGeometry.alignmentOffset(viewportTop)
         if (kotlin.math.abs(correction) > 1f) scroll.scrollBy(correction)
@@ -204,11 +215,11 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     LaunchedEffect(scroll) {
         snapshotFlow { Triple(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, visibleCharacter) }
             .distinctUntilChanged().debounce(350).collect { (index, offset, anchor) ->
-                workspace.saveReadingPosition(document.id, index, offset, anchor?.second?.takeIf { anchor.first == index })
+                if (latestFitsLine) workspace.saveReadingPosition(document.id, index, offset, anchor?.second?.takeIf { anchor.first == index })
             }
     }
     DisposableEffect(scroll) {
-        onDispose { workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset,
+        onDispose { if (latestFitsLine) workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset,
             visibleCharacter?.second?.takeIf { visibleCharacter?.first == scroll.firstVisibleItemIndex }) }
     }
     // 朗读可以跨章；先让目标项进入组合，再由正文测量定位到句子。
@@ -227,6 +238,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     }
     val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
     fun turnPage(direction: Int, height: Int) {
+        if (!fitsLine) return
         if (turning || capturing || direction > 0 && !scroll.canScrollForward || direction < 0 && !scroll.canScrollBackward) return
         if (pageTurnLayout && direction > 0 && scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index == sections.lastIndex &&
             !pageGeometry.hasLineAfter(viewportOrigin + height - bottomInset)) return
@@ -280,15 +292,19 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     val latestTurn by rememberUpdatedState(::turnPage)
     val turnLayer = if (novel && novelStyle.pageAnimation < 3) Modifier.documentPageTurn(outgoingPage, outgoingSnapshot, turnFraction, turning,
         novelStyle.pageAnimation, turnDirection, outgoingPageClipBottom, Color(paper.background)) else Modifier
-    LazyColumn(modifier.fillMaxSize()
+    Box(modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize()
         .onGloballyPositioned { viewportOrigin = it.boundsInWindow().top; viewportHeight = it.size.height }
         .background(paper?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surface)
         .then(turnLayer)
         .then(if (pageTurnLayout) Modifier.drawWithContent {
+            if (!fitsLine) return@drawWithContent
             val (top, bottom) = pageGeometry.visibleBounds(viewportOrigin + topInset, viewportOrigin + size.height - bottomInset)
             // 静止页面和下一页同样裁到完整行；旧页录制经过同一路径，不只在动画时遮半行。
-            clipRect(top = (top - viewportOrigin).coerceAtLeast(0f),
-                bottom = (bottom - viewportOrigin).coerceIn(0f, size.height)) { this@drawWithContent.drawContent() }
+            val clipTop = (top - viewportOrigin).coerceIn(0f, size.height)
+            clipRect(top = clipTop, bottom = (bottom - viewportOrigin).coerceIn(clipTop, size.height)) {
+                this@drawWithContent.drawContent()
+            }
         } else Modifier)
         .focusRequester(focus).onPreviewKeyEvent { event ->
             val key = event.nativeKeyEvent
@@ -352,6 +368,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                                 workspace.saveReadingPosition(document.id, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
                             }, onLink = onLink, viewportTop = viewportTop, pageGeometry = pageGeometry, scroll = scroll,
                             onVisibleCharacter = { character ->
+                                if (!latestFitsLine) return@DocumentReadingBody
                                 visibleCharacter = index to character
                                 latestVisibleCharacter(DocumentReadingViewportCharacter(index,
                                     scroll.firstVisibleItemScrollOffset, character))
@@ -361,6 +378,10 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
             }
             }
         }
+    }
+    // 不替换 Lazy 项，保持章节 key 与阅读位置；窗口扩大后继续显示同一正文。
+    if (!fitsLine) Text("阅读区域不足一整行，请扩大窗口，或在界面设置减小字号、页眉和页脚边距。",
+        Modifier.align(Alignment.Center).padding(16.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
