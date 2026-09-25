@@ -6,7 +6,8 @@ status: verification_pending
 
 ## 2026-09-25 可靠性与全模块性能轮次
 
-起点为干净 `main` / `1e214b428f6011cdc9685a061e9615ccee06cc81`，状态 `in_progress`。
+起点为干净 `main` / `1e214b428f6011cdc9685a061e9615ccee06cc81`，本轮实现与本地验证完成，
+整体状态 `verification_pending`；真实服务、设备性能及历史 Lint 技术债尚未闭合。
 本轮优先修复长思考中断和已有文件更新重名，再审计启动、AI、浏览器、播放器、文件管理、
 文档、下载、设置和共享状态热路径。用户授权最终全部提交推送；不发布、不操作设备、不升级依赖。
 
@@ -70,8 +71,12 @@ status: verification_pending
 
 - 冻结源码的全量 JVM + 独立 Lint 清单生成 `BUILD SUCCESSFUL in 33m 54s`；完整清单 3076 条，
   交集 retained 2993、stale 4、current-only 83。仅删除失效记录并同步校验和，未扩大 baseline。
-  最后修正其中 1 条缩进、1 条 URI KTX 提示；根 Lint 正在最终确认。
-- 剩余预计诊断：59 条固定依赖版本建议；18 条同步 `commit()` 的 KTX 建议（必须保留返回值
+  最后修正其中 1 条缩进、1 条 URI KTX 提示。
+- 根 `lintDebug :app:assembleDebug --continue --no-daemon --console=plain` 最终
+  `BUILD SUCCESSFUL in 12m 39s`，覆盖九个 Android 模块。app 为 0 个未被 baseline 过滤的错误、
+  81 warnings 和 1 baseline hint；7 个其它模块零诊断，terminal 16 warnings。
+  baseline 仍过滤 905 errors、1965 warnings、123 hints，不能表述为全仓零错误/零警告。
+- 剩余诊断：59 条固定依赖版本建议；18 条同步 `commit()` 的 KTX 建议（必须保留返回值
   检测）；3 条 `/sdcard` 历史输入兼容别名；1 条已明确只保留 Application Context 的文档单例。
   terminal 独立报告还保留 ARM64 产品范围导致的 ChromeOS ABI 提示。本轮未升级依赖或修改 terminal。
 - `app/build/outputs/apk/debug/app-debug.apk`：2026-09-25 22:10:01 +08:00，585653959 字节，
@@ -80,6 +85,17 @@ status: verification_pending
   单 launcher、v2 签名与 16 KB ZIP 对齐通过；68 个库及 shell launcher 共 69 个 ELF 的
   AArch64 身份、PT_LOAD 至少 0x4000 通过，无重复库名或 libsudo.so。
 - APK 未安装；上述结果不替代长思考真实服务、SAF/设备文件事务、播放与帧时间验收。
+
+### 提交与后续验收
+
+- 实现候选 `f8504a8334cd71f185ea850aebedd0c1e4aacabb`：84 个明确审阅路径，3 张已无消费者
+  图标删除；无运行产物、私密配置或新增大文件。仓库卫生、本地化和 Markdown 链接候选检查
+  均 0 errors / 0 warnings，新鲜克隆通过。最终证据通过后追加本节验证记录并按授权推送 main。
+- 用户报告的 `finish_reason=length` 已定位与修复默认额度、诊断和计量；仍需使用原模型名称、
+  原中转与显式 token 配置复测，服务端上下文或网关上限不能由客户端保证消除。
+- 下一验收是相同 ARM64 设备、相同数据下的长对话、文件创建/覆盖失败、SAF、浏览器返回、
+  视频暂停/换片和文档连续阅读；记录冷启动、帧时间与真实内容完整性。历史 2993 条 baseline
+  需按领域继续消减，尤其 Compose 资源读取和翻译，不能用批量 suppression 清零。
 
 ## 2026-09-18 轮次背景
 
