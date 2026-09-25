@@ -1395,6 +1395,8 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.commonmark)
     implementation(libs.snakeyaml.engine)
+    // 与 Legado 使用同版离线词典；小说简繁显示投影，不改写源文件。
+    implementation(libs.quick.transfer)
 
     // DataStore dependencies
     implementation(libs.datastore.preferences)
@@ -1406,6 +1408,8 @@ dependencies {
 
     // Test dependencies
     testImplementation(libs.junit)
+    // 阅读排版需要真实 Android 字体度量；普通 JVM 的 android.jar 桩不能验证段距和行宽。
+    testImplementation(libs.robolectric)
     testImplementation(libs.org.json)
     testImplementation(libs.mockwebserver)
     androidTestImplementation(libs.androidx.junit)

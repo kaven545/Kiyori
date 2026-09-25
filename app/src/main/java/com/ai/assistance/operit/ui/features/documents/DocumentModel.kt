@@ -42,7 +42,8 @@ internal enum class DocumentKind(val label: String, val editable: Boolean = fals
 internal data class DocumentSection(val title: String, val text: String, val markdown: List<DocumentMarkdownBlock> = emptyList(),
     val markdownChanges: List<DocumentMarkdownChange> = emptyList(), val markdownInlines: List<DocumentMarkdownSpan> = emptyList(),
     val stored: DocumentStoredText? = null, val chapterStart: Boolean = true,
-    val image: DocumentNovelImage? = null) {
+    val image: DocumentNovelImage? = null,
+    val startsMidParagraph: Boolean = false, val endsMidParagraph: Boolean = false) {
     val textLength: Int get() = stored?.length ?: text.length
     /** 仅供 IO dispatcher 使用；目录、进度与窗口预算只访问元数据。 */
     fun readText(): String = if (stored == null || text.isNotEmpty()) text else stored.read()

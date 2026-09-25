@@ -64,6 +64,7 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
     var night by rememberSaveable(index) { mutableStateOf(original.night) }
     var colorField by rememberSaveable { mutableStateOf<String?>(null) }
     var importing by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     var importText by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
@@ -100,9 +101,10 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
             }
             if (kotlin.math.abs(Color(paper.background).luminance() - Color(paper.text).luminance()) < .2f)
                 Text("正文与背景接近，请检查阅读对比度。", color = MaterialTheme.colorScheme.error)
-            TextButton({ update(if (night) documentNovelPresets[index].night else documentNovelPresets[index].day) }) {
+            TextButton({ update(if (night) original.presets()[index].night else original.presets()[index].day) }) {
                 Text("恢复当前${if (night) "夜间" else "日间"}配色")
             }
+            if (index >= documentNovelPresets.size) TextButton({ deleting = true }) { Text("删除此预设", color = MaterialTheme.colorScheme.error) }
             Row {
                 TextButton({ importing = true; error = null }) { Text("导入预设") }
                 TextButton(enabled = name.isNotBlank(), onClick = {
@@ -121,6 +123,13 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
             customColors = prefs.novel.customColors + mapOf(index * 2 to draft.day, index * 2 + 1 to draft.night))))
         onDismiss()
     }) { Text("保存") } }, dismissButton = { TextButton(onDismiss) { Text("取消") } })
+    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除阅读预设") },
+        text = { Text("删除“${original.presetName(index)}”及其独立排版；其他预设和原书保持不变。") },
+        confirmButton = { TextButton({
+            val prefs = workspace.editorPreferences
+            workspace.updateEditorPreferences(prefs.copy(novel = prefs.novel.removePreset(index)))
+            onDismiss()
+        }) { Text("删除") } }, dismissButton = { TextButton({ deleting = false }) { Text("取消") } })
     colorField?.let { label ->
         val color = when (label) { "背景" -> paper.background; "正文" -> paper.text; "次要文字" -> paper.secondary; else -> accent }
         DocumentNovelColorPicker(workspace, label, color, onDismiss = { colorField = null }) { chosen ->
@@ -146,7 +155,7 @@ internal fun DocumentNovelPresetEditor(workspace: DocumentWorkspace, index: Int,
 }
 
 @Composable
-private fun DocumentNovelColorPicker(workspace: DocumentWorkspace, label: String, original: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+internal fun DocumentNovelColorPicker(workspace: DocumentWorkspace, label: String, original: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
     var hex by rememberSaveable(original) { mutableStateOf(documentNovelColorHex(original)) }
     val parsed = documentNovelParseColor(hex)
     val color = parsed ?: original

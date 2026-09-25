@@ -14,26 +14,33 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 布局派生数据仅在翻页时读取，不是第二个阅读位置，也不随每帧测量触发重组。 */
 internal class DocumentReadingPageGeometry {
     private val blocks = mutableMapOf<Any, Pair<LayoutCoordinates, TextLayoutResult>>()
-    fun update(key: Any, coordinates: LayoutCoordinates, layout: TextLayoutResult) { blocks[key] = coordinates to layout }
-    fun remove(key: Any) { blocks.remove(key) }
+    var revision by mutableIntStateOf(0); private set
+    fun update(key: Any, coordinates: LayoutCoordinates, layout: TextLayoutResult) {
+        blocks[key] = coordinates to layout
+        revision++
+    }
+    fun remove(key: Any) { if (blocks.remove(key) != null) revision++ }
     private fun lines(): List<DocumentNovelPageLine> = buildList {
+        revision // 绘制读此代际，异步正文/字体完成测量后主动刷新完整行裁切。
         for ((coordinates, layout) in blocks.values) {
             if (!coordinates.isAttached) continue
             val origin = coordinates.positionInWindow().y
             for (line in 0 until layout.lineCount) {
+                if (layout.getLineEnd(line, visibleEnd = true) <= layout.getLineStart(line) ||
+                    layout.getLineBottom(line) <= layout.getLineTop(line)) continue
                 add(DocumentNovelPageLine(origin + layout.getLineTop(line), origin + layout.getLineBottom(line)))
             }
         }
@@ -46,6 +53,8 @@ internal class DocumentReadingPageGeometry {
     }
     fun previousDistance(top: Float, bottom: Float, lineHeight: Float, fallback: Float): Float =
         documentNovelPageBackwardOffset(top, bottom, lineHeight, lines(), fallback)
+    fun visibleBounds(top: Float, bottom: Float): Pair<Float, Float> = documentNovelPageVisibleBounds(top, bottom, lines())
+    fun hasLineAfter(bottom: Float): Boolean = lines().any { it.bottom > bottom + .5f }
 }
 
 @Composable
@@ -53,10 +62,25 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
     sectionIndex: Int, search: DocumentSearch?, narrationRange: IntRange?, paper: DocumentPaperColors,
     target: DocumentReadingTarget?, onNavigationFinished: (DocumentReadingTarget) -> Unit,
     viewportTop: Float, onVisibleCharacter: (Int) -> Unit, geometry: DocumentReadingPageGeometry, scroll: LazyListState) {
-    val blocks = remember(text, section?.title, section?.chapterStart, workspace.editorPreferences.novel.paragraphSpacing) {
-        documentNovelTextBlocks(text, section?.title?.takeIf { section.chapterStart }, workspace.editorPreferences.novel.paragraphSpacing)
+    val sourceBlocks = remember(text, section, workspace.editorPreferences.novel.paragraphSpacing, workspace.editorPreferences.novel.indent) {
+        documentNovelTextBlocks(text, section?.title?.takeIf { section.chapterStart }, workspace.editorPreferences.novel.paragraphSpacing,
+            startsMidParagraph = section?.startsMidParagraph == true, endsMidParagraph = section?.endsMidParagraph == true,
+            indent = workspace.editorPreferences.novel.indent)
     }
     val prefs = workspace.editorPreferences
+    val chineseMode = prefs.novel.chineseMode
+    var conversionError by remember(sourceBlocks, chineseMode) { mutableStateOf<String?>(null) }
+    val converted by key(sourceBlocks, chineseMode) { produceState<List<DocumentNovelTextBlock>?>(null) {
+        try {
+            value = if (chineseMode == 0) sourceBlocks else withContext(Dispatchers.Default) { sourceBlocks.map { it.convertChinese(chineseMode) } }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (failure: Exception) { conversionError = "简繁转换失败（${failure.javaClass.simpleName}），可在界面设置切回原文。" }
+    } }
+    conversionError?.let {
+        Text(it, color = MaterialTheme.colorScheme.error)
+        return
+    }
+    val blocks = if (chineseMode == 0) sourceBlocks else converted ?: return
     // 默认两端对齐；保留已有偏好开关。TextIndent 单独控制段首，原文及坐标不变。
     val style = documentNovelTextStyle(prefs.novel).copy(
         textAlign = if (prefs.justify) TextAlign.Justify else TextAlign.Start)
@@ -65,6 +89,9 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
     val matches = remember(text, search) { search?.let { findDocumentMatches(text, it).matches }.orEmpty() }
     val matchColor = MaterialTheme.colorScheme.tertiaryContainer
     val narrationColor = Color(paper.text).copy(alpha = .18f)
+    val measurer = rememberTextMeasurer(cacheSize = 256)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val width = constraints.maxWidth
     Column {
         blocks.forEachIndexed { index, block -> key(block.start) {
             val requester = remember { BringIntoViewRequester() }
@@ -73,18 +100,13 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
             var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
             DisposableEffect(geometry, geometryKey) { onDispose { geometry.remove(geometryKey) } }
             fun owns(offset: Int): Boolean = index == blocks.lastIndex || offset < blocks[index + 1].start
-            val styled = remember(block, style, prefs.novel.indent, gapHeight, matches, narrationRange, matchColor, narrationColor) {
+            val typeset = remember(block, style, prefs.novel.indent, gapHeight, width, measurer) {
+                val annotated = documentNovelAnnotatedBlock(block, gapHeight)
+                if (prefs.justify) documentNovelJustifiedText(block, annotated, style, width, measurer) else annotated
+            }
+            val styled = remember(block, typeset, matches, narrationRange, matchColor, narrationColor) {
                 buildAnnotatedString {
-                    append(block.text)
-                    block.paragraphs.forEach { paragraph ->
-                        addStyle(ParagraphStyle(textIndent = TextIndent(firstLine = if (paragraph.first) prefs.novel.indent.em else 0.em)),
-                            paragraph.start, paragraph.end)
-                        if (prefs.novel.paragraphSpacing > 0 && paragraph.last && paragraph.end + 1 < block.text.length) {
-                            // 空段只负责段距。正文行高和源字符映射不受空段高度影响。
-                            addStyle(ParagraphStyle(lineHeight = gapHeight), paragraph.end + 1, paragraph.end + 2)
-                            addStyle(SpanStyle(fontSize = gapHeight), paragraph.end + 1, paragraph.end + 2)
-                        }
-                    }
+                    append(typeset)
                     fun mark(start: Int, end: Int, color: Color) {
                         val a = block.displayOffset(start); val b = block.displayOffset(end)
                         if (a < b) addStyle(SpanStyle(background = color), a, b)
@@ -125,7 +147,11 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
                             }
                         }
                     }.padding(bottom = if (block.paragraphs.last().last) gap else 0.dp),
-                onTextLayout = { layout = it })
+                onTextLayout = { measured ->
+                    layout = measured
+                    coordinates?.takeIf { it.isAttached }?.let { geometry.update(geometryKey, it, measured) }
+                })
         } }
+    }
     }
 }

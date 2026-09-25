@@ -3,6 +3,13 @@ package com.ai.assistance.operit.ui.features.documents
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -13,10 +20,12 @@ import androidx.compose.ui.unit.dp
 
 /** 按下即建立事务；松手由 Slider 提交，竖向接管、取消或离场统一回滚。 */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 internal fun DocumentReaderSlider(value: Float, onPreview: (Float) -> Unit, onCommit: () -> Unit,
     onCancel: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, onStart: () -> Unit = {}) {
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, compact: Boolean = false, onStart: () -> Unit = {}) {
     var active by remember { mutableStateOf(false) }
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val start by rememberUpdatedState(onStart)
     val cancel by rememberUpdatedState(onCancel)
     val latestEnabled by rememberUpdatedState(enabled)
@@ -53,6 +62,12 @@ internal fun DocumentReaderSlider(value: Float, onPreview: (Float) -> Unit, onCo
                 if (active) { active = false; cancel() }
             }
         }
-    }, enabled = enabled, valueRange = valueRange, steps = steps,
+    }, enabled = enabled, valueRange = valueRange, steps = steps, interactionSource = interaction,
+        thumb = {
+            if (compact) Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            else SliderDefaults.Thumb(interactionSource = interaction, enabled = enabled)
+        },
+        track = { state -> SliderDefaults.Track(state, modifier = if (compact) Modifier.height(3.dp) else Modifier,
+            thumbTrackGapSize = if (compact) 0.dp else 6.dp, drawStopIndicator = null) },
         onValueChangeFinished = { finish() })
 }

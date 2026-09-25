@@ -21,6 +21,11 @@ workspace = candidate
 
 ## 本地检查
 
+小说排版回归 `DocumentNovelTypesettingTest` 使用仅测试依赖 Robolectric 4.16.1 的 Android
+native 字体测量，覆盖段距与中文实际行宽；首次运行需要解析测试 SDK/native 制品。
+普通 JVM 的 Android 桩不产生可用字体度量，不能替代该测试。它随现有 `:app:testDebugUnitTest`
+进入 JVM/full lane；主机测量结果仍不替代设备视觉、触摸与帧时验收。
+
 需要全仓审查时使用 [完整验证矩阵](../docs/doc-src/dev-core/QUALITY_VALIDATION.md)，覆盖
 Python、Node、办公引擎、示例、九个 Android 模块和最终 APK。本页负责候选树、CI 路由与基线维护。
 

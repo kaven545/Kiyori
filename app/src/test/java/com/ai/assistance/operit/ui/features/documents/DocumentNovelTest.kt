@@ -219,7 +219,7 @@ class DocumentNovelTest {
 
     @Test fun `zero paragraph spacing omits the extra blank line`() {
         val text = "第一段\n第二段"
-        assertEquals("第一段\n\n第二段", documentNovelTextBlocks(text, paragraphSpacing = 2).single().text)
+        assertEquals("第一段\n第二段", documentNovelTextBlocks(text, paragraphSpacing = 2).single().text)
         assertEquals("第一段\n第二段", documentNovelTextBlocks(text, paragraphSpacing = 0).single().text)
     }
 

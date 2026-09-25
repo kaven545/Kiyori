@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: List<DocumentSection>, scroll: LazyListState,
-    compact: Boolean = false, liveCharacter: () -> DocumentReadingViewportCharacter? = { null }, onSeeking: (Boolean) -> Unit = {}) {
+    compact: Boolean = false, header: Boolean = false, liveCharacter: () -> DocumentReadingViewportCharacter? = { null }, onSeeking: (Boolean) -> Unit = {}) {
     val document = workspace.document ?: return
     val chapters = remember(sections, document.content.outline) { documentChapterStarts(sections, document.content.outline) }
     val coordinates = remember(sections, chapters) { DocumentChapterProgress(sections, chapters) }
@@ -73,11 +73,8 @@ internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: Li
     }
     val progress = coordinates.fraction(range, index, character)
     if (compact) {
-        Row(Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${chapter?.title ?: "正文"}  ${if (wholeBook) "全书 " else ""}${documentReadingPercent(progress)}%", Modifier.weight(1f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-            Text("${chapterIndex + 1}/${chapters.size.coerceAtLeast(1)}", style = MaterialTheme.typography.labelSmall)
-        }
+        DocumentNovelInfoRow(workspace.editorPreferences.novel, header, document.name, chapter?.title ?: "正文",
+            documentReadingPercent(coordinates.fraction(coordinates.bookRange, index, character)), "${chapterIndex + 1}/${chapters.size.coerceAtLeast(1)}")
         return
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -109,10 +106,11 @@ internal fun DocumentNovelProgressRow(workspace: DocumentWorkspace, sections: Li
 /** 顶底栏隐藏时的独立信息行；调用方为它预留底部空间，避免遮住最后一行。 */
 @Composable
 internal fun DocumentNovelProgressStrip(workspace: DocumentWorkspace, sections: List<DocumentSection>, scroll: LazyListState,
+    header: Boolean = false,
     liveCharacter: () -> DocumentReadingViewportCharacter? = { null }) {
     val colors = workspace.editorPreferences.novel.colors()
     Surface(color = androidx.compose.ui.graphics.Color(colors.background), contentColor = androidx.compose.ui.graphics.Color(colors.secondary)) {
-        DocumentNovelProgressRow(workspace, sections, scroll, compact = true, liveCharacter = liveCharacter)
+        DocumentNovelProgressRow(workspace, sections, scroll, compact = true, header = header, liveCharacter = liveCharacter)
     }
 }
 

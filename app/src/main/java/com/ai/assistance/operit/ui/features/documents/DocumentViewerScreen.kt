@@ -351,9 +351,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     readingWidth = workspace.editorPreferences.readingWidth.takeIf { mode == DocumentViewerMode.READ && !novel },
                     readingMargin = workspace.editorPreferences.readingMargin,
                     contentPadding = if (novel && mode == DocumentViewerMode.READ) PaddingValues(
-                        top = if (workspace.editorPreferences.novel.pageAnimation in 0..2) padding.calculateTopPadding() else 0.dp,
+                        top = (if (workspace.editorPreferences.novel.pageAnimation in 0..2) padding.calculateTopPadding() else 0.dp) +
+                            workspace.editorPreferences.novel.let { if (it.info.headerVisible(it)) documentNovelInfoHeight(it, true) else 0.dp },
                         bottom = (if (workspace.editorPreferences.novel.pageAnimation in 0..2) padding.calculateBottomPadding() else 0.dp) +
-                            if (workspace.editorPreferences.novel.showInfo) 20.dp else 0.dp)
+                            workspace.editorPreferences.novel.let { if (it.info.footerVisible(it)) documentNovelInfoHeight(it, false) else 0.dp })
                         else readingPadding,
                     viewportInset = padding.calculateTopPadding(), viewportBottomInset = padding.calculateBottomPadding(),
                     inputEnabled = panel == DocumentViewerPanel.NONE && !seekingChapter && !find,
@@ -364,7 +365,14 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 workspace.message?.let { DocumentFeedback(it, error = false, onDismiss = workspace::dismissMessage) }
                 notice?.let { DocumentFeedback(it, error = false, onDismiss = { notice = null }) }
             }
-            if (!chromeVisible && novel && mode == DocumentViewerMode.READ && sections.isNotEmpty() && workspace.editorPreferences.novel.showInfo) {
+            if (!chromeVisible && novel && mode == DocumentViewerMode.READ && sections.isNotEmpty() &&
+                workspace.editorPreferences.novel.let { it.info.headerVisible(it) }) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = padding.calculateTopPadding())) {
+                    DocumentNovelProgressStrip(workspace, sections, readingScroll, header = true) { liveReadingCharacter.value }
+                }
+            }
+            if (!chromeVisible && novel && mode == DocumentViewerMode.READ && sections.isNotEmpty() &&
+                workspace.editorPreferences.novel.let { it.info.footerVisible(it) }) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     DocumentNovelProgressStrip(workspace, sections, readingScroll) { liveReadingCharacter.value }
                 }
@@ -387,7 +395,12 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             }
         } }
     }
-    if (panel != DocumentViewerPanel.NONE && !(panel == DocumentViewerPanel.OUTLINE && novel)) DocumentReaderTheme(paper.takeIf { novel }) {
+    if (panel == DocumentViewerPanel.PAGE_LAYOUT && novel) DocumentReaderTheme(paper) {
+        DocumentNovelStyleDialog(workspace,
+            onExit = { panel = DocumentViewerPanel.NONE; requested = DocumentViewerMode.PREVIEW },
+            onDismiss = { panel = DocumentViewerPanel.NONE })
+    }
+    if (panel != DocumentViewerPanel.NONE && !(novel && panel in setOf(DocumentViewerPanel.OUTLINE, DocumentViewerPanel.PAGE_LAYOUT))) DocumentReaderTheme(paper.takeIf { novel }) {
     KiyoriModalBottomDrawer(onDismissRequest = {
         if (panel == DocumentViewerPanel.AI) workspace.cancelAi()
         panel = DocumentViewerPanel.NONE
@@ -415,8 +428,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onGoToLine = { goToLine = true }, onOfficeExports = { officeExports = true },
                 onOpenOffice = onOpenOffice, onSettings = onSettings,
                 onPdfText = { workspace.preparePdfText(); panel = DocumentViewerPanel.AI }, onDismiss = dismiss)
-            DocumentViewerPanel.PAGE_LAYOUT -> if (novel) DocumentNovelStyleDrawer(workspace,
-                onExit = { dismiss(); requested = DocumentViewerMode.PREVIEW }, onDismiss = dismiss) else DocumentReadingLayoutDrawer(workspace,
+            DocumentViewerPanel.PAGE_LAYOUT -> DocumentReadingLayoutDrawer(workspace,
                 onExitReading = { requested = DocumentViewerMode.PREVIEW },
                 onOutline = { panel = DocumentViewerPanel.OUTLINE }, onDismiss = dismiss)
             DocumentViewerPanel.OUTLINE -> if (novel) DocumentNovelDirectory(workspace, sections, readingScroll.firstVisibleItemIndex, directoryTab,

@@ -35,7 +35,7 @@ class DocumentNovelReaderRefinementTest {
     @Test fun `hidden headings blank lines and final offsets map to visible text`() {
         val text = "第一章\r\n\r\n　　正文😀。\n\n 后文。\n"
         val block = documentNovelTextBlocks(text, "第一章").single()
-        assertEquals("正文😀。\n\n后文。", block.text)
+        assertEquals("正文😀。\n后文。", block.text)
         assertEquals(0, block.displayOffset(0))
         assertEquals(text.indexOf("后文"), block.sourceOffset(block.text.indexOf("后文")))
         assertEquals(block.text.length, block.displayOffset(Int.MAX_VALUE))

@@ -71,6 +71,8 @@ coroutines = "1.8.0"
 coroutines-test = "1.7.3"
 mockito = "5.2.0"
 mockito-kotlin = "5.1.0"
+robolectric = "4.16.1"
+quick-transfer = "0.2.17"
 reorderable = "2.5.1"
 swipe = "1.2.0"
 objectbox = "5.3.0"
@@ -89,6 +91,8 @@ accompanist = "0.32.0"
 sshd = "2.10.0"
 
 [libraries]
+quick-transfer = { module = "com.github.liuyueyi:quick-transfer-core", version.ref = "quick-transfer" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

@@ -136,3 +136,13 @@ Script proxy runtime
 
    Kiyori uses SnakeYAML Engine's safe loader to parse and reconstruct Mihomo
    subscription YAML before any configuration reaches the embedded process.
+
+7. quick-chinese-transfer
+
+   Source: https://github.com/liuyueyi/quick-chinese-transfer
+   Artifact: com.github.liuyueyi:quick-transfer-core:0.2.17
+   License: Apache-2.0 (declared in the upstream parent POM)
+   Authors: YiHui, with Chinese conversion work derived from luhuiguo and HanLP.
+
+   Kiyori uses its offline dictionaries for optional simplified/traditional
+   reader display. Source documents and source character positions are retained.

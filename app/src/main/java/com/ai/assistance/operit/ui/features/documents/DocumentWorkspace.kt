@@ -112,6 +112,7 @@ internal class DocumentWorkspace internal constructor(
     var editorPreferences by mutableStateOf(DocumentEditorPreferences()); private set
     // 预览事务只存在于内存。其它事件写 state.json 时仍取事务开始前的已提交值。
     private var preferencePreviewOriginal: DocumentEditorPreferences? = null
+    private var fontImportGeneration = 0L
     private var preferencePreviewAnchor: Triple<String, Int, Int>? = null
     var bookmarks by mutableStateOf<List<DocumentBookmark>>(emptyList()); private set
     var recoveryAvailable by mutableStateOf(false); private set
@@ -988,6 +989,36 @@ internal class DocumentWorkspace internal constructor(
             } }
         }
         editorPreferences = value.copy(novel = value.novel.normalized(), brightness = value.brightness.coerceIn(-1f, 1f))
+    }
+
+    fun importNovelFont(uri: Uri) {
+        if (!settingsReady) return
+        val generation = ++fontImportGeneration
+        val original = editorPreferences.novel
+        scope.launch {
+            try {
+                val fontFile = withContext(Dispatchers.IO) {
+                    val directory = File(root, "fonts").apply { check(mkdirs() || isDirectory) }
+                    val file = File(directory, "${UUID.randomUUID()}.font")
+                    try {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { readBounded(it, 32 * 1024 * 1024) }
+                            ?: error("无法读取所选字体")
+                        file.writeBytes(bytes)
+                        checkNotNull(android.graphics.Typeface.Builder(file).build()) { "无效字体" }
+                        file
+                    } catch (failure: Exception) { file.delete(); throw failure }
+                }
+                val current = editorPreferences.novel
+                if (generation != fontImportGeneration || original.preset != current.preset ||
+                    original.shareLayout != current.shareLayout || original.fontPath != current.fontPath || original.font != current.font) {
+                    withContext(Dispatchers.IO) { fontFile.delete() }
+                    return@launch
+                }
+                updateEditorPreferences(editorPreferences.copy(novel = editorPreferences.novel.copy(fontPath = fontFile.absolutePath)))
+                message = "字体已导入"
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = "字体导入失败，请选择有效的 TTF/OTF 文件（${failure.javaClass.simpleName}）" }
+        }
     }
 
     fun cancelEditorPreferencePreview() {

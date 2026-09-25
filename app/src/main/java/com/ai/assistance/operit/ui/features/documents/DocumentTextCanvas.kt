@@ -61,6 +61,8 @@ import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 
 /**
  * 文本族的三张画布。这里只画正文：顶栏、底栏、抽屉与模式状态都归 [DocumentViewerScreen]。
@@ -114,6 +116,24 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     var outgoingPageClipBottom by remember(scroll) { mutableStateOf<Float?>(null) }
     val novel = paper != null && document.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)
     val novelStyle = workspace.editorPreferences.novel
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val fontError = remember(novel, novelStyle.fontPath, context) {
+        if (!novel || novelStyle.fontPath.isBlank()) null else try {
+            val file = java.io.File(novelStyle.fontPath).canonicalFile
+            require(file.parentFile == java.io.File(context.noBackupFilesDir, "document_workbench/fonts").canonicalFile && file.isFile)
+            checkNotNull(android.graphics.Typeface.Builder(file).build())
+            null
+        } catch (failure: Exception) { "导入字体不可用（${failure.javaClass.simpleName}），请重新导入或选择系统字体。" }
+    }
+    if (fontError != null) {
+        Column(modifier.padding(24.dp)) {
+            Text(fontError, color = MaterialTheme.colorScheme.error)
+            TextButton({ workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = novelStyle.copy(fontPath = "", font = 0))) }) {
+                Text("使用系统字体")
+            }
+        }
+        return
+    }
     val latestStyle by rememberUpdatedState(novelStyle)
     val latestInputEnabled by rememberUpdatedState(inputEnabled)
     val readingTarget = document.readingTarget
@@ -137,6 +157,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         }
     }
     var viewportOrigin by remember { mutableFloatStateOf(0f) }
+    var viewportHeight by remember { mutableIntStateOf(0) }
     val pageTurnLayout = novel && novelStyle.pageAnimation in 0..2
     val safeLineHeight = if (pageTurnLayout) with(LocalDensity.current) {
         (documentNovelFontHeight(novelStyle, title = false) * novelStyle.lineSpacing / 10f).toDp().value
@@ -161,8 +182,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     var visibleCharacter by remember(document.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     val target = readingTarget
     var positionedTarget by remember(document.id) { mutableStateOf<DocumentReadingTarget?>(null) }
-    LaunchedEffect(pageTurnLayout, scroll, viewportTop, target) {
-        if (!pageTurnLayout || target != null) return@LaunchedEffect
+    LaunchedEffect(pageTurnLayout, scroll, viewportTop, target, novelStyle, workspace.editorPreferences.justify, pageGeometry.revision) {
+        if (!pageTurnLayout || target != null || turning || capturing) return@LaunchedEffect
         withFrameNanos { }
         val correction = pageGeometry.alignmentOffset(viewportTop)
         if (kotlin.math.abs(correction) > 1f) scroll.scrollBy(correction)
@@ -207,6 +228,8 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     val content = paper?.let { Color(it.text) } ?: MaterialTheme.colorScheme.onSurface
     fun turnPage(direction: Int, height: Int) {
         if (turning || capturing || direction > 0 && !scroll.canScrollForward || direction < 0 && !scroll.canScrollBackward) return
+        if (pageTurnLayout && direction > 0 && scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index == sections.lastIndex &&
+            !pageGeometry.hasLineAfter(viewportOrigin + height - bottomInset)) return
         capturing = true
         scope.launch {
             try {
@@ -234,6 +257,13 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                 if (pageAnimation == 3) scroll.animateScrollBy(distance)
                 else {
                     scroll.scrollBy(distance)
+                    withFrameNanos { }
+                    // 后翻及文末滚动夹紧后仍按实际行顶校正，避免目标页顶部落在半行上。
+                    val correction = pageGeometry.alignmentOffset(viewportTop)
+                    if (kotlin.math.abs(correction) > 1f) {
+                        scroll.scrollBy(correction)
+                        withFrameNanos { }
+                    }
                     if (pageAnimation < 3) turnFraction.animateTo(1f, tween(280))
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -251,9 +281,15 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     val turnLayer = if (novel && novelStyle.pageAnimation < 3) Modifier.documentPageTurn(outgoingPage, outgoingSnapshot, turnFraction, turning,
         novelStyle.pageAnimation, turnDirection, outgoingPageClipBottom, Color(paper.background)) else Modifier
     LazyColumn(modifier.fillMaxSize()
-        .onGloballyPositioned { viewportOrigin = it.boundsInWindow().top }
+        .onGloballyPositioned { viewportOrigin = it.boundsInWindow().top; viewportHeight = it.size.height }
         .background(paper?.let { Color(it.background) } ?: MaterialTheme.colorScheme.surface)
         .then(turnLayer)
+        .then(if (pageTurnLayout) Modifier.drawWithContent {
+            val (top, bottom) = pageGeometry.visibleBounds(viewportOrigin + topInset, viewportOrigin + size.height - bottomInset)
+            // 静止页面和下一页同样裁到完整行；旧页录制经过同一路径，不只在动画时遮半行。
+            clipRect(top = (top - viewportOrigin).coerceAtLeast(0f),
+                bottom = (bottom - viewportOrigin).coerceIn(0f, size.height)) { this@drawWithContent.drawContent() }
+        } else Modifier)
         .focusRequester(focus).onPreviewKeyEvent { event ->
             val key = event.nativeKeyEvent
             val direction = if (novel && latestInputEnabled && !key.isCtrlPressed && !key.isAltPressed)
@@ -281,7 +317,10 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
         } else Modifier),
         state = scroll, userScrollEnabled = inputEnabled && (!novel || novelStyle.pageAnimation == 3),
         horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(top = listTopInset, bottom = listBottomInset)) {
+        // 文末也要允许末行滚到页首；否则最大滚动位置把首行卡在半截，向回校正又遮住末行。
+        // 翻页入口依据最后实际文字行停止，尾部留白不会变成可翻的空白页。
+        contentPadding = PaddingValues(top = listTopInset, bottom = listBottomInset +
+            if (pageTurnLayout) with(density) { (viewportHeight - topInset - bottomInset).coerceAtLeast(0f).toDp() } else 0.dp)) {
         itemsIndexed(sections, key = { index, _ -> index }, contentType = { _, _ -> document.kind }) { index, item ->
             BoxWithConstraints(Modifier.fillMaxWidth()) {
             // 与 Legado 的 visibleWidth = viewWidth - paddingLeft - paddingRight 一致，明确给正文
@@ -294,10 +333,16 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                             end = if (readingWidth != null) readingMargin.dp else 16.dp)) {
                     CompositionLocalProvider(LocalContentColor provides content) {
                         if (document.kind != DocumentKind.MARKDOWN && item.chapterStart && (!novel || novelStyle.titleMode != 2)) {
+                            val titleKey = remember { Any() }
+                            var titleCoordinates by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+                            var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                            DisposableEffect(pageGeometry, titleKey) { onDispose { pageGeometry.remove(titleKey) } }
                             Text(item.title, style = if (novel) documentNovelTextStyle(novelStyle, title = true) else MaterialTheme.typography.titleLarge,
                                 fontSize = if (novel) (novelStyle.textSize + novelStyle.titleSize).coerceAtLeast(1).sp else (workspace.fontSize + 4f).sp,
                                 modifier = Modifier.fillMaxWidth().padding(top = if (novel) novelStyle.titleTop.dp else if (index == 0) 0.dp else 24.dp,
-                                    bottom = if (novel) novelStyle.titleBottom.dp else 0.dp))
+                                    bottom = if (novel) novelStyle.titleBottom.dp else 0.dp)
+                                    .onGloballyPositioned { node -> titleCoordinates = node; titleLayout?.let { pageGeometry.update(titleKey, node, it) } },
+                                onTextLayout = { result -> titleLayout = result; titleCoordinates?.let { pageGeometry.update(titleKey, it, result) } })
                             Spacer(Modifier.height(if (novel) documentNovelParagraphGap(novelStyle, title = true) else 16.dp))
                         }
                         DocumentReadingBody(workspace, document, item, index, search, highlight, textCache,
@@ -421,8 +466,9 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
 @Composable
 private fun documentNovelFontHeight(style: DocumentNovelStyle, title: Boolean): Float {
     val density = LocalDensity.current
-    return remember(style.textSize, style.titleSize, style.font, style.weight, title, density) {
-        val typeface = when (style.font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.SANS_SERIF }
+    return remember(style.textSize, style.titleSize, style.font, style.fontPath, style.weight, title, density) {
+        val typeface = if (style.fontPath.isNotBlank()) android.graphics.Typeface.Builder(java.io.File(style.fontPath)).build()
+            else when (style.font) { 1 -> android.graphics.Typeface.SERIF; 2 -> android.graphics.Typeface.MONOSPACE; else -> android.graphics.Typeface.SANS_SERIF }
         android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textSize = with(density) { (style.textSize + if (title) style.titleSize else 0).coerceAtLeast(1).sp.toPx() }
             this.typeface = android.graphics.Typeface.create(typeface,
@@ -434,7 +480,11 @@ private fun documentNovelFontHeight(style: DocumentNovelStyle, title: Boolean): 
 @Composable
 internal fun documentNovelTextStyle(style: DocumentNovelStyle, title: Boolean = false): TextStyle {
     val height = documentNovelFontHeight(style, title)
-    return TextStyle(fontFamily = when (style.font) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif },
+    val fontFamily = remember(style.fontPath, style.font) {
+        if (style.fontPath.isNotBlank()) FontFamily(androidx.compose.ui.text.font.Font(java.io.File(style.fontPath)))
+        else when (style.font) { 1 -> FontFamily.Serif; 2 -> FontFamily.Monospace; else -> FontFamily.SansSerif }
+    }
+    return TextStyle(fontFamily = fontFamily,
         fontSize = (style.textSize + if (title) style.titleSize else 0).coerceAtLeast(1).sp,
         fontWeight = when { style.weight == 1 -> if (title) FontWeight.Black else FontWeight.Bold
             style.weight == 2 -> if (title) FontWeight.Normal else FontWeight.Light
@@ -442,7 +492,10 @@ internal fun documentNovelTextStyle(style: DocumentNovelStyle, title: Boolean = 
         lineHeight = with(LocalDensity.current) { (height * style.lineSpacing / 10f).toSp() },
         textAlign = if (title && style.titleMode == 1) TextAlign.Center else TextAlign.Start,
         letterSpacing = (style.letterSpacing / 100f).em,
-        platformStyle = PlatformTextStyle(includeFontPadding = style.pageAnimation in 0..2))
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None),
+        // 翻页安全区由视口负责。给每个排版块加字体 padding 会让段距随翻页方式改变。
+        platformStyle = PlatformTextStyle(includeFontPadding = false))
 }
 
 @Composable

@@ -31,6 +31,7 @@ internal class DocumentNovelWriter(private val file: File) : AutoCloseable {
     private var position = 0L
     private var title = "正文"
     private var first = true
+    private var continuingParagraph = false
     var characters = 0L; private set
 
     fun chapter(name: String) {
@@ -44,19 +45,29 @@ internal class DocumentNovelWriter(private val file: File) : AutoCloseable {
         pending.append(value)
         characters++
         // 尽量在段尾分片，超长无换行段落也有界，代理对绝不拆开。
-        if ((pending.length >= 8000 && value == '\n') || (pending.length >= 12000 && !value.isHighSurrogate())) flush()
+        if ((pending.length >= 8000 && value == '\n') || (pending.length >= 12000 && !value.isHighSurrogate()))
+            flush(continuesParagraph = value != '\n' && value != '\r')
     }
 
     fun append(value: String) = value.forEach(::append)
 
     fun location(): Pair<Int, Int> = sections.size to pending.length
 
-    fun flush() {
-        if (pending.isEmpty()) return
+    fun flush(continuesParagraph: Boolean = false) {
+        if (pending.isEmpty()) {
+            if (!continuesParagraph && continuingParagraph) {
+                sections[sections.lastIndex] = sections.last().copy(endsMidParagraph = false)
+                continuingParagraph = false
+            }
+            return
+        }
         if (first && outline.lastOrNull()?.section != sections.size) outline += DocumentOutlineEntry(title, sections.size)
         val body = pending.toString()
         output.write(body.toByteArray(Charsets.UTF_16BE))
-        sections += DocumentSection(title, "", stored = DocumentStoredText(file, position, body.length), chapterStart = first)
+        // 物理分片不是自然段。把边界事实随片段传下去，避免每 12K 字重复缩进、加段距或取消末行对齐。
+        sections += DocumentSection(title, "", stored = DocumentStoredText(file, position, body.length), chapterStart = first,
+            startsMidParagraph = continuingParagraph, endsMidParagraph = continuesParagraph)
+        continuingParagraph = continuesParagraph
         position += body.length.toLong() * 2
         first = false
         pending.setLength(0)

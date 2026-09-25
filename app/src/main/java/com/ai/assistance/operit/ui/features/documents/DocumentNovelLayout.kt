@@ -17,8 +17,16 @@ internal fun documentNovelPageAlignmentOffset(viewportTop: Float, lines: List<Do
 
 internal fun documentNovelPageForwardOffset(viewportTop: Float, viewportBottom: Float,
     lines: List<DocumentNovelPageLine>, fallback: Float): Float =
-    lines.firstOrNull { viewportBottom >= it.top && viewportBottom < it.bottom }
+    lines.filter { it.bottom > viewportBottom && it.top > viewportTop + 1f }.minByOrNull { it.top }
         ?.let { it.top - viewportTop }?.takeIf { it > 1f } ?: fallback
+
+/** 当前页只画完全落入内容视口的行；上下各保留纸色，而不是让半行进入安全边距。 */
+internal fun documentNovelPageVisibleBounds(top: Float, bottom: Float, lines: List<DocumentNovelPageLine>): Pair<Float, Float> {
+    val ordered = lines.sortedBy { it.top }
+    val start = ordered.firstOrNull { it.bottom > top && it.top < top }?.bottom ?: top
+    val end = ordered.firstOrNull { it.top < bottom && it.bottom > bottom }?.top ?: bottom
+    return start to maxOf(start, end)
+}
 
 internal fun documentNovelPageBackwardOffset(viewportTop: Float, viewportBottom: Float, lineHeight: Float,
     lines: List<DocumentNovelPageLine>, fallback: Float): Float {
@@ -43,7 +51,8 @@ internal fun documentNovelHorizontalLayout(viewport: Float, left: Int, right: In
 /** 正文排版只改变显示，不改原文与字符坐标；长段分片的续行不重复缩进。 */
 internal data class DocumentNovelParagraph(val start: Int, val end: Int, val first: Boolean, val last: Boolean)
 
-internal fun documentNovelParagraphs(text: String, heading: String? = null): List<DocumentNovelParagraph> = buildList {
+internal fun documentNovelParagraphs(text: String, heading: String? = null,
+    startsMidParagraph: Boolean = false, endsMidParagraph: Boolean = false, chunkSize: Int = 2048): List<DocumentNovelParagraph> = buildList {
     var start = 0
     var firstLine = true
     while (start < text.length) {
@@ -51,17 +60,18 @@ internal fun documentNovelParagraphs(text: String, heading: String? = null): Lis
         while (end < text.length && text[end] != '\n' && text[end] != '\r') end++
         var a = start
         var b = end
-        while (a < b && text[a].isWhitespace()) a++
-        while (b > a && text[b - 1].isWhitespace()) b--
+        if (start != 0 || !startsMidParagraph) while (a < b && text[a].isWhitespace()) a++
+        if (end != text.length || !endsMidParagraph) while (b > a && text[b - 1].isWhitespace()) b--
         if (a < b) {
             val isHeading = firstLine && heading != null && text.substring(a, b) == heading
             firstLine = false
             if (!isHeading) {
                 var offset = a
                 while (offset < b) {
-                    var cut = minOf(offset + 2048, b)
+                    var cut = minOf(offset + chunkSize, b)
                     if (cut < b && text[cut - 1].isHighSurrogate()) cut--
-                    add(DocumentNovelParagraph(offset, cut, offset == a, cut == b))
+                    add(DocumentNovelParagraph(offset, cut, offset == a && (start != 0 || !startsMidParagraph),
+                        cut == b && (end != text.length || !endsMidParagraph)))
                     offset = cut
                 }
             }

@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
 import org.json.JSONObject
+import org.json.JSONArray
 
 /**
  * 原版依据：legado-E 8b8de45d7 / defaultData/readConfig.json 首项及 ChapterProvider。
@@ -44,18 +45,26 @@ internal data class DocumentNovelStyle(
     val selectText: Boolean = true,
     val imageZoom: Boolean = true,
     val bookProgress: Boolean = false,
+    val shareLayout: Boolean = true,
+    val presetLayouts: Map<Int, DocumentNovelPresetLayout> = emptyMap(),
+    val extraPresets: List<DocumentNovelPreset> = emptyList(),
+    val chineseMode: Int = 0,
+    val fontPath: String = "",
+    val info: DocumentNovelInfoStyle = DocumentNovelInfoStyle(),
 ) {
     fun normalized() = copy(textSize = textSize.coerceIn(12, 50), lineSpacing = lineSpacing.coerceIn(10, 30),
         paragraphSpacing = paragraphSpacing.coerceIn(0, 20), letterSpacing = letterSpacing.coerceIn(-50, 50),
-        indent = indent.coerceIn(0, 4), weight = weight.coerceIn(0, 2), font = font.coerceIn(0, 2),
+        indent = indent.coerceIn(0, 4), weight = weight.coerceIn(0, 2), font = font.coerceIn(0, 2), chineseMode = chineseMode.coerceIn(0, 2),
         left = left.coerceIn(0, 100), right = right.coerceIn(0, 100), top = top.coerceIn(0, 100), bottom = bottom.coerceIn(0, 100),
         titleSize = titleSize.coerceIn(-4, 20), titleTop = titleTop.coerceIn(0, 100), titleBottom = titleBottom.coerceIn(0, 100),
-        titleMode = titleMode.coerceIn(0, 2), preset = preset.coerceIn(0, documentNovelPresets.lastIndex),
+        titleMode = titleMode.coerceIn(0, 2), preset = preset.coerceIn(0, documentNovelPresets.lastIndex + extraPresets.size.coerceAtMost(26)),
         pageAnimation = pageAnimation.coerceIn(0, 4),
         tapZone = tapZone.coerceIn(15, 40), swipeThreshold = swipeThreshold.coerceIn(5, 30),
-        presetNames = presetNames.filterKeys { it in documentNovelPresets.indices }
+        extraPresets = extraPresets.take(26),
+        presetLayouts = presetLayouts.filterKeys { it in -1..presets().lastIndex },
+        presetNames = presetNames.filterKeys { it in presets().indices }
             .mapValues { it.value.trim().take(24) }.filterValues { it.isNotEmpty() },
-        customColors = customColors.filterKeys { it in 0..(documentNovelPresets.lastIndex * 2 + 1) })
+        customColors = customColors.filterKeys { it in 0..(presets().lastIndex * 2 + 1) })
 
     fun json(): JSONObject = JSONObject().put("textSize", textSize).put("lineSpacing", lineSpacing)
         .put("paragraphSpacing", paragraphSpacing).put("letterSpacing", letterSpacing).put("indent", indent)
@@ -67,6 +76,11 @@ internal data class DocumentNovelStyle(
         .put("volumeKeys", volumeKeys).put("reverseVolumeKeys", reverseVolumeKeys).put("keyboardPaging", keyboardPaging)
         .put("tapZone", tapZone).put("reverseTap", reverseTap).put("swipeThreshold", swipeThreshold)
         .put("selectText", selectText).put("imageZoom", imageZoom).put("bookProgress", bookProgress)
+        .put("shareLayout", shareLayout)
+        .put("chineseMode", chineseMode).put("fontPath", fontPath)
+        .put("info", info.json())
+        .put("presetLayouts", JSONObject().also { layouts -> presetLayouts.forEach { (key, value) -> layouts.put(key.toString(), value.json()) } })
+        .put("extraPresets", JSONArray().also { values -> extraPresets.forEach { values.put(JSONObject(documentNovelPresetJson(it.name, it.day, it.night))) } })
         .put("presetNames", JSONObject().also { names -> presetNames.forEach { (key, value) -> names.put(key.toString(), value) } })
         .put("customColors", JSONObject().also { colors -> customColors.forEach { (key, value) ->
             colors.put(key.toString(), JSONObject().put("background", value.background)
@@ -102,7 +116,18 @@ internal data class DocumentNovelStyle(
                 keyboardPaging = json.optBoolean("keyboardPaging", true), tapZone = json.optInt("tapZone", 28),
                 reverseTap = json.optBoolean("reverseTap", false), swipeThreshold = json.optInt("swipeThreshold", 12),
                 selectText = json.optBoolean("selectText", true), imageZoom = json.optBoolean("imageZoom", true),
-                bookProgress = json.optBoolean("bookProgress", false)).normalized()
+                bookProgress = json.optBoolean("bookProgress", false),
+                shareLayout = json.optBoolean("shareLayout", true),
+                chineseMode = json.optInt("chineseMode", 0), fontPath = json.optString("fontPath", ""),
+                info = DocumentNovelInfoStyle.fromJson(json.optJSONObject("info")),
+                presetLayouts = buildMap { json.optJSONObject("presetLayouts")?.let { layouts ->
+                    layouts.keys().forEach { key -> key.toIntOrNull()?.let { index ->
+                        layouts.optJSONObject(key)?.let { put(index, DocumentNovelPresetLayout.fromJson(it)) }
+                    } }
+                } },
+                extraPresets = buildList { json.optJSONArray("extraPresets")?.let { values ->
+                    for (i in 0 until minOf(values.length(), 26)) add(documentNovelParsePreset(values.getJSONObject(i).toString()))
+                } }).normalized()
         }
     }
 }
@@ -111,10 +136,12 @@ internal data class DocumentNovelStyle(
 internal fun DocumentNovelStyle.layoutEquals(other: DocumentNovelStyle): Boolean =
     textSize == other.textSize && lineSpacing == other.lineSpacing && paragraphSpacing == other.paragraphSpacing &&
         letterSpacing == other.letterSpacing && indent == other.indent && weight == other.weight && font == other.font &&
+        chineseMode == other.chineseMode && fontPath == other.fontPath && info.copy(color = null, dividerColor = null) == other.info.copy(color = null, dividerColor = null) &&
         left == other.left && right == other.right && top == other.top && bottom == other.bottom &&
         titleSize == other.titleSize && titleTop == other.titleTop && titleBottom == other.titleBottom && titleMode == other.titleMode
 
-internal fun DocumentNovelStyle.presetName(index: Int = preset): String = presetNames[index] ?: documentNovelPresets[index].name
+internal fun DocumentNovelStyle.presets(): List<DocumentNovelPreset> = documentNovelPresets + extraPresets
+internal fun DocumentNovelStyle.presetName(index: Int = preset): String = presetNames[index] ?: presets()[index].name
 
 internal data class DocumentNovelPreset(val name: String, val day: DocumentPaperColors, val night: DocumentPaperColors)
 internal val documentNovelPresets = listOf(
@@ -127,4 +154,4 @@ internal val documentNovelPresets = listOf(
 )
 
 internal fun DocumentNovelStyle.colors(): DocumentPaperColors = customColors[preset * 2 + if (night) 1 else 0]
-    ?: documentNovelPresets[preset].let { if (night) it.night else it.day }
+    ?: presets()[preset].let { if (night) it.night else it.day }
