@@ -2,6 +2,7 @@ package com.ai.assistance.operit.ui.features.toolbox
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.ai.assistance.operit.ui.main.navigation.NavigationSurface
@@ -10,6 +11,7 @@ import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
 import java.util.Locale
 
 internal const val DOCUMENT_TOOL_ID = "kiyori.document_workbench"
+internal const val MUSIC_TOOL_ID = "kiyori.music"
 internal const val TOOLBOX_FAVORITES_GROUP = "favorites"
 
 internal enum class ToolboxCategory {
@@ -55,8 +57,10 @@ private val presentations = mapOf(
 /** 注册目录是可用工具的唯一来源；文档入口委托 Shell 现有 Workspace，不构造第二条运行时路由。 */
 internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> =
     listOf(ToolboxItem(DOCUMENT_TOOL_ID, "文档工作台", "办公预览、文本编辑与阅读", Icons.Outlined.Description,
-        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 电子书 文档")) +
-        entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId != DOCUMENT_TOOL_ID }
+        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 电子书 文档"),
+        ToolboxItem(MUSIC_TOOL_ID, "音乐播放器", "本地音乐、直链播放与队列", Icons.Outlined.MusicNote,
+            ToolboxCategory.CONTENT, keywords = "音乐 播放 音频 music")) +
+        entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID) }
             .distinctBy { it.entryId }.map { entry ->
                 val presentation = presentations[entry.entryId]
                 ToolboxItem(entry.entryId, presentation?.title ?: entry.title, entry.description.orEmpty(), entry.icon,

@@ -32,6 +32,8 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 
 ## 设置应用与目录
 
+音乐沿用同一 PlayerSession/mpv，增加 `AUDIO_ONLY` 无 Surface 路径；主进程媒体前台服务与 Android MediaSession 负责系统控制。音乐队列、音量、循环与视频偏好独立，视频占用后保留音乐现场并要求手动恢复。`music_*` AI 工具同样委托此 owner；详细边界见[音乐架构](../architecture/music_player.md)。
+
 - 初始化与 load 先应用 broad rendering profile，再应用独立解码、seek 等属性，使专用设置保持最终所有权。
 - 初始化记录已应用值，首 load 不重复写相同属性。更换 profile 使包括 shaders 的属性缓存失效，再应用专用值。
 - 活跃设置可更新渲染、解码、seek、字幕、音量、shader；网络缓存按请求快照，播放中不能替换缓存所有者。

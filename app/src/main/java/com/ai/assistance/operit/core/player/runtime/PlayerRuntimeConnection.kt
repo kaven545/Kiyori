@@ -62,7 +62,7 @@ internal interface PlayerRuntimeConnectionListener {
 
     fun onPlaybackRestart(runtimeGeneration: Long, loadCommandId: Long)
 
-    fun onNaturalEnd(runtimeGeneration: Long)
+    fun onNaturalEnd(runtimeGeneration: Long, loadCommandId: Long)
 
     fun onRuntimeError(runtimeGeneration: Long, message: String)
 
@@ -248,9 +248,9 @@ internal class PlayerRuntimeConnection(
                 }
             }
 
-            override fun onNaturalEnd(runtimeGeneration: Long, eventSequence: Long) {
+            override fun onNaturalEnd(runtimeGeneration: Long, eventSequence: Long, loadCommandId: Long) {
                 postEvent(runtimeGeneration, eventSequence) {
-                    listener.onNaturalEnd(runtimeGeneration)
+                    listener.onNaturalEnd(runtimeGeneration, loadCommandId)
                 }
             }
 
@@ -460,6 +460,11 @@ internal class PlayerRuntimeConnection(
     fun seekTo(positionSeconds: Double, precise: Boolean): Long? =
         sendCommand(PlayerRuntimeCommandType.SEEK) { activeRemote, generation, commandId ->
             activeRemote.seekTo(generation, commandId, positionSeconds, precise)
+        }
+
+    fun setVolume(volume: Double): Long? =
+        sendCommand(PlayerRuntimeCommandType.SET_VOLUME) { activeRemote, generation, commandId ->
+            activeRemote.setVolume(generation, commandId, volume)
         }
 
     fun setSpeed(speed: Double): Long? =

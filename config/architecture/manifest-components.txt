@@ -131,3 +131,4 @@ process	:ffmpeg
 process	:player
 process	:repair
 process	:repair
+service	.core.player.MusicPlaybackService

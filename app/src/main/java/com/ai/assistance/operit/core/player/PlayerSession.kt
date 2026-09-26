@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal class PlayerSession private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -54,6 +56,13 @@ internal class PlayerSession private constructor(context: Context) {
     private val _state = MutableStateFlow(PlayerSessionState())
 
     val state: StateFlow<PlayerSessionState> = _state.asStateFlow()
+    private val _music = MutableStateFlow(MusicPlaybackState())
+    val music: StateFlow<MusicPlaybackState> = _music.asStateFlow()
+    private val musicPlaybackGate = MusicPlaybackRequestGate()
+    private var musicInitialPosition = 0.0
+    private val musicSnapshotStore = MusicSnapshotStore(appContext)
+    private var musicRevision = 0L
+    private val musicSnapshotMutex = Mutex()
 
     private var pendingSurfaceLease: SurfaceParcel? = null
     private var activeSurfaceLease: SurfaceParcel? = null
@@ -212,7 +221,9 @@ internal class PlayerSession private constructor(context: Context) {
                 pendingSurfaceLease = null
                 _state.value =
                     _state.value.copy(
-                        surfaceLease = nextLease,
+                        surfaceLease = if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY)
+                            beginClosingPlayerSurfaceLease(nextLease).copy(fullscreenFinishRequestId = nextLease.fullscreenFinishRequestId)
+                        else nextLease,
                         runtimeState = PlayerRuntimeState.ACTIVE,
                         error = null,
                     )
@@ -227,7 +238,7 @@ internal class PlayerSession private constructor(context: Context) {
                     pending.generation,
                     commandId,
                 )
-                if (pending.detachRequested) {
+                if (pending.detachRequested || _state.value.presentation == PlayerPresentation.AUDIO_ONLY) {
                     requestActiveSurfaceDetach()
                 } else {
                     startPendingMediaLoad()
@@ -276,6 +287,7 @@ internal class PlayerSession private constructor(context: Context) {
                     sendRuntimeClose()
                 } else {
                     requestPendingSurfaceAttach()
+                    startPendingMediaLoad()
                 }
             }
 
@@ -283,7 +295,8 @@ internal class PlayerSession private constructor(context: Context) {
                 runtimeGeneration: Long,
                 snapshot: PlayerRuntimePlaybackSnapshot,
             ) {
-                if (!isCurrentRuntime(runtimeGeneration) || !_state.value.hasMedia) return
+                if (!isCurrentRuntime(runtimeGeneration) || !_state.value.hasMedia ||
+                    snapshot.loadCommandId != lastLoadCommandId || pendingMediaLoad != null) return
                 val current = _state.value
                 _state.value =
                     current.copy(
@@ -299,7 +312,9 @@ internal class PlayerSession private constructor(context: Context) {
                             snapshot.durationSeconds
                                 ?.takeIf(Double::isFinite)
                                 ?: current.durationSeconds,
-                        paused = snapshot.paused ?: current.paused,
+                        // mpv 周期快照可能早于暂停/恢复命令；音乐以已取得焦点的用户意图为准。
+                        paused = if (current.presentation == PlayerPresentation.AUDIO_ONLY) !musicPlaybackGate.allowed
+                            else snapshot.paused ?: current.paused,
                         buffering = snapshot.buffering ?: current.buffering,
                         speed =
                             snapshot.speed
@@ -509,8 +524,8 @@ internal class PlayerSession private constructor(context: Context) {
                 )
             }
 
-            override fun onNaturalEnd(runtimeGeneration: Long) {
-                if (isCurrentRuntime(runtimeGeneration)) {
+            override fun onNaturalEnd(runtimeGeneration: Long, loadCommandId: Long) {
+                if (isCurrentRuntime(runtimeGeneration) && lastLoadCommandId == loadCommandId && pendingMediaLoad == null) {
                     PlayerDebugLogBuffer.append(TAG, "媒体自然播放结束")
                     handleNaturalEndOfFile()
                 }
@@ -612,9 +627,21 @@ internal class PlayerSession private constructor(context: Context) {
 
     init {
         mainScope.launch {
+            val revision = musicRevision
+            val restored = withContext(Dispatchers.IO) { runCatching { musicSnapshotStore.read() } }
+            if (revision == musicRevision) {
+                restored.onSuccess { saved -> if (saved != null) _music.value = saved.copy(suspended = true) }
+                    .onFailure { _music.value = _music.value.copy(error = "音乐恢复记录无法读取，请重新选择文件") }
+            }
+            while (true) {
+                delay(10_000)
+                if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) saveMusicSnapshot()
+            }
+        }
+        mainScope.launch {
             settingsStore.state.drop(1).collect { settings ->
                 val snapshot = _state.value
-                if (!snapshot.hasMedia || !snapshot.runtimeState.acceptsCommands()) {
+                if (!snapshot.hasMedia || snapshot.presentation == PlayerPresentation.AUDIO_ONLY || !snapshot.runtimeState.acceptsCommands()) {
                     return@collect
                 }
                 try {
@@ -651,8 +678,124 @@ internal class PlayerSession private constructor(context: Context) {
         }
     }
 
+    fun playMusic(
+        queue: List<PlayerMediaRequest>, index: Int = 0,
+        repeat: MusicRepeatMode = MusicRepeatMode.OFF, volume: Double = 1.0,
+        positionSeconds: Double = 0.0,
+    ) {
+        requireMainThread()
+        require(queue.isNotEmpty() && queue.size <= 2000 && index in queue.indices)
+        require(queue.all { it.source == PlayerMediaSource.MUSIC })
+        require(volume.isFinite() && volume in 0.0..1.0)
+        require(positionSeconds.isFinite() && positionSeconds >= 0.0)
+        check(_state.value.runtimeState != PlayerRuntimeState.CLOSING) { "播放器正在关闭，请稍后重试" }
+        val finishVideoActivity = _state.value.presentation == PlayerPresentation.FULLSCREEN_PLAYER
+        if (_state.value.hasMedia && _state.value.runtimeState.acceptsCommands()) runtimeConnection.setPaused(true)
+        musicRevision++
+        _music.value = MusicPlaybackState(queue.toList(), index, positionSeconds, repeat, volume)
+        musicPlaybackGate.invalidate()
+        musicInitialPosition = positionSeconds
+        activeQueue = queue.toList()
+        activeQueueIndex = index
+        // 每次显式播放都生成加载身份，重复同一曲目也必须从请求位置开始。
+        openInternal(queue[index].copy(requestId = java.util.UUID.randomUUID().toString()), PlayerPresentation.AUDIO_ONLY, true)
+        if (finishVideoActivity) {
+            // AI 可在全屏视频上直接请求音乐；释放画面后关闭旧 Activity，避免遗留空白视频页。
+            _state.value = _state.value.copy(surfaceLease = requestFullscreenActivityFinish(_state.value.surfaceLease))
+        }
+        _state.value = _state.value.copy(positionSeconds = positionSeconds)
+        requestMusicPlayback()
+        saveMusicSnapshot()
+    }
+
+    fun resumeMusic() {
+        requireMainThread()
+        val saved = _music.value
+        check(saved.queue.isNotEmpty()) { "没有可恢复的音乐队列" }
+        if (saved.ended) playMusic(saved.queue, saved.index, saved.repeat, saved.volume)
+        else if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && _state.value.error == null) requestMusicPlayback()
+        else playMusic(saved.queue, saved.index, saved.repeat, saved.volume, saved.positionSeconds)
+    }
+
+    fun stopMusic() {
+        requireMainThread()
+        musicRevision++
+        musicPlaybackGate.invalidate()
+        _music.value = MusicPlaybackState()
+        saveMusicSnapshot()
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) close()
+    }
+
+    fun setMusicVolume(volume: Double) {
+        requireMainThread()
+        require(volume.isFinite() && volume in 0.0..1.0)
+        _music.value = _music.value.copy(volume = volume)
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && pendingMediaLoad == null) runtimeConnection.setVolume(volume)
+        saveMusicSnapshot()
+    }
+
+    fun setMusicRepeat(repeat: MusicRepeatMode) {
+        requireMainThread()
+        _music.value = _music.value.copy(repeat = repeat)
+        saveMusicSnapshot()
+    }
+
+    fun playMusicItem(index: Int) {
+        val saved = _music.value
+        playMusic(saved.queue, index, saved.repeat, saved.volume)
+    }
+
+    private fun requestMusicPlayback() {
+        // 同步准备失败后不能再申请播放许可，否则服务回调会清掉错误并恢复旧媒体。
+        if (_state.value.presentation != PlayerPresentation.AUDIO_ONLY || _state.value.error != null) return
+        try {
+            MusicPlaybackService.requestPlayback(appContext, musicPlaybackGate.request())
+        } catch (error: Exception) {
+            onMusicServiceFailure("系统不允许启动后台音乐，请在前台重试")
+        }
+    }
+
+    internal fun acceptsMusicPlayRequest(request: Long): Boolean =
+        _state.value.presentation == PlayerPresentation.AUDIO_ONLY && _state.value.error == null &&
+            musicPlaybackGate.accepts(request)
+
+    internal fun onMusicServiceReady(request: Long) {
+        requireMainThread()
+        if (!acceptsMusicPlayRequest(request)) return
+        musicPlaybackGate.grant(request)
+        _state.value = _state.value.copy(paused = false, error = null)
+        if (pendingMediaLoad != null) startPendingMediaLoad() else runtimeConnection.setPaused(false)
+    }
+
+    internal fun onMusicServiceFailure(message: String) {
+        if (_state.value.presentation != PlayerPresentation.AUDIO_ONLY) return
+        setPaused(true)
+        _state.value = _state.value.copy(error = message, loading = false)
+    }
+
+    private fun suspendMusicForVideo(presentation: PlayerPresentation) {
+        if (presentation == PlayerPresentation.AUDIO_ONLY || _state.value.presentation != PlayerPresentation.AUDIO_ONLY) return
+        _music.value = _music.value.copy(positionSeconds = _state.value.positionSeconds, suspended = true)
+        setPaused(true)
+        saveMusicSnapshot()
+    }
+
+    private fun saveMusicSnapshot() {
+        val saved = _music.value.let { music ->
+            if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !music.suspended && music.queue.isNotEmpty())
+                music.copy(positionSeconds = _state.value.positionSeconds) else music
+        }
+        _music.value = saved
+        mainScope.launch {
+            runCatching { musicSnapshotMutex.withLock { withContext(Dispatchers.IO) { musicSnapshotStore.write(saved) } } }
+                .onFailure { _music.value = _music.value.copy(error = "音乐恢复记录保存失败") }
+        }
+    }
+
     fun open(request: PlayerMediaRequest, presentation: PlayerPresentation) {
         requireMainThread()
+        check(_state.value.runtimeState != PlayerRuntimeState.CLOSING) { "播放器正在关闭，请稍后重试" }
+        suspendMusicForVideo(presentation)
         activeQueue = listOf(request)
         activeQueueIndex = 0
         openInternal(request, presentation, clearDiagnostics = true)
@@ -666,6 +809,8 @@ internal class PlayerSession private constructor(context: Context) {
         requireMainThread()
         require(queue.isNotEmpty()) { "Player queue cannot be empty" }
         require(currentIndex in queue.indices) { "Player queue index is out of bounds" }
+        check(_state.value.runtimeState != PlayerRuntimeState.CLOSING) { "播放器正在关闭，请稍后重试" }
+        suspendMusicForVideo(presentation)
         activeQueue = queue.toList()
         activeQueueIndex = currentIndex
         openInternal(queue[currentIndex], presentation, clearDiagnostics = true)
@@ -687,7 +832,10 @@ internal class PlayerSession private constructor(context: Context) {
             )
             return
         }
-        val settings = settingsStore.current
+        val settings = if (presentation == PlayerPresentation.AUDIO_ONLY) settingsStore.current.copy(
+            volumeBoostEnabled = false,
+            networkCachePolicy = PlayerNetworkCachePolicy.BALANCED,
+        ) else settingsStore.current
         val queueAwareState =
             _state.value.copy(
                 queueIndex = activeQueueIndex,
@@ -731,6 +879,7 @@ internal class PlayerSession private constructor(context: Context) {
         }
         prepareSurfaceLeaseForPresentation(presentation)
         pendingMediaLoad = null
+        lastLoadCommandId = null
         pendingUserSeekCommandId = null
         pendingUserSeekLoadCommandId = null
         pendingUserSeekCommandTargetSeconds = null
@@ -1015,6 +1164,18 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun setPaused(paused: Boolean) {
         requireMainThread()
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !paused) {
+            requestMusicPlayback()
+            return
+        }
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && paused) {
+            musicPlaybackGate.invalidate()
+            saveMusicSnapshot()
+        }
+        if (_state.value.hasMedia && (pendingMediaLoad != null || _state.value.runtimeState == PlayerRuntimeState.BINDING)) {
+            _state.value = _state.value.copy(paused = paused)
+            return
+        }
         if (!_state.value.hasMedia || !_state.value.runtimeState.acceptsCommands()) return
         if (runtimeConnection.setPaused(paused) != null) {
             _state.value = _state.value.copy(paused = paused)
@@ -1028,6 +1189,12 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun seekTo(positionSeconds: Double) {
         requireMainThread()
+        require(positionSeconds.isFinite() && positionSeconds >= 0.0)
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && pendingMediaLoad != null) {
+            musicInitialPosition = positionSeconds
+            _state.value = _state.value.copy(positionSeconds = positionSeconds)
+            return
+        }
         if (!_state.value.hasMedia || !_state.value.runtimeState.acceptsCommands()) return
         val duration = _state.value.durationSeconds
         val target =
@@ -1413,6 +1580,7 @@ internal class PlayerSession private constructor(context: Context) {
         endLongPressSpeedBoost()
         if (
             _state.value.hasMedia &&
+                _state.value.presentation != PlayerPresentation.AUDIO_ONLY &&
                 settingsStore.current.backgroundBehavior == PlayerBackgroundBehavior.PAUSE
         ) {
             setPaused(true)
@@ -1422,6 +1590,11 @@ internal class PlayerSession private constructor(context: Context) {
     fun close() {
         requireMainThread()
         val snapshot = _state.value
+        if (snapshot.presentation == PlayerPresentation.AUDIO_ONLY && _music.value.queue.isNotEmpty()) {
+            _music.value = _music.value.copy(positionSeconds = snapshot.positionSeconds, suspended = true)
+            musicPlaybackGate.invalidate()
+            saveMusicSnapshot()
+        }
         if (
             snapshot.runtimeState == PlayerRuntimeState.STOPPED &&
                 !snapshot.hasMedia
@@ -1609,11 +1782,16 @@ internal class PlayerSession private constructor(context: Context) {
         val transport =
             PlayerRuntimeMediaTransport.fromPersistedId(requireNotNull(pending.transportId))
         val snapshot = _state.value
-        if (
-            snapshot.runtimeState != PlayerRuntimeState.ACTIVE ||
-                snapshot.surfaceLease.nativeState != PlayerNativeSurfaceState.ATTACHED ||
-                activeSurfaceLease == null
-        ) {
+        val audioOnly = snapshot.presentation == PlayerPresentation.AUDIO_ONLY
+        val ready = if (audioOnly) {
+            snapshot.runtimeState.acceptsCommands() &&
+                snapshot.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED &&
+                musicPlaybackGate.allowed
+        } else {
+            snapshot.runtimeState == PlayerRuntimeState.ACTIVE &&
+                snapshot.surfaceLease.nativeState == PlayerNativeSurfaceState.ATTACHED && activeSurfaceLease != null
+        }
+        if (!ready) {
             return
         }
         check(snapshot.request?.requestId == pending.requestId) {
@@ -1628,6 +1806,10 @@ internal class PlayerSession private constructor(context: Context) {
                     config = pending.config,
                     initialSpeed = pending.initialSpeed,
                     transportId = transport.persistedId,
+                    audioOnly = audioOnly,
+                    initialPaused = snapshot.paused,
+                    initialPositionSeconds = if (audioOnly) musicInitialPosition else 0.0,
+                    initialVolume = if (audioOnly) _music.value.volume else 1.0,
                 ),
             )
         if (commandId == null) {
@@ -1822,6 +2004,7 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun handleUnexpectedRuntimeStop(message: String) {
+        musicPlaybackGate.invalidate()
         val snapshot = _state.value
         val processId = snapshot.runtimeProcessId
         snapshot.request?.let { request ->
@@ -1888,6 +2071,11 @@ internal class PlayerSession private constructor(context: Context) {
             } ?: return null
         failedSession = null
         val snapshot = _state.value
+        if (failed.presentation == PlayerPresentation.AUDIO_ONLY) {
+            val music = _music.value
+            playMusic(music.queue, music.index, music.repeat, music.volume, failed.positionSeconds)
+            return PlayerPresentation.AUDIO_ONLY
+        }
         _state.value =
             PlayerSessionState(
                 loadGeneration = snapshot.loadGeneration,
@@ -2066,6 +2254,7 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun setError(message: String, error: Throwable) {
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) setPaused(true)
         AppLogger.e(TAG, message, error)
         PlayerDebugLogBuffer.append(
             PlayerDebugLogLevel.ERROR,
@@ -2088,6 +2277,16 @@ internal class PlayerSession private constructor(context: Context) {
     private fun handleNaturalEndOfFile() {
         val snapshot = _state.value
         if (!snapshot.hasMedia) return
+        if (snapshot.presentation == PlayerPresentation.AUDIO_ONLY) {
+            // 用户暂停或失去焦点后到达的 EOF 不能自动启动下一首。
+            if (!musicPlaybackGate.allowed) return
+            val next = nextMusicIndex(activeQueueIndex, activeQueue.size, _music.value.repeat)
+            if (next == null) {
+                _music.value = _music.value.copy(ended = true)
+                setPaused(true)
+            } else playMusicItem(next)
+            return
+        }
         val settings = settingsStore.current
         if (settings.autoPlayNext && snapshot.hasNextQueueItem && playNext()) {
             return
@@ -2105,6 +2304,10 @@ internal class PlayerSession private constructor(context: Context) {
 
     private fun openQueueItem(index: Int) {
         check(index in activeQueue.indices) { "Player queue index is out of bounds" }
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) {
+            playMusicItem(index)
+            return
+        }
         activeQueueIndex = index
         val request = activeQueue[index]
         PlayerDebugLogBuffer.append(
@@ -2129,11 +2332,23 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun prepareSurfaceLeaseForPresentation(presentation: PlayerPresentation) {
+        if (presentation == PlayerPresentation.AUDIO_ONLY) {
+            if (_state.value.surfaceLease.nativeState == PlayerNativeSurfaceState.ATTACHING) {
+                // attach ACK 仍需要原 pendingTarget 验证身份；确认后立即 detach。
+                pendingSurfaceLease = pendingSurfaceLease?.copy(detachRequested = true)
+                return
+            }
+            pendingSurfaceLease = null
+            _state.value = _state.value.copy(surfaceLease = beginClosingPlayerSurfaceLease(_state.value.surfaceLease))
+            if (_state.value.surfaceLease.nativeState == PlayerNativeSurfaceState.ATTACHED) requestActiveSurfaceDetach()
+            return
+        }
         val role =
             when (presentation) {
                 PlayerPresentation.FLOATING_PLAYER -> PlayerSurfaceRole.FLOATING
                 PlayerPresentation.FULLSCREEN_PLAYER -> PlayerSurfaceRole.FULLSCREEN
                 PlayerPresentation.BROWSER_ONLY -> return
+                PlayerPresentation.AUDIO_ONLY -> return
             }
         val lease = _state.value.surfaceLease
         val currentRole = lease.currentOwner?.role

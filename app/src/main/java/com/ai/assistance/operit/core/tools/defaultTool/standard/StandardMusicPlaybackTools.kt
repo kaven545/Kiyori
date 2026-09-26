@@ -2,18 +2,16 @@ package com.ai.assistance.operit.core.tools.defaultTool.standard
 
 import android.content.Context
 import android.net.Uri
+import com.ai.assistance.operit.core.player.PlayerSession
+import com.ai.assistance.operit.core.player.PlayerMediaRequest
+import com.ai.assistance.operit.core.player.PlayerMediaSource
+import com.ai.assistance.operit.core.player.PlayerPresentation
+import com.ai.assistance.operit.core.player.MusicRepeatMode
 import com.ai.assistance.operit.core.tools.MusicPlaybackResultData
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.util.AppLogger
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -326,228 +324,72 @@ private data class MusicQueueItem(
 )
 
 private class MusicPlaybackManager private constructor(context: Context) {
+    private val session = PlayerSession.getInstance(context)
 
-    private val appContext = context.applicationContext
-    private var player: ExoPlayer? = null
-    private var metadata: CurrentMusic? = null
-    private var queueMetadata: List<CurrentMusic> = emptyList()
-    private var playbackState: String = "idle"
-    private var lastError: String? = null
-    private var currentVolume: Float = 1f
-    private var currentLoop: Boolean = false
+    suspend fun play(source: String, sourceType: String, title: String?, artist: String?,
+        loop: Boolean?, volume: Float?, startPositionMs: Long?): MusicPlaybackResultData =
+        playQueue(listOf(MusicQueueItem(source, sourceType, title, artist)), loop, volume, 0, startPositionMs)
 
-    suspend fun play(
-        source: String,
-        sourceType: String,
-        title: String?,
-        artist: String?,
-        loop: Boolean?,
-        volume: Float?,
-        startPositionMs: Long?
-    ): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            val itemUri = resolveUri(source, sourceType)
-            val musicTitle = title?.takeIf { it.isNotBlank() }
-            val musicArtist = artist?.takeIf { it.isNotBlank() }
-            val musicLoop = loop ?: false
-            val musicVolume = volume ?: 1f
-            validateVolume(musicVolume)
-            if (startPositionMs != null && startPositionMs < 0L) {
-                throw IllegalArgumentException("start_position_ms must be zero or greater")
-            }
-
-            val mediaItem =
-                buildMediaItem(
-                    uri = itemUri,
-                    title = musicTitle,
-                    artist = musicArtist
-                )
-
-            val activePlayer = ensurePlayer()
-            activePlayer.stop()
-            activePlayer.clearMediaItems()
-            activePlayer.setMediaItem(mediaItem)
-            activePlayer.repeatMode =
-                if (musicLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            activePlayer.volume = musicVolume
-            activePlayer.prepare()
-            if (startPositionMs != null) {
-                activePlayer.seekTo(startPositionMs)
-            }
-            activePlayer.play()
-
-            metadata =
-                CurrentMusic(
-                    source = source,
-                    sourceType = sourceType,
-                    title = musicTitle,
-                    artist = musicArtist
-                )
-            queueMetadata = listOf(metadata!!)
-            currentLoop = musicLoop
-            currentVolume = musicVolume
-            lastError = null
-            playbackState = "playing"
-            buildResult("Playback started")
+    suspend fun playQueue(items: List<MusicQueueItem>, loop: Boolean?, volume: Float?,
+        startIndex: Int?, startPositionMs: Long?): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
+        require(items.isNotEmpty()) { "items must contain at least one track" }
+        val queue = items.map { item ->
+            PlayerMediaRequest(java.util.UUID.randomUUID().toString(), resolveUri(item.source, item.sourceType).toString(),
+                item.title?.takeIf { it.isNotBlank() } ?: "音乐",
+                source = PlayerMediaSource.MUSIC, persistPlaybackHistory = false,
+                artist = item.artist, originalSource = item.source, originalSourceType = item.sourceType)
         }
-
-    suspend fun playQueue(
-        items: List<MusicQueueItem>,
-        loop: Boolean?,
-        volume: Float?,
-        startIndex: Int?,
-        startPositionMs: Long?
-    ): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            if (items.isEmpty()) {
-                throw IllegalArgumentException("items must contain at least one track")
-            }
-            val musicLoop = loop ?: false
-            val musicVolume = volume ?: 1f
-            val firstIndex = startIndex ?: 0
-            validateVolume(musicVolume)
-            if (firstIndex < 0 || firstIndex >= items.size) {
-                throw IllegalArgumentException("start_index must be between 0 and ${items.lastIndex}")
-            }
-            if (startPositionMs != null && startPositionMs < 0L) {
-                throw IllegalArgumentException("start_position_ms must be zero or greater")
-            }
-
-            val mediaItems = items.map { item ->
-                buildMediaItem(
-                    uri = resolveUri(item.source, item.sourceType),
-                    title = item.title,
-                    artist = item.artist
-                )
-            }
-            val queue = items.map { item ->
-                CurrentMusic(
-                    source = item.source,
-                    sourceType = item.sourceType,
-                    title = item.title,
-                    artist = item.artist
-                )
-            }
-
-            val activePlayer = ensurePlayer()
-            activePlayer.stop()
-            activePlayer.clearMediaItems()
-            activePlayer.setMediaItems(mediaItems, firstIndex, startPositionMs ?: C.TIME_UNSET)
-            activePlayer.repeatMode =
-                if (musicLoop) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
-            activePlayer.volume = musicVolume
-            activePlayer.prepare()
-            activePlayer.play()
-
-            queueMetadata = queue
-            metadata = queue[firstIndex]
-            currentLoop = musicLoop
-            currentVolume = musicVolume
-            lastError = null
-            playbackState = "playing"
-            buildResult("Queue playback started")
-        }
-
-    suspend fun pause(): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            val activePlayer = requirePlayer()
-            activePlayer.pause()
-            playbackState = "paused"
-            buildResult("Playback paused")
-        }
-
-    suspend fun resume(): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            val activePlayer = requirePlayer()
-            activePlayer.play()
-            playbackState = "playing"
-            buildResult("Playback resumed")
-        }
-
-    suspend fun stop(): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            val activePlayer = requirePlayer()
-            activePlayer.stop()
-            activePlayer.clearMediaItems()
-            metadata = null
-            queueMetadata = emptyList()
-            currentLoop = false
-            playbackState = "stopped"
-            buildResult("Playback stopped")
-        }
-
-    suspend fun seek(positionMs: Long): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            if (positionMs < 0L) {
-                throw IllegalArgumentException("position_ms must be zero or greater")
-            }
-            val activePlayer = requirePlayer()
-            activePlayer.seekTo(positionMs)
-            buildResult("Playback position updated")
-        }
-
-    suspend fun setVolume(volume: Float): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            validateVolume(volume)
-            val activePlayer = requirePlayer()
-            activePlayer.volume = volume
-            currentVolume = volume
-            buildResult("Playback volume updated")
-        }
-
-    suspend fun status(): MusicPlaybackResultData =
-        withContext(Dispatchers.Main.immediate) {
-            buildResult(lastError ?: "Playback status")
-        }
-
-    private fun ensurePlayer(): ExoPlayer {
-        val existing = player
-        if (existing != null) return existing
-
-        val created =
-            ExoPlayer.Builder(appContext).build().apply {
-                val audioAttributes =
-                    AudioAttributes.Builder()
-                        .setUsage(C.USAGE_MEDIA)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                        .build()
-                setAudioAttributes(audioAttributes, true)
-                addListener(
-                    object : Player.Listener {
-                        override fun onPlaybackStateChanged(state: Int) {
-                            this@MusicPlaybackManager.playbackState =
-                                when (state) {
-                                    Player.STATE_BUFFERING -> "preparing"
-                                    Player.STATE_READY -> if (this@apply.isPlaying) "playing" else "paused"
-                                    Player.STATE_ENDED -> "ended"
-                                    Player.STATE_IDLE -> this@MusicPlaybackManager.playbackState
-                                    else -> this@MusicPlaybackManager.playbackState
-                                }
-                        }
-
-                        override fun onIsPlayingChanged(isPlaying: Boolean) {
-                            if (
-                                this@MusicPlaybackManager.playbackState != "stopped" &&
-                                    this@MusicPlaybackManager.playbackState != "ended"
-                            ) {
-                                this@MusicPlaybackManager.playbackState =
-                                    if (isPlaying) "playing" else "paused"
-                            }
-                        }
-
-                        override fun onPlayerError(error: PlaybackException) {
-                            this@MusicPlaybackManager.playbackState = "error"
-                            lastError = error.message
-                        }
-                    }
-                )
-            }
-        player = created
-        return created
+        val repeat = if (loop == true) {
+            if (items.size == 1) MusicRepeatMode.ONE else MusicRepeatMode.ALL
+        } else MusicRepeatMode.OFF
+        session.playMusic(queue, startIndex ?: 0, repeat, (volume ?: 1f).toDouble(), (startPositionMs ?: 0L) / 1000.0)
+        result("Playback requested")
     }
 
-    private fun requirePlayer(): ExoPlayer {
-        return player ?: throw IllegalStateException("No active music playback session")
+    suspend fun pause(): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
+        requireActiveMusic(); session.setPaused(true); result("Playback paused")
+    }
+    suspend fun resume(): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
+        session.resumeMusic(); result("Playback requested")
+    }
+    suspend fun stop(): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
+        session.stopMusic(); result("Playback stopped")
+    }
+    suspend fun seek(positionMs: Long): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
+        requireActiveMusic(); require(positionMs >= 0L); session.seekTo(positionMs / 1000.0); result("Playback position updated")
+    }
+    suspend fun setVolume(volume: Float): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
+        session.setMusicVolume(volume.toDouble()); result("Playback volume updated")
+    }
+    suspend fun status(): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) { result("Playback status") }
+
+    private fun requireActiveMusic() {
+        check(session.state.value.presentation == PlayerPresentation.AUDIO_ONLY) { "音乐未在播放；视频占用时请显式恢复音乐" }
+    }
+    private fun result(message: String): MusicPlaybackResultData {
+        val music = session.music.value
+        val active = session.state.value
+        val ownsPlayer = active.presentation == PlayerPresentation.AUDIO_ONLY
+        val item = music.queue.getOrNull(music.index)
+        val position = if (ownsPlayer) active.positionSeconds else music.positionSeconds
+        return MusicPlaybackResultData(
+            state = when {
+                item == null -> "stopped"
+                music.error != null || (ownsPlayer && active.error != null) -> "error"
+                !ownsPlayer -> "paused"
+                music.ended -> "ended"
+                active.loading || active.buffering -> "preparing"
+                active.paused -> "paused"
+                else -> "playing"
+            },
+            source = item?.originalSource, sourceType = item?.originalSourceType,
+            title = item?.title, artist = item?.artist,
+            durationMs = if (ownsPlayer && active.durationSeconds > 0) (active.durationSeconds * 1000).toLong() else null,
+            positionMs = (position * 1000).toLong(), bufferedPositionMs = (position * 1000).toLong(),
+            volume = music.volume.toFloat(), loop = music.repeat != MusicRepeatMode.OFF,
+            queueIndex = music.index.takeIf { music.queue.size > 1 }, queueSize = music.queue.size.takeIf { it > 1 },
+            message = music.error ?: (if (ownsPlayer) active.error else null) ?: message,
+        )
     }
 
     private fun resolveUri(source: String, sourceType: String): Uri {
@@ -578,61 +420,11 @@ private class MusicPlaybackManager private constructor(context: Context) {
         }
     }
 
-    private fun buildMediaItem(uri: Uri, title: String?, artist: String?): MediaItem {
-        return MediaItem.Builder()
-            .setUri(uri)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(title)
-                    .setArtist(artist)
-                    .build()
-            )
-            .build()
-    }
-
-    private fun validateVolume(volume: Float) {
-        if (volume < 0f || volume > 1f) {
-            throw IllegalArgumentException("volume must be between 0 and 1")
-        }
-    }
-
-    private fun buildResult(message: String): MusicPlaybackResultData {
-        val activePlayer = player
-        val duration = activePlayer?.duration?.takeIf { it != C.TIME_UNSET && it >= 0L }
-        val currentIndex = activePlayer?.currentMediaItemIndex ?: 0
-        val currentMetadata = queueMetadata.getOrNull(currentIndex) ?: metadata
-        val queueSize = queueMetadata.size.takeIf { it > 1 }
-        return MusicPlaybackResultData(
-            state = playbackState,
-            source = currentMetadata?.source,
-            sourceType = currentMetadata?.sourceType,
-            title = currentMetadata?.title,
-            artist = currentMetadata?.artist,
-            durationMs = duration,
-            positionMs = activePlayer?.currentPosition ?: 0L,
-            bufferedPositionMs = activePlayer?.bufferedPosition ?: 0L,
-            volume = currentVolume,
-            loop = currentLoop,
-            queueIndex = queueSize?.let { currentIndex },
-            queueSize = queueSize,
-            message = message
-        )
-    }
-
-    private data class CurrentMusic(
-        val source: String,
-        val sourceType: String,
-        val title: String?,
-        val artist: String?
-    )
 
     companion object {
         @Volatile private var INSTANCE: MusicPlaybackManager? = null
-
-        fun getInstance(context: Context): MusicPlaybackManager {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: MusicPlaybackManager(context).also { INSTANCE = it }
-            }
+        fun getInstance(context: Context): MusicPlaybackManager = INSTANCE ?: synchronized(this) {
+            INSTANCE ?: MusicPlaybackManager(context).also { INSTANCE = it }
         }
     }
 }

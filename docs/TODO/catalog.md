@@ -60,6 +60,7 @@
 | [市场版本范围下载状态](market_version_download_state/index.md) | `market_version_download_state` |
 | [记忆与知识库重构](memory_knowledge_refinement/index.md) | `memory_knowledge_refinement` |
 | [Kiyori 内置文件管理器开发](mt_file_manager_replica/index.md) | `mt_file_manager_replica` |
+| [内置音乐播放器移植](music_player_migration/index.md) | `music_player_migration` |
 | [Native 依赖 FetchContent 迁移](native_dependency_fetchcontent/index.md) | `native_dependency_fetchcontent` |
 | [办公文档套件专项](office_document_suite/index.md) | `office_document_suite` |
 | [OpenAI 搜索插件化接入](openai_hosted_web_search/index.md) | `openai_hosted_web_search` |

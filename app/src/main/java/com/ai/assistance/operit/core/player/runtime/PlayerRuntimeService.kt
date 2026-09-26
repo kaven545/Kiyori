@@ -34,7 +34,7 @@ internal class PlayerRuntimeService : Service() {
     private var networkSnapshotObserver: PlayerNetworkSnapshotObserver? = null
     private var remoteSurface: Surface? = null
     private var remoteSurfaceGeneration: Long? = null
-    private var currentLoadCommandId: Long = 0L
+    @Volatile private var currentLoadCommandId: Long = 0L
     private var currentMediaSource: String? = null
     private var lastMediaIdentitySnapshot: PlayerRuntimeMediaIdentitySnapshot? = null
     private var progressRunning = false
@@ -52,6 +52,7 @@ internal class PlayerRuntimeService : Service() {
         object : MpvPlayerEngineListener {
             override fun onBooleanProperty(name: String, value: Boolean) {
                 if (name == "eof-reached" && value) {
+                    val endedLoadCommandId = currentLoadCommandId
                     runtimeHandler.post {
                         emitDiagnostic(
                             PlayerDebugLogLevel.INFO,
@@ -59,7 +60,7 @@ internal class PlayerRuntimeService : Service() {
                             "收到自然播放结束属性 eof-reached=true",
                         )
                         emit { currentCallback, generation, sequence ->
-                            currentCallback.onNaturalEnd(generation, sequence)
+                            currentCallback.onNaturalEnd(generation, sequence, endedLoadCommandId)
                         }
                     }
                 }
@@ -68,7 +69,9 @@ internal class PlayerRuntimeService : Service() {
             override fun onDoubleProperty(name: String, value: Double) = Unit
 
             override fun onFileLoaded() {
+                val loadedCommandId = currentLoadCommandId
                 runtimeHandler.post {
+                    if (loadedCommandId != currentLoadCommandId) return@post
                     val activeEngine = engine ?: return@post
                     runCatching { activeEngine.readTracks() }
                         .onSuccess { tracks ->
@@ -164,24 +167,26 @@ internal class PlayerRuntimeService : Service() {
             }
 
             override fun onSeek() {
+                val seekLoadCommandId = currentLoadCommandId
                 runtimeHandler.post {
                     emit { currentCallback, generation, sequence ->
                         currentCallback.onSeek(
                             generation,
                             sequence,
-                            currentLoadCommandId,
+                            seekLoadCommandId,
                         )
                     }
                 }
             }
 
             override fun onPlaybackRestart() {
+                val restartLoadCommandId = currentLoadCommandId
                 runtimeHandler.post {
                     emit { currentCallback, generation, sequence ->
                         currentCallback.onPlaybackRestart(
                             generation,
                             sequence,
-                            currentLoadCommandId,
+                            restartLoadCommandId,
                         )
                     }
                 }
@@ -205,10 +210,15 @@ internal class PlayerRuntimeService : Service() {
             override fun run() {
                 if (!progressRunning) return
                 val activeEngine = engine ?: return
+                if (lastMediaIdentitySnapshot == null) {
+                    runtimeHandler.postDelayed(this, PROGRESS_INTERVAL_MS)
+                    return
+                }
                 runCatching { activeEngine.readProgress() }
                     .onSuccess { progress ->
                         val snapshot =
                             PlayerRuntimePlaybackSnapshot(
+                                loadCommandId = currentLoadCommandId,
                                 positionSeconds = progress.positionSeconds,
                                 durationSeconds = progress.durationSeconds,
                                 paused = progress.paused,
@@ -377,6 +387,10 @@ internal class PlayerRuntimeService : Service() {
                         settings = request.config.toPlayerSettings(),
                         shaderFiles = request.config.shaderFiles,
                         initialSpeed = request.initialSpeed,
+                        audioOnly = request.audioOnly,
+                        initialPaused = request.initialPaused,
+                        initialPositionSeconds = request.initialPositionSeconds,
+                        initialVolume = request.initialVolume,
                     )
                     startProgressEmitter()
                     emitCommandCompleted(commandId)
@@ -520,6 +534,11 @@ internal class PlayerRuntimeService : Service() {
                 postSimpleCommand(runtimeGeneration, commandId, "跳转播放位置") {
                     seekTo(positionSeconds, precise)
                 }
+            }
+
+            override fun setVolume(runtimeGeneration: Long, commandId: Long, volume: Double) {
+                if (!volume.isFinite() || volume !in 0.0..1.0) return
+                postSimpleCommand(runtimeGeneration, commandId, "设置音乐音量") { setVolume(volume) }
             }
 
             override fun setSpeed(

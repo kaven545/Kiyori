@@ -329,9 +329,15 @@ internal class MpvPlayerEngine(
         settings: PlayerSettings,
         shaderFiles: List<String>,
         initialSpeed: Double,
+        audioOnly: Boolean = false,
+        initialPaused: Boolean = false,
+        initialPositionSeconds: Double = 0.0,
+        initialVolume: Double = 1.0,
     ) = callMpv("加载媒体") {
         check(initialized) { "mpv engine is not initialized" }
         firstPlaybackFailure = null
+        MPVLib.setPropertyBoolean("pause", true)
+        MPVLib.command("stop")
         diagnostic(
             PlayerDebugLogLevel.INFO,
             TAG,
@@ -366,8 +372,16 @@ internal class MpvPlayerEngine(
         applyVolumeBoost(settings.volumeBoostEnabled)
         applyShaders(shaderFiles)
         MPVLib.setPropertyDouble("speed", initialSpeed)
+        // 音乐不创建隐藏 Surface，也不解码 MV 的视频轨道；切回视频必须恢复轨道选择。
+        MPVLib.setPropertyString("vid", if (audioOnly) "no" else "auto")
+        MPVLib.setPropertyDouble("volume", if (audioOnly) initialVolume * 100.0 else if (settings.volumeBoostEnabled) BOOSTED_VOLUME_PERCENT else NORMAL_VOLUME_PERCENT)
+        MPVLib.setPropertyString("start", initialPositionSeconds.toString())
+        MPVLib.setPropertyBoolean("pause", initialPaused)
         MPVLib.command("loadfile", target, "replace")
-        MPVLib.setPropertyBoolean("pause", false)
+    }
+
+    fun setVolume(volume: Double) = callMpv("设置音乐音量") {
+        MPVLib.setPropertyDouble("volume", volume * 100.0)
     }
 
     fun attachSurface(surface: Surface, width: Int, height: Int) = callMpv("连接播放画面") {

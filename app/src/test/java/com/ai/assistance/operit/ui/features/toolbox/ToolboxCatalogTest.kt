@@ -14,11 +14,11 @@ class ToolboxCatalogTest {
     @Test fun `declared plugin purposes are explicit and never override saved grouping`() {
         val declared = entry("toolpkg:test:run").copy(category = " Content ")
         val tools = buildToolboxCatalog(listOf(declared, entry("toolpkg:unknown:run").copy(category = "Research")))
-        assertEquals(ToolboxCategory.CONTENT, tools[1].category)
-        assertEquals(ToolboxCategory.EXTENSION, tools[2].category)
+        assertEquals(ToolboxCategory.CONTENT, tools[2].category)
+        assertEquals(ToolboxCategory.EXTENSION, tools[3].category)
         val prefs = ToolboxDisplayPreferences(layout = ToolboxLayout(assignments = mapOf(declared.entryId to "EXTENSION")))
-        assertEquals("EXTENSION", toolboxGroupId(tools[1], prefs))
-        assertEquals("EXTENSION", toolboxGroupId(tools[1].copy(category = ToolboxCategory.AI), prefs))
+        assertEquals("EXTENSION", toolboxGroupId(tools[2], prefs))
+        assertEquals("EXTENSION", toolboxGroupId(tools[2].copy(category = ToolboxCategory.AI), prefs))
         assertEquals(ToolboxCategory.DEVELOPMENT,
             buildToolboxCatalog(listOf(entry("toolbox.terminal").copy(category = "content"))).last().category)
     }
@@ -29,7 +29,8 @@ class ToolboxCatalogTest {
     @Test fun `document is first and catalog deduplicates entries without importing AI management pages`() {
         val catalog = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolbox.terminal"),
             entry("main.packages", NavigationSurface.MAIN_SIDEBAR_TOOLS)))
-        assertEquals(listOf(DOCUMENT_TOOL_ID, "toolbox.terminal"), catalog.map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, "toolbox.terminal"), catalog.map { it.id })
+        assertTrue(catalog.single { it.id == MUSIC_TOOL_ID }.matches("音乐 播放"))
         assertNull(catalog.first().entry)
         assertEquals(ToolboxCategory.DEVELOPMENT, catalog.last().category)
     }
@@ -45,10 +46,10 @@ class ToolboxCatalogTest {
     @Test fun `search uses names aliases descriptions and all query words case insensitively`() {
         val tools = buildToolboxCatalog(listOf(entry("toolbox.ffmpeg_toolbox"), entry("toolbox.text_to_speech")))
         assertTrue(tools.first().matches("  pdf  "))
-        assertTrue(tools[1].matches("ffmpeg 视频转换"))
-        assertFalse(tools[1].matches("ffmpeg 朗读"))
-        assertTrue(tools[2].matches("朗读"))
-        assertTrue(tools[2].matches("转换文件"))
+        assertTrue(tools[2].matches("ffmpeg 视频转换"))
+        assertFalse(tools[2].matches("ffmpeg 朗读"))
+        assertTrue(tools[3].matches("朗读"))
+        assertTrue(tools[3].matches("转换文件"))
     }
 
     @Test fun `favorites keep user order and hide unavailable tools without erasing stored identities`() {
@@ -79,7 +80,7 @@ class ToolboxCatalogTest {
         assertEquals(listOf("toolbox.logcat", "toolbox.terminal", "toolbox.sql_viewer"),
             orderedToolboxGroup(tools, ToolboxCategory.DEVELOPMENT.name, ToolboxDisplayPreferences(),
                 listOf("unavailable", DOCUMENT_TOOL_ID, "toolbox.logcat", "toolbox.logcat")).map { it.id })
-        assertEquals(listOf(DOCUMENT_TOOL_ID), orderedToolboxGroup(tools, ToolboxCategory.CONTENT.name, ToolboxDisplayPreferences()).map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID), orderedToolboxGroup(tools, ToolboxCategory.CONTENT.name, ToolboxDisplayPreferences()).map { it.id })
     }
 
     @Test fun `search reflects saved category order without adding duplicate favorites or changing sort scope`() {
@@ -87,7 +88,7 @@ class ToolboxCatalogTest {
         val original = listOf("toolbox.terminal", "toolbox.logcat", "toolbox.sql_viewer")
         val moved = moveToolboxItem(original, "toolbox.sql_viewer", ToolboxMove.FIRST)
         val orders = mapOf(ToolboxCategory.DEVELOPMENT.name to moved)
-        assertEquals(listOf(DOCUMENT_TOOL_ID) + moved, searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "").map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID) + moved, searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "").map { it.id })
         assertEquals(listOf("toolbox.sql_viewer"), searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "数据库").map { it.id })
         assertEquals(moved, orders[ToolboxCategory.DEVELOPMENT.name])
     }
@@ -119,8 +120,8 @@ class ToolboxCatalogTest {
         )
         assertEquals(listOf("toolbox.terminal"), orderedToolboxGroup(tools, group.id, preferences).map { it.id })
         assertTrue(orderedToolboxGroup(tools, "DEVELOPMENT", preferences).isEmpty())
-        assertEquals(listOf("toolbox.terminal", DOCUMENT_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools, preferences, "").map { it.id })
-        assertEquals(group.id, toolboxGroupId(tools[1].copy(title = "重命名"), preferences))
-        assertEquals(listOf(DOCUMENT_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools.filter { it.id != "toolbox.terminal" }, preferences, "").map { it.id })
+        assertEquals(listOf("toolbox.terminal", DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools, preferences, "").map { it.id })
+        assertEquals(group.id, toolboxGroupId(tools.single { it.id == "toolbox.terminal" }.copy(title = "重命名"), preferences))
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools.filter { it.id != "toolbox.terminal" }, preferences, "").map { it.id })
     }
 }

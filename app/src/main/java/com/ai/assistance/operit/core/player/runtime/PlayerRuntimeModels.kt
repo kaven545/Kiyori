@@ -60,10 +60,16 @@ internal data class PlayerRuntimeLoadRequest(
     val config: PlayerRuntimeConfig,
     val initialSpeed: Double,
     val transportId: String = PlayerRuntimeMediaTransport.DIRECT.persistedId,
+    val audioOnly: Boolean = false,
+    val initialPaused: Boolean = false,
+    val initialPositionSeconds: Double = 0.0,
+    val initialVolume: Double = 1.0,
 ) : Parcelable {
     init {
         require(requestId.isNotBlank()) { "Player runtime request ID is blank" }
         require(uri.isNotBlank()) { "Player runtime URI is blank" }
+        require(initialPositionSeconds.isFinite() && initialPositionSeconds >= 0.0)
+        require(initialVolume.isFinite() && initialVolume in 0.0..1.0)
         PlayerRuntimeMediaTransport.fromPersistedId(transportId)
         require(isSupportedPlayerSpeed(initialSpeed)) {
             "Player runtime initial speed is invalid"
@@ -101,6 +107,7 @@ internal data class PlayerRuntimePlaybackSnapshot(
         PlayerFullVideoCacheStateEvidence.NOT_APPLICABLE.name,
     val fullVideoCacheFileBytes: Long = 0L,
     val fullVideoCacheExpectedBytes: Long? = null,
+    val loadCommandId: Long = 0L,
 ) : Parcelable
 
 @Parcelize

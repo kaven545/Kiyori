@@ -146,6 +146,7 @@ internal fun KiyoriPrimaryRootPage(
     onOpenMiniAppSettings: () -> Unit,
     onOpenAdBlockSettings: () -> Unit,
     onOpenDocumentWorkbench: () -> Unit,
+    onOpenMusic: () -> Unit,
     onOpenTool: (NavigationEntrySpec) -> Unit,
     onToolboxBack: (() -> Unit)?,
     toolboxActive: Boolean,
@@ -174,6 +175,7 @@ internal fun KiyoriPrimaryRootPage(
         PrimaryDestination.MINI_APP_HOME -> {
             ToolboxPage(
                 onOpenDocument = onOpenDocumentWorkbench,
+                onOpenMusic = onOpenMusic,
                 onOpenTool = onOpenTool,
                 onOpenSettings = onOpenMiniAppSettings,
                 onBack = onToolboxBack,

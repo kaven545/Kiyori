@@ -111,6 +111,7 @@ internal fun rememberToolboxCatalog(): List<ToolboxItem> {
 @Composable
 internal fun ToolboxPage(
     onOpenDocument: () -> Unit,
+    onOpenMusic: () -> Unit,
     onOpenTool: (NavigationEntrySpec) -> Unit,
     onOpenSettings: () -> Unit,
     onBack: (() -> Unit)?,
@@ -159,7 +160,11 @@ internal fun ToolboxPage(
     }
     val open: (ToolboxItem) -> Unit = { tool ->
         focus.clearFocus()
-        if (tool.id == DOCUMENT_TOOL_ID) onOpenDocument() else tool.entry?.let(onOpenTool)
+        when (tool.id) {
+            DOCUMENT_TOOL_ID -> onOpenDocument()
+            MUSIC_TOOL_ID -> onOpenMusic()
+            else -> tool.entry?.let(onOpenTool)
+        }
     }
 
     KiyoriSettingsTheme {

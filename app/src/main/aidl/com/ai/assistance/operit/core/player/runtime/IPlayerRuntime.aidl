@@ -28,6 +28,7 @@ oneway interface IPlayerRuntime {
     void setPaused(long runtimeGeneration, long commandId, boolean paused);
     void seekTo(long runtimeGeneration, long commandId, double positionSeconds, boolean precise);
     void setSpeed(long runtimeGeneration, long commandId, double speed);
+    void setVolume(long runtimeGeneration, long commandId, double volume);
     void setAudioTrack(long runtimeGeneration, long commandId, int trackId);
     void setSubtitleTrack(
         long runtimeGeneration,

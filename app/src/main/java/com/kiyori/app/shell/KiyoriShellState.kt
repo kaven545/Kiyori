@@ -59,6 +59,7 @@ data class KiyoriShellBackTransition(
 )
 
 data class KiyoriShellState(
+    val musicVisible: Boolean = false,
     val primaryDestination: PrimaryDestination = PrimaryDestination.SOFTWARE_HOME,
     val softwareHomePage: SoftwareHomePage = SoftwareHomePage.HOME,
     val child: KiyoriShellChild? = null,
@@ -455,6 +456,7 @@ data class KiyoriShellState(
 
     fun handleBack(): KiyoriShellBackTransition =
         when {
+            musicVisible -> KiyoriShellBackTransition(copy(musicVisible = false), KiyoriShellBackResult.CONSUMED)
             isAiDrawerOpen ->
                 KiyoriShellBackTransition(
                     state = closeAiDrawer(),
@@ -541,10 +543,12 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         toolboxReturnToAi,
         toolboxSearching,
         fileHomePage.orEmpty(),
+        musicVisible,
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
     KiyoriShellState(
+        musicVisible = values.getOrNull(23) as? Boolean ?: false,
         toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,
         toolboxSearching = values.getOrNull(21) as? Boolean ?: false,
         fileHomePage = (values.getOrNull(22) as? String)?.takeIf { it in setOf("search", "types", "quick", "storage") || it.startsWith("files:") || it.startsWith("quick-files:") },

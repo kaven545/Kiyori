@@ -51,7 +51,7 @@ oneway interface IPlayerRuntimeCallback {
     );
     void onSeek(long runtimeGeneration, long eventSequence, long loadCommandId);
     void onPlaybackRestart(long runtimeGeneration, long eventSequence, long loadCommandId);
-    void onNaturalEnd(long runtimeGeneration, long eventSequence);
+    void onNaturalEnd(long runtimeGeneration, long eventSequence, long loadCommandId);
     void onRuntimeError(long runtimeGeneration, long eventSequence, String message);
     void onDiagnosticLog(
         long runtimeGeneration,

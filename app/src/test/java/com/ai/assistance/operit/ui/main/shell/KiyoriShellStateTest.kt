@@ -1781,7 +1781,7 @@ class KiyoriShellStateTest {
                 ),
             )
 
-        assertEquals(3, countKiyoriAiDrawerToolboxEntries(entries))
+        assertEquals(4, countKiyoriAiDrawerToolboxEntries(entries))
     }
 
     @Test

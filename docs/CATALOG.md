@@ -626,6 +626,12 @@
 | --- | --- |
 | [index.md](TODO/mt_file_manager_replica/index.md) | Kiyori 内置文件管理器开发 |
 
+## docs/TODO/music_player_migration
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/music_player_migration/index.md) | 内置音乐播放器移植 |
+
 ## docs/TODO/native_dependency_fetchcontent
 
 | 文档 | 用途或标题 |
@@ -835,6 +841,7 @@
 | [memory_candidate_scoring_formula.md](doc-src/architecture/memory_candidate_scoring_formula.md) | 记忆候选检索与整理 |
 | [memory_knowledge.md](doc-src/architecture/memory_knowledge.md) | 记忆与知识架构 |
 | [model_capability_and_resumable_execution.md](doc-src/architecture/model_capability_and_resumable_execution.md) | 统一模型能力与可恢复执行架构 |
+| [music_player.md](doc-src/architecture/music_player.md) | Kiyori 内置音乐播放器架构与移植方案 |
 | [openai_hosted_web_search.md](doc-src/architecture/openai_hosted_web_search.md) | OpenAI 搜索架构 |
 | [repository_architecture.md](doc-src/architecture/repository_architecture.md) | Kiyori 仓库与源码架构 |
 | [runtime_performance.md](doc-src/architecture/runtime_performance.md) | 运行性能与展示快照 |

@@ -9,6 +9,7 @@ internal enum class PlayerPresentation {
     BROWSER_ONLY,
     FLOATING_PLAYER,
     FULLSCREEN_PLAYER,
+    AUDIO_ONLY,
 }
 
 internal enum class PlayerDefaultVideoPlayer(
@@ -49,6 +50,7 @@ internal enum class PlayerMediaSource {
     EXTERNAL_INTENT,
     BROWSER_CANDIDATE,
     HISTORY_REPLAY,
+    MUSIC,
 }
 
 internal enum class PlayerDecoderBackend(
@@ -403,6 +405,9 @@ internal data class PlayerMediaRequest(
     val cookieScopeUrl: String? = null,
     val sourcePageUrl: String? = null,
     val persistPlaybackHistory: Boolean = true,
+    val artist: String? = null,
+    val originalSource: String = uri,
+    val originalSourceType: String = "uri",
 ) {
     init {
         require(requestId.isNotBlank()) { "Player request ID is blank" }
@@ -595,12 +600,12 @@ internal fun resolvePlayerOpenTransition(
             PlayerSessionState(
                 request = request,
                 presentation = presentation,
-                paused = false,
-                speed = resolveInitialPlayerSpeed(settings),
+                paused = presentation == PlayerPresentation.AUDIO_ONLY,
+                speed = if (presentation == PlayerPresentation.AUDIO_ONLY) 1.0 else resolveInitialPlayerSpeed(settings),
                 loading = true,
                 decoderBackend = settings.decoderBackend,
                 renderingProfile = settings.renderingProfile,
-                anime4KMode = resolveInitialAnime4KMode(settings),
+                anime4KMode = if (presentation == PlayerPresentation.AUDIO_ONLY) Anime4KMode.OFF else resolveInitialAnime4KMode(settings),
                 videoFitMode = PlayerVideoFitMode.FIT,
                 surfaceLease = current.surfaceLease,
                 queueIndex = current.queueIndex,

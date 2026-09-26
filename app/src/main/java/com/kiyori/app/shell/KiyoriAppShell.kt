@@ -1,4 +1,8 @@
 package com.kiyori.app.shell
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import com.ai.assistance.operit.ui.features.toolbox.MusicMiniPlayer
+import com.ai.assistance.operit.ui.features.toolbox.MusicPlayerPage
 
 import androidx.lifecycle.repeatOnLifecycle
 
@@ -387,6 +391,7 @@ internal fun KiyoriAppShell(
                         onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
                         onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
                         onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).showLibrary() },
+                        onOpenMusic = { onStateChange(state.copy(musicVisible = true)) },
                         onOpenTool = onOpenToolboxEntry,
                         onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
                         toolboxActive = state.settingsNavigation == null && state.child == null,
@@ -810,6 +815,12 @@ internal fun KiyoriAppShell(
                 aiHostIsRoot = aiHostIsRoot,
                 centerPageOffset = centerPageOffset,
             )
+        if (bottomBarAlpha > 0.01f && !state.musicVisible && !documentWorkspace.visible) {
+            MusicMiniPlayer(
+                onOpen = { onStateChange(state.copy(musicVisible = true)) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp).zIndex(11f),
+            )
+        }
         if (bottomBarAlpha > 0.01f) {
                 KiyoriBottomNavigation(
                     selectedDestination = state.primaryDestination,
@@ -827,6 +838,12 @@ internal fun KiyoriAppShell(
                     },
                     modifier = Modifier.zIndex(10f),
                 )
+        }
+
+        if (state.musicVisible && !documentWorkspace.visible) {
+            MusicPlayerPage(
+                onBack = { onStateChange(state.copy(musicVisible = false)) },
+            )
         }
 
         KiyoriDownloadDrawerHost(

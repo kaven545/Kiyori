@@ -14,6 +14,7 @@ internal enum class PlayerRuntimeCommandType {
     SET_PAUSED,
     SEEK,
     SET_SPEED,
+    SET_VOLUME,
     SET_AUDIO_TRACK,
     SET_SUBTITLE_TRACK,
     APPLY_SETTINGS,
