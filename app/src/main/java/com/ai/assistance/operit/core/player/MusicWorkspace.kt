@@ -343,10 +343,10 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         check(!importing)
         importing = true; error = null
         try {
-            require(content.toByteArray().size <= 256 * 1024 && content.isNotBlank()) { "音源脚本过大或为空" }
+            if (content.toByteArray().size > 256 * 1024 || content.isBlank()) throw MusicSourceException(MusicSourceFailure.INPUT)
             val metadata = sources.execute(content)
-            val capabilities = metadata.getJSONObject("sources")
-            require(capabilities.keys().asSequence().any { it in MUSIC_PLATFORMS }) { "音源没有支持的平台" }
+            val capabilities = metadata.optJSONObject("sources") ?: throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
+            if (capabilities.keys().asSequence().none { it in MUSIC_PLATFORMS }) throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
             sourceRevision++; script = content
             sourceName = Regex("@name\\s+([^\\r\\n]+)").find(content)?.groupValues?.get(1)?.take(100) ?: "自定义 LX 音源"
             sourceCapabilities = capabilities; sourceEnabled = false
@@ -354,8 +354,11 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         } finally { importing = false }
     }
     suspend fun importSourceUrl(url: String) {
-        val parsed = url.trim().toHttpUrl(); require(parsed.isHttps) { "请使用 HTTPS 音源链接" }
-        val content = withContext(Dispatchers.IO) { MusicHttp.bytes(Request.Builder().url(parsed).build(), 256 * 1024).toString(Charsets.UTF_8) }
+        val parsed = try { url.trim().toHttpUrl() } catch (_: IllegalArgumentException) { throw MusicSourceException(MusicSourceFailure.INPUT) }
+        if (!parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) throw MusicSourceException(MusicSourceFailure.INPUT)
+        val content = try { withContext(Dispatchers.IO) { MusicHttp.bytes(Request.Builder().url(parsed).build(), 256 * 1024).toString(Charsets.UTF_8) } }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { throw MusicSourceException(MusicSourceFailure.DOWNLOAD) }
         importSource(content)
     }
     fun enableSource(enable: Boolean) {

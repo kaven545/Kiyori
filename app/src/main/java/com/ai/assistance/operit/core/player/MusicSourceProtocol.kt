@@ -30,7 +30,7 @@ internal suspend fun driveMusicSource(
         }
         val initialized = state.optJSONObject("initialized")
         if (initialized != null) {
-            check(initialized.optBoolean("status")) { "音源初始化失败" }
+            if (!initialized.optBoolean("status")) throw MusicSourceException(MusicSourceFailure.INITIALIZATION)
             // 导入只校验初始化信息；不为更新提示或其他无关初始化请求主动联网。
             if (action == null) return initialized
             if (!invoked) { invoked = true; state = invoke(action); continue }

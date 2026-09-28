@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import android.os.Process
 import android.system.Os
 import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
@@ -135,8 +136,8 @@ class KiyoriApplication :
 
     override fun onCreate() {
         super.onCreate()
-        // 脚本进程不初始化存储、账户和后台任务；沿用兼容 API 26 的进程身份入口。
-        if (CrashProcessIdentity.currentProcessName(this) == "$packageName:music_script") return
+        // UID 判定在 API 24 起可用，不向隔离进程不可访问的系统服务查询进程身份。
+        if (!Process.isApplicationUid(Process.myUid())) return
         val startTime = System.currentTimeMillis()
         ApplicationStartupTime.recordForProcess(startTime)
         ApplicationContextAccess.installForProcess(this)
@@ -583,6 +584,12 @@ class KiyoriApplication :
     }
 
     override fun attachBaseContext(base: Context) {
+        // android:isolatedProcess 无应用 UID、文件访问和 DataStore 权限；不能在这里读取
+        // 用户语言，否则脚本服务会在 Application 创建前卡住，主进程最终只看到超时。
+        if (!Process.isApplicationUid(Process.myUid())) {
+            super.attachBaseContext(base)
+            return
+        }
         configureOpenMpEnvironment()
         // 在基础上下文附加前应用语言设置
         try {

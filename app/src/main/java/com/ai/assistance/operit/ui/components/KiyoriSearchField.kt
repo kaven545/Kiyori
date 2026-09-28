@@ -36,8 +36,10 @@ internal fun KiyoriSearchField(
     trailingIcon: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    leadingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    leadingWidth: androidx.compose.ui.unit.Dp? = 30.dp,
     trailingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
+    leadingSpacing: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
     KiyoriBrowserTheme {
         BasicTextField(
@@ -47,7 +49,7 @@ internal fun KiyoriSearchField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             decorationBox = { inner ->
-                KiyoriSearchDecoration(value.isEmpty(), enabled, label, placeholder, leadingIcon, trailingIcon, inner, leadingWidth, trailingWidth)
+                KiyoriSearchDecoration(value.isEmpty(), enabled, label, placeholder, leadingIcon, trailingIcon, inner, leadingWidth, trailingWidth, contentPadding, leadingSpacing)
             },
         )
     }
@@ -86,8 +88,10 @@ private fun KiyoriSearchDecoration(
     empty: Boolean, enabled: Boolean, label: (@Composable () -> Unit)?,
     placeholder: (@Composable () -> Unit)?, leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)?, inner: @Composable () -> Unit,
-    leadingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    leadingWidth: androidx.compose.ui.unit.Dp? = 30.dp,
     trailingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
+    leadingSpacing: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
     Column(Modifier.alpha(if (enabled) 1f else 0.38f)) {
         // 同时提供标签和格式提示的高级搜索保留标签，避免输入后丢失字段含义。
@@ -100,16 +104,23 @@ private fun KiyoriSearchDecoration(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp)
-                .padding(horizontal = 11.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                .padding(contentPadding), verticalAlignment = Alignment.CenterVertically) {
                 // 小图标按钮的视觉槽位不能触发 Material 默认 48dp 布局，把整个输入框撑高。
                 CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                    if (leading != null) Box(Modifier.width(leadingWidth).heightIn(min = 30.dp), contentAlignment = Alignment.Center) { leading() }
+                    if (leading != null) {
+                        // 文本选项按内容占宽，图标仍保留调用方的固定槽位。
+                        Box((if (leadingWidth == null) Modifier.wrapContentWidth() else Modifier.width(leadingWidth))
+                            .heightIn(min = 30.dp), contentAlignment = Alignment.Center) { leading() }
+                        Spacer(Modifier.width(leadingSpacing))
+                    }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (empty) ProvideTextStyle(MaterialTheme.typography.bodyMedium) { (placeholder ?: label)?.invoke() }
                         inner()
                     }
-                    if (trailing != null) Box(Modifier.width(trailingWidth).heightIn(min = 30.dp), contentAlignment = Alignment.Center) { trailing() }
+                    if (trailing != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.width(trailingWidth).heightIn(min = 30.dp), contentAlignment = Alignment.Center) { trailing() }
+                    }
                 }
             }
         }

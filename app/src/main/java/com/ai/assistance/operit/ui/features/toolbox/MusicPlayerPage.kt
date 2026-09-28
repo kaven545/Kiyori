@@ -208,7 +208,9 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                             KiyoriSearchField(if (online) workspace.query else localQuery,
                                 { if (online) workspace.updateQuery(it) else localQuery = it }, singleLine = true,
                                 placeholder = { Text(if (online) "搜索${workspace.searchType.label}" else "搜索本地音乐文件") },
-                                leadingWidth = if (online) 88.dp else 30.dp,
+                                leadingWidth = if (online) null else 30.dp,
+                                contentPadding = PaddingValues(start = if (online) 6.dp else 11.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
+                                leadingSpacing = if (online) 4.dp else 8.dp,
                                 trailingWidth = if (online && workspace.query.isNotEmpty()) 60.dp else 30.dp,
                                 leadingIcon = { if (online) MusicSourceSelector(workspace) else Icon(Icons.Filled.Search, null) }, trailingIcon = {
                                     Row {

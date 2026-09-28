@@ -1,5 +1,9 @@
 # 架构边界控制面
 
+2026-09-28 音源导入修复：审阅 Application 的隔离 UID 早退，覆盖早于 onCreate 的
+attachBaseContext，避免音源服务读取主应用 DataStore。更新唯一 Application 哈希，
+不放宽包/导入边界；API 26/28 的隔离 UID 测试与现场验证边界见[音乐专项](../../docs/TODO/music_player_migration/index.md)。
+
 2026-09-28 音乐检索：核对 `3867b7fa1` 已提交的统一搜索主题接线，补登记其遗漏的六个精确
 `KiyoriBrowserTheme` 消费者（共享搜索框、聊天历史、包管理标题、浏览器诊断/下载、文件搜索）。
 同步正反夹具，不扩大包级规则；本轮音乐仅扩展共享搜索框的可选槽位宽度，默认尺寸不变。

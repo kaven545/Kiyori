@@ -57,7 +57,7 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
                 }
                 workspace.importSource(content)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { error = "音源导入失败，请检查脚本格式、大小及 LX 接口兼容性" }
+            catch (failure: Exception) { error = musicSourceImportError(failure) }
             finally { working = false }
         }
     }
@@ -172,7 +172,7 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
         working = true; error = null
         try { workspace.importSourceUrl(input); url = null }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { error = "导入失败，请检查链接、网络和脚本兼容性" }
+        catch (failure: Exception) { error = musicSourceImportError(failure) }
         finally { working = false }
     } }) { Text(if (working) "正在导入" else "导入") } }, dismissButton = { TextButton(enabled = !working, onClick = { url = null }) { Text("取消") } }) }
 }

@@ -17,36 +17,41 @@ internal class MusicSourceClient(private val context: Context) {
     private val mutex = Mutex()
     suspend fun execute(script: String, action: JSONObject? = null): JSONObject = mutex.withLock {
         withContext(Dispatchers.IO) {
-            musicSourceCallWithin {
+            musicSourceCallWithin(failure = if (action == null) MusicSourceFailure.INITIALIZATION else MusicSourceFailure.TIMEOUT) {
                 val connected = CompletableDeferred<Messenger>()
                 val responses = Channel<JSONObject>(8)
                 val receiver = Messenger(Handler(Looper.getMainLooper()) { message ->
                     if (message.what == 10) {
                         val state = runCatching { JSONObject(message.data.getString("state") ?: "{}") }.getOrNull()
-                        if (state == null || responses.trySend(state).isFailure) responses.close(IllegalStateException("音源响应异常"))
-                    } else responses.close(IllegalStateException("音源脚本执行失败或不兼容"))
+                        if (state == null || responses.trySend(state).isFailure) responses.close(MusicSourceException(MusicSourceFailure.RESPONSE))
+                    } else responses.close(MusicSourceException(
+                        MusicSourceFailure.entries.firstOrNull { it.name == message.data.getString("failure") }
+                            ?: MusicSourceFailure.SCRIPT
+                    ))
                     true
                 })
                 val connection = object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName, binder: IBinder) { connected.complete(Messenger(binder)) }
                     override fun onServiceDisconnected(name: ComponentName) {
-                        val failure = IllegalStateException("音源进程已退出（执行超时或崩溃）")
+                        val failure = MusicSourceException(MusicSourceFailure.CONNECTION)
                         connected.completeExceptionally(failure); responses.close(failure)
                     }
-                    override fun onNullBinding(name: ComponentName) { connected.completeExceptionally(IllegalStateException("音源进程不可用")) }
+                    override fun onNullBinding(name: ComponentName) { connected.completeExceptionally(MusicSourceException(MusicSourceFailure.CONNECTION)) }
                     override fun onBindingDied(name: ComponentName) {
-                        val failure = IllegalStateException("音源绑定失效，请重试")
+                        val failure = MusicSourceException(MusicSourceFailure.CONNECTION)
                         connected.completeExceptionally(failure); responses.close(failure)
                     }
                 }
                 var bound = false
                 try {
-                    bound = context.bindService(Intent(context, MusicSourceService::class.java), connection, Context.BIND_AUTO_CREATE)
-                    check(bound) { "无法启动音源进程" }
-                    val remote = connected.await()
+                    try { bound = context.bindService(Intent(context, MusicSourceService::class.java), connection, Context.BIND_AUTO_CREATE) }
+                    catch (_: Exception) { throw MusicSourceException(MusicSourceFailure.CONNECTION) }
+                    if (!bound) throw MusicSourceException(MusicSourceFailure.CONNECTION)
+                    val remote = musicSourceCallWithin(10_000, MusicSourceFailure.CONNECTION) { connected.await() }
                     suspend fun send(kind: Int, data: Bundle = Bundle()): JSONObject {
-                        remote.send(Message.obtain(null, kind).apply { this.data = data; replyTo = receiver })
-                        return responses.receive()
+                        try { remote.send(Message.obtain(null, kind).apply { this.data = data; replyTo = receiver }) }
+                        catch (_: RemoteException) { throw MusicSourceException(MusicSourceFailure.CONNECTION) }
+                        return musicSourceCallWithin(5_000, MusicSourceFailure.RESPONSE) { responses.receive() }
                     }
                     driveMusicSource(
                         initial = send(1, Bundle().apply { putString("script", script) }), action = action,

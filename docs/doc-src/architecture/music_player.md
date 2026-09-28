@@ -6,6 +6,12 @@
 
 ## 当前 P0/P1 实现契约
 
+- 音源脚本保持 `:music_script` isolatedProcess；Application 在 `attachBaseContext` 与 `onCreate`
+  通过 API 24 起可用的应用 UID 判定跳过宿主语言 DataStore、日志和后台初始化，不访问宿主私有资料。
+  连接阶段 10 秒、单次 IPC 回复 5 秒、执行总计 35 秒有界等待；取消仍向上传播。
+  失败仅传递固定枚举码，由 UI 显示下载、连接、运行时、脚本或初始化阶段，不透传脚本异常和原始链接。
+- 在线搜索框的音源槽位按内容占宽，左内边距 6dp、与关键词间距 4dp；共享搜索框其他调用者保留默认值。
+
 - 音乐抽屉共用 AI 的 `KiyoriDrawerStatusHeader`、`KiyoriDrawerQuickAction` 与 `KiyoriDrawerNavigationRow`；
   单行选项高度和间距遵循[共享抽屉契约](../contracts/product_shell.md#模态-ai-抽屉)，三列快捷入口保持原尺寸。
   品牌右侧显示模块名，网络状态消费 App 原快照。收藏/历史计数来自 `MusicWorkspace`，下载计数来自
