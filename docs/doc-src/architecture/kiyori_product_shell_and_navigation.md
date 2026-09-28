@@ -363,6 +363,11 @@ Android runtime 权限使用唯一 `RequestMultiplePermissions` launcher，特�
 
 ### 原版左抽屉映射
 
+当前 AI、文件管理器和音乐左抽屉共用品牌/网络头部。`Kiyori` 保持同一 Typography、字重和边距，
+右侧小字分别为“AI对话 / 文件管理器 / 音乐播放器”；网络胶囊投影 App 已有的网络快照。
+AI 与音乐的三入口卡片和导航行共用展示组件，页面继续持有各自导航动作与数量来源。
+音乐具体布局见[音乐播放器契约](music_player.md)，文件管理器保留存储入口和顶部添加菜单。
+
 原版 `DrawerContent` 的有效信息层级为：
 
 1. `SidebarInfoCard` 显示模块名称和网络状态。

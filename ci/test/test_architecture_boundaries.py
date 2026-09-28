@@ -2198,7 +2198,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/KiyoriFileManagerMinimizedIndicator.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicPlayerPage.kt",
                 "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
                 "PlayerActivity.kt",
@@ -2560,7 +2559,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogModels.kt": ["KiyoriSemanticTone"],
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt": ["kiyoriSemanticToneForStableId"],
         }
-        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - 8 - len(file_manager_paths) - len(file_home_paths) - len(color_text_paths)
+        drawer_paths = {
+            "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriNavigationDrawerContent.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicNavigationDrawer.kt": ["KiyoriSemanticTone"],
+            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt": ["KiyoriSemanticTone", "resolveColors"],
+        }
+        legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - len(drawer_paths) - 8 - len(file_manager_paths) - len(file_home_paths) - len(color_text_paths)
         assistant_experience_path = (
             "app/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
@@ -2593,7 +2597,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             more_features_path,
             mini_apps_path,
             document_library_path,
-        ] + file_manager_paths + file_home_paths + [download_drawer_path, category_filter_path]
+        ] + file_manager_paths + file_home_paths + [download_drawer_path, category_filter_path] + list(drawer_paths)
         test_paths = [
             "app/src/test/java/com/ai/assistance/operit/ui/semantic/"
             f"SemanticConsumer{index}.kt"
@@ -2601,6 +2605,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         ]
         imports_by_path: dict[str, list[str]] = {}
         for index, relative_path in enumerate(production_paths):
+            if relative_path in drawer_paths:
+                imports_by_path[relative_path] = drawer_paths[relative_path]
+                continue
             symbols: list[str] = []
             page_source_consumer_index = legacy_production_consumer_count - 1
             stable_id_consumer_indices = (
@@ -2633,7 +2640,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             if index < stable_id_consumer_indices[0] or index == page_source_consumer_index:
                 symbols.append("KiyoriSemanticTone")
             # 图标身份解析收敛到共享组件；旧页面移除五项 import，共享组件增加两项。
-            if index < stable_id_consumer_indices[0] - 7 or index == page_source_consumer_index:
+            # AI 抽屉将颜色解析移到共享展示组件，原 consumer 少一个 resolver import。
+            if index < stable_id_consumer_indices[0] - 8 or index == page_source_consumer_index:
                 symbols.append("resolveColors")
             if index in stable_id_consumer_indices:
                 symbols.append("kiyoriSemanticToneForStableId")

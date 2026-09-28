@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,13 +39,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.core.player.*
-import com.ai.assistance.operit.ui.components.KiyoriDrawerTitle
 import com.ai.assistance.operit.ui.components.KiyoriModalNavigationDrawer
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
-import com.kiyori.design.theme.KiyoriBrowserTheme
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerCategoryAccessKey
 import com.kiyori.capability.files.FileManagerCategory
@@ -163,35 +157,13 @@ internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewMod
             KiyoriModalNavigationDrawer(isOpen = drawerOpen,
                 width = calculateKiyoriDrawerWidthDp(maxWidth.value).dp,
                 onDismiss = { drawerOpen = false }, dismissLabel = "关闭音乐导航", drawerContent = {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
-                        Spacer(Modifier.height(KIYORI_DRAWER_HEADER_TOP_SPACING_DP.dp))
-                        KiyoriBrowserTheme {
-                            KiyoriDrawerTitle(Modifier.padding(horizontal = KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP.dp,
-                                vertical = KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP.dp))
-                        }
-                        Text("音乐播放器", Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("搜索" to Icons.Filled.Search, "我的列表" to Icons.Filled.FavoriteBorder,
-                            "本地音乐" to Icons.Filled.AudioFile, "排行榜" to Icons.Filled.Leaderboard,
-                            "歌单" to Icons.AutoMirrored.Filled.QueueMusic, "播放历史" to Icons.Filled.History,
-                            "下载管理" to Icons.Filled.Download, "设置" to Icons.Filled.Settings).forEach { (label, icon) ->
-                            val selected = workspace.tab == label
-                            Surface(color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                                shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected) {
-                                    keyboard?.hide(); drawerOpen = false
-                                    if (label == "设置") settingsOpen = true else { error = null; workspace.selectTab(label) }
-                                }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(icon, null, Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(label, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-                        HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                        TextButton(onClick = { session.stopMusic(); onBack() }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("停止播放并返回") }
-                    }
-                }
+                MusicNavigationDrawer(workspace, isOpen = drawerOpen,
+                    onSelect = { tab ->
+                        keyboard?.hide(); drawerOpen = false; error = null
+                        finishSelection(); workspace.selectTab(tab)
+                    },
+                    onSettings = { keyboard?.hide(); drawerOpen = false; settingsOpen = true },
+                )
             }) {
                 Column(Modifier.fillMaxSize().then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier).safeDrawingPadding().imePadding()) {
                     if (detail) {
@@ -205,7 +177,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewMod
                         MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it }, onSettings = { settingsOpen = true }, visible = !settingsOpen)
 
                     } else {
-                        TopAppBar(title = { Text(workspace.tab) }, navigationIcon = {
+                        TopAppBar(title = { Text(if (workspace.tab == "搜索") "在线音乐" else workspace.tab) }, navigationIcon = {
                             IconButton(onClick = { keyboard?.hide(); drawerOpen = true }) { Icon(Icons.Filled.Menu, "打开音乐导航") }
                         }, actions = {
                             IconButton(onClick = { directLinkError = null; directLink = "" }) { Icon(Icons.Filled.Link, "播放音频直链") }

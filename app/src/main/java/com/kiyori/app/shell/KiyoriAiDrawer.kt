@@ -1,16 +1,15 @@
 package com.kiyori.app.shell
 
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP
-import com.ai.assistance.operit.ui.components.KiyoriDrawerTitle
+import com.ai.assistance.operit.ui.components.KiyoriDrawerStatusHeader
+import com.ai.assistance.operit.ui.components.KiyoriDrawerQuickAction
+import com.ai.assistance.operit.ui.components.KiyoriDrawerNavigationRow
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,14 +34,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,14 +46,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.FoldingFeature
@@ -68,24 +59,17 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.data.repository.WorkflowRepository
-import com.ai.assistance.operit.ui.components.KiyoriSemanticIconBadge
 import com.ai.assistance.operit.ui.main.navigation.LocalAppNavigationModel
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.ai.assistance.operit.ui.main.navigation.NavigationSurface
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.ai.assistance.operit.ui.features.toolbox.buildToolboxCatalog
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriUiTokens
-import com.kiyori.design.theme.resolveColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 
 private const val AI_DRAWER_ANIMATION_MILLIS = 280
-private const val AI_DRAWER_QUICK_ACTION_HEIGHT_DP = 80
-private const val AI_DRAWER_QUICK_ACTION_BADGE_RESERVED_HEIGHT_DP = 26
-private const val AI_DRAWER_QUICK_ACTION_ICON_CONTAINER_SIZE_DP = 30
-private const val AI_DRAWER_QUICK_ACTION_ICON_SIZE_DP = 18
 private val AI_DRAWER_PLUGIN_TONES =
     listOf(
         KiyoriSemanticTone.PURPLE,
@@ -262,7 +246,8 @@ private fun KiyoriAiDrawerContent(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
         ) {
             Spacer(modifier = Modifier.height(KIYORI_DRAWER_HEADER_TOP_SPACING_DP.dp))
-            KiyoriAiDrawerStatusHeader(
+            KiyoriDrawerStatusHeader(
+                section = "AI对话",
                 isNetworkAvailable = isNetworkAvailable,
                 networkType = networkType,
             )
@@ -280,9 +265,11 @@ private fun KiyoriAiDrawerContent(
                             "main.workflow" -> workflowCount?.toString() ?: "..."
                             else -> error("Unexpected AI drawer quick action ${entry.entryId}")
                         }
-                    KiyoriAiDrawerQuickAction(
+                    KiyoriDrawerQuickAction(
                         modifier = Modifier.weight(1f),
-                        entry = entry,
+                        icon = entry.icon,
+                        tone = resolveKiyoriAiDrawerTone(entry),
+                        toneIsAuthoritative = entry.entryId == "main.packages",
                         label = entry.title,
                         badgeText = badgeText,
                         selected = selectedEntryId == entry.entryId,
@@ -295,8 +282,11 @@ private fun KiyoriAiDrawerContent(
             Spacer(modifier = Modifier.height(14.dp))
             KiyoriAiDrawerGroupTitle(stringResource(R.string.nav_group_ai_features))
             aiEntries.forEach { entry ->
-                KiyoriAiDrawerNavigationRow(
-                    entry = entry,
+                KiyoriDrawerNavigationRow(
+                    icon = entry.icon,
+                    tone = resolveKiyoriAiDrawerTone(entry),
+                    toneIsAuthoritative = entry.entryId == "main.packages",
+                    label = entry.title,
                     selected = selectedEntryId == entry.entryId,
                     enabled = isOpen,
                     onClick = { onEntrySelected(entry) },
@@ -307,8 +297,11 @@ private fun KiyoriAiDrawerContent(
                 Spacer(modifier = Modifier.height(14.dp))
                 KiyoriAiDrawerGroupTitle(stringResource(R.string.nav_group_plugins))
                 pluginEntries.forEach { entry ->
-                    KiyoriAiDrawerNavigationRow(
-                        entry = entry,
+                    KiyoriDrawerNavigationRow(
+                        icon = entry.icon,
+                        tone = resolveKiyoriAiDrawerTone(entry),
+                        toneIsAuthoritative = entry.entryId == "main.packages",
+                        label = entry.title,
                         selected = selectedEntryId == entry.entryId,
                         enabled = isOpen,
                         onClick = { onEntrySelected(entry) },
@@ -323,152 +316,15 @@ private fun KiyoriAiDrawerContent(
             thickness = 0.5.dp,
             color = MaterialTheme.colorScheme.outlineVariant,
         )
-        KiyoriAiDrawerNavigationRow(
-            entry = settingsEntry,
+        KiyoriDrawerNavigationRow(
+            icon = settingsEntry.icon,
+            tone = resolveKiyoriAiDrawerTone(settingsEntry),
             label = stringResource(R.string.settings),
             selected = selectedEntryId == settingsEntry.entryId,
             enabled = isOpen,
             onClick = { onEntrySelected(settingsEntry) },
         )
         Spacer(modifier = Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun KiyoriAiDrawerStatusHeader(
-    isNetworkAvailable: Boolean,
-    networkType: String,
-) {
-    val statusColors = KiyoriSemanticTone.CYAN.resolveColors()
-    val statusColor = statusColors.icon
-    val availabilityIndicatorColor =
-        if (isNetworkAvailable) {
-            KiyoriSemanticTone.GREEN.resolveColors().icon
-        } else {
-            KiyoriSemanticTone.RED.resolveColors().icon
-        }
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(
-            horizontal = KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP.dp,
-            vertical = KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP.dp,
-        ),
-    ) {
-        KiyoriDrawerTitle()
-        Spacer(modifier = Modifier.height(10.dp))
-        Surface(
-            shape = CircleShape,
-            color = statusColors.container,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Box(
-                    modifier =
-                        Modifier.size(6.dp)
-                            .clip(CircleShape)
-                            .background(availabilityIndicatorColor),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector =
-                        if (isNetworkAvailable) Icons.Default.Wifi else Icons.Default.WifiOff,
-                    contentDescription = stringResource(R.string.network_status_label),
-                    tint = statusColor,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = networkType,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = statusColor,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun KiyoriAiDrawerQuickAction(
-    entry: NavigationEntrySpec,
-    label: String,
-    badgeText: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val uiTokens = rememberKiyoriUiTokens()
-    val tone = resolveKiyoriAiDrawerTone(entry)
-    val colors = com.ai.assistance.operit.ui.components.kiyoriIconColors(entry.icon, tone)
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(AI_DRAWER_QUICK_ACTION_HEIGHT_DP.dp),
-        enabled = enabled,
-        shape = KiyoriUiShapes.control,
-        color =
-            if (selected) {
-                colors.container
-            } else {
-                uiTokens.colors.subtleSurface
-            },
-        border =
-            if (selected) {
-                BorderStroke(1.dp, colors.icon.copy(alpha = 0.24f))
-            } else {
-                null
-            },
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Surface(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
-                shape = CircleShape,
-                color = colors.container,
-            ) {
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.content,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
-            }
-            // 为右上角状态徽标预留独立高度；否则“正常”等较宽文本会压在居中的图标上。
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(
-                            top = AI_DRAWER_QUICK_ACTION_BADGE_RESERVED_HEIGHT_DP.dp,
-                            start = 4.dp,
-                            end = 4.dp,
-                            bottom = 4.dp,
-                        ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top,
-            ) {
-                KiyoriSemanticIconBadge(
-                    imageVector = entry.icon,
-                    tone = tone,
-                    contentDescription = null,
-                    containerSize = AI_DRAWER_QUICK_ACTION_ICON_CONTAINER_SIZE_DP.dp,
-                    iconSize = AI_DRAWER_QUICK_ACTION_ICON_SIZE_DP.dp,
-                    toneIsAuthoritative = entry.entryId == "main.packages",
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -482,64 +338,6 @@ private fun KiyoriAiDrawerGroupTitle(title: String) {
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 28.dp, end = 20.dp, bottom = 6.dp),
     )
-}
-
-@Composable
-private fun KiyoriAiDrawerNavigationRow(
-    entry: NavigationEntrySpec,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    label: String = entry.title,
-) {
-    val uiTokens = rememberKiyoriUiTokens()
-    val tone = resolveKiyoriAiDrawerTone(entry)
-    val colors = com.ai.assistance.operit.ui.components.kiyoriIconColors(entry.icon, tone)
-    Surface(
-        onClick = onClick,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .height(40.dp),
-        enabled = enabled,
-        shape = KiyoriUiShapes.control,
-        color =
-            if (selected) {
-                colors.container
-            } else {
-                uiTokens.colors.subtleSurface
-            },
-        border =
-            if (selected) {
-                BorderStroke(1.dp, colors.icon.copy(alpha = 0.22f))
-            } else {
-                null
-            },
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KiyoriSemanticIconBadge(
-                imageVector = entry.icon,
-                tone = tone,
-                contentDescription = null,
-                containerSize = 30.dp,
-                iconSize = 18.dp,
-                toneIsAuthoritative = entry.entryId == "main.packages",
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 internal fun resolveKiyoriAiDrawerTone(entry: NavigationEntrySpec): KiyoriSemanticTone =

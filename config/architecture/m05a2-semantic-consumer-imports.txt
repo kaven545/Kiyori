@@ -1,4 +1,6 @@
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriIconColors.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriNavigationDrawerContent.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriNavigationDrawerContent.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSemanticIconBadge.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSemanticIconBadge.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriToolbarAction.kt	com.kiyori.design.theme.KiyoriSemanticTone
@@ -45,6 +47,9 @@ app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/Th
 app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/ThemeSettingsTabs.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/token/TokenConfigWebViewScreen.kt	com.kiyori.design.theme.kiyoriSemanticToneForStableId
 app/src/main/java/com/ai/assistance/operit/ui/features/token/TokenConfigWebViewScreen.kt	com.kiyori.design.theme.resolveColors
+app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt	com.kiyori.design.theme.KiyoriSemanticTone
+app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt	com.kiyori.design.theme.resolveColors
+app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicNavigationDrawer.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/apppermissions/AppPermissionsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/apppermissions/AppPermissionsScreen.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt	com.kiyori.design.theme.KiyoriSemanticTone
@@ -118,7 +123,6 @@ app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriNetworkProxySetti
 app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriSettingsUi.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriToolboxSettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt	com.kiyori.design.theme.KiyoriSemanticTone
-app/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt	com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.kiyoriWeatherSunColor

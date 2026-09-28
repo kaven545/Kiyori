@@ -6,6 +6,12 @@
 
 ## 当前 P0/P1 实现契约
 
+- 音乐抽屉共用 AI 的 `KiyoriDrawerStatusHeader`、`KiyoriDrawerQuickAction` 与 `KiyoriDrawerNavigationRow`；
+  品牌右侧显示模块名，网络状态消费 App 原快照。收藏/历史计数来自 `MusicWorkspace`，下载计数来自
+  `BrowserDownloadManager` 的 `kiyori.music` 任务，抽屉关闭或宿主暂停后停止计数轮询。
+  顶部三快捷入口、四个导航行与固定底部设置不改变已有业务 tab 身份；“在线音乐”映射原搜索页，
+  收藏入口清除自建列表选择和旧多选状态。面板从状态栏下沿开始、右侧 16 dp 圆角，仅遮罩和 Back 关闭。
+  音乐最小化球复用浏览器球体与手势，通过绿色语义 token 区分音乐。
 - 默认入口位于工具箱，稳定 ID `kiyori.music`，属于内容处理组。此为用户在实施时对原首页方案的修订；首页和五个底栏不增加入口。
 - `PlayerSession` 仍是唯一播放事实所有者；`MusicPlaybackState` 保留音乐队列、当前索引、循环、音量和视频占用时的恢复位置。不是第二个引擎。
 - `AUDIO_ONLY` 等待运行时就绪与旧 Surface detach ACK，无隐藏 Surface；音频请求关闭视频轨道，以 1x、无 Anime4K、独立音量播放。

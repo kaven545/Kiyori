@@ -45,9 +45,6 @@ import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP
-import com.ai.assistance.operit.ui.components.KiyoriDrawerTitle
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -202,11 +199,10 @@ fun FileManagerStorageDrawer(
         .padding(end = 8.dp).verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(KIYORI_DRAWER_HEADER_TOP_SPACING_DP.dp))
         KiyoriBrowserTheme {
-            Row(Modifier.fillMaxWidth().padding(
-                start = KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP.dp, end = 4.dp,
-                top = KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP.dp, bottom = KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP.dp,
-            ), verticalAlignment = Alignment.Top) {
-                KiyoriDrawerTitle(Modifier.weight(1f))
+            val network = com.ai.assistance.operit.ui.components.LocalKiyoriDrawerNetworkStatus.current
+            com.ai.assistance.operit.ui.components.KiyoriDrawerStatusHeader(
+                section = "文件管理器", isNetworkAvailable = network.isAvailable, networkType = network.type,
+            ) {
                 // 操作按钮保留完整触摸区，但不撑高标题行、改变标题的顶部基线。
                 Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                     IconButton(onClick = { showAdd = true }, modifier = Modifier.requiredSize(48.dp)) { Icon(Icons.Outlined.MoreVert, "添加存储或分组") }

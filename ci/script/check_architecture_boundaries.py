@@ -414,7 +414,6 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/KiyoriFileManagerMinimizedIndicator.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicPlayerPage.kt",
         "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
         "PlayerActivity.kt",
@@ -546,9 +545,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 76
+M05A2_PRODUCTION_CONSUMER_COUNT = 79
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 133
+M05A2_CONSUMER_IMPORT_COUNT = 137
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -611,8 +610,6 @@ M05A2_M04B_SEMANTIC_SNAPSHOT_REPLACEMENTS = {
     "m04b-ai-drawer-operit-imports.txt": {
         "com.ai.assistance.operit.ui.theme.KiyoriSemanticTone":
             "com.kiyori.design.theme.KiyoriSemanticTone",
-        "com.ai.assistance.operit.ui.theme.resolveColors":
-            "com.kiyori.design.theme.resolveColors",
     },
     "m04b-primary-navigation-operit-imports.txt": {
         "com.ai.assistance.operit.ui.theme.KiyoriBottomNavigationSelectedFillColor":

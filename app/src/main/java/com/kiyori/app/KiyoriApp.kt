@@ -881,6 +881,8 @@ fun KiyoriApp(
         )
         CompositionLocalProvider(
             LocalAppNavigationModel provides navigationModel,
+            com.ai.assistance.operit.ui.components.LocalKiyoriDrawerNetworkStatus provides
+                com.ai.assistance.operit.ui.components.KiyoriDrawerNetworkStatus(isNetworkAvailable, networkType),
             LocalRouteBackGuardRegistry provides routeBackGuardRegistry,
             LocalOpenBrowser provides {
                 updateShellState(

@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.websession.browser.WebSessionMinimizedIndicator
 import com.ai.assistance.operit.ui.features.websession.browser.WebSessionMinimizedCloseAction
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveColors
 import kotlin.math.roundToInt
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.*
 import kotlinx.coroutines.delay
@@ -58,7 +60,7 @@ internal fun KiyoriMusicMinimizedIndicator(
                     onLongPress = { closeEvent(BrowserMinimizedIndicatorCloseEvent.LONG_PRESS_RECOGNIZED) },
                     onLongPressGestureFinished = { closeEvent(BrowserMinimizedIndicatorCloseEvent.GESTURE_FINISHED) },
                     onConfirmBrowserDownload = {}, onCancelBrowserDownload = {}, idleIcon = Icons.Outlined.Audiotrack,
-                    accentColor = MaterialTheme.colorScheme.primary,
+                    accentColor = KiyoriSemanticTone.GREEN.resolveColors().icon,
                 )
                 if (closeState.isCloseActionVisible && !closeState.isLongPressGestureActive) Box(Modifier.offset(x = 18.dp, y = (-18).dp).size(BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_SIZE_DP.dp)) {
                     WebSessionMinimizedCloseAction("关闭音乐播放器", onClose)

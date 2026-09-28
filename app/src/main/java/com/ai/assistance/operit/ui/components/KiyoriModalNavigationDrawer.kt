@@ -34,7 +34,7 @@ internal fun KiyoriModalNavigationDrawer(
                 .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f * fraction))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClickLabel = dismissLabel, onClick = { if (isOpen) onDismiss() }))
-            Box(Modifier.width(width).fillMaxHeight()
+            Box(Modifier.width(width).statusBarsPadding().fillMaxHeight()
                 .graphicsLayer { translationX = -width.toPx() * (1f - fraction) }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClick = { /* 抽屉留白不能穿透到遮罩。 */ })) { drawerContent() }

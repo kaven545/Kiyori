@@ -307,7 +307,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         onDismiss = { storageDrawerOpen = false },
         drawerContent = {
             ModalDrawerSheet(
-                modifier = Modifier.width(storageDrawerWidth).statusBarsPadding(),
+                modifier = Modifier.width(storageDrawerWidth),
                 drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
                 windowInsets = WindowInsets(0, 0, 0, 0),
