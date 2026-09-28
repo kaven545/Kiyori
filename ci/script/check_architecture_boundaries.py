@@ -407,6 +407,12 @@ M05A1_DECLARATION_OWNERS = {
 }
 M05A1_EXPECTED_IMPORT_CONSUMERS = {
     "KiyoriBrowserTheme": {
+        "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSearchField.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerHeader.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserDiagnosticSheet.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionDownloadDrawer.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileSearchPage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentViewerShell.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",

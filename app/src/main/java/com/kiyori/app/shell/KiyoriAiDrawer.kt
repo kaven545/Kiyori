@@ -252,7 +252,7 @@ private fun KiyoriAiDrawerContent(
         ) {
             Spacer(modifier = Modifier.height(KIYORI_DRAWER_HEADER_TOP_SPACING_DP.dp))
             KiyoriDrawerStatusHeader(
-                section = "AI对话",
+                section = stringResource(R.string.kiyori_ai_settings_title),
                 isNetworkAvailable = isNetworkAvailable,
                 networkType = networkType,
             )
@@ -285,13 +285,17 @@ private fun KiyoriAiDrawerContent(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            KiyoriAiDrawerGroupTitle(stringResource(R.string.nav_group_ai_features))
             aiEntries.forEach { entry ->
                 KiyoriDrawerNavigationRow(
                     icon = entry.icon,
                     tone = resolveKiyoriAiDrawerTone(entry),
                     toneIsAuthoritative = entry.entryId == "main.packages",
-                    label = entry.title,
+                    label =
+                        if (entry.entryId == "main.ai_chat") {
+                            stringResource(R.string.kiyori_ai_settings_title)
+                        } else {
+                            entry.title
+                        },
                     selected = selectedEntryId == entry.entryId,
                     enabled = isOpen,
                     onClick = { onEntrySelected(entry) },

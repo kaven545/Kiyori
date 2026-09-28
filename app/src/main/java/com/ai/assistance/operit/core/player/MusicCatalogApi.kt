@@ -138,17 +138,17 @@ internal object MusicCatalogApi {
         return j.getJSONObject("result").optJSONArray("tracks").objects().map(::wyTrack)
     }
 
-    private fun wyTrack(j: JSONObject): MusicTrack {
+    internal fun wyTrack(j: JSONObject): MusicTrack {
         val album = j.optJSONObject("al") ?: j.optJSONObject("album") ?: JSONObject()
         return track("wy", j.getString("id"), j.optString("name"), (j.optJSONArray("ar") ?: j.optJSONArray("artists")).names(),
             album.optString("name"), album.optString("picUrl"), j.optDouble("dt", j.optDouble("duration", 0.0)) / 1000,
             JSONObject().put("songmid", j.getString("id")).put("albumId", album.optString("id")))
     }
-    private fun track(source: String, id: String, name: String, singer: String, album: String, cover: String, duration: Double, info: JSONObject = JSONObject().put("songmid", id)): MusicTrack {
+    internal fun track(source: String, id: String, name: String, singer: String, album: String, cover: String, duration: Double, info: JSONObject = JSONObject().put("songmid", id)): MusicTrack {
         info.put("name", clean(name)).put("singer", clean(singer)).put("source", source).put("albumName", clean(album))
         return MusicTrack(id, source, clean(name), clean(singer), clean(album), cover, duration, info = info.toString())
     }
-    private fun clean(s: String) = Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString()
+    internal fun clean(s: String) = Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString()
     // Html.fromHtml 会折叠原始换行；逐行解码实体，保留每个 LRC 时间戳的正文边界。
     private fun decode64(s: String) = if (s.isEmpty()) "" else Base64.decode(s, Base64.DEFAULT)
         .toString(Charsets.UTF_8).lineSequence().joinToString("\n") { clean(it) }
@@ -163,7 +163,7 @@ internal object MusicCatalogApi {
         val middle = Base64.encodeToString(bytes, Base64.NO_WRAP).replace(Regex("[/+=]"), "")
         return ("zzc" + pick(listOf(23, 14, 6, 36, 16, 40, 7, 19)) + middle + pick(listOf(16, 1, 32, 12, 19, 27, 8, 5))).lowercase()
     }
-    private suspend fun eapi(path: String, data: JSONObject): JSONObject {
+    internal suspend fun eapi(path: String, data: JSONObject): JSONObject {
         val text = data.toString()
         val signature = digest("MD5", "nobody${path}use${text}md5forencrypt")
         val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec("e82ckenh8dichen8".toByteArray(), "AES")) }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +38,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
@@ -68,11 +72,19 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     var deleteList by remember { mutableStateOf<String?>(null) }
     var addTracks by remember { mutableStateOf<List<MusicTrack>?>(null) }
     var removeTracks by remember { mutableStateOf<MusicRemovalRequest?>(null) }
-    var listFilter by rememberSaveable(workspace.tab, workspace.selectedList) { mutableStateOf("") }
-    var listOrder by rememberSaveable(workspace.tab, workspace.selectedList) { mutableStateOf(MusicListOrder.ORIGINAL) }
-    var selecting by remember(workspace.tab, workspace.selectedList, workspace.platform) { mutableStateOf(false) }
-    var selectedKeys by remember(workspace.tab, workspace.selectedList, workspace.platform) { mutableStateOf(emptySet<String>()) }
+    var listFilter by rememberSaveable(workspace.tab, workspace.selectedList, workspace.query, workspace.platform, workspace.searchType, workspace.catalogEntry) { mutableStateOf("") }
+    var listOrder by rememberSaveable(workspace.tab, workspace.selectedList, workspace.query, workspace.platform, workspace.searchType, workspace.catalogEntry) { mutableStateOf(MusicListOrder.ORIGINAL) }
+    var selecting by remember(workspace.tab, workspace.selectedList, workspace.platform, workspace.searchType, workspace.catalogEntry) { mutableStateOf(false) }
+    var selectedKeys by remember(workspace.tab, workspace.selectedList, workspace.platform, workspace.searchType, workspace.catalogEntry) { mutableStateOf(emptySet<String>()) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val density = LocalDensity.current
+    var bottomBarHeight by remember { mutableIntStateOf(0) }
+    val resultListState = rememberLazyListState()
+    val detailListState = rememberLazyListState()
+    LaunchedEffect(workspace.tab, workspace.selectedList, workspace.query, workspace.platform, workspace.searchType) { resultListState.scrollToItem(0) }
+    LaunchedEffect(workspace.catalogEntry) { detailListState.scrollToItem(0) }
+    fun submitSearch() { focus.clearFocus(); keyboard?.hide(); workspace.search() }
     fun perform(action: () -> Unit): Boolean {
         return try { action(); error = null; true }
         catch (_: Exception) { error = "音乐操作失败，请检查队列容量和播放器状态后重试"; false }
@@ -117,7 +129,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
         }
     }
     val selectedList = workspace.playlists.firstOrNull { it.id == workspace.selectedList }
-    val sourceTracks = when (workspace.tab) { "本地音乐" -> local; "我的列表" -> selectedList?.tracks ?: workspace.favorites; "播放历史" -> workspace.history; else -> workspace.results }
+    val sourceTracks = when (workspace.tab) { "本地音乐" -> local; "我的列表" -> selectedList?.tracks ?: workspace.favorites; "播放历史" -> workspace.history; else -> if (workspace.catalogEntry != null) workspace.catalogTracks else workspace.results }
     val tracks = remember(sourceTracks, listFilter, listOrder) { projectMusicTracks(sourceTracks, listFilter, listOrder) }
     val selectedTracks = remember(tracks, selectedKeys) { tracks.filter { it.key in selectedKeys } }
     LaunchedEffect(tracks) {
@@ -147,10 +159,17 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
             drawerOpen -> drawerOpen = false
             selecting && !detail -> finishSelection()
             detail -> detail = false
+            workspace.catalogEntry != null -> workspace.closeCatalog()
             else -> onBack()
         }
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        DisposableEffect(window) {
+            val previous = window?.attributes?.softInputMode
+            window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            onDispose { if (previous != null) window.setSoftInputMode(previous) }
+        }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
             BackHandler(onBack = ::back)
@@ -167,7 +186,9 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                     onClose = { keyboard?.hide(); drawerOpen = false; onClose() },
                 )
             }) {
-                Column(Modifier.fillMaxSize().then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier).safeDrawingPadding().imePadding()) {
+                // safeDrawing 包含 IME；底栏只避让系统栏。输入区域单独避让键盘，底栏不跟随上移。
+                Column(Modifier.fillMaxSize().then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier)
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
                     if (detail) {
                         (error ?: workspace.error ?: workspace.notice)?.let { message ->
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -179,23 +200,27 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it }, onSettings = { settingsOpen = true }, visible = !settingsOpen)
 
                     } else {
-                        TopAppBar(title = { Text(if (workspace.tab == "搜索") "在线音乐" else workspace.tab) }, navigationIcon = {
-                            IconButton(onClick = { keyboard?.hide(); drawerOpen = true }) { Icon(Icons.Filled.Menu, "打开音乐导航") }
-                        })
+                        Column(Modifier.weight(1f)
+                            .consumeWindowInsets(PaddingValues(bottom = with(density) { bottomBarHeight.toDp() })).imePadding()) {
+                        MusicBrowseTopBar(workspace, onMenu = { focus.clearFocus(); keyboard?.hide(); drawerOpen = true })
                         if (workspace.tab == "搜索" || workspace.tab == "本地音乐") {
                             val online = workspace.tab == "搜索"
                             KiyoriSearchField(if (online) workspace.query else localQuery,
-                                { if (online) workspace.query = it else localQuery = it }, singleLine = true,
-                                placeholder = { Text(if (online) "搜索歌曲、歌手" else "搜索本地音乐文件") },
-                                leadingIcon = { Icon(Icons.Filled.Search, null) }, trailingIcon = {
-                                    IconButton(onClick = { if (online) { workspace.search(); keyboard?.hide() } else picker.launch(arrayOf("audio/*")) }) {
+                                { if (online) workspace.updateQuery(it) else localQuery = it }, singleLine = true,
+                                placeholder = { Text(if (online) "搜索${workspace.searchType.label}" else "搜索本地音乐文件") },
+                                leadingWidth = if (online) 88.dp else 30.dp,
+                                trailingWidth = if (online && workspace.query.isNotEmpty()) 60.dp else 30.dp,
+                                leadingIcon = { if (online) MusicSourceSelector(workspace) else Icon(Icons.Filled.Search, null) }, trailingIcon = {
+                                    Row {
+                                    if (online && workspace.query.isNotEmpty()) IconButton(onClick = { workspace.updateQuery("") }, modifier = Modifier.size(30.dp)) { Icon(Icons.Filled.Close, "清空搜索词", Modifier.size(18.dp)) }
+                                    IconButton(onClick = { if (online) submitSearch() else picker.launch(arrayOf("audio/*")) }, modifier = Modifier.size(30.dp)) {
                                         Icon(if (online) Icons.Filled.Search else Icons.Filled.FolderOpen, if (online) "搜索" else "选择音频文件")
                                     }
-                                }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { if (online) workspace.search(); keyboard?.hide() }),
+                                    }
+                                }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { if (online) submitSearch() else { focus.clearFocus(); keyboard?.hide() } }),
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                            if (online) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MUSIC_PLATFORMS.forEach { (id, name) -> FilterChip(workspace.platform == id, { workspace.selectPlatform(id) }, label = { Text(name) }) }
-                            } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (online && workspace.searchType in setOf(MusicSearchType.ALBUM, MusicSearchType.ARTIST)) Text("${workspace.searchType.label}搜索来自网易音乐", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!online) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("文件管理索引 · ${local.size} 首", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                                 TextButton(onClick = { catalog?.refresh() }, enabled = catalog?.loading != true) { Text("刷新") }
                             }
@@ -245,17 +270,28 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 canPosition = workspace.tab == "我的列表",
                             )
                         }
-                        if (workspace.searching || (workspace.tab == "本地音乐" && catalog?.loading == true)) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        workspace.catalogEntry?.let { entry -> Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = workspace::closeCatalog) { Text("返回结果") }
+                            Text(MusicCatalogApi.clean(entry.title), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                        } }
+                        if (workspace.searching || workspace.catalogLoading || (workspace.tab == "本地音乐" && catalog?.loading == true)) LinearProgressIndicator(Modifier.fillMaxWidth())
                         val message = error ?: workspace.error ?: music.error ?: (if (workspace.tab == "本地音乐") catalog?.error else null)
                         if (message != null) Text(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
+                        if (workspace.tab == "搜索" && workspace.catalogEntry == null) {
+                            workspace.searchWarning?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall) }
+                            if (workspace.error != null) TextButton(onClick = workspace::retrySearch, enabled = !workspace.searching) { Text("重试搜索") }
+                        }
+                        workspace.catalogError?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { workspace.loadCatalog(more = workspace.catalogTracks.isNotEmpty()) }) { Text("重试加载") } }
                         workspace.notice?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary) }
                         if (workspace.tab == "下载管理") MusicDownloads(Modifier.weight(1f))
-                        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
-                            if (workspace.tab == "搜索" && sourceTracks.isEmpty() && workspace.searches.isNotEmpty() && workspace.flag("search.history")) {
-                                item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("搜索历史", Modifier.weight(1f)); TextButton(onClick = workspace::clearSearches) { Text("清空") }
-                                } }
-                                items(workspace.searches, key = { "search:$it" }) { term -> ListItem(headlineContent = { Text(term) }, leadingContent = { Icon(Icons.Filled.History, null) }, modifier = Modifier.clickable { workspace.query = term; workspace.search() }) }
+                        else LazyColumn(Modifier.weight(1f), state = if (workspace.catalogEntry == null) resultListState else detailListState,
+                            contentPadding = PaddingValues(bottom = 16.dp)) {
+                            if (workspace.tab == "搜索" && workspace.catalogEntry == null && !workspace.searched && workspace.flag("search.history")) {
+                                item { MusicSearchHistory(workspace, active = !settingsOpen && !drawerOpen) { term -> workspace.updateQuery(term); submitSearch() } }
+                            }
+                            if (workspace.tab == "搜索" && workspace.catalogEntry == null) items(workspace.entries, key = { it.key }) { entry ->
+                                MusicCatalogRow(entry) { focus.clearFocus(); keyboard?.hide(); listFilter = ""; listOrder = MusicListOrder.ORIGINAL; workspace.openCatalog(entry) }
                             }
                             if (tracks.isNotEmpty()) item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (listFilter.isBlank()) "${tracks.size} 首" else "${tracks.size} / ${sourceTracks.size} 首", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
@@ -272,16 +308,20 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 onClick = { if (selecting) selectTrack(track) else play(tracks, tracks.indexOf(track)) },
                                 onMore = { menuTrack = track }, onLongClick = { selectTrack(track) },
                                 checked = if (selecting) track.key in selectedKeys else null) }
-                            if (tracks.isEmpty() && !workspace.searching) item {
+                            if (tracks.isEmpty() && !workspace.searching && !workspace.catalogLoading && (workspace.catalogEntry != null || workspace.entries.isEmpty()) && (workspace.tab != "搜索" || workspace.searched || workspace.catalogEntry != null)) item {
                                 Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(Icons.Filled.MusicNote, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
-                                    Spacer(Modifier.height(16.dp)); Text(if (listFilter.isNotBlank()) "没有匹配的歌曲，试试其他关键词" else when (workspace.tab) { "本地音乐" -> "索引中暂无匹配音乐，也可选择音频文件"; "我的列表" -> if (selectedList == null) "收藏歌曲后会显示在这里" else "通过歌曲的更多操作添加到此列表"; "播放历史" -> "播放过的歌曲会显示在这里"; "歌单" -> "输入歌单链接，浏览并播放歌曲"; "排行榜" -> "暂无榜单歌曲，点击上方榜单重试"; else -> "搜索喜欢的音乐" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.height(16.dp)); Text(if (listFilter.isNotBlank()) "没有匹配的歌曲，试试其他关键词" else if (workspace.catalogEntry != null) "暂无可显示的歌曲" else when (workspace.tab) { "本地音乐" -> "索引中暂无匹配音乐，也可选择音频文件"; "我的列表" -> if (selectedList == null) "收藏歌曲后会显示在这里" else "通过歌曲的更多操作添加到此列表"; "播放历史" -> "播放过的歌曲会显示在这里"; "歌单" -> "输入歌单链接，浏览并播放歌曲"; "排行榜" -> "暂无榜单歌曲，点击上方榜单重试"; else -> if (workspace.error != null) "搜索未完成，请重试" else "没有找到相关${workspace.searchType.label}，试试其他关键词或平台" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            if (workspace.tab == "搜索" && sourceTracks.size < workspace.total && sourceTracks.isNotEmpty()) item { TextButton(onClick = { workspace.search(true) }, enabled = !workspace.searching, modifier = Modifier.fillMaxWidth()) { Text("加载更多") } }
+                            if (workspace.tab == "搜索" && workspace.catalogEntry == null && workspace.searchHasMore) item { TextButton(onClick = { workspace.search(true) }, enabled = !workspace.searching, modifier = Modifier.fillMaxWidth()) { Text("加载更多") } }
+                            if (workspace.catalogEntry != null && workspace.catalogHasMore) item { TextButton(onClick = { workspace.loadCatalog(true) }, enabled = !workspace.catalogLoading, modifier = Modifier.fillMaxWidth()) { Text("加载更多歌曲") } }
+                        }
                         }
                     }
-                    if (!detail) MusicBottomBar(session, onOpen = { detail = true }, onQueue = { queue = true })
+                    if (!detail) Box(Modifier.onSizeChanged { bottomBarHeight = it.height }) {
+                        MusicBottomBar(session, onOpen = { focus.clearFocus(); keyboard?.hide(); detail = true }, onQueue = { focus.clearFocus(); keyboard?.hide(); queue = true })
+                    }
                 }
             }
             // 设置叠放在工作台上，返回保留业务 tab、滚动位置与歌曲详情。

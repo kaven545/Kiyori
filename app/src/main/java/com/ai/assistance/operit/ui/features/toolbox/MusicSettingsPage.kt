@@ -65,7 +65,9 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
         selection = KiyoriSettingsSelection(title, values.firstOrNull { it.first == current }?.second ?: current,
             values.map { (id, label) -> KiyoriSettingsSelectionOption(label, selected = current == id, onSelect = { action(id) }) })
     }
-    val qualities = listOf("128k" to "标准 · 128k", "320k" to "高品质 · 320k", "flac" to "无损 · FLAC", "hires" to "Hi-Res", "master" to "母带 · Master")
+    val qualities = listOf("128k" to "标准 · 128k", "320k" to "高品质 · 320k", "flac" to "无损 · FLAC",
+        "flac24bit" to "24 bit · FLAC", "hires" to "Hi-Res", "atmos" to "杜比全景声",
+        "atmos_plus" to "臻品全景声", "master" to "母带 · Master")
     BackHandler(onBack = onBack)
     KiyoriCollapsingSettingsPage(title = "音乐播放器", onBack = onBack) {
         if (!workspace.loaded || working) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

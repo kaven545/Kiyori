@@ -36,6 +36,8 @@ internal fun KiyoriSearchField(
     trailingIcon: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    leadingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    trailingWidth: androidx.compose.ui.unit.Dp = 30.dp,
 ) {
     KiyoriBrowserTheme {
         BasicTextField(
@@ -45,7 +47,7 @@ internal fun KiyoriSearchField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             decorationBox = { inner ->
-                KiyoriSearchDecoration(value.isEmpty(), enabled, label, placeholder, leadingIcon, trailingIcon, inner)
+                KiyoriSearchDecoration(value.isEmpty(), enabled, label, placeholder, leadingIcon, trailingIcon, inner, leadingWidth, trailingWidth)
             },
         )
     }
@@ -84,6 +86,8 @@ private fun KiyoriSearchDecoration(
     empty: Boolean, enabled: Boolean, label: (@Composable () -> Unit)?,
     placeholder: (@Composable () -> Unit)?, leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)?, inner: @Composable () -> Unit,
+    leadingWidth: androidx.compose.ui.unit.Dp = 30.dp,
+    trailingWidth: androidx.compose.ui.unit.Dp = 30.dp,
 ) {
     Column(Modifier.alpha(if (enabled) 1f else 0.38f)) {
         // 同时提供标签和格式提示的高级搜索保留标签，避免输入后丢失字段含义。
@@ -100,12 +104,12 @@ private fun KiyoriSearchDecoration(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 小图标按钮的视觉槽位不能触发 Material 默认 48dp 布局，把整个输入框撑高。
                 CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                    if (leading != null) Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { leading() }
+                    if (leading != null) Box(Modifier.width(leadingWidth).heightIn(min = 30.dp), contentAlignment = Alignment.Center) { leading() }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (empty) ProvideTextStyle(MaterialTheme.typography.bodyMedium) { (placeholder ?: label)?.invoke() }
                         inner()
                     }
-                    if (trailing != null) Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { trailing() }
+                    if (trailing != null) Box(Modifier.width(trailingWidth).heightIn(min = 30.dp), contentAlignment = Alignment.Center) { trailing() }
                 }
             }
         }

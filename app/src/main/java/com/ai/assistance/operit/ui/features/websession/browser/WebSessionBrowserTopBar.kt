@@ -1148,7 +1148,7 @@ private fun CompactHistoryAction(
 }
 
 @Composable
-private fun SearchHistoryClearConfirmationDialog(
+internal fun SearchHistoryClearConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -1233,7 +1233,7 @@ private fun SearchHistoryClearConfirmationDialog(
 }
 
 @Composable
-private fun SearchHistoryTag(
+internal fun SearchHistoryTag(
     text: String,
     isEditing: Boolean,
     onOpen: () -> Unit,

@@ -208,8 +208,8 @@ fun KiyoriDrawerNavigationRow(
             Modifier
                 .fillMaxWidth()
                 .semantics { this.selected = selected }
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .heightIn(min = 40.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .heightIn(min = 44.dp),
         enabled = enabled,
         shape = KiyoriUiShapes.control,
         color =
@@ -226,7 +226,7 @@ fun KiyoriDrawerNavigationRow(
             },
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             KiyoriSemanticIconBadge(

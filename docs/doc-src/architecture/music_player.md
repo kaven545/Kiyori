@@ -7,6 +7,7 @@
 ## 当前 P0/P1 实现契约
 
 - 音乐抽屉共用 AI 的 `KiyoriDrawerStatusHeader`、`KiyoriDrawerQuickAction` 与 `KiyoriDrawerNavigationRow`；
+  单行选项高度和间距遵循[共享抽屉契约](../contracts/product_shell.md#模态-ai-抽屉)，三列快捷入口保持原尺寸。
   品牌右侧显示模块名，网络状态消费 App 原快照。收藏/历史计数来自 `MusicWorkspace`，下载计数来自
   `BrowserDownloadManager` 的 `kiyori.music` 任务，抽屉关闭或宿主暂停后停止计数轮询。
   顶部三快捷入口、四个导航行与固定底部动作栏不改变已有业务 tab 身份；“在线音乐”映射原搜索页，
@@ -375,13 +376,27 @@ MusicLibraryStore 原子加密写入，落盘成功才发布内存。短暂提�
 运行时和系统控制仍由 `PlayerSession` 持有。`MusicLibraryStore` 在 no-backup 目录使用
 Keystore AES-GCM 与 AtomicFile，读取失败禁止覆盖原文件。无账户或云写操作。
 
-`MusicCatalogApi` 依据 LX `e8c7ec14` 的 musicSdk 实现五平台匿名搜索和基础歌词；
-曲目身份独立于临时 URL，酷狗以 hash 区分版本。分页绑定查询和平台，清空/切页使旧结果失效。
-排行榜与公开歌单当前仅网易云。音源解析选择指定音质，不提供自动换源/降级。
+`MusicCatalogApi` 与 `MusicCatalogSearch` 依据 LX `e8c7ec14` 的 musicSdk 实现五平台匿名歌曲、
+歌单检索/详情与基础歌词；专辑、歌手按参考 SearchResultList 仅支持网易云。曲目身份独立于临时
+URL，酷狗以 hash 区分版本。显式聚合按来源交错排列，不按歌名合并版本；每源独立页码，失败保持
+原页重试、结束源不再请求，错误不能伪装为空结果。搜索代际绑定查询/类型/平台，编辑、清空和切页
+使旧结果失效。目录详情独立代际与分页，返回保留搜索状态；歌手与咪咕/酷我歌单支持续页。
+咪咕单页固定 30 首，网易专辑使用 `/api/v1/album/` 加密请求；酷狗公开歌单沿用 LX 的 HTTP
+目录端点，不携带凭据或脚本密钥，不执行页面 JavaScript，只解析数据数组。
+左抽屉排行榜与按链接打开歌单仍为网易云。音源解析选择指定音质，不提供自动换源/降级。
+
+所有音乐导航页顶栏使用 AI 对话的 `KiyoriSearchGeometry.icon`、标准工具栏高度与单次状态栏
+inset，标题沿用图片分类页的 14sp SemiBold。在线页右侧四类检索、输入框左侧六源菜单；小屏类型
+可横向滚动。底栏只避让系统栏，Dialog 使用局部 ADJUST_NOTHING，内容单独消费键盘 inset 并扣除
+底栏已占高度，输入不顶起播放条；不修改宿主 Activity 的输入法策略。
+音乐历史复用浏览器 SearchHistoryTag 与清空确认组件，独立资料仍由 MusicWorkspace 保存；暂存
+删除在“完成”提交，Back 丢弃草稿，设置/抽屉覆盖时不拦截返回。
 
 `MusicSourceService` 是非导出 `:music_script` isolatedProcess，宿主应用跳过该进程的业务初始化。
 QuickJS opt-in 限制为 32 MiB 内存、512 KiB 栈，每次执行 3 秒 watchdog；宿主完整调用限时 35 秒。
 脚本与单次网络响应各不超过 256 KiB；桥只提供事件、Promise、有限 timer/request，拒绝通用 HostBridge。
+`driveMusicSource` 保留初始化、动作及回复产生的全部待发请求，64 次网络预算覆盖整个执行会话；
+取消传播，网络失败向脚本回复脱敏错误。导入仅验证初始化，不执行可选更新请求，不自动更新脚本。
 请求经 PLAYER 统一路由；无共享账户/Cookie，公开 HTTPS 目标，拒绝跳转与私有地址；保留真实状态码。
 代理模式由用户配置的代理执行目标 DNS，直连额外校验实际连接地址。任意第三方脚本兼容和设备隔离效果尚待实测。
 

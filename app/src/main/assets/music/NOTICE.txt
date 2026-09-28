@@ -1,12 +1,17 @@
 Kiyori Music platform adapter attribution
 
-MusicCatalogApi.kt adapts platform request fields and the QQ sign / NetEase
+MusicCatalogApi.kt and MusicCatalogSearch.kt adapt platform request fields and the QQ sign / NetEase
 eapi algorithms from LX-N Music (lx-netease-music-mobile), commit
 e8c7ec1417a1bd5d302964903973f70cc1fd97e8:
   src/utils/musicSdk/{wy,tx,kg,kw,mg}/musicSearch.js
   src/utils/musicSdk/wy/utils/crypto.js
   src/utils/musicSdk/tx/utils/crypto.js
   src/utils/musicSdk/{wy,tx,kg,kw,mg}/lyric.js
+  src/utils/musicSdk/{wy,tx,kg,kw,mg}/songList.js
+  src/utils/musicSdk/wy/{album,artist}.js
+
+MusicSearchModels.kt follows core/search/{music,songlist}.ts aggregation with
+per-provider retry cursors, visible partial failures and cancellation propagation.
 
 Original authors: LX Music and LX-N Music contributors. Original code is
 licensed under Apache License 2.0; see LX-APACHE-2.0.txt in this directory.

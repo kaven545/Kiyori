@@ -37,8 +37,24 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     var error by mutableStateOf<String?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
     var tab by mutableStateOf("搜索")
-    var query by mutableStateOf("")
-    var platform by mutableStateOf("wy")
+    var query by mutableStateOf(""); private set
+    var platform by mutableStateOf("wy"); private set
+    var searchType by mutableStateOf(MusicSearchType.SONG); private set
+    var entries by mutableStateOf(emptyList<MusicCatalogEntry>()); private set
+    var searched by mutableStateOf(false); private set
+    var searchWarning by mutableStateOf<String?>(null); private set
+    var searchHasMore by mutableStateOf(false); private set
+    private var sourcePages = emptyMap<String, Int>()
+    private var exhaustedSources = emptySet<String>()
+    private var resultType = MusicSearchType.SONG
+    var catalogEntry by mutableStateOf<MusicCatalogEntry?>(null); private set
+    var catalogTracks by mutableStateOf(emptyList<MusicTrack>()); private set
+    var catalogLoading by mutableStateOf(false); private set
+    var catalogError by mutableStateOf<String?>(null); private set
+    var catalogHasMore by mutableStateOf(false); private set
+    private var catalogPage = 0
+    private var catalogRevision = 0L
+    private var catalogJob: Job? = null
     var results by mutableStateOf(emptyList<MusicTrack>()); private set
     var total by mutableIntStateOf(0); private set
     var page by mutableIntStateOf(0); private set
@@ -216,38 +232,100 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun clearSearches() {
         if (!allowEdit()) return
         searches = emptyList(); persist() }
+    fun removeSearches(terms: Set<String>) {
+        if (!allowEdit()) return
+        searches = searches.filterNot { it in terms }; persist()
+    }
+    fun updateQuery(value: String) {
+        if (query == value) return
+        query = value
+        // 编辑立即失效旧代际；清空不触发网络，也不能由先前响应恢复列表。
+        resetSearch()
+        closeCatalog()
+    }
+    private fun resetSearch() {
+        searchJob?.cancel(); searchRevision++; searching = false
+        results = emptyList(); entries = emptyList(); total = 0; page = 0
+        sourcePages = emptyMap(); exhaustedSources = emptySet(); searchHasMore = false
+        searched = false; searchWarning = null; error = null
+    }
     fun search(more: Boolean = false) {
+        if (more && (searching || !searchHasMore)) return
         searchJob?.cancel(); val ticket = ++searchRevision
-        val term = query.trim(); if (term.isEmpty()) { results = emptyList(); total = 0; page = 0; searching = false; return }
+        val term = query.trim(); if (term.isEmpty()) { resetSearch(); return }
         if (term.length > 200) { searching = false; error = "搜索词最多 200 个字符"; return }
         val source = platform
-        val append = more && term == resultQuery && source == resultPlatform
+        val type = searchType
+        val append = more && term == resultQuery && source == resultPlatform && type == resultType
         val next = if (append) page + 1 else 1
-        if (!append) { results = emptyList(); total = 0; page = 0 }
-        searching = true; error = null
-        if (canEdit && flag("search.history")) { searches = (listOf(term) + searches.filterNot { it == term }).take(30); persist() }
+        if (!append) { results = emptyList(); entries = emptyList(); total = 0; page = 0; sourcePages = emptyMap(); exhaustedSources = emptySet() }
+        searching = true; searched = true; error = null; searchWarning = null
+        val pages = sourcePages; val exhausted = exhaustedSources
+        if (!more && canEdit && flag("search.history")) { searches = (listOf(term) + searches.filterNot { it == term }).take(30); persist() }
         searchJob = scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { MusicCatalogApi.search(source, term, next) }
+                val result = withContext(Dispatchers.IO) { searchMusicBatch(source, type, pages, exhausted) { id, p -> MusicCatalogSearch.search(id, type, term, p) } }
                 ensureActive()
                 if (ticket == searchRevision) {
-                    val previous = if (append) results else emptyList()
-                    results = (previous + result.tracks).distinctBy { it.key }
-                    total = if (results.size == previous.size) results.size else result.total
-                    page = next; resultQuery = term; resultPlatform = source
+                    results = ((if (append) results else emptyList()) + result.tracks).distinctBy { it.key }
+                    entries = ((if (append) entries else emptyList()) + result.entries).distinctBy { it.key }
+                    sourcePages = result.nextPages; exhaustedSources = result.exhausted
+                    searchHasMore = (if (source == "all") type.sources() else listOf(source)).any { it !in exhaustedSources }
+                    searchWarning = result.failed.takeIf { it.isNotEmpty() }?.joinToString("、") { MUSIC_SEARCH_SOURCES[it].orEmpty() }?.let { "$it 暂未返回结果；继续加载会重试这些平台" }
+                    total = results.size + entries.size
+                    page = next; resultQuery = term; resultPlatform = source; resultType = type
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { if (ticket == searchRevision) error = "${MUSIC_PLATFORMS[source]}搜索失败，请检查网络、平台服务或登录限制后重试" }
+            catch (_: Exception) { if (ticket == searchRevision) error = "${MUSIC_SEARCH_SOURCES[source]}${type.label}搜索失败，请检查网络、平台服务或登录限制后重试" }
             finally { if (ticket == searchRevision) searching = false }
         }
     }
-    fun selectPlatform(value: String) { platform = value; search() }
+    fun retrySearch() = search(more = page > 0 && searchHasMore)
+    fun selectPlatform(value: String) {
+        if (value == platform || (value != "all" && value !in searchType.sources())) return
+        platform = value; resetSearch(); closeCatalog(); search()
+    }
+    fun selectSearchType(value: MusicSearchType) {
+        if (searchType == value) return
+        searchType = value
+        if (platform != "all" && platform !in value.sources()) platform = "wy"
+        resetSearch(); closeCatalog(); search()
+    }
     fun selectTab(value: String) {
         if (tab == value) return
-        searchJob?.cancel(); searchRevision++; searching = false
-        tab = value; results = emptyList(); page = 0; total = 0; error = null; notice = null
+        resetSearch(); closeCatalog()
+        tab = value; notice = null
         if (value == "搜索" && query.isNotBlank()) search()
         if (value == "排行榜") loadChart("3778678")
+    }
+
+    fun openCatalog(entry: MusicCatalogEntry) {
+        closeCatalog(); catalogEntry = entry; loadCatalog()
+    }
+    fun closeCatalog() {
+        catalogJob?.cancel(); catalogRevision++; catalogEntry = null
+        catalogTracks = emptyList(); catalogPage = 0; catalogHasMore = false; catalogLoading = false; catalogError = null
+    }
+    fun loadCatalog(more: Boolean = false) {
+        val entry = catalogEntry ?: return
+        if (catalogLoading || (more && !catalogHasMore)) return
+        val ticket = ++catalogRevision
+        val next = if (more) catalogPage + 1 else 1
+        catalogLoading = true; catalogError = null
+        catalogJob = scope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { MusicCatalogSearch.detail(entry, next) }; ensureActive()
+                if (ticket == catalogRevision) {
+                    val previous = if (more) catalogTracks else emptyList()
+                    catalogTracks = (previous + data.tracks).distinctBy { it.key }
+                    // 服务端若重复上一页，停止续页以免无限追加和浪费请求。
+                    catalogHasMore = data.hasMore && catalogTracks.size > previous.size
+                    catalogPage = next
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (ticket == catalogRevision) catalogError = "${entry.type.label}加载失败，请检查网络或平台访问限制" }
+            finally { if (ticket == catalogRevision) catalogLoading = false }
+        }
     }
     fun loadChart(id: String) {
         searchJob?.cancel(); val ticket = ++searchRevision; searching = true; results = emptyList(); error = null

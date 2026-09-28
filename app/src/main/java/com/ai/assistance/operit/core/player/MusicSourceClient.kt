@@ -48,36 +48,15 @@ internal class MusicSourceClient(private val context: Context) {
                         remote.send(Message.obtain(null, kind).apply { this.data = data; replyTo = receiver })
                         return responses.receive()
                     }
-                    var state = send(1, Bundle().apply { putString("script", script) })
-                    var invoked = false
-                    while (true) {
-                        ensureActive()
-                        check(state.optString("failure", "").let { it.isBlank() || it == "null" }) { "音源解析失败，请核对音源权限或所选音质" }
-                        val initialized = state.optJSONObject("initialized")
-                        if (initialized != null) {
-                            check(initialized.optBoolean("status")) { "音源初始化失败" }
-                            if (action == null) return@musicSourceCallWithin initialized
-                            if (!invoked) { invoked = true; state = send(3, Bundle().apply { putString("action", action.toString()) }); continue }
-                        }
-                        state.optJSONObject("result")?.let { return@musicSourceCallWithin it }
-                        val requests = state.optJSONArray("requests")
-                        if (requests != null && requests.length() > 0) {
-                            // 一个 JS 回合可能产生多个请求；合并每次回复新产生的请求，不能丢回调。
-                            val queue = ArrayDeque<JSONObject>()
-                            for (i in 0 until requests.length()) queue.addLast(requests.getJSONObject(i))
-                            var count = 0
-                            while (queue.isNotEmpty()) {
-                                check(++count <= 64) { "音源网络请求超限" }
-                                val request = queue.removeFirst()
-                                val result = try { network(request) } catch (cancelled: CancellationException) { throw cancelled }
-                                    catch (_: Exception) { null }
-                                state = send(2, Bundle().apply { putInt("id", request.getInt("id")); putString("response", result?.toString())
-                                    if (result == null) putString("error", "音源网络请求失败") })
-                                state.optJSONArray("requests")?.let { pending -> for (i in 0 until pending.length()) queue.addLast(pending.getJSONObject(i)) }
-                            }
-                        } else { delay(30); state = send(4) }
-                    }
-                    @Suppress("UNREACHABLE_CODE") error("音源未在限制内完成")
+                    driveMusicSource(
+                        initial = send(1, Bundle().apply { putString("script", script) }), action = action,
+                        invoke = { send(3, Bundle().apply { putString("action", it.toString()) }) },
+                        poll = { send(4) }, network = ::network,
+                        reply = { id, result -> send(2, Bundle().apply {
+                            putInt("id", id); putString("response", result?.toString())
+                            if (result == null) putString("error", "音源网络请求失败")
+                        }) },
+                    )
                 } finally { responses.close(); if (bound) context.unbindService(connection) }
             }
         }
