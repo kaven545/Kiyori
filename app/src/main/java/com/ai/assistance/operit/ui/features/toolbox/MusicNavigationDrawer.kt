@@ -30,6 +30,8 @@ internal fun MusicNavigationDrawer(
     isOpen: Boolean,
     onSelect: (String) -> Unit,
     onSettings: () -> Unit,
+    onCollapse: () -> Unit,
+    onClose: () -> Unit,
 ) {
     val network = LocalKiyoriDrawerNetworkStatus.current
     val context = LocalContext.current
@@ -102,13 +104,10 @@ internal fun MusicNavigationDrawer(
                 )
                 Spacer(Modifier.height(16.dp))
             }
-            HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant)
-            KiyoriDrawerNavigationRow(
-                icon = Icons.Filled.Settings, tone = KiyoriSemanticTone.BLUE, toneIsAuthoritative = true,
-                label = "设置", selected = false, enabled = isOpen, onClick = onSettings,
+            KiyoriDrawerFooter(
+                enabled = isOpen, closeLabel = "停止播放并关闭音乐播放器",
+                onCollapse = onCollapse, onClose = onClose, onSettings = onSettings,
             )
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

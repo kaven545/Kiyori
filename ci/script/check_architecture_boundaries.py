@@ -1406,7 +1406,8 @@ def check_shell_presentation_contracts(root: Path, errors: list[str]) -> None:
         drawer_content.count("navigationEntries.filter{") != 3
         or "countKiyoriAiDrawerToolboxEntries(navigationModel.navigationEntries)" not in drawer_content
         or drawer_content.count("enabled=isOpen,onClick={onEntrySelected(entry)}") != 3
-        or "enabled=isOpen,onClick={onEntrySelected(settingsEntry)}" not in drawer_content
+        or 'KiyoriDrawerFooter(enabled=isOpen,' not in drawer_content
+        or 'onCollapse=onCollapse,onClose=onClose,onSettings={onEntrySelected(settingsEntry)}' not in drawer_content
     ):
         errors.append("ARCH049 drawer entries and callbacks must use the supplied navigation registry")
 

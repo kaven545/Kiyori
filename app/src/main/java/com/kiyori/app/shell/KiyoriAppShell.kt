@@ -121,6 +121,7 @@ internal fun KiyoriAppShell(
     onOpenDocumentOffice: (NavigationEntrySpec) -> Unit,
     onOpenToolboxEntry: (NavigationEntrySpec) -> Unit,
     onOpenAiHome: () -> Unit,
+    onCloseAi: () -> Unit,
     onAiQuickAction: (AiHomeQuickAction) -> Unit,
     onAiHomeSettled: () -> Unit,
     onWeatherSearch: (String) -> Unit,
@@ -851,7 +852,11 @@ internal fun KiyoriAppShell(
         if (state.musicVisible && !documentWorkspace.visible) {
             MusicPlayerPage(
                 fileManager = fileManagerViewModel,
-                onBack = { onStateChange(state.copy(musicVisible = false)) },
+                onBack = { latestOnStateChange(latestState.copy(musicVisible = false)) },
+                onClose = {
+                    com.ai.assistance.operit.core.player.PlayerSession.getInstance(documentContext).stopMusic()
+                    latestOnStateChange(latestState.copy(musicVisible = false, musicSessionOpen = false))
+                },
             )
         }
 
@@ -935,7 +940,8 @@ internal fun KiyoriAppShell(
             navigationEntries = aiDrawerEntries,
             isNetworkAvailable = isNetworkAvailable,
             networkType = networkType,
-            onDismiss = { onStateChange(state.closeAiDrawer()) },
+            onDismiss = { latestOnStateChange(latestState.closeAiDrawer()) },
+            onClose = onCloseAi,
             onEntrySelected = onAiDrawerEntrySelected,
             modifier = Modifier.fillMaxSize().zIndex(40f),
         )

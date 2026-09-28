@@ -57,6 +57,9 @@ class ShellPresentationContractsTest(unittest.TestCase):
             ("navigationEntries.filter", "localEntries.filter"),
             ("onEntrySelected(entry)", "selectedEntryId = entry.entryId"),
             ("navigationModel.navigationEntries", "emptyList()"),
+            ("onSettings = { onEntrySelected(settingsEntry) }", "onSettings = onClose"),
+            ("onCollapse = onCollapse,", "onCollapse = onClose,"),
+            ("onClose = onClose,", "onClose = onCollapse,"),
         ):
             with self.subTest(change=before):
                 self.assertTrue(any("supplied navigation registry" in error for error in self.mutated(M04B_AI_DRAWER_PATH, before, after)))

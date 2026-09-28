@@ -922,6 +922,13 @@ fun KiyoriApp(
                     updateShellState(shellState.showSoftwareHomePage(SoftwareHomePage.AI_HOME))
                 },
                 onOpenAiHome = { openAiHome(AiHomeQuickAction.FOCUS_INPUT) },
+                onCloseAi = {
+                    // 先保存当前 AI 一级路由并切回 AI 根，避免旧插件页面继续覆盖软件首页。
+                    saveCurrentAiPrimaryStack()
+                    isNavigatingBack = false
+                    routerState.resetTo(aiChatDrawerEntry.toAiPrimaryRouteEntry(RouteEntrySource.DEFAULT))
+                    updateShellState(shellState.showSoftwareHomePage(SoftwareHomePage.HOME))
+                },
                 onAiQuickAction = { action -> openAiHome(action) },
                 onAiHomeSettled = PendingAiHomeActionHandler::markAiHomeReady,
                 onWeatherSearch = { city ->

@@ -48,7 +48,7 @@ import kotlinx.coroutines.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewModel?) {
+internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManager: FileManagerViewModel?) {
     val context = LocalContext.current
     val workspace = remember(context) { MusicWorkspace.getInstance(context) }
     val session = remember(context) { PlayerSession.getInstance(context) }
@@ -61,8 +61,6 @@ internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewMod
     var localQuery by rememberSaveable { mutableStateOf("") }
     var menuTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var directLink by remember { mutableStateOf<String?>(null) }
-    var directLinkError by remember { mutableStateOf<String?>(null) }
     var listName by remember { mutableStateOf<String?>(null) }
     var renamingList by remember { mutableStateOf(false) }
     var deleteList by remember { mutableStateOf<String?>(null) }
@@ -163,6 +161,8 @@ internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewMod
                         finishSelection(); workspace.selectTab(tab)
                     },
                     onSettings = { keyboard?.hide(); drawerOpen = false; settingsOpen = true },
+                    onCollapse = { drawerOpen = false },
+                    onClose = { keyboard?.hide(); drawerOpen = false; onClose() },
                 )
             }) {
                 Column(Modifier.fillMaxSize().then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier).safeDrawingPadding().imePadding()) {
@@ -179,9 +179,6 @@ internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewMod
                     } else {
                         TopAppBar(title = { Text(if (workspace.tab == "搜索") "在线音乐" else workspace.tab) }, navigationIcon = {
                             IconButton(onClick = { keyboard?.hide(); drawerOpen = true }) { Icon(Icons.Filled.Menu, "打开音乐导航") }
-                        }, actions = {
-                            IconButton(onClick = { directLinkError = null; directLink = "" }) { Icon(Icons.Filled.Link, "播放音频直链") }
-                            IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, "最小化音乐播放器") }
                         })
                         if (workspace.tab == "搜索" || workspace.tab == "本地音乐") {
                             val online = workspace.tab == "搜索"
@@ -322,17 +319,6 @@ internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewMod
                 }
             }
         }
-        directLink?.let { value -> AlertDialog(onDismissRequest = { directLink = null }, title = { Text("播放音频直链") }, text = {
-            Column {
-                OutlinedTextField(value, { directLink = it; directLinkError = null }, label = { Text("HTTP(S) 音频地址") }, maxLines = 4,
-                    isError = directLinkError != null)
-                directLinkError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        }, confirmButton = { TextButton(onClick = {
-            val uri = Uri.parse(value.trim())
-            if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank() || !uri.userInfo.isNullOrBlank()) directLinkError = "请输入不含用户名和密码的有效 HTTP(S) 音频地址"
-            else { play(listOf(MusicTrack(value, "direct", uri.lastPathSegment ?: "在线音乐", localUri = value.trim())), 0); directLink = null }
-        }) { Text("播放") } }, dismissButton = { TextButton(onClick = { directLink = null }) { Text("取消") } }) }
         listName?.let { name -> AlertDialog(onDismissRequest = { listName = null }, title = { Text(if (renamingList) "重命名列表" else "新建列表") }, text = {
             OutlinedTextField(name, { listName = it.take(80) }, singleLine = true, label = { Text("列表名称") })
         }, confirmButton = { TextButton(enabled = name.isNotBlank() && workspace.canEdit, onClick = {

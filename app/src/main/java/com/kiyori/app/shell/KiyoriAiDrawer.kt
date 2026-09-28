@@ -1,6 +1,7 @@
 package com.kiyori.app.shell
 
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
+import com.ai.assistance.operit.ui.components.KiyoriDrawerFooter
 import com.ai.assistance.operit.ui.components.KiyoriDrawerStatusHeader
 import com.ai.assistance.operit.ui.components.KiyoriDrawerQuickAction
 import com.ai.assistance.operit.ui.components.KiyoriDrawerNavigationRow
@@ -36,7 +37,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,6 +86,7 @@ internal fun KiyoriModalAiDrawer(
     isNetworkAvailable: Boolean,
     networkType: String,
     onDismiss: () -> Unit,
+    onClose: () -> Unit,
     onEntrySelected: (NavigationEntrySpec) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -172,6 +173,8 @@ internal fun KiyoriModalAiDrawer(
                     isNetworkAvailable = isNetworkAvailable,
                     networkType = networkType,
                     onEntrySelected = onEntrySelected,
+                    onCollapse = onDismiss,
+                    onClose = onClose,
                 )
             }
         }
@@ -186,6 +189,8 @@ private fun KiyoriAiDrawerContent(
     isNetworkAvailable: Boolean,
     networkType: String,
     onEntrySelected: (NavigationEntrySpec) -> Unit,
+    onCollapse: () -> Unit,
+    onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val uiTokens = rememberKiyoriUiTokens()
@@ -311,20 +316,13 @@ private fun KiyoriAiDrawerContent(
             Spacer(modifier = Modifier.height(16.dp))
         }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
-        KiyoriDrawerNavigationRow(
-            icon = settingsEntry.icon,
-            tone = resolveKiyoriAiDrawerTone(settingsEntry),
-            label = stringResource(R.string.settings),
-            selected = selectedEntryId == settingsEntry.entryId,
+        KiyoriDrawerFooter(
             enabled = isOpen,
-            onClick = { onEntrySelected(settingsEntry) },
+            closeLabel = "关闭AI对话并返回软件首页",
+            onCollapse = onCollapse,
+            onClose = onClose,
+            onSettings = { onEntrySelected(settingsEntry) },
         )
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
