@@ -21,17 +21,20 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private val sources = MusicSourceClient(context)
     private val ready = CompletableDeferred<Unit>()
     private var document = JSONObject()
-    private var script = ""
+    var sourceLibrary by mutableStateOf(MusicSourceLibrary(emptyList(), "")); private set
+    val activeSource get() = sourceLibrary.items.firstOrNull { it.id == sourceLibrary.activeId }
+    private val script get() = activeSource?.script.orEmpty()
     private var sourceRevision = 0L
     var loaded by mutableStateOf(false); private set
     private var writable = false
+    private var committingSource by mutableStateOf(false)
     var restoringLists by mutableStateOf(false); private set
     private var previousLists: MusicLibraryImport? = null
     var canUndoListImport by mutableStateOf(false); private set
-    val canEdit: Boolean get() = loaded && writable && !restoringLists
+    val canEdit: Boolean get() = loaded && writable && !restoringLists && !committingSource
     private fun allowEdit(): Boolean {
         if (canEdit) return true
-        error = if (restoringLists) "音乐列表正在保存，请稍后重试" else if (loaded) "音乐资料读取失败，修改已阻止以保留原数据" else "音乐资料正在读取，请稍后重试"
+        error = if (restoringLists || committingSource) "音乐资料正在保存，请稍后重试" else if (loaded) "音乐资料读取失败，修改已阻止以保留原数据" else "音乐资料正在读取，请稍后重试"
         return false
     }
     var error by mutableStateOf<String?>(null); private set
@@ -69,9 +72,9 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     var history by mutableStateOf(emptyList<MusicTrack>()); private set
     var searches by mutableStateOf(emptyList<String>()); private set
     var settings by mutableStateOf(JSONObject()); private set
-    var sourceName by mutableStateOf(""); private set
-    var sourceEnabled by mutableStateOf(false); private set
-    var sourceCapabilities by mutableStateOf(JSONObject()); private set
+    val sourceName get() = activeSource?.name.orEmpty()
+    val sourceEnabled get() = activeSource != null
+    val sourceCapabilities get() = activeSource?.let { JSONObject(it.capabilities) } ?: JSONObject()
     var importing by mutableStateOf(false); private set
     var sleepDeadline by mutableLongStateOf(0); private set
     private var sleepJob: Job? = null
@@ -85,9 +88,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
             } }.orEmpty()
             settings = document.optJSONObject("settings") ?: JSONObject()
             searches = document.optJSONArray("searches")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
-            script = document.optString("script"); sourceName = document.optString("sourceName")
-            sourceCapabilities = document.optJSONObject("capabilities") ?: JSONObject()
-            sourceEnabled = document.optBoolean("sourceEnabled") && script.isNotEmpty()
+            sourceLibrary = MusicSourceLibrary.read(document)
             writable = true
         } catch (_: Exception) { error = "音乐资料无法读取，原文件已保留；请检查应用密钥或恢复数据" }
         finally { loaded = true; ready.complete(Unit) }
@@ -114,8 +115,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         JSONObject().put("version", 1).put("settings", JSONObject(settings.toString()))
             .put("favorites", JSONArray(savedFavorites.map { it.json() })).put("history", JSONArray(history.map { it.json() }))
             .put("playlists", JSONArray(savedLists.map { list -> JSONObject().put("id", list.id).put("name", list.name).put("tracks", JSONArray(list.tracks.map { it.json() })) }))
-            .put("searches", JSONArray(searches)).put("script", script).put("sourceName", sourceName)
-            .put("sourceEnabled", sourceEnabled).put("capabilities", sourceCapabilities)
+            .put("searches", JSONArray(searches)).also { sourceLibrary.writeTo(it) }
 
     suspend fun importLists(backup: MusicListBackup, replace: Boolean) {
         check(canEdit && !importing) { "音乐资料尚未就绪或正在导入音源" }
@@ -338,35 +338,64 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         }
     }
 
-    suspend fun importSource(content: String) {
-        check(loaded && writable) { "音乐资料尚未就绪或读取失败" }
-        check(!importing)
-        importing = true; error = null
+    private suspend fun sourceTransaction(action: suspend () -> MusicSourceLibrary) {
+        check(canEdit && !importing) { "音乐资料尚未就绪或正在保存" }
+        importing = true; error = null; notice = null
         try {
-            if (content.toByteArray().size > 256 * 1024 || content.isBlank()) throw MusicSourceException(MusicSourceFailure.INPUT)
-            val metadata = sources.execute(content)
-            val capabilities = metadata.optJSONObject("sources") ?: throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
-            if (capabilities.keys().asSequence().none { it in MUSIC_PLATFORMS }) throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
-            sourceRevision++; script = content
-            sourceName = Regex("@name\\s+([^\\r\\n]+)").find(content)?.groupValues?.get(1)?.take(100) ?: "自定义 LX 音源"
-            sourceCapabilities = capabilities; sourceEnabled = false
-            persist(); notice = "音源已导入，请确认后启用"
-        } finally { importing = false }
+            val next = action()
+            writes.withLock {
+                committingSource = true
+                val snapshot = next.writeTo(librarySnapshot())
+                // 先持久化再切换内存；下载、校验或保存失败均保留原音源。
+                commitMusicSourceChange(persist = { withContext(Dispatchers.IO) { store.write(snapshot) } }) {
+                    sourceLibrary = next; sourceRevision++
+                    previousLists = null; canUndoListImport = false
+                }
+            }
+        } finally { importing = false; committingSource = false }
     }
-    suspend fun importSourceUrl(url: String) {
+    private suspend fun downloadedSource(url: String): Pair<String, String> {
         val parsed = try { url.trim().toHttpUrl() } catch (_: IllegalArgumentException) { throw MusicSourceException(MusicSourceFailure.INPUT) }
         if (!parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) throw MusicSourceException(MusicSourceFailure.INPUT)
         val content = try { withContext(Dispatchers.IO) { MusicHttp.bytes(Request.Builder().url(parsed).build(), 256 * 1024).toString(Charsets.UTF_8) } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { throw MusicSourceException(MusicSourceFailure.DOWNLOAD) }
-        importSource(content)
+        return content to parsed.toString()
     }
-    fun enableSource(enable: Boolean) {
-        if (!allowEdit()) return
-        check(!enable || script.isNotEmpty()); sourceRevision++; sourceEnabled = enable; persist() }
-    fun removeSource() {
-        if (!allowEdit()) return
-        sourceRevision++; script = ""; sourceName = ""; sourceEnabled = false; sourceCapabilities = JSONObject(); persist() }
+    suspend fun importSource(content: String, replaceId: String? = null) = sourceTransaction {
+        installSource(content, "", replaceId)
+    }
+    suspend fun importSourceUrl(url: String, replaceId: String? = null) = sourceTransaction {
+        val (content, normalized) = downloadedSource(url)
+        installSource(content, normalized, replaceId)
+    }
+    private suspend fun installSource(content: String, url: String, replaceId: String?): MusicSourceLibrary {
+        val previous = if (replaceId != null) sourceLibrary.items.firstOrNull { it.id == replaceId }
+            ?: error("音源已不存在") else sourceLibrary.items.firstOrNull { (url.isNotEmpty() && it.url == url) || it.script == content }
+        if (url.isNotBlank() && sourceLibrary.items.any { it.url == url && it.id != previous?.id }) {
+            throw MusicSourceException(MusicSourceFailure.DUPLICATE)
+        }
+        if (previous == null && sourceLibrary.items.size >= 20) throw MusicSourceException(MusicSourceFailure.LIMIT)
+        if (content.toByteArray(Charsets.UTF_8).size > 256 * 1024 || content.isBlank()) throw MusicSourceException(MusicSourceFailure.INPUT)
+        val capabilities = sources.execute(content).optJSONObject("sources") ?: throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
+        if (capabilities.keys().asSequence().none { it in MUSIC_PLATFORMS }) throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
+        val item = MusicSource.create(content, capabilities, url.ifBlank { previous?.url.orEmpty() }, previous)
+        val items = if (previous == null) sourceLibrary.items + item else sourceLibrary.items.map { if (it.id == previous.id) item else it }
+        return MusicSourceLibrary(items, if (previous == null && sourceLibrary.activeId.isBlank()) item.id else sourceLibrary.activeId)
+    }
+    suspend fun updateSource(id: String) {
+        val item = sourceLibrary.items.firstOrNull { it.id == id } ?: error("音源已不存在")
+        check(item.url.isNotBlank()) { "本地音源请选择脚本文件更新" }
+        importSourceUrl(item.url, id)
+    }
+    suspend fun selectSource(id: String) = sourceTransaction {
+        require(id.isEmpty() || sourceLibrary.items.any { it.id == id })
+        sourceLibrary.copy(activeId = id)
+    }
+    suspend fun removeSource(id: String) = sourceTransaction {
+        sourceLibrary.copy(items = sourceLibrary.items.filterNot { it.id == id },
+            activeId = sourceLibrary.activeId.takeUnless { it == id }.orEmpty())
+    }
 
     suspend fun resolve(track: MusicTrack, requestedQuality: String? = null): String {
         ready.await()
@@ -408,23 +437,30 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         } else MusicCatalogApi.lyric(track)
     }
     suspend fun download(track: MusicTrack, lyricOnly: Boolean = false) {
+        ready.await()
         val manager = BrowserDownloadManager.getInstance(context)
-        val name = musicFileName(if (text("download.name", "title-artist") == "artist-title") "${track.artist} - ${track.title}" else "${track.title} - ${track.artist}")
-        if (!lyricOnly) {
-            check(track.source != "local") { "本地文件已经保存在设备上" }
-            val url = resolve(track, text("download.quality", text("player.quality", "320k")))
-            val extension = Uri.parse(url).lastPathSegment?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in setOf("mp3", "flac", "m4a", "aac", "ogg", "wav", "opus") }
-            // 未知容器交给下载器响应 MIME 确认，不按用户选择的音质伪造扩展名。
-            manager.startHttpDownload("kiyori.music", url, name + (extension?.let { ".$it" } ?: ".audio"), null, emptyMap())
-            notice = "音乐已加入下载任务"
+        val capturedSettings = JSONObject(settings.toString())
+        val destination = com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadSettingsStore
+            .getInstance(context).musicDestination()
+        val name = musicDownloadBaseName(track, capturedSettings.optString("download.name", "title-artist"))
+        if (lyricOnly) {
+            val lyrics = if (track.localUri.isNotBlank()) lyrics(track).let { MusicLyrics(it.first, it.second) }
+                else withContext(Dispatchers.IO) { MusicCatalogApi.downloadLyrics(track) }
+            val text = mergeMusicLyrics(lyrics, capturedSettings.optBoolean("lyric.translation", true), capturedSettings.optBoolean("download.romanized", false))
+            check(text.isNotBlank()) { "暂无可下载歌词" }
+            manager.startInlineDownload("kiyori.music", "music-lyric", "$name.lrc", "application/x-subrip", text.toByteArray(), destinationPolicy = destination)
+            notice = "歌词已加入下载任务"
+            return
         }
-        if (lyricOnly || flag("download.lyric", false)) {
-            val (original, translated) = lyrics(track)
-            check(original.isNotBlank()) { if (lyricOnly) "暂无可下载歌词" else "音乐已加入下载，但该曲暂无歌词" }
-            manager.startInlineDownload("kiyori.music", "music-lyric", "$name.lrc", "application/x-subrip", original.toByteArray())
-            if (flag("lyric.translation") && translated.isNotBlank()) manager.startInlineDownload("kiyori.music", "music-lyric", "$name.translated.lrc", "application/x-subrip", translated.toByteArray())
-            notice = if (lyricOnly) "歌词已加入下载任务" else "音乐与歌词已加入下载任务"
-        }
+        check(track.source != "local") { "本地文件已经保存在设备上" }
+        val quality = capturedSettings.optString("download.quality", capturedSettings.optString("player.quality", "320k"))
+        val url = resolve(track, quality)
+        val extension = Uri.parse(url).lastPathSegment?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in setOf("mp3", "flac", "m4a", "aac", "ogg", "wav", "opus") }
+        // 未知容器交给下载器响应 MIME 确认，不按用户选择的音质伪造扩展名。
+        val options = MusicDownloadOptions.capture(track, capturedSettings)
+        manager.startHttpDownload("kiyori.music", url, name + (extension?.let { ".$it" } ?: ".audio"), null, emptyMap(),
+            destination, options.json().toString())
+        notice = "音乐已加入下载任务"
     }
     fun sleep(minutes: Int) {
         sleepJob?.cancel(); sleepDeadline = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0

@@ -13,6 +13,9 @@ internal enum class MusicSourceFailure(val userMessage: String) {
     INITIALIZATION("音源未完成初始化，请检查脚本兼容性或音源权限"),
     CAPABILITIES("音源未提供受支持平台的播放能力"),
     TIMEOUT("音源请求超时，请重试"),
+    STORAGE("音源保存失败，请检查存储空间；原音源已保留"),
+    LIMIT("最多保存 20 个音源，请先移除不再使用的音源"),
+    DUPLICATE("此链接已属于另一个音源，请直接更新或切换该音源"),
 }
 
 /** 只允许应用定义的错误文案跨进程和进入 UI，不能透传脚本异常中的密钥。 */

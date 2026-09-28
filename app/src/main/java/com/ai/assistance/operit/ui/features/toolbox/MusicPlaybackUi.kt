@@ -250,15 +250,15 @@ internal fun MusicDownloads(modifier: Modifier = Modifier) {
         if (tasks.isEmpty()) item { Text("暂无音乐下载任务", Modifier.padding(24.dp)) }
         itemsIndexed(tasks, key = { _, task -> task.id }) { _, task ->
             ListItem(headlineContent = { Text(task.fileName, maxLines = 2) }, supportingContent = {
-                Text("${when (task.status) { BrowserDownloadStatus.QUEUED -> "排队中"; BrowserDownloadStatus.CONNECTING -> "连接中"; BrowserDownloadStatus.DOWNLOADING -> "下载中"; BrowserDownloadStatus.PAUSED -> "已暂停"; BrowserDownloadStatus.COMPLETED -> "已完成"; BrowserDownloadStatus.FAILED -> "失败"; BrowserDownloadStatus.CANCELED -> "已取消" }} · ${task.downloadedBytes / 1024} KB" + (task.errorMessage?.let { "\n$it" } ?: ""))
+                Text("${when (task.status) { BrowserDownloadStatus.QUEUED -> "排队中"; BrowserDownloadStatus.CONNECTING -> "连接中"; BrowserDownloadStatus.DOWNLOADING -> if (task.musicProcessing) "正在保存音频与附加信息" else "下载中"; BrowserDownloadStatus.PAUSED -> "已暂停"; BrowserDownloadStatus.COMPLETED -> "已完成"; BrowserDownloadStatus.FAILED -> "失败"; BrowserDownloadStatus.CANCELED -> "已取消" }} · ${task.downloadedBytes / 1024} KB" + (task.errorMessage?.let { "\n$it" } ?: ""))
             }, trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
                     error = null
                     try { when (task.status) {
                         BrowserDownloadStatus.COMPLETED -> if (!manager.openDownloadedFile(task.id)) error = "无法打开文件，请检查文件是否存在或是否有可用应用"
-                        BrowserDownloadStatus.PAUSED -> manager.performAction(task.id, BrowserDownloadAction.RESUME)
-                        BrowserDownloadStatus.FAILED, BrowserDownloadStatus.CANCELED -> manager.performAction(task.id, BrowserDownloadAction.RETRY)
+                        BrowserDownloadStatus.PAUSED, BrowserDownloadStatus.CANCELED -> manager.performAction(task.id, BrowserDownloadAction.RESUME)
+                        BrowserDownloadStatus.FAILED -> manager.performAction(task.id, BrowserDownloadAction.RETRY)
                         else -> manager.performAction(task.id, BrowserDownloadAction.PAUSE)
                     } } catch (_: Exception) { error = "下载操作失败，请重试" }
                 }) { Text(when (task.status) { BrowserDownloadStatus.COMPLETED -> "打开"; BrowserDownloadStatus.PAUSED -> "继续"; BrowserDownloadStatus.FAILED, BrowserDownloadStatus.CANCELED -> "重试"; else -> "暂停" }) }

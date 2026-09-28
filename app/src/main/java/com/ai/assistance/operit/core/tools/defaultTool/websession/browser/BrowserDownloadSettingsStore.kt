@@ -64,6 +64,8 @@ internal data class BrowserDownloadSettings(
     val defaultEngine: BrowserDownloadEngine = BrowserDownloadEngine.INTERNAL,
     val customDirectoryUri: String = "",
     val customDirectoryName: String = "",
+    val musicDirectoryUri: String = "",
+    val musicDirectoryName: String = "",
     val maxConcurrentTasks: Int = 3,
     val segmentThreadCount: Int = DEFAULT_BROWSER_DOWNLOAD_SEGMENT_THREAD_COUNT,
     val m3u8ThreadCount: Int = DEFAULT_BROWSER_DOWNLOAD_M3U8_THREAD_COUNT,
@@ -136,6 +138,23 @@ internal class BrowserDownloadSettingsStore private constructor(
             BrowserDownloadManager.getInstance(application)
                 .releasePersistedDirectoryPermissionIfUnused(previousUri)
         }
+    }
+
+    fun setMusicDirectory(uri: String, displayName: String) {
+        require(uri.isBlank() == displayName.isBlank())
+        val previous = current.musicDirectoryUri
+        check(preferences.edit().putString("music_directory_uri", uri).putString("music_directory_name", displayName).commit()) {
+            "无法保存音乐下载目录"
+        }
+        _state.value = current.copy(musicDirectoryUri = uri, musicDirectoryName = displayName)
+        if (previous.isNotBlank() && previous != uri) {
+            BrowserDownloadManager.getInstance(application).releasePersistedDirectoryPermissionIfUnused(previous)
+        }
+    }
+
+    fun musicDestination(): BrowserDownloadDestination = current.let {
+        if (it.musicDirectoryUri.isBlank()) BrowserDownloadDestination.FollowSettings
+        else BrowserDownloadDestination.DocumentTree(it.musicDirectoryUri, it.musicDirectoryName)
     }
 
     fun setMaxConcurrentTasks(value: Int) {
@@ -323,6 +342,8 @@ internal class BrowserDownloadSettingsStore private constructor(
                     requireNotNull(preferences.getString(KEY_CUSTOM_DIRECTORY_NAME, "")) {
                         "Browser download custom directory name preference is null"
                     }.trim(),
+                musicDirectoryUri = preferences.getString("music_directory_uri", "").orEmpty(),
+                musicDirectoryName = preferences.getString("music_directory_name", "").orEmpty(),
                 maxConcurrentTasks = preferences.getInt(KEY_MAX_CONCURRENT_TASKS, 3),
                 segmentThreadCount =
                     preferences.getInt(

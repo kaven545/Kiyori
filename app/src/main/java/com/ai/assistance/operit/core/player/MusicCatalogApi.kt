@@ -131,6 +131,17 @@ internal object MusicCatalogApi {
         else -> "" to ""
     }
 
+    suspend fun downloadLyrics(track: MusicTrack): MusicLyrics {
+        if (track.source == "wy") {
+            val j = get("https://music.163.com/api/song/lyric?id=${enc(track.id)}&lv=-1&kv=-1&tv=-1&rv=-1")
+            check(j.optInt("code") == 200) { "网易云歌词请求失败" }
+            return MusicLyrics(j.optJSONObject("lrc")?.optString("lyric").orEmpty(),
+                j.optJSONObject("tlyric")?.optString("lyric").orEmpty(), j.optJSONObject("romalrc")?.optString("lyric").orEmpty())
+        }
+        val (original, translation) = lyric(track)
+        return MusicLyrics(original, translation)
+    }
+
     suspend fun charts(id: String): List<MusicTrack> {
         require(id.matches(Regex("\\d+")))
         val j = get("https://music.163.com/api/playlist/detail?id=$id")
@@ -142,7 +153,8 @@ internal object MusicCatalogApi {
         val album = j.optJSONObject("al") ?: j.optJSONObject("album") ?: JSONObject()
         return track("wy", j.getString("id"), j.optString("name"), (j.optJSONArray("ar") ?: j.optJSONArray("artists")).names(),
             album.optString("name"), album.optString("picUrl"), j.optDouble("dt", j.optDouble("duration", 0.0)) / 1000,
-            JSONObject().put("songmid", j.getString("id")).put("albumId", album.optString("id")))
+            JSONObject().put("songmid", j.getString("id")).put("albumId", album.optString("id"))
+                .put("alias", (j.optJSONArray("alia") ?: j.optJSONArray("alias"))?.let { a -> List(a.length()) { a.optString(it) }.joinToString(" / ") }.orEmpty()))
     }
     internal fun track(source: String, id: String, name: String, singer: String, album: String, cover: String, duration: Double, info: JSONObject = JSONObject().put("songmid", id)): MusicTrack {
         info.put("name", clean(name)).put("singer", clean(singer)).put("source", source).put("albumName", clean(album))

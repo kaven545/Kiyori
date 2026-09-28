@@ -124,6 +124,7 @@ internal object MusicListBackups {
         val album = optional(meta, "albumName")
         val info = JSONObject().put("songmid", songId).put("name", title).put("singer", artist)
             .put("source", source).put("albumName", album)
+        optional(song, "alias").takeIf(String::isNotBlank)?.let { info.put("alias", it) }
         listOf("albumId", "hash", "strMediaMid", "albumMid", "copyrightId").forEach { key ->
             optional(meta, key).takeIf { it.isNotEmpty() }?.let { info.put(key, it) }
         }
@@ -182,6 +183,7 @@ internal object MusicListBackups {
         }
         return JSONObject().put("id", if (track.source == "kg") "${songId}_${meta.optString("hash")}" else "${track.source}_$songId")
             .put("name", track.title).put("singer", track.artist).put("source", track.source)
+            .put("alias", scalar(info, "alias"))
             .put("interval", interval(track.duration)).put("meta", meta)
     }
     private fun listJson(id: String, name: String, songs: JSONArray) = JSONObject().put("id", id).put("name", name).put("list", songs)

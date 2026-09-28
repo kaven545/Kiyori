@@ -17,6 +17,9 @@ import com.ai.assistance.operit.core.application.ActivityLifecycleManager
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeClient
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeTerminalState
 import com.ai.assistance.operit.core.player.PlayerSettingsStore
+import com.ai.assistance.operit.core.player.MusicDownloadOptions
+import com.ai.assistance.operit.core.player.MusicDownloadProcessor
+import com.ai.assistance.operit.core.player.musicPairedFileName
 import com.ai.assistance.operit.core.tools.defaultTool.standard.StandardBrowserSessionTools
 import com.ai.assistance.operit.core.tools.defaultTool.ToolGetter
 import com.ai.assistance.operit.core.workspace.WorkspaceDownloadDispatcher
@@ -285,6 +288,10 @@ internal data class BrowserDownloadTaskRecord(
     var pendingInstallVersionCode: Long? = null,
     var pendingInstallPreviousVersionCode: Long? = null,
     var isM3u8Package: Boolean = false,
+    val musicOptions: String? = null,
+    var musicLyricLocation: String? = null,
+    var musicProcessing: Boolean = false,
+    var musicPayloadReady: Boolean = false,
     var errorMessage: String?,
     var completedAt: Long?,
     val segments: MutableList<BrowserDownloadSegmentRecord> = mutableListOf()
@@ -315,6 +322,9 @@ internal data class BrowserDownloadTaskRecord(
             .put("destination_uri", destinationUri)
             .put("target_directory_uri", targetDirectoryUri)
             .put("file_name", fileName)
+            .put("music_options", musicOptions)
+            .put("music_lyric_location", musicLyricLocation)
+            .put("music_payload_ready", musicPayloadReady)
             .put("created_at", createdAt)
             .put("updated_at", updatedAt)
             .put("mime_type", mimeType)
@@ -429,6 +439,9 @@ internal data class BrowserDownloadTaskRecord(
                                 !json.isNull("pending_install_previous_version_code")
                         },
                 isM3u8Package = json.optBoolean("is_m3u8_package", false),
+                musicOptions = json.optString("music_options").takeUnless { it.isBlank() || it == "null" },
+                musicLyricLocation = json.optString("music_lyric_location").takeUnless { it.isBlank() || it == "null" },
+                musicPayloadReady = json.optBoolean("music_payload_ready", false),
                 errorMessage = json.optString("error_message").ifBlank { null },
                 completedAt = json.optLong("completed_at").takeIf { it > 0L },
                 segments = segments
@@ -729,6 +742,7 @@ internal class BrowserDownloadManager private constructor(
                 settingsDirectoryUris =
                     listOf(
                         settingsStore.current.customDirectoryUri,
+                        settingsStore.current.musicDirectoryUri,
                         playerSettings.screenshotDirectoryUri,
                         playerSettings.videoDownloadDirectoryUri,
                     ),
@@ -802,6 +816,7 @@ internal class BrowserDownloadManager private constructor(
         mimeType: String?,
         headers: Map<String, String>,
         destinationPolicy: BrowserDownloadDestination = BrowserDownloadDestination.FollowSettings,
+        musicOptions: String? = null,
     ): BrowserDownloadTaskRecord {
         val settings = settingsStore.current
         val targetDirectoryUri =
@@ -848,6 +863,7 @@ internal class BrowserDownloadManager private constructor(
                         allowRoaming = settings.allowRoaming,
                         errorMessage = null,
                         completedAt = null,
+                        musicOptions = musicOptions,
                     )
                 tasks[reservedTask.id] = reservedTask
                 reservedTask
@@ -867,7 +883,8 @@ internal class BrowserDownloadManager private constructor(
         suggestedFileName: String,
         mimeType: String?,
         bytes: ByteArray,
-        sourceUrl: String? = null
+        sourceUrl: String? = null,
+        destinationPolicy: BrowserDownloadDestination = BrowserDownloadDestination.FollowSettings
     ): BrowserDownloadTaskRecord {
         val settings = settingsStore.current
         val now = System.currentTimeMillis()
@@ -881,7 +898,10 @@ internal class BrowserDownloadManager private constructor(
                         type = type,
                         sourceUrl = sourceUrl,
                         destinationPath = destination.absolutePath,
-                        targetDirectoryUri = settings.customDirectoryUri.takeIf { it.isNotBlank() },
+                        targetDirectoryUri = when (destinationPolicy) {
+                            BrowserDownloadDestination.FollowSettings -> settings.customDirectoryUri.takeIf { it.isNotBlank() }
+                            is BrowserDownloadDestination.DocumentTree -> destinationPolicy.treeUri
+                        },
                         fileName = destination.name,
                         headers = emptyMap(),
                         createdAt = now,
@@ -895,7 +915,7 @@ internal class BrowserDownloadManager private constructor(
                         threadCount = 1,
                         m3u8ThreadCount = settings.m3u8ThreadCount,
                         packageM3u8Offline = settings.packageM3u8Offline,
-                        autoTransferToPublicDirectory = settings.autoTransferToPublicDirectory,
+                        autoTransferToPublicDirectory = destinationPolicy == BrowserDownloadDestination.FollowSettings && settings.autoTransferToPublicDirectory,
                         chunkSizeKb = settings.chunkSizeKb,
                         enableHttp2 = settings.enableHttp2,
                         networkPolicy = settings.networkPolicy,
@@ -1104,6 +1124,8 @@ internal class BrowserDownloadManager private constructor(
                 suggestedFileName = task.fileName,
                 mimeType = task.mimeType,
                 headers = task.headers,
+                destinationPolicy = if (task.sessionId == "kiyori.music") settingsStore.musicDestination() else BrowserDownloadDestination.FollowSettings,
+                musicOptions = task.musicOptions,
             )
         }.onFailure { error ->
             logBrowserDownloadOperationFailure(
@@ -1152,6 +1174,7 @@ internal class BrowserDownloadManager private constructor(
             runCatching {
                 val task = requireCompletedTask(taskId)
                 require(targetFileName.trim().isNotBlank()) { "文件名不能为空" }
+                require(task.musicLyricLocation == null) { "此音乐附带同名歌词，请在文件管理器中同时重命名音频和 LRC" }
                 val safeFileName = normalizeBrowserDownloadFileName(targetFileName)
                 val currentUri = task.destinationUri?.takeIf { it.isNotBlank() }?.toUri()
                 if (currentUri != null) {
@@ -1225,6 +1248,7 @@ internal class BrowserDownloadManager private constructor(
             runCatching {
                 val task = requireCompletedTask(taskId)
                 require(!task.isM3u8Package) { "M3U8离线包需要保留在应用下载目录" }
+                require(task.musicLyricLocation == null) { "此音乐附带同名歌词，请在文件管理器中同时移动音频和 LRC" }
                 val target = copyTaskToDocumentTree(task, treeUriString)
                 val targetUri = requireNotNull(target.uri)
                 try {
@@ -1610,7 +1634,7 @@ internal class BrowserDownloadManager private constructor(
         if (!task.supportsResumeAction()) {
             return
         }
-        if (!task.supportsResume) {
+        if (!task.supportsResume && !task.musicPayloadReady) {
             clearTemporaryArtifacts(task)
         }
         mutateTask(taskId, eventStatus = "queued") { current ->
@@ -1618,7 +1642,7 @@ internal class BrowserDownloadManager private constructor(
             current.errorMessage = null
             current.speedBytesPerSecond = 0L
             current.completedAt = null
-            current.downloadedBytes = if (current.supportsResume) current.downloadedBytes else 0L
+            current.downloadedBytes = if (current.supportsResume || current.musicPayloadReady) current.downloadedBytes else 0L
             resetSegmentsForRestart(current)
         }
         if (
@@ -1634,7 +1658,7 @@ internal class BrowserDownloadManager private constructor(
         if (!task.supportsRetry()) {
             return
         }
-        if (!task.supportsResume) {
+        if (!task.supportsResume && !task.musicPayloadReady) {
             clearTemporaryArtifacts(task)
         }
         mutateTask(taskId, eventStatus = "queued") { current ->
@@ -1642,7 +1666,7 @@ internal class BrowserDownloadManager private constructor(
             current.errorMessage = null
             current.speedBytesPerSecond = 0L
             current.completedAt = null
-            current.downloadedBytes = if (current.supportsResume) current.downloadedBytes else 0L
+            current.downloadedBytes = if (current.supportsResume || current.musicPayloadReady) current.downloadedBytes else 0L
             resetSegmentsForRestart(current)
         }
         if (
@@ -1800,6 +1824,11 @@ internal class BrowserDownloadManager private constructor(
         updateTaskStatus(taskId, BrowserDownloadStatus.CONNECTING)
         val originalTask = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
         try {
+            if (originalTask.musicOptions != null && originalTask.musicPayloadReady) {
+                updateTaskStatus(taskId, BrowserDownloadStatus.DOWNLOADING)
+                mergeCompletedTask(taskId)
+                return
+            }
             createBrowserDownloadTransport(originalTask).use { transport ->
                 val probe = transport.probe(originalTask.sourceUrl.orEmpty(), originalTask.headers)
                 currentCoroutineContext().ensureActive()
@@ -1811,6 +1840,7 @@ internal class BrowserDownloadManager private constructor(
                         mimeType = probe.mimeType,
                     )
                 ) {
+                    require(originalTask.musicOptions == null) { "音乐下载暂不支持 HLS 流，请选择返回音频文件的音源或音质" }
                     runM3u8Task(
                         taskId = taskId,
                         task = originalTask,
@@ -1880,6 +1910,7 @@ internal class BrowserDownloadManager private constructor(
 
                 currentCoroutineContext().ensureActive()
                 updateTaskSpeed(taskId, 0L)
+                if (originalTask.musicOptions != null) mutateTask(taskId, forcePersist = true) { it.musicPayloadReady = true }
                 mergeCompletedTask(taskId)
             }
         } catch (cancelled: CancellationException) {
@@ -2213,64 +2244,144 @@ internal class BrowserDownloadManager private constructor(
             task.status = status
             task.errorMessage = null
             task.speedBytesPerSecond = 0L
+            task.musicProcessing = false
         }
     }
 
-    private fun mergeCompletedTask(taskId: String) {
-        val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
-        val initialLocation =
-            if (task.targetDirectoryUri.isNullOrBlank()) {
-                mergeTaskSegmentsToDefaultFile(task)
-            } else {
-                mergeTaskSegmentsToDocumentTree(task, requireNotNull(task.targetDirectoryUri))
-            }
-        val savedLocation =
-            if (
-                shouldAutoTransferBrowserDownload(
-                    autoTransferEnabled = task.autoTransferToPublicDirectory,
-                    hasCustomDirectory = !task.targetDirectoryUri.isNullOrBlank(),
-                    isM3u8Package = task.isM3u8Package,
-                )
-            ) {
-                transferCompletedTaskToPublicDirectory(initialLocation)
-            } else {
-                initialLocation
-            }
-        inlinePayloads.remove(taskId)
-        if (savedLocation.absolutePath.isNotBlank()) {
-            MediaScannerConnection.scanFile(
-                appContext,
-                arrayOf(savedLocation.absolutePath),
-                task.mimeType?.let { arrayOf(it) },
-                null,
-            )
-        }
-        mutateTask(taskId, eventStatus = "completed") { current ->
-            current.destinationPath = savedLocation.absolutePath
-            current.destinationUri = savedLocation.uri?.toString()
-            current.fileName = savedLocation.displayName
-            current.status = BrowserDownloadStatus.COMPLETED
-            current.completedAt = System.currentTimeMillis()
-            current.errorMessage = null
-            current.speedBytesPerSecond = 0L
-            current.downloadedBytes =
-                if (current.totalBytes > 0L) {
-                    current.totalBytes
-                } else {
-                    savedLocation.fileSizeBytes
+    private suspend fun mergeCompletedTask(taskId: String) {
+        val original = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
+        require(original.musicOptions == null || original.id.matches(Regex("[0-9a-fA-F-]{36}")))
+        val staging = if (original.musicOptions != null) File(appContext.cacheDir, "music-download-${original.id}") else null
+        var lyrics: String? = null
+        try {
+            val task = if (staging != null) {
+                mutateTask(taskId, forceUi = true) { it.musicProcessing = true; it.speedBytesPerSecond = 0L }
+                check(staging.isDirectory || staging.mkdirs()) { "音乐下载缓存目录不可用" }
+                val input = File(staging, "original.audio")
+                input.outputStream().use { output ->
+                    original.segments.sortedBy { it.index }.forEach { segment ->
+                        currentCoroutineContext().ensureActive()
+                        requireDownloadPartFile(original, segment).inputStream().use { it.copyTo(output) }
+                    }
                 }
+                val options = MusicDownloadOptions.fromJson(JSONObject(requireNotNull(original.musicOptions)))
+                val processed = MusicDownloadProcessor.prepare(appContext, input, staging, options)
+                lyrics = processed.lyrics
+                currentCoroutineContext().ensureActive()
+                val destination = if (lyrics != null && original.targetDirectoryUri.isNullOrBlank()) {
+                    synchronized(tasks) {
+                        val parent = File(original.destinationPath).parentFile
+                        val reserved = tasks.values.filter { it.id != original.id }.map { it.destinationPath }.toSet()
+                        val pairedName = musicPairedFileName(original.fileName) { name ->
+                            val file = File(parent, name)
+                            file.exists() || file.absolutePath in reserved || file.absolutePath in transientReservedDestinationPaths
+                        }
+                        File(parent, pairedName).also { file ->
+                            tasks[taskId]?.apply { destinationPath = file.absolutePath; fileName = file.name }
+                        }
+                    }
+                } else File(original.destinationPath)
+                original.copy(destinationPath = destination.absolutePath, fileName = destination.name,
+                    segments = mutableListOf(BrowserDownloadSegmentRecord(0, 0, processed.audio.length() - 1, processed.audio.absolutePath)))
+            } else original
+            val initialLocation =
+                if (task.targetDirectoryUri.isNullOrBlank()) {
+                    mergeTaskSegmentsToDefaultFile(task)
+                } else {
+                    mergeTaskSegmentsToDocumentTree(task, requireNotNull(task.targetDirectoryUri))
+                }
+            val savedLocation = try {
+                if (
+                    shouldAutoTransferBrowserDownload(
+                        autoTransferEnabled = task.autoTransferToPublicDirectory,
+                        hasCustomDirectory = !task.targetDirectoryUri.isNullOrBlank(),
+                        isM3u8Package = task.isM3u8Package,
+                    )
+                ) {
+                    transferCompletedTaskToPublicDirectory(initialLocation, pairedLyrics = lyrics != null)
+                } else {
+                    initialLocation
+                }
+            } catch (failure: Exception) {
+                if (staging != null && initialLocation.absolutePath.isNotBlank()) File(initialLocation.absolutePath).delete()
+                throw failure
+            }
+            val lyricLocation = try {
+                lyrics?.let { saveMusicLyrics(task, savedLocation, it) }
+            } catch (failure: Exception) {
+                // 歌词与音频作为一组提交，保留原分片；不遗留误报成功的半套输出。
+                if (savedLocation.uri != null) appContext.contentResolver.delete(savedLocation.uri, null, null)
+                else File(savedLocation.absolutePath).delete()
+                throw failure
+            }
+            inlinePayloads.remove(taskId)
+            if (savedLocation.absolutePath.isNotBlank()) {
+                MediaScannerConnection.scanFile(
+                    appContext,
+                    arrayOf(savedLocation.absolutePath),
+                    task.mimeType?.let { arrayOf(it) },
+                    null,
+                )
+            }
+            mutateTask(taskId, eventStatus = "completed") { current ->
+                current.destinationPath = savedLocation.absolutePath
+                current.destinationUri = savedLocation.uri?.toString()
+                current.fileName = savedLocation.displayName
+                current.musicLyricLocation = lyricLocation
+                current.musicProcessing = false
+                current.status = BrowserDownloadStatus.COMPLETED
+                current.completedAt = System.currentTimeMillis()
+                current.errorMessage = null
+                current.speedBytesPerSecond = 0L
+                current.downloadedBytes =
+                    if (current.totalBytes > 0L) {
+                        current.totalBytes
+                    } else {
+                        savedLocation.fileSizeBytes
+                    }
+                if (staging != null) {
+                    current.totalBytes = savedLocation.fileSizeBytes
+                    current.downloadedBytes = savedLocation.fileSizeBytes
+                }
+            }
+            if (staging != null) {
+                original.segments.forEach { File(it.tempPath).delete() }
+            }
+        } finally {
+            // 仅清理由本任务 UUID 命名的缓存，原分片在失败时保留。
+            staging?.deleteRecursively()
         }
+    }
+
+    private fun saveMusicLyrics(task: BrowserDownloadTaskRecord, audio: BrowserDownloadSavedLocation, lyrics: String): String {
+        val name = audio.displayName.substringBeforeLast('.', audio.displayName) + ".lrc"
+        if (audio.uri != null) {
+            val directory = DocumentFile.fromTreeUri(appContext, requireNotNull(task.targetDirectoryUri).toUri())
+                ?: throw IOException("音乐歌词保存目录不可用")
+            check(directory.findFile(name) == null) { "同名歌词文件已存在，请调整文件名后重试" }
+            val document = directory.createFile("application/x-subrip", name) ?: throw IOException("无法创建歌词文件")
+            try {
+                appContext.contentResolver.openOutputStream(document.uri, "w")?.use { it.write(lyrics.toByteArray(Charsets.UTF_8)) }
+                    ?: throw IOException("无法写入歌词文件")
+                return document.uri.toString()
+            } catch (failure: Exception) { document.delete(); throw failure }
+        }
+        val file = File(File(audio.absolutePath).parentFile, name)
+        check(file.createNewFile()) { "同名歌词文件已存在，请调整文件名后重试" }
+        try { file.writeText(lyrics, Charsets.UTF_8); return Uri.fromFile(file).toString() }
+        catch (failure: Exception) { file.delete(); throw failure }
     }
 
     private fun transferCompletedTaskToPublicDirectory(
         sourceLocation: BrowserDownloadSavedLocation,
+        pairedLyrics: Boolean = false,
     ): BrowserDownloadSavedLocation {
         require(sourceLocation.uri == null && sourceLocation.absolutePath.isNotBlank()) {
             "Automatic public transfer requires an application-directory file"
         }
         val sourceFile = File(sourceLocation.absolutePath)
         require(sourceFile.exists()) { "Completed browser download is missing" }
-        val targetFile = reserveUniquePublicDestinationFile(sourceLocation.displayName)
+        val targetFile = reserveUniquePublicDestinationFile(sourceLocation.displayName, pairedLyrics)
         try {
             sourceFile.inputStream().use { input ->
                 targetFile.outputStream().use { output ->
@@ -2342,7 +2453,9 @@ internal class BrowserDownloadManager private constructor(
         require(directory.exists() && directory.isDirectory) {
             "Custom download directory is unavailable"
         }
-        val availableName = resolveAvailableDocumentName(directory, task.fileName)
+        val availableName = if (task.musicOptions?.let { JSONObject(it).optBoolean("lyricFile") } == true) {
+             musicPairedFileName(task.fileName) { directory.findFile(it) != null }
+        } else resolveAvailableDocumentName(directory, task.fileName)
         val targetDocument =
             directory.createFile(resolveTaskMimeType(task), availableName)
                 ?: throw IOException("Unable to create a file in the custom download directory")
@@ -2550,6 +2663,13 @@ internal class BrowserDownloadManager private constructor(
             runCatching { File(segment.tempPath).delete() }
         }
         if (includeDestinationFile) {
+            task.musicLyricLocation?.let { location ->
+                runCatching {
+                    val uri = location.toUri()
+                    if (uri.scheme == "content") appContext.contentResolver.delete(uri, null, null)
+                    else if (uri.scheme == "file") File(requireNotNull(uri.path)).delete()
+                }.onFailure { logBrowserDownloadOperationFailure("Failed to delete music lyrics", it, task = task) }
+            }
             runCatching {
                 task.destinationUri?.takeIf { it.isNotBlank() }?.let { uriString ->
                     val uri = uriString.toUri()
@@ -2596,6 +2716,7 @@ internal class BrowserDownloadManager private constructor(
         }
 
     private fun resetSegmentsForRestart(task: BrowserDownloadTaskRecord) {
+        if (task.musicOptions != null && task.musicPayloadReady) return
         val destination = File(task.destinationPath)
         if (task.type != BROWSER_DOWNLOAD_TYPE_HTTP) {
             task.segments.clear()
@@ -3451,14 +3572,14 @@ private fun launchBrowserExternalIntent(context: Context, intent: Intent): Boole
     }
 }
 
-private fun reserveUniquePublicDestinationFile(suggestedFileName: String): File {
+private fun reserveUniquePublicDestinationFile(suggestedFileName: String, pairedLyrics: Boolean = false): File {
     val directory = KiyoriPaths.browserDownloadsDir()
     require(directory.isDirectory || directory.mkdirs()) {
         "Unable to create public browser download directory: ${directory.absolutePath}"
     }
     while (true) {
-        val candidate =
-            resolveUniqueBrowserDownloadFile(
+        val candidate = if (pairedLyrics) File(directory, musicPairedFileName(suggestedFileName) { File(directory, it).exists() })
+            else resolveUniqueBrowserDownloadFile(
                 directory = directory,
                 suggestedFileName = suggestedFileName,
             )
