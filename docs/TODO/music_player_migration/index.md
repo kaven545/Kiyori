@@ -10,6 +10,38 @@
 
 ## 阶段
 
+### 2026-09-28 第三轮：列表管理与队列操作
+
+起点 `ec461e48f`，main 与 origin/main 一致、工作树干净。继续使用 LX `e8c7ec14` 的
+`MyList/MusicList/List.tsx`、`MultipleModeBar.tsx`、`listAction.ts` 对照多选、入队、移除与位置操作。
+
+1. 列表内搜索和排序只改变显示投影；多选按稳定歌曲身份，不跨 tab/自建列表串用。
+2. 收藏/自建列表批量添加先去重检查容量，一次性修改；批量移除需确认，只移除记录不删音频。
+3. 批量播放、下一首/追加队列明确 2000 首限制；队列上移下移保持当前歌曲、进度和解析身份。
+4. 完成策略/导航回归、Debug、文档/架构/正式准备、精确审计后提交推送；设备授权仍待答复。
+
+风险与回滚：继续由 MusicWorkspace/PlayerSession 持有事实，投影不能重写收藏或播放队列；
+批量操作按同一来源快照执行，失败不得部分写入。回滚使用本轮精确提交的逆向变更。
+
+实现检查点：列表内查找覆盖歌名/歌手/专辑；排序支持原顺序、歌名、歌手、专辑、时长；
+长按和多选入口支持全选、批量播放、下一首播放、追加队列、收藏、添加到列表、确认移除；
+收藏/列表支持移至顶部或末尾；队列支持上移/下移，重复 URI 仍按 occurrence 保持当前歌曲。
+
+2026-09-28 第三轮验证：
+
+| 检查 | 结果 |
+| --- | --- |
+| 定向 JVM | `MusicListPolicyTest`、`MusicLibraryPolicyTest`、`MusicPlaybackPolicyTest`、`MusicSourcePolicyTest`、`KiyoriMusicNavigationTest`，21 项通过，0 失败/错误/跳过；重排测试遍历 64 组当前项与移动位置 |
+| 架构/正式准备 | 项目 `.venv` 的完整架构边界与正式开发准备检查通过 |
+| 文档 | `check_documentation.py --repository . --base ec461e48f9b9b9c45d6414dcae97a8dcdee0ba45`，542 文件、0 问题 |
+| 最终 Debug | `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`，4m 55s，239 任务（27 执行）；构建与包体检查通过 |
+| APK | 2026-09-28 14:02:28，588,977,898 字节；com.kiyori / 45 / 0.1.0；v2 签名、16 KB zipalign、DEX 新策略/工具栏/重排符号通过 |
+
+APK SHA-256：`2ceed3c0896ed86d04bdebde461ab7d283f89b74059f5306cdda8c0442b02dd8`。
+本轮范围 11 文件；terminal、网络平台接口和音源桥未改，不重跑上一轮真实联网证据。
+未安装设备或运行 Lint/Release；多选触控、排序大列表性能、实际队列重排仍需现场验收。
+新鲜克隆、候选链接与远端提交一致性由本轮交付报告核验。
+
 ### 2026-09-28 第二轮：统一页面风格与交互
 
 用户追加全自动持续开发，要求音乐左抽屉与 AI/文件管理一致，设置页与其他设置子页一致，

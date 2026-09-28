@@ -827,6 +827,17 @@ internal class PlayerSession private constructor(context: Context) {
         saveMusicSnapshot()
     }
 
+    fun moveMusicItem(from: Int, to: Int) {
+        requireMainThread()
+        _music.value = moveMusicQueueItem(_music.value, from, to)
+        // 解析回调以最新队列及当前索引发布同一歌曲，重排不重启播放或网络解析。
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !_music.value.resolving) {
+            activeQueue = _music.value.queue
+            activeQueueIndex = _music.value.index
+        }
+        saveMusicSnapshot()
+    }
+
     private fun requestMusicPlayback() {
         // 同步准备失败后不能再申请播放许可，否则服务回调会清掉错误并恢复旧媒体。
         if (_state.value.presentation != PlayerPresentation.AUDIO_ONLY || _state.value.error != null) return

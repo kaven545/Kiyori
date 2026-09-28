@@ -124,21 +124,51 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun deleteList(id: String) {
         if (!allowEdit()) return
         playlists = playlists.filterNot { it.id == id }; if (selectedList == id) selectedList = ""; persist() }
-    fun addToList(id: String, track: MusicTrack) {
-        if (!allowEdit()) return
-
-        val target = playlists.firstOrNull { it.id == id } ?: return
-        if (target.tracks.size >= 2000 && target.tracks.none { it.key == track.key }) {
-            error = "该列表已达 2000 首，请先移除部分歌曲"; return
-        }
-        playlists = playlists.map { list -> if (list.id != id) list else {
-            list.copy(tracks = (listOf(track) + list.tracks).distinctBy { it.key })
-        } }; persist()
-    }
     fun removeFromList(id: String, track: MusicTrack) {
         if (!allowEdit()) return
 
         playlists = playlists.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { item -> item.key == track.key }) else it }; persist()
+    }
+
+    fun addTracksToLibrary(listId: String?, tracks: List<MusicTrack>): Boolean {
+        if (!allowEdit()) return false
+        if (tracks.isEmpty()) return false
+        val existing = if (listId == null) favorites else playlists.firstOrNull { it.id == listId }?.tracks
+            ?: run { error = "目标列表已不存在，请重新选择"; return false }
+        val merged = try { mergeMusicTracks(existing, tracks) }
+        catch (failure: IllegalArgumentException) { error = failure.message; return false }
+        if (listId == null) favorites = merged
+        else playlists = playlists.map { if (it.id == listId) it.copy(tracks = merged) else it }
+        error = null; notice = "已添加 ${merged.size - existing.size} 首歌曲${if (merged.size == existing.size) "，所选歌曲已在列表中" else ""}"
+        persist()
+        return true
+    }
+
+    fun removeLibraryTracks(listId: String?, keys: Set<String>): Boolean {
+        if (!allowEdit()) return false
+        if (listId != null && playlists.none { it.id == listId }) { error = "列表已不存在"; return false }
+        if (listId == null) favorites = favorites.filterNot { it.key in keys }
+        else playlists = playlists.map { if (it.id == listId) it.copy(tracks = it.tracks.filterNot { track -> track.key in keys }) else it }
+        error = null; notice = "所选歌曲已从列表移除"
+        persist()
+        return true
+    }
+
+    fun removeHistoryTracks(keys: Set<String>): Boolean {
+        if (!allowEdit()) return false
+        history = history.filterNot { it.key in keys }
+        error = null; notice = "所选播放记录已移除"; persist()
+        return true
+    }
+
+    fun positionLibraryTracks(listId: String?, keys: Set<String>, atEnd: Boolean): Boolean {
+        if (!allowEdit()) return false
+        if (listId != null && playlists.none { it.id == listId }) { error = "列表已不存在"; return false }
+        if (listId == null) favorites = positionMusicTracks(favorites, keys, atEnd)
+        else playlists = playlists.map { if (it.id == listId) it.copy(tracks = positionMusicTracks(it.tracks, keys, atEnd)) else it }
+        error = null; notice = if (atEnd) "所选歌曲已移至列表末尾" else "所选歌曲已移至列表顶部"
+        persist()
+        return true
     }
     fun clearSearches() {
         if (!allowEdit()) return

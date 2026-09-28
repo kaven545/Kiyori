@@ -204,7 +204,21 @@ internal fun MusicQueueSheet(session: PlayerSession, onDismiss: () -> Unit) {
             itemsIndexed(music.queue, key = { i, request -> "$i:${request.requestId}" }) { index, request ->
                 ListItem(headlineContent = { Text(request.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (index == music.index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
                     supportingContent = { Text(request.artist.orEmpty()) }, leadingContent = { Text("${index + 1}") },
-                    trailingContent = { IconButton(onClick = { session.removeMusicItem(index) }) { Icon(Icons.Filled.Close, "从队列移除${request.title}") } },
+                    trailingContent = {
+                        var menu by remember(request.requestId, index) { mutableStateOf(false) }
+                        Row {
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "调整${request.title}的队列位置") }
+                                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("上移") }, enabled = index > 0,
+                                        onClick = { menu = false; session.moveMusicItem(index, index - 1) })
+                                    DropdownMenuItem(text = { Text("下移") }, enabled = index < music.queue.lastIndex,
+                                        onClick = { menu = false; session.moveMusicItem(index, index + 1) })
+                                }
+                            }
+                            IconButton(onClick = { session.removeMusicItem(index) }) { Icon(Icons.Filled.Close, "从队列移除${request.title}") }
+                        }
+                    },
                     modifier = Modifier.clickable { session.playMusicItem(index) })
             }
         }
