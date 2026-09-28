@@ -1,0 +1,21 @@
+Kiyori Music platform adapter attribution
+
+MusicCatalogApi.kt adapts platform request fields and the QQ sign / NetEase
+eapi algorithms from LX-N Music (lx-netease-music-mobile), commit
+e8c7ec1417a1bd5d302964903973f70cc1fd97e8:
+  src/utils/musicSdk/{wy,tx,kg,kw,mg}/musicSearch.js
+  src/utils/musicSdk/wy/utils/crypto.js
+  src/utils/musicSdk/tx/utils/crypto.js
+  src/utils/musicSdk/{wy,tx,kg,kw,mg}/lyric.js
+
+Original authors: LX Music and LX-N Music contributors. Original code is
+licensed under Apache License 2.0; see LX-APACHE-2.0.txt in this directory.
+Kiyori modifications: Kotlin/OkHttp transport, cancellation, typed identities,
+bounded responses, explicit failures, and integration with existing owners.
+
+MusicPlayerPage / MusicPlaybackUi / MusicSettingsPage follow the source
+Home/Vertical, PlayDetail/Vertical and config/defaultSetting.ts interaction
+structure using Kiyori Compose components. No original branding assets,
+fonts, proprietary source scripts or user credentials are bundled.
+
+lx_bridge.js is a Kiyori implementation of the restricted LX request ABI.

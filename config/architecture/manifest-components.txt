@@ -132,3 +132,5 @@ process	:player
 process	:repair
 process	:repair
 service	.core.player.MusicPlaybackService
+process	:music_script
+service	.core.player.MusicSourceService

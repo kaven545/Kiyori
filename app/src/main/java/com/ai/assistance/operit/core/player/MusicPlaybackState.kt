@@ -10,9 +10,10 @@ internal data class MusicPlaybackState(
     val suspended: Boolean = false,
     val error: String? = null,
     val ended: Boolean = false,
+    val resolving: Boolean = false,
 )
 
-internal enum class MusicRepeatMode { OFF, ONE, ALL }
+internal enum class MusicRepeatMode { OFF, ONE, ALL, SHUFFLE }
 
 /** 服务启动异步返回；暂停、关闭或切视频之后，旧请求不得重新取得播放许可。 */
 internal class MusicPlaybackRequestGate {
@@ -39,6 +40,8 @@ internal class MusicPlaybackRequestGate {
 internal fun nextMusicIndex(index: Int, size: Int, repeat: MusicRepeatMode): Int? =
     when {
         size == 0 -> null
+        repeat == MusicRepeatMode.SHUFFLE -> if (size == 1) 0 else
+            kotlin.random.Random.nextInt(size - 1).let { if (it >= index) it + 1 else it }
         repeat == MusicRepeatMode.ONE -> index
         index + 1 < size -> index + 1
         repeat == MusicRepeatMode.ALL -> 0

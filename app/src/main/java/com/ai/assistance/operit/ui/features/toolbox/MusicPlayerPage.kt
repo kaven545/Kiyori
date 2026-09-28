@@ -8,10 +8,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,152 +23,273 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import coil.compose.AsyncImage
 import com.ai.assistance.operit.core.player.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.UUID
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerCategoryAccessKey
+import com.kiyori.capability.files.FileManagerCategory
+import kotlinx.coroutines.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MusicPlayerPage(onBack: () -> Unit) {
+internal fun MusicPlayerPage(onBack: () -> Unit, fileManager: FileManagerViewModel?) {
     val context = LocalContext.current
+    val workspace = remember(context) { MusicWorkspace.getInstance(context) }
     val session = remember(context) { PlayerSession.getInstance(context) }
-    val state by session.state.collectAsState()
     val music by session.music.collectAsState()
     val scope = rememberCoroutineScope()
-    var input by rememberSaveable { mutableStateOf("") }
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    var detail by rememberSaveable { mutableStateOf(false) }
+    var queue by remember { mutableStateOf(false) }
+    var localQuery by rememberSaveable { mutableStateOf("") }
+    var menuTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var selecting by remember { mutableStateOf(false) }
-    fun perform(action: () -> Unit) { try { action(); error = null } catch (failure: Exception) { error = failure.message ?: "音乐操作失败" } }
+    var directLink by remember { mutableStateOf<String?>(null) }
+    var listName by remember { mutableStateOf<String?>(null) }
+    var renamingList by remember { mutableStateOf(false) }
+    var deleteList by remember { mutableStateOf<String?>(null) }
+    var addTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun perform(action: () -> Unit) { try { action(); error = null } catch (_: Exception) { error = "音乐操作失败，请稍后重试" } }
+    fun play(tracks: List<MusicTrack>, index: Int) = perform {
+        val start = if (workspace.flag("list.clickPlayList", false)) (index - 1999).coerceAtLeast(0) else index
+        val selected = if (workspace.flag("list.clickPlayList", false)) tracks.drop(start).take(2000) else listOf(tracks[index])
+        session.playMusic(workspace.requests(selected), index - start, music.repeat, music.volume)
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
-            selecting = true
             try {
-                val queue = withContext(Dispatchers.IO) {
-                    require(uris.size <= 2000) { "一次最多选择 2000 首音乐" }
+                val tracks = withContext(Dispatchers.IO) {
+                    require(uris.size <= 2000)
                     uris.map { uri ->
                         context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        val title = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                            if (it.moveToFirst()) it.getString(0) else null
-                        } ?: "本地音乐"
-                        musicRequest(uri.toString(), title)
+                        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "本地音乐"
+                        MusicTrack(uri.toString(), "local", name.substringBeforeLast('.'), localUri = uri.toString())
                     }
                 }
-                session.playMusic(queue)
-                error = null
-            } catch (failure: Exception) { error = "读取音乐失败：${failure.message ?: "文件授权不可用"}" }
-            finally { selecting = false }
+                session.playMusic(workspace.requests(tracks), repeat = music.repeat, volume = music.volume)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { error = "读取文件失败，请重新授权音频文件" }
         }
     }
-    val ownsPlayer = state.presentation == PlayerPresentation.AUDIO_ONLY
-    val item = music.queue.getOrNull(music.index)
-    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val catalog = fileManager?.categoryCatalog
+    LaunchedEffect(catalog, lifecycle, workspace.tab) {
+        if (workspace.tab == "本地音乐" && catalog != null) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            catalog.attach(fileManagerCategoryAccessKey(context))
+            try { awaitCancellation() } finally { catalog.detach() }
+        }
+    }
+    val localIndex = catalog?.allIndex
+    val local by produceState(emptyList<MusicTrack>(), localIndex, localQuery) {
+        value = withContext(Dispatchers.Default) {
+            localIndex?.byCategory?.get(FileManagerCategory.AUDIO).orEmpty().asSequence()
+                .filter { !it.fullPath.isNullOrBlank() && it.name.contains(localQuery.trim(), true) }.map { file ->
+                    MusicTrack(file.fullPath.orEmpty(), "local", file.displayName.substringBeforeLast('.'), album = file.name.substringBeforeLast('/', ""),
+                        localUri = Uri.fromFile(java.io.File(file.fullPath ?: "")).toString())
+                }.toList()
+        }
+    }
+    val selectedList = workspace.playlists.firstOrNull { it.id == workspace.selectedList }
+    val tracks = when (workspace.tab) { "本地音乐" -> local; "我的列表" -> selectedList?.tracks ?: workspace.favorites; "播放历史" -> workspace.history; else -> workspace.results }
+    fun back() {
+        when {
+            queue -> queue = false
+            drawer.isOpen -> scope.launch { drawer.close() }
+            detail -> detail = false
+            workspace.tab == "设置" -> workspace.tab = "搜索"
+            else -> onBack()
+        }
+    }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().imePadding()) {
-                TopAppBar(title = { Text("音乐播放器") }, navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                })
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
-                        Text("本地音乐与直链", style = MaterialTheme.typography.titleLarge)
-                        Text("选择音频文件，或输入可直接播放的 HTTP(S) 音频地址。", style = MaterialTheme.typography.bodyMedium)
+            ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = !detail, drawerContent = {
+                ModalDrawerSheet(Modifier.widthIn(max = 310.dp)) {
+                  Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(24.dp))
+                    Text("音乐播放器", Modifier.padding(24.dp), style = MaterialTheme.typography.headlineSmall)
+                    Text("Kiyori Music", Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(20.dp))
+                    listOf("搜索" to Icons.Filled.Search, "我的列表" to Icons.Filled.FavoriteBorder,
+                        "本地音乐" to Icons.Filled.AudioFile, "排行榜" to Icons.Filled.Leaderboard,
+                        "歌单" to Icons.AutoMirrored.Filled.QueueMusic, "播放历史" to Icons.Filled.History,
+                        "下载管理" to Icons.Filled.Download, "设置" to Icons.Filled.Settings).forEach { (label, icon) ->
+                        NavigationDrawerItem(label = { Text(label) }, selected = workspace.tab == label, icon = { Icon(icon, null) },
+                            onClick = { workspace.selectTab(label); scope.launch { drawer.close() } }, modifier = Modifier.padding(horizontal = 12.dp))
                     }
-                    item {
-                        Button(onClick = { picker.launch(arrayOf("audio/*")) }, enabled = !selecting) {
-                            Icon(Icons.Filled.AudioFile, null); Spacer(Modifier.width(8.dp)); Text(if (selecting) "正在读取" else "选择本地音乐")
-                        }
-                    }
-                    item {
-                        OutlinedTextField(input, { input = it }, label = { Text("音频直链") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { perform {
-                            val uri = Uri.parse(input.trim())
-                            require(uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank()) { "请输入有效的 HTTP(S) 音频直链" }
-                            session.playMusic(listOf(musicRequest(uri.toString(), "在线音乐")))
-                            input = ""
-                        } }, enabled = input.isNotBlank()) { Text("播放直链") }
-                    }
-                    (error ?: music.error ?: state.error.takeIf { ownsPlayer })?.let { message ->
-                        item { Text(message, color = MaterialTheme.colorScheme.error) }
-                    }
-                    if (item != null) {
-                        item {
-                            Text(item.title, style = MaterialTheme.typography.titleLarge)
-                            item.artist?.let { Text(it) }
-                            if (!ownsPlayer) Text("音乐现场已保留，点击继续音乐恢复")
-                            if (ownsPlayer && (state.loading || state.buffering)) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            val duration = state.durationSeconds.takeIf { ownsPlayer } ?: 0.0
-                            var seek by remember(state.request?.requestId) { mutableStateOf<Float?>(null) }
-                            Slider(value = seek ?: state.positionSeconds.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
-                                onValueChange = { seek = it }, enabled = ownsPlayer && duration > 0 && !state.loading,
-                                valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
-                                onValueChangeFinished = { seek?.let { value -> perform { session.seekTo(value.toDouble()) } }; seek = null })
-                            Text("${musicTime(if (ownsPlayer) state.positionSeconds else music.positionSeconds)} / ${musicTime(duration)}")
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { perform { session.playMusicItem(music.index - 1) } }, enabled = music.index > 0) { Icon(Icons.Filled.SkipPrevious, "上一首") }
-                                FilledTonalButton(onClick = { perform { if (ownsPlayer && !state.paused) session.setPaused(true) else session.resumeMusic() } }) {
-                                    Text(if (!ownsPlayer) "继续音乐" else if (state.paused) "播放" else "暂停")
-                                }
-                                IconButton(onClick = { perform { session.playMusicItem(music.index + 1) } }, enabled = music.index < music.queue.lastIndex) { Icon(Icons.Filled.SkipNext, "下一首") }
-                                IconButton(onClick = { perform { session.stopMusic() } }) { Icon(Icons.Filled.Stop, "停止音乐") }
+                    Spacer(Modifier.height(24.dp))
+                    TextButton(onClick = { session.stopMusic(); onBack() }, modifier = Modifier.padding(16.dp)) { Text("停止播放并返回") }
+                  }
+                }
+            }) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                    if (detail) {
+                        MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it })
+                    } else if (workspace.tab == "设置") {
+                        MusicSettingsContent(workspace, onBack = { workspace.tab = "搜索" }, modifier = Modifier.weight(1f))
+                    } else {
+                        TopAppBar(title = { Text(workspace.tab) }, navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "打开音乐导航") }
+                        }, actions = {
+                            IconButton(onClick = { directLink = "" }) { Icon(Icons.Filled.Link, "播放音频直链") }
+                            IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, "最小化音乐播放器") }
+                        })
+                        if (workspace.tab == "搜索" || workspace.tab == "本地音乐") {
+                            val online = workspace.tab == "搜索"
+                            OutlinedTextField(if (online) workspace.query else localQuery,
+                                { if (online) workspace.query = it else localQuery = it }, singleLine = true,
+                                placeholder = { Text(if (online) "搜索歌曲、歌手" else "搜索本地音乐文件") },
+                                leadingIcon = { Icon(Icons.Filled.Search, null) }, trailingIcon = {
+                                    IconButton(onClick = { if (online) { workspace.search(); keyboard?.hide() } else picker.launch(arrayOf("audio/*")) }) {
+                                        Icon(if (online) Icons.Filled.Search else Icons.Filled.FolderOpen, if (online) "搜索" else "选择音频文件")
+                                    }
+                                }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { if (online) workspace.search(); keyboard?.hide() }),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                            if (online) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MUSIC_PLATFORMS.forEach { (id, name) -> FilterChip(workspace.platform == id, { workspace.selectPlatform(id) }, label = { Text(name) }) }
+                            } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("文件管理索引 · ${local.size} 首", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                                TextButton(onClick = { catalog?.refresh() }, enabled = catalog?.loading != true) { Text("刷新") }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MusicRepeatMode.entries.forEach { mode ->
-                                    FilterChip(selected = music.repeat == mode, onClick = { session.setMusicRepeat(mode) }, label = { Text(when (mode) {
-                                        MusicRepeatMode.OFF -> "顺序"; MusicRepeatMode.ONE -> "单曲循环"; MusicRepeatMode.ALL -> "列表循环"
-                                    }) })
+                        }
+                        if (workspace.tab == "排行榜") Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                            listOf("热歌榜" to "3778678", "新歌榜" to "3779629", "飙升榜" to "19723756", "原创榜" to "2884035").forEach { (name, id) -> TextButton(onClick = { workspace.loadChart(id) }) { Text(name) } }
+                        }
+                        if (workspace.tab == "我的列表") {
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selectedList == null, { workspace.selectedList = "" }, label = { Text("我的收藏") })
+                                workspace.playlists.forEach { list -> FilterChip(selectedList?.id == list.id, { workspace.selectedList = list.id }, label = { Text(list.name) }) }
+                                TextButton(onClick = { renamingList = false; listName = "" }) { Text("新建列表") }
+                            }
+                            selectedList?.let { list -> Row(Modifier.padding(horizontal = 16.dp)) {
+                                TextButton(onClick = { renamingList = true; listName = list.name }) { Text("重命名") }
+                                TextButton(onClick = { deleteList = list.id }) { Text("删除列表") }
+                            } }
+                        }
+                        if (workspace.tab == "歌单") {
+                            var playlist by rememberSaveable { mutableStateOf("") }
+                            OutlinedTextField(playlist, { playlist = it }, label = { Text("网易云歌单 ID 或分享链接") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                            TextButton(onClick = {
+                                val id = Regex("(?:id=)?(\\d{3,})").find(playlist)?.groupValues?.get(1)
+                                if (id == null) error = "请输入有效的网易云歌单 ID" else workspace.loadChart(id)
+                            }) { Text("打开歌单") }
+                        }
+                        if (workspace.searching || (workspace.tab == "本地音乐" && catalog?.loading == true)) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        val message = error ?: workspace.error ?: music.error ?: (if (workspace.tab == "本地音乐") catalog?.error else null)
+                        if (message != null) Text(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
+                        workspace.notice?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary) }
+                        if (workspace.tab == "下载管理") MusicDownloads(Modifier.weight(1f))
+                        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+                            if (workspace.tab == "搜索" && tracks.isEmpty() && workspace.searches.isNotEmpty() && workspace.flag("search.history")) {
+                                item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("搜索历史", Modifier.weight(1f)); TextButton(onClick = workspace::clearSearches) { Text("清空") }
+                                } }
+                                items(workspace.searches, key = { "search:$it" }) { term -> ListItem(headlineContent = { Text(term) }, leadingContent = { Icon(Icons.Filled.History, null) }, modifier = Modifier.clickable { workspace.query = term; workspace.search() }) }
+                            }
+                            if (tracks.isNotEmpty()) item { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${tracks.size} 首", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                                TextButton(onClick = { perform { session.playMusic(workspace.requests(tracks), repeat = music.repeat, volume = music.volume) } }) { Text("播放全部") }
+                                if (workspace.tab == "播放历史") TextButton(onClick = workspace::clearHistory) { Text("清空") }
+                            } }
+                            items(tracks, key = { it.key }) { track -> MusicTrackRow(track, workspace,
+                                selected = MusicWorkspace.track(music.queue.getOrNull(music.index))?.key == track.key,
+                                onClick = { play(tracks, tracks.indexOf(track)) }, onMore = { menuTrack = track }) }
+                            if (tracks.isEmpty() && !workspace.searching) item {
+                                Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Filled.MusicNote, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
+                                    Spacer(Modifier.height(16.dp)); Text(when (workspace.tab) { "本地音乐" -> "索引中暂无匹配音乐，也可选择音频文件"; "我的列表" -> "收藏歌曲后会显示在这里"; "播放历史" -> "播放过的歌曲会显示在这里"; "歌单" -> "输入歌单链接，浏览并播放歌曲"; else -> "搜索喜欢的音乐" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            Text("音乐音量 ${(music.volume * 100).toInt()}%")
-                            Slider(value = music.volume.toFloat(), onValueChange = { session.setMusicVolume(it.toDouble()) })
-                        }
-                        item { Text("播放队列 · ${music.queue.size}", style = MaterialTheme.typography.titleMedium) }
-                        itemsIndexed(music.queue, key = { index, request -> "$index:${request.requestId}" }) { index, request ->
-                            ListItem(headlineContent = { Text(request.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                supportingContent = { Text(request.artist ?: if (index == music.index) "当前曲目" else "${index + 1}") },
-                                leadingContent = { Icon(Icons.Filled.MusicNote, null) },
-                                modifier = Modifier.clickable { perform { session.playMusicItem(index) } })
+                            if (workspace.tab == "搜索" && tracks.size < workspace.total && tracks.isNotEmpty()) item { TextButton(onClick = { workspace.search(true) }, enabled = !workspace.searching, modifier = Modifier.fillMaxWidth()) { Text("加载更多") } }
                         }
                     }
+                    if (!detail) MusicBottomBar(session, onOpen = { detail = true }, onQueue = { queue = true })
                 }
             }
         }
+        if (queue) MusicQueueSheet(session, onDismiss = { queue = false })
+        menuTrack?.let { track ->
+            ModalBottomSheet(onDismissRequest = { menuTrack = null }) {
+                Text(track.title, Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
+                listOf("播放" to Icons.Filled.PlayArrow, "收藏 / 取消收藏" to Icons.Filled.FavoriteBorder,
+                    "下载音乐" to Icons.Filled.Download, "下载歌词" to Icons.Filled.Lyrics,
+                    "下一首播放" to Icons.AutoMirrored.Filled.PlaylistPlay, "加入播放队列" to Icons.AutoMirrored.Filled.PlaylistAdd,
+                    "添加到列表" to Icons.Filled.LibraryMusic).forEachIndexed { index, (name, icon) ->
+                    ListItem(headlineContent = { Text(name) }, leadingContent = { Icon(icon, null) }, modifier = Modifier.clickable {
+                        menuTrack = null
+                        when (index) {
+                            0 -> play(listOf(track), 0)
+                            1 -> workspace.toggleFavorite(track)
+                            4 -> perform { session.enqueueMusic(workspace.requests(listOf(track)), next = true) }
+                            5 -> perform { session.enqueueMusic(workspace.requests(listOf(track))) }
+                            6 -> addTrack = track
+                            else -> scope.launch { try { workspace.download(track, index == 3) }
+                                catch (cancelled: CancellationException) { throw cancelled }
+                                catch (failure: Exception) { error = failure.message?.takeIf { !it.contains("http") } ?: "下载失败，请重试" } }
+                        }
+                    })
+                }
+                if (workspace.tab == "我的列表" && selectedList != null) ListItem(headlineContent = { Text("从当前列表移除") }, modifier = Modifier.clickable {
+                    workspace.removeFromList(selectedList.id, track); menuTrack = null
+                })
+                Text("${MUSIC_PLATFORMS[track.source] ?: "本地"} · ${track.album}", Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        directLink?.let { value -> AlertDialog(onDismissRequest = { directLink = null }, title = { Text("播放音频直链") }, text = {
+            OutlinedTextField(value, { directLink = it }, label = { Text("HTTP(S) 音频地址") }, maxLines = 4)
+        }, confirmButton = { TextButton(onClick = {
+            val uri = Uri.parse(value.trim())
+            if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) error = "请输入有效的音频地址"
+            else { play(listOf(MusicTrack(value, "direct", uri.lastPathSegment ?: "在线音乐", localUri = value.trim())), 0); directLink = null }
+        }) { Text("播放") } }, dismissButton = { TextButton(onClick = { directLink = null }) { Text("取消") } }) }
+        listName?.let { name -> AlertDialog(onDismissRequest = { listName = null }, title = { Text(if (renamingList) "重命名列表" else "新建列表") }, text = {
+            OutlinedTextField(name, { listName = it.take(80) }, singleLine = true, label = { Text("列表名称") })
+        }, confirmButton = { TextButton(enabled = name.isNotBlank() && workspace.loaded, onClick = {
+            perform { if (renamingList && selectedList != null) workspace.renameList(selectedList.id, name) else workspace.createList(name) }; listName = null
+        }) { Text("保存") } }, dismissButton = { TextButton(onClick = { listName = null }) { Text("取消") } }) }
+        deleteList?.let { id -> AlertDialog(onDismissRequest = { deleteList = null }, title = { Text("删除这个列表？") }, text = { Text("仅删除列表记录，保留音乐文件和下载。") },
+            confirmButton = { TextButton(onClick = { workspace.deleteList(id); deleteList = null }) { Text("删除") } }, dismissButton = { TextButton(onClick = { deleteList = null }) { Text("取消") } }) }
+        addTrack?.let { track -> ModalBottomSheet(onDismissRequest = { addTrack = null }) {
+            Text("添加到列表", Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
+            LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                if (workspace.playlists.isEmpty()) item { Text("请先在“我的列表”新建一个列表", Modifier.padding(20.dp)) }
+                items(workspace.playlists, key = { it.id }) { list -> ListItem(headlineContent = { Text(list.name) }, modifier = Modifier.clickable { perform { workspace.addToList(list.id, track) }; addTrack = null }) }
+            }
+        } }
     }
 }
 
 @Composable
-internal fun MusicMiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val session = remember(context) { PlayerSession.getInstance(context) }
-    val state by session.state.collectAsState()
-    val music by session.music.collectAsState()
-    var collapsed by rememberSaveable { mutableStateOf(false) }
-    if (music.queue.isEmpty() || state.presentation == PlayerPresentation.FULLSCREEN_PLAYER ||
-        state.presentation == PlayerPresentation.FLOATING_PLAYER || WindowInsets.ime.getBottom(LocalDensity.current) > 0) return
-    Surface(modifier.padding(horizontal = 12.dp).fillMaxWidth(), shape = MaterialTheme.shapes.large, tonalElevation = 6.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { collapsed = !collapsed }) { Icon(if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (collapsed) "展开音乐条" else "收起音乐条") }
-            Text(if (collapsed) "音乐" else music.queue[music.index].title, Modifier.weight(1f).clickable(onClick = onOpen), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!collapsed) {
-                IconButton(onClick = {
-                    if (state.presentation == PlayerPresentation.AUDIO_ONLY && !state.paused) session.setPaused(true)
-                    else if (state.runtimeState != PlayerRuntimeState.CLOSING) session.resumeMusic()
-                }) { Icon(if (state.paused || state.presentation != PlayerPresentation.AUDIO_ONLY) Icons.Filled.PlayArrow else Icons.Filled.Pause, "播放或暂停音乐") }
-                IconButton(onClick = onOpen) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "打开音乐播放器") }
-            }
-        }
+internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selected: Boolean, onClick: () -> Unit, onMore: () -> Unit) {
+    ListItem(headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
+        supportingContent = { Text(listOfNotNull(track.artist.takeIf { it.isNotBlank() }, track.album.takeIf { it.isNotBlank() && workspace.flag("list.album") },
+            (MUSIC_PLATFORMS[track.source] ?: "本地").takeIf { workspace.flag("list.source") }).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingContent = if (workspace.flag("list.cover")) { { MusicCover(track.cover, Modifier.size(44.dp)) } } else null,
+        trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) {
+            if (workspace.flag("list.duration") && track.duration > 0) Text(musicTime(track.duration), style = MaterialTheme.typography.labelSmall)
+            IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "${track.title}的更多操作") }
+        } }, modifier = Modifier.clickable(onClick = onClick))
+}
+
+@Composable
+internal fun MusicCover(url: String, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        if (url.isBlank()) Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.primary) }
+        else AsyncImage(url, "专辑封面", contentScale = androidx.compose.ui.layout.ContentScale.Crop)
     }
 }
 
-private fun musicRequest(uri: String, title: String) = PlayerMediaRequest(UUID.randomUUID().toString(), uri, title,
-    source = PlayerMediaSource.MUSIC, persistPlaybackHistory = false)
-
-private fun musicTime(seconds: Double): String {
+internal fun musicTime(seconds: Double): String {
     val total = seconds.toLong().coerceAtLeast(0)
     return "%d:%02d".format(total / 60, total % 60)
 }

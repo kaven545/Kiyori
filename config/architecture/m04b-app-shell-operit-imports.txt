@@ -7,8 +7,9 @@ com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocumentsScree
 com.ai.assistance.operit.ui.features.documents.DocumentSettingsScreen
 com.ai.assistance.operit.ui.features.documents.DocumentWorkbenchHost
 com.ai.assistance.operit.ui.features.documents.DocumentWorkspace
-com.ai.assistance.operit.ui.features.toolbox.MusicMiniPlayer
+com.ai.assistance.operit.ui.features.toolbox.KiyoriMusicMinimizedIndicator
 com.ai.assistance.operit.ui.features.toolbox.MusicPlayerPage
+com.ai.assistance.operit.ui.features.toolbox.MusicSettingsPage
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileManagerScreen
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.KiyoriFileManagerMinimizedIndicator
 com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.rememberFileManagerViewModel

@@ -269,13 +269,16 @@ struct HostCallResult {
 
 class QuickJsVm {
 public:
-    QuickJsVm(JavaVM* java_vm, JNIEnv* env, jobject host_bridge)
+    QuickJsVm(JavaVM* java_vm, JNIEnv* env, jobject host_bridge, jlong memory_limit, jlong stack_limit)
         : java_vm_(java_vm), interrupted_(false) {
         runtime_ = JS_NewRuntime();
         if (runtime_ == nullptr) {
             throw std::runtime_error("JS_NewRuntime failed");
         }
 
+        // Opt-in limits for untrusted music scripts; existing tool runtimes keep their contract.
+        if (memory_limit > 0) JS_SetMemoryLimit(runtime_, static_cast<size_t>(memory_limit));
+        if (stack_limit > 0) JS_SetMaxStackSize(runtime_, static_cast<size_t>(stack_limit));
         context_ = JS_NewContext(runtime_);
         if (context_ == nullptr) {
             JS_FreeRuntime(runtime_);
@@ -737,7 +740,9 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeCreate(
     JNIEnv* env,
     jclass,
-    jobject host_bridge
+    jobject host_bridge,
+    jlong memory_limit,
+    jlong stack_limit
 ) {
     if (host_bridge == nullptr) {
         return 0;
@@ -749,7 +754,7 @@ Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeCr
     }
 
     try {
-        auto* vm = new QuickJsVm(java_vm, env, host_bridge);
+        auto* vm = new QuickJsVm(java_vm, env, host_bridge, memory_limit, stack_limit);
         return reinterpret_cast<jlong>(vm);
     } catch (...) {
         return 0;

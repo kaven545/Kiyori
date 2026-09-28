@@ -2197,6 +2197,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/KiyoriFileManagerMinimizedIndicator.kt",
+                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt",
                 "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
                 "PlayerActivity.kt",

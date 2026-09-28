@@ -60,6 +60,7 @@ data class KiyoriShellBackTransition(
 
 data class KiyoriShellState(
     val musicVisible: Boolean = false,
+    val musicSessionOpen: Boolean = false,
     val primaryDestination: PrimaryDestination = PrimaryDestination.SOFTWARE_HOME,
     val softwareHomePage: SoftwareHomePage = SoftwareHomePage.HOME,
     val child: KiyoriShellChild? = null,
@@ -544,11 +545,13 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         toolboxSearching,
         fileHomePage.orEmpty(),
         musicVisible,
+        musicSessionOpen,
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
     KiyoriShellState(
         musicVisible = values.getOrNull(23) as? Boolean ?: false,
+        musicSessionOpen = values.getOrNull(24) as? Boolean ?: false,
         toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,
         toolboxSearching = values.getOrNull(21) as? Boolean ?: false,
         fileHomePage = (values.getOrNull(22) as? String)?.takeIf { it in setOf("search", "types", "quick", "storage") || it.startsWith("files:") || it.startsWith("quick-files:") },

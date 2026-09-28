@@ -84,6 +84,7 @@ internal enum class KiyoriSettingsHomeAction {
     OPEN_BROWSER_SETTINGS,
     OPEN_DOWNLOAD_SETTINGS,
     OPEN_PLAYER_SETTINGS,
+    OPEN_MUSIC_SETTINGS,
     OPEN_FILE_MANAGER_SETTINGS,
     OPEN_MINI_APP_SETTINGS,
     OPEN_AD_BLOCK_SETTINGS,
@@ -182,6 +183,7 @@ internal val kiyoriSettingsHomeGroups =
                 "音乐播放器",
                 Icons.Outlined.Audiotrack,
                 KiyoriSettingsHomeIconPalette.MUSIC_PLAYER,
+                KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS,
             ),
             KiyoriSettingsHomeEntry(
                 "广告拦截器",
@@ -221,6 +223,7 @@ internal fun KiyoriSettingsHomePage(
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
+    onOpenMusicSettings: () -> Unit,
     onOpenFileManagerSettings: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
@@ -308,6 +311,7 @@ internal fun KiyoriSettingsHomePage(
                     onOpenBrowserSettings = onOpenBrowserSettings,
                     onOpenDownloadSettings = onOpenDownloadSettings,
                     onOpenPlayerSettings = onOpenPlayerSettings,
+                onOpenMusicSettings = onOpenMusicSettings,
                     onOpenFileManagerSettings = onOpenFileManagerSettings,
                     onOpenAppearanceSettings = onOpenAppearanceSettings,
                     onOpenDataSettings = onOpenDataSettings,
@@ -450,6 +454,7 @@ private fun KiyoriSettingsHomeGroupCard(
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
+    onOpenMusicSettings: () -> Unit,
     onOpenFileManagerSettings: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
@@ -468,6 +473,7 @@ private fun KiyoriSettingsHomeGroupCard(
                 onOpenBrowserSettings = onOpenBrowserSettings,
                 onOpenDownloadSettings = onOpenDownloadSettings,
                 onOpenPlayerSettings = onOpenPlayerSettings,
+                onOpenMusicSettings = onOpenMusicSettings,
                 onOpenFileManagerSettings = onOpenFileManagerSettings,
                 onOpenAppearanceSettings = onOpenAppearanceSettings,
                 onOpenDataSettings = onOpenDataSettings,
@@ -496,6 +502,7 @@ private fun KiyoriSettingsHomeRow(
     onOpenBrowserSettings: () -> Unit,
     onOpenDownloadSettings: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
+    onOpenMusicSettings: () -> Unit,
     onOpenFileManagerSettings: () -> Unit,
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
@@ -518,6 +525,7 @@ private fun KiyoriSettingsHomeRow(
                         KiyoriSettingsHomeAction.OPEN_BROWSER_SETTINGS -> onOpenBrowserSettings()
                         KiyoriSettingsHomeAction.OPEN_DOWNLOAD_SETTINGS -> onOpenDownloadSettings()
                         KiyoriSettingsHomeAction.OPEN_PLAYER_SETTINGS -> onOpenPlayerSettings()
+                        KiyoriSettingsHomeAction.OPEN_MUSIC_SETTINGS -> onOpenMusicSettings()
                         KiyoriSettingsHomeAction.OPEN_FILE_MANAGER_SETTINGS -> onOpenFileManagerSettings()
                         KiyoriSettingsHomeAction.OPEN_MINI_APP_SETTINGS -> onOpenMiniAppSettings()
                         KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS -> onOpenAdBlockSettings()

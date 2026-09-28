@@ -2,6 +2,11 @@
 
 本目录保存 Kiyori 架构重构的机器可读契约。它与运行时源码分离，不持有应用状态。迁移计划见 [架构专项](../../docs/TODO/kiyori_architecture_refactor/index.md)，高频所有权见 [CONTEXT](../../CONTEXT.md)。
 
+2026-09-28 音乐工作台：审阅非导出 isolated `MusicSourceService` 与 `:music_script`、
+Application 该进程的初始化隔离、Shell 音乐会话恢复、共享文件索引和设置接线后更新对应精确快照。
+仅新增音乐悬浮球的 `KiyoriBrowserTheme` 消费者并同步正反夹具；没有放宽包级规则。
+音乐仍使用 PlayerSession、原文件索引与下载 owner；设备边界见[音乐专项](../../docs/TODO/music_player_migration/index.md)。
+
 ## 文件职责
 
 2026-09-20 图标功能身份色集中到设计层纯色表，共享 UI 组件按图形名称解析。

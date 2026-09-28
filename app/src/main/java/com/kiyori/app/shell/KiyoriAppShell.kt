@@ -1,7 +1,8 @@
 package com.kiyori.app.shell
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
-import com.ai.assistance.operit.ui.features.toolbox.MusicMiniPlayer
+import com.ai.assistance.operit.ui.features.toolbox.KiyoriMusicMinimizedIndicator
+import com.ai.assistance.operit.ui.features.toolbox.MusicSettingsPage
 import com.ai.assistance.operit.ui.features.toolbox.MusicPlayerPage
 
 import androidx.lifecycle.repeatOnLifecycle
@@ -235,7 +236,7 @@ internal fun KiyoriAppShell(
     // 使每次进入分类页都要重新遍历整个内部存储。首页停留期间保留实例，返回即命中缓存。
     val documentContext = LocalContext.current
     val documentWorkspace = remember(documentContext) { com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(documentContext) }
-    val fileManagerViewModel = if (documentWorkspace.visible || state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER ||
+    val fileManagerViewModel = if (state.musicSessionOpen || state.musicVisible || documentWorkspace.visible || state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER ||
         state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME) rememberFileManagerViewModel(LocalContext.current) else null
     val catalogContext = LocalContext.current
     val catalogLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -391,7 +392,7 @@ internal fun KiyoriAppShell(
                         onOpenAccountConnections = onOpenAccountConnectionsFromKiyoriSettings,
                         onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
                         onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).showLibrary() },
-                        onOpenMusic = { onStateChange(state.copy(musicVisible = true)) },
+                        onOpenMusic = { onStateChange(state.copy(musicVisible = true, musicSessionOpen = true)) },
                         onOpenTool = onOpenToolboxEntry,
                         onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
                         toolboxActive = state.settingsNavigation == null && state.child == null,
@@ -436,6 +437,7 @@ internal fun KiyoriAppShell(
                                 ),
                             )
                         },
+                        onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
                         onOpenPlayerSettings = {
                             onStateChange(
                                 state.openSettings(
@@ -632,6 +634,7 @@ internal fun KiyoriAppShell(
                                         state.openSettingsRoute(KiyoriSettingsRoute.DOWNLOAD),
                                     )
                                 },
+                                onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
                                 onOpenPlayerSettings = {
                                     onStateChange(
                                         state.openSettingsRoute(KiyoriSettingsRoute.PLAYER),
@@ -772,6 +775,7 @@ internal fun KiyoriAppShell(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 modifier = Modifier.fillMaxSize(),
                             )
+                        KiyoriSettingsRoute.MUSIC -> MusicSettingsPage(onBack = { onStateChange(state.closeSettingsRoute()) })
                         KiyoriSettingsRoute.PLAYER ->
                             KiyoriPlayerSettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
@@ -815,10 +819,14 @@ internal fun KiyoriAppShell(
                 aiHostIsRoot = aiHostIsRoot,
                 centerPageOffset = centerPageOffset,
             )
-        if (bottomBarAlpha > 0.01f && !state.musicVisible && !documentWorkspace.visible) {
-            MusicMiniPlayer(
-                onOpen = { onStateChange(state.copy(musicVisible = true)) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp).zIndex(11f),
+        if (state.musicSessionOpen && !state.musicVisible && !documentWorkspace.visible) {
+            KiyoriMusicMinimizedIndicator(
+                onRestore = { onStateChange(state.copy(musicVisible = true, musicSessionOpen = true)) },
+                onClose = {
+                    com.ai.assistance.operit.core.player.PlayerSession.getInstance(documentContext).stopMusic()
+                    onStateChange(state.copy(musicVisible = false, musicSessionOpen = false))
+                },
+                modifier = Modifier.fillMaxSize().zIndex(11f),
             )
         }
         if (bottomBarAlpha > 0.01f) {
@@ -842,6 +850,7 @@ internal fun KiyoriAppShell(
 
         if (state.musicVisible && !documentWorkspace.visible) {
             MusicPlayerPage(
+                fileManager = fileManagerViewModel,
                 onBack = { onStateChange(state.copy(musicVisible = false)) },
             )
         }

@@ -1,0 +1,245 @@
+package com.ai.assistance.operit.core.player
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadManager
+import java.util.UUID
+
+/** 只持有音乐业务资料与界面会话；播放队列/时间/音量仍由 PlayerSession 持有。 */
+internal class MusicWorkspace private constructor(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val store = MusicLibraryStore(context)
+    private val writes = Mutex()
+    private val sources = MusicSourceClient(context)
+    private val ready = CompletableDeferred<Unit>()
+    private var document = JSONObject()
+    private var script = ""
+    private var sourceRevision = 0L
+    var loaded by mutableStateOf(false); private set
+    private var writable = false
+    var error by mutableStateOf<String?>(null); private set
+    var notice by mutableStateOf<String?>(null); private set
+    var tab by mutableStateOf("搜索")
+    var query by mutableStateOf("")
+    var platform by mutableStateOf("wy")
+    var results by mutableStateOf(emptyList<MusicTrack>()); private set
+    var total by mutableIntStateOf(0); private set
+    var page by mutableIntStateOf(0); private set
+    var searching by mutableStateOf(false); private set
+    private var searchJob: Job? = null
+    private var searchRevision = 0L
+    private var resultQuery = ""
+    private var resultPlatform = ""
+    var favorites by mutableStateOf(emptyList<MusicTrack>()); private set
+    var playlists by mutableStateOf(emptyList<MusicUserList>()); private set
+    var selectedList by mutableStateOf("")
+    var history by mutableStateOf(emptyList<MusicTrack>()); private set
+    var searches by mutableStateOf(emptyList<String>()); private set
+    var settings by mutableStateOf(JSONObject()); private set
+    var sourceName by mutableStateOf(""); private set
+    var sourceEnabled by mutableStateOf(false); private set
+    var sourceCapabilities by mutableStateOf(JSONObject()); private set
+    var importing by mutableStateOf(false); private set
+    var sleepDeadline by mutableLongStateOf(0); private set
+    private var sleepJob: Job? = null
+    init { scope.launch {
+        try {
+            document = withContext(Dispatchers.IO) { store.read() }
+            favorites = tracks(document.optJSONArray("favorites")); history = tracks(document.optJSONArray("history"))
+            playlists = document.optJSONArray("playlists")?.let { array -> List(array.length()) { i ->
+                val item = array.getJSONObject(i)
+                MusicUserList(item.getString("id"), item.getString("name"), tracks(item.optJSONArray("tracks")))
+            } }.orEmpty()
+            settings = document.optJSONObject("settings") ?: JSONObject()
+            searches = document.optJSONArray("searches")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
+            script = document.optString("script"); sourceName = document.optString("sourceName")
+            sourceCapabilities = document.optJSONObject("capabilities") ?: JSONObject()
+            sourceEnabled = document.optBoolean("sourceEnabled") && script.isNotEmpty()
+            writable = true
+        } catch (_: Exception) { error = "音乐资料无法读取，原文件已保留；请检查应用密钥或恢复数据" }
+        finally { loaded = true; ready.complete(Unit) }
+    } }
+
+    fun flag(key: String, default: Boolean = true) = settings.optBoolean(key, default)
+    fun text(key: String, default: String) = settings.optString(key, default)
+    fun number(key: String, default: Double) = settings.optDouble(key, default)
+    fun setting(key: String, value: Any) {
+        settings = JSONObject(settings.toString()).put(key, value); persist()
+    }
+    fun dismissMessage() { error = null; notice = null }
+    private fun persist() {
+        // 解密/读取失败不能用空资料覆盖仍可恢复的原文件。
+        if (!loaded || !writable) return
+        val snapshot = JSONObject().put("version", 1).put("settings", JSONObject(settings.toString()))
+            .put("favorites", JSONArray(favorites.map { it.json() })).put("history", JSONArray(history.map { it.json() }))
+            .put("playlists", JSONArray(playlists.map { list -> JSONObject().put("id", list.id).put("name", list.name).put("tracks", JSONArray(list.tracks.map { it.json() })) }))
+            .put("searches", JSONArray(searches)).put("script", script).put("sourceName", sourceName)
+            .put("sourceEnabled", sourceEnabled).put("capabilities", sourceCapabilities)
+        scope.launch { try { writes.withLock { withContext(Dispatchers.IO) { store.write(snapshot) } } }
+            catch (_: Exception) { error = "音乐资料保存失败，请检查存储空间" } }
+    }
+    fun toggleFavorite(track: MusicTrack) {
+        favorites = if (favorites.any { it.key == track.key }) favorites.filterNot { it.key == track.key }
+            else (listOf(track) + favorites).take(2000)
+        persist()
+    }
+    fun clearHistory() { history = emptyList(); persist() }
+    fun createList(name: String) {
+        require(name.trim().isNotEmpty() && name.trim().length <= 80 && playlists.size < 100)
+        val list = MusicUserList(UUID.randomUUID().toString(), name.trim(), emptyList())
+        playlists = playlists + list; selectedList = list.id; persist()
+    }
+    fun renameList(id: String, name: String) {
+        require(name.trim().isNotEmpty() && name.trim().length <= 80)
+        playlists = playlists.map { if (it.id == id) it.copy(name = name.trim()) else it }; persist()
+    }
+    fun deleteList(id: String) { playlists = playlists.filterNot { it.id == id }; if (selectedList == id) selectedList = ""; persist() }
+    fun addToList(id: String, track: MusicTrack) {
+        playlists = playlists.map { list -> if (list.id != id) list else {
+            require(list.tracks.size < 2000 || list.tracks.any { it.key == track.key })
+            list.copy(tracks = (listOf(track) + list.tracks).distinctBy { it.key })
+        } }; persist()
+    }
+    fun removeFromList(id: String, track: MusicTrack) {
+        playlists = playlists.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { item -> item.key == track.key }) else it }; persist()
+    }
+    fun clearSearches() { searches = emptyList(); persist() }
+    fun search(more: Boolean = false) {
+        searchJob?.cancel(); val ticket = ++searchRevision
+        val term = query.trim(); if (term.isEmpty()) { results = emptyList(); total = 0; page = 0; searching = false; return }
+        val source = platform
+        val append = more && term == resultQuery && source == resultPlatform
+        val next = if (append) page + 1 else 1
+        if (!append) { results = emptyList(); total = 0; page = 0 }
+        searching = true; error = null
+        if (flag("search.history")) { searches = (listOf(term) + searches.filterNot { it == term }).take(30); persist() }
+        searchJob = scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { MusicCatalogApi.search(source, term, next) }
+                ensureActive()
+                if (ticket == searchRevision) {
+                    val previous = if (append) results else emptyList()
+                    results = (previous + result.tracks).distinctBy { it.key }
+                    total = if (results.size == previous.size) results.size else result.total
+                    page = next; resultQuery = term; resultPlatform = source
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (ticket == searchRevision) error = "${MUSIC_PLATFORMS[source]}搜索失败，请检查网络、平台服务或登录限制后重试" }
+            finally { if (ticket == searchRevision) searching = false }
+        }
+    }
+    fun selectPlatform(value: String) { platform = value; search() }
+    fun selectTab(value: String) {
+        if (tab == value) return
+        searchJob?.cancel(); searchRevision++; searching = false
+        tab = value; results = emptyList(); page = 0; total = 0; error = null; notice = null
+        if (value == "搜索" && query.isNotBlank()) search()
+        if (value == "排行榜") loadChart("3778678")
+    }
+    fun loadChart(id: String) {
+        searchJob?.cancel(); val ticket = ++searchRevision; searching = true; results = emptyList(); error = null
+        searchJob = scope.launch {
+            try { val tracks = withContext(Dispatchers.IO) { MusicCatalogApi.charts(id) }; ensureActive()
+                if (ticket == searchRevision) { results = tracks.distinctBy { it.key }; total = results.size; page = 0 }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (ticket == searchRevision) error = "歌单加载失败，请重试" }
+            finally { if (ticket == searchRevision) searching = false }
+        }
+    }
+
+    suspend fun importSource(content: String) {
+        check(loaded && writable) { "音乐资料尚未就绪或读取失败" }
+        check(!importing)
+        importing = true; error = null
+        try {
+            require(content.toByteArray().size <= 256 * 1024 && content.isNotBlank()) { "音源脚本过大或为空" }
+            val metadata = sources.execute(content)
+            val capabilities = metadata.getJSONObject("sources")
+            require(capabilities.keys().asSequence().any { it in MUSIC_PLATFORMS }) { "音源没有支持的平台" }
+            sourceRevision++; script = content
+            sourceName = Regex("@name\\s+([^\\r\\n]+)").find(content)?.groupValues?.get(1)?.take(100) ?: "自定义 LX 音源"
+            sourceCapabilities = capabilities; sourceEnabled = false
+            persist(); notice = "音源已导入，请确认后启用"
+        } finally { importing = false }
+    }
+    suspend fun importSourceUrl(url: String) {
+        val parsed = url.trim().toHttpUrl(); require(parsed.isHttps) { "请使用 HTTPS 音源链接" }
+        val content = withContext(Dispatchers.IO) { MusicHttp.bytes(Request.Builder().url(parsed).build(), 256 * 1024).toString(Charsets.UTF_8) }
+        importSource(content)
+    }
+    fun enableSource(enable: Boolean) { check(!enable || script.isNotEmpty()); sourceRevision++; sourceEnabled = enable; persist() }
+    fun removeSource() { sourceRevision++; script = ""; sourceName = ""; sourceEnabled = false; sourceCapabilities = JSONObject(); persist() }
+
+    suspend fun resolve(track: MusicTrack, requestedQuality: String? = null): String {
+        ready.await()
+        val quality = requestedQuality ?: text("player.quality", "320k")
+        if (track.localUri.isNotBlank()) return track.localUri
+        check(sourceEnabled && script.isNotEmpty()) { "请先导入并启用 LX 音源" }
+        val source = sourceCapabilities.optJSONObject(track.source) ?: error("音源不支持该平台")
+        val actions = source.optJSONArray("actions") ?: JSONArray()
+        check((0 until actions.length()).any { actions.optString(it) == "musicUrl" }) { "音源未提供播放地址能力" }
+        val qualitys = source.optJSONArray("qualitys") ?: JSONArray()
+        check((0 until qualitys.length()).any { qualitys.optString(it) == quality }) { "音源不支持所选音质 $quality，请在设置中选择" }
+        val ticket = sourceRevision
+        val result = sources.execute(script, JSONObject().put("action", "musicUrl").put("source", track.source)
+            .put("info", JSONObject().put("type", quality).put("musicInfo", JSONObject(track.info))))
+        check(ticket == sourceRevision && sourceEnabled) { "音源已切换或禁用，请重新播放" }
+        val url = result.getString("value").toHttpUrl()
+        require(url.username.isEmpty() && url.password.isEmpty())
+        return url.toString()
+    }
+    fun requests(tracks: List<MusicTrack>) = tracks.take(2000).map { track -> PlayerMediaRequest(UUID.randomUUID().toString(),
+        track.localUri.ifBlank { "music://${track.source}/${track.id}" }, track.title, source = PlayerMediaSource.MUSIC,
+        artist = track.artist, persistPlaybackHistory = false, originalSource = track.json().toString(), originalSourceType = "music-track") }
+    fun played(track: MusicTrack) { history = (listOf(track) + history.filterNot { it.key == track.key }).take(500); persist() }
+    suspend fun lyrics(track: MusicTrack): Pair<String, String> = withContext(Dispatchers.IO) {
+        if (track.source == "local") {
+            val uri = Uri.parse(track.localUri)
+            if (uri.scheme == "file") {
+                val audio = java.io.File(requireNotNull(uri.path)); val lrc = java.io.File(audio.parentFile, audio.nameWithoutExtension + ".lrc")
+                if (lrc.isFile) lrc.inputStream().use { it.readBytesBounded(1024 * 1024).toString(Charsets.UTF_8) } to "" else "" to ""
+            } else "" to ""
+        } else MusicCatalogApi.lyric(track)
+    }
+    suspend fun download(track: MusicTrack, lyricOnly: Boolean = false) {
+        val manager = BrowserDownloadManager.getInstance(context)
+        val name = musicFileName(if (text("download.name", "title-artist") == "artist-title") "${track.artist} - ${track.title}" else "${track.title} - ${track.artist}")
+        if (!lyricOnly) {
+            check(track.source != "local") { "本地文件已经保存在设备上" }
+            val url = resolve(track, text("download.quality", text("player.quality", "320k")))
+            val extension = Uri.parse(url).lastPathSegment?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in setOf("mp3", "flac", "m4a", "aac", "ogg", "wav", "opus") }
+            // 未知容器交给下载器响应 MIME 确认，不按用户选择的音质伪造扩展名。
+            manager.startHttpDownload("kiyori.music", url, name + (extension?.let { ".$it" } ?: ".audio"), null, emptyMap())
+            notice = "音乐已加入下载任务"
+        }
+        if (lyricOnly || flag("download.lyric", false)) {
+            val (original, translated) = lyrics(track)
+            check(original.isNotBlank()) { if (lyricOnly) "暂无可下载歌词" else "音乐已加入下载，但该曲暂无歌词" }
+            manager.startInlineDownload("kiyori.music", "music-lyric", "$name.lrc", "application/x-subrip", original.toByteArray())
+            if (flag("lyric.translation") && translated.isNotBlank()) manager.startInlineDownload("kiyori.music", "music-lyric", "$name.translated.lrc", "application/x-subrip", translated.toByteArray())
+            notice = if (lyricOnly) "歌词已加入下载任务" else "音乐与歌词已加入下载任务"
+        }
+    }
+    fun sleep(minutes: Int) {
+        sleepJob?.cancel(); sleepDeadline = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0
+        if (minutes > 0) sleepJob = scope.launch { delay(minutes * 60_000L)
+            val session = PlayerSession.getInstance(context)
+            if (session.state.value.presentation == PlayerPresentation.AUDIO_ONLY) session.setPaused(true)
+            sleepDeadline = 0
+        }
+    }
+    private fun tracks(array: JSONArray?): List<MusicTrack> = if (array == null) emptyList() else List(array.length()) { MusicTrack.fromJson(array.getJSONObject(it)) }
+    companion object {
+        @Volatile private var instance: MusicWorkspace? = null
+        fun getInstance(context: Context): MusicWorkspace = instance ?: synchronized(this) { instance ?: MusicWorkspace(context.applicationContext).also { instance = it } }
+        fun track(request: PlayerMediaRequest?): MusicTrack? = if (request?.originalSourceType == "music-track") runCatching { MusicTrack.fromJson(JSONObject(request.originalSource)) }.getOrNull() else null
+    }
+}

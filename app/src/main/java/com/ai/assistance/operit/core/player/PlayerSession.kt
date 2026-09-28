@@ -62,6 +62,7 @@ internal class PlayerSession private constructor(context: Context) {
     private var musicInitialPosition = 0.0
     private val musicSnapshotStore = MusicSnapshotStore(appContext)
     private var musicRevision = 0L
+    private var musicResolveJob: kotlinx.coroutines.Job? = null
     private val musicSnapshotMutex = Mutex()
 
     private var pendingSurfaceLease: SurfaceParcel? = null
@@ -689,6 +690,46 @@ internal class PlayerSession private constructor(context: Context) {
         require(volume.isFinite() && volume in 0.0..1.0)
         require(positionSeconds.isFinite() && positionSeconds >= 0.0)
         check(_state.value.runtimeState != PlayerRuntimeState.CLOSING) { "播放器正在关闭，请稍后重试" }
+        musicResolveJob?.cancel()
+        val track = MusicWorkspace.track(queue[index])
+        if (track == null || track.localUri.isNotBlank()) {
+            playResolvedMusic(queue, index, repeat, volume, positionSeconds)
+            if (track != null) MusicWorkspace.getInstance(appContext).played(track)
+            return
+        }
+        // 选曲时立即撤销旧播放许可；旧网络结果、EOF 与通知暂停不能恢复上首或迟到的新曲。
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) setPaused(true)
+        val ticket = ++musicRevision
+        musicPlaybackGate.invalidate()
+        _music.value = MusicPlaybackState(queue.toList(), index, positionSeconds, repeat, volume, resolving = true)
+        musicResolveJob = mainScope.launch {
+            try {
+                val workspace = MusicWorkspace.getInstance(appContext)
+                val url = workspace.resolve(track)
+                if (ticket != musicRevision) return@launch
+                val latest = _music.value
+                val resolved = latest.queue.toMutableList().apply { this[latest.index] = this[latest.index].copy(uri = url) }
+                playResolvedMusic(resolved, latest.index, latest.repeat, latest.volume, positionSeconds)
+                workspace.played(track)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                if (ticket == musicRevision) _music.value = _music.value.copy(resolving = false, suspended = true,
+                    error = failure.message?.takeIf { !it.contains("http") && !it.contains("CERU") }?.take(160) ?: "音源解析失败，请检查音源及所选音质")
+            }
+        }
+    }
+
+    private fun playResolvedMusic(
+        queue: List<PlayerMediaRequest>, index: Int = 0,
+        repeat: MusicRepeatMode = MusicRepeatMode.OFF, volume: Double = 1.0,
+        positionSeconds: Double = 0.0,
+    ) {
+        requireMainThread()
+        require(queue.isNotEmpty() && queue.size <= 2000 && index in queue.indices)
+        require(queue.all { it.source == PlayerMediaSource.MUSIC })
+        require(volume.isFinite() && volume in 0.0..1.0)
+        require(positionSeconds.isFinite() && positionSeconds >= 0.0)
+        check(_state.value.runtimeState != PlayerRuntimeState.CLOSING) { "播放器正在关闭，请稍后重试" }
         val finishVideoActivity = _state.value.presentation == PlayerPresentation.FULLSCREEN_PLAYER
         if (_state.value.hasMedia && _state.value.runtimeState.acceptsCommands()) runtimeConnection.setPaused(true)
         musicRevision++
@@ -712,13 +753,16 @@ internal class PlayerSession private constructor(context: Context) {
         requireMainThread()
         val saved = _music.value
         check(saved.queue.isNotEmpty()) { "没有可恢复的音乐队列" }
+        if (saved.resolving) return
         if (saved.ended) playMusic(saved.queue, saved.index, saved.repeat, saved.volume)
+        else if (saved.error != null || _state.value.request?.originalSource != saved.queue[saved.index].originalSource) playMusic(saved.queue, saved.index, saved.repeat, saved.volume, saved.positionSeconds)
         else if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && _state.value.error == null) requestMusicPlayback()
         else playMusic(saved.queue, saved.index, saved.repeat, saved.volume, saved.positionSeconds)
     }
 
     fun stopMusic() {
         requireMainThread()
+        musicResolveJob?.cancel()
         musicRevision++
         musicPlaybackGate.invalidate()
         _music.value = MusicPlaybackState()
@@ -743,6 +787,32 @@ internal class PlayerSession private constructor(context: Context) {
     fun playMusicItem(index: Int) {
         val saved = _music.value
         playMusic(saved.queue, index, saved.repeat, saved.volume)
+    }
+
+    fun enqueueMusic(requests: List<PlayerMediaRequest>, next: Boolean = false) {
+        requireMainThread()
+        require(requests.all { it.source == PlayerMediaSource.MUSIC })
+        val saved = _music.value
+        require(saved.queue.size + requests.size <= 2000) { "播放队列最多容纳 2000 首" }
+        val queue = saved.queue.toMutableList().apply { addAll(if (next && isNotEmpty()) saved.index + 1 else size, requests) }
+        _music.value = saved.copy(queue = queue)
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) { activeQueue = queue; activeQueueIndex = saved.index }
+        saveMusicSnapshot()
+    }
+
+    fun removeMusicItem(index: Int) {
+        requireMainThread()
+        val saved = _music.value
+        require(index in saved.queue.indices)
+        val queue = saved.queue.toMutableList().apply { removeAt(index) }
+        if (queue.isEmpty()) { stopMusic(); return }
+        if (index == saved.index) { playMusic(queue, index.coerceAtMost(queue.lastIndex), saved.repeat, saved.volume); return }
+        val currentIndex = if (index < saved.index) saved.index - 1 else saved.index
+        // 在解析中改变队列必须重新发起，防止旧请求将删除的条目带回。
+        if (saved.resolving) { playMusic(queue, currentIndex, saved.repeat, saved.volume, saved.positionSeconds); return }
+        _music.value = saved.copy(queue = queue, index = currentIndex)
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) { activeQueue = queue; activeQueueIndex = currentIndex }
+        saveMusicSnapshot()
     }
 
     private fun requestMusicPlayback() {
@@ -774,6 +844,9 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun suspendMusicForVideo(presentation: PlayerPresentation) {
+        musicResolveJob?.cancel()
+        musicRevision++
+        _music.value = _music.value.copy(resolving = false)
         if (presentation == PlayerPresentation.AUDIO_ONLY || _state.value.presentation != PlayerPresentation.AUDIO_ONLY) return
         _music.value = _music.value.copy(positionSeconds = _state.value.positionSeconds, suspended = true)
         setPaused(true)
@@ -782,7 +855,7 @@ internal class PlayerSession private constructor(context: Context) {
 
     private fun saveMusicSnapshot() {
         val saved = _music.value.let { music ->
-            if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !music.suspended && music.queue.isNotEmpty())
+            if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !music.suspended && !music.resolving && music.queue.isNotEmpty())
                 music.copy(positionSeconds = _state.value.positionSeconds) else music
         }
         _music.value = saved
@@ -1164,6 +1237,10 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun setPaused(paused: Boolean) {
         requireMainThread()
+        if (paused && _music.value.resolving) {
+            musicResolveJob?.cancel(); musicRevision++
+            _music.value = _music.value.copy(resolving = false, suspended = true)
+        }
         if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !paused) {
             requestMusicPlayback()
             return
@@ -1270,7 +1347,7 @@ internal class PlayerSession private constructor(context: Context) {
                 TAG,
                 "发送倍速命令 speed=$speed",
             )
-            if (settingsStore.current.rememberPlaybackSpeed) {
+            if (_state.value.presentation != PlayerPresentation.AUDIO_ONLY && settingsStore.current.rememberPlaybackSpeed) {
                 settingsStore.setLastPlaybackSpeed(speed)
             }
         }
@@ -1490,6 +1567,13 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun playPrevious(): Boolean {
         requireMainThread()
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY || _music.value.resolving) {
+            val saved = _music.value
+            if (saved.queue.isEmpty()) return false
+            val index = if (saved.index > 0) saved.index - 1 else if (saved.repeat != MusicRepeatMode.OFF) saved.queue.lastIndex else return false
+            playMusicItem(index)
+            return true
+        }
         if (activeQueue.isEmpty() || activeQueueIndex <= 0) return false
         openQueueItem(activeQueueIndex - 1)
         return true
@@ -1497,6 +1581,12 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun playNext(): Boolean {
         requireMainThread()
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY || _music.value.resolving) {
+            val saved = _music.value
+            val index = nextMusicIndex(saved.index, saved.queue.size, if (saved.repeat == MusicRepeatMode.ONE) MusicRepeatMode.ALL else saved.repeat) ?: return false
+            playMusicItem(index)
+            return true
+        }
         if (activeQueue.isEmpty() || activeQueueIndex >= activeQueue.lastIndex) return false
         openQueueItem(activeQueueIndex + 1)
         return true
@@ -1589,6 +1679,8 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun close() {
         requireMainThread()
+        musicResolveJob?.cancel(); musicRevision++
+        _music.value = _music.value.copy(resolving = false)
         val snapshot = _state.value
         if (snapshot.presentation == PlayerPresentation.AUDIO_ONLY && _music.value.queue.isNotEmpty()) {
             _music.value = _music.value.copy(positionSeconds = snapshot.positionSeconds, suspended = true)

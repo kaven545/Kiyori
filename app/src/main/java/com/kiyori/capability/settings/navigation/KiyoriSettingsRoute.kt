@@ -22,6 +22,7 @@ enum class KiyoriSettingsRoute {
     STORAGE_PATHS,
     ARTIFACT_STORAGE,
     PLAYER,
+    MUSIC,
     AD_BLOCK_OVERVIEW,
     AD_BLOCK_URL_RULES,
     AD_BLOCK_ELEMENT_RULES,

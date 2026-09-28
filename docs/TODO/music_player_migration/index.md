@@ -10,6 +10,73 @@
 
 ## 阶段
 
+### 2026-09-28 完整音乐工作台计划
+
+本轮基线 `443db4fec54e8438c23ef69d996e345e2027ec83`，`main` 工作区干净；参考 LX
+`e8c7ec1417a1bd5d302964903973f70cc1fd97e8`。用户授权真实音源联网验证及最终提交推送。
+
+1. 对照 LX Home/Vertical、PlayerBar、PlayDetail、Setting 与 musicSdk，落实顶栏、左抽屉、底部播放条、封面/歌词歌曲页。
+2. 本地曲库消费 Shell 同一 FileManagerCategoryCatalog；多平台搜索与歌词各自保留平台身份、分页、取消和明确错误。
+3. 导入音源加密保存、显式启用，专属受限 QuickJS 执行，不向脚本暴露 AI 工具/文件/账户；复用统一网络路由与下载 owner。
+4. 音乐专属设置接入设置首页；退出后复用浏览器球体与长按关闭手势，保持来源导航和播放现场。
+5. 定向测试解析、歌词、异步代际与来源返回；真实联网检查；串行 Debug 构建；精确文件审计、提交、新鲜克隆与推送 ref 核验。
+
+非目标：账户登录和云端写操作、WebDAV/OneDrive 同步、发布及修改参考仓库。不得用无效开关冒充引擎不具备的 offload/无缝能力。
+风险：服务限流/权限、临时 URL、脚本无限执行与凭据泄漏、歌词错位、快速切歌和后台回调。回滚以本轮提交逆向差异为单位；不更改已有文件索引或下载库所有权。
+当前状态：主要音乐工作台实现、本地回归与 Debug APK 核验通过；完整 LX 等价范围仍部分完成，设备视觉、后台音频与交互仍需 `verification_pending`。
+
+### 2026-09-28 续接实现与对照
+
+本次保留基线上的全部音乐未提交改动，继续使用 LX `e8c7ec14`。对应文件与实际范围如下：
+
+| LX 参考 | Kiyori 实现 | 当前结果 |
+| --- | --- | --- |
+| Home/Vertical/Content、Header、DrawerNav、PlayerBar | MusicPlayerPage、MusicBottomBar | 顶栏、左抽屉、底栏、最小化；复用 Kiyori Compose 主题 |
+| PlayDetail/Vertical、Pic、Lyric、Player | MusicSongPage | 封面旋转/单行歌词、双页切换、歌词点击 seek、翻译、时间偏移、队列及定时暂停 |
+| config/defaultSetting、Setting/settings | MusicSettingsContent | 音源、音质、模式、音量、当前曲速、歌词、列表显示、搜索历史、下载设置真实接线 |
+| musicSdk/wy、tx、kg、kw、mg | MusicCatalogApi | 五平台搜索、基础歌词；网易云排行榜与公开歌单 |
+| userApi request/inited | lx_bridge、MusicSourceClient/Service | 受限 musicUrl ABI、加密导入后手动启用、资源限制与取消 |
+| 本地与列表 | 原 FileManagerCategoryCatalog、MusicWorkspace | 共享本地索引、文件选择、自建列表/收藏/历史、下一首/追加/移除队列 |
+| 下载 | 原 BrowserDownloadManager | 音频/LRC/翻译歌词独立任务；独立下载音质与命名 |
+| 退出恢复（用户追加要求） | Shell、KiyoriMusicMinimizedIndicator | 可拖动悬浮球、长按右上角关闭，替换退出后的长条 |
+
+修复：清空搜索词和分页查询变更的旧结果覆盖；图表/搜索共用结果串页；QQ LRC 换行损坏；
+解析中取消、队列编辑及通知切歌使用旧队列；队尾恢复位置；超过 2000 首列表点击越界；
+读取失败覆盖加密资料；音源假 200、重定向内网与 IPv6 ULA/CGNAT；旧解绑释放新运行时。
+脚本无需读取宿主凭据；示例源及测试音频仅保留在被忽略的 `work/music-source-test/`。
+
+2026-09-28 实际桌面联网证据：五平台检索有曲目返回（网易云 20 条/页、QQ 30 条/页）；
+用户示例源对五平台测试曲均解析成功且下载 HTTP 200、有效 ID3：网易云 4,464,684 字节，
+QQ/酷狗/酷我各 4,317,292 字节，咪咕 4,317,311 字节。此为 Node VM 脚本加真实网络结果，
+不冒充 Android Binder/QuickJS 设备验证，也不代表每个平台返回不同音频版本或所有音质可用。
+四平台歌词正文有效：网易云 43 行、QQ 68 行、酷我 63 行、酷狗 68 行；咪咕搜索所给
+`tyqk.migu.cn` 歌词地址 TLS 校验失败，未关闭证书验证或自动换端点。
+
+仍未等价：账户登录/账户歌单、MV/评论、桌面歌词、LX 备份、云同步/OneDrive、下载标签与内嵌附件、
+全部 LX 主题及设置选项；属于后续阶段，不使用空控件伪装实现。设备视觉/横屏/大字体、音源隔离进程、
+锁屏/通知/耳机和后台播放继续 `verification_pending`。操作入口见[用户指南](../../user-guide/music_player.md)。
+
+### 2026-09-28 本地交付证据
+
+| 检查 | 结果 |
+| --- | --- |
+| 定向 JVM | 140 项、0 失败/错误/跳过；MusicLibraryPolicy、MusicPlaybackPolicy、KiyoriMusicNavigation、KiyoriShellState、PlayerPolicy、PlayerSurfaceLeasePolicy |
+| 脚本桥 | `node --test ci/test/music_source_bridge.test.cjs`：5 项通过；宿主隔离、回调/取消、异步请求、错误脱敏和资源限额；当前为手动运行命令 |
+| 主题边界夹具 | `test_m05a1_design_theme_accepts_pure_owner` 与 `test_m05a1_design_theme_rejects_owner_or_dependency_drift`：2 项通过 |
+| 架构与正式准备 | 项目 `.venv` 执行 `check_architecture_boundaries.py --require-main`、`check_formal_readiness.py --require-main`：PASS |
+| 文档 | `check_documentation.py --base 443db4fec54e8438c23ef69d996e345e2027ec83`：542 文件、0 问题；目录仅新增音乐指南入口 |
+| 最终 Debug | `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，1m 37s，239 任务，32 执行 |
+| APK | `app/build/outputs/apk/debug/app-debug.apk`，588,977,898 字节，2026-09-28 12:28:44；com.kiyori / 45 / 0.1.0，minSdk 26、targetSdk 36 |
+| 包体 | `aapt` 确认非导出 `:music_script` isolatedProcess；`apksigner verify --verbose` v2 有效；`zipalign -c -P 16 4` 通过，QuickJS 三个 PT_LOAD 为 16384；桥及归属许可证与源码一致 |
+| 真实音频样本 | 五份 `ffprobe` 均成功，MP3 / 44100 Hz / 双声道，时长约 269.75–278.96 秒；仅说明音频有效，不代表 Android 实播 |
+
+APK SHA-256：`ae4a4e214c556ae30bab68dc6ab3ec2d89241761997d7639bfde80d151609203`。
+未执行 Lint、Release、设备安装/实播、账号云写或远端 CI；Gradle 10 弃用提示仍为现有工程提示。
+提交前父仓库与 origin/main 均在起点，terminal 干净；最终精确审计 42 文件，未混入私有脚本、音源密钥、
+测试下载音频或 work 日志。新鲜克隆针对候选提交执行，Git 最终 ref 由交付报告核验。
+首次推送被 GitHub 以 PAT 缺少 workflow scope 拒绝；撤回可选 PR Check 接线，保留测试文件与本地证据，
+不修改凭据权限。生产代码和 APK 不受这次交付范围调整影响。
+
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | P0/P1 | 无 Surface 音频、统一工具、系统媒体控制、音乐视频现场、工具箱音乐页、mini bar、加密恢复 | 实现与本地验证完成；`verification_pending`，设备验收待进行 |
@@ -21,7 +88,10 @@
 | P7 | 完整 UI、歌词、无障碍及性能收口 | 未开始 |
 | P8 | 原 LX 客户端持续双向同步兼容 | 独立后续阶段 |
 
-## 本轮实现与验收
+上述 P2–P7 是完整长期迁移阶段。2026-09-28 已提前实现各阶段中的匿名搜索、公开歌单、
+本地索引、列表历史、下载、五源 musicUrl 与原生详情页子集；整阶段仍未完成，不能因部分交付改成 DONE。
+
+## 2026-09-26 实现与验收（历史）
 
 - 播放 owner 保持 PlayerSession；删除 AI 音乐专用 ExoPlayer。音乐队列与挂起现场由同一 owner 保存。
 - 音乐加载经过后台服务/焦点和 Surface 脱离确认；快照与自然结束事件增加加载身份检查。
@@ -31,7 +101,7 @@
 - 续接审查修正音乐异步服务许可、旧暂停快照、焦点 duck 策略、停止后的 EOF、崩溃恢复焦点、全屏视频 Activity 退出与队尾结束快照。服务启动拒绝显示错误，不切换其他引擎；准备失败后阻止服务申请和迟到回调清除错误，防止旧媒体误恢复。
 - 工具箱分组测试按稳定 ID 定位工具，并保留新增音乐项；首轮 167 项中的 1 项遗留失败已修复。当前回归结果和最终构建证据见下节。
 
-## 本轮收尾计划与证据
+## 2026-09-26 收尾计划与证据（历史）
 
 1. 审阅唯一播放 owner、AIDL 加载身份、Surface 释放、系统服务和 AI 参数兼容；保留已有音乐实现及参考仓库原状。
 2. 执行播放器、Surface、协议、音乐许可、Shell 来源和工具箱定向回归；不扩大到无关单元、Lint 或 Release。
@@ -63,4 +133,5 @@ APK SHA-256：`2ed074a66218adbf301304b98d1feb5a7fe6e9cff41b1bb58e04bfafb3524e4b`
 
 ## 回滚与下一步
 
-以本轮精确差异逆向回滚，不清理用户工作区。音乐恢复格式独立，旧版本不读取；不改 LX 数据、视频设置和账号。P2 前先取得 P0/P1 设备闭环证据，随后落实网易云适配与账号隔离夹具。
+以本轮精确差异逆向回滚，不清理用户工作区。音乐恢复格式独立，不改 LX 数据、视频设置和账号。
+2026-09-28 用户已授权推进 UI、多平台、本地与脚本；这些增量的设备验收仍须与 P0/P1 一并闭环。

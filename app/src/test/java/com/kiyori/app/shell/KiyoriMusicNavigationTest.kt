@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriMusicNavigationTest {
+    @Test fun `minimized music session survives navigation restoration`() {
+        val source = KiyoriShellState(musicVisible = true, musicSessionOpen = true, toolboxSearching = true)
+        val minimized = source.handleBack().state
+        assertFalse(minimized.musicVisible)
+        assertTrue(minimized.musicSessionOpen)
+        assertTrue(minimized.toolboxSearching)
+        assertEquals(minimized, restoreKiyoriShellState(minimized.toKiyoriShellSaveableValues()))
+    }
     @Test fun `music preserves source state including toolbox search and file session`() {
         val source = KiyoriShellState(primaryDestination = PrimaryDestination.MINI_APP_HOME,
             toolboxSearching = true, toolboxReturnToAi = true, fileManagerSessionOpen = true)

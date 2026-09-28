@@ -946,6 +946,7 @@
 | [files_and_workspaces.md](user-guide/files_and_workspaces.md) | 文件、工作区与 AI 产物 |
 | [getting_started.md](user-guide/getting_started.md) | 首次使用 |
 | [memory_knowledge.md](user-guide/memory_knowledge.md) | 管理记忆与知识 |
+| [music_player.md](user-guide/music_player.md) | 音乐播放器 |
 | [network_and_media.md](user-guide/network_and_media.md) | 网络、媒体与特权能力 |
 | [privacy_and_data.md](user-guide/privacy_and_data.md) | 隐私、数据与迁移 |
 | [toolbox.md](user-guide/toolbox.md) | 工具箱 |

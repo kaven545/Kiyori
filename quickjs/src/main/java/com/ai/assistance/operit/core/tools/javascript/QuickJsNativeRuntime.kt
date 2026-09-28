@@ -10,7 +10,7 @@ internal object QuickJsNativeBridge {
     }
 
     @JvmStatic
-    external fun nativeCreate(hostBridge: QuickJsNativeRuntime.HostBridge): Long
+    external fun nativeCreate(hostBridge: QuickJsNativeRuntime.HostBridge, memoryLimit: Long, stackLimit: Long): Long
 
     @JvmStatic
     external fun nativeDestroy(handle: Long)
@@ -51,8 +51,9 @@ class QuickJsNativeRuntime private constructor(
     )
 
     companion object {
-        fun create(hostBridge: HostBridge): QuickJsNativeRuntime {
-            val handle = QuickJsNativeBridge.nativeCreate(hostBridge)
+        fun create(hostBridge: HostBridge, memoryLimit: Long = 0, stackLimit: Long = 0): QuickJsNativeRuntime {
+            require(memoryLimit >= 0 && stackLimit >= 0)
+            val handle = QuickJsNativeBridge.nativeCreate(hostBridge, memoryLimit, stackLimit)
             require(handle != 0L) { "Failed to create QuickJS runtime" }
             return QuickJsNativeRuntime(handle, hostBridge)
         }

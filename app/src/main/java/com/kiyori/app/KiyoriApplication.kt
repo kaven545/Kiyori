@@ -136,6 +136,8 @@ class KiyoriApplication :
 
     override fun onCreate() {
         super.onCreate()
+        // 脚本进程不初始化存储、账户和后台任务；沿用兼容 API 26 的进程身份入口。
+        if (CrashProcessIdentity.currentProcessName(this) == "$packageName:music_script") return
         val startTime = System.currentTimeMillis()
         ApplicationStartupTime.recordForProcess(startTime)
         ApplicationContextAccess.installForProcess(this)
