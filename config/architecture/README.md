@@ -1,5 +1,9 @@
 # 架构边界控制面
 
+2026-09-28 音乐 UI 第二轮：音乐页新增品牌标题的 `KiyoriBrowserTheme` 消费，音乐设置新增
+`KiyoriSettingsTheme` 消费；同步两个精确消费者及正向夹具，未放宽包级边界。
+文件与音乐的模态抽屉提取为无业务状态的共享组件，播放器、资料和下载所有权保持不变。
+
 本目录保存 Kiyori 架构重构的机器可读契约。它与运行时源码分离，不持有应用状态。迁移计划见 [架构专项](../../docs/TODO/kiyori_architecture_refactor/index.md)，高频所有权见 [CONTEXT](../../CONTEXT.md)。
 
 2026-09-28 音乐工作台：审阅非导出 isolated `MusicSourceService` 与 `:music_script`、

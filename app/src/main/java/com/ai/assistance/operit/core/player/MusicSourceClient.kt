@@ -17,7 +17,7 @@ internal class MusicSourceClient(private val context: Context) {
     private val mutex = Mutex()
     suspend fun execute(script: String, action: JSONObject? = null): JSONObject = mutex.withLock {
         withContext(Dispatchers.IO) {
-            withTimeout(35_000) {
+            musicSourceCallWithin {
                 val connected = CompletableDeferred<Messenger>()
                 val responses = Channel<JSONObject>(8)
                 val receiver = Messenger(Handler(Looper.getMainLooper()) { message ->
@@ -56,10 +56,10 @@ internal class MusicSourceClient(private val context: Context) {
                         val initialized = state.optJSONObject("initialized")
                         if (initialized != null) {
                             check(initialized.optBoolean("status")) { "音源初始化失败" }
-                            if (action == null) return@withTimeout initialized
+                            if (action == null) return@musicSourceCallWithin initialized
                             if (!invoked) { invoked = true; state = send(3, Bundle().apply { putString("action", action.toString()) }); continue }
                         }
-                        state.optJSONObject("result")?.let { return@withTimeout it }
+                        state.optJSONObject("result")?.let { return@musicSourceCallWithin it }
                         val requests = state.optJSONArray("requests")
                         if (requests != null && requests.length() > 0) {
                             // 一个 JS 回合可能产生多个请求；合并每次回复新产生的请求，不能丢回调。

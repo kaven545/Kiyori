@@ -365,3 +365,15 @@ QuickJS opt-in 限制为 32 MiB 内存、512 KiB 栈，每次执行 3 秒 watchd
 本地音乐投影同一 `FileManagerCategoryCatalog`，音频/歌词下载交给同一 `BrowserDownloadManager`。
 用户资料和临时音频样本不入库；平台算法移植归属与 Apache-2.0 文本打包于 `assets/music/`。
 操作说明见[音乐播放器指南](../../user-guide/music_player.md)。这些事实不将账户、同步、桌面歌词或完整 LX 设置矩阵标为完成。
+
+音乐设置的两个入口共用 `MusicSettingsContent`，建立 `KiyoriSettingsTheme`、不透明 Surface、
+折叠标题与系统返回处理。工作台内设置是局部覆盖状态，不改写 `MusicWorkspace.tab`，不压入主设置栈；
+底层业务页面保留组合和滚动状态，在设置显示时隐藏无障碍背景、释放歌词常亮。
+音乐与文件管理复用 `KiyoriModalNavigationDrawer` 的遮罩、动画和 Back 合同；抽屉宽度与品牌标题
+消费 AI/文件管理已有设计组件。该容器不持有业务导航状态。
+
+`MusicWorkspace.canEdit` 区分资料已读取和实际可写；加载或解密失败时禁止内存编辑与文件覆盖。
+播放历史等待资料读取后合并；收藏/列表达到上限明确失败，不静默挤出旧收藏。
+下载管理仅投影原下载 owner，前台周期刷新，取消与删除记录均调用其既有动作。
+音源自身 35 秒超时转换为可见失败，外层取消保持传播；音乐专属暂停由 `PlayerSession.pauseMusic`
+处理，解析期间取消音乐不暂停仍持有引擎的视频。

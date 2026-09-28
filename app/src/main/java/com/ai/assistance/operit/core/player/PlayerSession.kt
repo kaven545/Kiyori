@@ -760,6 +760,18 @@ internal class PlayerSession private constructor(context: Context) {
         else playMusic(saved.queue, saved.index, saved.repeat, saved.volume, saved.positionSeconds)
     }
 
+    /** 音乐解析时视频可能仍持有引擎；取消解析不能顺带暂停视频。 */
+    fun pauseMusic() {
+        requireMainThread()
+        if (_music.value.resolving && _state.value.presentation != PlayerPresentation.AUDIO_ONLY) {
+            musicResolveJob?.cancel()
+            musicRevision++
+            musicPlaybackGate.invalidate()
+            _music.value = _music.value.copy(resolving = false, suspended = true)
+            saveMusicSnapshot()
+        } else if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) setPaused(true)
+    }
+
     fun stopMusic() {
         requireMainThread()
         musicResolveJob?.cancel()

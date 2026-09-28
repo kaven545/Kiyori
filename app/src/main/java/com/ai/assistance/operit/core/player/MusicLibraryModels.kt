@@ -41,3 +41,15 @@ internal val MUSIC_PLATFORMS = linkedMapOf("wy" to "网易云", "tx" to "QQ 音�
 
 internal fun musicFileName(value: String): String = value.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
     .trim().trim('.').take(100).ifBlank { "音乐" }
+
+/** 只接受完整 ID 或网易云歌单链接，避免把分享文本中的日期、账号误认成歌单。 */
+internal fun musicPlaylistId(input: String): String? {
+    val value = input.trim()
+    if (value.matches(Regex("[1-9]\\d{2,19}"))) return value
+    val link = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(value)?.value ?: return null
+    val uri = runCatching { java.net.URI(link) }.getOrNull() ?: return null
+    if (uri.host?.lowercase() !in setOf("music.163.com", "y.music.163.com")) return null
+    val target = uri.rawFragment?.takeIf { it.startsWith("/playlist?") } ?: (uri.rawPath + "?" + uri.rawQuery.orEmpty())
+    if (!target.startsWith("/playlist?") && !target.startsWith("/m/playlist?")) return null
+    return Regex("(?:[?&])id=([1-9]\\d{2,19})(?:&|$)").find(target)?.groupValues?.get(1)
+}

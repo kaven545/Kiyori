@@ -25,6 +25,12 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private var sourceRevision = 0L
     var loaded by mutableStateOf(false); private set
     private var writable = false
+    val canEdit: Boolean get() = loaded && writable
+    private fun allowEdit(): Boolean {
+        if (canEdit) return true
+        error = if (loaded) "音乐资料读取失败，修改已阻止以保留原数据" else "音乐资料正在读取，请稍后重试"
+        return false
+    }
     var error by mutableStateOf<String?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
     var tab by mutableStateOf("搜索")
@@ -72,6 +78,8 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun text(key: String, default: String) = settings.optString(key, default)
     fun number(key: String, default: Double) = settings.optDouble(key, default)
     fun setting(key: String, value: Any) {
+        if (!allowEdit()) return
+
         settings = JSONObject(settings.toString()).put(key, value); persist()
     }
     fun dismissMessage() { error = null; notice = null }
@@ -87,40 +95,64 @@ internal class MusicWorkspace private constructor(private val context: Context) 
             catch (_: Exception) { error = "音乐资料保存失败，请检查存储空间" } }
     }
     fun toggleFavorite(track: MusicTrack) {
+        if (!allowEdit()) return
+
+        if (favorites.size >= 2000 && favorites.none { it.key == track.key }) {
+            error = "收藏已达 2000 首，请先移除部分收藏"; return
+        }
         favorites = if (favorites.any { it.key == track.key }) favorites.filterNot { it.key == track.key }
-            else (listOf(track) + favorites).take(2000)
+            else listOf(track) + favorites
         persist()
     }
-    fun clearHistory() { history = emptyList(); persist() }
+    fun clearHistory() {
+        if (!allowEdit()) return
+        history = emptyList(); persist() }
     fun createList(name: String) {
-        require(name.trim().isNotEmpty() && name.trim().length <= 80 && playlists.size < 100)
+        if (!allowEdit()) return
+
+        if (playlists.size >= 100) { error = "列表已达 100 个，请先移除部分列表"; return }
+        require(name.trim().isNotEmpty() && name.trim().length <= 80)
         val list = MusicUserList(UUID.randomUUID().toString(), name.trim(), emptyList())
         playlists = playlists + list; selectedList = list.id; persist()
     }
     fun renameList(id: String, name: String) {
+        if (!allowEdit()) return
+
         require(name.trim().isNotEmpty() && name.trim().length <= 80)
         playlists = playlists.map { if (it.id == id) it.copy(name = name.trim()) else it }; persist()
     }
-    fun deleteList(id: String) { playlists = playlists.filterNot { it.id == id }; if (selectedList == id) selectedList = ""; persist() }
+    fun deleteList(id: String) {
+        if (!allowEdit()) return
+        playlists = playlists.filterNot { it.id == id }; if (selectedList == id) selectedList = ""; persist() }
     fun addToList(id: String, track: MusicTrack) {
+        if (!allowEdit()) return
+
+        val target = playlists.firstOrNull { it.id == id } ?: return
+        if (target.tracks.size >= 2000 && target.tracks.none { it.key == track.key }) {
+            error = "该列表已达 2000 首，请先移除部分歌曲"; return
+        }
         playlists = playlists.map { list -> if (list.id != id) list else {
-            require(list.tracks.size < 2000 || list.tracks.any { it.key == track.key })
             list.copy(tracks = (listOf(track) + list.tracks).distinctBy { it.key })
         } }; persist()
     }
     fun removeFromList(id: String, track: MusicTrack) {
+        if (!allowEdit()) return
+
         playlists = playlists.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { item -> item.key == track.key }) else it }; persist()
     }
-    fun clearSearches() { searches = emptyList(); persist() }
+    fun clearSearches() {
+        if (!allowEdit()) return
+        searches = emptyList(); persist() }
     fun search(more: Boolean = false) {
         searchJob?.cancel(); val ticket = ++searchRevision
         val term = query.trim(); if (term.isEmpty()) { results = emptyList(); total = 0; page = 0; searching = false; return }
+        if (term.length > 200) { searching = false; error = "搜索词最多 200 个字符"; return }
         val source = platform
         val append = more && term == resultQuery && source == resultPlatform
         val next = if (append) page + 1 else 1
         if (!append) { results = emptyList(); total = 0; page = 0 }
         searching = true; error = null
-        if (flag("search.history")) { searches = (listOf(term) + searches.filterNot { it == term }).take(30); persist() }
+        if (canEdit && flag("search.history")) { searches = (listOf(term) + searches.filterNot { it == term }).take(30); persist() }
         searchJob = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { MusicCatalogApi.search(source, term, next) }
@@ -175,8 +207,12 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         val content = withContext(Dispatchers.IO) { MusicHttp.bytes(Request.Builder().url(parsed).build(), 256 * 1024).toString(Charsets.UTF_8) }
         importSource(content)
     }
-    fun enableSource(enable: Boolean) { check(!enable || script.isNotEmpty()); sourceRevision++; sourceEnabled = enable; persist() }
-    fun removeSource() { sourceRevision++; script = ""; sourceName = ""; sourceEnabled = false; sourceCapabilities = JSONObject(); persist() }
+    fun enableSource(enable: Boolean) {
+        if (!allowEdit()) return
+        check(!enable || script.isNotEmpty()); sourceRevision++; sourceEnabled = enable; persist() }
+    fun removeSource() {
+        if (!allowEdit()) return
+        sourceRevision++; script = ""; sourceName = ""; sourceEnabled = false; sourceCapabilities = JSONObject(); persist() }
 
     suspend fun resolve(track: MusicTrack, requestedQuality: String? = null): String {
         ready.await()
@@ -199,9 +235,16 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun requests(tracks: List<MusicTrack>) = tracks.take(2000).map { track -> PlayerMediaRequest(UUID.randomUUID().toString(),
         track.localUri.ifBlank { "music://${track.source}/${track.id}" }, track.title, source = PlayerMediaSource.MUSIC,
         artist = track.artist, persistPlaybackHistory = false, originalSource = track.json().toString(), originalSourceType = "music-track") }
-    fun played(track: MusicTrack) { history = (listOf(track) + history.filterNot { it.key == track.key }).take(500); persist() }
+    fun played(track: MusicTrack) {
+        scope.launch {
+            ready.await()
+            if (!allowEdit()) return@launch
+            history = (listOf(track) + history.filterNot { it.key == track.key }).take(500)
+            persist()
+        }
+    }
     suspend fun lyrics(track: MusicTrack): Pair<String, String> = withContext(Dispatchers.IO) {
-        if (track.source == "local") {
+        if (track.localUri.isNotBlank()) {
             val uri = Uri.parse(track.localUri)
             if (uri.scheme == "file") {
                 val audio = java.io.File(requireNotNull(uri.path)); val lrc = java.io.File(audio.parentFile, audio.nameWithoutExtension + ".lrc")
@@ -232,7 +275,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         sleepJob?.cancel(); sleepDeadline = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0
         if (minutes > 0) sleepJob = scope.launch { delay(minutes * 60_000L)
             val session = PlayerSession.getInstance(context)
-            if (session.state.value.presentation == PlayerPresentation.AUDIO_ONLY) session.setPaused(true)
+            session.pauseMusic()
             sleepDeadline = 0
         }
     }

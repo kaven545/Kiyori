@@ -414,6 +414,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/KiyoriFileManagerMinimizedIndicator.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicPlayerPage.kt",
         "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
         "PlayerActivity.kt",
@@ -424,6 +425,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
+        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicSettingsPage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"

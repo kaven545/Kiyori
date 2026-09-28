@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicLibraryPolicyTest {
+    @Test fun `playlist identity accepts canonical links and rejects unrelated numbers`() {
+        assertEquals("3778678", musicPlaylistId(" 3778678 "))
+        assertEquals("3778678", musicPlaylistId("分享歌单 https://music.163.com/#/playlist?id=3778678&userid=123"))
+        assertEquals("3778678", musicPlaylistId("https://y.music.163.com/m/playlist?id=3778678"))
+        assertNull(musicPlaylistId("2026 年的歌单"))
+        assertNull(musicPlaylistId("https://example.com/playlist?id=3778678"))
+        assertNull(musicPlaylistId("https://music.163.com/song?id=3778678"))
+        assertNull(musicPlaylistId("https://music.163.com/playlist?userid=3778678"))
+        assertNull(musicPlaylistId("https://music.163.com.evil.test/playlist?id=3778678"))
+    }
+
     @Test fun `lrc preserves repeated timestamps empty lines and offset`() {
         val lines = parseMusicLrc("[offset:-500]\n[00:02.50][00:04:25]你好\n[00:00.10]\n[00:61.00]invalid")
         assertEquals(listOf(0.0, 2.0, 3.75), lines.map { it.seconds })

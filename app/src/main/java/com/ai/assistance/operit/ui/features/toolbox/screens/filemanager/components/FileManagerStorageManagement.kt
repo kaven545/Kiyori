@@ -1,11 +1,6 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
 import androidx.compose.foundation.clickable
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,8 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -37,26 +30,11 @@ internal fun FileManagerModalStorageDrawer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val fraction by animateFloatAsState(if (isOpen) 1f else 0f, tween(240), label = "fileStorageDrawer")
-    val visible = isOpen || fraction > 0f
-    Box(modifier.fillMaxSize()) {
-        // 模态期间从无障碍树隐藏背景，避免读屏直接触发列表与工具栏。
-        Box(if (visible) Modifier.clearAndSetSemantics {} else Modifier) { content() }
-        if (visible) {
-            Box(Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f * fraction))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    onClickLabel = "关闭存储侧栏", onClick = { if (isOpen) onDismiss() }))
-            Box(Modifier.width(width).fillMaxHeight()
-                .graphicsLayer { translationX = -width.toPx() * (1f - fraction) }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    onClick = { /* 拦住抽屉空白区域，不能穿透遮罩。 */ })) {
-                drawerContent()
-            }
-        }
-    }
-    // 在背景内容之后注册，保证系统返回先关闭模态侧栏。
-    BackHandler(enabled = visible) { if (isOpen) onDismiss() }
+    com.ai.assistance.operit.ui.components.KiyoriModalNavigationDrawer(
+        isOpen = isOpen, width = width, onDismiss = onDismiss,
+        dismissLabel = "关闭存储侧栏", drawerContent = drawerContent,
+        modifier = modifier, content = content,
+    )
 }
 
 /** SAF 的 repo 名称是后端身份，侧栏别名只改变显示，不能借重命名撤销授权或改写路径。 */

@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriMusicNavigationTest {
+    @Test fun `music settings pop only their route and retain the settings origin`() {
+        val source = KiyoriSettingsNavigationState.start(KiyoriSettingsOrigin.BOTTOM_NAVIGATION, sessionId = "music-settings")
+        val music = source.push(com.kiyori.capability.settings.navigation.KiyoriSettingsRoute.MUSIC)
+        assertEquals(com.kiyori.capability.settings.navigation.KiyoriSettingsRoute.MUSIC, music.currentRoute)
+        assertEquals(source, music.popRoute())
+        val shell = KiyoriShellState(musicSessionOpen = true, settingsNavigation = music)
+        assertEquals(shell, restoreKiyoriShellState(shell.toKiyoriShellSaveableValues()))
+    }
+
     @Test fun `minimized music session survives navigation restoration`() {
         val source = KiyoriShellState(musicVisible = true, musicSessionOpen = true, toolboxSearching = true)
         val minimized = source.handleBack().state
