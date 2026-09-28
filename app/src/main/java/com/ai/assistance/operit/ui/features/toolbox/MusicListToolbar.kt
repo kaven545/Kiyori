@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +43,7 @@ internal fun MusicListToolbar(
             TextButton(onClick = onSelect) { Text("多选") }
         }
     }
-    if (searching || query.isNotEmpty()) OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    if (searching || query.isNotEmpty()) KiyoriSearchField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         singleLine = true, placeholder = { Text("筛选当前列表的歌曲、歌手或专辑") },
         trailingIcon = { IconButton(onClick = { onQuery(""); searching = false }) { Icon(Icons.Filled.Close, "清除列表筛选") } })
     if (selecting) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {

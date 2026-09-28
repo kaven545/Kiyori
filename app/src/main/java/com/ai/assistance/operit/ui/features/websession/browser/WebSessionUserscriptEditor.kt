@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
+import com.kiyori.design.theme.KiyoriSearchGeometry
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -435,7 +439,7 @@ private fun UserscriptEditorSearchBar(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(40.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -458,7 +462,7 @@ private fun UserscriptEditorSearchBar(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth().height(40.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -489,36 +493,7 @@ private fun UserscriptEditorCompactField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.height(40.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surface,
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-            singleLine = true,
-            textStyle =
-                TextStyle(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                ),
-            cursorBrush = SolidColor(WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon),
-            decorationBox = { innerTextField ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isBlank()) {
-                        Text(
-                            text = placeholder,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
-                        )
-                    }
-                    innerTextField()
-                }
-            },
-        )
-    }
+    KiyoriSearchField(value, onValueChange, modifier, placeholder = { Text(placeholder) })
 }
 
 @Composable

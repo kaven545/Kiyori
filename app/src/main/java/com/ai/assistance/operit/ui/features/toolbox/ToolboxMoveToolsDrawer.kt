@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,7 +53,7 @@ internal fun ToolboxMoveToolsDrawer(tools: List<ToolboxItem>, preferences: Toolb
                 }
             }) {
             ToolboxPreferenceNotice(preferences)
-            if (!choosingGroup) OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            if (!choosingGroup) KiyoriSearchField(value = query, onValueChange = { query = it }, singleLine = true,
                 enabled = enabled, label = { Text("搜索工具") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
             else Text("将所选 ${currentSelection.size} 个工具移到以下分组；常用保持不变。",
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)

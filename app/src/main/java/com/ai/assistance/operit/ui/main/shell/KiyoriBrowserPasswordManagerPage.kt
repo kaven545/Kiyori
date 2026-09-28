@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -370,14 +372,12 @@ private fun BrowserCredentialSearchField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    KiyoriSearchField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
         singleLine = true,
-        shape = RoundedCornerShape(14.dp),
         label = { Text("搜索网站或账号") },
-        colors = kiyoriSettingsOutlinedTextFieldColors(),
     )
 }
 

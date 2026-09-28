@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -297,7 +299,7 @@ private fun FileSettingsHiddenSheet(locations: Boolean, settings: FileManagerSet
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (locations) "隐藏的本地入口" else "手动隐藏清单") }, text = {
         Column(Modifier.heightIn(max = 440.dp)) {
             Text("${entries.size} 项 · 只改变侧栏或列表显示，不修改文件", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, label = { Text("筛选路径或名称") })
+            KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), singleLine = true, label = { Text("筛选路径或名称") })
             if (visible.isEmpty()) Text(if (entries.isEmpty()) "暂无记录" else "没有匹配项", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
                 items(visible) { entry ->

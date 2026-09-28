@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.components
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import android.net.Uri
@@ -1176,7 +1178,7 @@ private fun CharacterCardToolAccessDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 if (currentOptions.isNotEmpty()) {
-                    OutlinedTextField(
+                    KiyoriSearchField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -1204,7 +1206,6 @@ private fun CharacterCardToolAccessDialog(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },
-                        shape = RoundedCornerShape(10.dp)
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))

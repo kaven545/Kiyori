@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.components
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -191,7 +193,7 @@ internal fun UpstreamModelPickerSheet(
                 }
             }
 
-            OutlinedTextField(
+            KiyoriSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier =
@@ -224,7 +226,6 @@ internal fun UpstreamModelPickerSheet(
                     }
                 },
                 singleLine = true,
-                shape = KiyoriUiShapes.field
             )
 
             Row(

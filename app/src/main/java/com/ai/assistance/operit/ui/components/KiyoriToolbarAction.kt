@@ -12,9 +12,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.KiyoriSearchGeometry
 
 /** 功能语义统一，颜色使用主题解析后的图标色，动态色和深浅主题沿用唯一主题所有者。 */
 internal enum class KiyoriActionRole(val tone: KiyoriSemanticTone) {
@@ -41,6 +43,7 @@ internal fun KiyoriToolbarAction(
     loading: Boolean = false,
     showSelectionBackground: Boolean = true,
     contentColor: Color? = null,
+    iconSize: Dp = KiyoriSearchGeometry.icon.dp,
     onClick: () -> Unit,
 ) {
     val ink = contentColor ?: if (role == KiyoriActionRole.ERROR) MaterialTheme.colorScheme.error else kiyoriIconColors(icon, role.tone).icon
@@ -66,7 +69,7 @@ internal fun KiyoriToolbarAction(
             BadgedBox(badge = { if (badge) Badge() }) {
                 // 进行中的动作必须给出可见反馈：只禁用按钮会让人以为点击没有生效。
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = ink)
-                else Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
+                else Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize))
             }
         }
     }

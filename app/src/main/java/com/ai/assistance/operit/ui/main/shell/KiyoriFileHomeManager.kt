@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -255,7 +257,7 @@ private fun FileHomeApplicationPicker(added: Set<String>, onDismiss: () -> Unit,
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("添加应用文件") }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("搜索应用名称或包名") })
+            KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("搜索应用名称或包名") })
             when {
                 error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
                 apps == null -> LinearProgressIndicator(Modifier.fillMaxWidth())

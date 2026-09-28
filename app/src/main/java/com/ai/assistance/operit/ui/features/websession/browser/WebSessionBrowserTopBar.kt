@@ -92,6 +92,7 @@ import androidx.compose.ui.zIndex
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.resolveColors
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionIncognitoAvailability
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionProfile
@@ -234,7 +235,7 @@ internal fun WebSessionBrowserTopBar(
                     icon = Icons.Outlined.Refresh,
                     contentDescription = stringResource(R.string.web_session_refresh),
                     onClick = onRefresh,
-                    actionSizeDp = 48,
+                    actionSizeDp = KiyoriSearchGeometry.trailingAction,
                 )
             }
 
@@ -358,7 +359,7 @@ private fun BrowserChromeIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     actionSizeDp: Int = WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP,
-    iconSizeDp: Int = 21,
+    iconSizeDp: Int = KiyoriSearchGeometry.icon,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -432,8 +433,7 @@ internal fun WebSessionBrowserSearchScreen(
         remember {
             mutableStateOf(
                 (
-                    WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP +
-                        WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP * 2
+                    KiyoriSearchGeometry.barHeight
                 ).dp,
             )
         }
@@ -528,12 +528,14 @@ internal fun WebSessionBrowserSearchScreen(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.web_session_back),
                         onClick = ::closeSearch,
-                        modifier = Modifier.offset(y = 1.dp),
+                        modifier = Modifier.offset(y = ((KiyoriSearchGeometry.trailingAction - KiyoriSearchGeometry.leadingAction) / 2).dp),
                     )
                     Surface(
                         modifier =
                             Modifier
                                 .weight(1f)
+                                // 与普通顶栏的 48dp 操作垂直居中；多行只向下展开。
+                                .padding(vertical = ((KiyoriSearchGeometry.trailingAction - KiyoriSearchGeometry.fieldHeight) / 2).dp)
                                 // 顶边保持不动，新增文本行只推动底边和下方内容。
                                 .animateContentSize(
                                     animationSpec = tween(durationMillis = 150),
@@ -655,7 +657,7 @@ internal fun WebSessionBrowserSearchScreen(
                         contentDescription = stringResource(R.string.web_session_search_submit),
                         onClick = ::submitSearch,
                         iconSizeDp = WEB_SESSION_SEARCH_SCREEN_SUBMIT_ICON_SIZE_DP,
-                        modifier = Modifier.offset(y = 1.dp),
+                        actionSizeDp = KiyoriSearchGeometry.trailingAction,
                     )
                 }
 

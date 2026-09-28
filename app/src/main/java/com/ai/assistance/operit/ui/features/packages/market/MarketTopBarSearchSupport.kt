@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.packages.market
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.activity.compose.BackHandler
 
 import androidx.annotation.StringRes
@@ -163,7 +165,7 @@ private fun MarketTopBarSearchField(
         keyboardController?.show()
     }
 
-    TextField(
+    KiyoriSearchField(
         value = textFieldValue,
         onValueChange = { newValue ->
             textFieldValue = newValue
@@ -211,24 +213,5 @@ private fun MarketTopBarSearchField(
                 keyboardController?.hide()
             }
         ),
-        colors = TextFieldDefaults.colors(
-            focusedTextColor = contentColor,
-            unfocusedTextColor = contentColor,
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            errorContainerColor = Color.Transparent,
-            cursorColor = contentColor,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-            errorIndicatorColor = Color.Transparent,
-            focusedPlaceholderColor = contentColor.copy(alpha = 0.72f),
-            unfocusedPlaceholderColor = contentColor.copy(alpha = 0.72f),
-            focusedLeadingIconColor = contentColor.copy(alpha = 0.9f),
-            unfocusedLeadingIconColor = contentColor.copy(alpha = 0.9f),
-            focusedTrailingIconColor = contentColor.copy(alpha = 0.9f),
-            unfocusedTrailingIconColor = contentColor.copy(alpha = 0.9f)
-        )
     )
 }

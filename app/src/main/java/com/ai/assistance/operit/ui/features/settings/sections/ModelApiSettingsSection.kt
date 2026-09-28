@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.sections
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -2118,7 +2120,7 @@ private fun ApiProviderSelectionSheet(
                 )
                 
                 // 搜索框
-                OutlinedTextField(
+                KiyoriSearchField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = { Text(stringResource(R.string.search_providers), fontSize = 14.sp) },
@@ -2145,7 +2147,6 @@ private fun ApiProviderSelectionSheet(
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        shape = KiyoriUiShapes.field
                 )
 
                 // 提供商列表

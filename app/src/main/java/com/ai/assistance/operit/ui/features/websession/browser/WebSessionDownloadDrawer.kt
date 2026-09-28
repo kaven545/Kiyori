@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.kiyori.design.theme.KiyoriBrowserTheme
+
+import com.kiyori.design.theme.KiyoriSearchGeometry
+
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -38,10 +42,10 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.filled.CheckCircle
+
+
 import androidx.compose.material.icons.filled.Description
-
 import androidx.compose.material.icons.filled.Info
-
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 
 import androidx.compose.material.icons.filled.Warning
@@ -727,111 +731,114 @@ private fun DownloadSearchAndFilterBar(
     statusFilter: BrowserDownloadStatusFilter,
     onStatusFilterChange: (BrowserDownloadStatusFilter) -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = KiyoriUiShapes.control,
-            modifier = Modifier.fillMaxWidth().height(40.dp),
+    KiyoriBrowserTheme {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(start = 11.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shape = KiyoriUiShapes.field,
+                modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (query.isBlank()) {
-                        Text(
-                            text = "搜索文件名、来源或错误",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(start = 11.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isBlank()) {
+                            Text(
+                                text = "搜索文件名、来源或错误",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle =
+                                TextStyle(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp,
+                                ),
+                            cursorBrush = SolidColor(DownloadAccentColor),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle =
-                            TextStyle(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontSize = 14.sp,
-                            ),
-                        cursorBrush = SolidColor(DownloadAccentColor),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (query.isNotBlank()) {
-                    Box(
-                        modifier = Modifier.size(40.dp).clickable { onQueryChange("") },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "清除搜索",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    if (query.isNotBlank()) {
+                        Box(
+                            modifier = Modifier.size(32.dp).clickable { onQueryChange("") },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "清除搜索",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
-        }
-        if (tab == BrowserDownloadDrawerTab.DOWNLOADING) {
-            Spacer(modifier = Modifier.height(7.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                BrowserDownloadStatusFilter.entries.forEach { filter ->
-                    val selected = statusFilter == filter
-                    Surface(
-                        color =
-                            if (selected) {
-                                DownloadAccentColor.copy(alpha = 0.12f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            },
-                        shape = KiyoriUiShapes.control,
-                        border =
-                            BorderStroke(
-                                1.dp,
+            if (tab == BrowserDownloadDrawerTab.DOWNLOADING) {
+                Spacer(modifier = Modifier.height(7.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    BrowserDownloadStatusFilter.entries.forEach { filter ->
+                        val selected = statusFilter == filter
+                        Surface(
+                            color =
                                 if (selected) {
-                                    DownloadAccentColor.copy(alpha = 0.55f)
+                                    DownloadAccentColor.copy(alpha = 0.12f)
                                 } else {
-                                    MaterialTheme.colorScheme.outlineVariant
+                                    MaterialTheme.colorScheme.surfaceContainer
                                 },
-                            ),
-                        modifier =
-                            Modifier
-                                .height(32.dp)
-                                .clickable { onStatusFilterChange(filter) },
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = downloadStatusFilterLabel(filter),
-                                color =
+                            shape = KiyoriUiShapes.control,
+                            border =
+                                BorderStroke(
+                                    1.dp,
                                     if (selected) {
-                                        DownloadAccentColor
+                                        DownloadAccentColor.copy(alpha = 0.55f)
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        MaterialTheme.colorScheme.outlineVariant
                                     },
-                                fontSize = 12.sp,
-                                fontWeight =
-                                    if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
+                                ),
+                            modifier =
+                                Modifier
+                                    .height(32.dp)
+                                    .clickable { onStatusFilterChange(filter) },
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = downloadStatusFilterLabel(filter),
+                                    color =
+                                        if (selected) {
+                                            DownloadAccentColor
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    fontSize = 12.sp,
+                                    fontWeight =
+                                        if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
                         }
                     }
                 }

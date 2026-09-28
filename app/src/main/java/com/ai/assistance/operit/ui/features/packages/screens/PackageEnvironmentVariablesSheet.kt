@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.ui.features.packages.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
+
 import android.graphics.Color as AndroidColor
 import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
@@ -505,57 +508,14 @@ private fun PackageEnvironmentSearchField(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = KiyoriSemanticTone.CYAN.resolveColors()
-    Surface(
-        modifier = modifier.fillMaxWidth().height(40.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp),
-            )
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                singleLine = true,
-                textStyle =
-                    TextStyle(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                    ),
-                cursorBrush = SolidColor(colors.icon),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isBlank()) {
-                            Text(
-                                text = stringResource(R.string.pkg_env_search_hint),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-            )
-            if (value.isNotBlank()) {
-                IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.clear),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
+    KiyoriSearchField(
+        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
+        placeholder = { Text(stringResource(R.string.pkg_env_search_hint)) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+        trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
+            Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
+        } },
+    )
 }
 
 @Composable

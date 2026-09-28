@@ -1,10 +1,14 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.kiyori.design.theme.KiyoriBrowserTheme
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import com.ai.assistance.operit.ui.components.KiyoriSearchTopBar
+import com.kiyori.design.theme.KiyoriSearchGeometry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -191,9 +195,9 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 trailingAction = {
                     KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
                         enabled = !writing, loading = catalog.loading,
-                        contentColor = MaterialTheme.colorScheme.onSurface) { focus.clearFocus(); catalog.refresh() }
+                        contentColor = MaterialTheme.colorScheme.onBackground, iconSize = KiyoriSearchGeometry.icon.dp) { focus.clearFocus(); catalog.refresh() }
                 }) {
-                Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(start = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicTextField(query, { query = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(requester)
                         .semantics { contentDescription = "搜索文件名称或路径" },
                         singleLine = true, textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -203,7 +207,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             inner()
                         } })
-                    if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }) {
+                    if (query.isNotEmpty()) IconButton({ query = ""; requester.requestFocus() }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
                     } else Spacer(Modifier.width(12.dp))
                 }
@@ -376,12 +380,15 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
 @Composable
 internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backEnabled: Boolean = true,
     trailingAction: @Composable () -> Unit, searchContent: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel) }
-        Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface), content = searchContent)
-        trailingAction()
+    KiyoriBrowserTheme {
+        KiyoriSearchTopBar(leading = {
+            IconButton(onBack, enabled = backEnabled, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel, Modifier.size(KiyoriSearchGeometry.icon.dp))
+            }
+        }, trailing = trailingAction) {
+            Surface(Modifier.weight(1f), shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), content = searchContent)
+        }
     }
 }
 

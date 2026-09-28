@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.kiyori.design.theme.KiyoriSearchGeometry
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
@@ -27,8 +29,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -74,7 +76,7 @@ fun FileManagerTopBar(
                 windowInsets = WindowInsets.statusBars,
                 title = { Text("文件管理", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onExitFileManager) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页") }
+                    IconButton(onClick = onExitFileManager) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp)) }
                 },
                 actions = {
                     KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,

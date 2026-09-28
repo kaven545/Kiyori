@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+import androidx.compose.material.icons.outlined.Search
+
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -609,41 +613,14 @@ private fun BookmarkTopMenuItem(title: String, onClick: () -> Unit) {
 
 @Composable
 private fun BookmarkSearchField(value: String, onValueChange: (String) -> Unit, onClear: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(44.dp),
-        shape = KiyoriUiShapes.field,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isBlank()) {
-                            Text(
-                                "搜索书签标题、链接",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 15.sp,
-                            )
-                        }
-                        inner()
-                    }
-                },
-            )
-            if (value.isNotBlank()) {
-                IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Close, contentDescription = "清除书签搜索", modifier = Modifier.size(19.dp))
-                }
-            }
-        }
-    }
+    KiyoriSearchField(
+        value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = { Text("搜索书签标题、链接") },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+        trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
+            Icon(Icons.Outlined.Close, "清除书签搜索", Modifier.size(18.dp))
+        } },
+    )
 }
 
 @Composable

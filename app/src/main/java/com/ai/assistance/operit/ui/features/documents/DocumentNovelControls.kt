@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -166,7 +168,7 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
             DocumentIconButton(if (searchExpanded) "返回目录" else "返回阅读", Icons.AutoMirrored.Outlined.ArrowBack,
                 onClick = { if (searchExpanded) closeSearch() else onDismiss() })
             if (searchExpanded) {
-                TextField(query, { query = it.take(1024) }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
+                KiyoriSearchField(query, { query = it.take(1024) }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                     placeholder = { Text(if (tab == 0) "筛选章节" else "搜索全书") })

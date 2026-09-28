@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
+import androidx.compose.foundation.BorderStroke
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -362,53 +366,14 @@ private fun BrowserNetworkLogSearchField(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cyanColors = WebSessionBrowserMenuTone.NETWORK_LOG.resolveColors()
-    Surface(
-        modifier = modifier.fillMaxWidth().height(40.dp),
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp),
-            )
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                singleLine = true,
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
-                cursorBrush = SolidColor(cyanColors.icon),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isBlank()) {
-                            Text(
-                                text = stringResource(R.string.web_session_network_log_search_hint),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-            )
-            if (value.isNotBlank()) {
-                IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.clear),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
+    KiyoriSearchField(
+        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
+        placeholder = { Text(stringResource(R.string.web_session_network_log_search_hint)) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+        trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
+            Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
+        } },
+    )
 }
 
 @Composable

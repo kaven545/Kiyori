@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -182,7 +184,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         })
                         if (workspace.tab == "搜索" || workspace.tab == "本地音乐") {
                             val online = workspace.tab == "搜索"
-                            OutlinedTextField(if (online) workspace.query else localQuery,
+                            KiyoriSearchField(if (online) workspace.query else localQuery,
                                 { if (online) workspace.query = it else localQuery = it }, singleLine = true,
                                 placeholder = { Text(if (online) "搜索歌曲、歌手" else "搜索本地音乐文件") },
                                 leadingIcon = { Icon(Icons.Filled.Search, null) }, trailingIcon = {

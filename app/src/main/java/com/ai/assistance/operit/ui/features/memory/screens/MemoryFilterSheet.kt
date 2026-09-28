@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.memory.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -88,7 +90,7 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                 }
                 item { Text(stringResource(R.string.memory_tags), style = MaterialTheme.typography.titleSmall) }
                 if (tagOptions.size > 8 || tagQuery.isNotEmpty()) item {
-                    OutlinedTextField(value = tagQuery, onValueChange = { tagQuery = it }, placeholder = { Text(stringResource(R.string.library_find_tag)) }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.field)
+                    KiyoriSearchField(value = tagQuery, onValueChange = { tagQuery = it }, placeholder = { Text(stringResource(R.string.library_find_tag)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 item { TagChoice(stringResource(R.string.library_all_tags), state.tagFilter == null) { viewModel.setTagFilter(null) } }
                 items(matchingTags, key = { it }) { tag ->

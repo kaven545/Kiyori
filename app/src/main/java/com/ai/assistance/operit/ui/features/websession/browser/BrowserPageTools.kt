@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
@@ -162,7 +164,7 @@ private fun BrowserFindDialog(webView: WebView, documentKey: String, onDismiss: 
     }
     LaunchedEffect(query) { if (query.isBlank()) { webView.clearMatches(); matches = "输入要查找的文字" } else webView.findAllAsync(query) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("页内查找") }, text = {
-        Column { OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("查找文字") }); Text(matches) }
+        Column { KiyoriSearchField(query, { query = it }, singleLine = true, label = { Text("查找文字") }); Text(matches) }
     }, confirmButton = { Row {
         TextButton(onClick = { webView.findNext(false) }, enabled = query.isNotBlank()) { Text("上一项") }
         TextButton(onClick = { webView.findNext(true) }, enabled = query.isNotBlank()) { Text("下一项") }

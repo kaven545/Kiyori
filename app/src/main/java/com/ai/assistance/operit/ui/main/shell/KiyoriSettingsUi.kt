@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.kiyori.design.theme.KiyoriUiShapes
+
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
@@ -53,7 +57,6 @@ import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.design.theme.KiyoriUiShapes
 
 internal const val KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP = 16
 internal const val KIYORI_SETTINGS_SELECTION_CORNER_RADIUS_DP = 26
@@ -284,14 +287,12 @@ private fun KiyoriSettingsSelectionSheetContent(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
             )
             if (searchable) {
-                OutlinedTextField(
+                KiyoriSearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
                     placeholder = { Text("搜索名称") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    shape = KiyoriUiShapes.field,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                 )
             }

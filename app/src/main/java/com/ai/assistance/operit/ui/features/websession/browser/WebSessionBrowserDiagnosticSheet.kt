@@ -1,5 +1,11 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.kiyori.design.theme.KiyoriBrowserTheme
+
+import com.kiyori.design.theme.KiyoriSearchGeometry
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -363,48 +369,49 @@ private fun DiagnosticSearchField(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth().height(40.dp),
-        shape = KiyoriUiShapes.field,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp),
-            )
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                singleLine = true,
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().icon),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isBlank()) {
-                            Text(
-                                text = stringResource(R.string.web_session_diagnostics_search_hint),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                            )
+    KiyoriBrowserTheme {
+        Surface(modifier = modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp),
+            shape = KiyoriUiShapes.field,
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp),
+                )
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    singleLine = true,
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(WebSessionBrowserMenuTone.DIAGNOSTICS.resolveColors().icon),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (value.isBlank()) {
+                                Text(
+                                    text = stringResource(R.string.web_session_diagnostics_search_hint),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            innerTextField()
                         }
-                        innerTextField()
+                    },
+                )
+                if (value.isNotBlank()) {
+                    IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.clear),
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
-                },
-            )
-            if (value.isNotBlank()) {
-                IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.clear),
-                        modifier = Modifier.size(16.dp),
-                    )
                 }
             }
         }

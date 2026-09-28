@@ -4,6 +4,29 @@ status: verification_pending
 
 # 全软件图标语义配色优化
 
+## 第六轮：浏览器基准顶栏与紧凑搜索框
+
+2026-09-28 以 `main@c8891d7c` 的浏览器顶栏为视觉基准，统一搜索框与两侧操作的尺寸、位置和主题颜色。
+
+- 范围：浏览器及全屏搜索、文件与文档搜索、工具箱搜索，以及列表、抽屉、设置和 AI 页面中的搜索输入。
+- 基准：搜索框 42dp、左右外边距 8dp、槽位间隙 6dp、返回槽位 40dp、右操作槽位 48dp、图标 21dp；单行顶栏 64dp，不含系统栏。
+- 配色：主题 `background`、`outline`、`onSurface` 和 `onSurfaceVariant`；避免使用正文黑色描边。
+- 计划：提取共享几何及紧凑输入组件，接入搜索入口，审查 IME/清空/返回及大字体边界，串行构建 Debug，精确提交并核对远端。
+- 非目标：不改变搜索/索引/导航/持久化，不处理一般表单和多行 AI 提示输入，不操作设备；起点的 5 个抽屉及文档修改保留在原工作区。
+- 回滚：本轮独立提交，无数据迁移。设备明暗主题、字体缩放及触控验收保持 `verification_pending`。
+- 当前状态：实现及本地验证完成，设备视觉与触控保持 `verification_pending`。
+
+### 本轮交付证据
+
+- `KiyoriSearchGeometry` 提取浏览器原有几何；文件、文档、工具箱全屏搜索采用统一槽位，浏览器全屏搜索右槽位从 40dp 对齐至 48dp，输入上下位置与普通顶栏一致。
+- 普通搜索和筛选输入、书签/历史/扩展抽屉、正文查找、音乐、日志与设置复用 `KiyoriSearchField`；异步搜索保留原加载/错误状态，默认视觉高度 42dp。普通表单、多行模拟问题及首页复合卡片不改。
+- 组件局部复用浏览器明暗主题，避免设置主题覆写 `outline` 后产生颜色差异；正文使用主题前景，边框不使用正文黑色。
+- 设置折叠顶栏由 56dp 对齐为 64dp，大标题展开仍保留；工具栏共享图标改为 21dp，按钮原点击容器和回调保留。
+- `:app:testDebugUnitTest` 定向运行 `KiyoriSettingsPagesTest`、`KiyoriFileSearchSelectionTest`、`WebSessionSearchUiPolicyTest`：3 个套件、35 项、0 失败/错误。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 及单启动器、脚本代理、播放器打包检查通过。APK 为 `com.kiyori`、`45 / 0.1.0`，596,577,691 字节。
+- `check_formal_readiness.py --repository . --require-main`、`git diff --check` 通过；`check_documentation.py --base c8891d7c8c87cca033ac2f94515e0cccaa8db80a`：542 文件、0 问题。
+- 本轮未安装设备、未执行设备截图/输入法/大字体/TalkBack、完整 Lint、Release 或远端 CI；下一步在目标设备对照浏览器、文件、文档和工具箱验证进入/退出搜索、明暗主题及长网址输入。
+
 ## 第五轮：AI 抽屉角色消歧与浏览器蓝色身份统一
 
 ### 后续细节修订

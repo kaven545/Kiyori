@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.memory.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -144,17 +146,14 @@ internal fun MemoryLibraryContent(
                     }
                 }
             }
-            TextField(value = state.searchQuery, onValueChange = viewModel::onSearchQueryChange,
+            KiyoriSearchField(value = state.searchQuery, onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = { Text(stringResource(when {
                     knowledge -> R.string.library_search_in_knowledge
                     diary -> R.string.library_search_in_diaries
                     else -> R.string.library_search_in_memories
                 }), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                textStyle = MaterialTheme.typography.bodyMedium, shape = KiyoriUiShapes.field,
-                colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                textStyle = MaterialTheme.typography.bodyMedium,
                 singleLine = true,
                 leadingIcon = { IconButton(onClick = search) { Icon(Icons.Outlined.Search, stringResource(R.string.library_search_action)) } },
                 trailingIcon = { if (state.searchQuery.isNotEmpty()) IconButton(onClick = {

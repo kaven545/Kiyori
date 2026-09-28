@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1798,7 +1800,7 @@ internal fun SpeechServicesSettingsScreen(
                                         title = { Text(stringResource(R.string.speech_services_openai_voice_select)) },
                                         text = {
                                             Column {
-                                                OutlinedTextField(
+                                                KiyoriSearchField(
                                                     value = openAiRealtimeVoiceSearchQuery,
                                                     onValueChange = { openAiRealtimeVoiceSearchQuery = it },
                                                     label = { Text(stringResource(R.string.search)) },
@@ -1820,7 +1822,7 @@ internal fun SpeechServicesSettingsScreen(
                                                         }
                                                     },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    singleLine = true
+                                                    singleLine = true,
                                                 )
 
                                                 Spacer(modifier = Modifier.height(8.dp))
@@ -2017,7 +2019,7 @@ internal fun SpeechServicesSettingsScreen(
                                         title = { Text(stringResource(R.string.speech_services_openai_model_select)) },
                                         text = {
                                             Column {
-                                                OutlinedTextField(
+                                                KiyoriSearchField(
                                                     value = openAiModelSearchQuery,
                                                     onValueChange = { openAiModelSearchQuery = it },
                                                     label = { Text(stringResource(R.string.search_models)) },
@@ -2039,7 +2041,7 @@ internal fun SpeechServicesSettingsScreen(
                                                         }
                                                     },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    singleLine = true
+                                                    singleLine = true,
                                                 )
 
                                                 Spacer(modifier = Modifier.height(8.dp))
@@ -2210,7 +2212,7 @@ internal fun SpeechServicesSettingsScreen(
                                         title = { Text(stringResource(R.string.speech_services_openai_voice_select)) },
                                         text = {
                                             Column {
-                                                OutlinedTextField(
+                                                KiyoriSearchField(
                                                     value = openAiVoiceSearchQuery,
                                                     onValueChange = { openAiVoiceSearchQuery = it },
                                                     label = { Text(stringResource(R.string.search)) },
@@ -2232,7 +2234,7 @@ internal fun SpeechServicesSettingsScreen(
                                                         }
                                                     },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    singleLine = true
+                                                    singleLine = true,
                                                 )
 
                                                 Spacer(modifier = Modifier.height(8.dp))

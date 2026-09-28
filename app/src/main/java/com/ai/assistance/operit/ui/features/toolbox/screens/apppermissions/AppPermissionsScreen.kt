@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.apppermissions
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import android.content.Context
@@ -318,10 +320,10 @@ fun AppPermissionsScreen(navController: NavController) {
                                                         ),
                                         verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedTextField(
+                                    KiyoriSearchField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
-                                            modifier = Modifier.weight(1f).height(56.dp),
+                                            modifier = Modifier.weight(1f),
                                             placeholder = { Text(context.getString(R.string.file_manager_search_hint)) },
                                             leadingIcon = {
                                                 Icon(
@@ -341,22 +343,6 @@ fun AppPermissionsScreen(navController: NavController) {
                                             },
                                             singleLine = true,
                                             maxLines = 1,
-                                            shape = KiyoriUiShapes.field,
-                                            colors =
-                                                    OutlinedTextFieldDefaults.colors(
-                                                            focusedContainerColor =
-                                                                    colorScheme.surfaceVariant.copy(
-                                                                            alpha = 0.3f
-                                                                    ),
-                                                            unfocusedContainerColor =
-                                                                    colorScheme.surfaceVariant.copy(
-                                                                            alpha = 0.3f
-                                                                    ),
-                                                            unfocusedBorderColor =
-                                                                    colorScheme.surfaceVariant.copy(
-                                                                            alpha = 0.5f
-                                                                    )
-                                                    )
                                     )
 
                                     Spacer(modifier = Modifier.width(8.dp))

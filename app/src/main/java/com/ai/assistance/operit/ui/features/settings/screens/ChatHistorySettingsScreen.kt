@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import kotlinx.serialization.json.Json
+
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -68,7 +72,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 /**
  * 无绑定工作区信息
@@ -1304,14 +1307,14 @@ private fun ChatHistoryBatchSelectorCard(
                 icon = Icons.AutoMirrored.Filled.PlaylistAddCheck
             )
 
-            OutlinedTextField(
+            KiyoriSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 placeholder = { Text(context.getString(R.string.search_by_title_group_card)) },
                 label = { Text(context.getString(R.string.filter_chat_history)) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
 
             if (chatHistories.isEmpty()) {

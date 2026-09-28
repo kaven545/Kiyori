@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
@@ -71,12 +73,12 @@ fun SearchDialog(showDialog: Boolean, searchQuery: String, onQueryChange: (Strin
             }
         }) { dismiss ->
             FileManagerFormSection("名称与范围", "返回不保存修改；开始搜索后可在结果页查看进度、停止或修改条件。")
-            OutlinedTextField(value = draftQuery, onValueChange = ::changeQuery,
+            KiyoriSearchField(value = draftQuery, onValueChange = ::changeQuery,
                 label = { Text("文件或文件夹名称") }, placeholder = { Text(when (draftForm.nameMode) {
                     FileSearchNameMode.CONTAINS -> "名称包含，可留空仅按高级条件查找"
                     FileSearchNameMode.GLOB -> "例如 *.pdf、照片?.jpg"
                     FileSearchNameMode.REGEX -> "例如 (?i)report.*\\.txt$"
-                }) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = KiyoriUiShapes.field,
+                }) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { if (validation == null && submitted == null && !historyAfterClose) { submitted = draftQuery to draftForm; dismiss() } }))
             SearchCheckRow("搜索子目录", draftForm.recursive) { changeForm(draftForm.copy(recursive = it)) }

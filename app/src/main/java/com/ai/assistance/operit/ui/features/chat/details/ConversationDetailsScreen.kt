@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.details
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -557,56 +559,14 @@ private fun AuditSearchBar(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
-    Surface(
-        modifier = modifier,
-        shape = KiyoriUiShapes.field,
-        color = colors.cardBackground,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = colors.mutedIcon,
-                modifier = Modifier.size(20.dp),
-            )
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.primaryText),
-                decorationBox = { innerTextField ->
-                    if (value.isBlank()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.secondaryText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    innerTextField()
-                },
-            )
-            if (value.isNotBlank()) {
-                IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.clear),
-                        tint = colors.mutedIcon,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
+    KiyoriSearchField(
+        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+        trailingIcon = { if (value.isNotBlank()) IconButton(onClick = { onValueChange("") }) {
+            Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
+        } },
+    )
 }
 
 @Composable

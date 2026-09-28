@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1042,7 +1044,7 @@ private fun AdBlockSearchAndAddSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            KiyoriSearchField(
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f),

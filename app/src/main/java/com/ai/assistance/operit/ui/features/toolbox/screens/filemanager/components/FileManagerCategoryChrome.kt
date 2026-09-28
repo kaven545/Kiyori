@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.kiyori.design.theme.KiyoriSearchGeometry
+
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import com.kiyori.capability.files.FileManagerCategory
@@ -59,7 +63,7 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
         windowInsets = WindowInsets.statusBars,
         expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
         title = { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级") } },
+        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
         actions = {
             KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
             KiyoriToolbarAction(Icons.Outlined.Tune, "筛选${label}", KiyoriActionRole.ORGANIZE, selected = hasFilter, badge = hasFilter, onClick = onFilter)
@@ -200,7 +204,7 @@ internal fun FileManagerCategorySearchDrawer(category: FileManagerCategory, quer
         }
     }) { dismiss ->
         FileManagerFormSection("名称或路径", "匹配当前范围及子文件夹中的${label}，不区分大小写。")
-        OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), singleLine = true, shape = KiyoriUiShapes.field,
+        KiyoriSearchField(draft, { draft = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("名称或路径包含") }, placeholder = { Text(if (label == "文件") "例如文件名或 Download" else "例如名称或 .${category.formats.first()}") },
             leadingIcon = { Icon(Icons.Outlined.Search, null, tint = kiyoriIconColor(Icons.Outlined.Search)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

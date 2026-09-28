@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import androidx.compose.foundation.background
@@ -188,7 +190,7 @@ fun MnnModelDownloadScreen(
                             color = settingsColors.pageBackground,
                             shadowElevation = 0.dp,
                         ) {
-                            OutlinedTextField(
+                            KiyoriSearchField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 modifier = Modifier
@@ -210,11 +212,6 @@ fun MnnModelDownloadScreen(
                                 keyboardActions = KeyboardActions(
                                     onSearch = { keyboardController?.hide() }
                                 ),
-                                shape =
-                                    RoundedCornerShape(
-                                        KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp
-                                    ),
-                                colors = kiyoriSettingsOutlinedTextFieldColors(),
                             )
                         }
                         

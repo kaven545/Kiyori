@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -795,7 +797,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                             "最多保留 1000 条，核心重复输出按一秒窗口合并，请求失败逐条保留。" +
                             "顶部复制和导出包含全部记录，按发生顺序排列，不受筛选影响。凭据、私有路径和订阅地址已遮蔽。",
                 ) {
-                    OutlinedTextField(
+                    KiyoriSearchField(
                         value = logSearchQuery,
                         onValueChange = { logSearchQuery = it },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
@@ -894,7 +896,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                             modifier = Modifier.padding(18.dp),
                         )
                     } else {
-                        OutlinedTextField(
+                        KiyoriSearchField(
                             value = nodeSearchQuery,
                             onValueChange = { nodeSearchQuery = it },
                             singleLine = true,
@@ -904,7 +906,6 @@ internal fun KiyoriNetworkProxySettingsPage(
                             trailingIcon = if (nodeSearchQuery.isBlank()) null else {
                                 { IconButton(onClick = { nodeSearchQuery = "" }) { Icon(Icons.Outlined.Clear, contentDescription = "清除搜索") } }
                             },
-                            colors = kiyoriSettingsOutlinedTextFieldColors(),
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                         NetworkProxyGroupTabs(
@@ -1048,7 +1049,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                     title = "规则管理",
                     description = "自定义规则优先于当前订阅规则；订阅更新会覆盖订阅规则编辑，不影响自定义规则。",
                 ) {
-                    OutlinedTextField(
+                    KiyoriSearchField(
                         value = ruleSearchQuery,
                         onValueChange = { ruleSearchQuery = it },
                         singleLine = true,
@@ -1058,7 +1059,6 @@ internal fun KiyoriNetworkProxySettingsPage(
                         trailingIcon = if (ruleSearchQuery.isBlank()) null else {
                             { IconButton(onClick = { ruleSearchQuery = "" }) { Icon(Icons.Outlined.Clear, contentDescription = "清除搜索") } }
                         },
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }

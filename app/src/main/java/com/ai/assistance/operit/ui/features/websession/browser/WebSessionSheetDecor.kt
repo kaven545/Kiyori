@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -195,13 +198,11 @@ internal fun WebSessionSearchField(
     tone: KiyoriSemanticTone,
     modifier: Modifier = Modifier,
 ) {
-    val colors = tone.resolveColors()
     WebSessionSearchFieldContent(
         value = value,
         onValueChange = onValueChange,
         onClear = onClear,
         placeholder = placeholder,
-        cursorColor = colors.icon,
         modifier = modifier,
     )
 }
@@ -215,13 +216,11 @@ internal fun WebSessionSearchField(
     tone: WebSessionBrowserMenuTone,
     modifier: Modifier = Modifier,
 ) {
-    val colors = tone.resolveColors()
     WebSessionSearchFieldContent(
         value = value,
         onValueChange = onValueChange,
         onClear = onClear,
         placeholder = placeholder,
-        cursorColor = colors.icon,
         modifier = modifier,
     )
 }
@@ -232,59 +231,16 @@ private fun WebSessionSearchFieldContent(
     onValueChange: (String) -> Unit,
     onClear: () -> Unit,
     placeholder: String,
-    cursorColor: Color,
     modifier: Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth().height(40.dp),
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp),
-            )
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                singleLine = true,
-                textStyle =
-                    TextStyle(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                    ),
-                cursorBrush = SolidColor(cursorColor),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isBlank()) {
-                            Text(
-                                text = placeholder,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-            )
-            if (value.isNotBlank()) {
-                IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.clear),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
+    KiyoriSearchField(
+        value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+        trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
+            Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
+        } },
+    )
 }
 
 @Composable

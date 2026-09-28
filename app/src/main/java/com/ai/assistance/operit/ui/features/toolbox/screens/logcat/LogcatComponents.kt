@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.logcat
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -140,69 +142,7 @@ fun CompactSearchField(
         leadingIcon: @Composable (() -> Unit)? = null,
         trailingIcon: @Composable (() -> Unit)? = null
 ) {
-    val textColor = MaterialTheme.colorScheme.onSurface
-    val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-    val backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-
-    // 自定义输入框布局
-    Row(
-            modifier =
-                    modifier.heightIn(min = 40.dp)
-                            .background(color = backgroundColor, shape = KiyoriUiShapes.field)
-                            .border(
-                                    width = 1.dp,
-                                    color = borderColor,
-                                    shape = KiyoriUiShapes.field
-                            )
-                            .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 前置图标
-        if (leadingIcon != null) {
-            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                leadingIcon()
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-        }
-
-        // 文本输入区域
-        Box(
-                modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-                contentAlignment = Alignment.CenterStart
-        ) {
-            BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    textStyle =
-                            TextStyle(
-                                    color = textColor,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Normal
-                            ),
-                    modifier = Modifier.fillMaxWidth(),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
-            )
-
-            // 显示提示文本
-            if (value.isEmpty()) {
-                Text(
-                        text = placeholder,
-                        color = placeholderColor,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal
-                )
-            }
-        }
-
-        // 后置图标
-        if (trailingIcon != null) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                trailingIcon()
-            }
-        }
-    }
+    KiyoriSearchField(value, onValueChange, modifier, placeholder = { Text(placeholder) },
+        leadingIcon = leadingIcon, trailingIcon = trailingIcon)
 }
 

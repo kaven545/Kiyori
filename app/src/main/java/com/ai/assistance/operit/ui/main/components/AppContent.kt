@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.components
 
+import com.kiyori.design.theme.KiyoriSearchGeometry
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.setValue
+import com.ai.assistance.operit.ui.components.CustomScaffold
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -84,8 +88,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.runtime.setValue
-import com.ai.assistance.operit.ui.components.CustomScaffold
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
 import com.ai.assistance.operit.api.chat.AIForegroundService
@@ -340,7 +342,8 @@ fun AppContent(
                                     showNavigationMenu -> stringResource(id = R.string.menu)
                                     else -> stringResource(R.string.app_content_navigate_back)
                                 },
-                                tint = appBarContentColor
+                                tint = appBarContentColor,
+                                modifier = Modifier.size(KiyoriSearchGeometry.icon.dp)
                             )
                         }
                     },

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import com.kiyori.design.theme.kiyoriSurfaceColors
@@ -741,7 +743,7 @@ fun PackageSelectorDialog(
                     Column(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())
                     ) {
-                        OutlinedTextField(
+                        KiyoriSearchField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
@@ -764,7 +766,7 @@ fun PackageSelectorDialog(
                                         }
                                     }
                                 },
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                         )
 
                         if (filteredPackageOptions.isEmpty()) {

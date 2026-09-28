@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 
 internal enum class KiyoriSettingsNavigationIcon {
@@ -81,9 +82,9 @@ internal fun calculateKiyoriSettingsHeaderFrame(
 ): KiyoriCollapsingSettingsHeaderFrame {
     require(collapseProgress in 0f..1f) { "collapseProgress must be within 0..1" }
     return KiyoriCollapsingSettingsHeaderFrame(
-        contentHeightDp = lerpFloat(128f, 56f, collapseProgress),
-        titleStartDp = lerpFloat(32f, 56f, collapseProgress),
-        titleTopDp = lerpFloat(60f, 16f, collapseProgress),
+        contentHeightDp = lerpFloat(128f, KiyoriSearchGeometry.barHeight.toFloat(), collapseProgress),
+        titleStartDp = lerpFloat(32f, 54f, collapseProgress),
+        titleTopDp = lerpFloat(60f, 20f, collapseProgress),
         titleFontSizeSp = lerpFloat(26f, 20f, collapseProgress),
     )
 }
@@ -261,7 +262,7 @@ internal fun KiyoriCollapsingSettingsHeader(
                 onClick = onBack,
                 modifier =
                     Modifier
-                        .offset(x = 8.dp, y = statusBarHeight + 4.dp)
+                        .offset(x = 4.dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
                         .size(48.dp),
             ) {
                 Icon(
@@ -277,7 +278,7 @@ internal fun KiyoriCollapsingSettingsHeader(
                             KiyoriSettingsNavigationIcon.MENU -> "菜单"
                         },
                     tint = colors.primaryText,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
                 )
             }
         }
@@ -312,7 +313,7 @@ internal fun KiyoriCollapsingSettingsHeader(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-8).dp, y = statusBarHeight + 4.dp)
+                        .offset(x = (-8).dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
                         .size(width = headerActionWidth, height = 48.dp),
                 contentAlignment = Alignment.Center,
             ) {

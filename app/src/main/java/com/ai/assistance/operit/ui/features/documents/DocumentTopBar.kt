@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.ai.assistance.operit.ui.main.shell.KiyoriFileSearchTopBar
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriSearchGeometry
 
 /** 与 FileManagerTopBar 使用同一主题、字号、默认高度和返回按钮；安全区由工作台外层消费一次。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,7 +34,7 @@ internal fun DocumentTopBar(title: String, onBack: () -> Unit, backEnabled: Bool
                 subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } },
-            navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+            navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
             actions = actions)
     }
     if (inheritTheme) bar() else KiyoriBrowserTheme(content = bar)
@@ -45,9 +46,9 @@ internal fun DocumentLibraryTopBar(count: Int, onBack: () -> Unit, onSearch: () 
     KiyoriBrowserTheme {
         KiyoriFileSearchTopBar(onBack, "返回", backEnabled,
             trailingAction = { DocumentOpenedButton(count, onWindows) }) {
-            Row(Modifier.clickable(role = Role.Button, onClick = onSearch).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            Row(Modifier.clickable(role = Role.Button, onClick = onSearch).heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(horizontal = 11.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("搜索文档", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -58,6 +59,6 @@ internal fun DocumentLibraryTopBar(count: Int, onBack: () -> Unit, onSearch: () 
 @Composable
 internal fun DocumentOpenedButton(count: Int, onClick: () -> Unit) {
     IconButton(onClick, modifier = Modifier.semantics { contentDescription = "已打开，${count} 份文档" }) {
-        WebSessionBrowserWindowCountIcon(count)
+        WebSessionBrowserWindowCountIcon(count, Modifier.size(KiyoriSearchGeometry.icon.dp))
     }
 }

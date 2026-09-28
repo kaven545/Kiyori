@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.about.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import android.content.Intent
@@ -119,7 +121,7 @@ internal fun KiyoriOpenSourceLicensesPage(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                OutlinedTextField(
+                KiyoriSearchField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.ui.features.toolbox
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+import com.ai.assistance.operit.ui.components.KiyoriSearchTopBar
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import androidx.activity.compose.BackHandler
@@ -194,23 +197,22 @@ internal fun ToolboxPage(
                             }
                         }
                     },
-                ) else TopAppBar(
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    title = {
-                        ToolboxSearchField(query, { query = it }, requester, onSearch = { focus.clearFocus() })
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { closeSearch() }) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "退出搜索")
-                        }
-                    },
-                    actions = {
+                ) else KiyoriSearchTopBar(
+                    leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "退出搜索", Modifier.size(21.dp))
+                    } },
+                    trailing = {
                         if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
-                            Icon(Icons.Outlined.Close, "清空搜索", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(21.dp))
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = LocalKiyoriSettingsColors.current.pageBackground),
-                )
+                ) {
+                    KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
+                        .semantics { contentDescription = "搜索工具" },
+                        placeholder = { Text("搜索名称或用途") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                }
                 ToolboxPreferenceNotice(preferences)
                 val matches = remember(tools, query, display) {
                     searchToolboxItems(tools, display, query)
@@ -427,33 +429,6 @@ private fun ToolboxMenuAction(label: String, icon: ImageVector,
         Spacer(Modifier.width(12.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ToolboxSearchField(query: String, onQueryChange: (String) -> Unit, requester: FocusRequester, onSearch: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    // 收紧内边距而非裁切 TextField：保留文字选择、IME 和大字体自然增高。
-    BasicTextField(value = query, onValueChange = onQueryChange, singleLine = true,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(requester)
-            .semantics { contentDescription = "搜索工具" },
-        interactionSource = interactionSource,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-        decorationBox = { innerTextField ->
-            TextFieldDefaults.DecorationBox(value = query, innerTextField = innerTextField, enabled = true, singleLine = true,
-                visualTransformation = VisualTransformation.None, interactionSource = interactionSource,
-                placeholder = { Text("搜索名称或用途", style = MaterialTheme.typography.bodyMedium) },
-                shape = MaterialTheme.shapes.large,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-        })
 }
 
 @Composable

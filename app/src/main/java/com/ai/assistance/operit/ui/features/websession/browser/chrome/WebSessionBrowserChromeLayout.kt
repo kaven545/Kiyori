@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.websession.browser.chrome
 
+import com.kiyori.design.theme.KiyoriSearchGeometry
+
 import androidx.compose.runtime.Immutable
 import com.ai.assistance.operit.ui.components.resolveKiyoriBottomDrawerPartialFraction
 
@@ -35,11 +37,11 @@ internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_HEIGHT_DP = 36
 internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_ICON_SIZE_DP = 22
 internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT = 2
 internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_CENTER_SLOT_WEIGHT = 1
-internal const val WEB_SESSION_BROWSER_TOP_HORIZONTAL_PADDING_DP = 8
-internal const val WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP = 8
-internal const val WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP = 40
-internal const val WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP = 42
-internal const val WEB_SESSION_BROWSER_TOP_GAP_DP = 6
+internal const val WEB_SESSION_BROWSER_TOP_HORIZONTAL_PADDING_DP = KiyoriSearchGeometry.horizontalPadding
+internal const val WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP = KiyoriSearchGeometry.verticalPadding
+internal const val WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP = KiyoriSearchGeometry.leadingAction
+internal const val WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP = KiyoriSearchGeometry.fieldHeight
+internal const val WEB_SESSION_BROWSER_TOP_GAP_DP = KiyoriSearchGeometry.gap
 
 @Immutable
 internal data class WebSessionBrowserChromeLayout(

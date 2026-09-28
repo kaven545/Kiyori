@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyListState
@@ -650,7 +652,7 @@ private fun DocumentViewerFindBar(mode: DocumentViewerMode, search: DocumentSear
     onSelect: (Int) -> Unit, onClose: () -> Unit, onReplaceCurrent: () -> Unit, onReplaceAll: () -> Unit) {
     val active = mode == DocumentViewerMode.EDIT || enabled
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-        OutlinedTextField(search.query, { onSearch(search.copy(query = it)) }, Modifier.fillMaxWidth(), singleLine = true,
+        KiyoriSearchField(search.query, { onSearch(search.copy(query = it)) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("查找文字") }, trailingIcon = { DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose) })
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
