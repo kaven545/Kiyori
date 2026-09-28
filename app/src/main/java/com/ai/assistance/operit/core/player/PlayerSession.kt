@@ -755,8 +755,7 @@ internal class PlayerSession private constructor(context: Context) {
         check(saved.queue.isNotEmpty()) { "没有可恢复的音乐队列" }
         if (saved.resolving) return
         if (saved.ended) playMusic(saved.queue, saved.index, saved.repeat, saved.volume)
-        else if (saved.error != null || _state.value.request?.originalSource != saved.queue[saved.index].originalSource) playMusic(saved.queue, saved.index, saved.repeat, saved.volume, saved.positionSeconds)
-        else if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && _state.value.error == null) requestMusicPlayback()
+        else if (canResumeMusicRuntime(_state.value, saved)) requestMusicPlayback()
         else playMusic(saved.queue, saved.index, saved.repeat, saved.volume, saved.positionSeconds)
     }
 

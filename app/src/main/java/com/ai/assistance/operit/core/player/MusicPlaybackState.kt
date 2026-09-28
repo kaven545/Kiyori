@@ -15,6 +15,15 @@ internal data class MusicPlaybackState(
 
 internal enum class MusicRepeatMode { OFF, ONE, ALL, SHUFFLE }
 
+/** 解析取消或视频占用后，即使来源字符串相同，也必须重新装载保存的音乐现场。 */
+internal fun canResumeMusicRuntime(state: PlayerSessionState, music: MusicPlaybackState): Boolean {
+    val current = music.queue.getOrNull(music.index) ?: return false
+    return !music.suspended && !music.ended && !music.resolving && music.error == null &&
+        state.presentation == PlayerPresentation.AUDIO_ONLY && state.error == null &&
+        state.request?.originalSource == current.originalSource &&
+        state.request.originalSourceType == current.originalSourceType
+}
+
 /** 服务启动异步返回；暂停、关闭或切视频之后，旧请求不得重新取得播放许可。 */
 internal class MusicPlaybackRequestGate {
     private var revision = 0L

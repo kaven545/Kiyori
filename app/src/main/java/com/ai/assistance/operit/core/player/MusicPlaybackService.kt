@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** 系统媒体控制只投影 PlayerSession，不持有播放器或第二份队列。 */
 internal class MusicPlaybackService : Service() {
@@ -34,10 +36,12 @@ internal class MusicPlaybackService : Service() {
     private lateinit var focus: AudioFocusRequest
     private var hasFocus = false
     private var started = false
+    private var lastNotification: MusicNotificationContent? = null
+    private var lastMetadata: MusicSystemMetadata? = null
     private lateinit var wakeLock: PowerManager.WakeLock
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isMusic()) player.setPaused(true)
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isMusic()) player.pauseMusic()
         }
     }
 
@@ -55,17 +59,17 @@ internal class MusicPlaybackService : Service() {
                     // 包括 duck 都暂停，恢复须显式操作，避免焦点恢复覆盖用户暂停。
                     hasFocus = false
                     audio.abandonAudioFocusRequest(focus)
-                    if (player.state.value.presentation == PlayerPresentation.AUDIO_ONLY) player.setPaused(true)
+                    if (isMusic()) player.pauseMusic()
                 }
             }.build()
         mediaSession = MediaSession(this, "Kiyori Music").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { if (isMusic()) player.resumeMusic() }
-                override fun onPause() { if (isMusic()) player.setPaused(true) }
+                override fun onPlay() { if (projection().controls.canPlay) player.resumeMusic() }
+                override fun onPause() { if (projection().controls.canPause) player.pauseMusic() }
                 override fun onStop() { if (isMusic()) player.stopMusic() }
-                override fun onSkipToNext() { if (isMusic()) player.playNext() }
-                override fun onSkipToPrevious() { if (isMusic()) player.playPrevious() }
-                override fun onSeekTo(pos: Long) { if (isMusic() && pos >= 0) player.seekTo(pos / 1000.0) }
+                override fun onSkipToNext() { if (projection().controls.canNext) player.playNext() }
+                override fun onSkipToPrevious() { if (projection().controls.canPrevious) player.playPrevious() }
+                override fun onSeekTo(pos: Long) { if (projection().controls.canSeek && pos >= 0) player.seekTo(pos / 1000.0) }
             })
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -74,22 +78,27 @@ internal class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val initial = projection()
         try {
-            startForeground(NOTIFICATION_ID, notification(player.state.value))
+            startForeground(NOTIFICATION_ID, notification(initial.notification))
+            lastNotification = initial.notification
         } catch (error: RuntimeException) {
-            player.onMusicServiceFailure("系统不允许启动音乐前台服务，请在前台重试")
+            // 迟到的服务启动失败不能撤销用户之后发起的另一首播放。
+            if (intent?.hasExtra("request") != true || player.acceptsMusicPlayRequest(intent.getLongExtra("request", -1))) {
+                player.onMusicServiceFailure("系统不允许启动音乐前台服务，请在前台重试")
+            }
             stopSelf(startId)
             return START_NOT_STICKY
         }
         if (!isMusic()) { stopSelf(); return START_NOT_STICKY }
         mediaSession.isActive = true
         when (intent?.action) {
-            "pause" -> player.setPaused(true)
+            "pause" -> if (projection().controls.canPause) player.pauseMusic()
             "stop" -> player.stopMusic()
-            "next" -> player.playNext()
-            "previous" -> player.playPrevious()
+            "next" -> if (projection().controls.canNext) player.playNext()
+            "previous" -> if (projection().controls.canPrevious) player.playPrevious()
             else -> {
-                if (intent?.hasExtra("request") != true) player.resumeMusic()
+                if (intent?.hasExtra("request") != true) { if (projection().controls.canPlay) player.resumeMusic() }
                 else {
                     val request = intent.getLongExtra("request", -1)
                     if (player.acceptsMusicPlayRequest(request)) {
@@ -103,65 +112,85 @@ internal class MusicPlaybackService : Service() {
         if (!started) {
             started = true
             scope.launch {
-                player.state.collect { state ->
-                    if (!isMusic()) {
+                combine(player.state, player.music, ::projectMusicSystem).distinctUntilChanged().collect { projected ->
+                    if (!projected.active) {
                         mediaSession.isActive = false
                         if (wakeLock.isHeld) wakeLock.release()
                         stopSelf()
                         return@collect
                     }
-                    if (!state.paused && state.error == null) {
+                    if (projected.needsWakeLock) {
                         if (!wakeLock.isHeld) wakeLock.acquire()
                     } else {
                         if (wakeLock.isHeld) wakeLock.release()
                         if (hasFocus) { audio.abandonAudioFocusRequest(focus); hasFocus = false }
                     }
-                    val playback = when {
-                        state.error != null -> PlaybackState.STATE_ERROR
-                        state.paused -> PlaybackState.STATE_PAUSED
-                        state.loading || state.buffering -> PlaybackState.STATE_BUFFERING
-                        else -> PlaybackState.STATE_PLAYING
+                    val playback = when (projected.status) {
+                        MusicSystemStatus.INACTIVE -> PlaybackState.STATE_NONE
+                        MusicSystemStatus.CONNECTING -> PlaybackState.STATE_CONNECTING
+                        MusicSystemStatus.BUFFERING -> PlaybackState.STATE_BUFFERING
+                        MusicSystemStatus.PLAYING -> PlaybackState.STATE_PLAYING
+                        MusicSystemStatus.PAUSED -> PlaybackState.STATE_PAUSED
+                        MusicSystemStatus.ERROR -> PlaybackState.STATE_ERROR
                     }
-                    mediaSession.setPlaybackState(PlaybackState.Builder().setActions(
-                        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_STOP or
-                            PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                    ).setState(playback, (state.positionSeconds * 1000).toLong(), if (state.paused) 0f else 1f).build())
-                    mediaSession.setMetadata(MediaMetadata.Builder()
-                        .putString(MediaMetadata.METADATA_KEY_TITLE, state.request?.title)
-                        .putString(MediaMetadata.METADATA_KEY_ARTIST, state.request?.artist)
-                        .putLong(MediaMetadata.METADATA_KEY_DURATION, (state.durationSeconds * 1000).toLong()).build())
-                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
+                    val controls = projected.controls
+                    var actions = PlaybackState.ACTION_STOP or PlaybackState.ACTION_PLAY_PAUSE
+                    if (controls.canPlay) actions = actions or PlaybackState.ACTION_PLAY
+                    if (controls.canPause) actions = actions or PlaybackState.ACTION_PAUSE
+                    if (controls.canSeek) actions = actions or PlaybackState.ACTION_SEEK_TO
+                    if (controls.canNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
+                    if (controls.canPrevious) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                    mediaSession.setPlaybackState(PlaybackState.Builder().setActions(actions)
+                        .setState(playback, projected.positionMillis, projected.speed)
+                        .setErrorMessage(projected.error).build())
+                    if (lastMetadata != projected.metadata) {
+                        lastMetadata = projected.metadata
+                        mediaSession.setMetadata(MediaMetadata.Builder()
+                            .putString(MediaMetadata.METADATA_KEY_TITLE, projected.metadata.title)
+                            .putString(MediaMetadata.METADATA_KEY_ARTIST, projected.metadata.artist)
+                            .putLong(MediaMetadata.METADATA_KEY_DURATION, projected.metadata.durationMillis).build())
+                    }
+                    if (lastNotification != projected.notification) {
+                        lastNotification = projected.notification
+                        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(projected.notification))
+                    }
                 }
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun isMusic() = player.state.value.presentation == PlayerPresentation.AUDIO_ONLY
+    private fun projection() = projectMusicSystem(player.state.value, player.music.value)
+    private fun isMusic() = projection().active
 
-    private fun notification(state: PlayerSessionState): Notification {
+    private fun notification(content: MusicNotificationContent): Notification {
         fun action(id: String) = PendingIntent.getService(this, id.hashCode(), Intent(this, MusicPlaybackService::class.java).setAction(id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val launch = packageManager.getLaunchIntentForPackage(packageName)
-        fun icon(resource: Int) = Icon.createWithResource(this, resource)
-        return Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(state.request?.title ?: "Kiyori 音乐")
-            .setContentText(state.error ?: state.request?.artist ?: "音乐播放")
+        val builder = Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(content.title).setContentText(content.subtitle)
             .setContentIntent(launch?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) })
             .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(icon(android.R.drawable.ic_media_previous), "上一首", action("previous")).build())
-            .addAction(Notification.Action.Builder(icon(if (state.paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause),
-                if (state.paused) "播放" else "暂停", action(if (state.paused) "play" else "pause")).build())
-            .addAction(Notification.Action.Builder(icon(android.R.drawable.ic_media_next), "下一首", action("next")).build())
-            .addAction(Notification.Action.Builder(icon(android.R.drawable.ic_menu_close_clear_cancel), "停止", action("stop")).build())
-            .setStyle(Notification.MediaStyle().setMediaSession(mediaSession.sessionToken).setShowActionsInCompactView(0, 1, 2)).build()
+        var count = 0
+        fun add(icon: Int, title: String, id: String) {
+            builder.addAction(Notification.Action.Builder(Icon.createWithResource(this, icon), title, action(id)).build())
+            count++
+        }
+        val controls = content.controls
+        if (controls.canPrevious) add(android.R.drawable.ic_media_previous, "上一首", "previous")
+        if (controls.canPause) add(android.R.drawable.ic_media_pause, "暂停", "pause")
+        else if (controls.canPlay) add(android.R.drawable.ic_media_play, "播放", "play")
+        if (controls.canNext) add(android.R.drawable.ic_media_next, "下一首", "next")
+        add(android.R.drawable.ic_menu_close_clear_cancel, "停止", "stop")
+        return builder.setStyle(Notification.MediaStyle().setMediaSession(mediaSession.sessionToken)
+            .setShowActionsInCompactView(*(0 until minOf(3, count)).toList().toIntArray())).build()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
         scope.cancel()
         if (wakeLock.isHeld) wakeLock.release()
-        if (isMusic()) player.setPaused(true)
+        if (isMusic()) player.pauseMusic()
         unregisterReceiver(noisy)
         audio.abandonAudioFocusRequest(focus)
         mediaSession.release()
