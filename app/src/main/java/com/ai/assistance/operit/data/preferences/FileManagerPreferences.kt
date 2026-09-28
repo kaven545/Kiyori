@@ -54,6 +54,7 @@ data class FileManagerSettings(
     val imageFolders: Boolean = false,
     val imageSort: FileManagerSortMode = FileManagerSortMode.MODIFIED,
     val imageDescending: Boolean = true,
+    val openDefaults: Map<String, String> = emptyMap(),
 )
 
 /** 只重置浏览偏好；通过 copy 保留入口身份、别名及今后增加的非浏览字段。 */

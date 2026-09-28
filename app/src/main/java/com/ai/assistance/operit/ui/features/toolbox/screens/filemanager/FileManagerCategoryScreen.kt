@@ -278,15 +278,9 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             onBookmark = {}, onExtract = { selection.singleOrNull()?.let(manager::extractIndexedArchive) }, onWorkspace = {},
         )
         openWith?.let { file ->
-            AlertDialog(onDismissRequest = { openWith = null }, title = { Text("打开方式") },
-                text = { Column {
-                    FileManagerActionRow("内置文件管理器", "打开该文件所在位置", Icons.Rounded.FolderOpen,
-                        com.kiyori.design.theme.KiyoriSemanticTone.ORANGE, enabled = !manager.isWriting,
-                        onClick = { openWith = null; manager.locateIndexedFile(file.name) })
-                    FileManagerActionRow(fileManagerCategoryOpenLabel(file), file.displayName, com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.getFileIcon(file),
-                        fileManagerFileKind(file).iconTone(), enabled = !manager.isWriting,
-                        onClick = { openWith = null; manager.openIndexedFile(file) })
-                } }, confirmButton = { TextButton(onClick = { openWith = null }) { Text("取消") } })
+            FileOpenWithDialog(file.displayName, onDismiss = { openWith = null },
+                onOpen = { manager.openIndexedFile(file, preferredKind = it) },
+                onLocate = { manager.locateIndexedFile(file.name) })
         }
         FileManagerCopyConfirmation(manager.pendingCopy, manager::confirmPaste, manager::dismissPaste)
         FileManagerTransferDetails(manager.showTransferDetails && manager.copyConflict == null, manager.transferState,

@@ -12,6 +12,31 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 class KiyoriMainIntentDecoderTest {
+    @Test fun `audio and video VIEW do not produce attachment processing`() {
+        listOf("content", "file", "https").forEach { scheme ->
+            listOf("audio/mpeg", "video/mp4").forEach { mime ->
+                val uri = mock<Uri>()
+                whenever(uri.scheme).thenReturn(scheme)
+                val intent = mock<Intent>()
+                whenever(intent.action).thenReturn(Intent.ACTION_VIEW)
+                whenever(intent.data).thenReturn(uri)
+                whenever(intent.type).thenReturn(mime)
+                assertEquals(KiyoriMainIntentCommand.OpenFile(uri), decodeKiyoriMainIntent(intent).command)
+                assertFalse(decodeKiyoriMainIntent(intent).processPendingSharedContent)
+            }
+        }
+    }
+
+    @Test fun `file requests are consumed by exact identity`() {
+        val pending = KiyoriMainPendingRequests()
+        val request = com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenRequest(
+            2, "content://provider/2", "song.mp3", com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.MUSIC)
+        pending.recordFileOpen(request)
+        pending.consumeFileOpen(1)
+        assertEquals(request, pending.fileOpenRequest)
+        pending.consumeFileOpen(2)
+        assertEquals(null, pending.fileOpenRequest)
+    }
     @Test
     fun `local html VIEW routes by explicit MIME or untyped file extension`() {
         assertTrue(isKiyoriLocalHtmlView("content", "text/html; charset=utf-8", "/opaque/42"))
@@ -34,7 +59,7 @@ class KiyoriMainIntentDecoderTest {
         whenever(intent.action).thenReturn(Intent.ACTION_VIEW)
         whenever(intent.data).thenReturn(uri)
         whenever(intent.type).thenReturn("text/html")
-        assertEquals(KiyoriMainIntentCommand.OpenBrowser("content://documents/document/42"), decodeKiyoriMainIntent(intent).command)
+        assertEquals(KiyoriMainIntentCommand.OpenFile(uri), decodeKiyoriMainIntent(intent).command)
     }
     @Test
     fun `player and download commands preserve priority and trimmed task id`() {
@@ -129,7 +154,7 @@ class KiyoriMainIntentDecoderTest {
             KiyoriMainIntentCommand.CompleteGitHubAuth(authUri),
             decoding.command,
         )
-        assertTrue(decoding.processPendingSharedContent)
+        assertFalse(decoding.processPendingSharedContent)
     }
 
     @Test
@@ -147,7 +172,7 @@ class KiyoriMainIntentDecoderTest {
             KiyoriMainIntentCommand.OpenBrowser("https://example.com/path"),
             browser.command,
         )
-        assertTrue(browser.processPendingSharedContent)
+        assertFalse(browser.processPendingSharedContent)
 
         val fileUri = mock<Uri>()
         whenever(fileUri.scheme).thenReturn("content")
@@ -156,7 +181,7 @@ class KiyoriMainIntentDecoderTest {
         whenever(fileIntent.data).thenReturn(fileUri)
 
         assertEquals(
-            KiyoriMainIntentCommand.OpenSharedFile(fileUri),
+            KiyoriMainIntentCommand.OpenFile(fileUri),
             decodeKiyoriMainIntent(fileIntent).command,
         )
 
@@ -166,7 +191,7 @@ class KiyoriMainIntentDecoderTest {
             KiyoriMainIntentCommand.None,
             decodeKiyoriMainIntent(emptyViewIntent).command,
         )
-        assertTrue(
+        assertFalse(
             decodeKiyoriMainIntent(emptyViewIntent)
                 .processPendingSharedContent
         )

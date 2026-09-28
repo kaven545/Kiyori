@@ -268,9 +268,9 @@ class FileManagerCategoryActionsTest {
     }
 
     @Test fun `every category opens and shares its indexed source without using the active directory`() = runTest(dispatcher) {
-        val cases = mapOf("A/movie.mp4" to FileManagerOpenKind.MEDIA, "B/song.mp3" to FileManagerOpenKind.MEDIA,
+        val cases = mapOf("A/movie.mp4" to FileManagerOpenKind.MEDIA, "B/song.mp3" to FileManagerOpenKind.MUSIC,
             "C/note.txt" to FileManagerOpenKind.TEXT, "C/book.pdf" to FileManagerOpenKind.DOCUMENT,
-            "D/app.apk" to FileManagerOpenKind.SYSTEM)
+            "D/app.apk" to FileManagerOpenKind.CHOOSE)
         val entries = cases.keys.map { FileItem(it, false, fullPath = "/storage/test/$it", displayName = it.substringAfterLast('/')) }
         val model = model(entries)
         entries.forEach { file ->

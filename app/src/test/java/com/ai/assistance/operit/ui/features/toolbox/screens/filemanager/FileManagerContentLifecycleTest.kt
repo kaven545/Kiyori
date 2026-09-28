@@ -85,7 +85,7 @@ class FileManagerContentLifecycleTest {
         fun kind(name: String) = fileManagerOpenKind(FileItem(name, false))
         assertEquals(FileManagerOpenKind.MEDIA, kind("MOVIE.MKV"))
         listOf("app.ts", "data.csv", "README", ".gitignore").forEach { assertEquals(FileManagerOpenKind.TEXT, kind(it)) }
-        assertEquals(FileManagerOpenKind.SYSTEM, kind("file.zip"))
+        assertEquals(FileManagerOpenKind.CHOOSE, kind("file.zip"))
     }
     @Test fun `virtual locations reject content opening without dispatching a local file`() = runTest(dispatcher) {
         val model = model()

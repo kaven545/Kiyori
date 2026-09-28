@@ -64,56 +64,101 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (failure: Exception) { viewModel.finishShare(failure.message ?: "无法分享，请检查文件、权限及可用应用") }
     }
-    var imagePreview by remember { mutableStateOf<Pair<String, Uri>?>(null) }
+    FileContentHost(request, onOpenBrowserUrl, onFinished = viewModel::finishOpen)
+    viewModel.openError?.let { error ->
+        AlertDialog(onDismissRequest = viewModel::dismissOpenError,
+            title = { Text("无法打开") }, text = { Text(error) },
+            confirmButton = { TextButton(onClick = viewModel::dismissOpenError) { Text("知道了") } })
+    }
+}
+
+@Composable
+internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl: ((String) -> Unit)?,
+    onFinished: (Long, String?) -> Unit, resolveDefault: Boolean = false, onOpenMusic: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    var resolved by remember { mutableStateOf<FileManagerOpenRequest?>(null) }
+    var choosing by remember { mutableStateOf<FileManagerOpenRequest?>(null) }
     LaunchedEffect(request?.id) {
-        val target = request ?: return@LaunchedEffect
+        val incoming = request ?: return@LaunchedEffect
+        try {
+            val target = if (resolveDefault) withContext(Dispatchers.IO) {
+                val uri = Uri.parse(incoming.path)
+                require(uri.scheme in setOf("file", "content", "http", "https")) { "不支持此文件地址" }
+                val name = incoming.name.ifBlank {
+                    if (uri.scheme == "content") context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getString(0) else null
+                    }.orEmpty().ifBlank { uri.lastPathSegment.orEmpty() } else uri.lastPathSegment.orEmpty()
+                }
+                val mime = incoming.mimeType?.takeUnless { it == "application/octet-stream" || it == "*/*" }
+                    ?: if (uri.scheme == "content") context.contentResolver.getType(uri) else null
+                incoming.copy(name = name.ifBlank { "未命名文件" }, mimeType = mime,
+                    kind = resolveFileOpenKind(name, mime, com.ai.assistance.operit.data.preferences.FileManagerPreferences.getInstance(context).current.openDefaults,
+                        useSystemVideo = PlayerSettingsStore.getInstance(context).current.defaultVideoPlayer == PlayerDefaultVideoPlayer.SYSTEM))
+            } else incoming
+            if (target.kind == FileManagerOpenKind.CHOOSE) choosing = target else resolved = target
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { onFinished(incoming.id, "无法读取文件，请检查文件是否存在及读取权限") }
+    }
+    choosing?.let { target -> FileOpenWithDialog(target.name, target.mimeType,
+        onDismiss = { choosing = null; onFinished(target.id, null) }, onOpen = { resolved = target.copy(kind = it) }) }
+    var imagePreview by remember { mutableStateOf<Pair<String, Uri>?>(null) }
+    LaunchedEffect(resolved) {
+        val target = resolved ?: return@LaunchedEffect
         if (target.kind == FileManagerOpenKind.TEXT || target.kind == FileManagerOpenKind.DOCUMENT) {
             com.ai.assistance.operit.ui.features.documents.DocumentWorkspace.getInstance(context)
-                .open(target.path, target.name, target.environment, forceText = target.kind == FileManagerOpenKind.TEXT &&
-                    com.ai.assistance.operit.ui.features.documents.DocumentKind.detect(target.name) == null)
-            viewModel.finishOpen(target.id)
+                .open(if (target.path.startsWith("file:")) Uri.parse(target.path).path.orEmpty() else target.path,
+                    if (target.kind == FileManagerOpenKind.DOCUMENT && com.ai.assistance.operit.ui.features.documents.DocumentKind.detect(target.name) == null)
+                        target.name + "." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(target.mimeType.orEmpty()) ?: "") else target.name,
+                    target.environment, forceText = target.kind == FileManagerOpenKind.TEXT)
+            onFinished(target.id, null)
             return@LaunchedEffect
         }
         try {
             val uri = withContext(Dispatchers.IO) {
+                val existing = Uri.parse(target.path)
+                if (existing.scheme in setOf("content", "file", "http", "https")) return@withContext existing
                 val file = File(com.ai.assistance.operit.core.tools.defaultTool.standard.StandardFileSystemTools(context)
                     .resolveManagedContentPath(target.path, target.environment ?: "android"))
                 check(file.isFile && file.canRead()) { "文件不存在或没有读取权限" }
                 // 应用内直接交给共享浏览器，保留 file 基址以加载同目录 CSS/图片；不经外部 Intent。
-                if (target.kind == FileManagerOpenKind.BROWSER) Uri.fromFile(file)
+                if (target.kind == FileManagerOpenKind.BROWSER || target.kind == FileManagerOpenKind.MUSIC) Uri.fromFile(file)
                 else FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             }
             when (target.kind) {
                 FileManagerOpenKind.BROWSER -> {
                     val openBrowser = checkNotNull(onOpenBrowserUrl) { "浏览器入口不可用" }
-                    viewModel.finishOpen(target.id)
+                    onFinished(target.id, null)
                     openBrowser(uri.toString())
                 }
+                FileManagerOpenKind.MUSIC -> {
+                    MusicWorkspace.getInstance(context).openLocal(uri.toString(), target.name)
+                    if (onOpenMusic != null) onOpenMusic() else context.startActivity(Intent(context, com.ai.assistance.operit.ui.main.MainActivity::class.java)
+                        .setAction(com.ai.assistance.operit.ui.main.MainActivity.ACTION_OPEN_KIYORI_MUSIC)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                }
                 FileManagerOpenKind.MEDIA -> {
-                    PlayerSession.getInstance(context).open(
-                        PlayerMediaRequest("file-manager-${target.id}-${System.nanoTime()}", uri.toString(), target.name,
-                            source = PlayerMediaSource.EXTERNAL_INTENT), PlayerPresentation.FULLSCREEN_PLAYER,
-                    )
+                    val session = PlayerSession.getInstance(context)
+                    val media = PlayerMediaRequest("file-manager-${target.id}-${System.nanoTime()}", uri.toString(), target.name,
+                        source = PlayerMediaSource.EXTERNAL_INTENT)
+                    session.open(media, PlayerPresentation.FULLSCREEN_PLAYER)
                     context.startActivity(PlayerActivity.createReuseSessionIntent(context))
+                    try {
+                        val queue = withContext(Dispatchers.IO) { PlayerQueueResolver.resolve(context.applicationContext, media) }
+                        session.replaceQueueForCurrent(media.requestId, queue)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { PlayerDebugLogBuffer.append(PlayerDebugLogLevel.WARN, "FileContentHost", "无法建立同目录视频队列") }
                 }
                 FileManagerOpenKind.IMAGE -> { imagePreview = target.name to uri }
-                FileManagerOpenKind.SYSTEM -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, workspaceMimeTypeForPath(target.path))
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }, "打开方式"))
+                FileManagerOpenKind.SYSTEM -> openFileInOtherApp(context, uri, target.name, target.mimeType ?: workspaceMimeTypeForPath(target.path))
+                FileManagerOpenKind.CHOOSE -> error("请先选择打开方式")
                 FileManagerOpenKind.TEXT, FileManagerOpenKind.DOCUMENT -> error("文档由共享工作台加载")
             }
-            viewModel.finishOpen(target.id)
+            onFinished(target.id, null)
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (failure: Exception) {
-            viewModel.finishOpen(target.id, if (failure is android.content.ActivityNotFoundException)
+            onFinished(target.id, if (failure is android.content.ActivityNotFoundException)
                 "没有可打开此类型的应用" else failure.message ?: "无法打开文件，请检查文件和读取权限")
         }
-    }
-    viewModel.openError?.let { error ->
-        AlertDialog(onDismissRequest = viewModel::dismissOpenError,
-            title = { Text("无法打开") }, text = { Text(error) },
-            confirmButton = { TextButton(onClick = viewModel::dismissOpenError) { Text("知道了") } })
     }
     imagePreview?.let { (name, uri) ->
         Dialog(onDismissRequest = { imagePreview = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

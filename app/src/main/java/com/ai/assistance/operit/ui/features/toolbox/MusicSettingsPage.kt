@@ -53,6 +53,15 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
         } }
         item { MusicSourceSettings(workspace) }
         item { MusicDownloadSettings(workspace) }
+        item { KiyoriSettingsGroupSection("本地音乐资料", "播放本地文件，在线资料只补全缺失的封面与歌词。") {
+            KiyoriSettingsRow("自动匹配在线歌曲", "按歌名、歌手和时长核对；有歧义时手动选择", KiyoriSettingsRowKind.TOGGLE,
+                checked = workspace.flag("local.autoMatch"), enabled = editable) { workspace.setting("local.autoMatch", !workspace.flag("local.autoMatch")) }
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow("资料匹配平台", "不改变音频文件或播放音源", KiyoriSettingsRowKind.NAVIGATION,
+                value = MUSIC_PLATFORMS[workspace.text("local.platform", "wy")], enabled = editable) {
+                choose("资料匹配平台", workspace.text("local.platform", "wy"), MUSIC_PLATFORMS.toList()) { workspace.setting("local.platform", it) }
+            }
+        } }
         item { KiyoriSettingsGroupSection("播放", "音质需要平台和音源共同支持；不自动切换音质") {
             KiyoriSettingsRow("播放音质", "用于下一次获取播放地址", KiyoriSettingsRowKind.NAVIGATION, value = workspace.text("player.quality", "320k"), enabled = editable) {
                 choose("播放音质", workspace.text("player.quality", "320k"), qualities) { workspace.setting("player.quality", it) }

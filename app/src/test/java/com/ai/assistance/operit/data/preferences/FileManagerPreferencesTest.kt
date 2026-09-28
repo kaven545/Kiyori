@@ -18,6 +18,17 @@ import org.mockito.kotlin.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileManagerPreferencesTest {
+    @Test fun `format opening preferences persist and browse reset preserves them`() {
+        val disk = preferences()
+        val store = FileManagerPreferences(disk)
+        store.update { it.copy(openDefaults = mapOf("ext:mp3" to "MUSIC", "ext:mp4" to "CHOOSE")) }
+        val restored = FileManagerPreferences(disk).current
+        assertEquals(store.current.openDefaults, restored.openDefaults)
+        assertEquals(restored.openDefaults, restored.resetBrowsing().openDefaults)
+        store.update { it.copy(openDefaults = it.openDefaults - "ext:mp3") }
+        assertEquals(mapOf("ext:mp4" to "CHOOSE"), FileManagerPreferences(disk).current.openDefaults)
+    }
+
     @Test fun `image view preferences persist without changing pane defaults`() {
         val disk = preferences()
         val store = FileManagerPreferences(disk)

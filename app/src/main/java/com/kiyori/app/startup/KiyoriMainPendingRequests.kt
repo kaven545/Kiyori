@@ -16,6 +16,11 @@ import com.kiyori.app.shell.KiyoriShellExternalDestination
  * 否则状态所有权和平台生命周期会重新耦合。
  */
 internal class KiyoriMainPendingRequests {
+    var fileOpenRequest by mutableStateOf<com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenRequest?>(null)
+        private set
+    fun recordFileOpen(request: com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenRequest) { fileOpenRequest = request }
+    fun consumeFileOpen(id: Long) { if (fileOpenRequest?.id == id) fileOpenRequest = null }
+
     var sharedFileUris: List<Uri>? = null
         private set
 

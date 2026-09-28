@@ -108,6 +108,8 @@ private fun KiyoriShellSurfaceThemeBoundary(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun KiyoriAppShell(
+    fileOpenRequest: com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenRequest? = null,
+    onFileOpenHandled: (Long) -> Unit = {},
     state: KiyoriShellState,
     onStateChange: (KiyoriShellState) -> Unit,
     aiHostIsRoot: Boolean,
@@ -139,6 +141,18 @@ internal fun KiyoriAppShell(
     browserHome: @Composable (Modifier, Boolean) -> Unit,
     aiHost: @Composable () -> Unit,
 ) {
+    var fileOpenError by remember { mutableStateOf<String?>(null) }
+    com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileContentHost(
+        fileOpenRequest, onOpenBrowserUrl = { url ->
+            onQueueForegroundBrowserUrl(url)
+            onStateChange(state.openBrowser(returnTarget = state.resolveExternalBrowserReturnTarget()))
+        }, resolveDefault = true,
+        onOpenMusic = { onStateChange(state.copy(musicVisible = true, musicSessionOpen = true)) },
+        onFinished = { id, error -> fileOpenError = error; onFileOpenHandled(id) })
+    fileOpenError?.let { message -> androidx.compose.material3.AlertDialog(
+        onDismissRequest = { fileOpenError = null }, title = { androidx.compose.material3.Text("无法打开文件") },
+        text = { androidx.compose.material3.Text(message) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { fileOpenError = null }) { androidx.compose.material3.Text("知道了") } }) }
     val primaryPageState = rememberSaveableStateHolder()
     val parentBackOwner = checkNotNull(LocalOnBackPressedDispatcherOwner.current)
     val inactiveBackOwner = remember(parentBackOwner) {

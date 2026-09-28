@@ -6,6 +6,9 @@ enum class FileManagerFileKind { PARENT, FOLDER, IMAGE, AUDIO, VIDEO, PDF, DOCUM
 fun fileManagerFileKind(file: FileItem): FileManagerFileKind {
     if (file.name == "..") return FileManagerFileKind.PARENT
     if (file.isDirectory) return FileManagerFileKind.FOLDER
+    val extension = file.displayName.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
+    if (extension in MUSIC_FILE_EXTENSIONS) return FileManagerFileKind.AUDIO
+    if (extension in VIDEO_FILE_EXTENSIONS) return FileManagerFileKind.VIDEO
     return when (file.displayName.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)) {
         "jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif", "avif", "svg" -> FileManagerFileKind.IMAGE
         "mp3", "wav", "ogg", "flac", "m4a", "aac", "opus" -> FileManagerFileKind.AUDIO

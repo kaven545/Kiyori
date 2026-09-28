@@ -97,18 +97,15 @@ data-scheme	operit
 data-scheme	package
 mime-type	*/*
 mime-type	*/*
-mime-type	application/dash+xml
 mime-type	application/json
 mime-type	application/msword
 mime-type	application/pdf
 mime-type	application/vnd.android.package-archive
-mime-type	application/vnd.apple.mpegurl
 mime-type	application/vnd.ms-excel
 mime-type	application/vnd.ms-powerpoint
 mime-type	application/vnd.openxmlformats-officedocument.presentationml.presentation
 mime-type	application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 mime-type	application/vnd.openxmlformats-officedocument.wordprocessingml.document
-mime-type	application/x-mpegurl
 mime-type	application/xhtml+xml
 mime-type	application/xml
 mime-type	application/zip
@@ -134,3 +131,6 @@ process	:repair
 service	.core.player.MusicPlaybackService
 process	:music_script
 service	.core.player.MusicSourceService
+data-scheme	content
+data-scheme	file
+mime-type	*/*

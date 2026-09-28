@@ -68,6 +68,7 @@ private data class KiyoriMainIntentHandlingResult(
 
 class MainActivity : ComponentActivity() {
     companion object {
+        const val ACTION_OPEN_KIYORI_MUSIC = KiyoriMainIntentContract.ACTION_OPEN_KIYORI_MUSIC
         const val ACTION_OPEN_SETTINGS_SHORTCUT =
             KiyoriMainIntentContract.ACTION_OPEN_SETTINGS_SHORTCUT
         const val ACTION_OPEN_KIYORI_BROWSER =
@@ -311,10 +312,18 @@ class MainActivity : ComponentActivity() {
                     false
                 }
 
-                is KiyoriMainIntentCommand.OpenSharedFile -> {
-                    pendingRequests.recordSharedFiles(listOf(command.uri))
-                    AppLogger.d(TAG, "Received file to open: ${command.uri}")
-                    false
+                is KiyoriMainIntentCommand.OpenFile -> {
+                    // VIEW 是打开文件；只有 SEND 才进入 AI 附件流程。
+                    val flags = intent?.flags ?: 0
+                    if (flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0 && command.uri.scheme == "content") {
+                        try { contentResolver.takePersistableUriPermission(command.uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        catch (_: SecurityException) { /* 提供方仅授予本次访问；播放期间保留 Activity 的临时授权。 */ }
+                    }
+                    pendingRequests.recordFileOpen(com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenRequest(
+                        System.nanoTime(), command.uri.toString(), "", com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.CHOOSE,
+                        mimeType = intent?.type))
+                    intent?.action = null
+                    true
                 }
 
                 is KiyoriMainIntentCommand.ShareSingle -> {

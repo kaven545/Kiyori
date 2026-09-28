@@ -207,6 +207,8 @@ internal fun popKiyoriToolboxRoute(
 
 @Composable
 fun KiyoriApp(
+    fileOpenRequest: com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenRequest? = null,
+    onFileOpenHandled: (Long) -> Unit = {},
     initialNavItem: NavItem = NavItem.AiChat,
     shortcutNavRequest: NavItem? = null,
     shortcutNavRequestId: Long = 0L,
@@ -896,6 +898,8 @@ fun KiyoriApp(
         ) {
             KiyoriAppShell(
                 state = shellState,
+                fileOpenRequest = fileOpenRequest,
+                onFileOpenHandled = onFileOpenHandled,
                 onStateChange = updateShellState,
                 aiHostIsRoot = currentScreen is Screen.AiChat,
                 aiHomeGestureBlocked = isAiHomeGestureBlocked,

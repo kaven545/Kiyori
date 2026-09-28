@@ -43,7 +43,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
     val state by session.state.collectAsState()
     val music by session.music.collectAsState()
     val current = music.queue.getOrNull(music.index)
-    val track = MusicWorkspace.track(current)
+    val track = MusicWorkspace.getInstance(LocalContext.current).localTrack(MusicWorkspace.track(current))
     val projection = projectMusicSystem(state, music)
     val owns = projection.ownsRuntime
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
@@ -53,7 +53,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
             Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MusicCover(track?.cover.orEmpty(), Modifier.size(44.dp).clip(CircleShape))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(current?.title ?: "未在播放", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                    Text(track?.title ?: current?.title ?: "未在播放", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                     Text(music.error ?: state.error.takeIf { owns } ?: if (music.resolving) "正在解析音源…" else if (state.hasMedia && state.presentation != PlayerPresentation.AUDIO_ONLY && current != null) "视频播放中 · 点击播放恢复音乐" else current?.artist?.takeIf { it.isNotBlank() } ?: "选择喜欢的歌曲", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 }
                 IconButton(onClick = { toggleMusic(session) }, enabled = current != null && state.runtimeState != PlayerRuntimeState.CLOSING) { Icon(if (music.resolving) Icons.Filled.Close else if (projection.controls.canPause) Icons.Filled.PauseCircle else Icons.Filled.PlayCircleOutline, if (music.resolving) "取消解析" else if (projection.controls.canPause) "暂停" else "播放") }
@@ -69,7 +69,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     val state by session.state.collectAsState()
     val music by session.music.collectAsState()
     val request = music.queue.getOrNull(music.index)
-    val track = MusicWorkspace.track(request)
+    val track = workspace.localTrack(MusicWorkspace.track(request))
     val projection = projectMusicSystem(state, music)
     val owns = projection.ownsRuntime
     val playing = projection.status == MusicSystemStatus.PLAYING
@@ -88,7 +88,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     var lyricRevision by remember { mutableIntStateOf(0) }
     var timer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(track?.key, lyricRevision) {
+    LaunchedEffect(track?.key, workspace.localDetails[track?.localUri], lyricRevision) {
         if (track != null) try { lyric = workspace.lyrics(track) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { lyricError = "歌词加载失败，点此重试" }
@@ -98,8 +98,8 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     val compact = maxHeight < 560.dp
     Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
     TopAppBar(title = { Column {
-        Text(request?.title ?: "歌曲详情", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(request?.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        Text(track?.title ?: request?.title ?: "歌曲详情", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(track?.artist ?: request?.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
     } }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, "返回音乐列表") } },
         actions = { IconButton(onClick = { track?.let(onMenu) }, enabled = track != null) { Icon(Icons.Filled.MoreVert, "歌曲操作") } })
     HorizontalPager(pager, if (compact) Modifier.height(280.dp).fillMaxWidth() else Modifier.weight(1f)) { index ->
@@ -155,6 +155,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
             }
         }
     }
+    if (track?.localUri?.isNotBlank() == true) MusicLocalMatchControl(track, workspace)
     (music.error ?: state.error.takeIf { owns })?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
     Column(Modifier.padding(horizontal = 24.dp)) {
         val duration = if (owns) state.durationSeconds.coerceAtLeast(0.0) else track?.duration ?: 0.0

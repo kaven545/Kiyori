@@ -340,16 +340,13 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
             onExtract = { single?.let { manager.extractIndexedArchive(it, acrossCategories = true) } },
         )
         openWith?.let { file ->
-            AlertDialog(onDismissRequest = { openWith = null }, title = { Text("打开方式") },
-                text = { Column {
-                    FileManagerActionRow("内置文件管理器", "打开该文件所在位置", Icons.Outlined.FolderOpen,
-                        KiyoriSemanticTone.ORANGE, enabled = ready && !writing,
-                        onClick = { openWith = null; location(file) })
-                    FileManagerActionRow(if (documentSearch) "文档工作台" else fileManagerCategoryOpenLabel(file), file.displayName,
-                        com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.utils.getFileIcon(file),
-                        fileManagerFileKind(file).iconTone(), enabled = ready && !writing,
-                        onClick = { openWith = null; open(file) })
-                } }, confirmButton = { TextButton(onClick = { openWith = null }) { Text("取消") } })
+            com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileOpenWithDialog(
+                file.displayName, onDismiss = { openWith = null },
+                onOpen = { kind ->
+                    if (onOpenFile != null && kind == com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.DOCUMENT) open(file)
+                    else manager.openIndexedFile(file, acrossCategories = true, preferredKind = kind)
+                },
+                onLocate = { location(file) })
         }
         if (showToolbox) FileManagerToolboxDrawer(manager, { showToolbox = false }, onOpenAiDialogue, onOpenBrowser,
             onHiddenFiles = { showHiddenDrawer = true }, onTasks = { taskPage = it })

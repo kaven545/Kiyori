@@ -985,6 +985,11 @@ internal class BrowserDownloadManager private constructor(
         }
     }
 
+    internal fun musicDownloadForUri(uri: String): BrowserDownloadTaskRecord? = snapshotTasks().firstOrNull {
+        it.status == BrowserDownloadStatus.COMPLETED && (it.destinationUri == uri ||
+            Uri.fromFile(File(it.destinationPath)).toString() == uri || resolveTaskOpenUri(it)?.toString() == uri)
+    }
+
     fun openDownloadedFile(taskId: String): Boolean {
         val task = snapshotTasks().firstOrNull { current -> current.id == taskId } ?: return false
         if (task.status != BrowserDownloadStatus.COMPLETED) {
@@ -1025,7 +1030,9 @@ internal class BrowserDownloadManager private constructor(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-        val launched = launchBrowserExternalIntent(appContext, intent)
+        if (!isApkPackage) intent.setClass(appContext, com.ai.assistance.operit.ui.main.MainActivity::class.java)
+        val launched = if (!isApkPackage) try { appContext.startActivity(intent); true }
+            catch (_: Exception) { false } else launchBrowserExternalIntent(appContext, intent)
         if (!launched && preparedInstall != null) {
             clearPendingInstallRequest(taskId)
         }

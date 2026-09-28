@@ -63,6 +63,9 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(music.queue.getOrNull(music.index)?.requestId) {
+        if (MusicWorkspace.track(music.queue.getOrNull(music.index))?.localUri?.isNotBlank() == true) detail = true
+    }
     var queue by remember { mutableStateOf(false) }
     var localQuery by rememberSaveable { mutableStateOf("") }
     var menuTrack by remember { mutableStateOf<MusicTrack?>(null) }
@@ -123,7 +126,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
         value = withContext(Dispatchers.Default) {
             localIndex?.byCategory?.get(FileManagerCategory.AUDIO).orEmpty().asSequence()
                 .filter { !it.fullPath.isNullOrBlank() && it.name.contains(localQuery.trim(), true) }.map { file ->
-                    MusicTrack(file.fullPath.orEmpty(), "local", file.displayName.substringBeforeLast('.'), album = file.name.substringBeforeLast('/', ""),
+                    MusicTrack(file.fullPath.orEmpty(), "local", file.displayName.substringBeforeLast('.'), album = "",
                         localUri = Uri.fromFile(java.io.File(file.fullPath ?: "")).toString())
                 }.toList()
         }

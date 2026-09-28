@@ -95,14 +95,10 @@ internal fun DocumentLibraryFileActions(workspace: DocumentWorkspace, manager: F
         onRename = { manager.beginSourceAction(sources, FileManagerActionKind.RENAME) },
         onTools = { toolbox = true }, onZip = {}, onBookmark = {}, onWorkspace = {}, onExtract = {})
     openWith?.let { row ->
-        AlertDialog(onDismissRequest = { openWith = null }, title = { Text("打开方式") }, text = { Column {
-            FileManagerActionRow("内置文件管理器", "打开该文件所在位置", Icons.Outlined.FolderOpen,
-                FileManagerFileKind.FOLDER.iconTone(), enabled = !writing && row.parentLocation() != null,
-                onClick = { openWith = null; onLocate(row) })
-            FileManagerActionRow("文档工作台", row.name, documentIcon(DocumentKind.detect(row.name)),
-                fileManagerFileKind(FileItem(row.name, false)).iconTone(), enabled = !writing,
-                onClick = { openWith = null; onOpen(row) })
-        } }, confirmButton = { TextButton({ openWith = null }) { Text("取消") } })
+        com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileOpenWithDialog(
+            row.name, onDismiss = { openWith = null },
+            onOpen = { manager.openSourceFile(row.source, row.name, row.environment, it) },
+            onLocate = if (row.parentLocation() != null) ({ onLocate(row) }) else null)
     }
     if (toolbox) FileManagerToolboxDrawer(manager, { toolbox = false }, onOpenAiDialogue, onOpenBrowser,
         onHiddenFiles = { hidden = true }, onTasks = { tasks = it })

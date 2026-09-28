@@ -97,14 +97,14 @@ class FileManagerViewModel(
     }
 
     /** 只有首页搜索显式扩大到全索引；分类操作仍校验当前分类，拒绝过期跨类选择。 */
-    fun openIndexedFile(file: FileItem, acrossCategories: Boolean = false) {
+    fun openIndexedFile(file: FileItem, acrossCategories: Boolean = false, preferredKind: FileManagerOpenKind? = null) {
         val current = indexedFiles(listOf(file), acrossCategories).singleOrNull() ?: return
         if (pendingOpen != null || isWriting) return
-        if (fileManagerCategoryCanExtract(current)) {
+        if (preferredKind == null && settingsStore?.current?.openDefaults?.get(fileOpenFormat(current.displayName)) == null && fileManagerCategoryCanExtract(current)) {
             extractIndexedArchive(current, acrossCategories)
             return
         }
-        openManagedContent(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, fileManagerOpenKind(current), null)
+        openManagedContent(fileManagerJoinPath(initialStoragePath, current.name), current.displayName, preferredKind ?: resolveFileOpenKind(current.displayName, null, settingsStore?.current?.openDefaults.orEmpty()), null)
     }
 
     /** 解压复用原引擎，以源文件所在目录为目标基准，不把分类相对路径当文件名。 */
@@ -602,13 +602,17 @@ class FileManagerViewModel(
             openError = if (environment?.startsWith("network:") == true) "网络存储当前支持目录浏览，远程内容打开尚未接入。" else "此位置暂未接入内容打开，请先复制到手机存储。"
             return
         }
-        openManagedContent(path, current.name, preferredKind ?: fileManagerOpenKind(current), environment)
+        openManagedContent(path, current.name, preferredKind ?: resolveFileOpenKind(current.name, null, settingsStore?.current?.openDefaults.orEmpty()), environment)
     }
 
     /** 文档只传递来源给唯一工作台；不在文件管理会话复制编辑缓冲区。 */
     private fun openManagedContent(path: String, name: String, kind: FileManagerOpenKind, environment: String?) {
         openError = null
         pendingOpen = FileManagerOpenRequest(++contentGeneration, path, name, kind, environment)
+    }
+
+    fun openSourceFile(path: String, name: String, environment: String?, kind: FileManagerOpenKind) {
+        if (pendingOpen == null && !isWriting) openManagedContent(path, name, kind, environment)
     }
 
     // 剪贴板状态

@@ -679,6 +679,8 @@ internal class PlayerSession private constructor(context: Context) {
         }
     }
 
+    private var musicDetailsJob: kotlinx.coroutines.Job? = null
+
     fun playMusic(
         queue: List<PlayerMediaRequest>, index: Int = 0,
         repeat: MusicRepeatMode = MusicRepeatMode.OFF, volume: Double = 1.0,
@@ -691,10 +693,20 @@ internal class PlayerSession private constructor(context: Context) {
         require(positionSeconds.isFinite() && positionSeconds >= 0.0)
         check(_state.value.runtimeState != PlayerRuntimeState.CLOSING) { "播放器正在关闭，请稍后重试" }
         musicResolveJob?.cancel()
+        musicDetailsJob?.cancel()
         val track = MusicWorkspace.track(queue[index])
         if (track == null || track.localUri.isNotBlank()) {
             playResolvedMusic(queue, index, repeat, volume, positionSeconds)
-            if (track != null) MusicWorkspace.getInstance(appContext).played(track)
+            if (track != null) {
+                val workspace = MusicWorkspace.getInstance(appContext)
+                workspace.played(track)
+                val requestId = queue[index].requestId
+                musicDetailsJob = mainScope.launch {
+                    val details = workspace.loadLocalDetails(track)
+                    if (_music.value.queue.getOrNull(_music.value.index)?.requestId == requestId)
+                        updateLocalMusicDetails(track.localUri, details.track)
+                }
+            }
             return
         }
         // 选曲时立即撤销旧播放许可；旧网络结果、EOF 与通知暂停不能恢复上首或迟到的新曲。
@@ -717,6 +729,19 @@ internal class PlayerSession private constructor(context: Context) {
                     error = failure.message?.takeIf { !it.contains("http") && !it.contains("CERU") }?.take(160) ?: "音源解析失败，请检查音源及所选音质")
             }
         }
+    }
+
+    internal fun updateLocalMusicDetails(uri: String, track: MusicTrack) {
+        requireMainThread()
+        fun enrich(request: PlayerMediaRequest): PlayerMediaRequest =
+            if (MusicWorkspace.track(request)?.localUri == uri) request.copy(title = track.title, artist = track.artist,
+                originalSource = track.json().toString()) else request
+        _music.value = _music.value.copy(queue = _music.value.queue.map(::enrich))
+        if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) {
+            activeQueue = activeQueue.map(::enrich)
+            _state.value = _state.value.copy(request = _state.value.request?.let(::enrich))
+        }
+        saveMusicSnapshot()
     }
 
     private fun playResolvedMusic(

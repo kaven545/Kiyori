@@ -1,5 +1,12 @@
 # 架构边界控制面
 
+
+2026-09-29 本地音乐与文件打开：逐项审阅 VIEW/SEND 分离、唯一 Main 待处理请求、
+Shell 文件呈现、音乐入口与旧 PlayerActivity 转交后更新精确源码快照。
+Manifest 将文件类型选择集中到 Main，保留旧 Activity 组件供显式调用，其他应用选择排除自身。
+播放器 surface、DocumentWorkspace、MusicWorkspace、文件偏好和下载 owner 不变；
+保留所有边界检查及正反夹具，不扩大导入允许范围。设备验收见[音乐专项](../../docs/TODO/music_player_migration/index.md)。
+
 2026-09-28 音源导入修复：审阅 Application 的隔离 UID 早退，覆盖早于 onCreate 的
 attachBaseContext，避免音源服务读取主应用 DataStore。更新唯一 Application 哈希，
 不放宽包/导入边界；API 26/28 的隔离 UID 测试与现场验证边界见[音乐专项](../../docs/TODO/music_player_migration/index.md)。

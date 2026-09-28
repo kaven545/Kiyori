@@ -13,6 +13,7 @@ import com.kiyori.app.shell.KiyoriShellExternalDestination
  * MainActivity companion 继续暴露原字段，保持现有调用方和 Android userspace 合同不变。
  */
 internal object KiyoriMainIntentContract {
+    const val ACTION_OPEN_KIYORI_MUSIC = "com.kiyori.action.OPEN_MUSIC"
     const val ACTION_OPEN_SETTINGS_SHORTCUT =
         "com.ai.assistance.operit.action.OPEN_SETTINGS_SHORTCUT"
     const val ACTION_OPEN_KIYORI_BROWSER = "com.kiyori.action.OPEN_BROWSER"
@@ -63,7 +64,7 @@ internal sealed interface KiyoriMainIntentCommand {
         val url: String,
     ) : KiyoriMainIntentCommand
 
-    data class OpenSharedFile(
+    data class OpenFile(
         val uri: Uri,
     ) : KiyoriMainIntentCommand
 
@@ -87,6 +88,7 @@ internal fun resolveKiyoriShellExternalDestination(
     action: String?,
 ): KiyoriShellExternalDestination? =
     when (action) {
+        KiyoriMainIntentContract.ACTION_OPEN_KIYORI_MUSIC -> KiyoriShellExternalDestination.MUSIC
         KiyoriMainIntentContract.ACTION_OPEN_KIYORI_BROWSER ->
             KiyoriShellExternalDestination.BROWSER_HOME
         KiyoriMainIntentContract.ACTION_RESTORE_KIYORI_BROWSER_FROM_INDICATOR ->
@@ -119,8 +121,7 @@ internal fun decodeKiyoriMainIntent(
 ): KiyoriMainIntentDecoding {
     val action = intent?.action
     val processPendingSharedContent =
-        action == Intent.ACTION_VIEW ||
-            action == Intent.ACTION_SEND ||
+        action == Intent.ACTION_SEND ||
             action == Intent.ACTION_SEND_MULTIPLE
 
     if (intent == null) {
@@ -203,11 +204,11 @@ internal fun decodeKiyoriMainIntent(
             Intent.ACTION_VIEW ->
                 when {
                     intentUri == null -> KiyoriMainIntentCommand.None
-                    intentUri.scheme.equals("http", ignoreCase = true) ||
-                        intentUri.scheme.equals("https", ignoreCase = true) ||
-                        isKiyoriLocalHtmlView(intentUri.scheme, intent.type, intentUri.path) ->
+                    (intentUri.scheme.equals("http", ignoreCase = true) ||
+                        intentUri.scheme.equals("https", ignoreCase = true)) &&
+                        intent.type?.let { it.startsWith("audio/") || it.startsWith("video/") } != true ->
                         KiyoriMainIntentCommand.OpenBrowser(intentUri.toString())
-                    else -> KiyoriMainIntentCommand.OpenSharedFile(intentUri)
+                    else -> KiyoriMainIntentCommand.OpenFile(intentUri)
                 }
 
             Intent.ACTION_SEND ->

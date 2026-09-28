@@ -20,7 +20,7 @@ fun FileManagerCategory.Companion.from(file: FileItem): FileManagerCategory? = w
 fun fileManagerCategoryOpenLabel(file: FileItem): String = when {
     fileManagerCategoryCanExtract(file) -> "解压到文件夹"
     fileManagerOpenKind(file) == FileManagerOpenKind.IMAGE -> "查看图片"
-    fileManagerOpenKind(file) == FileManagerOpenKind.MEDIA -> "播放"
+    fileManagerOpenKind(file) in setOf(FileManagerOpenKind.MEDIA, FileManagerOpenKind.MUSIC) -> "播放"
     fileManagerOpenKind(file) == FileManagerOpenKind.TEXT -> "查看文本"
     file.displayName.endsWith(".apk", ignoreCase = true) -> "使用系统安装器打开"
     else -> "使用系统应用打开"

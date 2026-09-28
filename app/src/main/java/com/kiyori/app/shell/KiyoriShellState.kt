@@ -41,6 +41,7 @@ enum class KiyoriShellChild {
 }
 
 enum class KiyoriShellExternalDestination {
+    MUSIC,
     BROWSER_HOME,
     BROWSER_HOME_FROM_MINIMIZED_INDICATOR,
     DOWNLOADS,
@@ -622,6 +623,7 @@ internal fun KiyoriShellState.openExternalDestination(
     destination: KiyoriShellExternalDestination,
 ): KiyoriShellState =
     when (destination) {
+        KiyoriShellExternalDestination.MUSIC -> copy(musicVisible = true, musicSessionOpen = true)
         KiyoriShellExternalDestination.BROWSER_HOME -> {
             val returnTarget = resolveExternalBrowserReturnTarget()
             val nextState =

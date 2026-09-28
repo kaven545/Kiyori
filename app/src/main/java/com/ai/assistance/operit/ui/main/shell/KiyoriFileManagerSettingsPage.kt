@@ -62,6 +62,8 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
     val history by historyStore.state.collectAsState()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    var openDefaults by remember { mutableStateOf(false) }
+    if (openDefaults) com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.FileOpenDefaultsDialog { openDefaults = false }
     var panel by rememberSaveable { mutableStateOf<FileSettingsPanel?>(null) }
     var busy by remember { mutableStateOf(false) }
     var operationError by remember { mutableStateOf<String?>(null) }
@@ -97,6 +99,11 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                         FileSettingsRow("Android工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, value = "编辑") { open(FileSettingsPanel.ANDROID_WORKSPACE) }
                         KiyoriSettingsDivider()
                         FileSettingsRow("Linux工作区", settings.linuxWorkspacePath, value = "编辑") { open(FileSettingsPanel.LINUX_WORKSPACE) }
+                    }
+                }
+                item(key = "open-defaults") {
+                    KiyoriSettingsGroupSection("文件打开", "音频与视频分别使用音乐和视频播放器。") {
+                        FileSettingsRow("按格式设置默认打开方式", "可自定义、每次询问或恢复推荐方式", value = "${settings.openDefaults.size} 项") { openDefaults = true }
                     }
                 }
                 item(key = "startup") {

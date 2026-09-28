@@ -11,11 +11,14 @@ class FileManagerSourceContractTest {
         val host = source("components/FileManagerStorageManagement.kt").substringBefore("val FileManagerStorageEntry.storageId")
         assertFalse(screen.contains("ModalNavigationDrawer("))
         assertTrue(screen.contains("FileManagerModalStorageDrawer("))
-        assertTrue(host.contains("BackHandler(enabled = visible)"))
-        assertTrue(host.contains("onClickLabel = \"关闭存储侧栏\""))
-        assertTrue(host.contains("clearAndSetSemantics"))
-        assertTrue(host.contains("isOpen || fraction > 0f"))
-        assertFalse(host.contains(".draggable("))
+        val shared = File(System.getProperty("user.dir"), "src/main/java/com/ai/assistance/operit/ui/components/KiyoriModalNavigationDrawer.kt").readText()
+        assertTrue(host.contains("KiyoriModalNavigationDrawer("))
+        assertTrue(host.contains("isOpen = isOpen, width = width, onDismiss = onDismiss"))
+        assertTrue(shared.contains("BackHandler(enabled = visible)"))
+        assertTrue(host.contains("dismissLabel = \"关闭存储侧栏\""))
+        assertTrue(shared.contains("clearAndSetSemantics"))
+        assertTrue(shared.contains("isOpen || fraction > 0f"))
+        assertFalse(shared.contains(".draggable("))
     }
 
     private fun source(name: String): String = File(System.getProperty("user.dir"),

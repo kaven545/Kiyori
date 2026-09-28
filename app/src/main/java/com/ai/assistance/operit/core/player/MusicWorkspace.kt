@@ -21,6 +21,10 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private val sources = MusicSourceClient(context)
     private val ready = CompletableDeferred<Unit>()
     private var document = JSONObject()
+    private var localMatches = JSONObject()
+    val localDetails = mutableStateMapOf<String, MusicLocalDetails>()
+    private var localJob: Deferred<MusicLocalDetails>? = null
+    private var localJobUri = ""
     var sourceLibrary by mutableStateOf(MusicSourceLibrary(emptyList(), "")); private set
     val activeSource get() = sourceLibrary.items.firstOrNull { it.id == sourceLibrary.activeId }
     private val script get() = activeSource?.script.orEmpty()
@@ -87,6 +91,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
                 MusicUserList(item.getString("id"), item.getString("name"), tracks(item.optJSONArray("tracks")))
             } }.orEmpty()
             settings = document.optJSONObject("settings") ?: JSONObject()
+            localMatches = document.optJSONObject("localMatches") ?: JSONObject()
             searches = document.optJSONArray("searches")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
             sourceLibrary = MusicSourceLibrary.read(document)
             writable = true
@@ -115,7 +120,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         JSONObject().put("version", 1).put("settings", JSONObject(settings.toString()))
             .put("favorites", JSONArray(savedFavorites.map { it.json() })).put("history", JSONArray(history.map { it.json() }))
             .put("playlists", JSONArray(savedLists.map { list -> JSONObject().put("id", list.id).put("name", list.name).put("tracks", JSONArray(list.tracks.map { it.json() })) }))
-            .put("searches", JSONArray(searches)).also { sourceLibrary.writeTo(it) }
+            .put("searches", JSONArray(searches)).put("localMatches", JSONObject(localMatches.toString())).also { sourceLibrary.writeTo(it) }
 
     suspend fun importLists(backup: MusicListBackup, replace: Boolean) {
         check(canEdit && !importing) { "音乐资料尚未就绪或正在导入音源" }
@@ -427,15 +432,93 @@ internal class MusicWorkspace private constructor(private val context: Context) 
             persist()
         }
     }
-    suspend fun lyrics(track: MusicTrack): Pair<String, String> = withContext(Dispatchers.IO) {
-        if (track.localUri.isNotBlank()) {
-            val uri = Uri.parse(track.localUri)
-            if (uri.scheme == "file") {
-                val audio = java.io.File(requireNotNull(uri.path)); val lrc = java.io.File(audio.parentFile, audio.nameWithoutExtension + ".lrc")
-                if (lrc.isFile) lrc.inputStream().use { it.readBytesBounded(1024 * 1024).toString(Charsets.UTF_8) } to "" else "" to ""
-            } else "" to ""
-        } else MusicCatalogApi.lyric(track)
+    fun localTrack(track: MusicTrack?): MusicTrack? = track?.let { localDetails[it.localUri]?.track ?: it }
+
+    fun openLocal(uri: String, name: String) {
+        val track = MusicTrack(uri, "local", name.substringBeforeLast('.', name), localUri = uri)
+        val session = PlayerSession.getInstance(context)
+        session.playMusic(requests(listOf(track)), repeat = session.music.value.repeat, volume = session.music.value.volume)
+        tab = "本地音乐"
     }
+
+    suspend fun loadLocalDetails(track: MusicTrack, refresh: Boolean = false): MusicLocalDetails = withContext(Dispatchers.Main.immediate) {
+        ready.await()
+        if (!track.localUri.startsWith("file:") && !track.localUri.startsWith("content:")) return@withContext MusicLocalDetails(track)
+        if (!refresh) localDetails[track.localUri]?.takeUnless { it.loading }?.let { return@withContext it }
+        if (!refresh && localJobUri == track.localUri && localJob?.isActive == true) return@withContext localJob!!.await()
+        localJob?.cancelAndJoin()
+        localJobUri = track.localUri
+        localDetails[track.localUri] = MusicLocalDetails(track, loading = true, message = "正在读取本地资料…")
+        val job = scope.async {
+            try {
+                val local = readLocalMusic(context, track)
+                ensureActive()
+                localDetails[track.localUri] = local.copy(loading = true, message = "正在匹配歌曲资料…")
+                val saved = localMatches.optJSONObject(track.localUri)
+                val disabled = saved?.optBoolean("disabled") == true
+                var online = if (disabled) null else saved?.optJSONObject("track")?.let(MusicTrack::fromJson) ?: local.online
+                var message = local.message
+                val cachedLyrics = saved?.optString("lyrics").orEmpty() to saved?.optString("translation").orEmpty()
+                if (online == null && !disabled && flag("local.autoMatch") && (local.track.cover.isBlank() || local.lyrics.first.isBlank())) {
+                    val term = "${local.track.title} ${local.track.artist}".trim().take(200)
+                    try {
+                        val candidates = withContext(Dispatchers.IO) { MusicCatalogApi.search(text("local.platform", "wy"), term, 1).tracks }
+                        online = matchLocalMusic(local.track, candidates)
+                        message = if (online == null) "未找到唯一匹配，可手动选择在线歌曲" else "已自动匹配在线资料"
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { message = "在线匹配失败，可重试；本地播放不受影响" }
+                }
+                var lyrics = local.lyrics
+                if (lyrics.first.isBlank() && !disabled && cachedLyrics.first.isNotBlank()) lyrics = cachedLyrics
+                if (online != null && lyrics.first.isBlank()) {
+                    val selectedOnline = online
+                    try { lyrics = withContext(Dispatchers.IO) { MusicCatalogApi.lyric(selectedOnline) } }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { message = "已关联歌曲，在线歌词获取失败，可重试" }
+                }
+                ensureActive()
+                val result = local.copy(track = online?.let { mergeLocalMusic(local.track, it) } ?: local.track,
+                    lyrics = lyrics, online = online, message = message.ifBlank {
+                        if (disabled) "仅使用本地资料" else if (online != null) "已关联在线歌曲" else "使用本地资料"
+                    })
+                localDetails[track.localUri] = result
+                while (localDetails.size > 100) localDetails.keys.firstOrNull { it != track.localUri }?.let(localDetails::remove)
+                if (online != null && canEdit) saveLocalMatch(track.localUri, online, lyrics)
+                result
+            } catch (cancelled: CancellationException) {
+                localDetails.remove(track.localUri)
+                throw cancelled
+            } catch (_: Exception) {
+                MusicLocalDetails(track, message = "本地资料读取失败，请检查文件授权；可重试").also { localDetails[track.localUri] = it }
+            }
+        }
+        localJob = job
+        job.await()
+    }
+
+    private fun saveLocalMatch(uri: String, online: MusicTrack?, lyrics: Pair<String, String> = "" to "") {
+        // 缓存有界且与曲库一同加密；超大歌词不截断，只跳过持久缓存。
+        val record = JSONObject().put("disabled", online == null).put("updated", System.currentTimeMillis())
+        online?.let { record.put("track", it.json()) }
+        if ((lyrics.first + lyrics.second).toByteArray().size <= 64 * 1024) record.put("lyrics", lyrics.first).put("translation", lyrics.second)
+        localMatches.put(uri, record)
+        while (localMatches.length() > 32) localMatches.keys().asSequence().minByOrNull { localMatches.getJSONObject(it).optLong("updated") }?.let(localMatches::remove)
+        persist()
+    }
+
+    suspend fun matchLocal(track: MusicTrack, online: MusicTrack?) {
+        ready.await()
+        check(canEdit) { "音乐资料尚未就绪" }
+        localJob?.cancelAndJoin()
+        saveLocalMatch(track.localUri, online)
+        val result = loadLocalDetails(track, refresh = true)
+        PlayerSession.getInstance(context).updateLocalMusicDetails(track.localUri, result.track)
+    }
+
+    suspend fun lyrics(track: MusicTrack): Pair<String, String> = if (track.localUri.isNotBlank())
+        (withContext(Dispatchers.Main.immediate) { localDetails[track.localUri]?.lyrics?.takeIf { it.first.isNotBlank() } }
+            ?: loadLocalDetails(track).lyrics) else withContext(Dispatchers.IO) { MusicCatalogApi.lyric(track) }
+
     suspend fun download(track: MusicTrack, lyricOnly: Boolean = false) {
         ready.await()
         val manager = BrowserDownloadManager.getInstance(context)

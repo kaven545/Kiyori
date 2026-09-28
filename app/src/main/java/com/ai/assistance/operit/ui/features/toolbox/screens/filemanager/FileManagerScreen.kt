@@ -739,22 +739,12 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                 catch (failure: Exception) { bookmarkError = "添加分组失败" }
             }
         }) { Text("添加") } }, dismissButton = { TextButton(onClick = { showNetworkGroup = false }) { Text("取消") } })
-    if (showOpenWith) AlertDialog(
-        onDismissRequest = { showOpenWith = false }, title = { Text("打开方式") },
-        text = { androidx.compose.foundation.layout.Column {
-            listOf("文本编辑器" to com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.TEXT,
-                "内置播放器" to com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.MEDIA,
-                "图片查看器" to com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.IMAGE,
-                "内置浏览器" to com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.BROWSER,
-                "其他应用" to com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.SYSTEM).forEach { (label, kind) ->
-                TextButton(onClick = {
-                    showOpenWith = false
-                    viewModel.activatePane(viewModel.contextMenuPane)
-                    viewModel.contextMenuFile?.let { viewModel.openEntry(it, kind) }
-                }, enabled = kind != com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.FileManagerOpenKind.BROWSER || onOpenBrowserUrl != null) { Text(label) }
-            }
-        } }, confirmButton = { TextButton(onClick = { showOpenWith = false }) { Text("取消") } },
-    )
+    if (showOpenWith) viewModel.contextMenuFile?.let { file ->
+        FileOpenWithDialog(file.name, onDismiss = { showOpenWith = false }, onOpen = { kind ->
+            viewModel.activatePane(viewModel.contextMenuPane)
+            viewModel.openEntry(file, kind)
+        })
+    }
     browseState?.let { frozen ->
         if (browseKind == "filter") com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.FileManagerFilterDrawer(
             browsePane, frozen, onDismiss = { browseKind = ""; browseState = null },
