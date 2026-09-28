@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.Operation
 import androidx.work.workDataOf
 import java.time.Duration
 import java.time.LocalDateTime
@@ -17,7 +18,7 @@ object RoomDatabaseBackupScheduler {
     private const val UNIQUE_PERIODIC_WORK_NAME = "room_db_daily_backup"
     private const val UNIQUE_ONE_TIME_WORK_NAME = "room_db_manual_backup"
 
-    fun ensureScheduled(context: Context) {
+    fun ensureScheduled(context: Context): Operation {
         val constraints = Constraints.Builder()
             .setRequiresStorageNotLow(true)
             .build()
@@ -29,7 +30,7 @@ object RoomDatabaseBackupScheduler {
             .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
             .build()
 
-        WorkManager.getInstance(context.applicationContext)
+        return WorkManager.getInstance(context.applicationContext)
             .enqueueUniquePeriodicWork(
                 UNIQUE_PERIODIC_WORK_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
@@ -37,8 +38,8 @@ object RoomDatabaseBackupScheduler {
             )
     }
 
-    fun cancelScheduled(context: Context) {
-        WorkManager.getInstance(context.applicationContext)
+    fun cancelScheduled(context: Context): Operation {
+        return WorkManager.getInstance(context.applicationContext)
             .cancelUniqueWork(UNIQUE_PERIODIC_WORK_NAME)
     }
 

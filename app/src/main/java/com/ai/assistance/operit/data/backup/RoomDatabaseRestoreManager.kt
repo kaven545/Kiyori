@@ -41,7 +41,7 @@ object RoomDatabaseRestoreManager {
     private const val MANUAL_BACKUP_FILE_PREFIX = "room_db_manual_backup_"
 
     fun listRecentAutoBackups(context: Context, limit: Int = 3): List<File> {
-        val newDir = KiyoriBackupPaths.roomDbDir()
+        val newDir = KiyoriBackupPaths.roomDbPath()
         val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootDir()
 
         val backups = sequenceOf(newDir, legacyLayoutDir)
@@ -57,7 +57,7 @@ object RoomDatabaseRestoreManager {
     }
 
     fun listRecentBackups(context: Context, limit: Int = 3): List<File> {
-        val newDir = KiyoriBackupPaths.roomDbDir()
+        val newDir = KiyoriBackupPaths.roomDbPath()
         val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootDir()
 
         val backups = sequenceOf(newDir, legacyLayoutDir)

@@ -13,7 +13,6 @@ com.ai.assistance.operit.core.tools.system.Terminal
 com.ai.assistance.operit.core.tools.system.shower.OperitShowerShellRunner
 com.ai.assistance.operit.core.workflow.WorkflowSchedulerInitializer
 com.ai.assistance.operit.data.backup.RoomDatabaseBackupPreferences
-com.ai.assistance.operit.data.backup.RoomDatabaseBackupScheduler
 com.ai.assistance.operit.data.db.AppDatabase
 com.ai.assistance.operit.data.preferences.CharacterCardManager
 com.ai.assistance.operit.data.preferences.ExternalHttpApiPreferences

@@ -13,13 +13,20 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.storage.KiyoriExportPreferences
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
+import com.ai.assistance.operit.data.backup.RoomDatabaseBackupPreferences
+import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.storage.KiyoriPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 统一发现入口，不另建下载、工作区或 AI 输出偏好。 */
 @Composable
-internal fun KiyoriStoragePathsPage(onBack: () -> Unit, onNavigate: (KiyoriSettingsRoute) -> Unit) {
+internal fun KiyoriStoragePathsPage(
+    onBack: () -> Unit,
+    onNavigate: (KiyoriSettingsRoute) -> Unit,
+    onOpenBackup: () -> Unit,
+) {
     val context = LocalContext.current
     val settings by remember(context) { FileManagerPreferences.getInstance(context) }.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -30,6 +37,27 @@ internal fun KiyoriStoragePathsPage(onBack: () -> Unit, onNavigate: (KiyoriSetti
     var saving by remember { mutableStateOf(false) }
     val artifactInputs = KiyoriArtifactStoragePolicy.savedInputs(context)
     val defaults = KiyoriArtifactStoragePolicy.normalizeRoots(null, null)
+    val backupPreferences = remember(context) { RoomDatabaseBackupPreferences.getInstance(context) }
+    val dailyBackup by backupPreferences.enableDailyBackupFlow.collectAsState(initial = null)
+    val packageLogging by KiyoriLogger.packageLoggingEnabled.collectAsState()
+    var savingAutomaticFiles by remember { mutableStateOf(false) }
+    var automaticFilesError by remember { mutableStateOf<String?>(null) }
+    fun saveAutomaticFiles(action: suspend () -> Unit) {
+        savingAutomaticFiles = true
+        automaticFilesError = null
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                KiyoriLogger.e("StorageSettings", "Cannot save automatic file settings", failure)
+                automaticFilesError = "设置未完全生效，请重试。${failure.localizedMessage.orEmpty()}"
+            } finally {
+                savingAutomaticFiles = false
+            }
+        }
+    }
     KiyoriSettingsTheme {
         KiyoriCollapsingSettingsPage(title = "存储与路径", onBack = onBack) {
             item {
@@ -49,6 +77,33 @@ internal fun KiyoriStoragePathsPage(onBack: () -> Unit, onNavigate: (KiyoriSetti
             item {
                 KiyoriSettingsGroupSection("主动导出", "浏览器、配置、备份、审计与工作区打包使用此根目录，并保留分类子目录。图片保存仍使用图片集合或播放器设置。") {
                     StoragePathRow("导出根目录", exports) { draft = exports; error = null; editing = true }
+                }
+            }
+            item {
+                KiyoriSettingsGroupSection("日志与自动备份", "默认关闭，按需开启。关闭仅停止后续自动保存，已有文件保留；应用内部运行日志和对话详情不受影响。") {
+                    KiyoriSettingsRow(
+                        title = "自动保存扩展诊断日志",
+                        description = "排查扩展加载与运行问题时开启。最多保留 5 份，每份不超过 2 MiB。",
+                        kind = KiyoriSettingsRowKind.TOGGLE,
+                        checked = packageLogging,
+                        enabled = !savingAutomaticFiles,
+                        onClick = { saveAutomaticFiles { KiyoriLogger.setPackageLoggingEnabled(!packageLogging) } },
+                    )
+                    Text("日志保存位置：${KiyoriPaths.packageLogsPath().absolutePath}", Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "每日自动备份数据库",
+                        description = "保存聊天等数据库内容用于恢复；关闭后仍可手动备份。",
+                        kind = KiyoriSettingsRowKind.TOGGLE,
+                        checked = dailyBackup == true,
+                        enabled = dailyBackup != null && !savingAutomaticFiles,
+                        onClick = { saveAutomaticFiles { backupPreferences.setDailyBackupEnabled(dailyBackup != true) } },
+                    )
+                    Text("数据库备份位置：${KiyoriPaths.roomDbPath().absolutePath}", Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    KiyoriSettingsDivider()
+                    StoragePathRow("管理数据库备份", "立即备份、恢复文件与保留份数；使用现有数据备份页面。", onOpenBackup)
+                    Text("这些公共目录中的文件可能含对话或扩展运行内容，分享前请检查。位置固定，不随主动导出根目录改变。", Modifier.padding(18.dp), style = MaterialTheme.typography.bodySmall)
+                    automaticFilesError?.let { Text(it, Modifier.padding(18.dp), color = MaterialTheme.colorScheme.error) }
                 }
             }
             item {

@@ -27,7 +27,7 @@ object AppLogger {
 
     @JvmStatic
     fun bindContext(context: Context) {
-        KiyoriLogger.bindContext(context, KiyoriPaths::kiyoriRootDir)
+        KiyoriLogger.bindContext(context, KiyoriPaths::packageLogsPath)
     }
 
     @JvmStatic

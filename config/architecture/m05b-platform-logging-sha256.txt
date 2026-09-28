@@ -1,5 +1,5 @@
-64800AFD8832C02C9FA5577B1B5E72B7B5055F46902D2AA969557E59719307E1	app/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
+3A0EA255A6FE42839A1A554ECC6A55C923854C5C3F55C23B309F6E23A131C22A	app/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
 A9D43FDD1D7A703D3A9A808C32F0F50AAE08EEA5CA6C4DA3D2B39121B2B4A348	app/src/main/java/com/kiyori/platform/logging/KiyoriLogFileMigration.kt
 1665ECEC8BA13D15414A0A7E76FDB859A4E227DAAFCA72A96D8CD314DBEB3F02	app/src/main/java/com/kiyori/platform/logging/KiyoriLogTextFormatter.kt
-B22B112E75FDA6DF1F4A33EC7948907798F27A4686A8CB9EF8FF5F7F86F130C3	app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt
+E08AA547AD25FE503DA4935D89142507CC67275A8159B1C03B085FC4F073CFC0	app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt
 E10334626A0848FB0CB9BDDC05626840BEB3DC62EEF6FEE181C88DFFA405775B	app/src/main/java/com/ai/assistance/operit/util/crash/CrashReportStore.kt

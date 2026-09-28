@@ -17,6 +17,8 @@ object KiyoriBackupPaths {
 
     fun roomDbDir(): File = KiyoriPaths.roomDbDir()
 
+    fun roomDbPath(): File = KiyoriPaths.roomDbPath()
+
     fun chatDir(): File = KiyoriPaths.chatDir()
 
     fun memoryDir(): File = KiyoriPaths.memoryDir()

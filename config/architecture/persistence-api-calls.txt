@@ -80,3 +80,4 @@ app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/bro
 app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFileSystemTools.kt	getSharedPreferences	"terminal_settings"
 app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/ManagedLocalFileBridge.kt	getSharedPreferences	"terminal_settings"
 app/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt	getSharedPreferences	"kiyori_export_storage"
+app/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt	getSharedPreferences	"kiyori_diagnostics"

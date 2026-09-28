@@ -9,6 +9,19 @@ import org.junit.Test
 class KiyoriPathsTest {
 
     @Test
+    fun `automatic output path projections create no directories`() {
+        val root = Files.createTempDirectory("kiyori-path-projections").toFile()
+        try {
+            val missingRoot = File(root, "Kiyori")
+            assertEquals(File(missingRoot, "logs/packages"), KiyoriPaths.packageLogsPath(missingRoot))
+            assertEquals(File(missingRoot, "backup/room_db"), KiyoriPaths.roomDbPath(missingRoot))
+            assertTrue(!missingRoot.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `public sdcard paths keep exact Kiyori layout`() {
         assertEquals("/sdcard/Download/Kiyori", KiyoriPaths.kiyoriRootPathSdcard())
         assertEquals(

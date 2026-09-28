@@ -5,6 +5,17 @@ owner: Kiyori Android shell, system tools, and logging
 
 # Shizuku 特权执行与日志命名迁移
 
+## 2026-09-28 日志与数据库自动备份设置
+
+- 目标：在设置的“更多功能 → 存储与路径”集中提供独立开关，默认不生成公共扩展日志或每日数据库备份，保留手动功能和用户显式偏好。
+- 范围：日志 owner、统一路径、原数据库备份偏好与调度、两个设置入口及相关测试；不改备份格式、对话审计或内部运行日志，不操作设备，不移动或删除旧文件。
+- 方案：新扩展日志使用 `Download/Kiyori/logs/packages`，最多 5 份、每份 2 MiB；数据库仍使用 `Download/Kiyori/backup/room_db`，保留原数量设置。路径展示与扫描不创建这两个目标目录。
+- 基线与授权：`main@72c5c0bbd402be710ecd3be1ad8b4f5c8582c152`；已有 AI/音乐抽屉两处代码及三份文档改动不纳入本轮。用户授权本轮实现、验证、提交及推送。
+- 阶段：规划与实现完成；四个定向 JVM 测试类共 12 项全部通过，5 个架构正反例通过；完整架构检查、正式准备检查、`git diff --check` 和文档检查（542 文件、0 问题）通过。候选提交及远端 ref 在交付时单独核对。
+- 本地构建证据（2026-09-28，Asia/Shanghai）：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m28s、239 项任务），单启动器、脚本代理及播放器打包检查通过。`app/build/outputs/apk/debug/app-debug.apk` 为 596,577,691 字节，19:17:16 生成；SHA-256 `B9C19A27623733408A6B9646AD24FA3114C1616EE528D2139DFEF8E88CEBF09F`，元数据 `com.kiyori / 45 / 0.1.0 / debug`。构建包含工作区原有抽屉改动；Git 交付排除该五文件。
+- 自动验证命令：`:app:testDebugUnitTest --tests 'com.kiyori.platform.logging.KiyoriPackageLogFilesTest' --tests 'com.kiyori.platform.logging.KiyoriPackageLoggingSettingTest' --tests 'com.kiyori.platform.storage.KiyoriPathsTest' --tests 'com.ai.assistance.operit.data.backup.RoomDatabaseBackupPreferencesTest'`；`.venv/Scripts/python.exe -B ci/script/check_architecture_boundaries.py --repository . --require-main`；同运行时的 `check_formal_readiness.py --repository . --require-main` 与 `check_documentation.py --repository . --base 72c5c0bbd402be710ecd3be1ad8b4f5c8582c152`。
+- 风险与回滚：关闭后不再产生每日恢复点；公共文件由用户自行管理。以本轮提交回退实现，不回滚用户数据；Android 设置交互、存储权限和 WorkManager 实际执行保持 `verification_pending`。
+
 ## 任务目标
 
 修复 Shizuku 服务正在运行且已授权时，`super_admin:shell` 仍由应用 UID

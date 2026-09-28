@@ -12,6 +12,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private val Context.databaseBackupDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "database_backup_settings")
@@ -29,7 +32,7 @@ class RoomDatabaseBackupPreferences private constructor(private val context: Con
             }
         }
 
-        private const val DEFAULT_ENABLE_DAILY_BACKUP = true
+        const val DEFAULT_ENABLE_DAILY_BACKUP = false
         const val DEFAULT_MAX_BACKUP_COUNT = 10
 
         private val KEY_ENABLE_DAILY_BACKUP = booleanPreferencesKey("enable_daily_room_db_backup")
@@ -37,10 +40,13 @@ class RoomDatabaseBackupPreferences private constructor(private val context: Con
         private val KEY_LAST_SUCCESS_TIME = longPreferencesKey("room_db_backup_last_success_time")
         private val KEY_LAST_ERROR = stringPreferencesKey("room_db_backup_last_error")
         private val KEY_MAX_BACKUP_COUNT = intPreferencesKey("room_db_backup_max_count")
+
+        internal fun dailyBackupEnabled(preferences: Preferences): Boolean =
+            preferences[KEY_ENABLE_DAILY_BACKUP] ?: DEFAULT_ENABLE_DAILY_BACKUP
     }
 
     val enableDailyBackupFlow: Flow<Boolean> =
-        context.databaseBackupDataStore.data.map { it[KEY_ENABLE_DAILY_BACKUP] ?: DEFAULT_ENABLE_DAILY_BACKUP }
+        context.databaseBackupDataStore.data.map { dailyBackupEnabled(it) }
 
     val lastBackupDayFlow: Flow<String?> =
         context.databaseBackupDataStore.data.map { it[KEY_LAST_BACKUP_DAY] }
@@ -56,8 +62,24 @@ class RoomDatabaseBackupPreferences private constructor(private val context: Con
 
     suspend fun isDailyBackupEnabled(): Boolean = enableDailyBackupFlow.first()
 
-    suspend fun setDailyBackupEnabled(enabled: Boolean) {
-        context.databaseBackupDataStore.edit { it[KEY_ENABLE_DAILY_BACKUP] = enabled }
+    // 与备份写入共用锁：关闭成功返回后，不会有先前已开始的自动备份继续发布文件。
+    suspend fun setDailyBackupEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        RoomDatabaseBackupRestoreLock.mutex.withLock {
+            context.databaseBackupDataStore.edit { it[KEY_ENABLE_DAILY_BACKUP] = enabled }
+            applySchedule(enabled)
+        }
+    }
+
+    suspend fun syncSchedule() = withContext(Dispatchers.IO) {
+        RoomDatabaseBackupRestoreLock.mutex.withLock {
+            applySchedule(isDailyBackupEnabled())
+        }
+    }
+
+    private fun applySchedule(enabled: Boolean) {
+        val operation = if (enabled) RoomDatabaseBackupScheduler.ensureScheduled(context)
+            else RoomDatabaseBackupScheduler.cancelScheduled(context)
+        operation.result.get()
     }
 
     suspend fun markSuccess(day: String, timestamp: Long) {

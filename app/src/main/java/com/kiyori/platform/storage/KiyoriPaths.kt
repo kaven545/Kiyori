@@ -499,8 +499,18 @@ object KiyoriPaths {
         return roomDbDir(kiyoriRootDir())
     }
 
+    /** 读取、展示路径不能触发公开目录创建；只有明确写入才使用 roomDbDir。 */
+    fun roomDbPath(): File = roomDbPath(File(downloadsDir(), KIYORI_DIR_NAME))
+
+    internal fun roomDbPath(root: File): File = File(File(root, BACKUP_DIR_NAME), ROOM_DB_DIR_NAME)
+
+    /** 扩展日志目录由日志写入队列按需创建，关闭时不留下空目录。 */
+    fun packageLogsPath(): File = packageLogsPath(File(downloadsDir(), KIYORI_DIR_NAME))
+
+    internal fun packageLogsPath(root: File): File = File(File(root, INTERNAL_LOGS_DIR_NAME), "packages")
+
     internal fun roomDbDir(kiyoriRootDir: File): File {
-        return ensureDir(File(backupRootDir(kiyoriRootDir), ROOM_DB_DIR_NAME))
+        return ensureDir(roomDbPath(kiyoriRootDir))
     }
 
     fun chatDir(): File {

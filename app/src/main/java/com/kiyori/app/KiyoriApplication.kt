@@ -37,7 +37,6 @@ import com.ai.assistance.operit.core.tools.system.AndroidShellExecutor
 import com.ai.assistance.operit.core.tools.system.Terminal
 import com.ai.assistance.operit.core.workflow.WorkflowSchedulerInitializer
 import com.ai.assistance.operit.data.backup.RoomDatabaseBackupPreferences
-import com.ai.assistance.operit.data.backup.RoomDatabaseBackupScheduler
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.preferences.CharacterCardManager
 import com.ai.assistance.operit.data.preferences.ExternalHttpApiPreferences
@@ -156,7 +155,7 @@ class KiyoriApplication :
             // create another manager or compete for the process-wide WebView proxy override.
             KiyoriNetworkProxyManager.getInstance(this).scheduleStartupReconciliation()
         }
-        KiyoriLogger.bindContext(this, KiyoriPaths::kiyoriRootDir)
+        KiyoriLogger.bindContext(this, KiyoriPaths::packageLogsPath)
 
         configureOpenMpEnvironment()
         if (!CrashProcessIdentity.isCrashProcess(this)) {
@@ -394,11 +393,7 @@ class KiyoriApplication :
         applicationScope.launch {
             try {
                 val prefs = RoomDatabaseBackupPreferences.getInstance(applicationContext)
-                if (prefs.isDailyBackupEnabled()) {
-                    RoomDatabaseBackupScheduler.ensureScheduled(applicationContext)
-                } else {
-                    RoomDatabaseBackupScheduler.cancelScheduled(applicationContext)
-                }
+                prefs.syncSchedule()
             } catch (e: Exception) {
                 KiyoriLogger.e(TAG, "Room DB backup schedule init failed", e)
             }

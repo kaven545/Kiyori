@@ -1,6 +1,7 @@
 package com.kiyori.platform.logging
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import com.kiyori.platform.android.ApplicationContextAccess
 import com.kiyori.platform.lifecycle.ApplicationStartupTime
@@ -13,6 +14,8 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.regex.Pattern
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Kiyori 进程内唯一的系统日志、应用日志文件与 ToolPkg package log 写入 owner。
@@ -33,7 +36,7 @@ object KiyoriLogger {
     private const val LOG_DIR_NAME = "logs"
     private const val LOG_FILE_NAME = KiyoriLogFileMigration.ACTIVE_FILE_NAME
     private const val LEGACY_LOG_FILE_NAME = KiyoriLogFileMigration.LEGACY_FILE_NAME
-    private const val PACKAGE_LOG_DIR_NAME = "packageLogs"
+    private const val PACKAGE_LOG_ENABLED_KEY = "package_logging_enabled"
     private const val TOOLPKG_LOG_TAG = "ToolPkg"
     private const val MAX_LOG_MESSAGE_CHARS = 12_000
     private const val MAX_LOG_THROWABLE_CHARS = 24_000
@@ -79,6 +82,10 @@ object KiyoriLogger {
     @Volatile
     private var packageLogRootProvider: (() -> File)? = null
 
+    private var packageLogPreferences: SharedPreferences? = null
+    private val mutablePackageLoggingEnabled = MutableStateFlow(false)
+    val packageLoggingEnabled = mutablePackageLoggingEnabled.asStateFlow()
+
     private val fileLogExecutor =
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "KiyoriAppLogger").apply {
@@ -87,6 +94,7 @@ object KiyoriLogger {
         }
 
     @JvmStatic
+    @Synchronized
     fun bindContext(
         context: Context,
         packageLogRootProvider: () -> File,
@@ -97,6 +105,25 @@ object KiyoriLogger {
         if (this.packageLogRootProvider == null) {
             this.packageLogRootProvider = packageLogRootProvider
         }
+        if (packageLogPreferences == null) {
+            val preferences = context.applicationContext.getSharedPreferences("kiyori_diagnostics", Context.MODE_PRIVATE)
+            packageLogPreferences = preferences
+            mutablePackageLoggingEnabled.value = preferences.getBoolean(PACKAGE_LOG_ENABLED_KEY, false)
+        }
+    }
+
+    /** 配置和写入排在同一队列；关闭成功返回后，已排队日志也不会继续写公共副本。 */
+    suspend fun setPackageLoggingEnabled(enabled: Boolean) = awaitLogFileOperation(fileLogExecutor) {
+        val preferences = requireNotNull(packageLogPreferences) { "Logger is not initialized" }
+        if (!preferences.edit().putBoolean(PACKAGE_LOG_ENABLED_KEY, enabled).commit()) {
+            // SharedPreferences 提交失败也可能已更改内存值；恢复失败必须明确报告未知磁盘状态。
+            val restored = preferences.edit()
+                .putBoolean(PACKAGE_LOG_ENABLED_KEY, mutablePackageLoggingEnabled.value).commit()
+            throw IOException(if (restored) "扩展日志设置保存失败，已恢复原设置，请重试"
+                else "扩展日志设置及恢复均失败，磁盘状态未确认，请重试")
+        }
+        mutablePackageLoggingEnabled.value = enabled
+        packageLogFile = null
     }
 
     @JvmStatic
@@ -266,10 +293,7 @@ object KiyoriLogger {
         return try {
             resolveFilesDir() ?: return null
             val rootProvider = packageLogRootProvider ?: return null
-            val dir = File(rootProvider(), PACKAGE_LOG_DIR_NAME)
-            if (!dir.exists()) {
-                dir.mkdirs()
-            }
+            val dir = rootProvider()
             val startupMs =
                 ApplicationStartupTime.epochMillis.takeIf { it > 0L }
                     ?: System.currentTimeMillis()
@@ -373,7 +397,7 @@ object KiyoriLogger {
         time: String,
         levelChar: Char,
     ) {
-        if (!shouldMirrorToPackageLog(tag, msg)) {
+        if (!packageLoggingEnabled.value || !shouldMirrorToPackageLog(tag, msg)) {
             return
         }
         val file = resolvePackageLogFile() ?: return
@@ -410,11 +434,10 @@ object KiyoriLogger {
         builder.append('\n')
 
         try {
-            FileWriter(file, true).use { writer ->
-                writer.write(builder.toString())
-            }
-        } catch (_: IOException) {
-            // package log 与主日志共用同一 executor；失败时不产生第二写入路径。
+            packageLogFile = KiyoriPackageLogFiles.append(file, builder.toString())
+        } catch (failure: Exception) {
+            // 不能递归调用本 logger；系统日志保留失败事实，不改写到其他目录。
+            Log.e("KiyoriLogger", "Cannot write package diagnostics", failure)
         }
     }
 

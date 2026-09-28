@@ -1,5 +1,12 @@
 # 架构边界控制面
 
+2026-09-28 自动文件设置：日志开关与轮转仍由 `KiyoriLogger` 单队列持有，路径计算由
+`KiyoriPaths` 提供无创建投影；备份设置与启动调度复用原 DataStore 和备份互斥锁。
+审阅 Application 接线、Shell 备份入口、日志与路径精确差异后同步快照及正反夹具；
+仅新增存储设置页的路径消费者，不放宽包级边界。日志偏好只允许一个 `kiyori_diagnostics`
+存储入口，检查缺省关闭、串行保存和公共写入开关；继续禁止 AI、页面及通用用户偏好依赖。
+设备验收见[日志专项](../../docs/TODO/kiyori_shizuku_privileged_execution_and_log_migration/index.md)。
+
 2026-09-28 音乐 UI 第二轮：音乐页新增品牌标题的 `KiyoriBrowserTheme` 消费，音乐设置新增
 `KiyoriSettingsTheme` 消费；同步两个精确消费者及正向夹具，未放宽包级边界。
 文件与音乐的模态抽屉提取为无业务状态的共享组件，播放器、资料和下载所有权保持不变。

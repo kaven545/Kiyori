@@ -760,6 +760,7 @@ internal fun KiyoriAppShell(
                             com.ai.assistance.operit.ui.main.shell.KiyoriStoragePathsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 onNavigate = { onStateChange(state.openSettingsRoute(it)) },
+                                onOpenBackup = onOpenDataSettingsFromKiyoriSettings,
                             )
                         KiyoriSettingsRoute.ARTIFACT_STORAGE ->
                             com.ai.assistance.operit.ui.features.settings.screens.ArtifactStorageSettingsScreen(

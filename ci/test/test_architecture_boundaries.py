@@ -3393,7 +3393,10 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             '    private const val LOG_DIR_NAME = "logs"\n'
             '    private const val LOG_FILE_NAME = KiyoriLogFileMigration.ACTIVE_FILE_NAME\n'
             '    private const val LEGACY_LOG_FILE_NAME = KiyoriLogFileMigration.LEGACY_FILE_NAME\n'
-            '    private const val PACKAGE_LOG_DIR_NAME = "packageLogs"\n'
+            '    private const val PACKAGE_LOG_ENABLED_KEY = "package_logging_enabled"\n'
+            '    val preferences = context.getSharedPreferences("kiyori_diagnostics", Context.MODE_PRIVATE)\n'
+            '    private val mutablePackageLoggingEnabled = MutableStateFlow(false)\n'
+            '    suspend fun setPackageLoggingEnabled(enabled: Boolean) = awaitLogFileOperation(fileLogExecutor) {}\n'
             '    private const val TOOLPKG_LOG_TAG = "ToolPkg"\n'
             "    private const val MAX_LOG_MESSAGE_CHARS = 12_000\n"
             "    private const val MAX_LOG_THROWABLE_CHARS = 24_000\n"
@@ -3419,7 +3422,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "        System.currentTimeMillis()\n"
             "        File(filesDir, LOG_DIR_NAME)\n"
             "        val rootProvider = packageLogRootProvider ?: error(\"missing\")\n"
-            "        File(rootProvider(), PACKAGE_LOG_DIR_NAME)\n"
+            "        rootProvider()\n"
+            "        if (!packageLoggingEnabled.value || !shouldMirrorToPackageLog(tag, msg)) return\n"
+            "        KiyoriPackageLogFiles.append(file, builder.toString())\n"
             "        KiyoriLogFileMigration.resolve(File(filesDir, LOG_DIR_NAME))\n"
             "        KiyoriLogFileMigration.migrate(File(filesDir, LOG_DIR_NAME))\n"
             "        return File(LOG_FILE_NAME)\n"
@@ -7296,6 +7301,22 @@ class KiyoriPathsTest {
             errors: list[str] = []
             check_m05b_platform_logging(root, ownership, errors)
             self.assertEqual(errors, [])
+
+    def test_m05b_logging_setting_rejects_default_on_or_extra_preferences(self) -> None:
+        for before, after in (
+            ("MutableStateFlow(false)", "MutableStateFlow(true)"),
+            ("!packageLoggingEnabled.value || ", ""),
+            ('"kiyori_diagnostics"', '"unrelated_settings"'),
+            ("private val mutablePackageLoggingEnabled", 'val extra = getSharedPreferences("extra", 0)\nprivate val mutablePackageLoggingEnabled'),
+        ):
+            with self.subTest(after=after), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                ownership = self.write_m05b_platform_logging_layout(root)
+                logger = root / M05B_LOGGER_PATH
+                logger.write_text(logger.read_text(encoding="utf-8").replace(before, after), encoding="utf-8")
+                errors: list[str] = []
+                check_m05b_platform_logging(root, ownership, errors)
+                self.assertTrue(any("logger contract differs" in error or "dedicated diagnostics preference" in error for error in errors))
 
     def test_m05b_platform_logging_rejects_state_or_compatibility_drift(
         self,

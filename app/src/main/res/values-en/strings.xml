@@ -3708,7 +3708,8 @@
     <string name="backup_room_db_subtitle">Daily backup of Room SQLite database, keep up to %1$d backups (older ones will be deleted automatically)</string>
 
     <string name="backup_room_db_enable_daily">Daily auto backup</string>
-    <string name="backup_room_db_enable_daily_desc">Create one backup per day (room_db_backup_YYYY-MM-DD.zip)</string>
+    <string name="backup_room_db_enable_daily_desc">Off by default; create one database backup per day when enabled</string>
+    <string name="backup_room_db_storage_policy">Save location: %1$s\nIndependent of the export directory. Turning off automatic backup keeps existing files and manual backup available. Backups may contain conversations; review before sharing.</string>
     <string name="backup_room_db_backup_now">Backup now</string>
     <string name="backup_room_db_restore_from_file">Restore from file</string>
     <string name="backup_room_db_recent_auto_backups">Recent 3 backups (auto + manual, showing only 3)</string>

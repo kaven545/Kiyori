@@ -78,7 +78,7 @@ import com.kiyori.platform.storage.KiyoriBackupPaths
 import com.ai.assistance.operit.data.backup.RawSnapshotBackupManager
 import com.ai.assistance.operit.data.backup.RoomDatabaseBackupManager
 import com.ai.assistance.operit.data.backup.RoomDatabaseBackupPreferences
-import com.ai.assistance.operit.data.backup.RoomDatabaseBackupScheduler
+import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.data.backup.RoomDatabaseRestoreManager
 import com.ai.assistance.operit.data.preferences.CharacterCardManager
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
@@ -213,7 +213,9 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     var isScanning by remember { mutableStateOf(false) }
 
     val roomDbBackupPreferences = remember { RoomDatabaseBackupPreferences.getInstance(context) }
-    val isRoomDbDailyBackupEnabled by roomDbBackupPreferences.enableDailyBackupFlow.collectAsState(initial = true)
+    val isRoomDbDailyBackupEnabled by roomDbBackupPreferences.enableDailyBackupFlow.collectAsState(initial = null)
+    var isSavingDailyBackup by remember { mutableStateOf(false) }
+    var dailyBackupError by remember { mutableStateOf<String?>(null) }
     val roomDbLastSuccessTime by roomDbBackupPreferences.lastSuccessTimeFlow.collectAsState(initial = 0L)
     val roomDbLastError by roomDbBackupPreferences.lastErrorFlow.collectAsState(initial = "")
     val roomDbMaxBackupCount by roomDbBackupPreferences.maxBackupCountFlow.collectAsState(
@@ -307,7 +309,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                 val characterCardFiles = mergedFiles(KiyoriBackupPaths.characterCardsDir())
                 val memoryFiles = mergedFiles(KiyoriBackupPaths.memoryDir())
                 val modelConfigFiles = mergedFiles(KiyoriBackupPaths.modelConfigDir())
-                val roomDbFiles = mergedFiles(KiyoriBackupPaths.roomDbDir())
+                val roomDbFiles = mergedFiles(KiyoriBackupPaths.roomDbPath())
 
                 chatBackupFileCount = chatFiles.count { file ->
                     file.name.startsWith("chat_backup_") && file.extension == "json" ||
@@ -538,7 +540,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                             val characterCardFiles = mergedFiles(KiyoriBackupPaths.characterCardsDir())
                             val memoryFiles = mergedFiles(KiyoriBackupPaths.memoryDir())
                             val modelConfigFiles = mergedFiles(KiyoriBackupPaths.modelConfigDir())
-                            val roomDbFiles = mergedFiles(KiyoriBackupPaths.roomDbDir())
+                            val roomDbFiles = mergedFiles(KiyoriBackupPaths.roomDbPath())
 
                             chatBackupFileCount = chatFiles.count { file ->
                                 file.name.startsWith("chat_backup_") && file.extension == "json" ||
@@ -790,19 +792,33 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                             )
                         }
                         Switch(
-                            checked = isRoomDbDailyBackupEnabled,
+                            checked = isRoomDbDailyBackupEnabled == true,
+                            enabled = isRoomDbDailyBackupEnabled != null && !isSavingDailyBackup,
                             onCheckedChange = { enabled ->
+                                isSavingDailyBackup = true
+                                dailyBackupError = null
                                 scope.launch {
-                                    roomDbBackupPreferences.setDailyBackupEnabled(enabled)
-                                    if (enabled) {
-                                        RoomDatabaseBackupScheduler.ensureScheduled(context)
-                                    } else {
-                                        RoomDatabaseBackupScheduler.cancelScheduled(context)
+                                    try {
+                                        roomDbBackupPreferences.setDailyBackupEnabled(enabled)
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        AppLogger.e("ChatBackupSettings", "Cannot save daily backup setting", failure)
+                                        dailyBackupError = failure.localizedMessage ?: failure.toString()
+                                    } finally {
+                                        isSavingDailyBackup = false
                                     }
                                 }
                             }
                         )
                     }
+
+                    Text(
+                        text = stringResource(R.string.backup_room_db_storage_policy, KiyoriBackupPaths.roomDbPath().absolutePath),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    dailyBackupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -836,7 +852,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                                         try {
                                             val legacyDir = KiyoriBackupPaths.kiyoriRootDir()
                                             val legacyFiles = legacyDir.listFiles()?.toList() ?: emptyList()
-                                            val newFiles = KiyoriBackupPaths.roomDbDir().listFiles()?.toList() ?: emptyList()
+                                            val newFiles = KiyoriBackupPaths.roomDbPath().listFiles()?.toList() ?: emptyList()
                                             val roomDbFiles = (newFiles + legacyFiles)
                                                 .filter { it.isFile }
                                                 .distinctBy { it.name }
@@ -890,7 +906,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                                         try {
                                             val legacyDir = KiyoriBackupPaths.kiyoriRootDir()
                                             val legacyFiles = legacyDir.listFiles()?.toList() ?: emptyList()
-                                            val newFiles = KiyoriBackupPaths.roomDbDir().listFiles()?.toList() ?: emptyList()
+                                            val newFiles = KiyoriBackupPaths.roomDbPath().listFiles()?.toList() ?: emptyList()
                                             val roomDbFiles = (newFiles + legacyFiles)
                                                 .filter { it.isFile }
                                                 .distinctBy { it.name }

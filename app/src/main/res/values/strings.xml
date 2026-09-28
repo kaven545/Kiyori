@@ -4009,7 +4009,8 @@
     <string name="backup_room_db_title">数据库（自动+手动备份）</string>
     <string name="backup_room_db_subtitle">每日备份 Room SQLite 数据库，最多保留 %1$d 份（超出会自动删除旧备份）</string>
     <string name="backup_room_db_enable_daily">每日自动备份</string>
-    <string name="backup_room_db_enable_daily_desc">每天生成 1 份数据库备份文件（room_db_backup_YYYY-MM-DD.zip）</string>
+    <string name="backup_room_db_enable_daily_desc">默认关闭；开启后每天生成 1 份数据库备份</string>
+    <string name="backup_room_db_storage_policy">保存位置：%1$s\n不随主动导出目录改变。关闭自动备份不删除已有文件，仍可手动备份。备份可能包含对话内容，分享前请检查。</string>
     <string name="backup_room_db_backup_now">立即备份</string>
     <string name="backup_room_db_restore_from_file">从文件恢复</string>
     <string name="backup_room_db_recent_auto_backups">最近三次备份（自动 + 手动，仅展示 3 份）</string>

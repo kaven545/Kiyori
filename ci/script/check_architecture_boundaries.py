@@ -987,6 +987,7 @@ M05E_HASHED_PATHS = (
     M05E_OPERIT_BACKUP_DIRS_PATH,
 )
 M05E_DIRECT_PATH_CONSUMER_PATHS = (
+    "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriStoragePathsPage.kt",
     "app/src/main/java/com/ai/assistance/operit/api/chat/enhance/ToolExecutionManager.kt",
     M05E_OPERIT_PATHS_PATH,
     M05E_KIYORI_BACKUP_PATHS_PATH,
@@ -9171,7 +9172,12 @@ def check_m05b_platform_logging(
         'private const val LOG_DIR_NAME = "logs"',
         'private const val LOG_FILE_NAME = KiyoriLogFileMigration.ACTIVE_FILE_NAME',
         'private const val LEGACY_LOG_FILE_NAME = KiyoriLogFileMigration.LEGACY_FILE_NAME',
-        'private const val PACKAGE_LOG_DIR_NAME = "packageLogs"',
+        'private const val PACKAGE_LOG_ENABLED_KEY = "package_logging_enabled"',
+        'getSharedPreferences("kiyori_diagnostics", Context.MODE_PRIVATE)',
+        "private val mutablePackageLoggingEnabled = MutableStateFlow(false)",
+        "suspend fun setPackageLoggingEnabled(enabled: Boolean) = awaitLogFileOperation(fileLogExecutor)",
+        "!packageLoggingEnabled.value || !shouldMirrorToPackageLog(tag, msg)",
+        "KiyoriPackageLogFiles.append(file, builder.toString())",
         'private const val TOOLPKG_LOG_TAG = "ToolPkg"',
         "private const val MAX_LOG_MESSAGE_CHARS = 12_000",
         "private const val MAX_LOG_THROWABLE_CHARS = 24_000",
@@ -9192,7 +9198,7 @@ def check_m05b_platform_logging(
         "ApplicationStartupTime.epochMillis",
         "System.currentTimeMillis()",
         "File(filesDir, LOG_DIR_NAME)",
-        "File(rootProvider(), PACKAGE_LOG_DIR_NAME)",
+        "rootProvider()",
         "private fun resolveFilesDir(): File?",
         "fileLogExecutor.execute",
         "writeToFileSync(priority, tag, msg, tr)",
@@ -9233,7 +9239,6 @@ def check_m05b_platform_logging(
         "ActivityLifecycleManager",
         "UserPreferencesManager",
         "DataStore",
-        "SharedPreferences",
         "ViewModel",
         "private var boundContext",
     ):
@@ -9242,11 +9247,13 @@ def check_m05b_platform_logging(
                 "ARCH043 M-05B platform logger owns forbidden dependency "
                 f"or state: {token}"
             )
+    if logger_code.count("getSharedPreferences(") != 1:
+        errors.append("ARCH043 M-05B logger must only own its dedicated diagnostics preference")
 
     facade_text = facade_path.read_text(encoding="utf-8")
     facade_code = source_code_mask(facade_text)
     facade_root_provider = (
-        "KiyoriLogger.bindContext(context, KiyoriPaths::kiyoriRootDir)"
+        "KiyoriLogger.bindContext(context, KiyoriPaths::packageLogsPath)"
         if m05e_active
         else "KiyoriLogger.bindContext(context, OperitPaths::kiyoriRootDir)"
     )
@@ -9415,7 +9422,7 @@ def check_m05b_platform_logging(
 
     application_text = application_path.read_text(encoding="utf-8")
     application_root_provider = (
-        "KiyoriLogger.bindContext(this, KiyoriPaths::kiyoriRootDir)"
+        "KiyoriLogger.bindContext(this, KiyoriPaths::packageLogsPath)"
         if m05e_active
         else "KiyoriLogger.bindContext(this, OperitPaths::kiyoriRootDir)"
     )

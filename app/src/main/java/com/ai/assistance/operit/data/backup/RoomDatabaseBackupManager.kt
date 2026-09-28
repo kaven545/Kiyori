@@ -156,7 +156,7 @@ object RoomDatabaseBackupManager {
     private fun enforceMaxBackupCount(context: Context, keepLatest: Int) {
         val safeKeepLatest = keepLatest.coerceIn(1, 100)
 
-        val newDir = KiyoriBackupPaths.roomDbDir()
+        val newDir = KiyoriBackupPaths.roomDbPath()
         val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootDir()
         val dirs = listOf(newDir, legacyLayoutDir)
 
