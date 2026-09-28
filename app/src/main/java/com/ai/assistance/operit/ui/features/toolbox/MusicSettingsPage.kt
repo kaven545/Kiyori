@@ -148,6 +148,7 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
                 choose("文件命名", workspace.text("download.name", "title-artist"), listOf("title-artist" to "歌名 - 歌手", "artist-title" to "歌手 - 歌名")) { workspace.setting("download.name", it) }
             }
         } }
+        item { MusicBackupSettings(workspace) }
         item { Spacer(Modifier.navigationBarsPadding().height(12.dp)) }
     }
     selection?.let { value -> KiyoriSettingsSelectionSheet(value, onDismiss = { selection = null }, onSelect = { it.onSelect() }) }

@@ -25,10 +25,13 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private var sourceRevision = 0L
     var loaded by mutableStateOf(false); private set
     private var writable = false
-    val canEdit: Boolean get() = loaded && writable
+    var restoringLists by mutableStateOf(false); private set
+    private var previousLists: MusicLibraryImport? = null
+    var canUndoListImport by mutableStateOf(false); private set
+    val canEdit: Boolean get() = loaded && writable && !restoringLists
     private fun allowEdit(): Boolean {
         if (canEdit) return true
-        error = if (loaded) "音乐资料读取失败，修改已阻止以保留原数据" else "音乐资料正在读取，请稍后重试"
+        error = if (restoringLists) "音乐列表正在保存，请稍后重试" else if (loaded) "音乐资料读取失败，修改已阻止以保留原数据" else "音乐资料正在读取，请稍后重试"
         return false
     }
     var error by mutableStateOf<String?>(null); private set
@@ -86,13 +89,53 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private fun persist() {
         // 解密/读取失败不能用空资料覆盖仍可恢复的原文件。
         if (!loaded || !writable) return
-        val snapshot = JSONObject().put("version", 1).put("settings", JSONObject(settings.toString()))
-            .put("favorites", JSONArray(favorites.map { it.json() })).put("history", JSONArray(history.map { it.json() }))
-            .put("playlists", JSONArray(playlists.map { list -> JSONObject().put("id", list.id).put("name", list.name).put("tracks", JSONArray(list.tracks.map { it.json() })) }))
-            .put("searches", JSONArray(searches)).put("script", script).put("sourceName", sourceName)
-            .put("sourceEnabled", sourceEnabled).put("capabilities", sourceCapabilities)
+        previousLists = null; canUndoListImport = false
+        val snapshot = librarySnapshot()
         scope.launch { try { writes.withLock { withContext(Dispatchers.IO) { store.write(snapshot) } } }
             catch (_: Exception) { error = "音乐资料保存失败，请检查存储空间" } }
+    }
+    private fun librarySnapshot(savedFavorites: List<MusicTrack> = favorites, savedLists: List<MusicUserList> = playlists): JSONObject =
+        JSONObject().put("version", 1).put("settings", JSONObject(settings.toString()))
+            .put("favorites", JSONArray(savedFavorites.map { it.json() })).put("history", JSONArray(history.map { it.json() }))
+            .put("playlists", JSONArray(savedLists.map { list -> JSONObject().put("id", list.id).put("name", list.name).put("tracks", JSONArray(list.tracks.map { it.json() })) }))
+            .put("searches", JSONArray(searches)).put("script", script).put("sourceName", sourceName)
+            .put("sourceEnabled", sourceEnabled).put("capabilities", sourceCapabilities)
+
+    suspend fun importLists(backup: MusicListBackup, replace: Boolean) {
+        check(canEdit && !importing) { "音乐资料尚未就绪或正在导入音源" }
+        restoringLists = true
+        try {
+            writes.withLock {
+                val result = MusicListBackups.merge(favorites, playlists, backup, replace)
+                val snapshot = librarySnapshot(result.favorites, result.playlists)
+                val previous = MusicLibraryImport(favorites, playlists)
+                // 文件落盘与发布内存是一项提交；页面退出不能造成磁盘已变而界面仍保留旧列表。
+                withContext(NonCancellable) {
+                    withContext(Dispatchers.IO) { store.write(snapshot) }
+                    favorites = result.favorites
+                    playlists = result.playlists
+                    previousLists = previous; canUndoListImport = true
+                    error = null
+                    notice = "已导入 ${backup.lists.size} 个列表、${backup.trackCount} 首歌曲"
+                }
+            }
+        } finally { restoringLists = false }
+    }
+    suspend fun undoListImport() {
+        check(canEdit && !importing) { "音乐资料尚未就绪" }
+        val previous = checkNotNull(previousLists) { "撤销记录已失效" }
+        restoringLists = true
+        try {
+            writes.withLock {
+                val snapshot = librarySnapshot(previous.favorites, previous.playlists)
+                withContext(NonCancellable) {
+                    withContext(Dispatchers.IO) { store.write(snapshot) }
+                    favorites = previous.favorites; playlists = previous.playlists
+                    previousLists = null; canUndoListImport = false
+                    error = null; notice = "已撤销上次列表导入"
+                }
+            }
+        } finally { restoringLists = false }
     }
     fun toggleFavorite(track: MusicTrack) {
         if (!allowEdit()) return
@@ -268,6 +311,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun played(track: MusicTrack) {
         scope.launch {
             ready.await()
+            writes.withLock { } // 等待列表事务提交，不能在导入时丢失刚播放的历史。
             if (!allowEdit()) return@launch
             history = (listOf(track) + history.filterNot { it.key == track.key }).take(500)
             persist()
