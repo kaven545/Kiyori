@@ -47,6 +47,7 @@ class MusicSystemProjectionTest {
         assertEquals(MusicSystemStatus.PAUSED, paused.status)
         assertEquals(0f, paused.speed)
         assertFalse(paused.needsWakeLock)
+        assertTrue(paused.ownsRuntime && paused.controls.canSeek)
         val buffered = projectMusicSystem(state.copy(buffering = true), music)
         assertEquals(MusicSystemStatus.BUFFERING, buffered.status)
         assertEquals(0f, buffered.speed)
@@ -87,6 +88,7 @@ class MusicSystemProjectionTest {
         assertEquals(MusicSystemStatus.PAUSED, result.status)
         assertEquals(12000L, result.positionMillis)
         assertEquals(0L, result.metadata.durationMillis)
+        assertFalse(result.ownsRuntime)
         assertFalse(result.controls.canSeek || result.controls.canPause)
         assertTrue(result.controls.canPlay)
     }

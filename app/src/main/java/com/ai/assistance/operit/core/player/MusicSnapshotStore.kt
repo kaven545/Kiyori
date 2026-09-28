@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
@@ -19,16 +18,10 @@ internal class MusicSnapshotStore(context: Context) {
 
     @Synchronized fun write(state: MusicPlaybackState) {
         if (state.queue.isEmpty()) { file.delete(); return }
-        val json = JSONObject().put("version", 1).put("index", state.index)
-            .put("position", state.positionSeconds).put("volume", state.volume)
-            .put("repeat", state.repeat.name).put("ended", state.ended).put("queue", JSONArray().apply {
-                state.queue.forEach { item -> put(JSONObject().put("uri", item.uri)
-                    .put("title", item.title).put("artist", item.artist)
-                    .put("source", item.originalSource).put("type", item.originalSourceType)) }
-            })
+        val plaintext = encodeMusicSnapshot(state)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val bytes = cipher.iv + cipher.doFinal(json.toString().toByteArray(Charsets.UTF_8))
+        val bytes = cipher.iv + cipher.doFinal(plaintext)
         val output = file.startWrite()
         try { output.write(bytes); file.finishWrite(output) }
         catch (error: Exception) { file.failWrite(output); throw error }
@@ -36,7 +29,7 @@ internal class MusicSnapshotStore(context: Context) {
 
     @Synchronized fun read(): MusicPlaybackState? {
         if (!file.baseFile.exists()) return null
-        require(file.baseFile.length() <= 8 * 1024 * 1024) { "Music snapshot is too large" }
+        require(file.baseFile.length() <= MUSIC_SNAPSHOT_MAX_BYTES) { "Music snapshot is too large" }
         val bytes = file.readFully()
         require(bytes.size > 12)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -69,5 +62,7 @@ internal class MusicSnapshotStore(context: Context) {
         }.generateKey()
     }
 
-    private companion object { const val KEY_ALIAS = "kiyori.music.snapshot.v1" }
+    private companion object {
+        const val KEY_ALIAS = "kiyori.music.snapshot.v1"
+    }
 }

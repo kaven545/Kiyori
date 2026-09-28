@@ -19,6 +19,7 @@ internal data class MusicNotificationContent(
 
 internal data class MusicSystemProjection(
     val active: Boolean,
+    val ownsRuntime: Boolean,
     val status: MusicSystemStatus,
     val positionMillis: Long,
     val speed: Float,
@@ -33,10 +34,11 @@ internal data class MusicSystemProjection(
 /** 系统媒体 UI 只消费唯一播放 owner；旧曲运行时不能覆盖新曲的解析状态和标题。 */
 internal fun projectMusicSystem(state: PlayerSessionState, music: MusicPlaybackState): MusicSystemProjection {
     val current = music.queue.getOrNull(music.index)
+    val request = state.request
     val active = current != null && state.presentation == PlayerPresentation.AUDIO_ONLY &&
         state.runtimeState != PlayerRuntimeState.CLOSING && state.hasMedia
-    val owns = active && !music.resolving && !music.suspended && state.request?.originalSource == current.originalSource &&
-        state.request?.originalSourceType == current.originalSourceType
+    val owns = active && !music.resolving && !music.suspended && request?.originalSource == current.originalSource &&
+        request.originalSourceType == current.originalSourceType
     val failure = music.error ?: state.error.takeIf { owns }
     val status = when {
         !active -> MusicSystemStatus.INACTIVE
@@ -61,7 +63,7 @@ internal fun projectMusicSystem(state: PlayerSessionState, music: MusicPlaybackS
         else -> artist.ifBlank { "音乐播放" }
     }
     val position = (if (owns) state.positionSeconds else music.positionSeconds).coerceAtLeast(0.0)
-    return MusicSystemProjection(active, status, (position * 1000).toLong(),
+    return MusicSystemProjection(active, owns, status, (position * 1000).toLong(),
         if (status == MusicSystemStatus.PLAYING) state.speed.toFloat() else 0f,
         failure, MusicSystemMetadata(title, artist, if (owns) (state.durationSeconds.coerceAtLeast(0.0) * 1000).toLong() else 0),
         MusicNotificationContent(title, subtitle, controls),

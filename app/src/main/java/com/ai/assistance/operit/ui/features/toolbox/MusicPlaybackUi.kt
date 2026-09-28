@@ -34,7 +34,7 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.*
 import kotlinx.coroutines.*
 
 private fun toggleMusic(session: PlayerSession) {
-    if (session.music.value.resolving || (session.state.value.presentation == PlayerPresentation.AUDIO_ONLY && !session.state.value.paused)) session.pauseMusic()
+    if (session.music.value.resolving || projectMusicSystem(session.state.value, session.music.value).controls.canPause) session.pauseMusic()
     else if (session.music.value.queue.isNotEmpty() && session.state.value.runtimeState != PlayerRuntimeState.CLOSING) session.resumeMusic()
 }
 
@@ -44,19 +44,19 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
     val music by session.music.collectAsState()
     val current = music.queue.getOrNull(music.index)
     val track = MusicWorkspace.track(current)
-    val owns = state.presentation == PlayerPresentation.AUDIO_ONLY && !music.resolving && state.request?.originalSource == current?.originalSource
-    val playing = owns && !state.paused
+    val projection = projectMusicSystem(state, music)
+    val owns = projection.ownsRuntime
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column {
-            if (music.resolving || (state.presentation == PlayerPresentation.AUDIO_ONLY && state.loading)) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else LinearProgressIndicator(progress = { if (state.durationSeconds > 0 && owns) (state.positionSeconds / state.durationSeconds).toFloat().coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(2.dp))
+            if (music.resolving || projection.status == MusicSystemStatus.BUFFERING) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else LinearProgressIndicator(progress = { if (projection.metadata.durationMillis > 0) (projection.positionMillis.toDouble() / projection.metadata.durationMillis).toFloat().coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(2.dp))
             Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MusicCover(track?.cover.orEmpty(), Modifier.size(44.dp).clip(CircleShape))
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(current?.title ?: "未在播放", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                     Text(music.error ?: state.error.takeIf { owns } ?: if (music.resolving) "正在解析音源…" else if (state.hasMedia && state.presentation != PlayerPresentation.AUDIO_ONLY && current != null) "视频播放中 · 点击播放恢复音乐" else current?.artist?.takeIf { it.isNotBlank() } ?: "选择喜欢的歌曲", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 }
-                IconButton(onClick = { toggleMusic(session) }, enabled = current != null) { Icon(if (playing) Icons.Filled.PauseCircle else Icons.Filled.PlayCircleOutline, if (playing) "暂停" else "播放") }
+                IconButton(onClick = { toggleMusic(session) }, enabled = current != null && state.runtimeState != PlayerRuntimeState.CLOSING) { Icon(if (music.resolving) Icons.Filled.Close else if (projection.controls.canPause) Icons.Filled.PauseCircle else Icons.Filled.PlayCircleOutline, if (music.resolving) "取消解析" else if (projection.controls.canPause) "暂停" else "播放") }
                 IconButton(onClick = onQueue) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "播放队列") }
             }
         }
@@ -70,8 +70,9 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     val music by session.music.collectAsState()
     val request = music.queue.getOrNull(music.index)
     val track = MusicWorkspace.track(request)
-    val owns = state.presentation == PlayerPresentation.AUDIO_ONLY && !music.resolving && state.request?.originalSource == request?.originalSource
-    val playing = owns && !state.paused
+    val projection = projectMusicSystem(state, music)
+    val owns = projection.ownsRuntime
+    val playing = projection.status == MusicSystemStatus.PLAYING
     val pager = rememberPagerState { 2 }
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -140,7 +141,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
                     }
                 } else LazyColumn(state = list, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 64.dp)) {
                     itemsIndexed(lines) { i, line ->
-                        Column(Modifier.fillMaxWidth().clickable(enabled = owns) { session.seekTo((line.seconds - workspace.number("lyric.offset", 0.0)).coerceAtLeast(0.0)) }.padding(horizontal = 28.dp, vertical = 14.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable(enabled = projection.controls.canSeek) { session.seekTo((line.seconds - workspace.number("lyric.offset", 0.0)).coerceAtLeast(0.0)) }.padding(horizontal = 28.dp, vertical = 14.dp)) {
                             Text(line.text, Modifier.fillMaxWidth(), fontSize = workspace.number("lyric.size", 20.0).toFloat().sp,
                                 color = if (i == active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = if (workspace.flag("lyric.center")) TextAlign.Center else TextAlign.Start)
@@ -157,10 +158,18 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     (music.error ?: state.error.takeIf { owns })?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
     Column(Modifier.padding(horizontal = 24.dp)) {
         val duration = if (owns) state.durationSeconds.coerceAtLeast(0.0) else track?.duration ?: 0.0
-        var seek by remember(request?.requestId) { mutableStateOf<Float?>(null) }
+        val loadedRequestId = state.request?.requestId
+        var seek by remember(loadedRequestId, request?.requestId, projection.controls.canSeek) { mutableStateOf<Float?>(null) }
         Slider(seek ?: (if (owns) state.positionSeconds else music.positionSeconds).toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
-            onValueChange = { seek = it }, valueRange = 0f..duration.toFloat().coerceAtLeast(1f), enabled = owns && duration > 0,
-            onValueChangeFinished = { seek?.let { session.seekTo(it.toDouble()) }; seek = null })
+            onValueChange = { seek = it }, valueRange = 0f..duration.toFloat().coerceAtLeast(1f), enabled = projection.controls.canSeek,
+            onValueChangeFinished = {
+                // 拖动期间可能已切曲，旧指针抬起不能跳转新加载的歌曲。
+                if (session.state.value.request?.requestId == loadedRequestId &&
+                    projectMusicSystem(session.state.value, session.music.value).controls.canSeek) {
+                    seek?.let { session.seekTo(it.toDouble()) }
+                }
+                seek = null
+            })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(musicTime(if (owns) state.positionSeconds else music.positionSeconds), style = MaterialTheme.typography.labelSmall)
             Text(if (music.resolving) "正在解析音源…" else musicTime(duration), style = MaterialTheme.typography.labelSmall)
@@ -170,7 +179,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
                 Icon(when (music.repeat) { MusicRepeatMode.ONE -> Icons.Filled.RepeatOne; MusicRepeatMode.SHUFFLE -> Icons.Filled.Shuffle; else -> Icons.Filled.Repeat }, "播放模式：${music.repeat.label()}", tint = if (music.repeat == MusicRepeatMode.OFF) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
             }
             IconButton(onClick = { if (music.index > 0) session.playMusicItem(music.index - 1) else session.playMusicItem(music.queue.lastIndex) }, enabled = music.queue.isNotEmpty() && (music.index > 0 || music.repeat != MusicRepeatMode.OFF)) { Icon(Icons.Filled.SkipPrevious, "上一首", Modifier.size(32.dp)) }
-            FilledIconButton(onClick = { toggleMusic(session) }, enabled = request != null, modifier = Modifier.size(64.dp)) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "暂停" else "播放", Modifier.size(40.dp)) }
+            FilledIconButton(onClick = { toggleMusic(session) }, enabled = request != null && state.runtimeState != PlayerRuntimeState.CLOSING, modifier = Modifier.size(64.dp)) { Icon(if (music.resolving) Icons.Filled.Close else if (projection.controls.canPause) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (music.resolving) "取消解析" else if (projection.controls.canPause) "暂停" else "播放", Modifier.size(40.dp)) }
             IconButton(onClick = { nextMusicIndex(music.index, music.queue.size, if (music.repeat == MusicRepeatMode.ONE) MusicRepeatMode.ALL else music.repeat)?.let(session::playMusicItem) }, enabled = music.queue.isNotEmpty() && (music.index < music.queue.lastIndex || music.repeat != MusicRepeatMode.OFF)) { Icon(Icons.Filled.SkipNext, "下一首", Modifier.size(32.dp)) }
             IconButton(onClick = onQueue) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "播放队列") }
         }
