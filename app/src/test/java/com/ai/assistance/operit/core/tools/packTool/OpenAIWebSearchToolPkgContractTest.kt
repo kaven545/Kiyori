@@ -71,7 +71,8 @@ class OpenAIWebSearchToolPkgContractTest {
                 "manifest.json",
             )
 
-        assertEquals(20, manifest.environment.size)
+        assertEquals(19, manifest.environment.size)
+        assertFalse(manifest.environment.any { it.name == "OPENAI_WEB_SEARCH_PROVIDER_CONTRACT" })
         assertEquals(
             OpenAIHostedWebSearchContract.ENVIRONMENT_NAMES.toSet(),
             manifest.environment.map { environment -> environment.name }.toSet(),

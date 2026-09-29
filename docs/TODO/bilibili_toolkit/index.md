@@ -89,6 +89,7 @@ status: verification_pending
 - [宿主 not a function 复现与修复（2026-09-05）](#宿主-not-a-function-复现与修复2026-09-05)
 - [最新现场报告优化（2026-09-05）](#最新现场报告优化2026-09-05)
 - [六样本与跨模块协同（2026-09-29）](#六样本与跨模块协同2026-09-29)
+- [番剧界面与脚本配置优化（2026-09-30）](#番剧界面与脚本配置优化2026-09-30)
 - [尚需现场验收](#尚需现场验收)
 
 </details>
@@ -520,6 +521,21 @@ FFmpeg 适配器运行。使用用户明确指定的私密配置，仅执行只�
 - 最终核心 JVM 46/46（Bangumi 11、Library 19、Bridge 16）与显式完整下载 1 项通过；账号、登录控制器及环境变量策略的关联测试另通过。Node 31/31、TypeScript、文档 547 文件检查与正式准备检查通过。UI 编译曾缺少 `collectAsState` 导入，修正后重跑通过。
 - `:app:assembleDebug --no-daemon --console=plain` 通过（3m 8s，239 tasks）；架构边界检查通过。最终 APK 为 `com.kiyori / 45 / 0.1.0`、596,569,921 bytes，SHA-256 `fac387beab3f9093da43f59d8b040ef0df95c4e3c472e9e5d76881399fc58f2b`；v2 单 signer 与 16 KiB zipalign 检查通过。包内 ToolPkg 27,330 bytes，manifest 和两份 dist 与当前源文件逐字节一致。
 - 临时 Cookie/配置在进程结束后删除；只读参考项目未修改。真实设备扫码、网页登录导入、深浅主题、大字、内置播放器和长下载生命周期仍为 `verification_pending`，没有将本地测试写成设备验收。
+
+## 番剧界面与脚本配置优化（2026-09-30）
+
+- 基线 `main@da9fd9db2`，工作树干净；用户授权本轮实现、验证与提交推送。
+- 顺序：统一环境枚举排版；取消搜索供应商手选并按地址识别；番剧三列封面与评分、紧凑筛选、共用搜索顶栏、详情重排；专项回归与串行 Debug 构建；精确清单审计和推送。
+- 复用 `KiyoriSearchTopBar`、`KiyoriSearchField`、Material 字体与语义颜色；多季卡片只有一个点击所有者，标题保持有界宽度并允许两行。
+- 不改账号、播放器、下载所有权，不操作设备，不调用私密搜索端点。联网搜索仍需要端点支持 Responses 与 `web_search`，不添加自动换端点或重发。
+- 风险：大字体文字高度、季切换滚动和输入法返回；使用可增长最小高度、独立滚动状态和明确取消处理。回滚单位为本轮提交，保留既有账号及环境存储。
+- 验证计划：配置编译/manifest 与番剧模型回归、文档与正式准备检查、Debug APK、候选提交新鲜克隆；视觉和触摸保留 `verification_pending`。
+- 实现结果：枚举与布尔选项 40dp 最小高度、13sp 文字垂直居中；推荐/索引固定三列，筛选改为 30dp 最小高度与 4dp 水平间隔；搜索复用公共顶栏，移除账号按钮及重复提示；多季单击 owner、两行标题与当前季标记，简介溢出才提供展开，全部选集保持独立滚动。
+- 评分根因：公开索引实测返回顶层 `score`，原来仅读取搜索的 `media_score.score`。新增统一解析覆盖顶层、数值/对象 media_score 与详情 rating，只展示 0–10 范围内的正数，封面右下角使用一位小数；多季标题读取 season_title/title 并去重。
+- JVM 最终 **126/126**、18 suites 通过：`OpenAIHostedWebSearch*`、`OpenAIWebSearchToolPkgContractTest`、`BangumiTest`、`PackageEnvironmentVariablesPolicyTest`。首轮一项旧状态断言失败，改为无网址时待配置后重跑全组通过。`npx tsc -p examples/openai_web_search/tsconfig.json --pretty false` 通过，dist 无差异；文档 547 文件 0 问题、正式准备检查通过。
+- `:app:assembleDebug --no-daemon --console=plain` **BUILD SUCCESSFUL in 1m 23s**，239 tasks。APK `com.kiyori / 45 / 0.1.0`，596,569,921 bytes；SHA-256 `52e53776d62d28bd2e3b0912473675fbb6baa856d6428a34cdf12f13ea14aeff`。v2 单 signer、16 KiB ZIP 对齐通过；包内 OpenAI 搜索 ToolPkg 9,881 bytes，manifest/dist 与源码逐字节一致，19 个环境变量不含旧供应商选择。
+- 精确清单 18 文件，敏感值/符号链接/异常体积审计通过；terminal 干净。未操作 Android 设备、未调用真实 OpenAI/中转服务。字体、主题、键盘、触摸和真实搜索兼容性仍为 `verification_pending`。
+- 架构边界检查 `check_architecture_boundaries.py --repository . --phase auto --require-main` 通过（m03，39 项检查）；未修改任何架构快照或允许清单。
 
 ## 尚需现场验收
 

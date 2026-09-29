@@ -22,7 +22,6 @@ internal object OpenAIHostedWebSearchContract {
     const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
     const val MAX_ERROR_RESPONSE_BYTES = 64L * 1024L
 
-    const val ENV_PROVIDER_CONTRACT = "OPENAI_WEB_SEARCH_PROVIDER_CONTRACT"
     const val ENV_RESPONSES_ENDPOINT = "OPENAI_WEB_SEARCH_RESPONSES_ENDPOINT"
     const val ENV_MODEL = "OPENAI_WEB_SEARCH_MODEL"
     const val ENV_API_KEY = "OPENAI_WEB_SEARCH_API_KEY"
@@ -45,7 +44,6 @@ internal object OpenAIHostedWebSearchContract {
 
     val ENVIRONMENT_NAMES: List<String> =
         listOf(
-            ENV_PROVIDER_CONTRACT,
             ENV_RESPONSES_ENDPOINT,
             ENV_MODEL,
             ENV_API_KEY,

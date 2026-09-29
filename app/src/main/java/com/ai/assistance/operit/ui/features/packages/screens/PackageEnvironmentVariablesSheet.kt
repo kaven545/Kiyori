@@ -951,6 +951,7 @@ private fun PackageEnvironmentChoiceField(
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         choices.forEach { choice ->
             val selected = value == choice
@@ -980,20 +981,21 @@ private fun PackageEnvironmentChoiceField(
                             },
                     ),
             ) {
-                Text(
-                    text = choiceLabel(choice),
-                    color =
-                        if (selected) {
-                            accentColor
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                    maxLines = 1,
-                )
+                // Surface 的最小高度不会替 Text 居中；容器负责对齐，并允许大字体自然增高。
+                Box(
+                    Modifier.heightIn(min = PACKAGE_ENV_FIELD_MIN_HEIGHT)
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = choiceLabel(choice),
+                        color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                }
             }
         }
         IconButton(

@@ -114,7 +114,9 @@ internal object OpenAIHostedWebSearchReadinessEvaluator {
     ): OpenAIHostedWebSearchBindingInspection {
         var providerContract: OpenAIHostedWebSearchProviderContract? = null
         val providerCheck =
-            check(
+            if (environment[OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT].isNullOrBlank()) {
+                missing(OpenAIHostedWebSearchErrorCode.PACKAGE_ENV_MISSING, "Configure a Responses endpoint to identify the service.")
+            } else check(
                 readyState = {
                     when (providerContract) {
                         OpenAIHostedWebSearchProviderContract.RESPONSES_HOSTED_OFFICIAL ->
@@ -124,7 +126,7 @@ internal object OpenAIHostedWebSearchReadinessEvaluator {
                         null -> error("Provider contract was not assigned")
                     }
                 },
-                invalidMessage = "Provider contract is invalid.",
+                invalidMessage = "Service type could not be identified from the Responses endpoint.",
             ) {
                 providerContract =
                     OpenAIHostedWebSearchBindingCompiler.providerContract(environment)
@@ -161,7 +163,7 @@ internal object OpenAIHostedWebSearchReadinessEvaluator {
         val modelCheck =
             check(
                 invalidState = "not_allowed",
-                invalidMessage = "Search model is not allowed by the selected provider contract.",
+                invalidMessage = "Search model is not supported by the configured endpoint.",
             ) {
                 val contract = providerContract
                 if (contract == null) {

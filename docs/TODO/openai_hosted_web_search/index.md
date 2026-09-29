@@ -3,12 +3,17 @@ status: verification_pending
 implementation: revision_7_optional_probe_local_and_relay_verified_device_pending
 baseline_branch: main
 baseline_head: 180db686aaeedfa301b3c8a31057ee4940d58649
-last_updated: 2026-08-28
+last_updated: 2026-09-30
 ---
 
 # OpenAI 搜索插件化接入
 
 ## 1. 当前结论
+
+2026-09-30 增量：移除供应商合同选项，由已配置的 HTTPS Responses 端点自动识别官方/兼容
+身份。保留独立网址和 Key、可选诊断、既有证据校验，不新增请求重试或端点切换。
+环境选项复用居中容器和可增长行高。计划与验收记录见
+[番剧界面与脚本配置优化](../bilibili_toolkit/index.md#番剧界面与脚本配置优化2026-09-30)。
 
 OpenAI 搜索作为独立工具提供给 DeepSeek、Gemini、Claude、本地模型和其他主聊天模型
 在 Kiyori 中已经完成 revision `7` 的本地实现。revision `6` 的现场失败矩阵已转化为本地 URL
@@ -40,7 +45,7 @@ ToolPkg ID = com.kiyori.openai_web_search
 ToolPkg version = 1.0.0
 tool = openai_web_search:openai_search
 configuration source = PACKAGE_ENV only
-host-service environment variables = 20
+host-service environment variables = 19
 response schema revision = 7
 container enabled by default = false
 subpackage enabled after container activation = true
@@ -134,7 +139,7 @@ OPENAI_RESPONSES_GENERIC
 
 ### 配置与 readiness
 
-- 二十个 package-scoped host-service 环境变量
+- 十九个 package-scoped host-service 环境变量
 - API Key 是 sensitive/password，ToolPkg JavaScript 不可读取
 - extra headers 拒绝认证、`User-Agent` 和 hop-by-hop headers
 - readiness 固定包含 provider contract、endpoint、model、credential、auth、extra headers、

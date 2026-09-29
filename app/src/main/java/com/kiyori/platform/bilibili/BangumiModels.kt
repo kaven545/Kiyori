@@ -33,8 +33,20 @@ internal fun parseBangumiCard(json: JSONObject): BangumiCard = BangumiCard(
     json.optLong("season_id"), json.text("title").replace(Regex("</?em[^>]*>"), ""),
     bangumiCover(json.text("cover")), listOf(json.text("index_show"), json.text("areas"), json.text("styles"))
         .filter { it.isNotBlank() }.joinToString(" · "), json.text("badge"), json.text("order"),
-    json.optJSONObject("media_score")?.text("score").orEmpty(),
+    bangumiScore(json),
 )
+/** 索引、搜索和详情使用不同评分字段；只显示实际有效评分，不把暂无评分写成 0 分。 */
+internal fun bangumiScore(json: JSONObject): String {
+    val raw = when {
+        json.has("score") -> json.text("score")
+        json.optJSONObject("media_score") != null -> json.getJSONObject("media_score").text("score")
+        json.has("media_score") -> json.text("media_score")
+        else -> json.optJSONObject("rating")?.text("score").orEmpty()
+    }
+    val score = raw.toDoubleOrNull() ?: return ""
+    return if (score.isFinite() && score > 0 && score <= 10)
+        String.format(java.util.Locale.ROOT, "%.1f", score) else ""
+}
 internal fun parseBangumiSeason(json: JSONObject): BangumiSeason {
     val episodes = (json.optJSONArray("episodes").objects() + json.optJSONArray("section").objects()
         .flatMap { it.optJSONArray("episodes").objects() }).map { ep ->
@@ -43,12 +55,14 @@ internal fun parseBangumiSeason(json: JSONObject): BangumiSeason {
     val stat = json.optJSONObject("stat") ?: JSONObject()
     return BangumiSeason(
         parseBangumiCard(json).copy(subtitle = json.optJSONObject("new_ep")?.text("desc").orEmpty(),
-            score = json.optJSONObject("rating")?.text("score").orEmpty()),
+            score = bangumiScore(json)),
         json.text("evaluate"), (json.optJSONArray("areas").objects().map { it.text("name") } +
             listOf(json.optJSONObject("publish")?.text("pub_time_show").orEmpty())).filter { it.isNotBlank() }.joinToString(" · "),
         listOf("播放" to "views", "弹幕" to "danmakus", "收藏" to "favorite", "点赞" to "likes", "投币" to "coins")
             .joinToString(" · ") { (label, key) -> "$label ${stat.optLong(key)}" }, episodes,
-        json.optJSONArray("seasons").objects().map { parseBangumiCard(it).copy(title = it.text("season_title")) }.filter { it.id > 0 },
+        json.optJSONArray("seasons").objects().map {
+            parseBangumiCard(it).copy(title = it.text("season_title").ifBlank { it.text("title") })
+        }.filter { it.id > 0 }.distinctBy { it.id },
     )
 }
 

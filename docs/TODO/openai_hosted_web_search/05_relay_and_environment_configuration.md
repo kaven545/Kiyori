@@ -56,12 +56,11 @@ com.kiyori.openai_web_search
 只有绑定 ToolPkg 的 active `ui` runtime 可以调用。JavaScript 不能提交任意 package ID、变量名或
 值；API Key 仍由原生宿主界面接收和保存。
 
-## 5.4 二十个环境变量
+## 5.4 十九个环境变量
 
 ### Provider、endpoint、模型和认证
 
 ```text
-OPENAI_WEB_SEARCH_PROVIDER_CONTRACT
 OPENAI_WEB_SEARCH_RESPONSES_ENDPOINT
 OPENAI_WEB_SEARCH_MODEL
 OPENAI_WEB_SEARCH_API_KEY
@@ -70,7 +69,8 @@ OPENAI_WEB_SEARCH_AUTH_SCHEME
 OPENAI_WEB_SEARCH_EXTRA_HEADERS_JSON
 ```
 
-`OPENAI_WEB_SEARCH_PROVIDER_CONTRACT` 允许：
+2026-09-30 起不再手选 `OPENAI_WEB_SEARCH_PROVIDER_CONTRACT`；旧值忽略。
+宿主根据规范化地址自动识别以下内部协议身份，配置界面只需填写对应网址、模型和 Key：
 
 ```text
 RESPONSES_HOSTED_OFFICIAL
@@ -80,7 +80,6 @@ RESPONSES_RELAY_STRICT
 默认值：
 
 ```text
-PROVIDER_CONTRACT=RESPONSES_HOSTED_OFFICIAL
 MODEL=gpt-5.6-luna
 AUTH_HEADER_NAME=Authorization
 AUTH_SCHEME=Bearer
@@ -88,7 +87,7 @@ AUTH_SCHEME=Bearer
 
 要求：
 
-- endpoint 是完整 HTTPS Responses URL
+- endpoint 接受 HTTPS 根地址、`/v1` 或完整 Responses URL，统一规范化后识别
 - endpoint 不允许 userinfo、fragment 或重定向
 - official contract 要求精确官方 Responses endpoint
 - official model 必须位于 `gpt-5.6`、`gpt-5.6-sol`、`gpt-5.6-terra`、

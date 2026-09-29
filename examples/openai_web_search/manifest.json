@@ -14,26 +14,10 @@
   "enabled_by_default": false,
   "environment": [
     {
-      "name": "OPENAI_WEB_SEARCH_PROVIDER_CONTRACT",
-      "description": {
-        "zh": "官方 Responses 合同或 Responses 兼容中转合同；兼容探测是可选诊断。",
-        "en": "Official Responses contract or a Responses-compatible relay; compatibility probing is optional diagnostics."
-      },
-      "required": false,
-      "default_value": "RESPONSES_HOSTED_OFFICIAL",
-      "scope": "package",
-      "consumer": "host_service",
-      "input_type": "enum",
-      "allowed_values": [
-        "RESPONSES_HOSTED_OFFICIAL",
-        "RESPONSES_RELAY_STRICT"
-      ]
-    },
-    {
       "name": "OPENAI_WEB_SEARCH_RESPONSES_ENDPOINT",
       "description": {
-        "zh": "Responses HTTPS 根地址或完整地址，例如 https://speed.ai-pixel.online/ 或 https://api.openai.com/v1/responses。",
-        "en": "Responses HTTPS base or complete endpoint, such as https://speed.ai-pixel.online/ or https://api.openai.com/v1/responses."
+        "zh": "支持官方与兼容中转站。填写 HTTPS 根地址或完整 Responses 地址，例如 https://api.openai.com/v1/responses；服务需支持 web_search。",
+        "en": "Official or compatible relay HTTPS base URL or full Responses endpoint, such as https://api.openai.com/v1/responses. The service must support web_search."
       },
       "required": false,
       "scope": "package",
@@ -43,8 +27,8 @@
     {
       "name": "OPENAI_WEB_SEARCH_MODEL",
       "description": {
-        "zh": "专用于联网搜索的精确模型名。官方合同默认 gpt-5.6-luna。",
-        "en": "Exact model name dedicated to web search. The official contract defaults to gpt-5.6-luna."
+        "zh": "专用于联网搜索的精确模型名，需由所填服务支持。默认 gpt-5.6-luna。",
+        "en": "Exact web search model supported by the configured service. Defaults to gpt-5.6-luna."
       },
       "required": false,
       "default_value": "gpt-5.6-luna",

@@ -1,7 +1,7 @@
 ---
 status: verification_pending
 implementation: optional_probe_local_and_relay_verified_device_pending
-last_updated: 2026-08-29
+last_updated: 2026-09-30
 ---
 
 # OpenAI 搜索架构
@@ -83,7 +83,7 @@ ToolPkg 内部使用 TypeScript 或 JavaScript 实现入口与 subpackage，不�
 
 搜索绑定没有独立的可变副本：
 
-- `ToolPkgHostEnvironmentRepository` 持有 `com.kiyori.openai_web_search` 的二十个
+- `ToolPkgHostEnvironmentRepository` 持有 `com.kiyori.openai_web_search` 的十九个
   package-scoped、host-service 环境变量
 - `OpenAIHostedWebSearchBindingResolver` 只通过
   `OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment()` 编译完整运行绑定
@@ -290,10 +290,9 @@ PACKAGE_ENV
 	独立 endpoint、model、Key、认证和参数
 ```
 
-revision `7` 的完整二十项环境变量是：
+当前十九项环境变量是：
 
 ```text
-OPENAI_WEB_SEARCH_PROVIDER_CONTRACT
 OPENAI_WEB_SEARCH_RESPONSES_ENDPOINT
 OPENAI_WEB_SEARCH_MODEL
 OPENAI_WEB_SEARCH_API_KEY
@@ -314,6 +313,12 @@ OPENAI_WEB_SEARCH_TIMEOUT_SECONDS
 OPENAI_WEB_SEARCH_MAX_CONCURRENT_REQUESTS
 OPENAI_WEB_SEARCH_REQUESTS_PER_MINUTE
 ```
+
+配置界面不再要求选择官方或中转合同。宿主从规范化的 Responses 地址自动识别内部协议身份：
+精确官方端点使用官方响应审计，其余有效 HTTPS 端点使用兼容响应审计；两者均配置独立网址、
+模型与 Key。旧 `OPENAI_WEB_SEARCH_PROVIDER_CONTRACT` 已从声明与宿主读取列表移除，即使
+存储中残留也不参与选择。该识别不触发联网探测、不改换端点、不继承聊天凭据；兼容站仍必须
+支持 Responses 与 `web_search`，普通 OpenAI 格式的聊天接口不等同于搜索能力。
 
 `OPENAI_WEB_SEARCH_EXTRA_HEADERS_JSON` 拒绝认证字段、`User-Agent`、`Host`、
 `Content-Length` 和 hop-by-hop headers。JavaScript 不能在单次调用参数中覆盖这些配置。
@@ -537,7 +542,7 @@ OpenAI Responses（兼容端点）
 选择器按 Chat Completions、Responses、其他内建 Provider 和动态 ToolPkg Provider 分组。已选
 Provider 使用多行全名与协议/端点摘要，TalkBack 语义包含标题、完整 Provider 名和摘要。
 
-revision `7` 当前 ToolPkg 版本是 `1.0.0`，manifest 声明二十个 host-service 环境变量，response
+revision `7` 当前 ToolPkg 版本是 `1.0.0`，manifest 声明十九个 host-service 环境变量，response
 schema revision 是 `7`。普通 search 不要求预先兼容探测；探测按钮只用于用户主动验证 relay 证据
 合同。定向 JVM、TypeScript strict、dist hash stability、formal readiness、Debug APK 和真实 relay
 请求的当前证据记录在专项 TODO；设备和用户验收仍需单独执行。

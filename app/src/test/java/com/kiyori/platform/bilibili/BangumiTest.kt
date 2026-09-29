@@ -15,6 +15,19 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BangumiTest {
+    @Test fun scoreUsesEachOfficialResponseShapeWithoutInventingRatings() {
+        listOf("""{"score":"9.7"}""", """{"media_score":{"score":9.7}}""",
+            """{"media_score":9.7}""", """{"rating":{"score":9.7}}""").forEach {
+            assertEquals("9.7", parseBangumiCard(JSONObject(it)).score)
+        }
+        listOf("{}", """{"score":"暂无评分"}""", """{"score":0}""", """{"score":11}""",
+            """{"score":"NaN"}""").forEach { assertEquals("", parseBangumiCard(JSONObject(it)).score) }
+        val season = parseBangumiSeason(JSONObject("""{"season_id":1,"rating":{"score":9.0},"seasons":[
+            {"season_id":1,"title":"完整标题"},{"season_id":2,"season_title":"第二季"},{"season_id":2,"season_title":"重复"}]}"""))
+        assertEquals("9.0", season.card.score)
+        assertEquals(listOf("完整标题", "第二季"), season.seasons.map { it.title })
+    }
+
     @Test fun officialEdgeMediaAndDashUrlShapesRemainStrict() {
         val url = "https://fixture.edge.mountaintoys.cn:4483/upgcxcode/1/2/video.m4s?fixture=1"
         assertEquals(url, validateBangumiMediaUrl(url))

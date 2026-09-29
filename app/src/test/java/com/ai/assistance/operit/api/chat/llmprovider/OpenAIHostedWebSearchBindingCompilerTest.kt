@@ -51,8 +51,6 @@ class OpenAIHostedWebSearchBindingCompilerTest {
         val binding =
             OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
                 baseEnvironment(
-                    OpenAIHostedWebSearchContract.ENV_PROVIDER_CONTRACT to
-                        "RESPONSES_RELAY_STRICT",
                     OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
                         "https://relay.example/v1/responses",
                     OpenAIHostedWebSearchContract.ENV_API_KEY to "relay-key",
@@ -76,8 +74,6 @@ class OpenAIHostedWebSearchBindingCompilerTest {
         val rootBinding =
             OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
                 baseEnvironment(
-                    OpenAIHostedWebSearchContract.ENV_PROVIDER_CONTRACT to
-                        "RESPONSES_RELAY_STRICT",
                     OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
                         "https://speed.ai-pixel.online/",
                     OpenAIHostedWebSearchContract.ENV_API_KEY to "relay-key",
@@ -87,8 +83,6 @@ class OpenAIHostedWebSearchBindingCompilerTest {
         val v1Binding =
             OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
                 baseEnvironment(
-                    OpenAIHostedWebSearchContract.ENV_PROVIDER_CONTRACT to
-                        "RESPONSES_RELAY_STRICT",
                     OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
                         "https://speed.ai-pixel.online/v1/",
                     OpenAIHostedWebSearchContract.ENV_API_KEY to "relay-key",
@@ -105,8 +99,6 @@ class OpenAIHostedWebSearchBindingCompilerTest {
         val binding =
             OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
                 baseEnvironment(
-                    OpenAIHostedWebSearchContract.ENV_PROVIDER_CONTRACT to
-                        "RESPONSES_RELAY_STRICT",
                     OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
                         "https://speed.ai-pixel.online/custom/responses/",
                     OpenAIHostedWebSearchContract.ENV_API_KEY to "relay-key",
@@ -138,23 +130,43 @@ class OpenAIHostedWebSearchBindingCompilerTest {
     }
 
     @Test
-    fun officialContractStillRequiresTheExactOfficialEndpoint() {
+    fun legacyProviderChoiceCannotBlockACompatibleEndpoint() {
         val binding =
             OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
                 baseEnvironment(
+                    "OPENAI_WEB_SEARCH_PROVIDER_CONTRACT" to "RESPONSES_HOSTED_OFFICIAL",
                     OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
                         "https://relay.example/v1/responses",
                     OpenAIHostedWebSearchContract.ENV_API_KEY to "key",
                 )
             )
 
-        assertError(OpenAIHostedWebSearchErrorCode.ENDPOINT_INVALID) {
-            OpenAIHostedWebSearchPolicy.validateBinding(
+        assertEquals(OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT, binding.providerContract)
+        OpenAIHostedWebSearchPolicy.validateBinding(
                 binding = binding,
                 compatibilityRecord = null,
                 requireRelayProbe = false,
             )
-        }
+    }
+
+    @Test
+    fun officialRootEndpointIsRecognizedWithoutAProviderChoice() {
+        val binding = OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(baseEnvironment(
+            "OPENAI_WEB_SEARCH_PROVIDER_CONTRACT" to "obsolete-value",
+            OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to "https://api.openai.com/",
+            OpenAIHostedWebSearchContract.ENV_API_KEY to "test-key",
+        ))
+        assertEquals("https://api.openai.com/v1/responses", binding.endpoint)
+        assertEquals(OpenAIHostedWebSearchProviderContract.RESPONSES_HOSTED_OFFICIAL, binding.providerContract)
+    }
+
+    @Test
+    fun lookalikeOfficialHostIsStillACompatibleEndpoint() {
+        val binding = OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(baseEnvironment(
+            OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to "https://api.openai.com.example/v1/responses",
+            OpenAIHostedWebSearchContract.ENV_API_KEY to "test-key",
+        ))
+        assertEquals(OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT, binding.providerContract)
     }
 
     @Test
@@ -178,10 +190,6 @@ class OpenAIHostedWebSearchBindingCompilerTest {
         vararg entries: Pair<String, String>,
     ): Map<String, String> =
         buildMap {
-            put(
-                OpenAIHostedWebSearchContract.ENV_PROVIDER_CONTRACT,
-                "RESPONSES_HOSTED_OFFICIAL",
-            )
             entries.forEach { (name, value) -> put(name, value) }
         }
 

@@ -30,7 +30,7 @@ class OpenAIHostedWebSearchReadinessTest {
             ),
             inspection.readiness.keys,
         )
-        assertEquals("official", inspection.readiness.getValue("provider_contract").state)
+        assertEquals("missing", inspection.readiness.getValue("provider_contract").state)
         assertEquals("missing", inspection.readiness.getValue("endpoint").state)
         assertEquals("ready", inspection.readiness.getValue("model").state)
         assertEquals("missing", inspection.readiness.getValue("credential").state)
@@ -38,7 +38,7 @@ class OpenAIHostedWebSearchReadinessTest {
         assertEquals("ready", inspection.readiness.getValue("extra_headers").state)
         assertEquals("ready", inspection.readiness.getValue("search_options").state)
         assertEquals("ready", inspection.readiness.getValue("admission").state)
-        assertEquals("not_required", inspection.readiness.getValue("compatibility").state)
+        assertEquals("missing", inspection.readiness.getValue("compatibility").state)
         assertNull(inspection.endpointHost)
         assertFalse(inspection.apiKeyConfigured)
         assertNull(inspection.apiKeyRevision)
@@ -64,7 +64,7 @@ class OpenAIHostedWebSearchReadinessTest {
             )
 
         assertFalse(inspection.localValid)
-        assertEquals("invalid", inspection.readiness.getValue("endpoint").state)
+        assertEquals("ready", inspection.readiness.getValue("endpoint").state)
         assertEquals("ready", inspection.readiness.getValue("credential").state)
         assertEquals("invalid", inspection.readiness.getValue("extra_headers").state)
         assertEquals("invalid", inspection.readiness.getValue("search_options").state)
@@ -84,8 +84,6 @@ class OpenAIHostedWebSearchReadinessTest {
             OpenAIHostedWebSearchReadinessEvaluator.evaluate(
                 environment =
                     mapOf(
-                        OpenAIHostedWebSearchContract.ENV_PROVIDER_CONTRACT to
-                            "RESPONSES_RELAY_STRICT",
                         OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
                             "https://relay.example/v1/responses",
                         OpenAIHostedWebSearchContract.ENV_MODEL to "relay-search-model",

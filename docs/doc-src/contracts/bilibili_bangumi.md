@@ -10,13 +10,19 @@
 
 | 来源 | Kiyori 行为 |
 | --- | --- |
-| `lib/pages/bilibili/bili_index_page.dart` | 番剧与国创合并时间表、日期胶囊、横向封面卡、自适应推荐网格、下拉刷新、滚动分页 |
-| `bili_bangumi_index_page.dart` | 接口返回的排序和筛选胶囊、展开/收起、自适应结果网格 |
+| `lib/pages/bilibili/bili_index_page.dart` | 番剧与国创合并时间表、日期胶囊、横向封面卡、三列推荐网格、下拉刷新、滚动分页 |
+| `bili_bangumi_index_page.dart` | 接口返回的紧凑排序和筛选胶囊、展开/收起、三列结果网格 |
 | `bili_search_page.dart` | 关键词搜索、键盘提交、封面与标题/更新/地区/类型/评分、分页 |
 | `bili_season_page.dart`、`bili_episode_picker_page.dart` | 封面、评分、统计、展开简介、多季、正倒序、前十二集与全部选集 |
 | `bili_play_launcher.dart`、`bili_video_service.dart` | 解析 DASH，复用内置播放器，切集时刷新临时播放地址 |
 
 界面使用 Kiyori Material 主题，不引入 Flutter 运行时。番剧 ss/ep 链接与 b23.tv 短链可进入详情；短链只接受官方站点跳转，不发送账号 Cookie。普通投稿 BV/av、下载、弹幕不属于这个原生番剧工具；账号使用[我的账号](bilibili_account.md)。与参考项目的刻意差异：时间表、刷新和分页失败明确显示并允许重试，不静默隐藏错误；筛选少于六行时全部展示；全部选集使用可滚动列表。
+
+搜索复用 `KiyoriSearchTopBar` / `KiyoriSearchField` 的浏览器与文件搜索几何，只显示返回、输入、
+清空与提交，不显示账号操作或重复的输入说明。封面右下角显示服务返回的有效评分：索引顶层
+`score`、搜索 `media_score`（数值或对象）、详情 `rating.score`；无评分不显示虚构分数。
+多季卡片整体限宽、两行标题、单一点击区域及当前季标记；季切换重置简介和排序状态。
+简介仅在溢出时提供展开；全部选集与详情分别保留滚动位置。
 
 ## 服务、账号与请求
 

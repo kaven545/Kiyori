@@ -2,6 +2,7 @@ package com.ai.assistance.operit.api.chat.llmprovider
 
 import android.content.Context
 import com.ai.assistance.operit.data.preferences.ToolPkgHostEnvironmentRepository
+import com.ai.assistance.operit.data.model.ApiProviderType
 
 internal data class OpenAIHostedWebSearchResolvedBinding(
     val binding: OpenAIHostedWebSearchBinding,
@@ -30,7 +31,6 @@ internal data class OpenAIHostedWebSearchAdmissionSettings(
 )
 
 internal object OpenAIHostedWebSearchBindingCompiler {
-    private const val DEFAULT_PROVIDER_CONTRACT = "RESPONSES_HOSTED_OFFICIAL"
     private const val DEFAULT_MODEL = "gpt-5.6-luna"
     private const val DEFAULT_AUTH_HEADER_NAME = "Authorization"
     private const val DEFAULT_AUTH_SCHEME = "Bearer"
@@ -75,13 +75,17 @@ internal object OpenAIHostedWebSearchBindingCompiler {
 
     fun providerContract(
         environment: Map<String, String>,
-    ): OpenAIHostedWebSearchProviderContract =
-        OpenAIHostedWebSearchProviderContract.parse(
-            environment.valueOrDefault(
-                OpenAIHostedWebSearchContract.ENV_PROVIDER_CONTRACT,
-                DEFAULT_PROVIDER_CONTRACT,
-            )
+    ): OpenAIHostedWebSearchProviderContract {
+        // 官方与兼容端点使用同一配置入口；旧的手选值不能阻止用户切换网址。
+        // 保留内部协议身份供响应审计使用，不发探测请求，也不自动改换端点。
+        val authority = OpenAiEndpointContract.resolve(
+            providerType = ApiProviderType.OPENAI_RESPONSES,
+            apiEndpoint = endpoint(environment),
         )
+        return if (authority == ProviderContractAuthority.OPENAI_OFFICIAL)
+            OpenAIHostedWebSearchProviderContract.RESPONSES_HOSTED_OFFICIAL
+        else OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT
+    }
 
     fun endpoint(environment: Map<String, String>): String =
         OpenAIHostedWebSearchPolicy.normalizeResponsesEndpoint(
