@@ -525,6 +525,9 @@ internal fun KiyoriAppShell(
                 )
             ) {
                 CompositionLocalProvider(
+                    com.ai.assistance.operit.ui.main.navigation.LocalOpenDownloadDrawer provides {
+                        latestOnStateChange(latestState.openDownloadDrawer())
+                    },
                     // 保留 AI 子页的会话，但后台子页内部的 BackHandler 不能越过 Shell 接收系统返回。
                     LocalOnBackPressedDispatcherOwner provides
                         if (state.primaryDestination == PrimaryDestination.SOFTWARE_HOME ||

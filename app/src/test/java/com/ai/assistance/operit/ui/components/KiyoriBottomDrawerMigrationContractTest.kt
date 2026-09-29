@@ -28,6 +28,7 @@ class KiyoriBottomDrawerMigrationContractTest {
         // protects that presentation; only actual bottom drawers belong in this consumer list.
         val requiredConsumers =
             listOf(
+                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/bilibili/BiliPartSheet.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatArea.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/ModelNameTagEditor.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/UpstreamModelPickerSheet.kt",

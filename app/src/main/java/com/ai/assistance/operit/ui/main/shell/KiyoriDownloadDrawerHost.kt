@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -47,6 +48,12 @@ internal fun KiyoriDownloadDrawerHost(
     }
     if (!shouldComposeKiyoriDownloadDrawer(isVisible, keepMountedUntilHidden)) {
         return
+    }
+
+    // 抽屉位于工具子页之上，应先消费 Back；退出动画期间也不能穿透到原页面。
+    // 内容中的次级弹窗仍可在本回调之后注册并先关闭自身。
+    BackHandler {
+        if (isVisible) onDismissRequest()
     }
 
     val context = LocalContext.current

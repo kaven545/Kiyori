@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
@@ -13,10 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -26,19 +24,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.ai.assistance.operit.ui.components.KiyoriSearchField
-import com.ai.assistance.operit.ui.components.KiyoriSearchTopBar
+import com.ai.assistance.operit.ui.features.toolbox.bilibili.*
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.platform.bilibili.*
 import com.ai.assistance.operit.core.player.*
@@ -91,7 +89,6 @@ internal fun BangumiScreen(onBack: () -> Unit) {
     var reverse by rememberSaveable { mutableStateOf(false) }
     var allEpisodes by rememberSaveable { mutableStateOf(false) }
     var descriptionExpanded by rememberSaveable { mutableStateOf(false) }
-    var linkDialog by remember { mutableStateOf(false) }
     var link by remember { mutableStateOf("") }
     var linkError by remember { mutableStateOf<String?>(null) }
     var linkLoading by remember { mutableStateOf(false) }
@@ -118,6 +115,22 @@ internal fun BangumiScreen(onBack: () -> Unit) {
         parent = route; seasonId = card.id; episodeRef = false; detail = null; detailError = null
         reverse = false; allEpisodes = false; descriptionExpanded = false; route = "detail"
     }
+    fun resolveLink() {
+        if (linkLoading || link.isBlank()) return
+        focus.clearFocus()
+        linkLoading = true; linkError = null
+        val input = link
+        linkJob = scope.launch {
+            try {
+                val ref = api.resolveLink(input)
+                parent = "home"; seasonId = ref.id; episodeRef = ref.episode
+                allEpisodes = false; reverse = false; descriptionExpanded = false
+                detail = null; detailError = null; route = "detail"
+            } catch (c: CancellationException) { throw c }
+            catch (e: Exception) { linkError = bangumiError(e) }
+            finally { linkLoading = false }
+        }
+    }
     fun submitSearch() {
         val query = keyword.trim()
         if (query.isEmpty()) return
@@ -127,8 +140,9 @@ internal fun BangumiScreen(onBack: () -> Unit) {
         scope.launch { searchScroll.scrollToItem(0) }
     }
     LaunchedEffect(route, active) {
-        if (route == "search" && active) searchFocus.requestFocus()
+        if (route == "search" && active && submittedKeyword.isBlank()) searchFocus.requestFocus()
     }
+    LaunchedEffect(route) { if (route != "home") linkJob?.cancel() }
     LaunchedEffect(Unit) {
         try { accounts.load() }
         catch (c: CancellationException) { throw c }
@@ -142,7 +156,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
         if (submittedKeyword.isNotBlank()) { val query = submittedKeyword; search.reset { api.search(query, it) } }
         if (selected.isNotEmpty()) { val params = selected; index.reset { api.index(it, params) } }
     }
-    LaunchedEffect(active) { if (!active) { playGeneration++; playJob?.cancel(); playing = false; linkJob?.cancel(); linkDialog = false; login = false } }
+    LaunchedEffect(active) { if (!active) { playGeneration++; playJob?.cancel(); playing = false; linkJob?.cancel(); login = false } }
     LaunchedEffect(timelineVersion, accountLoaded, account, active) {
         if (!accountLoaded || !active) return@LaunchedEffect
         timelineLoading = true; timelineError = null
@@ -202,31 +216,16 @@ internal fun BangumiScreen(onBack: () -> Unit) {
         }
     }
     Scaffold(modifier = Modifier.fillMaxSize(), snackbarHost = { SnackbarHost(snackbar) }, topBar = {
-        if (route == "search") KiyoriSearchTopBar(
-            modifier = Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets),
-            leading = { IconButton(onClick = ::back, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp))
-            } },
-            trailing = { IconButton(onClick = ::submitSearch, enabled = keyword.isNotBlank()) {
-                Icon(Icons.Outlined.Search, "搜索番剧", Modifier.size(KiyoriSearchGeometry.icon.dp))
-            } },
-        ) {
-            KiyoriSearchField(keyword, { keyword = it }, Modifier.weight(1f).focusRequester(searchFocus),
-                placeholder = { Text("搜索番剧") },
-                trailingIcon = if (keyword.isNotEmpty()) ({ IconButton(onClick = { keyword = ""; searchFocus.requestFocus() }) {
-                    Icon(Icons.Outlined.Close, "清空关键词", Modifier.size(18.dp))
-                } }) else null,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submitSearch() }))
-        } else TopAppBar(title = {
-            Text(when (route) { "index" -> "索引"; "detail" -> if (allEpisodes) "全部剧集" else "番剧详情"; else -> "哔哩番剧" })
-        }, navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } }, actions = {
-            IconButton(onClick = { login = true }, enabled = accountLoaded) { Icon(Icons.Outlined.AccountCircle, "哔哩哔哩账号") }
-            if (route == "home") IconButton(onClick = { linkDialog = true }) { Icon(Icons.Outlined.Link, "解析番剧链接") }
-            if (route == "home") IconButton(onClick = { route = "search" }) { Icon(Icons.Outlined.Search, "搜索") }
-        })
+        if (route == "search") BiliSearchTopBar(keyword, { keyword = it }, "搜索番剧", searchFocus, ::back, ::submitSearch)
+        else BiliTopBar(when (route) { "index" -> "索引"; "detail" -> if (allEpisodes) "全部剧集" else "番剧详情"; else -> "哔哩番剧" }, ::back) {
+            IconButton(onClick = { route = "search" }) {
+                Icon(Icons.Outlined.Search, "搜索番剧", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Search))
+            }
+        }
     }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val columns = if (maxWidth < 600.dp) 3 else (maxWidth.value / 150f).toInt().coerceAtLeast(4)
+            val timelineCoverWidth = (maxWidth - 24.dp - 16.dp) / columns
             when (route) {
                 "detail" -> {
                     val season = detail
@@ -251,36 +250,31 @@ internal fun BangumiScreen(onBack: () -> Unit) {
                     PullToRefreshBox(isRefreshing = state.loading && state.items.isNotEmpty(), onRefresh = {
                         pager.refresh(); if (route == "home") timelineVersion++
                     }) {
-                        LazyVerticalGrid(columns = GridCells.Fixed(if (route == "search") 1 else 3), state = scroll,
+                        LazyVerticalGrid(columns = GridCells.Fixed(if (route == "search") 1 else columns), state = scroll,
                             contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (route == "home") {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Column {
-                                        OutlinedCard(onClick = { login = true }, enabled = accountLoaded, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                                            ListItem(headlineContent = { Text(account?.name ?: "登录哔哩哔哩") },
-                                                supportingContent = { Text(accountError ?: when {
-                                                    !accountLoaded -> "正在读取账号…"
-                                                    account == null -> "与设置、哔哩资源和 AI 工具包共用账号"
-                                                    account?.valid != true -> "登录已失效，点击重新登录"
-                                                    else -> if (account?.vip == true) "大会员 · 与设置账号同步" else "已登录 · 与设置账号同步"
-                                                }) }, leadingContent = { Icon(Icons.Outlined.AccountCircle, null) })
-                                        }
-                                        Text("追番时间表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        BiliAccountCard(account, accountLoaded, accountError, active) { login = true }
+                                        Spacer(Modifier.height(12.dp))
+                                        BiliParseField(link, { link = it; linkError = null }, bangumi = true, loading = linkLoading, error = linkError, onSubmit = ::resolveLink)
+                                        Spacer(Modifier.height(18.dp))
+                                        BangumiSectionTitle("追番时间表", Icons.Outlined.CalendarMonth)
                                         if (timelineLoading || timelineError != null) BangumiStatus(timelineError, timelineLoading) { timelineVersion++ }
                                         if (days.isNotEmpty()) {
-                                            LazyRow(state = rememberLazyListState(initialFirstVisibleItemIndex = dayIndex), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            LazyRow(modifier = Modifier.padding(vertical = 6.dp).selectableGroup(), state = rememberLazyListState(initialFirstVisibleItemIndex = dayIndex), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 items(days.size) { i -> val day = days[i]
-                                                    FilterChip(dayIndex == i, { dayIndex = i }, label = { Text("${day.date} ${if (day.today) "今天" else "周" + "一二三四五六日".getOrElse(day.week - 1) { ' ' }}") })
+                                                    BangumiChoiceChip(dayIndex == i, "${day.date} ${if (day.today) "今天" else "周" + "一二三四五六日".getOrElse(day.week - 1) { ' ' }}") { dayIndex = i }
                                                 }
                                             }
                                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                items(days.getOrNull(dayIndex)?.items.orEmpty(), key = { "${it.id}-${it.episodeId}" }) { card -> BangumiCoverCard(card, Modifier.width(110.dp), onClick = { open(card) }) }
+                                                items(days.getOrNull(dayIndex)?.items.orEmpty(), key = { "${it.id}-${it.episodeId}" }) { card -> BangumiCoverCard(card, Modifier.width(timelineCoverWidth), onClick = { open(card) }) }
                                             }
                                             if (days.getOrNull(dayIndex)?.items.isNullOrEmpty()) Text("当天暂无更新", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
                                         }
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("推荐", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                            TextButton(onClick = { route = "index" }) { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)); Text("索引") }
+                                            BangumiSectionTitle("推荐", Icons.Outlined.AutoAwesome)
+                                            TextButton(onClick = { route = "index" }) { Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp), tint = kiyoriIconColor(Icons.Outlined.Tune)); Text("索引") }
                                         }
                                     }
                                 }
@@ -323,20 +317,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
     if (playing) AlertDialog(onDismissRequest = { playGeneration++; playJob?.cancel(); playing = false }, title = { Text("正在解析播放地址") },
         text = { LinearProgressIndicator(Modifier.fillMaxWidth()) }, confirmButton = {},
         dismissButton = { TextButton(onClick = { playGeneration++; playJob?.cancel(); playing = false }) { Text("取消") } })
-    if (linkDialog) AlertDialog(onDismissRequest = { linkJob?.cancel(); linkDialog = false }, title = { Text("解析番剧链接") }, text = {
-        OutlinedTextField(link, { link = it; linkError = null }, enabled = !linkLoading, label = { Text("番剧链接或 ss / ep 号") }, isError = linkError != null,
-            supportingText = { Text(linkError ?: "支持番剧 ss / ep 链接与 b23.tv 短链") })
-    }, confirmButton = { TextButton(enabled = !linkLoading, onClick = {
-        linkLoading = true; linkError = null
-        linkJob = scope.launch {
-            try {
-                val ref = api.resolveLink(link)
-                parent = "home"; seasonId = ref.id; episodeRef = ref.episode; allEpisodes = false; detail = null; route = "detail"; linkDialog = false
-            } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { linkError = bangumiError(error) }
-            finally { linkLoading = false }
-        }
-    }) { Text(if (linkLoading) "解析中…" else "解析") } }, dismissButton = { TextButton(onClick = { linkJob?.cancel(); linkDialog = false }) { Text("取消") } })
+
 }
 
 @Composable
@@ -351,8 +332,16 @@ internal fun BangumiStatus(error: String?, loading: Boolean, retry: () -> Unit) 
 internal fun BangumiCoverCard(card: BangumiCard, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = card.id > 0, onClick = onClick)) {
         BangumiPoster(card)
-        Text(card.title, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        Text(card.title, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         if (card.subtitle.isNotBlank()) Text(card.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun BangumiSectionTitle(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = kiyoriIconColor(icon))
+        Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -367,14 +356,14 @@ private fun BangumiPoster(card: BangumiCard, modifier: Modifier = Modifier) {
             Text(card.badge, Modifier.padding(horizontal = 5.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (card.corner.isNotBlank() || card.score.isNotBlank()) Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)) {
+        if (card.corner.isNotBlank() || card.score.isNotBlank()) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))) {
             Row(Modifier.padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(card.corner, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
                 if (card.score.isNotBlank()) Text(card.score, style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     }
@@ -406,19 +395,38 @@ private fun BangumiSearchCard(card: BangumiCard, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BangumiDetail(season: BangumiSeason, all: Boolean, showAll: () -> Unit, reverse: Boolean, toggleReverse: () -> Unit,
     expanded: Boolean, toggleDescription: () -> Unit, quality: Int, selectQuality: (Int) -> Unit, selectSeason: (Long) -> Unit, play: (BangumiEpisode) -> Unit) {
     // 全部选集拥有独立滚动位置；返回详情仍留在用户离开的选集区域。
     val detailScroll = rememberLazyListState()
     val episodesScroll = rememberLazyListState()
-    LazyColumn(state = if (all) episodesScroll else detailScroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val scroll = if (all) episodesScroll else detailScroll
+    val scope = rememberCoroutineScope()
+    val ranges = remember(season.episodes.size) { biliEpisodeRanges(season.episodes.size) }
+    var rangeStart by rememberSaveable(season.card.id) { mutableIntStateOf(0) }
+    val range = ranges.firstOrNull { it.start == rangeStart } ?: ranges.firstOrNull()
+    val grouped = ranges.size > 1
+    val groupsScroll = rememberLazyListState()
+    LaunchedEffect(reverse, range?.start) {
+        if (grouped && range != null) {
+            val index = ranges.indexOf(range)
+            groupsScroll.animateScrollToItem(if (reverse) ranges.lastIndex - index else index)
+        }
+    }
+    val groupEpisodes = if (grouped && range != null) season.episodes.subList(range.start, range.endExclusive) else season.episodes
+    val episodes = if (reverse) groupEpisodes.reversed() else groupEpisodes
+    // 分组切换定位到选集标题，顶部简介/系列作品无需再次滚过；完整播放队列仍由外层持有。
+    val episodeHeaderIndex = if (all) 0 else 1 + (if (season.statistics.isNotBlank()) 1 else 0) +
+        (if (season.description.isNotBlank()) 1 else 0) + (if (season.seasons.size > 1) 1 else 0)
+    LazyColumn(state = scroll, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!all) {
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    BangumiPoster(season.card, Modifier.width(104.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(season.card.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BangumiPoster(season.card, Modifier.width(92.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(season.card.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         if (season.card.subtitle.isNotBlank()) Text(season.card.subtitle, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary)
                         if (season.metadata.isNotBlank()) Text(season.metadata, style = MaterialTheme.typography.bodySmall,
@@ -428,18 +436,18 @@ private fun BangumiDetail(season: BangumiSeason, all: Boolean, showAll: () -> Un
                     }
                 }
             }
-            item {
+            if (season.statistics.isNotBlank()) item {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Text(season.statistics, Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.labelMedium,
+                    Text(season.statistics, Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (season.description.isNotBlank()) item {
                 var overflow by remember(season.card.id) { mutableStateOf(false) }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("简介", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BangumiSectionTitle("简介", Icons.Outlined.Description)
                     Text(season.description, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow })
                     if (expanded || overflow) TextButton(onClick = toggleDescription, modifier = Modifier.align(Alignment.End)) {
                         Text(if (expanded) "收起简介" else "展开简介")
@@ -448,14 +456,14 @@ private fun BangumiDetail(season: BangumiSeason, all: Boolean, showAll: () -> Un
                 }
             }
             if (season.seasons.size > 1) item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("系列作品 · ${season.seasons.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BangumiSectionTitle("系列作品 · ${season.seasons.size}", Icons.Outlined.VideoLibrary)
                     LazyRow(state = rememberLazyListState(initialFirstVisibleItemIndex = season.seasons.indexOfFirst { it.id == season.card.id }.coerceAtLeast(0)),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(season.seasons, key = { it.id }) { card ->
                             val selected = card.id == season.card.id
                             // 宽度约束属于整张卡；文字内边距不能挤进封面尺寸或形成嵌套点击。
-                            Surface(onClick = { selectSeason(card.id) }, modifier = Modifier.width(112.dp),
+                            Surface(onClick = { selectSeason(card.id) }, modifier = Modifier.width(100.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(if (selected) 1.5.dp else 0.5.dp,
@@ -465,8 +473,8 @@ private fun BangumiDetail(season: BangumiSeason, all: Boolean, showAll: () -> Un
                                     Text(card.title, Modifier.fillMaxWidth().padding(horizontal = 2.dp), minLines = 2, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                                    Text(if (selected) "当前季" else "查看详情", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (selected) Text("当前季", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                 }
                             }
                         }
@@ -474,12 +482,12 @@ private fun BangumiDetail(season: BangumiSeason, all: Boolean, showAll: () -> Un
                 }
             }
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        stickyHeader(key = "episodes-header") {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("选集（${season.episodes.size}）", style = MaterialTheme.typography.titleMedium)
+                    BangumiSectionTitle("选集（${season.episodes.size}）", Icons.Outlined.PlayCircle)
                     TextButton(onClick = toggleReverse) {
-                        Icon(Icons.Outlined.SwapVert, null, Modifier.size(18.dp))
+                        Icon(Icons.Outlined.SwapVert, null, Modifier.size(18.dp), tint = kiyoriIconColor(Icons.Outlined.SwapVert))
                         Text(if (reverse) "倒序" else "正序")
                     }
                 }
@@ -487,14 +495,21 @@ private fun BangumiDetail(season: BangumiSeason, all: Boolean, showAll: () -> Un
                 LazyRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(listOf(32 to "480P", 64 to "720P", 80 to "1080P", 120 to "4K")) { (qn, label) ->
                     BangumiChoiceChip(quality == qn, label) { selectQuality(qn) }
                 } }
+                if (grouped) LazyRow(Modifier.selectableGroup(), state = groupsScroll, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(if (reverse) ranges.reversed() else ranges, key = { it.start }) { section ->
+                        BangumiChoiceChip(range?.start == section.start, section.label) {
+                            rangeStart = section.start
+                            scope.launch { scroll.scrollToItem(episodeHeaderIndex) }
+                        }
+                    }
+                }
             }
         }
-        val episodes = if (reverse) season.episodes.reversed() else season.episodes
-        items(if (all) episodes else episodes.take(12), key = { it.id }) { ep ->
+        items(if (all || grouped) episodes else episodes.take(12), key = { it.id }) { ep ->
             OutlinedCard(onClick = { play(ep) }, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.PlayCircle, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text(ep.displayTitle, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.PlayCircle, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.PlayCircle))
+                    Text(ep.displayTitle, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (ep.badge.isNotBlank()) Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(5.dp)) {
                         Text(ep.badge, Modifier.widthIn(max = 76.dp).padding(horizontal = 6.dp, vertical = 3.dp),
                             color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelSmall,
@@ -504,6 +519,6 @@ private fun BangumiDetail(season: BangumiSeason, all: Boolean, showAll: () -> Un
             }
         }
         if (season.episodes.isEmpty()) item { Text("暂无可播放剧集") }
-        if (!all && episodes.size > 12) item { TextButton(onClick = showAll, modifier = Modifier.fillMaxWidth()) { Text("查看全部 ${episodes.size} 集") } }
+        if (!all && !grouped && episodes.size > 12) item { TextButton(onClick = showAll, modifier = Modifier.fillMaxWidth()) { Text("查看全部 ${episodes.size} 集") } }
     }
 }

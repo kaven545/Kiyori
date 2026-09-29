@@ -18,7 +18,7 @@ internal data class BangumiSeason(
     val card: BangumiCard, val description: String, val metadata: String, val statistics: String,
     val episodes: List<BangumiEpisode>, val seasons: List<BangumiCard>,
 )
-internal class BangumiException(message: String) : Exception(message)
+internal class BangumiException(message: String, val apiCode: Int? = null) : Exception(message)
 internal data class BangumiReference(val id: Long, val episode: Boolean)
 internal fun parseBangumiReference(text: String): BangumiReference? {
     val match = Regex("(?:^|/)(ss|ep)([1-9][0-9]*)(?:[/?#\\s]|$)").find(text.trim()) ?: return null

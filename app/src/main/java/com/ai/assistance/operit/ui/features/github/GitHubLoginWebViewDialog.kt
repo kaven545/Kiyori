@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Close
@@ -49,6 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.kiyori.design.theme.KiyoriSearchGeometry
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -293,13 +298,13 @@ private fun GitHubEmbeddedLoginWebViewDialog(
             CustomScaffold(
                 topBar = {
                     TopAppBar(
-                        title = { Text(stringResource(R.string.login_github)) },
+                        title = { Text(stringResource(R.string.login_github), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         navigationIcon = {
                             IconButton(
                                 onClick = onDismissRequest,
                                 enabled = !isCompletingLogin
                             ) {
-                                Icon(Icons.Outlined.Close, contentDescription = null)
+                                Icon(Icons.Outlined.Close, contentDescription = "关闭", modifier = Modifier.size(KiyoriSearchGeometry.icon.dp))
                             }
                         },
                         actions = {
@@ -307,7 +312,7 @@ private fun GitHubEmbeddedLoginWebViewDialog(
                                 onClick = { webView.reload() },
                                 enabled = !isCompletingLogin
                             ) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                                Icon(Icons.Outlined.Refresh, contentDescription = "刷新", modifier = Modifier.size(KiyoriSearchGeometry.icon.dp))
                             }
                         }
                     )

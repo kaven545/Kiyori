@@ -1,5 +1,10 @@
 # 架构边界控制面
 
+2026-09-30 哔哩视频下载入口：审阅 `KiyoriAppShell` 三行 provider 接线，
+`LocalOpenDownloadDrawer` 只调用原 `openDownloadDrawer()`，继续挂载唯一
+`KiyoriDownloadDrawerHost`；没有新增下载状态、运行时或包依赖。同步 Shell 归一化哈希，
+删除工具页独立下载列表；原 Shell 返回/抽屉可见性测试与架构检查验证边界。
+
 2026-09-29 哔哩哔哩账号：新增 `KiyoriBilibiliAccountSection` 对 `KiyoriSettingsTheme` 与
 `LocalKiyoriSettingsColors` 的精确消费者登记及正向夹具。账号由独立领域仓库持有，
 UI 复用现有设置主题，浏览器普通 Profile 与插件授权来源保持原所有权，不放宽包级边界。

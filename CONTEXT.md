@@ -44,7 +44,7 @@
 
 工具箱“哔哩番剧”复用产品账号和 `PlayerSession`；搜索/索引/时间表由番剧服务持有，
 分离音轨与切集解析仍沿用播放器生命周期，详见[番剧契约](docs/doc-src/contracts/bilibili_bangumi.md)。
-工具箱“哔哩资源”读取同一产品账号内容，视频、音频、字幕任务归原下载管理，
+工具箱“哔哩视频”读取同一产品账号内容，视频、音频、字幕任务归原下载管理，
 DASH 合并归同一 FFmpeg 运行时，详见[资源契约](docs/doc-src/contracts/bilibili_library.md)。
 
 内置 `music` AI 脚本通过宿主能力桥调用同一音乐工作区和播放器，短期 `track_ref`/`lyric_ref`

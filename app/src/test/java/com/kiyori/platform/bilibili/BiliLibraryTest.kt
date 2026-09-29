@@ -10,6 +10,19 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BiliLibraryTest {
+    @Test fun keywordSearchUsesSignedVideoEndpointAndPreservesKeyword() = runBlocking {
+        val api = api { req ->
+            assertEquals("/x/web-interface/wbi/search/type", req.url.encodedPath)
+            assertEquals("video", req.url.queryParameter("search_type"))
+            assertEquals("数学 AI", req.url.queryParameter("keyword"))
+            assertEquals("2", req.url.queryParameter("page"))
+            assertNotNull(req.url.queryParameter("w_rid"))
+            """{"code":0,"data":{"numPages":3,"result":[{"bvid":"BV1SgaY64EG5","title":"数学","play":24000,"duration":"1:56:49"}]}}"""
+        }
+        val page = api.search("数学 AI", 2)
+        assertEquals("BV1SgaY64EG5", page.items.single().target)
+        assertEquals(3, page.next?.page)
+    }
     @Test fun encryptedMediaIsExplicitAndPreviewIsNotAFullDownload() {
         for (flag in listOf("\"has_drm\":true", "\"drm_tech_type\":2", "\"drm_tech_type\":{}")) {
             val data = JSONObject("{$flag}")
@@ -38,7 +51,7 @@ class BiliLibraryTest {
         assertNull(biliVideoReference("av99999999999999999999999"))
         assertNull(biliVideoReference("BV1xx411c7mDxxx"))
         assertFalse(biliFileName("../中文\\文件:名\n").contains('/'))
-        assertEquals("哔哩资源", biliFileName("..."))
+        assertEquals("哔哩视频", biliFileName("..."))
         assertTrue(biliFileName("中文😀".repeat(50)).toByteArray(Charsets.UTF_8).size <= 72)
     }
     @Test fun likesObjectAndCoinsArrayBothPreserveVideoIdentity() = runBlocking {
@@ -180,6 +193,20 @@ class BiliLibraryTest {
         old.complete(BiliPage(listOf(BiliItem("old", "旧私有列表", "", "")))); runCurrent()
         assertEquals("new", c.state.value.items.single().key)
     }
+    @Test fun repeatedNearEndRequestsDoNotDuplicateAnInFlightPageOrReloadTheEnd() = runTest {
+        val response = CompletableDeferred<BiliPage>()
+        var calls = 0
+        val controller = BiliLibraryController(backgroundScope) { _, _, _, _ -> calls++; response.await() }
+        controller.account(1); controller.open(BiliShelf.HISTORY); runCurrent()
+        repeat(5) { controller.load() }; runCurrent()
+        assertEquals(1, calls)
+        response.complete(BiliPage(listOf(BiliItem("last", "最后一项", "", ""))))
+        runCurrent()
+        repeat(5) { controller.load() }; runCurrent()
+        assertEquals(1, calls)
+        assertNull(controller.state.value.next)
+    }
+
     @Test fun failedPageRetainsCursorAndRefreshRetryStartsAtOne() = runTest {
         val calls = mutableListOf<Int>(); var fail = false
         val c = BiliLibraryController(backgroundScope) { _, _, cursor, _ ->

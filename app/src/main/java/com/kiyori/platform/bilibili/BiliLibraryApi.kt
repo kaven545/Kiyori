@@ -4,6 +4,24 @@ import org.json.JSONObject
 
 /** bilibilias 的用户内容 API，复用受限的官方 API 客户端和 WBI 签名。 */
 internal class BiliLibraryApi(private val api: BangumiApi) {
+    suspend fun comments(aid: Long, order: BiliCommentOrder, root: Long, cursor: BiliCommentCursor): BiliCommentPage {
+        require(aid > 0 && root >= 0)
+        val response = try {
+            if (root > 0) api.get("/x/v2/reply/reply", mapOf("oid" to "$aid", "type" to "1", "root" to "$root", "pn" to "${cursor.page}", "ps" to "20"))
+            else api.signed("/x/v2/reply/wbi/main", mapOf("oid" to "$aid", "type" to "1", "mode" to "${order.mode}",
+                "pagination_str" to JSONObject().put("offset", cursor.offset).toString(), "plat" to "1", "seek_rpid" to "", "web_location" to "1315875"))
+        } catch (error: BangumiException) {
+            if (error.apiCode == 12002) return BiliCommentPage(emptyList(), notice = "该视频的评论区已关闭")
+            throw error
+        }
+        return parseBiliComments(response.getJSONObject("data"), cursor, replies = root > 0)
+    }
+    suspend fun search(keyword: String, page: Int): BiliPage {
+        require(keyword.isNotBlank() && page > 0)
+        val data = api.signed("/x/web-interface/wbi/search/type", mapOf("search_type" to "video", "keyword" to keyword,
+            "page" to "$page", "page_size" to "20", "order" to "totalrank", "platform" to "pc")).getJSONObject("data")
+        return parseBiliVideoSearch(data, page)
+    }
     suspend fun profile(uid: Long): BiliProfile {
         val nav = api.get("/x/web-interface/nav").getJSONObject("data")
         if (nav.optLong("mid") != uid || !nav.optBoolean("isLogin")) throw BangumiException("账号身份已变化，请重新登录")
@@ -43,7 +61,8 @@ internal class BiliLibraryApi(private val api: BangumiApi) {
                         else -> ""
                     }
                     BiliItem("${h.text("business")}:${h.optLong("oid")}:${item.optLong("view_at")}", item.text("title"),
-                        bangumiCover(item.text("cover")), item.text("author_name").ifBlank { item.text("show_title") }, target)
+                        bangumiCover(item.text("cover")), item.text("author_name").ifBlank { item.text("show_title") }, target,
+                        duration = biliDuration(item))
                 }
                 val c = data.optJSONObject("cursor")
                 val next = c?.let { BiliCursor(cursor.page + 1, it.optLong("max"), it.optLong("view_at"), it.text("business")) }

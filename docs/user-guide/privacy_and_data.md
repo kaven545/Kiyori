@@ -54,10 +54,10 @@ Kiyori 的应用标识为 `com.kiyori`，Android 将其视为独立应用。先�
 
 ## 进一步阅读
 
-“工具箱 → 哔哩资源”读取同一产品账号的内容列表，不自动点赞、投币或修改收藏。
+“工具箱 → 哔哩视频”读取同一产品账号的内容列表，不自动点赞、投币或修改收藏。
 视频、音频、字幕下载不向 CDN 发送账号 Cookie；下载记录在应用私有目录保留恢复任务所需的
 短期媒体地址。账号列表不另建持久副本，下载记录可在原下载管理中删除。
-操作与限制见[哔哩资源使用说明](bilibili_library.md)。
+操作与限制见[哔哩视频使用说明](bilibili_library.md)。
 
 - [首次使用](getting_started.md)
 - [AI 对话详情与审计](../doc-src/dev-core/AI_CONVERSATION_AUDIT.md)

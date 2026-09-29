@@ -10,6 +10,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kiyori.platform.bilibili.BiliPart
+import com.ai.assistance.operit.ui.components.KiyoriModalBottomDrawer
+import com.ai.assistance.operit.ui.components.KiyoriDrawerScaffold
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
 
 /** 对照 BILIBILIAS ASEpisodeSelection：单选与批量共用分集身份，长列表只组合可见行。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -20,6 +23,7 @@ internal fun BiliPartSheet(
 ) {
     var query by remember { mutableStateOf("") }
     var reverse by remember { mutableStateOf(false) }
+    var confirmed by remember { mutableStateOf(false) }
     val filtered = remember(parts, query, reverse) {
         parts.filter { query.isBlank() || it.title.contains(query, true) || it.section.contains(query, true) }
             .let { if (reverse) it.reversed() else it }
@@ -27,12 +31,18 @@ internal fun BiliPartSheet(
     fun toggle(part: BiliPart) {
         onSelection(if (!multiple) setOf(part.key) else if (part.key in selected) selected - part.key else selected + part.key)
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().imePadding()) {
-            Text(if (multiple) "批量选集" else "选择分集", style = MaterialTheme.typography.titleLarge)
+    KiyoriModalBottomDrawer(onDismissRequest = { if (confirmed) onConfirm() else onDismiss() }) { dismiss ->
+        KiyoriDrawerScaffold(title = if (multiple) "批量选集" else "选择分集", onClose = dismiss,
+            scrollableContent = false,
+            footer = {
+                Button(onClick = { confirmed = true; dismiss() }, enabled = selected.isNotEmpty() && !confirmed, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (multiple) "加入下载（${selected.size}）" else "确认选择")
+                }
+            }) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
             Text("共 ${parts.size} 集 · 已选 ${selected.size} 集", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(query, { query = it }, label = { Text("搜索分集或合集") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            KiyoriSearchField(query, { query = it }, placeholder = { Text("搜索分集或合集") },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (multiple) {
                     TextButton(onClick = { onSelection(selected + filtered.map { it.key }) }) { Text(if (query.isBlank()) "全选" else "选中结果") }
@@ -41,7 +51,7 @@ internal fun BiliPartSheet(
                 }
                 TextButton(onClick = { reverse = !reverse }) { Text(if (reverse) "倒序" else "正序") }
             }
-            LazyColumn(Modifier.heightIn(max = 360.dp).weight(1f, fill = false)) {
+            LazyColumn(Modifier.weight(1f)) {
                 if (filtered.isEmpty()) item { Text("没有匹配的分集", Modifier.padding(20.dp)) }
                 items(filtered, key = { it.key }) { part ->
                     ListItem(
@@ -54,9 +64,7 @@ internal fun BiliPartSheet(
                     )
                 }
             }
-            Button(onClick = onConfirm, enabled = selected.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                Text(if (multiple) "加入下载（${selected.size}）" else "确认选择")
-            }
+        }
         }
     }
 }

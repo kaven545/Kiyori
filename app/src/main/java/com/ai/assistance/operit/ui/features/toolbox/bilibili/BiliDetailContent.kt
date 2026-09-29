@@ -4,18 +4,26 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
 import com.kiyori.platform.bilibili.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -23,7 +31,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: Boolean, onDownloads: () -> Unit) {
+internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: Boolean, onDownloads: () -> Unit, onComments: (BiliPart) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val actions = remember { BiliLibraryActions(context.applicationContext, api) }
@@ -97,41 +105,68 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
         }
     }
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = listState, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = if (busy) 96.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            AsyncImage(detail.cover, null, Modifier.fillMaxWidth().heightIn(max = 240.dp).aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
-            SelectionContainer { Text(detail.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp)) }
-            if (detail.author.isNotBlank()) Text(detail.author, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-            if (detail.statistics.isNotBlank()) Text(detail.statistics, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
+            AsyncImage(detail.cover, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+            SelectionContainer { Text(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
+            if (detail.author.isNotBlank()) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Outlined.AccountCircle, null, Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.AccountCircle))
+                Text(detail.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (detail.statistics.isNotBlank()) Text(detail.statistics, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             part?.let { p ->
                 Row {
-                    TextButton(onClick = { clipboard.setText(AnnotatedString(if (p.epId > 0) "ep${p.epId}" else p.bvid)); message = "已复制资源编号" }) { Text(if (p.epId > 0) "ep${p.epId}" else p.bvid) }
-                    TextButton(onClick = { clipboard.setText(AnnotatedString(p.referer)); message = "已复制当前分集链接" }) { Text("复制链接") }
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(if (p.epId > 0) "ep${p.epId}" else p.bvid)); message = "已复制资源编号" }) { Text(if (p.epId > 0) "ep${p.epId}" else p.bvid, fontSize = 12.sp) }
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(p.referer)); message = "已复制当前分集链接" }) {
+                        Icon(Icons.Outlined.Link, null, Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.Link))
+                        Spacer(Modifier.width(4.dp)); Text("复制链接", fontSize = 12.sp)
+                    }
                 }
             }
             var expanded by remember { mutableStateOf(false) }
+            var descriptionOverflow by remember { mutableStateOf(false) }
             if (detail.description.isNotBlank()) {
-                SelectionContainer { Text(detail.description, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
-                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "展开简介") }
+                SelectionContainer { Text(detail.description, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onTextLayout = { if (!expanded) descriptionOverflow = it.hasVisualOverflow }) }
+                if (expanded || descriptionOverflow) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "展开简介", fontSize = 12.sp) }
             }
         }
         if (part == null) item { Text("该内容没有可用分集", color = MaterialTheme.colorScheme.error) }
         else {
             item {
-                OutlinedCard(onClick = { selectedParts = setOf(part.key); selectPart = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    ListItem(headlineContent = { Text(part.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        overlineContent = { Text("分 P / 分集 · ${partIndex + 1} / ${detail.parts.size}") },
-                        supportingContent = { Text(part.section.ifBlank { "点击选择分集" }) }, trailingContent = { Text("选集", color = MaterialTheme.colorScheme.primary) })
+                OutlinedCard(onClick = { onComments(part) }, enabled = !busy && part.aid > 0, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.ChatBubbleOutline))
+                        Column(Modifier.weight(1f)) {
+                            Text("评论区", style = MaterialTheme.typography.titleSmall)
+                            Text(if (part.aid > 0) "热门 · 最新 · 楼中楼回复" else "当前内容未提供评论标识", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Outlined.ChevronRight, "查看评论", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             item {
-            Text("播放与下载", style = MaterialTheme.typography.titleMedium)
-                Text("选择清晰度、编码和音质，播放与下载使用同一组资源。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedCard(onClick = { selectedParts = setOf(part.key); selectPart = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.VideoLibrary, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.VideoLibrary))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("分集 ${partIndex + 1} / ${detail.parts.size}" + if (part.section.isNotBlank()) " · ${part.section}" else "",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(part.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text("选集", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            item {
+                BiliDetailHeading("播放与下载", Icons.Outlined.PlayCircle)
             }
             item {
                 if (streamsError != null) BiliError(streamsError!!) { version++ }
                 else if (streams == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val videos = streams!!.video
                     if (video?.preview == true || audio?.preview == true) Text("当前账号仅可试看，无法下载完整内容。请检查登录与会员权限。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     BiliChoice("清晰度", videos.distinctBy { it.id }, videos.firstOrNull { it.id == video?.id }, { it.label }, !busy) { choice ->
@@ -140,26 +175,33 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     BiliChoice("视频编码", videos.filter { it.id == video?.id }, video, { it.codecLabel }, !busy) { videoKey = it.key }
                     BiliChoice("音质", streams!!.audio, audio, { "${it.label} · ${it.codecLabel}" }, !busy) { audioKey = it.key }
                     video?.let { v -> Text(listOf(if (v.width > 0) "${v.width} × ${v.height}" else "", v.frameRate.takeIf { it.isNotBlank() }?.let { "$it fps" }.orEmpty(), "${v.bandwidth / 1000} kbps").filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Button(onClick = { runAction { actions.play(detail, part, requireNotNull(video), audio); "已打开播放器" } }, enabled = !busy && video != null, modifier = Modifier.fillMaxWidth()) { Text("使用内置播放器播放") }
+                    Button(onClick = { runAction { actions.play(detail, part, requireNotNull(video), audio); "已打开播放器" } }, enabled = !busy && video != null,
+                        modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("使用内置播放器播放", fontSize = 13.sp)
+                    }
                     BiliChoice("下载内容", BiliDownloadMode.entries, mode, { it.label }, !busy) { mode = it }
                     val bitrate = (if (mode != BiliDownloadMode.AUDIO) video?.bandwidth ?: 0 else 0) + (if (mode != BiliDownloadMode.VIDEO) audio?.bandwidth ?: 0 else 0)
                     if (part.duration > 0 && bitrate > 0) Text("预计大小 ${biliSize(bitrate * part.duration / 8)} · 以实际文件为准", style = MaterialTheme.typography.bodySmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = { runAction { actions.download(detail, part, mode, video, audio); "已加入下载任务" } },
-                            enabled = !busy && video?.preview != true && audio?.preview != true && (if (mode == BiliDownloadMode.AUDIO) audio != null else video != null) && (mode != BiliDownloadMode.MERGED || audio != null), modifier = Modifier.weight(1f)) { Text("下载当前分集") }
-                        OutlinedButton(onClick = { selectedParts = setOf(part.key); batch = true }, enabled = !busy && detail.parts.size > 1, modifier = Modifier.weight(1f)) { Text("批量选集") }
+                            enabled = !busy && video?.preview != true && audio?.preview != true && (if (mode == BiliDownloadMode.AUDIO) audio != null else video != null) && (mode != BiliDownloadMode.MERGED || audio != null),
+                            modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("下载本集", fontSize = 13.sp)
+                        }
+                        if (detail.parts.size > 1) OutlinedButton(onClick = { selectedParts = setOf(part.key); batch = true }, enabled = !busy,
+                            modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("批量选集", fontSize = 13.sp) }
                     }
                 }
             }
             item {
                 HorizontalDivider()
-                Text("字幕下载", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp))
+                BiliDetailHeading("字幕下载", Icons.Outlined.Subtitles, Modifier.padding(top = 10.dp))
             }
             item {
                 if (subtitleError != null) BiliError(subtitleError!!) { subtitleVersion++ }
-                else if (subtitlesLoading) Text("正在读取字幕…")
-                else if (subtitles.isEmpty()) Text("当前分集没有可用字幕", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                else if (subtitlesLoading) Text("正在读取字幕…", style = MaterialTheme.typography.bodySmall)
+                else if (subtitles.isEmpty()) Text("当前分集没有可用字幕", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     BiliChoice("字幕语言", subtitles, subtitles.firstOrNull { it.language == subtitleLanguage }, { it.title }, !busy) { subtitleLanguage = it.language }
                     BiliChoice("字幕格式", BiliSubtitleFormat.entries, format, { it.name }, !busy) { format = it }
                     OutlinedButton(onClick = { runAction {
@@ -177,15 +219,12 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                 }
             }
         }
-        item {
-            TextButton(onClick = onDownloads) { Text("查看下载任务与已下载文件") }
-        }
         if (part != null) item {
             HorizontalDivider()
-            Text("附加资源", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { runAction { actions.cover(detail, part); "封面已加入下载" } }, enabled = !busy && detail.cover.isNotBlank()) { Text("下载封面") }
-                OutlinedButton(onClick = { runAction { actions.danmaku(detail, part); "弹幕快照已加入下载" } }, enabled = !busy) { Text("弹幕 XML") }
+            BiliDetailHeading("附加资源", Icons.Outlined.Folder, Modifier.padding(top = 10.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { runAction { actions.cover(detail, part); "封面已加入下载" } }, enabled = !busy && detail.cover.isNotBlank()) { Text("下载封面", fontSize = 13.sp) }
+                OutlinedButton(onClick = { runAction { actions.danmaku(detail, part); "弹幕快照已加入下载" } }, enabled = !busy) { Text("弹幕 XML", fontSize = 13.sp) }
             }
             Text("弹幕为当前分集的现有快照，不包含完整历史，也不会嵌入视频。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -233,13 +272,28 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
 @Composable
 private fun <T> BiliChoice(label: String, values: List<T>, selected: T?, text: (T) -> String, enabled: Boolean = true, choose: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled, values) { if (!enabled || values.isEmpty()) expanded = false }
     ExposedDropdownMenuBox(expanded, { if (enabled && values.isNotEmpty()) expanded = !expanded }) {
-        OutlinedTextField(value = selected?.let(text) ?: "无可用选项", onValueChange = {}, readOnly = true,
-            label = { Text(label) }, enabled = enabled && values.isNotEmpty(), singleLine = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())
+        Surface(modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled && values.isNotEmpty()).fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(selected?.let(text) ?: "无可用选项", Modifier.weight(1f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled && values.isNotEmpty()) 1f else 0.38f))
+                Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         ExposedDropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 360.dp)) {
             values.forEach { value -> DropdownMenuItem(text = { Text(text(value)) }, onClick = { expanded = false; choose(value) }) }
         }
+    }
+}
+
+@Composable
+private fun BiliDetailHeading(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = kiyoriIconColor(icon))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -9,7 +9,8 @@ internal enum class BiliShelf(val label: String) {
     BANGUMI("追番"), DRAMA("追剧"), WATCH_LATER("稍后再看"), UPLOADS("投稿")
 }
 internal data class BiliItem(val key: String, val title: String, val cover: String, val description: String,
-    val target: String = "", val folderId: Long = 0)
+    val target: String = "", val folderId: Long = 0,
+    val playCount: Long? = null, val danmakuCount: Long? = null, val duration: String = "")
 internal data class BiliCursor(val page: Int = 1, val max: Long = 0, val viewAt: Long = 0, val business: String = "")
 internal data class BiliPage(val items: List<BiliItem>, val next: BiliCursor? = null)
 internal data class BiliPart(val cid: Long, val title: String, val aid: Long = 0, val bvid: String = "", val epId: Long = 0,
@@ -48,11 +49,44 @@ internal fun biliVideoReference(text: String): Pair<String, String>? {
 internal fun biliArchive(json: JSONObject): BiliItem {
     val bvid = json.text("bvid").ifBlank { json.text("bv_id") }
     val aid = json.optLong("aid", json.optLong("id"))
-    return BiliItem(bvid.ifBlank { "av$aid" }, json.text("title"),
+    val stat = json.optJSONObject("stat") ?: json.optJSONObject("cnt_info") ?: json
+    return BiliItem(bvid.ifBlank { "av$aid" }, biliSearchText(json.text("title")),
         bangumiCover(json.text("pic").ifBlank { json.text("cover") }),
         json.optJSONObject("owner")?.text("name").orEmpty().ifBlank {
             json.optJSONObject("upper")?.text("name").orEmpty().ifBlank { json.text("author") }
-        }, bvid.ifBlank { if (aid > 0) "av$aid" else "" })
+        }, bvid.ifBlank { if (aid > 0) "av$aid" else "" },
+        playCount = biliCount(stat, "view", "play"), danmakuCount = biliCount(stat, "danmaku", "video_review"),
+        duration = biliDuration(json))
+}
+
+internal fun biliCount(json: JSONObject, vararg keys: String): Long? = keys.firstNotNullOfOrNull { key ->
+    json.text(key).toLongOrNull()?.takeIf { it >= 0 }
+}
+
+internal fun biliDuration(json: JSONObject): String {
+    val raw = json.text("duration").ifBlank { json.text("length") }
+    // 搜索接口可返回 41:0、116:49；统一归一为时:分:秒，不能假定秒总是两位。
+    val parts = raw.split(':')
+    val seconds = if (parts.size in 2..3) {
+        val values = parts.map { it.toLongOrNull() ?: return "" }
+        if (values.any { it < 0 } || values.drop(1).any { it >= 60 } || values.first() > 100_000) return ""
+        values.fold(0L) { total, value -> total * 60 + value }
+    } else raw.toLongOrNull() ?: return ""
+    if (seconds <= 0) return ""
+    return if (seconds >= 3600) "%d:%02d:%02d".format(Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)
+    else "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
+}
+
+/** 搜索高亮只作为文字消费，不渲染返回的 HTML。 */
+internal fun biliSearchText(text: String): String = text.replace(Regex("<[^>]*>"), "")
+    .replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+internal fun parseBiliVideoSearch(data: JSONObject, page: Int): BiliPage {
+    val items = data.optJSONArray("result").objects().filter { it.text("type").let { type -> type.isBlank() || type == "video" } }
+        .map(::biliArchive).filter { it.target.isNotBlank() }.distinctBy { it.key }
+    val pages = data.optInt("numPages")
+    val hasNext = if (pages > 0) page < pages else page * data.optInt("pagesize", 20).coerceAtLeast(1) < data.optInt("numResults")
+    return BiliPage(items, if (hasNext && items.isNotEmpty()) BiliCursor(page + 1) else null)
 }
 
 internal fun biliUgcParts(data: JSONObject): List<BiliPart> {
@@ -143,7 +177,7 @@ internal fun biliFileName(title: String): String {
         if (bytes + size > 72) break
         result.append(text); bytes += size
     }
-    return result.toString().ifBlank { "哔哩资源" }
+    return result.toString().ifBlank { "哔哩视频" }
 }
 
 internal fun biliSubtitleText(json: JSONObject, format: BiliSubtitleFormat): String {

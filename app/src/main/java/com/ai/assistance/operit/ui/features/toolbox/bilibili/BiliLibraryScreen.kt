@@ -1,30 +1,27 @@
 package com.ai.assistance.operit.ui.features.toolbox.bilibili
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import com.ai.assistance.operit.ui.components.kiyoriIconColor
+import com.ai.assistance.operit.ui.components.KiyoriSearchField
+import com.ai.assistance.operit.ui.main.navigation.LocalOpenDownloadDrawer
+import com.kiyori.design.theme.KiyoriSearchGeometry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
 import com.ai.assistance.operit.ui.main.shell.BilibiliLoginDialog
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
@@ -47,20 +44,55 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
     var detail by remember { mutableStateOf<BiliDetail?>(null) }
+    var commentsPart by remember { mutableStateOf<BiliPart?>(null) }
     var detailError by remember { mutableStateOf<String?>(null) }
     var detailVersion by remember { mutableIntStateOf(0) }
     var login by remember { mutableStateOf(false) }
-    var downloads by rememberSaveable { mutableStateOf(false) }
     var accountLoaded by remember { mutableStateOf(false) }
+    val openDownloads = LocalOpenDownloadDrawer.current
+    val focus = LocalFocusManager.current
+    val searchFocus = remember { FocusRequester() }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var keyword by rememberSaveable { mutableStateOf("") }
+    var submittedKeyword by rememberSaveable { mutableStateOf("") }
+    var searchReturnTarget by rememberSaveable { mutableStateOf("") }
+    val searchController = remember { BiliVideoSearchController(scope, api::search) }
+    val searchState by searchController.state.collectAsState()
+    val searchGridState = rememberLazyGridState()
+    fun submitSearch() {
+        if (keyword.isBlank()) return
+        focus.clearFocus()
+        submittedKeyword = keyword.trim()
+        searchController.search(submittedKeyword)
+        scope.launch { searchGridState.scrollToItem(0) }
+    }
+    fun parseInput() {
+        if (input.isBlank()) return
+        focus.clearFocus()
+        target = input.trim()
+    }
+    LaunchedEffect(searching, target, active) {
+        if (searching && target.isBlank() && active && submittedKeyword.isBlank()) searchFocus.requestFocus()
+    }
+    LaunchedEffect(accountLoaded, account, active) {
+        searchController.cancel()
+        if (accountLoaded && active && submittedKeyword.isNotBlank()) searchController.search(submittedKeyword)
+    }
     var accountError by remember { mutableStateOf<String?>(null) }
-    var profile by remember { mutableStateOf<BiliProfile?>(null) }
-    var profileError by remember { mutableStateOf<String?>(null) }
-    var profileVersion by remember { mutableIntStateOf(0) }
     var ownerUid by rememberSaveable { mutableLongStateOf(-1) }
     var savedShelf by rememberSaveable { mutableStateOf("") }
     var savedFolder by rememberSaveable { mutableLongStateOf(0) }
     var listQuery by rememberSaveable { mutableStateOf("") }
     val libraryGridState = rememberLazyGridState()
+    val libraryNearEnd by remember { derivedStateOf {
+        val layout = libraryGridState.layoutInfo
+        layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
+    } }
+    LaunchedEffect(libraryNearEnd, state.next, state.loading, state.loaded, state.error, active, target, searching, listQuery) {
+        // 筛选仅作用于已加载内容，不能因筛选后列表变短而遍历整个账号历史。
+        if (active && target.isBlank() && !searching && listQuery.isBlank() && libraryNearEnd &&
+            state.loaded && !state.loading && state.error == null && state.next != null) controller.load()
+    }
     val detailState = rememberSaveableStateHolder()
     val detailStateKey = "$target:${account?.uid}:${account?.verifiedAt}"
     DisposableEffect(detailStateKey) { onDispose { detailState.removeState(detailStateKey) } }
@@ -72,6 +104,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
         finally { accountLoaded = true }
     }
     LaunchedEffect(accountLoaded, account?.uid, account?.valid, account?.verifiedAt) {
+        commentsPart = null
         if (!accountLoaded) return@LaunchedEffect
         val uid = account?.takeIf { it.valid }?.uid ?: 0
         if (ownerUid != -1L && uid != ownerUid) { target = ""; savedShelf = ""; savedFolder = 0 }
@@ -83,14 +116,6 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
     LaunchedEffect(active) {
         if (!active) { controller.cancel(); login = false }
         else if (state.shelf != null && !state.loaded) controller.load()
-    }
-    LaunchedEffect(accountLoaded, account?.uid, account?.verifiedAt, active, profileVersion) {
-        profile = null; profileError = null
-        val current = account ?: return@LaunchedEffect
-        if (!accountLoaded || !current.valid || !active) return@LaunchedEffect
-        try { profile = api.profile(current.uid) }
-        catch (c: CancellationException) { throw c }
-        catch (e: Exception) { profileError = bangumiError(e) }
     }
     LaunchedEffect(target, detailVersion, active, accountLoaded, account?.verifiedAt) {
         if (target.isBlank() || !active || !accountLoaded) return@LaunchedEffect
@@ -106,69 +131,64 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
     }
     fun back() {
         when {
-            downloads -> downloads = false
+            commentsPart != null -> commentsPart = null
             target.isNotBlank() -> { target = ""; detail = null }
+            searching -> { searching = false; target = searchReturnTarget; searchReturnTarget = ""; focus.clearFocus() }
             state.folder != null -> openShelf(BiliShelf.FOLDERS)
             state.shelf != null -> openShelf(null)
             else -> onBack()
         }
     }
-    BackHandler(active && !login) { back() }
+    BackHandler(active && !login && commentsPart == null) { back() }
+    commentsPart?.let { part ->
+        BiliCommentsScreen(part, detail?.title.orEmpty(), api, active) { commentsPart = null }
+        return
+    }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(when {
-            downloads -> "哔哩下载"
-            target.isNotBlank() -> "资源详情"
-            else -> state.folder?.title ?: state.shelf?.label ?: "哔哩资源"
-        }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
-            IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
-        }, actions = {
-            if (!downloads) IconButton(onClick = { login = true }, enabled = accountLoaded) { Icon(Icons.Outlined.AccountCircle, "哔哩哔哩账号") }
-            IconButton(onClick = { downloads = true }) { Icon(Icons.Outlined.Download, "下载任务") }
-            if (state.shelf != null && target.isBlank() && !downloads) IconButton(onClick = controller::refresh, enabled = !state.loading) {
-                Icon(Icons.Outlined.Refresh, "刷新")
-            }
-        })
+        if (searching && target.isBlank()) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", searchFocus, ::back, ::submitSearch)
+        else BiliTopBar(if (target.isNotBlank()) "视频详情" else state.folder?.title ?: state.shelf?.label ?: "哔哩视频", ::back) {
+            IconButton(onClick = openDownloads) { Icon(Icons.Outlined.Download, "下载", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Download)) }
+            IconButton(onClick = { if (!searching) searchReturnTarget = target; target = ""; searching = true }) { Icon(Icons.Outlined.Search, "搜索视频", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Search)) }
+        }
     }, snackbarHost = { SnackbarHost(snack) }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val columns = if (maxWidth < 600.dp) 2 else (maxWidth.value / 200f).toInt().coerceAtLeast(3)
             when {
-                downloads -> BiliDownloads(active)
                 target.isNotBlank() -> {
                     val current = detail
                     if (current != null) key(target, account?.uid, account?.verifiedAt) {
                         detailState.SaveableStateProvider(detailStateKey) {
-                            BiliDetailContent(current, api, active, onDownloads = { downloads = true })
+                            BiliDetailContent(current, api, active, onDownloads = openDownloads, onComments = { commentsPart = it })
                         }
                     } else if (detailError != null) BiliError(detailError!!) { detailVersion++ }
                     else CircularProgressIndicator(Modifier.align(Alignment.Center))
                 }
-                state.shelf == null -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    item {
-                        ElevatedCard(modifier = Modifier.fillMaxWidth(), onClick = { login = true }) {
-                            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                if (profile?.avatar?.isNotBlank() == true) AsyncImage(profile!!.avatar, "账号头像", Modifier.size(56.dp).clip(CircleShape))
-                                else Icon(Icons.Outlined.AccountCircle, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-                                Column(Modifier.weight(1f)) {
-                                    Text(account?.name ?: "登录哔哩哔哩", style = MaterialTheme.typography.titleLarge)
-                                    Text(when {
-                                        !accountLoaded -> "正在读取账号…"
-                                        account == null -> "扫码 / Cookie / 浏览器登录信息"
-                                        account?.valid != true -> "登录已失效，点击重新登录"
-                                        else -> "UID ${account?.uid} · Lv.${account?.level}" + if (account?.vip == true) " · 大会员" else ""
-                                    }, style = MaterialTheme.typography.bodySmall)
-                                    profile?.let { Text("关注 ${it.following} · 粉丝 ${it.followers}", style = MaterialTheme.typography.bodySmall) }
+                searching -> {
+                    val nearEnd by remember { derivedStateOf {
+                        val layout = searchGridState.layoutInfo
+                        layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 6
+                    } }
+                    LaunchedEffect(nearEnd, searchState.next, searchState.loaded, searchState.loading, searchState.error, active) {
+                        if (active && nearEnd && searchState.loaded && !searchState.loading && searchState.error == null) searchController.load()
+                    }
+                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = searchGridState, modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(searchState.items, key = { it.key }) { item -> BiliVideoCard(item) { focus.clearFocus(); target = item.target } }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                when {
+                                    searchState.loading -> CircularProgressIndicator(Modifier.size(28.dp))
+                                    searchState.error != null -> BiliError(searchState.error!!, searchController::load)
+                                    searchState.loaded && searchState.items.isEmpty() -> Text("没有找到相关视频，试试其他关键词", style = MaterialTheme.typography.bodyMedium)
+                                    searchState.loaded && searchState.next == null -> Text("已显示全部搜索结果", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
                     }
-                    accountError?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-                    profileError?.let { message -> item { BiliError("账号资料：$message") { profileVersion++ } } }
-                    item {
-                        OutlinedTextField(input, { input = it }, modifier = Modifier.fillMaxWidth(), label = { Text("解析视频或番剧") },
-                            placeholder = { Text("BV / av / ss / ep 号或分享链接") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { if (input.isNotBlank()) target = input.trim() }),
-                            trailingIcon = { IconButton(enabled = input.isNotBlank(), onClick = { target = input.trim() }) { Icon(Icons.Outlined.Link, "解析链接") } })
-                    }
+                }
+                state.shelf == null -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    item { BiliAccountCard(account, accountLoaded, accountError, active) { login = true } }
+                    item { BiliParseField(input, { input = it }, onSubmit = ::parseInput) }
                     item {
                         Text("我的内容", style = MaterialTheme.typography.titleMedium)
                         Text("与设置、哔哩番剧及默认配置的 AI 工具包共用账号", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -180,7 +200,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                                     if (account?.valid == true) openShelf(shelf) else login = true
                                 }, modifier = Modifier.weight(1f)) {
                                     Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(shelfIcon(shelf), null, tint = MaterialTheme.colorScheme.primary)
+                                        Icon(shelfIcon(shelf), null, tint = kiyoriIconColor(shelfIcon(shelf)))
                                         Text(shelf.label)
                                     }
                                 }
@@ -189,27 +209,28 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                     }
                     item { Text("选择内容后可播放或下载视频、音频与字幕。资源质量以当前账号实际权限为准。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                else -> LazyVerticalGrid(columns = GridCells.Adaptive(155.dp), state = libraryGridState, contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                else -> LazyVerticalGrid(columns = GridCells.Fixed(columns), state = libraryGridState, modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow), contentPadding = PaddingValues(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        OutlinedTextField(listQuery, { listQuery = it }, label = { Text("筛选已加载内容（${state.items.size}）") },
-                            singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth())
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        KiyoriSearchField(listQuery, { listQuery = it }, placeholder = { Text("筛选已加载内容（${state.items.size}）", style = MaterialTheme.typography.bodySmall) },
+                            leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) }, modifier = Modifier.weight(1f),
+                            trailingIcon = { Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                                if (listQuery.isNotEmpty()) IconButton(onClick = { listQuery = "" }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Outlined.Close, "清空筛选", Modifier.size(18.dp))
+                                }
+                            } })
+                        IconButton(onClick = controller::refresh, enabled = !state.loading) { Icon(Icons.Outlined.Refresh, "刷新", tint = kiyoriIconColor(Icons.Outlined.Refresh)) }
+                        }
                     }
                     val visibleItems = state.items.filter { it.title.contains(listQuery, true) || it.description.contains(listQuery, true) }
-                    if (visibleItems.isEmpty() && listQuery.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) { Text("已加载内容中没有匹配项，可以继续加载更多", style = MaterialTheme.typography.bodySmall) }
+                    if (visibleItems.isEmpty() && listQuery.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) { Text("已加载内容中没有匹配项，清空筛选可继续浏览", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
                     items(visibleItems, key = { it.key }) { item ->
-                        OutlinedCard(onClick = {
+                        BiliVideoCard(item) {
                             when {
                                 item.folderId > 0 -> openShelf(BiliShelf.FOLDERS, item)
                                 item.target.isNotBlank() -> target = item.target
                                 else -> scope.launch { snack.showSnackbar("此记录不是可解析的视频或番剧") }
-                            }
-                        }) {
-                            if (item.cover.isNotBlank()) AsyncImage(item.cover, null, Modifier.fillMaxWidth().aspectRatio(16f / 10f), contentScale = ContentScale.Crop)
-                            else Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Folder, null, Modifier.size(40.dp)) }
-                            Column(Modifier.padding(12.dp)) {
-                                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                                Text(item.description, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -218,8 +239,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                             if (state.loading) CircularProgressIndicator(Modifier.padding(16.dp))
                             else if (state.error != null) BiliError(state.error!!, controller::retry)
                             else if (state.loaded && state.items.isEmpty()) Text("暂无${state.shelf?.label}内容", Modifier.padding(24.dp))
-                            else if (state.next != null) TextButton(onClick = { controller.load() }) { Text("加载更多") }
-                            else Text(if (state.shelf in setOf(BiliShelf.LIKES, BiliShelf.COINS)) "已显示接口返回的近期记录" else "已全部加载", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+                            else if (state.next == null) Text(if (state.shelf in setOf(BiliShelf.LIKES, BiliShelf.COINS)) "已显示接口返回的近期记录" else "已全部加载", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

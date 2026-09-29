@@ -15,6 +15,9 @@ val LocalTopBarActions =
 /** Requests that the Kiyori host reveal the existing browser runtime. */
 val LocalOpenBrowser = compositionLocalOf<() -> Unit> { {} }
 
+/** 工具页请求 Shell 展示负一屏同一个下载抽屉，不创建第二个下载 UI owner。 */
+internal val LocalOpenDownloadDrawer = compositionLocalOf<() -> Unit> { {} }
+
 class TopBarTitleContent(val content: @Composable () -> Unit)
 
 val LocalTopBarTitleContent =

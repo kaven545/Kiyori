@@ -153,7 +153,7 @@ internal class BangumiApi(
                             0 -> Unit
                             -101 -> if (!allowLoggedOut) throw BangumiException("登录已失效，请在设置 → 我的账号重新登录")
                             -352, -412 -> throw BangumiException("哔哩哔哩要求验证或暂时限制了请求，请在浏览器完成验证后重试")
-                            else -> throw BangumiException("哔哩哔哩返回错误（$code），请检查账号权限、地区限制或稍后重试")
+                            else -> throw BangumiException("哔哩哔哩返回错误（$code），请检查账号权限、地区限制或稍后重试", apiCode = code)
                         }
                         json
                     } }
