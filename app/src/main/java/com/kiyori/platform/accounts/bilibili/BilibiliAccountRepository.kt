@@ -87,6 +87,16 @@ class BilibiliAccountRepository internal constructor(
         }
     }
 
+    /** 未登录时允许公开浏览；已有失效账号不能静默降为游客权限。 */
+    internal suspend fun credentialForNativeRequest(): BilibiliCredential? = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            loadLocked()
+            val current = record ?: return@withLock null
+            if (!current.account.valid) throw BilibiliLoggedOutException()
+            current.credential
+        }
+    }
+
     private fun loadLocked() {
         if (loaded) return
         try { record = storage.read() } catch (_: Exception) {

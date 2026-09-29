@@ -289,6 +289,8 @@ internal data class BrowserDownloadTaskRecord(
     var pendingInstallPreviousVersionCode: Long? = null,
     var isM3u8Package: Boolean = false,
     val musicOptions: String? = null,
+    val companionAudioUrl: String? = null,
+    var mediaPayloadReady: Boolean = false,
     var musicLyricLocation: String? = null,
     var musicProcessing: Boolean = false,
     var musicPayloadReady: Boolean = false,
@@ -323,6 +325,8 @@ internal data class BrowserDownloadTaskRecord(
             .put("target_directory_uri", targetDirectoryUri)
             .put("file_name", fileName)
             .put("music_options", musicOptions)
+            .put("companion_audio_url", companionAudioUrl)
+            .put("media_payload_ready", mediaPayloadReady)
             .put("music_lyric_location", musicLyricLocation)
             .put("music_payload_ready", musicPayloadReady)
             .put("created_at", createdAt)
@@ -440,6 +444,8 @@ internal data class BrowserDownloadTaskRecord(
                         },
                 isM3u8Package = json.optBoolean("is_m3u8_package", false),
                 musicOptions = json.optString("music_options").takeUnless { it.isBlank() || it == "null" },
+                companionAudioUrl = json.optString("companion_audio_url").takeUnless { it.isBlank() || it == "null" },
+                mediaPayloadReady = json.optBoolean("media_payload_ready"),
                 musicLyricLocation = json.optString("music_lyric_location").takeUnless { it.isBlank() || it == "null" },
                 musicPayloadReady = json.optBoolean("music_payload_ready", false),
                 errorMessage = json.optString("error_message").ifBlank { null },
@@ -817,7 +823,14 @@ internal class BrowserDownloadManager private constructor(
         headers: Map<String, String>,
         destinationPolicy: BrowserDownloadDestination = BrowserDownloadDestination.FollowSettings,
         musicOptions: String? = null,
+        companionAudioUrl: String? = null,
     ): BrowserDownloadTaskRecord {
+        if (companionAudioUrl != null) {
+            require(musicOptions == null)
+            com.kiyori.platform.bilibili.validateBangumiMediaUrl(url)
+            com.kiyori.platform.bilibili.validateBangumiMediaUrl(companionAudioUrl)
+            require(headers.keys.none { it.equals("Cookie", true) || it.equals("Authorization", true) })
+        }
         val settings = settingsStore.current
         val targetDirectoryUri =
             when (destinationPolicy) {
@@ -864,6 +877,7 @@ internal class BrowserDownloadManager private constructor(
                         errorMessage = null,
                         completedAt = null,
                         musicOptions = musicOptions,
+                        companionAudioUrl = companionAudioUrl,
                     )
                 tasks[reservedTask.id] = reservedTask
                 reservedTask
@@ -1133,6 +1147,7 @@ internal class BrowserDownloadManager private constructor(
                 headers = task.headers,
                 destinationPolicy = if (task.sessionId == "kiyori.music") settingsStore.musicDestination() else BrowserDownloadDestination.FollowSettings,
                 musicOptions = task.musicOptions,
+                companionAudioUrl = task.companionAudioUrl,
             )
         }.onFailure { error ->
             logBrowserDownloadOperationFailure(
@@ -1641,7 +1656,7 @@ internal class BrowserDownloadManager private constructor(
         if (!task.supportsResumeAction()) {
             return
         }
-        if (!task.supportsResume && !task.musicPayloadReady) {
+        if (!task.supportsResume && !task.musicPayloadReady && !task.mediaPayloadReady) {
             clearTemporaryArtifacts(task)
         }
         mutateTask(taskId, eventStatus = "queued") { current ->
@@ -1649,7 +1664,7 @@ internal class BrowserDownloadManager private constructor(
             current.errorMessage = null
             current.speedBytesPerSecond = 0L
             current.completedAt = null
-            current.downloadedBytes = if (current.supportsResume || current.musicPayloadReady) current.downloadedBytes else 0L
+            current.downloadedBytes = if (current.supportsResume || current.musicPayloadReady || current.mediaPayloadReady) current.downloadedBytes else 0L
             resetSegmentsForRestart(current)
         }
         if (
@@ -1665,7 +1680,7 @@ internal class BrowserDownloadManager private constructor(
         if (!task.supportsRetry()) {
             return
         }
-        if (!task.supportsResume && !task.musicPayloadReady) {
+        if (!task.supportsResume && !task.musicPayloadReady && !task.mediaPayloadReady) {
             clearTemporaryArtifacts(task)
         }
         mutateTask(taskId, eventStatus = "queued") { current ->
@@ -1673,7 +1688,7 @@ internal class BrowserDownloadManager private constructor(
             current.errorMessage = null
             current.speedBytesPerSecond = 0L
             current.completedAt = null
-            current.downloadedBytes = if (current.supportsResume || current.musicPayloadReady) current.downloadedBytes else 0L
+            current.downloadedBytes = if (current.supportsResume || current.musicPayloadReady || current.mediaPayloadReady) current.downloadedBytes else 0L
             resetSegmentsForRestart(current)
         }
         if (
@@ -1831,7 +1846,8 @@ internal class BrowserDownloadManager private constructor(
         updateTaskStatus(taskId, BrowserDownloadStatus.CONNECTING)
         val originalTask = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
         try {
-            if (originalTask.musicOptions != null && originalTask.musicPayloadReady) {
+            if ((originalTask.musicOptions != null && originalTask.musicPayloadReady) ||
+                (originalTask.companionAudioUrl != null && originalTask.mediaPayloadReady)) {
                 updateTaskStatus(taskId, BrowserDownloadStatus.DOWNLOADING)
                 mergeCompletedTask(taskId)
                 return
@@ -1918,6 +1934,7 @@ internal class BrowserDownloadManager private constructor(
                 currentCoroutineContext().ensureActive()
                 updateTaskSpeed(taskId, 0L)
                 if (originalTask.musicOptions != null) mutateTask(taskId, forcePersist = true) { it.musicPayloadReady = true }
+                if (originalTask.companionAudioUrl != null) mutateTask(taskId, forcePersist = true) { it.mediaPayloadReady = true }
                 mergeCompletedTask(taskId)
             }
         } catch (cancelled: CancellationException) {
@@ -2257,8 +2274,10 @@ internal class BrowserDownloadManager private constructor(
 
     private suspend fun mergeCompletedTask(taskId: String) {
         val original = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
-        require(original.musicOptions == null || original.id.matches(Regex("[0-9a-fA-F-]{36}")))
-        val staging = if (original.musicOptions != null) File(appContext.cacheDir, "music-download-${original.id}") else null
+        val processing = original.musicOptions != null || original.companionAudioUrl != null
+        require(!processing || original.id.matches(Regex("[0-9a-fA-F-]{36}")))
+        val staging = if (processing) File(appContext.cacheDir,
+            "${if (original.musicOptions != null) "music" else "dash"}-download-${original.id}") else null
         var lyrics: String? = null
         try {
             val task = if (staging != null) {
@@ -2271,8 +2290,24 @@ internal class BrowserDownloadManager private constructor(
                         requireDownloadPartFile(original, segment).inputStream().use { it.copyTo(output) }
                     }
                 }
-                val options = MusicDownloadOptions.fromJson(JSONObject(requireNotNull(original.musicOptions)))
-                val processed = MusicDownloadProcessor.prepare(appContext, input, staging, options)
+                val processed = if (original.companionAudioUrl != null) {
+                    val audio = File(staging, "companion.audio")
+                    val coroutine = currentCoroutineContext()
+                    createBrowserDownloadTransport(original).use { transport ->
+                        transport.downloadResourceWithRetry(
+                            com.kiyori.platform.bilibili.validateBangumiMediaUrl(original.companionAudioUrl),
+                            original.headers, audio, isCancelled = { !coroutine.isActive || activeControls[taskId]?.stopAction != null })
+                    }
+                    coroutine.ensureActive()
+                    val output = File(staging, "merged.mp4")
+                    val result = com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeClient.getInstance(appContext)
+                        .executeArguments(browserDashMuxArguments(input.absolutePath, audio.absolutePath, output.absolutePath))
+                    check(result.succeeded && output.length() > 0) { "音视频合并失败，原视频分片已保留，可重试" }
+                    com.ai.assistance.operit.core.player.MusicDownloadOutput(output, null)
+                } else {
+                    val options = MusicDownloadOptions.fromJson(JSONObject(requireNotNull(original.musicOptions)))
+                    MusicDownloadProcessor.prepare(appContext, input, staging, options)
+                }
                 lyrics = processed.lyrics
                 currentCoroutineContext().ensureActive()
                 val destination = if (lyrics != null && original.targetDirectoryUri.isNullOrBlank()) {
@@ -2357,6 +2392,7 @@ internal class BrowserDownloadManager private constructor(
         } finally {
             // 仅清理由本任务 UUID 命名的缓存，原分片在失败时保留。
             staging?.deleteRecursively()
+            if (original.companionAudioUrl != null) mutateTask(taskId, forceUi = true) { it.musicProcessing = false }
         }
     }
 
@@ -2544,6 +2580,7 @@ internal class BrowserDownloadManager private constructor(
                     buildList {
                         addAll(sensitiveValues)
                         resolvedTask?.sourceUrl?.let(::add)
+                        resolvedTask?.companionAudioUrl?.let(::add)
                         resolvedTask?.headers?.values?.let(::addAll)
                     },
             )
@@ -2561,6 +2598,7 @@ internal class BrowserDownloadManager private constructor(
                 sensitiveValues =
                     buildList {
                         task?.sourceUrl?.let(::add)
+                        task?.companionAudioUrl?.let(::add)
                         task?.headers?.values?.let(::addAll)
                     },
             )
@@ -2723,7 +2761,8 @@ internal class BrowserDownloadManager private constructor(
         }
 
     private fun resetSegmentsForRestart(task: BrowserDownloadTaskRecord) {
-        if (task.musicOptions != null && task.musicPayloadReady) return
+        if ((task.musicOptions != null && task.musicPayloadReady) ||
+            (task.companionAudioUrl != null && task.mediaPayloadReady)) return
         val destination = File(task.destinationPath)
         if (task.type != BROWSER_DOWNLOAD_TYPE_HTTP) {
             task.segments.clear()

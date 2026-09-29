@@ -348,6 +348,7 @@ internal class PlayerRuntimeService : Service() {
                     )
                     val activeEngine = requireNotNull(engine) { "播放器运行时尚未初始化" }
                     val transport = PlayerRuntimeMediaTransport.fromPersistedId(request.transportId)
+                    validatePlayerExternalAudioTarget(request.externalAudioTarget, transport)
                     val target =
                         when (transport) {
                             PlayerRuntimeMediaTransport.LOCAL_DESCRIPTOR ->
@@ -391,6 +392,7 @@ internal class PlayerRuntimeService : Service() {
                         initialPaused = request.initialPaused,
                         initialPositionSeconds = request.initialPositionSeconds,
                         initialVolume = request.initialVolume,
+                        externalAudioTarget = request.externalAudioTarget,
                     )
                     startProgressEmitter()
                     emitCommandCompleted(commandId)

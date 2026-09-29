@@ -1602,6 +1602,28 @@ sealed class Screen(
         }
     }
 
+    data object BilibiliBangumi : Screen(navItem = NavItem.Toolbox, titleRes = R.string.bilibili_bangumi_title, usesEmbeddedSettingsTopBar = true) {
+        @Composable
+        override fun Content(
+            navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
+            onGestureConsumed: (Boolean) -> Unit,
+        ) {
+            com.ai.assistance.operit.ui.features.toolbox.bangumi.BangumiScreen(onBack = onGoBack)
+        }
+    }
+
+    data object BilibiliLibrary : Screen(navItem = NavItem.Toolbox, titleRes = R.string.bilibili_library_title, usesEmbeddedSettingsTopBar = true) {
+        @Composable
+        override fun Content(
+            navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
+            onGestureConsumed: (Boolean) -> Unit,
+        ) {
+            com.ai.assistance.operit.ui.features.toolbox.bilibili.BiliLibraryScreen(onBack = onGoBack)
+        }
+    }
+
     // FFmpeg Toolbox screen
     data object FFmpegToolbox :
             Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_ffmpeg_toolbox) {

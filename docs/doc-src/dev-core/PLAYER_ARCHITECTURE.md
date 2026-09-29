@@ -26,6 +26,11 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 
 ### 预览提取
 
+番剧复用同一 owner，通过可选 `PlayerMediaRequest.externalAudioUri` 携带分离音轨。音视频
+共用一次 PLAYER 路由决策，代理时分别使用已有 bridge；load 清空旧外部音轨后追加新音轨。
+在线选集的内存解析回调由 PlayerSession 在切集时执行，关闭、新播放与运行时异常按代际取消。
+详情见[哔哩番剧](../contracts/bilibili_bangumi.md)。
+
 独立单线程 thumbnail executor 仅对非网络媒体直接调用 `grabThumbnailFast`。网络视频只有同一 demuxer 已证明 `FULL_VIDEO / COMPLETE` 后，才通过 `dump-cache` 导出小片段到 `cacheDir/player-seek-preview`，把本地片段交给提取器；普通 HTTP(S) URL 不开启无请求头的独立连接。
 
 最多保留一个活动提取和一个最新 pending，每秒两个位置桶，AIDL 返回最大 320px Bitmap。过期、活动、关闭及异常退出残留都按规范私有目录清理。

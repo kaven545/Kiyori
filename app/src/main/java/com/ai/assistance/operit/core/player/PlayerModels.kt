@@ -51,6 +51,7 @@ internal enum class PlayerMediaSource {
     BROWSER_CANDIDATE,
     HISTORY_REPLAY,
     MUSIC,
+    BILIBILI,
 }
 
 internal enum class PlayerDecoderBackend(
@@ -408,10 +409,16 @@ internal data class PlayerMediaRequest(
     val artist: String? = null,
     val originalSource: String = uri,
     val originalSourceType: String = "uri",
+    val externalAudioUri: String? = null,
+    // 在线剧集仅在实际切集时解析临时地址；不预取整季，也不持久化闭包或签名 URL。
+    val resolveForPlayback: (suspend () -> PlayerMediaRequest)? = null,
 ) {
     init {
         require(requestId.isNotBlank()) { "Player request ID is blank" }
         require(uri.isNotBlank()) { "Player media URI is blank" }
+        require(externalAudioUri == null || (isPlayerNetworkMediaUri(uri) && isPlayerNetworkMediaUri(externalAudioUri))) {
+            "Separate audio requires network video and audio URIs"
+        }
         require(source != PlayerMediaSource.BROWSER_CANDIDATE || !sourceSessionId.isNullOrBlank()) {
             "Browser player request requires a source WebSession ID"
         }

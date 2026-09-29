@@ -21,6 +21,11 @@ Cookie 仅保留 `SESSDATA / bili_jct / DedeUserID / DedeUserID__ckMd5 / sid`，
 
 ## 登录协议与生命周期
 
+[哔哩资源](bilibili_library.md)与设置复用同一登录弹窗和账号；账号变更清理列表代际。
+账号列表只读，不执行点赞、投币、收藏或历史删除等远端写操作。
+
+原生[哔哩番剧](bilibili_bangumi.md)通过 `credentialForNativeRequest` 读取当前凭据，仅发送到固定官方 API；未登录返回空凭据用于公开浏览，已失效账号明确报错。既有 ToolPkg 的环境变量授权保持独立。
+
 - TV 生成：`POST https://passport.bilibili.com/x/passport-tv-login/qrcode/auth_code`；TV 轮询：同域 `/x/passport-tv-login/qrcode/poll`。排序签名参数按参考项目放入 query，空表单 POST；公开客户端协议常量不是用户凭据。
 - 顶层 `code`：`86101` 等待、`86090` 待确认、`86038` 过期、`0` 成功。成功后从 `cookie_info.cookies` 提取 Cookie，并请求 `https://api.bilibili.com/x/web-interface/nav` 验证 `isLogin` 与有效 UID，再原子保存。当前仅消费 Web Cookie，不保存尚无使用者的 access/refresh token。
 - 所有请求走 `APP_SERVICES` 应用网络路由；关闭自动重定向和连接重试，20 秒请求超时、256 KiB 响应上限。未知状态、风控与网络失败停止并显示错误，不静默切换登录通道或直连。

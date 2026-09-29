@@ -1,0 +1,109 @@
+package com.kiyori.platform.bilibili
+
+import org.json.JSONObject
+import java.util.Locale
+
+// 依据 bilibilias@c8881c1 的 user、analysis 与 SubtitleDownloader 移植（Apache-2.0）。
+internal enum class BiliShelf(val label: String) {
+    LIKES("点赞"), COINS("投币"), FOLDERS("收藏"), HISTORY("历史"),
+    BANGUMI("追番"), DRAMA("追剧"), WATCH_LATER("稍后再看"), UPLOADS("投稿")
+}
+internal data class BiliItem(val key: String, val title: String, val cover: String, val description: String,
+    val target: String = "", val folderId: Long = 0)
+internal data class BiliCursor(val page: Int = 1, val max: Long = 0, val viewAt: Long = 0, val business: String = "")
+internal data class BiliPage(val items: List<BiliItem>, val next: BiliCursor? = null)
+internal data class BiliPart(val cid: Long, val title: String, val aid: Long = 0, val bvid: String = "", val epId: Long = 0) {
+    val key get() = "$aid:$cid:$epId"
+    val referer get() = if (epId > 0) "https://www.bilibili.com/bangumi/play/ep$epId" else "https://www.bilibili.com/video/$bvid"
+}
+internal data class BiliDetail(val title: String, val cover: String, val description: String, val parts: List<BiliPart>)
+internal data class BiliProfile(val avatar: String, val following: Long, val followers: Long)
+internal data class BiliStream(val id: Int, val codec: String, val url: String, val bandwidth: Long, val label: String) {
+    val key get() = "$id:$codec"
+}
+internal data class BiliStreams(val video: List<BiliStream>, val audio: List<BiliStream>, val quality: Int)
+internal data class BiliSubtitle(val language: String, val title: String, val url: String)
+internal enum class BiliDownloadMode(val label: String) { MERGED("音视频 MP4"), VIDEO("仅视频 MP4"), AUDIO("仅音频 M4A") }
+internal enum class BiliSubtitleFormat { SRT, ASS, JSON }
+
+internal fun biliVideoReference(text: String): Pair<String, String>? {
+    val bv = Regex("(?:^|/)(BV[0-9A-Za-z]{10})(?:[/?#\\s]|$)").find(text.trim())?.groupValues?.get(1)
+    if (bv != null) return "bvid" to bv
+    val av = Regex("(?:^|/)av([1-9][0-9]*)(?:[/?#\\s]|$)", RegexOption.IGNORE_CASE).find(text.trim())?.groupValues?.get(1)
+    return av?.toLongOrNull()?.let { "aid" to "$it" }
+}
+internal fun biliArchive(json: JSONObject): BiliItem {
+    val bvid = json.text("bvid").ifBlank { json.text("bv_id") }
+    val aid = json.optLong("aid", json.optLong("id"))
+    return BiliItem(bvid.ifBlank { "av$aid" }, json.text("title"),
+        bangumiCover(json.text("pic").ifBlank { json.text("cover") }),
+        json.optJSONObject("owner")?.text("name").orEmpty().ifBlank {
+            json.optJSONObject("upper")?.text("name").orEmpty().ifBlank { json.text("author") }
+        }, bvid.ifBlank { if (aid > 0) "av$aid" else "" })
+}
+
+internal fun biliUgcParts(data: JSONObject): List<BiliPart> {
+    val current = data.optJSONArray("pages").objects().map { BiliPart(it.optLong("cid"),
+        "P${it.optInt("page")} · ${it.text("part")}", data.optLong("aid"), data.text("bvid")) }
+    val collection = data.optJSONObject("ugc_season")?.optJSONArray("sections").objects().flatMap { section ->
+        section.optJSONArray("episodes").objects().flatMap { episode ->
+            val aid = episode.optLong("aid"); val bvid = episode.text("bvid")
+            val pages = episode.optJSONArray("pages").objects()
+            if (pages.isNotEmpty()) pages.map { BiliPart(it.optLong("cid"),
+                "${episode.text("title")} · P${it.optInt("page")} ${it.text("part")}", aid, bvid) }
+            else listOf(BiliPart(episode.optLong("cid"), episode.text("title"), aid, bvid))
+        }
+    }
+    return (current + collection).filter { it.cid > 0 && it.aid > 0 && it.bvid.isNotBlank() }.distinctBy { it.key }
+}
+internal fun parseBiliStreams(json: JSONObject): BiliStreams {
+    if (json.text("v_voucher").isNotBlank()) throw BangumiException("需要在浏览器完成验证后重试")
+    val dash = json.optJSONObject("dash") ?: throw BangumiException("当前内容未提供可用 DASH 资源，请检查权限或地区限制")
+    val labels = json.optJSONArray("support_formats").objects().associate { it.optInt("quality") to it.text("new_description").ifBlank { it.text("description") } }
+    fun stream(j: JSONObject, audio: Boolean) = BiliStream(j.optInt("id"), j.text("codecs"),
+        validateBangumiMediaUrl(j.text("baseUrl").ifBlank { j.text("base_url") }), j.optLong("bandwidth"),
+        if (audio) "${j.optInt("id")} · ${j.optLong("bandwidth") / 1000} kbps" else labels[j.optInt("id")].orEmpty().ifBlank { "清晰度 ${j.optInt("id")}" })
+    val videos = dash.optJSONArray("video").objects().map { stream(it, false) }.distinctBy { it.key }
+    val audios = (dash.optJSONArray("audio").objects() + dash.optJSONObject("dolby")?.optJSONArray("audio").objects() +
+        listOfNotNull(dash.optJSONObject("flac")?.optJSONObject("audio"))).map { stream(it, true) }.distinctBy { it.key }
+    if (videos.isEmpty() && audios.isEmpty()) throw BangumiException("当前账号没有可下载的资源")
+    return BiliStreams(videos, audios, json.optInt("quality"))
+}
+internal fun biliFileName(title: String): String {
+    val clean = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().trim('.')
+    // 文件名组合包含标题、分集、语言；按 UTF-8 字节而非 UTF-16 长度限制，避免中文长名超出文件系统上限。
+    val result = StringBuilder()
+    var bytes = 0
+    for (codePoint in clean.codePoints().toArray()) {
+        val text = String(Character.toChars(codePoint))
+        val size = text.toByteArray(Charsets.UTF_8).size
+        if (bytes + size > 72) break
+        result.append(text); bytes += size
+    }
+    return result.toString().ifBlank { "哔哩资源" }
+}
+
+internal fun biliSubtitleText(json: JSONObject, format: BiliSubtitleFormat): String {
+    if (format == BiliSubtitleFormat.JSON) return json.toString(2)
+    val lines = json.optJSONArray("body").objects()
+    fun time(seconds: Double, ass: Boolean): String {
+        require(seconds.isFinite() && seconds >= 0 && seconds < 360000)
+        val units = (seconds * if (ass) 100 else 1000).toLong()
+        val scale = if (ass) 100 else 1000
+        return String.format(Locale.ROOT, if (ass) "%d:%02d:%02d.%02d" else "%02d:%02d:%02d,%03d",
+            units / scale / 3600, units / scale / 60 % 60, units / scale % 60, units % scale)
+    }
+    val body = lines.mapIndexed { index, line ->
+        val start = line.getDouble("from"); val end = line.getDouble("to")
+        require(end >= start)
+        val content = line.text("content").replace("\r", "").replace("\u0000", "")
+        if (format == BiliSubtitleFormat.SRT) "${index + 1}\n${time(start, false)} --> ${time(end, false)}\n$content\n"
+        else "Dialogue: 0,${time(start, true)},${time(end, true)},Default,,0,0,0,," +
+            content.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
+    }.joinToString("\n")
+    return if (format == BiliSubtitleFormat.SRT) body else
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\n\n[V4+ Styles]\n" +
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n" +
+        "Style: Default,sans-serif,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,30,30,40,1\n\n[Events]\n" +
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n$body\n"
+}

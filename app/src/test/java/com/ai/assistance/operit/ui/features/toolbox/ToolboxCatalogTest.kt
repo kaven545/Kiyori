@@ -11,6 +11,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolboxCatalogTest {
+    @Test fun bilibiliLibraryIsSearchableContentTool() {
+        val item = buildToolboxCatalog(listOf(entry("toolbox.bilibili_library"))).single { it.id == "toolbox.bilibili_library" }
+        assertEquals(ToolboxCategory.CONTENT, item.category)
+        assertTrue(item.matches("字幕 下载"))
+        assertTrue(item.matches("bilibilias"))
+    }
+    @Test fun `bangumi uses registered content entry and appears in toolbox search`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.bilibili_bangumi")))
+        val item = tools.single { it.id == "toolbox.bilibili_bangumi" }
+        assertEquals(ToolboxCategory.CONTENT, item.category)
+        assertEquals("哔哩番剧", item.title)
+        assertTrue(item.matches("B站"))
+        assertTrue(item.matches("番剧 搜索"))
+        assertNotNull(item.entry)
+    }
     @Test fun `declared plugin purposes are explicit and never override saved grouping`() {
         val declared = entry("toolpkg:test:run").copy(category = " Content ")
         val tools = buildToolboxCatalog(listOf(declared, entry("toolpkg:unknown:run").copy(category = "Research")))

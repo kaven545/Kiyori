@@ -53,6 +53,8 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 
 ## 工具箱与文档设置
 
+- “哔哩番剧”通过 `toolbox.bilibili_bangumi` 进入原生番剧页面，复用统一工具箱来源返回，提供时间表、推荐、索引、搜索与详情选集；播放委托唯一 PlayerSession。详情见[番剧契约](bilibili_bangumi.md)。
+
 - “性能诊断”通过 `toolbox.runtime_performance` 进入现有工具箱子路由；页面前台且生命周期
   STARTED 时每秒采样，保留最多 120 点，暂停、后台或退出时取消。CPU 以单逻辑核心为 100%，
   PSS/Java heap/native heap 仅主进程且不可相加；网络是应用 UID 总量，包含播放器和终端。

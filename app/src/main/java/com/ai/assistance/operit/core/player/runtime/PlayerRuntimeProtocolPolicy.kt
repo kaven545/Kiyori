@@ -307,6 +307,17 @@ internal fun headersForPlayerRuntimeTransport(
         -> emptyMap()
     }
 
+/** 分离音轨必须与视频同路由；不能让代理视频夹带一个绕过主进程路由的直连音轨。 */
+internal fun validatePlayerExternalAudioTarget(target: String?, transport: PlayerRuntimeMediaTransport) {
+    if (target == null) return
+    require(target.startsWith("https://") || target.startsWith("http://"))
+    when (transport) {
+        PlayerRuntimeMediaTransport.DIRECT -> require(!isPlayerMediaProxyBridgeTarget(target))
+        PlayerRuntimeMediaTransport.MAIN_PROCESS_PROXY_BRIDGE -> require(isPlayerMediaProxyBridgeTarget(target))
+        PlayerRuntimeMediaTransport.LOCAL_DESCRIPTOR -> error("Local media cannot carry a network audio track")
+    }
+}
+
 private val PlayerMpvOwnedOrBrowserOnlyHeaders =
     setOf(
         "accept-encoding",

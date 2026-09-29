@@ -78,6 +78,8 @@ internal class PlayerSession private constructor(context: Context) {
     private var pendingRestartSeekSeconds: Double? = null
     private var activeQueue: List<PlayerMediaRequest> = emptyList()
     private var activeQueueIndex: Int = 0
+    private var queueResolveJob: kotlinx.coroutines.Job? = null
+    private var queueResolveGeneration = 0L
     private var pendingThumbnailCommandId: Long? = null
     private var activeLongPressSpeedBoost: ActiveLongPressSpeedBoost? = null
     private val pendingScreenshots = LinkedHashMap<Long, PendingScreenshot>()
@@ -687,6 +689,7 @@ internal class PlayerSession private constructor(context: Context) {
         positionSeconds: Double = 0.0,
     ) {
         requireMainThread()
+        cancelQueueResolution()
         require(queue.isNotEmpty() && queue.size <= 2000 && index in queue.indices)
         require(queue.all { it.source == PlayerMediaSource.MUSIC })
         require(volume.isFinite() && volume in 0.0..1.0)
@@ -944,6 +947,7 @@ internal class PlayerSession private constructor(context: Context) {
         clearDiagnostics: Boolean,
     ) {
         requireMainThread()
+        cancelQueueResolution()
         if (_state.value.request?.requestId != request.requestId) {
             activeLongPressSpeedBoost = null
         }
@@ -1031,7 +1035,7 @@ internal class PlayerSession private constructor(context: Context) {
                             else -> PlayerRuntimeMediaTransport.DIRECT.persistedId
                         },
                 )
-            preparePendingMediaTransport(request.requestId, request.uri, request.headers)
+            preparePendingMediaTransport(request.requestId, request.uri, request.headers, request.externalAudioUri)
             when (_state.value.runtimeState) {
                 PlayerRuntimeState.STOPPED,
                 PlayerRuntimeState.DEAD,
@@ -1732,6 +1736,7 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun close() {
         requireMainThread()
+        cancelQueueResolution()
         musicResolveJob?.cancel(); musicRevision++
         _music.value = _music.value.copy(resolving = false)
         val snapshot = _state.value
@@ -1955,6 +1960,7 @@ internal class PlayerSession private constructor(context: Context) {
                     initialPaused = snapshot.paused,
                     initialPositionSeconds = if (audioOnly) musicInitialPosition else 0.0,
                     initialVolume = if (audioOnly) _music.value.volume else 1.0,
+                    externalAudioTarget = pending.externalAudioTarget,
                 ),
             )
         if (commandId == null) {
@@ -1986,6 +1992,7 @@ internal class PlayerSession private constructor(context: Context) {
         requestId: String,
         uri: String,
         headers: Map<String, String>,
+        externalAudioUri: String? = null,
     ) {
         if (!isPlayerNetworkMediaUri(uri)) {
             _state.value =
@@ -1996,7 +2003,7 @@ internal class PlayerSession private constructor(context: Context) {
         }
         val resolver = PlayerMediaTransportResolver(appContext).also { mediaTransportResolver = it }
         mainScope.launch(Dispatchers.IO) {
-            val result = runCatching { resolver.resolveNetworkTransport(requestId, uri, headers) }
+            val result = runCatching { resolver.resolveNetworkTransport(requestId, uri, headers, externalAudioUri) }
             withContext(Dispatchers.Main.immediate) {
                 if (_state.value.request?.requestId != requestId || mediaTransportResolver !== resolver) {
                     resolver.close()
@@ -2009,6 +2016,7 @@ internal class PlayerSession private constructor(context: Context) {
                                 ?.copy(
                                     target = transport.target,
                                     transportId = transport.transport.persistedId,
+                                    externalAudioTarget = transport.externalAudioTarget,
                                 )
                         _state.value =
                             _state.value.copy(mediaTransport = transport.transport.persistedId)
@@ -2149,6 +2157,7 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun handleUnexpectedRuntimeStop(message: String) {
+        cancelQueueResolution()
         musicPlaybackGate.invalidate()
         val snapshot = _state.value
         val processId = snapshot.runtimeProcessId
@@ -2453,8 +2462,30 @@ internal class PlayerSession private constructor(context: Context) {
             playMusicItem(index)
             return
         }
-        activeQueueIndex = index
         val request = activeQueue[index]
+        val resolve = request.resolveForPlayback
+        if (resolve != null) {
+            cancelQueueResolution()
+            val generation = queueResolveGeneration
+            val queue = activeQueue
+            _state.value = _state.value.copy(buffering = true, error = null)
+            queueResolveJob = mainScope.launch {
+                try {
+                    val resolved = resolve()
+                    if (generation != queueResolveGeneration || activeQueue !== queue) return@launch
+                    queueResolveJob = null
+                    activeQueueIndex = index
+                    openInternal(resolved, _state.value.presentation, clearDiagnostics = false)
+                } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+                catch (_: Exception) {
+                    if (generation == queueResolveGeneration) {
+                        _state.value = _state.value.copy(buffering = false, error = "剧集播放地址解析失败，请返回番剧页重试并检查账号权限")
+                    }
+                }
+            }
+            return
+        }
+        activeQueueIndex = index
         PlayerDebugLogBuffer.append(
             TAG,
             "切换播放队列 index=$index size=${activeQueue.size} " +
@@ -2469,6 +2500,12 @@ internal class PlayerSession private constructor(context: Context) {
 
     private fun isCurrentRuntime(runtimeGeneration: Long): Boolean =
         runtimeGeneration == _state.value.runtimeGeneration && runtimeGeneration > 0L
+
+    private fun cancelQueueResolution() {
+        queueResolveGeneration++
+        queueResolveJob?.cancel()
+        queueResolveJob = null
+    }
 
     private fun requireMainThread() {
         check(Looper.myLooper() == Looper.getMainLooper()) {
@@ -2574,6 +2611,7 @@ internal class PlayerSession private constructor(context: Context) {
         val initialSpeed: Double,
         val target: String?,
         val transportId: String?,
+        val externalAudioTarget: String? = null,
     )
 
     private data class SurfaceParcel(

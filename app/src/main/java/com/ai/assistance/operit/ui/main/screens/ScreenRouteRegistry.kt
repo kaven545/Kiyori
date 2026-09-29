@@ -3,6 +3,7 @@ package com.ai.assistance.operit.ui.main.screens
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Html
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -234,6 +236,24 @@ object ScreenRouteRegistry {
                 descriptionResId = R.string.tool_ui_debugger_desc,
                 icon = Icons.Default.DeviceHub,
                 order = 90
+            ),
+            hostEntryDefinition(
+                entryId = "toolbox.bilibili_bangumi",
+                screen = Screen.BilibiliBangumi,
+                surface = NavigationSurface.TOOLBOX,
+                titleResId = R.string.bilibili_bangumi_title,
+                descriptionResId = R.string.bilibili_bangumi_description,
+                icon = Icons.Default.LiveTv,
+                order = 95
+            ),
+            hostEntryDefinition(
+                entryId = "toolbox.bilibili_library",
+                screen = Screen.BilibiliLibrary,
+                surface = NavigationSurface.TOOLBOX,
+                titleResId = R.string.bilibili_library_title,
+                descriptionResId = R.string.bilibili_library_description,
+                icon = Icons.Default.VideoLibrary,
+                order = 96
             ),
             hostEntryDefinition(
                 entryId = "toolbox.ffmpeg_toolbox",

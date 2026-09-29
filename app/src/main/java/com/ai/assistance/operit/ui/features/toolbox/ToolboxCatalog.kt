@@ -35,6 +35,8 @@ internal data class ToolboxItem(
 
 private data class ToolPresentation(val title: String, val category: ToolboxCategory, val keywords: String = "")
 private val presentations = mapOf(
+    "toolbox.bilibili_bangumi" to ToolPresentation("哔哩番剧", ToolboxCategory.CONTENT, "哔哩哔哩 B站 bilibili bangumi 动漫 国创 番剧 搜索"),
+    "toolbox.bilibili_library" to ToolPresentation("哔哩资源", ToolboxCategory.CONTENT, "哔哩哔哩 B站 bilibili bilibilias 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载"),
     "toolbox.text_to_speech" to ToolPresentation("文本转语音", ToolboxCategory.CONTENT, "朗读 TTS"),
     "toolbox.speech_to_text" to ToolPresentation("语音转文字", ToolboxCategory.CONTENT, "转录 听写 STT"),
     "toolbox.ffmpeg_toolbox" to ToolPresentation("音视频处理", ToolboxCategory.CONTENT, "FFmpeg 视频转换 音频转换 剪辑"),

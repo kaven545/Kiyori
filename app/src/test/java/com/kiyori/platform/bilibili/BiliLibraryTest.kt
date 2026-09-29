@@ -1,0 +1,136 @@
+package com.kiyori.platform.bilibili
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import okhttp3.*
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BiliLibraryTest {
+    private fun api(reply: (Request) -> String) = BiliLibraryApi(BangumiApi({ "fixture-only" }, OkHttpClient.Builder().addInterceptor { chain ->
+        val req = chain.request()
+        assertEquals("api.bilibili.com", req.url.host)
+        assertTrue(req.header("Cookie").orEmpty().contains("fixture-only"))
+        val body = when (req.url.encodedPath) {
+            "/x/web-interface/nav" -> """{"code":0,"data":{"wbi_img":{"img_url":"https://i/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i/4932caff0ff746eab6f01bf08b70ac45.png"}}}"""
+            "/x/frontend/finger/spi" -> """{"code":0,"data":{"b_3":"test-buvid"}}"""
+            else -> reply(req)
+        }
+        Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("fixture").body(body.toResponseBody()).build()
+    }.build()))
+
+    @Test fun referencesAndFileNamesRejectMalformedIdsAndPaths() {
+        assertEquals("bvid" to "BV1xx411c7mD", biliVideoReference("https://www.bilibili.com/video/BV1xx411c7mD?p=2"))
+        assertEquals("aid" to "42", biliVideoReference("av42"))
+        assertNull(biliVideoReference("av99999999999999999999999"))
+        assertNull(biliVideoReference("BV1xx411c7mDxxx"))
+        assertFalse(biliFileName("../中文\\文件:名\n").contains('/'))
+        assertEquals("哔哩资源", biliFileName("..."))
+        assertTrue(biliFileName("中文😀".repeat(50)).toByteArray(Charsets.UTF_8).size <= 72)
+    }
+    @Test fun likesObjectAndCoinsArrayBothPreserveVideoIdentity() = runBlocking {
+        val item = """{"aid":42,"bvid":"BV1xx411c7mD","title":"标题","pic":"//i.hdslb.com/a","owner":{"name":"作者"}}"""
+        val api = api { req -> if (req.url.encodedPath.contains("like")) """{"code":0,"data":{"list":[$item]}}""" else """{"code":0,"data":[$item]}""" }
+        for (s in listOf(BiliShelf.LIKES, BiliShelf.COINS)) {
+            val page = api.page(s, 1, BiliCursor())
+            assertEquals("BV1xx411c7mD", page.items.single().target)
+            assertEquals("作者", page.items.single().description)
+            assertNull(page.next)
+        }
+    }
+    @Test fun folderListAndContentsUseDifferentIdsAndPagination() = runBlocking {
+        val api = api { req ->
+            if (req.url.encodedPath.contains("created")) """{"code":0,"data":{"list":[{"id":9,"title":"收藏夹","media_count":21}]}}"""
+            else {
+                assertEquals("9", req.url.queryParameter("media_id")); assertEquals("2", req.url.queryParameter("pn"))
+                """{"code":0,"data":{"has_more":true,"medias":[{"id":22,"title":"视频"}]}}"""
+            }
+        }
+        assertEquals(9L, api.page(BiliShelf.FOLDERS, 1, BiliCursor()).items.single().folderId)
+        val page = api.page(BiliShelf.FOLDERS, 1, BiliCursor(2), 9)
+        assertEquals("av22", page.items.single().target); assertEquals(3, page.next!!.page)
+    }
+    @Test fun historyUsesServerCursorAndPgcIdentity() = runBlocking {
+        val api = api { """{"code":0,"data":{"cursor":{"max":99,"view_at":123,"business":"pgc"},"list":[{"title":"剧集","history":{"business":"pgc","oid":99,"epid":55}}]}}""" }
+        val page = api.page(BiliShelf.HISTORY, 1, BiliCursor())
+        assertEquals("ep55", page.items.single().target)
+        assertEquals(BiliCursor(2, 99, 123, "pgc"), page.next)
+        assertNull(api.page(BiliShelf.HISTORY, 1, page.next!!).next)
+    }
+    @Test fun followAndUploadsAdvanceByTotalAndSignRequests() = runBlocking {
+        val api = api { req ->
+            assertNotNull(req.url.queryParameter("w_rid"))
+            if (req.url.encodedPath.contains("bangumi")) {
+                assertEquals("2", req.url.queryParameter("type"))
+                """{"code":0,"data":{"total":21,"list":[{"season_id":8,"title":"剧"}]}}"""
+            } else """{"code":0,"data":{"page":{"count":21},"list":{"vlist":[{"aid":1,"title":"投稿"}]}}}"""
+        }
+        assertEquals("ss8", api.page(BiliShelf.DRAMA, 1, BiliCursor()).items.single().target)
+        assertNotNull(api.page(BiliShelf.UPLOADS, 1, BiliCursor()).next)
+    }
+    @Test fun detailPreservesEveryPageCidAndPgcSection() = runBlocking {
+        val api = api { req -> if (req.url.encodedPath.contains("season"))
+            """{"code":0,"result":{"title":"剧","episodes":[{"id":1,"cid":11}],"section":[{"episodes":[{"id":2,"cid":22}]}]}}"""
+            else """{"code":0,"data":{"aid":3,"bvid":"BV1xx411c7mD","title":"视频","pages":[{"cid":11,"page":1},{"cid":22,"page":2}]}}"""
+        }
+        assertEquals(listOf(11L, 22L), api.detail("BV1xx411c7mD").parts.map { it.cid })
+        assertEquals(listOf(1L, 2L), api.detail("ss8").parts.map { it.epId })
+    }
+    @Test fun streamOptionsKeepCodecsAndActualQuality() {
+        val parsed = parseBiliStreams(JSONObject("""{"quality":64,"dash":{"video":[{"id":64,"codecs":"avc1.4","baseUrl":"https://a.bilivideo.com/v"},{"id":64,"codecs":"hev1.1","base_url":"https://a.bilivideo.com/h"}],"audio":[{"id":30280,"codecs":"mp4a.40.2","baseUrl":"https://a.bilivideo.com/a"}]}}"""))
+        assertEquals(2, parsed.video.size); assertEquals(64, parsed.quality)
+        assertThrows(BangumiException::class.java) { parseBiliStreams(JSONObject("""{"dash":{"video":[{"baseUrl":"http://localhost/a"}]}}""")) }
+        assertThrows(BangumiException::class.java) { parseBiliStreams(JSONObject("""{"durl":[{}]}""")) }
+    }
+    @Test fun ugcCollectionKeepsEpisodeIdentityAndDeduplicatesCurrentPage() {
+        val parts = biliUgcParts(JSONObject("""{"aid":1,"bvid":"BV1xx411c7mD","pages":[{"cid":11,"page":1}],"ugc_season":{"sections":[{"episodes":[{"aid":1,"bvid":"BV1xx411c7mD","cid":11},{"aid":2,"bvid":"BV2xx411c7mD","pages":[{"cid":22,"page":1},{"cid":23,"page":2}]}]}]}}"""))
+        assertEquals(listOf(11L, 22L, 23L), parts.map { it.cid })
+        assertEquals("BV2xx411c7mD", parts.last().bvid)
+    }
+    @Test fun subtitleFormatsHaveCorrectTimesAndEscapeAssTags() {
+        val j = JSONObject("""{"body":[{"from":1.125,"to":62.25,"content":"中文{tag}\n第二行"}]}""")
+        assertTrue(biliSubtitleText(j, BiliSubtitleFormat.SRT).contains("00:00:01,125 --> 00:01:02,250"))
+        val ass = biliSubtitleText(j, BiliSubtitleFormat.ASS)
+        assertTrue(ass.contains("0:00:01.12,0:01:02.25")); assertTrue(ass.contains("\\{tag\\}\\N"))
+        assertEquals(1, JSONObject(biliSubtitleText(j, BiliSubtitleFormat.JSON)).getJSONArray("body").length())
+        assertThrows(IllegalArgumentException::class.java) { biliSubtitleText(JSONObject("""{"body":[{"from":2,"to":1}]}"""), BiliSubtitleFormat.SRT) }
+    }
+    @Test fun subtitleCdnNeverReceivesAccountCredential() = runBlocking {
+        var calls = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            calls++; assertNull(chain.request().header("Cookie"))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture").body("{\"body\":[]}".toResponseBody()).build()
+        }.build()
+        val api = BangumiApi({ "fixture" }, client)
+        api.subtitleBody("https://aisubtitle.hdslb.com/a.json")
+        try { api.subtitleBody("https://hdslb.com.evil.test/a"); fail() } catch (_: IllegalArgumentException) { }
+        assertEquals(1, calls)
+    }
+    @Test fun switchAccountDiscardsUncancellablePrivateResults() = runTest {
+        val old = CompletableDeferred<BiliPage>()
+        val c = BiliLibraryController(backgroundScope) { _, uid, _, _ ->
+            if (uid == 1L) withContext(NonCancellable) { old.await() } else BiliPage(listOf(BiliItem("new", "新账号", "", "")))
+        }
+        c.account(1); c.open(BiliShelf.HISTORY); runCurrent()
+        c.account(2); c.open(BiliShelf.LIKES); runCurrent()
+        old.complete(BiliPage(listOf(BiliItem("old", "旧私有列表", "", "")))); runCurrent()
+        assertEquals("new", c.state.value.items.single().key)
+    }
+    @Test fun failedPageRetainsCursorAndRefreshRetryStartsAtOne() = runTest {
+        val calls = mutableListOf<Int>(); var fail = false
+        val c = BiliLibraryController(backgroundScope) { _, _, cursor, _ ->
+            calls += cursor.page
+            if (fail) throw BangumiException("测试")
+            BiliPage(listOf(BiliItem("${cursor.page}", "页", "", "")), cursor.copy(page = cursor.page + 1))
+        }
+        c.account(1); c.open(BiliShelf.BANGUMI); runCurrent()
+        fail = true; c.load(); runCurrent(); assertEquals(2, c.state.value.next!!.page)
+        fail = false; c.retry(); runCurrent(); assertEquals(2, c.state.value.items.size)
+        fail = true; c.refresh(); runCurrent(); assertEquals(2, c.state.value.items.size)
+        fail = false; c.retry(); runCurrent(); assertEquals(listOf(1, 2, 2, 1, 1), calls)
+        assertEquals(1, c.state.value.items.size)
+    }
+}

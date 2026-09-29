@@ -333,6 +333,7 @@ internal class MpvPlayerEngine(
         initialPaused: Boolean = false,
         initialPositionSeconds: Double = 0.0,
         initialVolume: Double = 1.0,
+        externalAudioTarget: String? = null,
     ) = callMpv("加载媒体") {
         check(initialized) { "mpv engine is not initialized" }
         firstPlaybackFailure = null
@@ -377,6 +378,9 @@ internal class MpvPlayerEngine(
         MPVLib.setPropertyDouble("volume", if (audioOnly) initialVolume * 100.0 else if (settings.volumeBoostEnabled) BOOSTED_VOLUME_PERCENT else NORMAL_VOLUME_PERCENT)
         MPVLib.setPropertyString("start", initialPositionSeconds.toString())
         MPVLib.setPropertyBoolean("pause", initialPaused)
+        // 每次加载都清除上一个媒体的外部音轨；append 按单个原始 URL 处理，避免逗号被拆成多个选项。
+        MPVLib.command("change-list", "audio-files", "clr", "")
+        externalAudioTarget?.let { MPVLib.command("change-list", "audio-files", "append", it) }
         MPVLib.command("loadfile", target, "replace")
     }
 

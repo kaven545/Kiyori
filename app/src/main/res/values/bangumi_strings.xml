@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bilibili_bangumi_title">哔哩番剧</string>
+    <string name="bilibili_bangumi_description">追番时间表、番剧搜索与内置播放</string>
+    <string name="bilibili_library_title">哔哩资源</string>
+    <string name="bilibili_library_description">账号内容、视频音频与字幕下载</string>
+</resources>

@@ -64,10 +64,12 @@ internal data class PlayerRuntimeLoadRequest(
     val initialPaused: Boolean = false,
     val initialPositionSeconds: Double = 0.0,
     val initialVolume: Double = 1.0,
+    val externalAudioTarget: String? = null,
 ) : Parcelable {
     init {
         require(requestId.isNotBlank()) { "Player runtime request ID is blank" }
         require(uri.isNotBlank()) { "Player runtime URI is blank" }
+        require(externalAudioTarget == null || externalAudioTarget.startsWith("https://") || externalAudioTarget.startsWith("http://"))
         require(initialPositionSeconds.isFinite() && initialPositionSeconds >= 0.0)
         require(initialVolume.isFinite() && initialVolume in 0.0..1.0)
         PlayerRuntimeMediaTransport.fromPersistedId(transportId)

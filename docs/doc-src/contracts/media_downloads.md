@@ -34,6 +34,10 @@
   处理；完整原始分片保留至成功，后处理失败可直接重试。音乐 SAF 目录与附带 LRC 位置纳入现有
   授权/文件所有权，详细格式与依赖见[音乐设置契约](../architecture/music_player.md#音源与下载设置2026-09-29)。
 
+哔哩资源的 DASH 主视频与伴随音轨组成同一内部任务；完成视频分片后下载音轨并委托既有
+FFmpeg 本地合并。错误保留主视频分片；任务恢复、输出目录和取消沿用本 owner。
+字幕转换后走 inline 写入，具体行为和恢复限制见[哔哩资源](bilibili_library.md)。
+
 ## PlayerSession 与控制
 
 - `PlayerSettingsStore` 持有解码、渲染、速度、seek、队列、缓存、字幕、后台、旋转、Anime4K、音量和 SAF 输出设置；UI 不直接写 mpv 属性。

@@ -146,3 +146,26 @@ Script proxy runtime
 
    Kiyori uses its offline dictionaries for optional simplified/traditional
    reader display. Source documents and source character positions are retained.
+
+8. BILIBILIAS account content and resource UI reference
+
+   Source: https://github.com/imcys/bilibilias
+   Reviewed fork: https://github.com/Kiyori-CN/bilibilias
+   Fixed reference commit: c8881c1bfc9a4368047a4c4e4000fb2ca8da8cac
+   License: Apache-2.0
+   License text: app/src/main/assets/licenses/bilibilias.LICENSE.txt
+
+   Kiyori adapts the user shelves, API field mappings, download choices and
+   subtitle conversion behavior into its existing account, player and download
+   owners. The Compose UI and integration are modified for Kiyori; the reference
+   application's analytics, freeze service and separate runtime are not included.
+
+9. xiaomiao-player Bilibili account and bangumi reference
+
+   Source: https://github.com/azxcvn/xiaomiao-player
+   Fixed reference commit: 52c086cd5bab58cc9f10c13db5e38f299a120f95
+   License: GPL-3.0
+
+   Kiyori adapts the account flow and bangumi timeline, index, search and episode
+   behavior to Kotlin/Compose and its existing mpv PlayerSession. No Flutter
+   runtime is included. The GPL version 3 license text is in LICENSE.

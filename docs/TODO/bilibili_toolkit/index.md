@@ -5,6 +5,35 @@ status: verification_pending
 
 # 哔哩哔哩工具包内置 ToolPkg
 
+## 2026-09-29 哔哩资源与媒体下载
+
+- 目标：参考 `bilibilias@c8881c1bfc9a4368047a4c4e4000fb2ca8da8cac` 的登录后用户页、列表、解析与下载选择，新增原生工具箱入口；本轮明确授权提交推送。
+- 基线：`main@2b79e932430db9f2bf49053de075d8e094804dc1`；已有同线程番剧未提交改动保留，作为本轮共享账号/播放器依赖一并审计交付。
+- 计划：参考对照与 owner 调查 → 账号内容/API/列表状态 → 页面与播放器适配 → 既有下载器 DASH 合并与字幕写入 → JVM、Debug、文档、候选提交检查 → 推送并核对远端。
+- 实现范围：点赞、投币、收藏夹/内容、历史、追番/追剧、稍后再看、投稿；BV/av/ss/ep/短链解析、选集、实际清晰度/编码/音轨、播放、批量媒体和 SRT/ASS/JSON 字幕下载。
+- 架构：不引入参考项目的 Ktor/Koin/Room 或第二个下载/播放 owner；API、状态模型归平台，执行适配器归工具箱 UI 层。初次架构检查发现执行适配器放错平台层，已移动到实际集成层，未放宽规则。
+- 风险及回滚：第三方接口、账号权限、DASH 合并、任务恢复与 SAF 需要设备验证；新增下载字段均可选，旧普通/音乐任务保持兼容。回滚以本轮基线为界，经审阅撤回功能提交，不删除已有用户下载。
+- 范围差异与用户说明：[资源契约](../../doc-src/contracts/bilibili_library.md)、[用户指南](../../user-guide/bilibili_library.md)。本轮不安装设备、不读真实私人账号配置、不修改参考仓库或远端账号内容。
+- 状态：实现和本地验证完成；账号与设备验收保持 `verification_pending`。
+- 本地证据（2026-09-29，Asia/Shanghai）：最终定向 JVM 316 项、零失败/错误/跳过；覆盖账号、番剧/资源 API、列表并发、字幕、下载/播放器回归和工具箱目录。`:app:testDebugUnitTest` 定向上述 suite 与 `:app:assembleDebug --no-daemon --console=plain` 串行执行成功，2m33s、245 tasks。架构、formal readiness、547 文件文档和 `git diff --check` 通过。
+- 在线证据：匿名 UGC WBI view/playurl/player v2 字幕列表 HTTP 200、业务码 0，返回六条视频和三条音轨，实际质量 64；视频与音频 CDN 无 Cookie 各读 16 bytes，均为 HTTP 206。样本字幕数为 0，字幕转换用离线夹具验证；没有读取真实账号凭据或完成登录后列表实测。
+- 收尾修正：详情加载等待账号初始化，避免恢复页面时账号 effect 清空已完成的详情；只调整 Compose effect 时序，补跑 `:app:assembleDebug` 成功（1m41s，239 tasks）。
+- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-29 21:45:18 +08:00，596,569,921 bytes，SHA-256 `F468FA7D5AA5F63AFA4D1FA08A3FA8D63F74CD831C5AF08798057BC774613B8F`。aapt 确认 `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36；V2 单 signer、16 KiB zipalign 通过，DEX 存在资源页/API/下载合并和番剧类，Apache-2.0 许可证已入包。
+- 未运行：设备安装、真实账号内容、会员/地区资源、长下载、Android FFmpeg 合并/音画同步、SAF、进程恢复、深浅主题、大字体、完整 Lint、Release 和远端 CI；不将本地成功描述为现场验收。
+
+## 2026-09-29 工具箱哔哩番剧
+
+- 目标：对照 `xiaomiao-player@52c086cd5bab58cc9f10c13db5e38f299a120f95` 的 `bili_index_page.dart`、`bili_bangumi_index_page.dart`、`bili_search_page.dart`、`bili_season_page.dart`，移植时间表、推荐、筛选、搜索、详情、多季和选集播放。
+- 基线：干净 `main@2b79e932430db9f2bf49053de075d8e094804dc1`。
+- 计划：协议与状态模型 → 工具箱注册及 Compose 页面 → 既有播放器分离音轨接入 → 协议/并发测试、架构检查与串行 Debug 构建。
+- 约束：复用产品账号与 PlayerSession；不复制账号、浏览器、播放器，不实现下载及普通投稿工具；API 失败明确显示，会员/地区权限以服务端为准。
+- 风险及回滚：第三方接口、WBI、DASH 和播放器生命周期需要专项验证；改动局限新增番剧目录、注册入口与可选音轨参数，可整体撤回本轮差异。
+- 验收：本地测试、构建及 APK 核验；真实账号、设备画面声音、返回、深浅主题及大字体保持 `verification_pending`，不操作设备。
+- 实现：新增 `com.kiyori.platform.bilibili` 的模型、WBI/PGC API 与分页状态；工具箱 `toolbox.bilibili_bangumi` 原生 Compose 页面；`PlayerSession` 可选分离音轨与按需切集解析；账号 owner 提供内部只读凭据入口。
+- 证据（2026-09-29）：`BangumiTest`、账号测试、播放器测试与工具箱目录测试合计 224 项通过；`check_architecture_boundaries.py`、`check_documentation.py --base 2b79e932430db9f2bf49053de075d8e094804dc1`、`git diff --check` 通过；匿名官方接口条件/推荐/时间表/详情/WBI 搜索/PGC playurl 均 HTTP 200，视频与音频 Range 均 HTTP 206。
+- Debug 产物：`app/build/outputs/apk/debug/app-debug.apk`，`com.kiyori` `versionCode 45`，596,568,929 bytes，SHA-256 `92DF43EF9CF9DDBC3487013626FD178F48206A282E9FF811F8770CEC468EAA51`；aapt、apksigner V2、zipalign 与 DEX 类名检查通过。
+- 未完成验收：未安装或操作 Android 设备，未使用真实账号确认登录后会员/地区内容，音画同步、拖动、切集、代理、深浅主题、大字体与返回链仍为 `verification_pending`。
+
 ## 2026-09-29 产品账号登录
 
 - 目标：设置首页 → 我的账号新增哔哩哔哩扫码、手动 Cookie、Kiyori 普通浏览器一键导入；为后续原生工具建立唯一账号 owner。
@@ -25,6 +54,8 @@ status: verification_pending
 <details>
 <summary>本页导航</summary>
 
+- [2026-09-29 哔哩资源与媒体下载](#2026-09-29-哔哩资源与媒体下载)
+- [2026-09-29 工具箱哔哩番剧](#2026-09-29-工具箱哔哩番剧)
 - [2026-09-29 产品账号登录](#2026-09-29-产品账号登录)
 - [目标与权威边界](#目标与权威边界)
 - [产品状态与非目标](#产品状态与非目标)

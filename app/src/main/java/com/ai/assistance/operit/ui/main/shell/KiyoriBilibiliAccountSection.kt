@@ -119,7 +119,7 @@ internal fun KiyoriBilibiliAccountSection() {
 }
 
 @Composable
-private fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismiss: () -> Unit) {
+internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val controller = remember(repository, scope) { BilibiliLoginController(repository, scope) }
     val state by controller.state.collectAsState()

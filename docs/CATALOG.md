@@ -856,6 +856,8 @@
 | [ai_interaction.md](doc-src/contracts/ai_interaction.md) | AI 对话交互契约 |
 | [artifact_storage.md](doc-src/contracts/artifact_storage.md) | AI 产物存储契约 |
 | [bilibili_account.md](doc-src/contracts/bilibili_account.md) | 哔哩哔哩产品账号 |
+| [bilibili_bangumi.md](doc-src/contracts/bilibili_bangumi.md) | 哔哩番剧 |
+| [bilibili_library.md](doc-src/contracts/bilibili_library.md) | 哔哩资源与账号内容 |
 | [browser.md](doc-src/contracts/browser.md) | 浏览器运行时契约 |
 | [extensions_workspace.md](doc-src/contracts/extensions_workspace.md) | 扩展、工具与工作区契约 |
 | [media_downloads.md](doc-src/contracts/media_downloads.md) | 媒体、资源目录与下载契约 |
@@ -942,6 +944,8 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](user-guide/README.md) | Kiyori 使用指南 |
+| [bilibili_bangumi.md](user-guide/bilibili_bangumi.md) | 使用哔哩番剧 |
+| [bilibili_library.md](user-guide/bilibili_library.md) | 哔哩资源使用说明 |
 | [document_workbench.md](user-guide/document_workbench.md) | 文档工作台 |
 | [extensions.md](user-guide/extensions.md) | 扩展与工具使用 |
 | [files_and_workspaces.md](user-guide/files_and_workspaces.md) | 文件、工作区与 AI 产物 |
