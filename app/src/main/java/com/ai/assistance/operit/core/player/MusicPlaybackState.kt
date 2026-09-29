@@ -11,9 +11,19 @@ internal data class MusicPlaybackState(
     val error: String? = null,
     val ended: Boolean = false,
     val resolving: Boolean = false,
+    // 本次解析实际使用的请求档位，不随全局偏好变化；进程恢复后重新解析再赋值。
+    val requestedQuality: String? = null,
 )
 
 internal enum class MusicRepeatMode { OFF, ONE, ALL, SHUFFLE, SINGLE }
+
+internal fun MusicRepeatMode.next(): MusicRepeatMode = when (this) {
+    MusicRepeatMode.OFF -> MusicRepeatMode.ALL
+    MusicRepeatMode.ALL -> MusicRepeatMode.SHUFFLE
+    MusicRepeatMode.SHUFFLE -> MusicRepeatMode.ONE
+    MusicRepeatMode.ONE -> MusicRepeatMode.SINGLE
+    MusicRepeatMode.SINGLE -> MusicRepeatMode.OFF
+}
 
 /** 解析取消或视频占用后，即使来源字符串相同，也必须重新装载保存的音乐现场。 */
 internal fun canResumeMusicRuntime(state: PlayerSessionState, music: MusicPlaybackState): Boolean {

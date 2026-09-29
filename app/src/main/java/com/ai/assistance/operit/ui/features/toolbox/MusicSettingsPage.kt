@@ -88,12 +88,13 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
             }
             MusicSettingsToggle("允许通过拖拽歌词调整播放进度", "拖动后使用定位线按钮跳转", workspace, "lyric.seek")
             MusicSettingsToggle("保持屏幕常亮", "仅在前台查看歌词时生效", workspace, "lyric.keepAwake")
-            MusicSettingsSlider("歌词字号", workspace.number("lyric.size", 20.0).toFloat(), 10f..36f,
+            MusicSettingsSlider("歌词字号", workspace.number("lyric.size", 18.0).toFloat(), 10f..36f,
                 enabled = editable, label = { "${it.toInt()} sp" }) { workspace.setting("lyric.size", it.toInt()) }
             KiyoriSettingsDivider()
             MusicSettingsSlider("歌词时间偏移", workspace.number("lyric.offset", 0.0).toFloat(), -10f..10f,
                 enabled = editable, label = { "%.1f 秒".format(it) }) { workspace.setting("lyric.offset", (it * 10).toInt() / 10.0) }
         } }
+        item { MusicDesktopLyricSettings(workspace) }
         item { KiyoriSettingsGroupSection("歌曲列表", "调整歌曲点击行为和列表中显示的信息") {
             MusicSettingsToggle("点击歌曲播放整个列表", "关闭后只播放选中的歌曲；队列最多 2000 首", workspace, "list.clickPlayList", false)
             MusicSettingsToggle("显示歌曲封面", "在列表左侧显示专辑图片", workspace, "list.cover")
@@ -132,13 +133,12 @@ private fun MusicSettingsToggle(title: String, description: String, workspace: M
 }
 
 @Composable
-private fun MusicSettingsSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>,
+internal fun MusicSettingsSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>,
     enabled: Boolean = true, label: (Float) -> String, onValue: (Float) -> Unit) {
     var draft by remember(value) { mutableStateOf<Float?>(null) }
     val shown = draft ?: value.coerceIn(range)
     Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
         Text("$title · ${label(shown)}", style = MaterialTheme.typography.titleSmall)
-        Slider(shown, { draft = it }, valueRange = range, enabled = enabled,
-            onValueChangeFinished = { draft?.let(onValue); draft = null })
+        MusicThinSlider(shown, { draft = it }, range, enabled) { draft?.let(onValue); draft = null }
     }
 }

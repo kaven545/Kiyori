@@ -717,11 +717,12 @@ internal class PlayerSession private constructor(context: Context) {
         musicResolveJob = mainScope.launch {
             try {
                 val workspace = MusicWorkspace.getInstance(appContext)
-                val url = workspace.resolve(track)
+                val quality = workspace.text("player.quality", "320k")
+                val url = workspace.resolve(track, quality)
                 if (ticket != musicRevision) return@launch
                 val latest = _music.value
                 val resolved = latest.queue.toMutableList().apply { this[latest.index] = this[latest.index].copy(uri = url) }
-                playResolvedMusic(resolved, latest.index, latest.repeat, latest.volume, positionSeconds)
+                playResolvedMusic(resolved, latest.index, latest.repeat, latest.volume, positionSeconds, quality)
                 workspace.played(track)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (failure: Exception) {
@@ -748,6 +749,7 @@ internal class PlayerSession private constructor(context: Context) {
         queue: List<PlayerMediaRequest>, index: Int = 0,
         repeat: MusicRepeatMode = MusicRepeatMode.OFF, volume: Double = 1.0,
         positionSeconds: Double = 0.0,
+        requestedQuality: String? = null,
     ) {
         requireMainThread()
         require(queue.isNotEmpty() && queue.size <= 2000 && index in queue.indices)
@@ -758,7 +760,7 @@ internal class PlayerSession private constructor(context: Context) {
         val finishVideoActivity = _state.value.presentation == PlayerPresentation.FULLSCREEN_PLAYER
         if (_state.value.hasMedia && _state.value.runtimeState.acceptsCommands()) runtimeConnection.setPaused(true)
         musicRevision++
-        _music.value = MusicPlaybackState(queue.toList(), index, positionSeconds, repeat, volume)
+        _music.value = MusicPlaybackState(queue.toList(), index, positionSeconds, repeat, volume, requestedQuality = requestedQuality)
         musicPlaybackGate.invalidate()
         musicInitialPosition = positionSeconds
         activeQueue = queue.toList()

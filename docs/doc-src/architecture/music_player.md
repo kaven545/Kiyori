@@ -8,6 +8,17 @@
 `MusicWorkspace` 偏好，旧 `lyric.center` 只在新 `lyric.align` 不存在时解释。
 `lyric.seek` 控制歌词点击/拖动定位入口，浏览滚动不直接执行 seek。
 
+歌曲页以用户 2026-09-29 的网易云截图作为本轮布局参考：14sp 标题使用持续 marquee，
+播放主控为主题色实心图标，收藏使用既有 RED 语义色；底部五个入口共用软件/浏览器底栏几何常量。
+模式按钮通过 `MusicRepeatMode.next()` 直接轮换，不再使用模式抽屉；旧枚举序号保持不变。
+`MusicLyricsView` 以实际视口和歌词行测量中心定位，首尾半视口留白；中线跳转条是透明叠层。
+手动滚动撤销跟随，播放且页面可见时，手势和惯性滚动结束 5 秒后恢复；新滚动会取消旧计时。
+默认字号 18sp，仅影响未设偏好的用户。`MusicThinSlider` 保留标准交互，轨道与圆点同为 10dp
+测量高度，2dp 轨道绘制在圆心；歌曲进度条下移 6dp，音乐设置两处入口使用同一组件。
+`MusicPlaybackState.requestedQuality` 记录本次解析请求档位；成功加载才发布，切换全局设置不修改它，
+进程恢复时由重新解析再赋值。UI 不以平台资料、文件扩展名或当前全局偏好推断实际编码质量。
+
+
 `MusicRepeatMode.SINGLE` 追加到旧枚举末尾，自然 EOF 返回空下一曲；手动下一曲仍沿队列操作。
 音乐倍速写入原加密设置的 `player.speed`，歌曲加载使用该值，与视频的倍速偏好隔离。
 下载使用显式 `requestedQuality`，连同附加选项固化到 `MusicDownloadOptions.quality`；旧任务缺少该字段
@@ -17,7 +28,14 @@
 不发送账号 Cookie、不调用评论写接口。弹层关闭/切换排序取消旧协程；分页游标只属于当前曲目/排序。
 本地评论使用已有资料关联的 `online` 身份，不改变本地音频 URI。
 `MusicPlaybackService` 持有 `MusicDesktopLyrics` 窗口，复用原播放状态和歌词资料；
-LRC 开关及锁定保存于原设置。悬浮窗权限由用户在 Android 系统界面授权，窗口不持有第二播放器。
+LRC 开关及锁定保存于原设置。按钮使用 Android 系统悬浮窗授权 Intent，恢复时读取系统授权事实，
+不直接依赖首启实现层；窗口不持有第二播放器。
+
+`MusicDesktopLyricStyle` 是原设置 JSON 的有界投影，不持久化第二份设置。
+新增字体、字号、字重、文字颜色/不透明度、背景、阴影、对齐、行数、翻译、宽度及归一化 x/y。
+拖动结束通过 MusicWorkspace 联动设置一次保存位置；窗口按实测文本高度限制移动范围，
+配置变化重新计算屏内坐标。Android 12+ 锁定时遵守系统最大遮挡不透明度，避免触摸穿透被系统阻止。
+原有 enabled/locked 偏好保持兼容，新增值缺省解析；UI 两个设置入口和 LRC 按钮共享权限请求处理。
 
 参考布局来自 LX `PlayDetail/Vertical`、`SettingPopup`、`MusicDownloadModal`；组件、色彩及抽屉动作
 保持 Kiyori 共享设计。心动推荐、账号写入与云功能不属于本次实现，设备视觉和权限仍需独立验收。

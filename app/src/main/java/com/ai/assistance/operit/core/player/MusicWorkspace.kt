@@ -103,9 +103,14 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun text(key: String, default: String) = settings.optString(key, default)
     fun number(key: String, default: Double) = settings.optDouble(key, default)
     fun setting(key: String, value: Any) {
+        setting(mapOf(key to value))
+    }
+
+    /** 联动设置一次发布、一次保存，避免拖动坐标和重置样式出现半更新。 */
+    fun setting(values: Map<String, Any>) {
         if (!allowEdit()) return
 
-        settings = JSONObject(settings.toString()).put(key, value); persist()
+        settings = JSONObject(settings.toString()).apply { values.forEach { (key, value) -> put(key, value) } }; persist()
     }
     fun dismissMessage() { error = null; notice = null }
     private fun persist() {

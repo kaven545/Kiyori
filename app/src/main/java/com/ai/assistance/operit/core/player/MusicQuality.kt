@@ -9,6 +9,17 @@ internal val musicQualityNames = linkedMapOf("128k" to "标准 · 128 kbps", "32
     "flac" to "无损 · FLAC", "flac24bit" to "无损 · 24 bit", "hires" to "Hi-Res",
     "atmos" to "杜比全景声", "atmos_plus" to "臻品全景声", "master" to "超清母带")
 
+/** 音源只返回 URL，无法验证编码；展示本次请求档位，不用后改的全局设置冒充当前音质。 */
+internal fun musicPlaybackQualityLabel(music: MusicPlaybackState, local: Boolean): String = when {
+    music.resolving -> "正在解析音源…"
+    local -> "本地音频"
+    music.requestedQuality == "128k" -> "标准音质"
+    music.requestedQuality == "320k" -> "高品质"
+    music.requestedQuality == "flac" -> "无损音质"
+    music.requestedQuality == "flac24bit" -> "24 bit 无损"
+    else -> musicQualityNames[music.requestedQuality] ?: "音质未知"
+}
+
 /** 只投影真实响应中的大小；零或负数均为未知，不能用码率估算冒充文件大小。 */
 internal fun musicQualityBytes(info: JSONObject): Map<String, Long> = buildMap {
     val list = info.optJSONArray("qualitys") ?: JSONArray()

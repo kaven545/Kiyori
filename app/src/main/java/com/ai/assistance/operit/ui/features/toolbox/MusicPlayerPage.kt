@@ -205,7 +205,8 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 IconButton(onClick = { error = null; workspace.dismissMessage() }) { Icon(Icons.Filled.Close, "关闭提示") }
                             }
                         }
-                        MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it }, onDownload = { downloadTrack = it }, onComments = { commentsTrack = it }, visible = !settingsOpen)
+                        MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it }, onDownload = { downloadTrack = it }, onComments = { commentsTrack = it },
+                            visible = !settingsOpen && !queue && !drawerOpen && menuTrack == null && downloadTrack == null && commentsTrack == null && addTracks == null)
 
                     } else {
                         Column(Modifier.weight(1f)
