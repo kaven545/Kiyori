@@ -36,6 +36,7 @@ internal class MusicPlaybackService : Service() {
     private lateinit var focus: AudioFocusRequest
     private var hasFocus = false
     private var started = false
+    private var desktopLyrics: MusicDesktopLyrics? = null
     private var lastNotification: MusicNotificationContent? = null
     private var lastMetadata: MusicSystemMetadata? = null
     private lateinit var wakeLock: PowerManager.WakeLock
@@ -48,6 +49,7 @@ internal class MusicPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         player = PlayerSession.getInstance(this)
+        desktopLyrics = MusicDesktopLyrics(this, player, scope).also { it.start() }
         audio = getSystemService(AudioManager::class.java)
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kiyori:MusicPlayback").apply { setReferenceCounted(false) }
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -188,6 +190,7 @@ internal class MusicPlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
+        desktopLyrics?.close()
         scope.cancel()
         if (wakeLock.isHeld) wakeLock.release()
         if (isMusic()) player.pauseMusic()

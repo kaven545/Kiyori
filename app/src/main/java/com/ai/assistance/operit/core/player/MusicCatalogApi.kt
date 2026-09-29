@@ -15,8 +15,11 @@ import javax.crypto.spec.SecretKeySpec
 
 /** 平台字段依据 LX-N Music e8c7ec14 src/utils/musicSdk；保留平台身份，不跨源补搜。 */
 internal object MusicCatalogApi {
+    internal data class Comment(val id: String, val user: String, val text: String, val time: String, val likes: Int)
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private suspend fun get(url: String) = JSONObject(MusicHttp.text(url))
+    internal suspend fun postJson(url: String, data: JSONObject) = JSONObject(MusicHttp.bytes(Request.Builder().url(url)
+        .header("User-Agent", "Mozilla/5.0").post(data.toString().toRequestBody("application/json".toMediaType())).build()).toString(Charsets.UTF_8))
     suspend fun search(source: String, query: String, page: Int): MusicSearchPage {
         require(query.isNotBlank() && query.length <= 200 && page in 1..1000)
         val q = enc(query)
@@ -44,7 +47,7 @@ internal object MusicCatalogApi {
                 MusicSearchPage(data.optJSONArray("abslist").objects().map { j ->
                     val id = j.getString("MUSICRID").removePrefix("MUSIC_")
                     track("kw", id, j.optString("SONGNAME"), j.optString("ARTIST"), j.optString("ALBUM"),
-                        j.optString("web_albumpic_short").takeIf { it.isNotBlank() }?.let { "https://img1.kuwo.cn/star/albumcover/" + it.replace("120/", "500/") }.orEmpty(), j.optDouble("DURATION", 0.0))
+                        j.optString("web_albumpic_short").takeIf { it.isNotBlank() }?.let { "https://img1.kuwo.cn/star/albumcover/" + it.replace("120/", "500/") }.orEmpty(), j.optDouble("DURATION", 0.0), JSONObject().put("songmid", id).put("N_MINFO", j.optString("N_MINFO")))
                 }, data.optInt("TOTAL"))
             }
             "mg" -> {
@@ -62,7 +65,7 @@ internal object MusicCatalogApi {
                 MusicSearchPage(songs.filter { it.has("songId") && it.has("copyrightId") }.map { j ->
                     track("mg", j.getString("songId"), j.optString("name"), j.optJSONArray("singerList").names(), j.optString("album"),
                         j.optString("img3"), j.optDouble("duration", 0.0), JSONObject().put("songmid", j.getString("songId"))
-                            .put("copyrightId", j.getString("copyrightId")).put("lrcUrl", j.optString("lyricUrl", j.optString("lrcUrl"))))
+                            .put("copyrightId", j.getString("copyrightId")).put("audioFormats", j.optJSONArray("audioFormats")).put("lrcUrl", j.optString("lyricUrl", j.optString("lrcUrl"))))
                 }.distinctBy { it.key }, data.optInt("totalCount"))
             }
             "tx" -> qqSearch(query, page)
@@ -93,7 +96,7 @@ internal object MusicCatalogApi {
             track("tx", j.getString("mid"), j.optString("title"), j.optJSONArray("singer").names(), album.optString("name"),
                 "https://y.gtimg.cn/music/photo_new/T002R500x500M000${album.optString("mid")}.jpg", j.optDouble("interval", 0.0),
                 JSONObject().put("songmid", j.getString("mid")).put("songId", j.optLong("id")).put("albumMid", album.optString("mid"))
-                    .put("strMediaMid", j.optJSONObject("file")?.optString("media_mid")))
+                    .put("strMediaMid", j.optJSONObject("file")?.optString("media_mid")).put("file", j.optJSONObject("file")))
         }, payload.optJSONObject("meta")?.optInt("estimate_sum") ?: 0)
     }
 
@@ -142,6 +145,7 @@ internal object MusicCatalogApi {
         return MusicLyrics(original, translation)
     }
 
+
     suspend fun charts(id: String): List<MusicTrack> {
         require(id.matches(Regex("\\d+")))
         val j = get("https://music.163.com/api/playlist/detail?id=$id")
@@ -154,7 +158,9 @@ internal object MusicCatalogApi {
         return track("wy", j.getString("id"), j.optString("name"), (j.optJSONArray("ar") ?: j.optJSONArray("artists")).names(),
             album.optString("name"), album.optString("picUrl"), j.optDouble("dt", j.optDouble("duration", 0.0)) / 1000,
             JSONObject().put("songmid", j.getString("id")).put("albumId", album.optString("id"))
-                .put("alias", (j.optJSONArray("alia") ?: j.optJSONArray("alias"))?.let { a -> List(a.length()) { a.optString(it) }.joinToString(" / ") }.orEmpty()))
+                .put("artists", j.optJSONArray("ar") ?: j.optJSONArray("artists"))
+                .put("alias", (j.optJSONArray("alia") ?: j.optJSONArray("alias"))?.let { a -> List(a.length()) { a.optString(it) }.joinToString(" / ") }.orEmpty())
+                .put("qualitys", JSONArray().apply { musicQualityBytes(j).forEach { (type, bytes) -> put(JSONObject().put("type", type).put("bytes", bytes)) } }))
     }
     internal fun track(source: String, id: String, name: String, singer: String, album: String, cover: String, duration: Double, info: JSONObject = JSONObject().put("songmid", id)): MusicTrack {
         info.put("name", clean(name)).put("singer", clean(singer)).put("source", source).put("albumName", clean(album))

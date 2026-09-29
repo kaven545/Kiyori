@@ -155,13 +155,13 @@ internal object MusicCatalogSearch {
                 val album = j.optJSONObject("album") ?: JSONObject()
                 MusicCatalogApi.track(source, j.getString("mid"), j.optString("title"), names("singer"), album.optString("name"),
                     "https://y.gtimg.cn/music/photo_new/T002R500x500M000${album.optString("mid")}.jpg", j.optDouble("interval", 0.0),
-                    JSONObject().put("songmid", j.getString("mid")).put("songId", j.optLong("id")).put("albumMid", album.optString("mid")).put("strMediaMid", j.optJSONObject("file")?.optString("media_mid")))
+                    JSONObject().put("songmid", j.getString("mid")).put("songId", j.optLong("id")).put("albumMid", album.optString("mid")).put("strMediaMid", j.optJSONObject("file")?.optString("media_mid")).put("file", j.optJSONObject("file")))
             }
             "mg" -> {
                 val image = j.optString("img3", j.optString("img2", j.optString("img1")))
                 MusicCatalogApi.track(source, j.getString("songId"), j.optString("songName"), names("singerList"), j.optString("album"),
                     if (image.startsWith("/")) "https://d.musicapp.migu.cn$image" else image, j.optDouble("duration", 0.0),
-                    JSONObject().put("songmid", j.getString("songId")).put("copyrightId", j.getString("copyrightId")).put("lrcUrl", j.optString("lrcUrl")))
+                    JSONObject().put("songmid", j.getString("songId")).put("copyrightId", j.getString("copyrightId")).put("audioFormats", j.optJSONArray("audioFormats")).put("lrcUrl", j.optString("lrcUrl")))
             }
             "kg" -> {
                 val name = j.optString("filename")

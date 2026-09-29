@@ -1,5 +1,27 @@
 # Kiyori 内置音乐播放器架构与移植方案
 
+## 歌曲页与抽屉契约（2026-09-29）
+
+音乐业务弹层统一由 `MusicDrawer` 委托 `KiyoriModalBottomDrawer`，消费浏览器共享的三态、
+安全区、遮罩、退出动画和内容视口；业务仅保存路由/选中曲目，不复制抽屉手势 owner。
+`MusicSongPage` 保持唯一 `PlayerSession` 的播放事实；全局音乐设置与歌曲页设置共用
+`MusicWorkspace` 偏好，旧 `lyric.center` 只在新 `lyric.align` 不存在时解释。
+`lyric.seek` 控制歌词点击/拖动定位入口，浏览滚动不直接执行 seek。
+
+`MusicRepeatMode.SINGLE` 追加到旧枚举末尾，自然 EOF 返回空下一曲；手动下一曲仍沿队列操作。
+音乐倍速写入原加密设置的 `player.speed`，歌曲加载使用该值，与视频的倍速偏好隔离。
+下载使用显式 `requestedQuality`，连同附加选项固化到 `MusicDownloadOptions.quality`；旧任务缺少该字段
+仍可恢复。`MusicQuality` 只解析真实平台大小，不推算文件大小；音源能力与平台资料分开解释。
+
+`MusicComments` 参考 LX `e8c7ec14/src/utils/musicSdk/*/comment.js`，提供五源公开读取，
+不发送账号 Cookie、不调用评论写接口。弹层关闭/切换排序取消旧协程；分页游标只属于当前曲目/排序。
+本地评论使用已有资料关联的 `online` 身份，不改变本地音频 URI。
+`MusicPlaybackService` 持有 `MusicDesktopLyrics` 窗口，复用原播放状态和歌词资料；
+LRC 开关及锁定保存于原设置。悬浮窗权限由用户在 Android 系统界面授权，窗口不持有第二播放器。
+
+参考布局来自 LX `PlayDetail/Vertical`、`SettingPopup`、`MusicDownloadModal`；组件、色彩及抽屉动作
+保持 Kiyori 共享设计。心动推荐、账号写入与云功能不属于本次实现，设备视觉和权限仍需独立验收。
+
 ## 本地播放与在线资料关联
 
 本地文件、下载完成入口和系统音频 VIEW 均使用 `PlayerSession` 的音乐队列与歌曲页。

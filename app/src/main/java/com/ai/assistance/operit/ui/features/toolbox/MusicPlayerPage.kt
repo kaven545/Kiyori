@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import com.kiyori.design.theme.KiyoriSemanticTone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +58,7 @@ import kotlinx.coroutines.*
 @Composable
 internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManager: FileManagerViewModel?) {
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val workspace = remember(context) { MusicWorkspace.getInstance(context) }
     val session = remember(context) { PlayerSession.getInstance(context) }
     val music by session.music.collectAsState()
@@ -69,6 +72,8 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     var queue by remember { mutableStateOf(false) }
     var localQuery by rememberSaveable { mutableStateOf("") }
     var menuTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var downloadTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var commentsTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var listName by remember { mutableStateOf<String?>(null) }
     var renamingList by remember { mutableStateOf(false) }
@@ -200,7 +205,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 IconButton(onClick = { error = null; workspace.dismissMessage() }) { Icon(Icons.Filled.Close, "关闭提示") }
                             }
                         }
-                        MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it }, onSettings = { settingsOpen = true }, visible = !settingsOpen)
+                        MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it }, onDownload = { downloadTrack = it }, onComments = { commentsTrack = it }, visible = !settingsOpen)
 
                     } else {
                         Column(Modifier.weight(1f)
@@ -334,21 +339,23 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
             }
         }
         if (queue) MusicQueueSheet(session, onDismiss = { queue = false })
+        downloadTrack?.let { MusicDownloadDrawer(it, workspace, onDismiss = { downloadTrack = null }) }
+        commentsTrack?.let { MusicCommentsDrawer(workspace.localDetails[it.localUri]?.online ?: it, onDismiss = { commentsTrack = null }) }
         menuTrack?.let { track ->
-            ModalBottomSheet(onDismissRequest = { menuTrack = null }) {
-                Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                Text(track.title, Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
+            MusicDrawer(track.title, onDismiss = { menuTrack = null }) { close ->
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 listOf("播放" to Icons.Filled.PlayArrow, (if (workspace.favorites.any { it.key == track.key }) "取消收藏" else "收藏歌曲") to Icons.Filled.FavoriteBorder,
                     "下载音乐" to Icons.Filled.Download, "下载歌词" to Icons.Filled.Lyrics,
                     "下一首播放" to Icons.AutoMirrored.Filled.PlaylistPlay, "加入播放队列" to Icons.AutoMirrored.Filled.PlaylistAdd,
                     "添加到列表" to Icons.Filled.LibraryMusic, "多选歌曲" to Icons.Filled.Checklist)
                     .let { actions -> if (detail || tracks.none { it.key == track.key }) actions.dropLast(1) else actions }
                     .forEachIndexed { index, (name, icon) ->
-                    ListItem(headlineContent = { Text(name) }, leadingContent = { Icon(icon, null) }, modifier = Modifier.clickable {
-                        menuTrack = null
+                    MusicActionRow(name, icon, listOf(KiyoriSemanticTone.BLUE, KiyoriSemanticTone.RED, KiyoriSemanticTone.GREEN, KiyoriSemanticTone.PURPLE)[index % 4], enabled = index != 2 || track.localUri.isBlank()) {
+                        close()
                         when (index) {
                             0 -> play(listOf(track), 0)
                             1 -> workspace.toggleFavorite(track)
+                            2 -> downloadTrack = track
                             4 -> perform { session.enqueueMusic(workspace.requests(listOf(track)), next = true) }
                             5 -> perform { session.enqueueMusic(workspace.requests(listOf(track))) }
                             6 -> addTracks = listOf(track)
@@ -357,11 +364,30 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 catch (cancelled: CancellationException) { throw cancelled }
                                 catch (failure: Exception) { error = failure.message?.takeIf { !it.contains("http") } ?: "下载失败，请重试" } }
                         }
-                    })
+                    }
                 }
-                if (workspace.tab == "我的列表" && selectedList != null) ListItem(headlineContent = { Text("从当前列表移除") }, modifier = Modifier.clickable {
-                    workspace.removeFromList(selectedList.id, track); menuTrack = null
-                })
+                MusicActionRow("评论", Icons.Outlined.ChatBubbleOutline, KiyoriSemanticTone.CYAN) { close(); commentsTrack = track }
+                MusicActionRow("复制歌曲信息", Icons.Outlined.ContentCopy, KiyoriSemanticTone.PURPLE) {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString("${track.title} - ${track.artist}")); close()
+                }
+                if (track.source == "wy") {
+                    val info = org.json.JSONObject(track.info)
+                    val albumId = info.optString("albumId")
+                    if (albumId.isNotBlank() && albumId != "0") MusicActionRow("查看专辑 · ${track.album}", Icons.Outlined.Album, KiyoriSemanticTone.ORANGE) {
+                        workspace.selectTab("搜索"); workspace.openCatalog(MusicCatalogEntry(albumId, "wy", MusicSearchType.ALBUM, track.album, track.artist, track.cover)); detail = false; close()
+                    }
+                    val artists = info.optJSONArray("artists")
+                    for (artistIndex in 0 until (artists?.length() ?: 0)) {
+                        val artist = artists?.optJSONObject(artistIndex) ?: continue
+                        val id = artist.optString("id"); val name = artist.optString("name")
+                        if (id.isNotBlank() && id != "0") MusicActionRow("查看歌手 · $name", Icons.Outlined.PersonOutline, KiyoriSemanticTone.BLUE) {
+                            workspace.selectTab("搜索"); workspace.openCatalog(MusicCatalogEntry(id, "wy", MusicSearchType.ARTIST, name)); detail = false; close()
+                        }
+                    }
+                }
+                if (workspace.tab == "我的列表" && selectedList != null) MusicActionRow("从当前列表移除", Icons.Outlined.DeleteOutline, KiyoriSemanticTone.RED) {
+                    workspace.removeFromList(selectedList.id, track); close()
+                }
                 Text("${musicSourceLabel(track.source)} · ${track.album}", Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -380,16 +406,15 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                     else workspace.removeLibraryTracks(request.listId, request.keys)
                 if (success) { removeTracks = null; finishSelection() }
             }) { Text("移除") } }, dismissButton = { TextButton(onClick = { removeTracks = null }) { Text("取消") } }) }
-        addTracks?.let { batch -> ModalBottomSheet(onDismissRequest = { addTracks = null }) {
-            Text("添加 ${batch.size} 首到列表", Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
-            LazyColumn(Modifier.heightIn(max = 400.dp).navigationBarsPadding()) {
-                item { ListItem(headlineContent = { Text("我的收藏") }, modifier = Modifier.clickable(enabled = workspace.canEdit) {
-                    if (workspace.addTracksToLibrary(null, batch)) { addTracks = null; finishSelection() }
-                }) }
-                items(workspace.playlists, key = { it.id }) { list -> ListItem(headlineContent = { Text(list.name) },
-                    supportingContent = { Text("${list.tracks.size} 首") }, modifier = Modifier.clickable(enabled = workspace.canEdit) {
-                        if (workspace.addTracksToLibrary(list.id, batch)) { addTracks = null; finishSelection() }
-                    }) }
+        addTracks?.let { batch -> MusicDrawer("添加 ${batch.size} 首到列表", onDismiss = { addTracks = null }) { close ->
+            LazyColumn(Modifier.weight(1f)) {
+                item { MusicActionRow("我的收藏", Icons.Outlined.FavoriteBorder, KiyoriSemanticTone.RED, enabled = workspace.canEdit) {
+                    if (workspace.addTracksToLibrary(null, batch)) { close(); finishSelection() }
+                } }
+                items(workspace.playlists, key = { it.id }) { list -> MusicActionRow(list.name, Icons.Outlined.LibraryMusic,
+                    subtitle = "${list.tracks.size} 首", enabled = workspace.canEdit) {
+                        if (workspace.addTracksToLibrary(list.id, batch)) { close(); finishSelection() }
+                    } }
                 workspace.error?.let { message -> item { Text(message, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) } }
             }
         } }

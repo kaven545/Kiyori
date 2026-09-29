@@ -420,6 +420,35 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         require(url.username.isEmpty() && url.password.isEmpty())
         return url.toString()
     }
+    suspend fun downloadQualities(track: MusicTrack): List<MusicQuality> {
+        ready.await()
+        check(track.localUri.isBlank()) { "本地文件已经保存在设备上" }
+        check(sourceEnabled) { "请先导入并启用 LX 音源" }
+        val capabilities = sourceCapabilities
+        val ticket = sourceRevision
+        val sizes = musicQualityBytes(JSONObject(track.info)).toMutableMap()
+        if (track.source == "wy") {
+            val response = withContext(Dispatchers.IO) { JSONObject(MusicHttp.text(
+                "https://music.163.com/api/song/music/detail/get?songId=${java.net.URLEncoder.encode(track.id, "UTF-8")}")) }
+            check(response.optInt("code") == 200) { "歌曲音质资料读取失败，请重试" }
+            sizes.putAll(musicQualityBytes(response.optJSONObject("data") ?: JSONObject()))
+        }
+        if (track.source == "kg") {
+            val payload = JSONObject().put("behavior", "play").put("clientver", "20049").put("area_code", "1").put("quality", "128")
+                .put("resource", JSONArray().put(JSONObject().put("id", 0).put("type", "audio").put("hash", JSONObject(track.info).optString("hash", track.id))))
+                .put("qualities", JSONArray(listOf("128", "320", "flac", "high", "dolby", "viper_atmos", "viper_clear")))
+            val response = withContext(Dispatchers.IO) { MusicCatalogApi.postJson("https://gateway.kugou.com/goodsmstore/v1/get_res_privilege?appid=1005&clientver=20049&clienttime=${System.currentTimeMillis()}&mid=NeZha", payload) }
+            check(response.optInt("error_code", -1) == 0) { "酷狗音质资料读取失败" }
+            val goods = response.optJSONArray("data")?.optJSONObject(0)?.optJSONArray("relate_goods") ?: JSONArray()
+            for (i in 0 until goods.length()) goods.optJSONObject(i)?.let { item ->
+                val type = mapOf("128" to "128k", "320" to "320k", "flac" to "flac", "high" to "hires", "viper_atmos" to "atmos", "viper_clear" to "master")[item.optString("quality")]
+                val size = item.optJSONObject("info")?.optLong("filesize") ?: 0L
+                if (type != null && size > 0) sizes[type] = size
+            }
+        }
+        check(ticket == sourceRevision) { "音源已切换，请重新选择音质" }
+        return musicDownloadQualities(capabilities, track.source, sizes).also { check(it.isNotEmpty()) { "当前音源未提供该平台的下载音质" } }
+    }
     fun requests(tracks: List<MusicTrack>) = tracks.take(2000).map { track -> PlayerMediaRequest(UUID.randomUUID().toString(),
         track.localUri.ifBlank { "music://${track.source}/${track.id}" }, track.title, source = PlayerMediaSource.MUSIC,
         artist = track.artist, persistPlaybackHistory = false, originalSource = track.json().toString(), originalSourceType = "music-track") }
@@ -519,7 +548,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         (withContext(Dispatchers.Main.immediate) { localDetails[track.localUri]?.lyrics?.takeIf { it.first.isNotBlank() } }
             ?: loadLocalDetails(track).lyrics) else withContext(Dispatchers.IO) { MusicCatalogApi.lyric(track) }
 
-    suspend fun download(track: MusicTrack, lyricOnly: Boolean = false) {
+    suspend fun download(track: MusicTrack, lyricOnly: Boolean = false, requestedQuality: String? = null) {
         ready.await()
         val manager = BrowserDownloadManager.getInstance(context)
         val capturedSettings = JSONObject(settings.toString())
@@ -536,11 +565,11 @@ internal class MusicWorkspace private constructor(private val context: Context) 
             return
         }
         check(track.source != "local") { "本地文件已经保存在设备上" }
-        val quality = capturedSettings.optString("download.quality", capturedSettings.optString("player.quality", "320k"))
+        val quality = requestedQuality ?: capturedSettings.optString("download.quality", capturedSettings.optString("player.quality", "320k"))
         val url = resolve(track, quality)
         val extension = Uri.parse(url).lastPathSegment?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in setOf("mp3", "flac", "m4a", "aac", "ogg", "wav", "opus") }
         // 未知容器交给下载器响应 MIME 确认，不按用户选择的音质伪造扩展名。
-        val options = MusicDownloadOptions.capture(track, capturedSettings)
+        val options = MusicDownloadOptions.capture(track, capturedSettings, quality)
         manager.startHttpDownload("kiyori.music", url, name + (extension?.let { ".$it" } ?: ".audio"), null, emptyMap(),
             destination, options.json().toString())
         notice = "音乐已加入下载任务"

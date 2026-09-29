@@ -985,7 +985,10 @@ internal class PlayerSession private constructor(context: Context) {
                 "media=${describePlayerMediaUriForDiagnostics(request.uri)} " +
                 "headerCount=${request.headers.size}",
         )
-        _state.value = transition.state.copy(mediaTransport = "unresolved")
+        val initialSpeed = if (presentation == PlayerPresentation.AUDIO_ONLY)
+            MusicWorkspace.getInstance(appContext).number("player.speed", 1.0).takeIf(::isSupportedPlayerSpeed) ?: 1.0
+            else transition.state.speed
+        _state.value = transition.state.copy(mediaTransport = "unresolved", speed = initialSpeed)
         mediaTransportResolver?.close()
         mediaTransportResolver = null
         if (request.persistPlaybackHistory) {
@@ -1014,7 +1017,7 @@ internal class PlayerSession private constructor(context: Context) {
                     uri = request.uri,
                     headers = request.headers.toMap(),
                     config = config,
-                    initialSpeed = transition.state.speed,
+                    initialSpeed = initialSpeed,
                     target = request.uri.takeUnless(::isPlayerNetworkMediaUri),
                     transportId =
                         when {
@@ -1389,6 +1392,7 @@ internal class PlayerSession private constructor(context: Context) {
         activeLongPressSpeedBoost = null
         if (runtimeConnection.setSpeed(speed) != null) {
             _state.value = _state.value.copy(speed = speed)
+            if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) MusicWorkspace.getInstance(appContext).setting("player.speed", speed)
             PlayerDebugLogBuffer.append(
                 PlayerDebugLogLevel.DEBUG,
                 TAG,
@@ -1630,7 +1634,7 @@ internal class PlayerSession private constructor(context: Context) {
         requireMainThread()
         if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY || _music.value.resolving) {
             val saved = _music.value
-            val index = nextMusicIndex(saved.index, saved.queue.size, if (saved.repeat == MusicRepeatMode.ONE) MusicRepeatMode.ALL else saved.repeat) ?: return false
+            val index = nextMusicIndex(saved.index, saved.queue.size, if (saved.repeat in setOf(MusicRepeatMode.ONE, MusicRepeatMode.SINGLE)) MusicRepeatMode.ALL else saved.repeat) ?: return false
             playMusicItem(index)
             return true
         }

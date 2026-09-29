@@ -12,6 +12,31 @@ import androidx.compose.ui.unit.dp
 
 /** 内置动作共用字形目录。尺寸、状态、点击与布局仍由消费组件持有。 */
 internal object KiyoriActionIcons {
+    // Material 的部分 Outlined 媒体字形仍含实心三角；音乐控制明确使用描边路径。
+    val musicPlay: ImageVector by lazy {
+        ImageVector.Builder("KiyoriMusicPlay", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+                moveTo(7f, 4f); lineTo(20f, 12f); lineTo(7f, 20f); close()
+            }
+        }.build()
+    }
+    val musicPause: ImageVector by lazy {
+        ImageVector.Builder("KiyoriMusicPause", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+                moveTo(6f, 4f); lineTo(9f, 4f); lineTo(9f, 20f); lineTo(6f, 20f); close()
+                moveTo(15f, 4f); lineTo(18f, 4f); lineTo(18f, 20f); lineTo(15f, 20f); close()
+            }
+        }.build()
+    }
+    val musicNext: ImageVector by lazy { musicSkip("KiyoriMusicNext", false) }
+    val musicPrevious: ImageVector by lazy { musicSkip("KiyoriMusicPrevious", true) }
+    private fun musicSkip(name: String, previous: Boolean) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+        fun x(value: Float) = if (previous) 24f - value else value
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round) {
+            moveTo(x(5f), 5f); lineTo(x(16f), 12f); lineTo(x(5f), 19f); close()
+            moveTo(x(19f), 5f); lineTo(x(19f), 19f)
+        }
+    }.build()
     // 单颗内凹四角星表达 AI；保持 24 单位视口，消费组件仍持有颜色和尺寸。
     val aiAssistant: ImageVector by lazy {
         ImageVector.Builder("KiyoriAiSparkle", 24.dp, 24.dp, 24f, 24f).apply {

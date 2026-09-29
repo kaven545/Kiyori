@@ -2566,6 +2566,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt": ["kiyoriSemanticToneForStableId"],
         }
         drawer_paths = {
+            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDrawers.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicPlayerPage.kt": ["KiyoriSemanticTone"],
             "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriNavigationDrawerContent.kt": ["KiyoriSemanticTone", "resolveColors"],
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicNavigationDrawer.kt": ["KiyoriSemanticTone"],
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt": ["KiyoriSemanticTone", "resolveColors"],

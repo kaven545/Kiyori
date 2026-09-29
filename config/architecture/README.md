@@ -1,5 +1,9 @@
 # 架构边界控制面
 
+2026-09-29 音乐歌曲页与抽屉：新增 `MusicDrawers`、`MusicPlayerPage` 对现有语义色的精确消费登记，
+生产消费者 79 → 81、import 136 → 139；共享颜色 owner、七色定义及非 UI 越层规则保持不变。
+对应正反夹具同步；音乐继续复用 `PlayerSession`、`MusicWorkspace` 和原下载 owner。
+
 
 2026-09-29 本地音乐与文件打开：逐项审阅 VIEW/SEND 分离、唯一 Main 待处理请求、
 Shell 文件呈现、音乐入口与旧 PlayerActivity 转交后更新精确源码快照。

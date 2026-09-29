@@ -13,7 +13,7 @@ internal data class MusicPlaybackState(
     val resolving: Boolean = false,
 )
 
-internal enum class MusicRepeatMode { OFF, ONE, ALL, SHUFFLE }
+internal enum class MusicRepeatMode { OFF, ONE, ALL, SHUFFLE, SINGLE }
 
 /** 解析取消或视频占用后，即使来源字符串相同，也必须重新装载保存的音乐现场。 */
 internal fun canResumeMusicRuntime(state: PlayerSessionState, music: MusicPlaybackState): Boolean {
@@ -49,6 +49,7 @@ internal class MusicPlaybackRequestGate {
 internal fun nextMusicIndex(index: Int, size: Int, repeat: MusicRepeatMode): Int? =
     when {
         size == 0 -> null
+        repeat == MusicRepeatMode.SINGLE -> null
         repeat == MusicRepeatMode.SHUFFLE -> if (size == 1) 0 else
             kotlin.random.Random.nextInt(size - 1).let { if (it >= index) it + 1 else it }
         repeat == MusicRepeatMode.ONE -> index

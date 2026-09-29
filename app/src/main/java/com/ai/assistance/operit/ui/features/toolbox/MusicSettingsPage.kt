@@ -82,9 +82,13 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
         item { KiyoriSettingsGroupSection("歌曲详情与歌词", "左右滑动切换封面和歌词；点击带时间的歌词可跳转播放") {
             MusicSettingsToggle("封面旋转", "播放时旋转专辑封面", workspace, "detail.spin")
             MusicSettingsToggle("显示歌词翻译", "歌曲提供翻译时显示在原文下方", workspace, "lyric.translation")
-            MusicSettingsToggle("歌词居中", "关闭后按左侧对齐", workspace, "lyric.center")
+            KiyoriSettingsRow("歌词对齐方式", "歌曲页与播放器设置使用同一偏好", KiyoriSettingsRowKind.NAVIGATION,
+                value = when (workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left")) { "right" -> "居右"; "center" -> "居中"; else -> "居左" }, enabled = editable) {
+                choose("歌词对齐方式", workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left"), listOf("left" to "居左", "center" to "居中", "right" to "居右")) { workspace.setting("lyric.align", it) }
+            }
+            MusicSettingsToggle("允许通过拖拽歌词调整播放进度", "拖动后使用定位线按钮跳转", workspace, "lyric.seek")
             MusicSettingsToggle("保持屏幕常亮", "仅在前台查看歌词时生效", workspace, "lyric.keepAwake")
-            MusicSettingsSlider("歌词字号", workspace.number("lyric.size", 20.0).toFloat(), 14f..36f,
+            MusicSettingsSlider("歌词字号", workspace.number("lyric.size", 20.0).toFloat(), 10f..36f,
                 enabled = editable, label = { "${it.toInt()} sp" }) { workspace.setting("lyric.size", it.toInt()) }
             KiyoriSettingsDivider()
             MusicSettingsSlider("歌词时间偏移", workspace.number("lyric.offset", 0.0).toFloat(), -10f..10f,

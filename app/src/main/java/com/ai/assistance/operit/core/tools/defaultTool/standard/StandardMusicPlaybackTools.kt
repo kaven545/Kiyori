@@ -386,7 +386,7 @@ private class MusicPlaybackManager private constructor(context: Context) {
             title = item?.title, artist = item?.artist,
             durationMs = if (ownsPlayer && active.durationSeconds > 0) (active.durationSeconds * 1000).toLong() else null,
             positionMs = (position * 1000).toLong(), bufferedPositionMs = (position * 1000).toLong(),
-            volume = music.volume.toFloat(), loop = music.repeat != MusicRepeatMode.OFF,
+            volume = music.volume.toFloat(), loop = music.repeat !in setOf(MusicRepeatMode.OFF, MusicRepeatMode.SINGLE),
             queueIndex = music.index.takeIf { music.queue.size > 1 }, queueSize = music.queue.size.takeIf { it > 1 },
             message = music.error ?: (if (ownsPlayer) active.error else null) ?: message,
         )

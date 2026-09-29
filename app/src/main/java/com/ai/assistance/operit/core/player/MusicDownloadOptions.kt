@@ -14,20 +14,22 @@ internal data class MusicDownloadOptions(
     val embeddedLyrics: Boolean,
     val cover: Boolean,
     val translation: Boolean,
+    /** 任务创建时冻结的音质，避免重试时读取后来改变的全局设置。 */
+    val quality: String = "320k",
 ) {
     val rewritesAudio get() = tags || embeddedLyrics || cover
-    fun json(): JSONObject = JSONObject().put("track", track.json()).put("tags", tags).put("alias", alias)
+    fun json(): JSONObject = JSONObject().put("track", track.json()).put("quality", quality).put("tags", tags).put("alias", alias)
         .put("lyricFile", lyricFile).put("romanized", romanized).put("embeddedLyrics", embeddedLyrics)
         .put("cover", cover).put("translation", translation)
     companion object {
         fun fromJson(j: JSONObject) = MusicDownloadOptions(MusicTrack.fromJson(j.getJSONObject("track")),
             j.getBoolean("tags"), j.getBoolean("alias"), j.getBoolean("lyricFile"), j.getBoolean("romanized"),
-            j.getBoolean("embeddedLyrics"), j.getBoolean("cover"), j.optBoolean("translation", true))
-        fun capture(track: MusicTrack, settings: JSONObject) = MusicDownloadOptions(track,
+            j.getBoolean("embeddedLyrics"), j.getBoolean("cover"), j.optBoolean("translation", true), j.optString("quality", "320k"))
+        fun capture(track: MusicTrack, settings: JSONObject, quality: String = settings.optString("download.quality", settings.optString("player.quality", "320k"))) = MusicDownloadOptions(track,
             settings.optBoolean("download.tags", true), settings.optBoolean("download.alias", false),
             settings.optBoolean("download.lyric", false), settings.optBoolean("download.romanized", false),
             settings.optBoolean("download.embedded", true), settings.optBoolean("download.cover", true),
-            settings.optBoolean("lyric.translation", true))
+            settings.optBoolean("lyric.translation", true), quality)
     }
 }
 
