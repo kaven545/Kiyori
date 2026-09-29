@@ -75,9 +75,16 @@ internal fun parseBangumiPlayback(json: JSONObject): BangumiPlayback {
 
 internal fun validateBangumiMediaUrl(raw: String): String {
     if (raw.length > 8192) throw BangumiException("播放地址超过大小限制")
-    val uri = java.net.URI(raw)
+    val uri = try { java.net.URI(raw) } catch (_: java.net.URISyntaxException) {
+        // URI 异常带原始签名地址，不能直接进入 UI 或日志。
+        throw BangumiException("播放服务返回了无效的媒体地址")
+    }
     val host = uri.host?.lowercase().orEmpty()
-    if (uri.scheme !in setOf("https", "http") || uri.userInfo != null || uri.port !in setOf(-1, 80, 443) ||
+    // 官方 playurl 的 MCDN 使用 8082；不能因一条合法 AV1/音轨地址而拒绝整个 DASH 响应。
+    // 仅为该域和资源路径开放端口，仍不接受任意主机或任意服务端口。
+    val mcdn = host.endsWith(".mcdn.bilivideo.cn") && uri.path.startsWith("/v1/resource/upgcxcode/")
+    val portAllowed = uri.port in setOf(-1, 80, 443) || (uri.port == 8082 && mcdn)
+    if (uri.scheme !in setOf("https", "http") || uri.userInfo != null || uri.fragment != null || !portAllowed ||
         listOf("bilivideo.com", "bilivideo.cn", "bilivideo.net", "bilibili.com").none { host == it || host.endsWith(".$it") }) {
         throw BangumiException("播放服务返回了不受支持的媒体地址")
     }

@@ -12,14 +12,27 @@ internal data class BiliItem(val key: String, val title: String, val cover: Stri
     val target: String = "", val folderId: Long = 0)
 internal data class BiliCursor(val page: Int = 1, val max: Long = 0, val viewAt: Long = 0, val business: String = "")
 internal data class BiliPage(val items: List<BiliItem>, val next: BiliCursor? = null)
-internal data class BiliPart(val cid: Long, val title: String, val aid: Long = 0, val bvid: String = "", val epId: Long = 0) {
+internal data class BiliPart(val cid: Long, val title: String, val aid: Long = 0, val bvid: String = "", val epId: Long = 0,
+    val duration: Long = 0, val section: String = "", val page: Int = 1) {
     val key get() = "$aid:$cid:$epId"
-    val referer get() = if (epId > 0) "https://www.bilibili.com/bangumi/play/ep$epId" else "https://www.bilibili.com/video/$bvid"
+    val referer get() = if (epId > 0) "https://www.bilibili.com/bangumi/play/ep$epId" else "https://www.bilibili.com/video/$bvid?p=$page"
 }
-internal data class BiliDetail(val title: String, val cover: String, val description: String, val parts: List<BiliPart>)
+internal data class BiliDetail(val title: String, val cover: String, val description: String, val parts: List<BiliPart>,
+    val author: String = "", val statistics: String = "", val selectedPart: Int = 0)
 internal data class BiliProfile(val avatar: String, val following: Long, val followers: Long)
-internal data class BiliStream(val id: Int, val codec: String, val url: String, val bandwidth: Long, val label: String) {
+internal data class BiliStream(val id: Int, val codec: String, val url: String, val bandwidth: Long, val label: String,
+    val width: Int = 0, val height: Int = 0, val frameRate: String = "") {
     val key get() = "$id:$codec"
+    val codecFamily get() = codec.substringBefore('.')
+    val codecLabel get() = when (codecFamily) {
+        "avc1" -> "AVC / H.264"
+        "hev1", "hvc1" -> "HEVC / H.265"
+        "av01" -> "AV1"
+        "mp4a" -> "AAC"
+        "ec-3", "eac3" -> "Dolby Digital Plus"
+        "fLaC", "flac" -> "FLAC"
+        else -> codecFamily
+    }
 }
 internal data class BiliStreams(val video: List<BiliStream>, val audio: List<BiliStream>, val quality: Int)
 internal data class BiliSubtitle(val language: String, val title: String, val url: String)
@@ -44,14 +57,16 @@ internal fun biliArchive(json: JSONObject): BiliItem {
 
 internal fun biliUgcParts(data: JSONObject): List<BiliPart> {
     val current = data.optJSONArray("pages").objects().map { BiliPart(it.optLong("cid"),
-        "P${it.optInt("page")} · ${it.text("part")}", data.optLong("aid"), data.text("bvid")) }
+        "P${it.optInt("page")} · ${it.text("part")}", data.optLong("aid"), data.text("bvid"),
+        duration = it.optLong("duration"), section = "当前视频", page = it.optInt("page", 1)) }
     val collection = data.optJSONObject("ugc_season")?.optJSONArray("sections").objects().flatMap { section ->
         section.optJSONArray("episodes").objects().flatMap { episode ->
             val aid = episode.optLong("aid"); val bvid = episode.text("bvid")
             val pages = episode.optJSONArray("pages").objects()
             if (pages.isNotEmpty()) pages.map { BiliPart(it.optLong("cid"),
-                "${episode.text("title")} · P${it.optInt("page")} ${it.text("part")}", aid, bvid) }
-            else listOf(BiliPart(episode.optLong("cid"), episode.text("title"), aid, bvid))
+                "${episode.text("title")} · P${it.optInt("page")} ${it.text("part")}", aid, bvid,
+                duration = it.optLong("duration"), section = section.text("title"), page = it.optInt("page", 1)) }
+            else listOf(BiliPart(episode.optLong("cid"), episode.text("title"), aid, bvid, section = section.text("title")))
         }
     }
     return (current + collection).filter { it.cid > 0 && it.aid > 0 && it.bvid.isNotBlank() }.distinctBy { it.key }
@@ -62,12 +77,58 @@ internal fun parseBiliStreams(json: JSONObject): BiliStreams {
     val labels = json.optJSONArray("support_formats").objects().associate { it.optInt("quality") to it.text("new_description").ifBlank { it.text("description") } }
     fun stream(j: JSONObject, audio: Boolean) = BiliStream(j.optInt("id"), j.text("codecs"),
         validateBangumiMediaUrl(j.text("baseUrl").ifBlank { j.text("base_url") }), j.optLong("bandwidth"),
-        if (audio) "${j.optInt("id")} · ${j.optLong("bandwidth") / 1000} kbps" else labels[j.optInt("id")].orEmpty().ifBlank { "清晰度 ${j.optInt("id")}" })
+        if (audio) when (j.optInt("id")) {
+            30216 -> "标准音质"; 30232 -> "高音质"; 30280 -> "高品质"; 30250 -> "杜比全景声"; 30251 -> "Hi-Res 无损"
+            else -> "音轨 ${j.optInt("id")}"
+        } + " · ${j.optLong("bandwidth") / 1000} kbps"
+        else labels[j.optInt("id")].orEmpty().ifBlank { "清晰度 ${j.optInt("id")}" },
+        j.optInt("width"), j.optInt("height"), j.text("frameRate").ifBlank { j.text("frame_rate") })
     val videos = dash.optJSONArray("video").objects().map { stream(it, false) }.distinctBy { it.key }
     val audios = (dash.optJSONArray("audio").objects() + dash.optJSONObject("dolby")?.optJSONArray("audio").objects() +
         listOfNotNull(dash.optJSONObject("flac")?.optJSONObject("audio"))).map { stream(it, true) }.distinctBy { it.key }
     if (videos.isEmpty() && audios.isEmpty()) throw BangumiException("当前账号没有可下载的资源")
     return BiliStreams(videos, audios, json.optInt("quality"))
+}
+
+internal fun biliSelectedPart(input: String, parts: List<BiliPart>): Int {
+    val episode = parseBangumiReference(input)?.takeIf { it.episode }?.id
+    if (episode != null) return parts.indexOfFirst { it.epId == episode }.coerceAtLeast(0)
+    val page = Regex("[?&]p=([1-9][0-9]*)(?:[&#]|$)").find(input)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+    return parts.indexOfFirst { it.page == page }.coerceAtLeast(0)
+}
+
+internal fun biliSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024 * 1024 -> String.format(Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
+    bytes >= 1024 * 1024 -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024))
+    else -> String.format(Locale.ROOT, "%.1f KB", bytes.coerceAtLeast(0) / 1024.0)
+}
+
+/** OkHttp 自动解 gzip，但弹幕 CDN 的 deflate 需按压缩封装显式处理，并限制解压后大小。 */
+internal fun decodeBiliPublicResource(bytes: ByteArray, encoding: String): String {
+    var inflater: java.util.zip.Inflater? = null
+    val stream = when (encoding.lowercase()) {
+        "", "identity" -> bytes.inputStream()
+        "deflate" -> {
+            val cmf = bytes.getOrNull(0)?.toInt()?.and(255) ?: 0
+            val flg = bytes.getOrNull(1)?.toInt()?.and(255) ?: 0
+            val zlib = cmf and 15 == 8 && cmf ushr 4 <= 7 && (cmf * 256 + flg) % 31 == 0
+            inflater = java.util.zip.Inflater(!zlib)
+            java.util.zip.InflaterInputStream(bytes.inputStream(), inflater)
+        }
+        "gzip" -> java.util.zip.GZIPInputStream(bytes.inputStream())
+        else -> throw BangumiException("附加资源使用了不支持的压缩格式")
+    }
+    return try { stream.use { input ->
+        val result = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (result.size() + count > 4_194_304) throw BangumiException("附加资源超过 4 MB 大小限制")
+            result.write(buffer, 0, count)
+        }
+        result.toString("UTF-8")
+    } } finally { inflater?.end() }
 }
 internal fun biliFileName(title: String): String {
     val clean = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().trim('.')

@@ -7,6 +7,22 @@ status: verification_pending
 
 ## 2026-09-29 哔哩资源与媒体下载
 
+### 现场解析修复与界面完善
+
+- 基线 `main@3701d823bd064c5ba3bff1aac4a924a5b89872ef`，工作区干净；用户授权账号只读测试、样本下载及本轮提交推送。
+- 复现：截图视频 `BV1P5hC6rEzk` 的合法媒体返回 `*.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/`，原校验仅允许 80/443，导致一条流失败中断整个 DASH 列表。
+- 计划：修复受限 MCDN 端口规则并增加边界回归 → 对照参考页面完善质量/编码、分集、详情与下载交互 → 使用真实账号进行有界 API/媒体测试 → 定向 JVM、Debug 与文档检查 → 审计并提交推送。
+- 范围：复用同一账号、播放器、下载 owner；不移植统计、冻结、TV 通道或账号写操作；不操作未获明确授权的设备。Cookie 与短期媒体地址只存放本机私有临时目录，测试完成清理。
+- 回滚点为本轮基线；不删除用户下载。真实 CDN、权限、Android FFmpeg/SAF/恢复是分层验证项目，尚未验证的层级继续保持 `verification_pending`。
+- 第二根因：原下载器 HEAD 探测同一 CDN 返回 404，但 GET Range 200/206 正常。哔哩任务现显式采用 GET Range；已增加 HEAD 拒绝而 GET 成功的回归夹具，不改写 CDN 或更改代理。
+- 参考对照：`UserScreen`、`AnalysisScreen`、`VideoDownloadScreen`、`DownloadInfoScreen`、`DownloadScreen` 已逐项映射至[资源契约](../../doc-src/contracts/bilibili_library.md#参考页面与交互映射)。新增质量/编码/音质独立选择、分集搜索与正倒序/反选、作者统计、预计大小、文件名质量标记、全部语言字幕、封面、弹幕 XML、下载搜索与速率；详情与下载往返保留选择。
+- 真实网络（2026-09-29）：授权账号有效；生产 `BiliLibraryApi` 的八类列表及收藏夹内容通过。目标视频返回 15 条视频、3 条普通音轨、实际质量 112；18 条生产 transport Range 各读取 1024 bytes。GET 探测后完整下载视频 13,016,587 bytes、音轨 5,515,235 bytes，复用生产 mux 参数合并 18,675,055 bytes；桌面 ffprobe 确认 H.264 640×360 / AAC，时长 216.967 / 216.981 秒。
+- 字幕实测：生产 API 返回 69 条中文字幕，SRT/ASS/JSON 三种转换均成功。独立 skill 完整下载及媒体检查也通过，但不代替原生生产代码证据。
+- 失败与保留边界：整套 live 测试在上述步骤成功后，于新增弹幕 XML 验证失败；诊断请求返回 HTTP 412，停止本轮所有 B 站联网。参考已有工具补充 deflate raw/zlib 解码与解压大小上限，采用离线夹具验证；不得将此轮 live suite 记为全绿，弹幕修正后的在线验证仍待后续。未操作 Android 设备，FFmpeg runtime、UI/触摸、SAF、长下载与进程恢复仍待验收。
+- 构建过程：一次误并发启动造成编译目录锁冲突，已停止 daemon 后改为串行；新增封面调用缺少必填 `mimeType` 的编译错误已修正。最终验证结果另见本节后续记录，不使用中间构建作为最终证据。
+- 最终本地验收（2026-09-29）：65 项定向 JVM 全部通过，覆盖资源/番剧解析、GET 探测、下载恢复字段、播放器外部音轨、工具箱、Cookie 去重、分集定位和 deflate 大小约束；`:app:assembleDebug` 成功，245 tasks，2m21s。架构、formal readiness、547 文件文档、差异空白和精确 18 文件审计通过。
+- 最终 Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，596,569,921 bytes；SHA-256 `8F536D982E52F766414011257887A17DAD8A013D92B953776A8CE7E7041B8611`。`com.kiyori / 45 / 0.1.0`，V2 签名和 16 KiB zipalign 通过；不代表设备验收。临时账号凭据、签名响应与 live 配置已清理，未进入 Git。
+
 - 目标：参考 `bilibilias@c8881c1bfc9a4368047a4c4e4000fb2ca8da8cac` 的登录后用户页、列表、解析与下载选择，新增原生工具箱入口；本轮明确授权提交推送。
 - 基线：`main@2b79e932430db9f2bf49053de075d8e094804dc1`；已有同线程番剧未提交改动保留，作为本轮共享账号/播放器依赖一并审计交付。
 - 计划：参考对照与 owner 调查 → 账号内容/API/列表状态 → 页面与播放器适配 → 既有下载器 DASH 合并与字幕写入 → JVM、Debug、文档、候选提交检查 → 推送并核对远端。

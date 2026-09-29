@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.*
+import com.kiyori.platform.bilibili.biliSize
+import androidx.compose.foundation.layout.FlowRow
 import kotlinx.coroutines.delay
 
 /** 只投影原下载 manager，不建立 Bilibili 下载数据库或轮询执行器。 */
@@ -18,6 +20,12 @@ internal fun BiliDownloads(active: Boolean) {
     val manager = remember { BrowserDownloadManager.getInstance(context) }
     var tasks by remember { mutableStateOf(emptyList<BrowserDownloadTaskRecord>()) }
     var completed by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var actionError by remember { mutableStateOf<String?>(null) }
+    fun perform(operation: () -> Unit) {
+        actionError = null
+        try { operation() } catch (_: Exception) { actionError = "操作未成功，请在全局下载管理中检查该任务或文件状态" }
+    }
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
         while (true) {
@@ -28,12 +36,14 @@ internal fun BiliDownloads(active: Boolean) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(!completed, { completed = false }, label = { Text("下载中") })
-                FilterChip(completed, { completed = true }, label = { Text("已下载") })
+                FilterChip(!completed, { completed = false }, label = { Text("下载中 ${tasks.count { it.status != BrowserDownloadStatus.COMPLETED }}") })
+                FilterChip(completed, { completed = true }, label = { Text("已下载 ${tasks.count { it.status == BrowserDownloadStatus.COMPLETED }}") })
             }
+            OutlinedTextField(query, { query = it }, label = { Text("搜索下载文件") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Text("与 Kiyori 下载管理共用任务、目录和网络设置。失败时查看原因后重试；链接过期请回到详情重新解析。", style = MaterialTheme.typography.bodySmall)
+            actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-        val visible = tasks.filter { (it.status == BrowserDownloadStatus.COMPLETED) == completed }
+        val visible = tasks.filter { (it.status == BrowserDownloadStatus.COMPLETED) == completed && it.fileName.contains(query, true) }
         if (visible.isEmpty()) item { Text("暂无任务", Modifier.padding(24.dp)) }
         items(visible, key = { it.id }) { task ->
             OutlinedCard {
@@ -48,21 +58,28 @@ internal fun BiliDownloads(active: Boolean) {
                         BrowserDownloadStatus.FAILED -> "下载失败"
                         else -> "已取消"
                     })
+                    Text(buildString {
+                        append(biliSize(task.downloadedBytes))
+                        if (task.totalBytes > 0) append(" / ${biliSize(task.totalBytes)}")
+                        if (task.speedBytesPerSecond > 0) append(" · ${biliSize(task.speedBytesPerSecond)}/s")
+                        if (!task.musicProcessing && task.totalBytes > 0 && task.status != BrowserDownloadStatus.COMPLETED)
+                            append(" · ${(task.downloadedBytes * 100 / task.totalBytes).coerceIn(0, 100)}%")
+                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (task.musicProcessing) LinearProgressIndicator(Modifier.fillMaxWidth())
                     else if (task.totalBytes > 0 && task.status != BrowserDownloadStatus.COMPLETED) LinearProgressIndicator(
                         progress = { (task.downloadedBytes.toFloat() / task.totalBytes).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                     task.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    Row {
+                    FlowRow {
                         if (task.status == BrowserDownloadStatus.COMPLETED) {
-                            TextButton(onClick = { manager.openDownloadedFile(task.id) }) { Text("打开") }
-                            TextButton(onClick = { manager.openDownloadLocation(task.id) }) { Text("位置") }
+                            TextButton(onClick = { perform { manager.openDownloadedFile(task.id) } }) { Text("打开") }
+                            TextButton(onClick = { perform { manager.openDownloadLocation(task.id) } }) { Text("位置") }
                         } else {
                             if (task.status in setOf(BrowserDownloadStatus.QUEUED, BrowserDownloadStatus.CONNECTING, BrowserDownloadStatus.DOWNLOADING)) {
-                                TextButton(onClick = { manager.performAction(task.id, BrowserDownloadAction.PAUSE) }) { Text("暂停") }
-                                TextButton(onClick = { manager.performAction(task.id, BrowserDownloadAction.CANCEL) }) { Text("取消") }
+                                TextButton(onClick = { perform { manager.performAction(task.id, BrowserDownloadAction.PAUSE) } }) { Text("暂停") }
+                                TextButton(onClick = { perform { manager.performAction(task.id, BrowserDownloadAction.CANCEL) } }) { Text("取消") }
                             }
-                            if (task.supportsResumeAction()) TextButton(onClick = { manager.performAction(task.id, BrowserDownloadAction.RESUME) }) { Text("继续") }
-                            if (task.status == BrowserDownloadStatus.FAILED) TextButton(onClick = { manager.performAction(task.id, BrowserDownloadAction.RETRY) }) { Text("重试") }
+                            if (task.supportsResumeAction()) TextButton(onClick = { perform { manager.performAction(task.id, BrowserDownloadAction.RESUME) } }) { Text("继续") }
+                            if (task.status == BrowserDownloadStatus.FAILED) TextButton(onClick = { perform { manager.performAction(task.id, BrowserDownloadAction.RETRY) } }) { Text("重试") }
                         }
                     }
                 }

@@ -133,7 +133,7 @@ internal class BangumiApi(
         val url = "https://api.bilibili.com$path".toHttpUrl().newBuilder()
         params.forEach { (k, v) -> url.addQueryParameter(k, v) }
         val accountCookie = cookie()
-        val header = listOf(accountCookie, if (buvid.isNotBlank()) "buvid3=$buvid" else "").filter { it.isNotBlank() }.joinToString("; ")
+        val header = bangumiRequestCookie(accountCookie, buvid)
         val request = Request.Builder().url(url.build()).header("User-Agent", BANGUMI_UA).header("Referer", "https://www.bilibili.com/")
             .apply { if (header.isNotEmpty()) header("Cookie", header) }.build()
         return suspendCancellableCoroutine { continuation ->
@@ -166,7 +166,17 @@ internal class BangumiApi(
     }
 
     /** 字幕由 API 返回的白名单 CDN 提供，禁止附带产品 Cookie 或跟随重定向。 */
-    suspend fun subtitleBody(raw: String): JSONObject {
+    suspend fun subtitleBody(raw: String): JSONObject = JSONObject(publicResourceText(raw))
+
+    suspend fun danmaku(cid: Long): String {
+        require(cid > 0)
+        return publicResourceText("https://comment.bilibili.com/$cid.xml").also {
+            if (!it.trimStart().startsWith("<?xml") && !it.trimStart().startsWith("<i>"))
+                throw BangumiException("弹幕响应不是有效的 XML 快照")
+        }
+    }
+
+    private suspend fun publicResourceText(raw: String): String {
         val url = bangumiCover(raw).toHttpUrl()
         require(url.scheme == "https" && url.username.isEmpty() && url.password.isEmpty() && url.port == 443 &&
             listOf("hdslb.com", "bilibili.com").any { url.host == it || url.host.endsWith(".$it") })
@@ -175,17 +185,17 @@ internal class BangumiApi(
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(BangumiException("字幕下载失败，请重试"))
+                    if (continuation.isActive) continuation.resumeWithException(BangumiException("附加资源下载失败，请重试"))
                 }
                 override fun onResponse(call: Call, response: Response) {
                     val result = runCatching { response.use {
-                        if (!it.isSuccessful) throw BangumiException("字幕请求失败（HTTP ${it.code}）")
-                        val source = it.body?.source() ?: throw BangumiException("字幕为空")
-                        if (source.request(4_194_305)) throw BangumiException("字幕超过大小限制")
-                        JSONObject(source.readUtf8())
+                        if (!it.isSuccessful) throw BangumiException("附加资源请求失败（HTTP ${it.code}）")
+                        val source = it.body?.source() ?: throw BangumiException("资源为空")
+                        if (source.request(4_194_305)) throw BangumiException("附加资源超过 4 MB 大小限制")
+                        decodeBiliPublicResource(source.readByteArray(), it.header("Content-Encoding").orEmpty())
                     } }
                     if (continuation.isActive) result.fold({ continuation.resume(it) }, {
-                        continuation.resumeWithException(BangumiException("字幕下载或解析失败"))
+                        continuation.resumeWithException(if (it is BangumiException) it else BangumiException("附加资源下载或解析失败"))
                     })
                 }
             })
@@ -199,6 +209,13 @@ internal class BangumiApi(
                 .also { instance = it }
         }
     }
+}
+
+internal fun bangumiRequestCookie(account: String, anonymousBuvid: String): String {
+    // 同名 Cookie 会使 API 与浏览器会话身份不一致；保留导入的账号会话标识。
+    val hasBuvid = account.split(';').any { it.substringBefore('=').trim() == "buvid3" }
+    return listOf(account, if (!hasBuvid && anonymousBuvid.isNotBlank()) "buvid3=$anonymousBuvid" else "")
+        .filter(String::isNotBlank).joinToString("; ")
 }
 
 internal fun bangumiMixinKey(image: String, sub: String): String {

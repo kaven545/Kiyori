@@ -14,9 +14,12 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +59,12 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
     var ownerUid by rememberSaveable { mutableLongStateOf(-1) }
     var savedShelf by rememberSaveable { mutableStateOf("") }
     var savedFolder by rememberSaveable { mutableLongStateOf(0) }
+    var listQuery by rememberSaveable { mutableStateOf("") }
+    val libraryGridState = rememberLazyGridState()
+    val detailState = rememberSaveableStateHolder()
+    val detailStateKey = "$target:${account?.uid}:${account?.verifiedAt}"
+    DisposableEffect(detailStateKey) { onDispose { detailState.removeState(detailStateKey) } }
+    LaunchedEffect(state.shelf, state.folder?.key) { libraryGridState.scrollToItem(0) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         try { accountRepository.load() } catch (c: CancellationException) { throw c }
@@ -91,6 +100,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
         catch (e: Exception) { detailError = bangumiError(e) }
     }
     fun openShelf(shelf: BiliShelf?, folder: BiliItem? = null) {
+        listQuery = ""
         savedShelf = shelf?.name.orEmpty(); savedFolder = folder?.folderId ?: 0
         controller.open(shelf, folder)
     }
@@ -124,7 +134,9 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                 target.isNotBlank() -> {
                     val current = detail
                     if (current != null) key(target, account?.uid, account?.verifiedAt) {
-                        BiliDetailContent(current, api, active, onDownloads = { downloads = true })
+                        detailState.SaveableStateProvider(detailStateKey) {
+                            BiliDetailContent(current, api, active, onDownloads = { downloads = true })
+                        }
                     } else if (detailError != null) BiliError(detailError!!) { detailVersion++ }
                     else CircularProgressIndicator(Modifier.align(Alignment.Center))
                 }
@@ -132,7 +144,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                     item {
                         ElevatedCard(modifier = Modifier.fillMaxWidth(), onClick = { login = true }) {
                             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                if (profile?.avatar?.isNotBlank() == true) AsyncImage(profile!!.avatar, "账号头像", Modifier.size(48.dp))
+                                if (profile?.avatar?.isNotBlank() == true) AsyncImage(profile!!.avatar, "账号头像", Modifier.size(56.dp).clip(CircleShape))
                                 else Icon(Icons.Outlined.AccountCircle, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                                 Column(Modifier.weight(1f)) {
                                     Text(account?.name ?: "登录哔哩哔哩", style = MaterialTheme.typography.titleLarge)
@@ -173,9 +185,15 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                     }
                     item { Text("选择内容后可播放或下载视频、音频与字幕。资源质量以当前账号实际权限为准。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                else -> LazyVerticalGrid(columns = GridCells.Adaptive(155.dp), contentPadding = PaddingValues(16.dp),
+                else -> LazyVerticalGrid(columns = GridCells.Adaptive(155.dp), state = libraryGridState, contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(state.items, key = { it.key }) { item ->
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        OutlinedTextField(listQuery, { listQuery = it }, label = { Text("筛选已加载内容（${state.items.size}）") },
+                            singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth())
+                    }
+                    val visibleItems = state.items.filter { it.title.contains(listQuery, true) || it.description.contains(listQuery, true) }
+                    if (visibleItems.isEmpty() && listQuery.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) { Text("已加载内容中没有匹配项，可以继续加载更多", style = MaterialTheme.typography.bodySmall) }
+                    items(visibleItems, key = { it.key }) { item ->
                         OutlinedCard(onClick = {
                             when {
                                 item.folderId > 0 -> openShelf(BiliShelf.FOLDERS, item)

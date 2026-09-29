@@ -32,6 +32,28 @@ class BrowserDownloadTransportTest {
     }
 
     @Test
+    fun `explicit GET probe supports signed CDN that rejects HEAD`() {
+        val calls = AtomicInteger()
+        LoopbackServer().use { server ->
+            server.handle("/signed-media") { exchange ->
+                calls.incrementAndGet()
+                if (exchange.requestMethod == "HEAD") exchange.respond(404)
+                else {
+                    assertEquals("bytes=0-0", exchange.requestHeaders.getFirst("Range"))
+                    exchange.respond(206, byteArrayOf(0), mapOf("Content-Range" to "bytes 0-0/1024", "Content-Type" to "video/mp4"))
+                }
+            }
+            server.start()
+            newTransport().use { transport ->
+                val result = transport.probe(server.url("/signed-media"), useRangeRequest = true)
+                assertEquals(1024L, result.contentLength)
+                assertTrue(result.acceptsRanges)
+                assertEquals(1, calls.get())
+            }
+        }
+    }
+
+    @Test
     fun `HEAD metadata is returned without a range probe`() {
         val requestCount = AtomicInteger()
         LoopbackServer().use { server ->

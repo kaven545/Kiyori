@@ -157,8 +157,11 @@ internal class BrowserDownloadTransport(
     internal fun probe(
         url: String,
         headers: Map<String, String> = emptyMap(),
+        useRangeRequest: Boolean = false,
     ): BrowserDownloadProbeResult =
-        executeWithRetry(operation = "probe", targetUrl = url) { probeOnce(url, headers) }
+        executeWithRetry(operation = "probe", targetUrl = url) {
+            if (useRangeRequest) probeWithRange(url, headers, headResult = null) else probeOnce(url, headers)
+        }
 
     private fun probeOnce(
         url: String,

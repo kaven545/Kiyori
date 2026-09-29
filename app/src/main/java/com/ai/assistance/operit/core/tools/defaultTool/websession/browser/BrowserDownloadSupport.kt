@@ -1853,7 +1853,10 @@ internal class BrowserDownloadManager private constructor(
                 return
             }
             createBrowserDownloadTransport(originalTask).use { transport ->
-                val probe = transport.probe(originalTask.sourceUrl.orEmpty(), originalTask.headers)
+                // Bilibili 签名 CDN 的 HEAD 可返回 404，而同一 URL 的 GET 正常。
+                // 明确采用实际下载方法做探测，不通过错误重试或改写 CDN 掩盖问题。
+                val probe = transport.probe(originalTask.sourceUrl.orEmpty(), originalTask.headers,
+                    useRangeRequest = originalTask.sessionId?.startsWith("bilibili:") == true)
                 currentCoroutineContext().ensureActive()
                 updateTaskProbeMimeType(taskId, probe.mimeType)
                 if (

@@ -16,7 +16,7 @@ internal class BiliLibraryActions(private val context: Context, private val api:
         val ext = if (mode == BiliDownloadMode.AUDIO) "m4a" else "mp4"
         return BrowserDownloadManager.getInstance(context).startHttpDownload(
             sessionId = "bilibili:${part.key}", url = validateBangumiMediaUrl(primary.url),
-            suggestedFileName = "${biliFileName(detail.title)}_${biliFileName(part.title)}_${mode.name.lowercase()}.$ext",
+            suggestedFileName = "${biliFileName(detail.title)}_${biliFileName(part.title)}_${primary.id}_${primary.codecFamily}_${mode.name.lowercase()}.$ext",
             mimeType = if (mode == BiliDownloadMode.AUDIO) "audio/mp4" else "video/mp4",
             headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to part.referer),
             companionAudioUrl = if (mode == BiliDownloadMode.MERGED) audio?.url else null,
@@ -33,6 +33,28 @@ internal class BiliLibraryActions(private val context: Context, private val api:
             ).id
         }
     }
+    suspend fun danmaku(detail: BiliDetail, part: BiliPart): String {
+        val xml = api.danmaku(part)
+        return withContext(Dispatchers.IO) {
+            BrowserDownloadManager.getInstance(context).startInlineDownload(
+                sessionId = "bilibili:${part.key}", type = "inline",
+                suggestedFileName = "${biliFileName(detail.title)}_${biliFileName(part.title)}_danmaku.xml",
+                mimeType = "application/xml", bytes = xml.toByteArray(Charsets.UTF_8), sourceUrl = part.referer,
+            ).id
+        }
+    }
+    fun cover(detail: BiliDetail, part: BiliPart): String {
+        val uri = java.net.URI(detail.cover)
+        val host = uri.host?.lowercase().orEmpty()
+        require(uri.scheme in setOf("https", "http") && uri.userInfo == null && uri.port in setOf(-1, 80, 443) &&
+            (host == "hdslb.com" || host.endsWith(".hdslb.com"))) { "封面地址不受支持" }
+        return BrowserDownloadManager.getInstance(context).startHttpDownload(
+            sessionId = "bilibili:${part.key}", url = detail.cover,
+            mimeType = null,
+            suggestedFileName = "${biliFileName(detail.title)}_cover.${uri.path.substringAfterLast('.', "jpg").takeIf { it in setOf("jpg", "png", "webp", "jpeg") } ?: "jpg"}",
+            headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to part.referer),
+        ).id
+    }
     fun play(detail: BiliDetail, part: BiliPart, video: BiliStream, audio: BiliStream?) {
         fun request(p: BiliPart, v: BiliStream, a: BiliStream?) = PlayerMediaRequest(
             "bili-${p.key}-${System.nanoTime()}", v.url, "${detail.title} · ${p.title}",
@@ -44,7 +66,7 @@ internal class BiliLibraryActions(private val context: Context, private val api:
                 PlayerMediaRequest("bili-${p.key}", p.referer, "${detail.title} · ${p.title}", source = PlayerMediaSource.BILIBILI, persistPlaybackHistory = false)
             base.copy(resolveForPlayback = {
                 val streams = api.streams(p, video.id)
-                val v = streams.video.firstOrNull { it.id == streams.quality && it.codec == video.codec }
+                val v = streams.video.firstOrNull { it.id == streams.quality && it.codecFamily == video.codecFamily }
                     ?: streams.video.firstOrNull { it.id == streams.quality } ?: throw BangumiException("当前分集没有可播放视频")
                 request(p, v, streams.audio.firstOrNull { it.id == audio?.id } ?: streams.audio.firstOrNull())
             })

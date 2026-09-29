@@ -73,16 +73,24 @@ internal class BiliLibraryApi(private val api: BangumiApi) {
         val pgc = parseBangumiReference(target)
         if (pgc != null) {
             val data = api.get("/pgc/view/web/season", mapOf((if (pgc.episode) "ep_id" else "season_id") to "${pgc.id}")).getJSONObject("result")
-            val parts = (data.optJSONArray("episodes").objects() + data.optJSONArray("section").objects().flatMap { it.optJSONArray("episodes").objects() }).map {
+            val episodes = data.optJSONArray("episodes").objects().map { it to "正片" } + data.optJSONArray("section").objects()
+                .flatMap { section -> section.optJSONArray("episodes").objects().map { it to section.text("title") } }
+            val parts = episodes.map { (it, section) ->
                 BiliPart(it.optLong("cid"), listOf(it.text("title"), it.text("long_title")).filter(String::isNotBlank).joinToString(" · "),
-                    it.optLong("aid"), it.text("bvid"), it.optLong("ep_id", it.optLong("id")))
+                    it.optLong("aid"), it.text("bvid"), it.optLong("ep_id", it.optLong("id")),
+                    duration = it.optLong("duration") / 1000, section = section)
             }.filter { it.cid > 0 && it.epId > 0 }.distinctBy { it.key }
-            return BiliDetail(data.text("title"), bangumiCover(data.text("cover")), data.text("evaluate"), parts)
+            return BiliDetail(data.text("title"), bangumiCover(data.text("cover")), data.text("evaluate"), parts,
+                statistics = parseBangumiSeason(data).statistics, selectedPart = biliSelectedPart(target, parts))
         }
         val reference = biliVideoReference(target) ?: throw BangumiException("请输入 BV / av / ss / ep 号或哔哩哔哩、b23.tv 链接")
         val data = api.signed("/x/web-interface/wbi/view", mapOf(reference)).getJSONObject("data")
-        return BiliDetail(data.text("title"), bangumiCover(data.text("pic")), data.text("desc"),
-            biliUgcParts(data))
+        val parts = biliUgcParts(data)
+        val stat = data.optJSONObject("stat") ?: JSONObject()
+        return BiliDetail(data.text("title"), bangumiCover(data.text("pic")), data.text("desc"), parts,
+            author = data.optJSONObject("owner")?.text("name").orEmpty(),
+            statistics = listOf("播放" to "view", "点赞" to "like", "投币" to "coin", "收藏" to "favorite")
+                .joinToString(" · ") { (label, key) -> "$label ${stat.optLong(key)}" }, selectedPart = biliSelectedPart(target, parts))
     }
     suspend fun streams(part: BiliPart, quality: Int = 127): BiliStreams {
         val params = mapOf("cid" to "${part.cid}", "qn" to "$quality", "fnval" to "4048", "fnver" to "0", "fourk" to "1")
@@ -99,4 +107,5 @@ internal class BiliLibraryApi(private val api: BangumiApi) {
         }
     }
     suspend fun subtitleText(subtitle: BiliSubtitle, format: BiliSubtitleFormat) = biliSubtitleText(api.subtitleBody(subtitle.url), format)
+    suspend fun danmaku(part: BiliPart) = api.danmaku(part.cid)
 }

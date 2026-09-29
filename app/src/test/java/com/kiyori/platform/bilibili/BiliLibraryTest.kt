@@ -85,6 +85,36 @@ class BiliLibraryTest {
         assertThrows(BangumiException::class.java) { parseBiliStreams(JSONObject("""{"dash":{"video":[{"baseUrl":"http://localhost/a"}]}}""")) }
         assertThrows(BangumiException::class.java) { parseBiliStreams(JSONObject("""{"durl":[{}]}""")) }
     }
+    @Test fun mcdn8082ResourceUrlsAreAllowedButOpenPortsAndHostsAreRejected() {
+        assertEquals("https://xy1.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/a?deadline=1",
+            validateBangumiMediaUrl("https://xy1.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/a?deadline=1"))
+        assertThrows(BangumiException::class.java) { validateBangumiMediaUrl("https://xy1.mcdn.bilivideo.cn:8082/other/a") }
+        assertThrows(BangumiException::class.java) { validateBangumiMediaUrl("https://xy1.mcdn.bilivideo.cn:8443/v1/resource/upgcxcode/a") }
+        assertThrows(BangumiException::class.java) { validateBangumiMediaUrl("https://evil.example:8082/v1/resource/upgcxcode/a") }
+    }
+    @Test fun importedBuvidWinsOverAnonymousSessionCookie() {
+        assertEquals("SESSDATA=x; buvid3=account", bangumiRequestCookie("SESSDATA=x; buvid3=account", "anonymous"))
+        assertEquals("SESSDATA=x; buvid3=anonymous", bangumiRequestCookie("SESSDATA=x", "anonymous"))
+    }
+    @Test fun shareLinksSelectRequestedEpisodeOrPageAndRetainPageReferer() = runBlocking {
+        val api = api { req -> if (req.url.encodedPath.contains("season"))
+            """{"code":0,"result":{"title":"剧","episodes":[{"id":1,"cid":11},{"id":2,"cid":22}]}}"""
+            else """{"code":0,"data":{"aid":3,"bvid":"BV1xx411c7mD","pages":[{"cid":11,"page":1},{"cid":22,"page":2}]}}"""
+        }
+        assertEquals(1, api.detail("ep2").selectedPart)
+        val detail = api.detail("https://www.bilibili.com/video/BV1xx411c7mD?p=2")
+        assertEquals(1, detail.selectedPart)
+        assertTrue(detail.parts[detail.selectedPart].referer.endsWith("?p=2"))
+        assertEquals(0, biliSelectedPart("BV1xx411c7mD?p=999", detail.parts))
+    }
+    @Test fun mixedCdnStreamsKeepAllQualityAndCodecChoices() {
+        val parsed = parseBiliStreams(JSONObject("""{"quality":112,"dash":{"video":[{"id":112,"codecs":"avc1.640033","baseUrl":"https://a.bilivideo.com/a"},{"id":112,"codecs":"av01.0","baseUrl":"https://xy1.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/a"}],"audio":[{"id":30280,"codecs":"mp4a.40.2","bandwidth":192000,"baseUrl":"https://xy2.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/b"}]}}"""))
+        assertEquals(2, parsed.video.size)
+        assertEquals("AVC / H.264", parsed.video.first().codecLabel)
+        assertEquals("高品质 · 192 kbps", parsed.audio.single().label)
+        val error = assertThrows(BangumiException::class.java) { validateBangumiMediaUrl("https://a.bilivideo.com/private signed-token") }
+        assertFalse(error.message.orEmpty().contains("signed-token"))
+    }
     @Test fun ugcCollectionKeepsEpisodeIdentityAndDeduplicatesCurrentPage() {
         val parts = biliUgcParts(JSONObject("""{"aid":1,"bvid":"BV1xx411c7mD","pages":[{"cid":11,"page":1}],"ugc_season":{"sections":[{"episodes":[{"aid":1,"bvid":"BV1xx411c7mD","cid":11},{"aid":2,"bvid":"BV2xx411c7mD","pages":[{"cid":22,"page":1},{"cid":23,"page":2}]}]}]}}"""))
         assertEquals(listOf(11L, 22L, 23L), parts.map { it.cid })
@@ -108,6 +138,27 @@ class BiliLibraryTest {
         api.subtitleBody("https://aisubtitle.hdslb.com/a.json")
         try { api.subtitleBody("https://hdslb.com.evil.test/a"); fail() } catch (_: IllegalArgumentException) { }
         assertEquals(1, calls)
+    }
+    @Test fun danmakuUsesFixedPublicEndpointWithoutCredential() = runBlocking {
+        val api = BangumiApi({ "private-fixture" }, OkHttpClient.Builder().addInterceptor { chain ->
+            assertEquals("comment.bilibili.com", chain.request().url.host)
+            assertEquals("/123.xml", chain.request().url.encodedPath)
+            assertNull(chain.request().header("Cookie"))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+                .body("<?xml version=\"1.0\"?><i><d p=\"0,1,25\">测试</d></i>".toResponseBody()).build()
+        }.build())
+        assertTrue(api.danmaku(123).contains("测试"))
+    }
+    @Test fun publicResourcesDecodeBothDeflateEnvelopesAndRejectExpansionBombs() {
+        fun compressed(text: String, raw: Boolean): ByteArray {
+            val output = java.io.ByteArrayOutputStream()
+            java.util.zip.DeflaterOutputStream(output, java.util.zip.Deflater(6, raw)).use { it.write(text.toByteArray()) }
+            return output.toByteArray()
+        }
+        val xml = "<?xml version=\"1.0\"?><i><d>中文</d></i>"
+        for (raw in listOf(false, true)) assertEquals(xml, decodeBiliPublicResource(compressed(xml, raw), "deflate"))
+        assertEquals(xml, decodeBiliPublicResource(xml.toByteArray(), ""))
+        assertThrows(BangumiException::class.java) { decodeBiliPublicResource(compressed("a".repeat(4_194_305), true), "deflate") }
     }
     @Test fun switchAccountDiscardsUncancellablePrivateResults() = runTest {
         val old = CompletableDeferred<BiliPage>()
