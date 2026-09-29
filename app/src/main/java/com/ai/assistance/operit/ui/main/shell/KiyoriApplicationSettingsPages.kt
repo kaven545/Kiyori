@@ -420,6 +420,9 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                 )
             }
         }
+        item(key = "bilibili_account") {
+            KiyoriBilibiliAccountSection()
+        }
     }
 
     if (showGitHubLogin) {

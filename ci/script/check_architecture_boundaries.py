@@ -427,6 +427,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "browser/WebSessionBrowserScreen.kt",
     },
     "KiyoriSettingsTheme": {
+        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriBilibiliAccountSection.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
@@ -452,6 +453,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "KiyoriSettingsWorkspacePage.kt",
     },
     "LocalKiyoriSettingsColors": {
+        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriBilibiliAccountSection.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"

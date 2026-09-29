@@ -4,6 +4,8 @@
 
 ## 根与领域
 
+设置首页“我的账号”提供 GitHub 与哔哩哔哩连接。哔哩哔哩支持扫码、Cookie 与普通浏览器显式导入，账号所有权、生命周期和隐私边界见 [产品账号契约](bilibili_account.md)。
+
 | 组件 | 职责 |
 | --- | --- |
 | `KiyoriApplication` | Application 装配入口 |

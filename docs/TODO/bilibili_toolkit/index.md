@@ -5,10 +5,27 @@ status: verification_pending
 
 # 哔哩哔哩工具包内置 ToolPkg
 
+## 2026-09-29 产品账号登录
+
+- 目标：设置首页 → 我的账号新增哔哩哔哩扫码、手动 Cookie、Kiyori 普通浏览器一键导入；为后续原生工具建立唯一账号 owner。
+- 基线：干净 `main@637355c689cc08f77b6a80534fe6782bf77aedb4`；本轮授权提交推送。
+- 参考：`xiaomiao-player@52c086cd5bab58cc9f10c13db5e38f299a120f95` 的 `bili_auth_service.dart`、`bili_account.dart`、`bili_credential_store.dart`、`bili_login_page.dart` 与 `bili_app_sign.dart`；`bilibilias@c8881c1bfc9a4368047a4c4e4000fb2ca8da8cac` 的 `QRCodeLoginViewModel`、`CookieLoginViewModel`、`BILIBILITVAPIService`。用户已更正参考项目，`mpv-android` 不属于最终依据。
+- 协议决策：采用 TV 扫码响应 JSON 中的 `cookie_info.cookies`，随后使用 `nav` 验证；不依赖网页通道的跨域 ticket 或 `Set-Cookie`。UI 采用 Kiyori 现有设置组件与语义颜色，二维码由已有 ZXing 本地编码。
+- 非目标：不开发后续工具箱工具、不改变现有 AI ToolPkg 的私密环境变量授权来源、不修改参考仓库、不操作真实账号或设备、不发布 Release。
+- 阶段：参考调查、实现、边界测试与 Debug APK 核验完成；以独立提交交付 `main`。设备扫码确认、同机唤起、浏览器导入与 Keystore 重启恢复保持 `verification_pending`。
+- 风险与回滚：平台接口及客户端扫码支持可能变化；风控/网络失败明确停止，不自动换通道。登录先验证后原子写入，失败保留旧账号。独立提交可回退；新增 no-backup 加密文件不会修改浏览器和已有插件配置。
+- 验证计划：Cookie 注入/编码、TV 签名与状态、取消/并发、失败不覆盖、退出持久化；定向 JVM 测试、文档与架构检查、串行 Debug APK、新鲜候选克隆及远端 ref 核对。
+- 长期契约与用户说明见 [哔哩哔哩产品账号](../../doc-src/contracts/bilibili_account.md)。下文关于“只配置环境变量”的说明仅适用于已有 AI ToolPkg。
+- 本地验证（2026-09-29，Asia/Shanghai）：`:app:testDebugUnitTest --tests 'com.kiyori.platform.accounts.bilibili.*' :app:assembleDebug --no-daemon --console=plain` 成功（1m43s，245 tasks）；三个 suite 共 18 项，零失败/错误/跳过。主题消费者正反夹具两项通过；完整架构检查、正式准备检查、543 文件文档检查与 `git diff --check` 通过。错误命令参数及首次缺失消费登记已纠正，未禁用检查。
+- 在线协议证据：不带账号 Cookie 的 TV `auth_code` 请求返回 HTTP 200、业务码 0、存在 auth_code，二维码域名为 `passport.bilibili.com`。未扫描、登录或操作真实账号；该证据不能替代确认后 Cookie 下发及 `nav` 实测。
+- 最终 APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-29 20:14:18 +08:00，588,968,074 bytes；SHA-256 `0a5a425b83b9d34e1e51ad9ca38a299d8eb594a9b1973f0e8018712ad8a2d417`。`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36，V2 签名与 16 KiB ZIP 对齐通过；DEX 包含新增账号 owner、UI 与控制器，ripgrep/shell launcher 存在，无 `libsudo.so`。
+- 现场验收队列：普通浏览器已有登录一键导入、失效 Cookie 不覆盖原账号、扫码等待/确认/过期、同机确认后返回、关闭面板取消、横竖屏/大字体/深浅色、进程重启读取加密账号、移除后重启不恢复。未运行设备、完整 Lint、Release 或远端 CI。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>
 
+- [2026-09-29 产品账号登录](#2026-09-29-产品账号登录)
 - [目标与权威边界](#目标与权威边界)
 - [产品状态与非目标](#产品状态与非目标)
 - [已核对事实](#已核对事实)

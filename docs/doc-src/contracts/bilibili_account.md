@@ -1,0 +1,34 @@
+# 哔哩哔哩产品账号
+
+## 使用入口
+
+设置首页 → 我的账号 → 哔哩哔哩账号。原有 GitHub 账号不受影响。
+
+- **扫码登录**：获取二维码，用哔哩哔哩官方客户端扫描并确认。同一手机可点“打开哔哩哔哩确认”；未安装官方客户端时显示提示。国际版客户端可能不支持 TV 确认。
+- **Cookie 登录**：粘贴包含 `SESSDATA` 的单行 Cookie 请求头，点击“验证并登录”。输入默认遮蔽，不自动读取剪贴板、不写入界面恢复状态。
+- **从 Kiyori 浏览器获取并登录**：先在 Kiyori 的普通浏览模式登录哔哩哔哩，再点击此按钮。仅取默认 WebView CookieManager 中 `https://www.bilibili.com/` 的 Cookie；不读取无痕 Profile、外部浏览器或其他应用数据，不改变浏览器的登录状态。
+- 已连接时显示昵称、UID、等级、会员与上次验证时间，可重新验证、重新登录以切换账号、移除本地账号。移除只删除产品账号，不向远端登出，不影响浏览器或官方客户端。
+
+## 所有权与凭据
+
+`BilibiliAccountRepository` 是产品账号唯一所有者。Compose 只消费不含凭据的 `StateFlow<BilibiliAccount?>`；登录控制器仅管理一次可见面板的操作，不持久化第二份账号。
+
+账号与凭据通过 Android Keystore AES-256-GCM 加密并以 `AtomicFile` 写入 `noBackupFilesDir/accounts/bilibili.v1`。每次写入由 Keystore 生成新 IV，固定版本 AAD 绑定格式；不导出、不备份。解密或持久化失败明确显示，用户可移除损坏的本地记录后重新登录。
+
+Cookie 仅保留 `SESSDATA / bili_jct / DedeUserID / DedeUserID__ckMd5 / sid`，保留原始编码，拒绝换行、冲突字段和超长输入；扫码从 JSON Cookie 数组取值。不会将账号凭据写入日志、异常原文、URL、脚本环境、工具结果或公共下载参数。
+
+未来原生工具在宿主内部复用该仓库，必须自行定义目标 URL、方法、能力授权和凭据发送白名单，不能向脚本暴露凭据。现有 `com.kiyori.bilibili_toolkit` 继续使用用户显式配置的私密 `BILIBILI_COOKIE`；产品账号登录不自动把授权传播到插件，后续统一须单独明确迁移语义。
+
+## 登录协议与生命周期
+
+- TV 生成：`POST https://passport.bilibili.com/x/passport-tv-login/qrcode/auth_code`；TV 轮询：同域 `/x/passport-tv-login/qrcode/poll`。排序签名参数按参考项目放入 query，空表单 POST；公开客户端协议常量不是用户凭据。
+- 顶层 `code`：`86101` 等待、`86090` 待确认、`86038` 过期、`0` 成功。成功后从 `cookie_info.cookies` 提取 Cookie，并请求 `https://api.bilibili.com/x/web-interface/nav` 验证 `isLogin` 与有效 UID，再原子保存。当前仅消费 Web Cookie，不保存尚无使用者的 access/refresh token。
+- 所有请求走 `APP_SERVICES` 应用网络路由；关闭自动重定向和连接重试，20 秒请求超时、256 KiB 响应上限。未知状态、风控与网络失败停止并显示错误，不静默切换登录通道或直连。
+- 二维码本机生成，最多三分钟，每三秒串行轮询。刷新/切换/关闭撤销旧请求并校验代际。进入后台取消网络轮询；回到前台继续检查同一个未过期二维码，期限不延长。
+- 登录验证与写入受同一互斥锁保护，验证取消不提交；一旦开始原子提交，文件与状态一起完成。新凭据验证失败或保存失败均保持旧账号。刷新只有明确未登录才标记失效，网络失败保留原记录并报错。
+
+## 参考与验收
+
+协议、状态与同机确认路径参考小喵 Player（GPL-3.0）与 BILIBILIAS（Apache-2.0），精确提交、文件及验证证据见 [专项记录](../../TODO/bilibili_toolkit/index.md)。实现沿用 Kiyori 的 Kotlin、OkHttp、设置主题及本地加密边界，不引入 Flutter、Ktor 或新运行时。
+
+浏览器 Cookie 读取依据 [Android CookieManager API](https://developer.android.com/reference/android/webkit/CookieManager#getCookie(java.lang.String))。自动化验证不代替真实账号、Android Keystore、同机客户端与设备视觉验收；待验收项在专项中保留 `verification_pending`。

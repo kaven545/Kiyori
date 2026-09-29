@@ -1,5 +1,9 @@
 # 架构边界控制面
 
+2026-09-29 哔哩哔哩账号：新增 `KiyoriBilibiliAccountSection` 对 `KiyoriSettingsTheme` 与
+`LocalKiyoriSettingsColors` 的精确消费者登记及正向夹具。账号由独立领域仓库持有，
+UI 复用现有设置主题，浏览器普通 Profile 与插件授权来源保持原所有权，不放宽包级边界。
+
 2026-09-29 音乐下载歌曲行：`MusicDownloads` 复用共享音乐抽屉及现有语义图标色，
 新增该文件的 `KiyoriSemanticTone` 精确消费者与正向夹具；生产消费者 82 → 83、import 141 → 142，不扩大包级允许范围。
 下载任务仍由 `BrowserDownloadManager` 持有，本地资料投影不建立第二份曲库。
