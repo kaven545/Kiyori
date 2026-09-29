@@ -129,15 +129,29 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
         }
     }
     val localIndex = catalog?.allIndex
-    val local by produceState(emptyList<MusicTrack>(), localIndex, localQuery) {
-        value = withContext(Dispatchers.Default) {
-            localIndex?.byCategory?.get(FileManagerCategory.AUDIO).orEmpty().asSequence()
-                .filter { !it.fullPath.isNullOrBlank() && it.name.contains(localQuery.trim(), true) }.map { file ->
-                    MusicTrack(file.fullPath.orEmpty(), "local", file.displayName.substringBeforeLast('.'), album = "",
-                        localUri = Uri.fromFile(java.io.File(file.fullPath ?: "")).toString())
-                }.toList()
+    var localRevision by remember { mutableIntStateOf(0) }
+    val downloadTasks = rememberMusicDownloads(workspace.tab in setOf("本地音乐", "下载管理") && !settingsOpen)
+    val completedDownloads = remember(downloadTasks) { musicCompletedDownloads(downloadTasks) }
+    val downloadedFiles = remember(downloadTasks) {
+        downloadTasks.filter { it.status == com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadStatus.COMPLETED && musicDownloadTrack(it) != null }
+            .mapNotNull { task -> musicDownloadLocation(task)?.let { musicLocalFile(it, task.fileName) } }
+    }
+    val localInputs by produceState(emptyList<MusicTrack>(), localIndex, downloadedFiles, localRevision) {
+        value = withContext(Dispatchers.IO) {
+            val indexed = localIndex?.byCategory?.get(FileManagerCategory.AUDIO).orEmpty()
+                .filter { !it.fullPath.isNullOrBlank() }.map { file ->
+                    musicLocalFile(Uri.fromFile(java.io.File(file.fullPath!!)).toString(), file.displayName)
+                }
+            // 下载完成后无需等待文件索引扫描；SAF 文档也进入同一本地列表。
+            (indexed + downloadedFiles.filter { musicLocalReadable(context, it.localUri) })
+                .distinctBy { musicLocationKey(it.localUri) }
         }
     }
+    val localTags = rememberMusicLocalTags(localInputs, workspace.tab in setOf("本地音乐", "下载管理") && !settingsOpen, localRevision)
+    val localLibrary = remember(localInputs, localTags, completedDownloads, workspace.loaded, workspace.localMatchRevision) {
+        localInputs.map { raw -> workspace.localLibraryTrack(localTags[raw.localUri] ?: raw, completedDownloads[musicLocationKey(raw.localUri)]) }
+    }
+    val local = remember(localLibrary, localQuery) { localLibrary.filter { musicLocalSearch(it, localQuery) } }
     val selectedList = workspace.playlists.firstOrNull { it.id == workspace.selectedList }
     val sourceTracks = when (workspace.tab) { "本地音乐" -> local; "我的列表" -> selectedList?.tracks ?: workspace.favorites; "播放历史" -> workspace.history; else -> if (workspace.catalogEntry != null) workspace.catalogTracks else workspace.results }
     val tracks = remember(sourceTracks, listFilter, listOrder) { projectMusicTracks(sourceTracks, listFilter, listOrder) }
@@ -218,7 +232,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                             val online = workspace.tab == "搜索"
                             KiyoriSearchField(if (online) workspace.query else localQuery,
                                 { if (online) workspace.updateQuery(it) else localQuery = it }, singleLine = true,
-                                placeholder = { Text(if (online) "搜索${workspace.searchType.label}" else "搜索本地音乐文件") },
+                                placeholder = { Text(if (online) "搜索${workspace.searchType.label}" else "搜索歌名、歌手、专辑或文件名") },
                                 leadingWidth = if (online) null else 30.dp,
                                 contentPadding = PaddingValues(start = if (online) 6.dp else 11.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
                                 leadingSpacing = if (online) 4.dp else 8.dp,
@@ -234,8 +248,10 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                             if (online && workspace.searchType in setOf(MusicSearchType.ALBUM, MusicSearchType.ARTIST)) Text("${workspace.searchType.label}搜索来自网易音乐", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (!online) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("文件管理索引 · ${local.size} 首", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                                TextButton(onClick = { catalog?.refresh() }, enabled = catalog?.loading != true) { Text("刷新") }
+                                Text("本地歌曲 · ${local.size} 首", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                                TextButton(onClick = { localRevision++; catalog?.refresh() }, enabled = catalog?.loading != true) {
+                                    Text(if (catalog?.loading == true) "扫描中" else "刷新")
+                                }
                             }
                         }
                         if (workspace.tab == "排行榜") Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -297,7 +313,9 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         workspace.catalogError?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
                             TextButton(onClick = { workspace.loadCatalog(more = workspace.catalogTracks.isNotEmpty()) }) { Text("重试加载") } }
                         workspace.notice?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary) }
-                        if (workspace.tab == "下载管理") MusicDownloads(Modifier.weight(1f))
+                        if (workspace.tab == "下载管理") MusicDownloads(workspace, downloadTasks, localTags,
+                            currentUri = MusicWorkspace.track(music.queue.getOrNull(music.index))?.localUri,
+                            onPlay = { play(listOf(it), 0) }, onSongMenu = { menuTrack = it }, modifier = Modifier.weight(1f))
                         else Box(Modifier.weight(1f).fillMaxWidth()) {
                         val listState = if (workspace.catalogEntry == null) resultListState else detailListState
                         val inCatalog = workspace.catalogEntry != null
@@ -356,7 +374,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
         }
         if (queue) MusicQueueSheet(session, onDismiss = { queue = false })
         downloadTrack?.let { MusicDownloadDrawer(it, workspace, onDismiss = { downloadTrack = null }) }
-        commentsTrack?.let { MusicCommentsDrawer(workspace.localDetails[it.localUri]?.online ?: it, onDismiss = { commentsTrack = null }) }
+        commentsTrack?.let { MusicCommentsDrawer(workspace.relatedOnlineTrack(it) ?: it, onDismiss = { commentsTrack = null }) }
         menuTrack?.let { track ->
             MusicDrawer(track.title, onDismiss = { menuTrack = null }) { close ->
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -442,7 +460,8 @@ private data class MusicRemovalRequest(val tab: String, val listId: String?, val
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selected: Boolean, onClick: () -> Unit,
-    onMore: () -> Unit, onLongClick: () -> Unit, checked: Boolean? = null) {
+    onMore: () -> Unit, onLongClick: () -> Unit, checked: Boolean? = null,
+    status: String? = null, statusError: Boolean = false, progress: Float? = null) {
     // 不使用 ListItem 固定的左右/槽位间距，把剩余宽度全部交给歌名；操作仍保留 48dp 触摸区域。
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -452,7 +471,7 @@ internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selecte
                 Checkbox(checked, onCheckedChange = { onClick() }, modifier = Modifier.size(48.dp))
                 Spacer(Modifier.width(4.dp))
             } else if (workspace.flag("list.cover")) {
-                MusicCover(track.cover, Modifier.size(40.dp))
+                MusicCover(track.cover, Modifier.size(40.dp), track.localUri)
                 Spacer(Modifier.width(8.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -462,6 +481,10 @@ internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selecte
                     musicSourceLabel(track.source).takeIf { workspace.flag("list.source") }).joinToString(" · "),
                     fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                status?.let { Text(it, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (statusError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+                progress?.let { LinearProgressIndicator(progress = { it.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp).height(2.dp), drawStopIndicator = {}) }
             }
             if (workspace.flag("list.duration") && track.duration > 0) {
                 Text(musicTime(track.duration), Modifier.padding(start = 4.dp), fontSize = 11.sp,
@@ -475,10 +498,22 @@ internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selecte
 }
 
 @Composable
-internal fun MusicCover(url: String, modifier: Modifier = Modifier) {
+internal fun MusicCover(url: String, modifier: Modifier = Modifier, localUri: String = "") {
+    val context = LocalContext.current
+    // 本地内嵌封面仅为可见行读取，避免整库扫描把有界封面缓存逐项挤出。
+    val hasLocalFile = localUri.startsWith("file:") || localUri.startsWith("content:")
+    val artwork by produceState(if (hasLocalFile) "" else url, url, localUri) {
+        value = if (hasLocalFile) "" else url
+        if (hasLocalFile) {
+            val embedded = readLocalMusicTags(context, musicLocalFile(localUri, ""))
+            value = embedded.track.cover.ifBlank { url }
+        }
+    }
     Surface(modifier, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        if (url.isBlank()) Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.primary) }
-        else AsyncImage(url, "专辑封面", contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.primary)
+            if (artwork.isNotBlank()) AsyncImage(artwork, "专辑封面", Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
     }
 }
 

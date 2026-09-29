@@ -22,6 +22,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private val ready = CompletableDeferred<Unit>()
     private var document = JSONObject()
     private var localMatches = JSONObject()
+    var localMatchRevision by mutableIntStateOf(0); private set
     val localDetails = mutableStateMapOf<String, MusicLocalDetails>()
     private var localJob: Deferred<MusicLocalDetails>? = null
     private var localJobUri = ""
@@ -473,6 +474,27 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     }
     fun localTrack(track: MusicTrack?): MusicTrack? = track?.let { localDetails[it.localUri]?.track ?: it }
 
+    fun relatedOnlineTrack(track: MusicTrack): MusicTrack? {
+        if (track.localUri.isBlank()) return track
+        val saved = localMatches.optJSONObject(track.localUri)
+        if (saved?.optBoolean("disabled") == true) return null
+        return saved?.optJSONObject("track")?.let(MusicTrack::fromJson)
+            ?: localDetails[track.localUri]?.online
+            ?: JSONObject(track.info).optJSONObject("downloadTrack")?.let(MusicTrack::fromJson)
+    }
+
+    /** 列表投影只消费已保存的用户选择；不能抢占当前播放歌曲的资料协程。 */
+    fun localLibraryTrack(track: MusicTrack, downloaded: MusicTrack? = null): MusicTrack {
+        val saved = localMatches.optJSONObject(track.localUri)
+        if (saved?.optBoolean("disabled") == true) return track
+        val chosen = saved?.optJSONObject("track")?.let(MusicTrack::fromJson)
+        return when {
+            chosen != null && chosen.key != downloaded?.key -> mergeLocalMusic(track, chosen)
+            downloaded != null -> projectDownloadedMusic(track, downloaded)
+            else -> track
+        }
+    }
+
     fun openLocal(uri: String, name: String) {
         val track = MusicTrack(uri, "local", name.substringBeforeLast('.', name), localUri = uri)
         val session = PlayerSession.getInstance(context)
@@ -516,7 +538,9 @@ internal class MusicWorkspace private constructor(private val context: Context) 
                     catch (_: Exception) { message = "已关联歌曲，在线歌词获取失败，可重试" }
                 }
                 ensureActive()
-                val result = local.copy(track = online?.let { mergeLocalMusic(local.track, it) } ?: local.track,
+                val result = local.copy(track = online?.let {
+                    if (it == local.online) projectDownloadedMusic(local.track, it) else mergeLocalMusic(local.track, it)
+                } ?: local.track,
                     lyrics = lyrics, online = online, message = message.ifBlank {
                         if (disabled) "仅使用本地资料" else if (online != null) "已关联在线歌曲" else "使用本地资料"
                     })
@@ -541,6 +565,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         online?.let { record.put("track", it.json()) }
         if ((lyrics.first + lyrics.second).toByteArray().size <= 64 * 1024) record.put("lyrics", lyrics.first).put("translation", lyrics.second)
         localMatches.put(uri, record)
+        localMatchRevision++
         while (localMatches.length() > 32) localMatches.keys().asSequence().minByOrNull { localMatches.getJSONObject(it).optLong("updated") }?.let(localMatches::remove)
         persist()
     }

@@ -5,7 +5,6 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadManager
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -17,6 +16,20 @@ import kotlin.math.abs
 
 internal data class MusicLocalDetails(val track: MusicTrack, val lyrics: Pair<String, String> = "" to "",
     val online: MusicTrack? = null, val message: String = "", val loading: Boolean = false)
+
+private val musicArtworkLock = Any()
+
+internal suspend fun musicLocalReadable(context: Context, location: String): Boolean = withContext(Dispatchers.IO) {
+    val uri = Uri.parse(location)
+    try {
+        when (uri.scheme) {
+            "file" -> uri.path?.let { File(it).let { file -> file.isFile && file.canRead() } } == true
+            "content" -> context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } == true
+            else -> false
+        }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+    catch (_: Exception) { false }
+}
 
 internal fun musicIdentityText(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
     .lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
@@ -51,12 +64,10 @@ internal fun mergeLocalMusic(local: MusicTrack, online: MusicTrack): MusicTrack 
     cover = local.cover.ifBlank { online.cover }, duration = local.duration.takeIf { it > 0 } ?: online.duration,
 )
 
-internal suspend fun readLocalMusic(context: Context, input: MusicTrack): MusicLocalDetails = withContext(Dispatchers.IO) {
-    val original = JSONObject(input.info).optJSONObject("localBase")?.let(MusicTrack::fromJson) ?: input
+/** 列表只读取标签和内嵌封面，不读取整份歌词，也不触发在线匹配。 */
+internal suspend fun readLocalMusicTags(context: Context, original: MusicTrack, artwork: Boolean = true): MusicLocalDetails = withContext(Dispatchers.IO) {
     val uri = Uri.parse(original.localUri)
     require(uri.scheme in setOf("file", "content")) { "本地音乐地址无效" }
-    val downloaded = BrowserDownloadManager.getInstance(context).musicDownloadForUri(original.localUri)
-    val known = downloaded?.musicOptions?.let { MusicDownloadOptions.fromJson(JSONObject(it)).track }
     var track = original
     val warnings = mutableListOf<String>()
     val retriever = MediaMetadataRetriever()
@@ -64,7 +75,9 @@ internal suspend fun readLocalMusic(context: Context, input: MusicTrack): MusicL
         retriever.setDataSource(context, uri)
         fun tag(key: Int) = retriever.extractMetadata(key).orEmpty().trim()
         var cover = original.cover
-        retriever.embeddedPicture?.takeIf { it.size <= 8 * 1024 * 1024 }?.let { bytes ->
+        (if (artwork) retriever.embeddedPicture else null)?.takeIf { it.size <= 8 * 1024 * 1024 }?.let { bytes ->
+            // 多个可见歌曲可共享同一专辑；串行发布缓存文件，避免读到另一个读取器的半写入内容。
+            synchronized(musicArtworkLock) {
             val directory = File(context.cacheDir, "music-artwork").apply { mkdirs() }
             val key = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
             val file = File(directory, "$key.image")
@@ -76,6 +89,7 @@ internal suspend fun readLocalMusic(context: Context, input: MusicTrack): MusicL
                 if (index >= 100 || retainedBytes > 32L * 1024 * 1024) item.delete()
             }
             cover = Uri.fromFile(file).toString()
+            }
         }
         track = original.copy(title = tag(MediaMetadataRetriever.METADATA_KEY_TITLE).ifBlank { original.title },
             artist = tag(MediaMetadataRetriever.METADATA_KEY_ARTIST).ifBlank { original.artist },
@@ -83,6 +97,18 @@ internal suspend fun readLocalMusic(context: Context, input: MusicTrack): MusicL
             duration = tag(MediaMetadataRetriever.METADATA_KEY_DURATION).toDoubleOrNull()?.div(1000) ?: original.duration)
     } catch (_: Exception) { warnings += "部分本地标签无法读取" }
     finally { try { retriever.release() } catch (_: Exception) { warnings += "标签读取器释放失败" } }
+    MusicLocalDetails(track, message = warnings.joinToString("；"))
+}
+
+internal suspend fun readLocalMusic(context: Context, input: MusicTrack): MusicLocalDetails = withContext(Dispatchers.IO) {
+    val original = JSONObject(input.info).optJSONObject("localBase")?.let(MusicTrack::fromJson) ?: input
+    val uri = Uri.parse(original.localUri)
+    val downloaded = BrowserDownloadManager.getInstance(context).musicDownloadForUri(original.localUri)
+    val known = downloaded?.let(::musicDownloadTrack)
+        ?: JSONObject(input.info).optJSONObject("downloadTrack")?.let(MusicTrack::fromJson)
+    val tags = readLocalMusicTags(context, original)
+    var track = tags.track
+    val warnings = mutableListOf<String>().apply { if (tags.message.isNotBlank()) add(tags.message) }
     var embedded = ""
     try { context.contentResolver.openInputStream(uri)?.use { embedded = readMusicEmbeddedLyrics(it) } }
     catch (_: Exception) { warnings += "内嵌歌词无法读取" }

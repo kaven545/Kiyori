@@ -1,5 +1,30 @@
 # 内置音乐播放器移植
 
+## 第十七轮：下载与本地歌曲统一（2026-09-29）
+
+起点：干净 `main@12486ef1f2cda0319dcc20b9be06ab36d972a221`；本轮已授权实现、验证、提交推送。
+状态：实现、定向测试与 Debug 构建通过；设备视觉、SAF 和真实文件验收保持 `verification_pending`。
+
+计划与验收：
+
+1. 下载与本地音乐复用收藏/历史的 `MusicTrackRow`，统一封面、标题、副标题、时长和更多操作。
+2. 原下载任务 `musicOptions` 按最终 URI 精确关联歌曲；区分已完成音频、歌词与未完成任务，不按同名猜测。
+3. 本地音乐消费原文件索引及可读取的完成下载；后台分批读取标签，可见行读取内嵌封面，不批量联网搜索。
+4. 下载按已下载/下载任务分类，统一底部操作抽屉，保留暂停、继续、重试、取消与仅删除记录；本地播放前检查可访问性。
+5. 定向元数据/关联/下载持久化测试、文档检查、串行 Debug 构建；审阅精确差异，提交后新鲜克隆及远端 ref 核验。
+
+边界：不新增下载器、播放器或持久曲库；不扫描第二套目录、不上传音频、不自动处理同名歧义、不修改原音频。
+风险与回滚：目录授权、删除/移动、长列表封面和深浅色需设备验收；回滚使用本轮提交的逆向差异，不覆盖其他工作。
+
+本地证据（2026-09-29，Asia/Shanghai）：
+
+- `:app:testDebugUnitTest --tests 'com.ai.assistance.operit.core.player.MusicLocal*Test' --tests 'com.ai.assistance.operit.core.tools.defaultTool.websession.browser.MusicDownloadTaskPersistenceTest' --no-daemon --console=plain`：25 项、0 失败/错误/跳过。
+- 语义色消费者正反夹具 2 项通过；新下载页精确登记 `KiyoriSemanticTone`，生产消费者 83、import 142，不扩大允许范围。
+- 完整架构与正式准备检查 PASS；文档检查使用本轮起点 SHA，542 文件、0 问题。
+- 最终 `:app:assembleDebug --no-daemon --console=plain`：6m 20s，239 任务 / 28 执行；APK 生成于 17:12:21，588,968,004 字节，V2 签名与 16 KiB zipalign 通过。
+- APK SHA-256：`6676cbee1f6f7210517e095245f493bce70fdfc6009ec6fedbe6c5e5c6a35457`；DEX 确认包含下载页、本地标签 UI 和关联策略类。
+- 未操作设备，SAF 授权、目录移动/删除、离线封面、长列表性能、窄屏/大字体及真实播放仍需现场验证。保留现有 Gradle 10 与 Clipboard 弃用提示。
+
 ## 第十六轮：触底分页与列表拉链（2026-09-29）
 
 基线为干净 `main@a3738b1cee66d541cabc87874c0e3ac5ac9a6aea`。延续本任务提交推送授权。

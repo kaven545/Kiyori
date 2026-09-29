@@ -1,5 +1,9 @@
 # 架构边界控制面
 
+2026-09-29 音乐下载歌曲行：`MusicDownloads` 复用共享音乐抽屉及现有语义图标色，
+新增该文件的 `KiyoriSemanticTone` 精确消费者与正向夹具；生产消费者 82 → 83、import 141 → 142，不扩大包级允许范围。
+下载任务仍由 `BrowserDownloadManager` 持有，本地资料投影不建立第二份曲库。
+
 2026-09-29 桌面歌词设置崩溃修复：`MusicDesktopLyricSettings` 共享入口显式提供设置主题，
 新增该文件的 `KiyoriSettingsTheme` 精确消费者及正向夹具，修复从播放器抽屉进入时的主题缺失。
 不扩大包级允许范围，不改变设置与播放器状态所有权。
