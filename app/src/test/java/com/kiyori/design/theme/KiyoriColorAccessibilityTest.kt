@@ -67,7 +67,7 @@ class KiyoriColorAccessibilityTest {
             assertReadable(onboarding.onSurface, onboarding.surface)
             assertReadable(onboarding.onSurfaceVariant, onboarding.surface)
             assertReadable(onboarding.onPrimary, onboarding.primary)
-            assertReadable(onboarding.warning, onboarding.tones[3].background)
+            assertReadable(onboarding.onPrimaryWeak, onboarding.primaryWeak)
         }
     }
 }

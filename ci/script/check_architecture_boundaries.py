@@ -553,7 +553,7 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
 M05A2_PRODUCTION_CONSUMER_COUNT = 79
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 137
+M05A2_CONSUMER_IMPORT_COUNT = 136
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -5984,8 +5984,8 @@ def check_kiyori_first_run_flow(
         "R.string.onb_p6_summary",
         "RootAuthorizer.requestRootPermission",
         "HorizontalPager(",
-        "rememberPagerState(",
-        "snapshotFlow { pagerState.settledPage }",
+        "currentPage = resolveInitialKiyoriOnboardingStep().ordinal",
+        "onboardingSkipTap(",
         "pagerState.animateScrollToPage",
         "PagerSnapDistance.atMost(1)",
         "userScrollEnabled = pagerInputEnabled",
@@ -6007,6 +6007,9 @@ def check_kiyori_first_run_flow(
             "ARCH036 first-run runtime permissions split into a second launcher"
         )
     for obsolete_token in (
+        "rememberPagerState(",
+        "preferences.readCurrentStep()",
+        "preferences.saveCurrentStep(",
         "KiyoriOnboardingStep.VOICE_AUTOMATION",
         "KiyoriOnboardingStep.DEVELOPER_TOOLBOX",
         "KiyoriOnboardingStep.CREATIVE_WORKSPACE",

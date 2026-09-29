@@ -127,7 +127,6 @@ app/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt	com.kiyori.des
 app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.kiyoriWeatherSunColor
 app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.resolveColors
-app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScreen.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriPermissionPresentation.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/test/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerVisualPolicyTest.kt	com.kiyori.design.theme.KiyoriSemanticTone

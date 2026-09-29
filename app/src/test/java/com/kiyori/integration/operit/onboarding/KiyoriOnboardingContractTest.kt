@@ -115,32 +115,8 @@ class KiyoriOnboardingContractTest {
     }
 
     @Test
-    fun `persisted agreement step remains until explicit acceptance`() {
-        assertEquals(
-            KiyoriOnboardingStep.AGREEMENT,
-            resolveInitialKiyoriOnboardingStep(
-                agreementAccepted = false,
-                persistedStep = KiyoriOnboardingStep.AGREEMENT,
-            ),
-        )
-        assertEquals(
-            KiyoriOnboardingStep.PERMISSIONS,
-            resolveInitialKiyoriOnboardingStep(
-                agreementAccepted = true,
-                persistedStep = KiyoriOnboardingStep.PERMISSIONS,
-            ),
-        )
-    }
-
-    @Test
-    fun `an unaccepted current agreement always returns to the agreement step`() {
-        assertEquals(
-            KiyoriOnboardingStep.AGREEMENT,
-            resolveInitialKiyoriOnboardingStep(
-                agreementAccepted = false,
-                persistedStep = KiyoriOnboardingStep.PERMISSIONS,
-            ),
-        )
+    fun `every new reading session begins at welcome`() {
+        assertEquals(KiyoriOnboardingStep.WELCOME, resolveInitialKiyoriOnboardingStep())
     }
 
     @Test
@@ -165,15 +141,34 @@ class KiyoriOnboardingContractTest {
     }
 
     @Test
-    fun `every review starts from welcome regardless of saved completion or agreement`() {
-        listOf(false, true).forEach { accepted ->
-            KiyoriOnboardingStep.entries.forEach { persisted ->
-                assertEquals(KiyoriOnboardingStep.WELCOME, resolveInitialKiyoriOnboardingStep(
-                    agreementAccepted = accepted,
-                    persistedStep = persisted,
-                    startFromBeginning = true,
-                ))
-            }
+    fun `lost pointer consumed motion boundary exit and navigation cancel until next down`() {
+        listOf("pointer", "consumed", "bounds", "navigation").forEach { reason ->
+            val gesture = KiyoriOnboardingTapGesture()
+            gesture.begin()
+            gesture.update(0f, 8f, singlePointer = reason != "pointer", pressed = true,
+                inBounds = reason != "bounds", consumed = reason == "consumed", allowed = reason != "navigation")
+            gesture.update(0f, 8f, singlePointer = true, pressed = false)
+            gesture.end()
+            assertFalse(reason, gesture.allowsClick)
+            gesture.begin()
+            gesture.update(0f, 8f, singlePointer = true, pressed = false)
+            assertTrue(reason, gesture.allowsClick)
+        }
+    }
+
+    @Test
+    fun `disposing a pressed gesture cannot dispatch a delayed click`() {
+        val gesture = KiyoriOnboardingTapGesture()
+        gesture.begin()
+        gesture.end()
+        assertFalse(gesture.allowsClick)
+    }
+
+    @Test
+    fun `review and first run both authorize a nonempty selection before finishing`() {
+        assertFalse(shouldAuthorizeKiyoriOnboardingSelection(0))
+        (1..KiyoriPermissionId.entries.size).forEach { count ->
+            assertTrue(shouldAuthorizeKiyoriOnboardingSelection(count))
         }
     }
 

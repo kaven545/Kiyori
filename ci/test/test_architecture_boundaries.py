@@ -2645,6 +2645,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 continue
             if index < stable_id_consumer_indices[0] or index == page_source_consumer_index:
                 symbols.append("KiyoriSemanticTone")
+            # 一个合成消费者代表引导页：功能卡已改用 KiyoriIconRole，仅权限状态保留 resolver。
+            if index == 1:
+                symbols.remove("KiyoriSemanticTone")
             # 图标身份解析收敛到共享组件；旧页面移除五项 import，共享组件增加两项。
             # AI 抽屉将颜色解析移到共享展示组件，原 consumer 少一个 resolver import。
             if index < stable_id_consumer_indices[0] - 8 or index == page_source_consumer_index:
@@ -6220,7 +6223,7 @@ class KiyoriPathsTest {
                 "package com.kiyori.integration.operit.onboarding\n"
                 "enum class KiyoriOnboardingStep { WELCOME, BROWSER_AND_MEDIA, "
                 "AI_ASSISTANT, FILES_AND_TOOLS, AGREEMENT, PERMISSIONS }\n"
-                "fun resolveInitialKiyoriOnboardingStep() = KiyoriOnboardingStep.AGREEMENT\n"
+                "fun resolveInitialKiyoriOnboardingStep() = KiyoriOnboardingStep.WELCOME\n"
                 "enum class KiyoriPermissionStatus { ON_DEMAND, NOT_APPLICABLE }\n"
                 "class KiyoriPermissionSnapshot\n"
                 "fun sanitizeKiyoriPermissionSelection() = emptySet<String>()\n"
@@ -6284,8 +6287,8 @@ class KiyoriPathsTest {
                 "KiyoriLegalDocument.USER_AGREEMENT\n"
                 "KiyoriLegalDocument.PRIVACY_POLICY\n"
                 "HorizontalPager(\n"
-                "rememberPagerState(\n"
-                "snapshotFlow { pagerState.settledPage }\n"
+                "currentPage = resolveInitialKiyoriOnboardingStep().ordinal\n"
+                "onboardingSkipTap(\n"
                 "pagerState.animateScrollToPage\n"
                 "PagerSnapDistance.atMost(1)\n"
                 "userScrollEnabled = pagerInputEnabled\n"
@@ -6456,6 +6459,17 @@ class KiyoriPathsTest {
                 errors: list[str] = []
                 check_kiyori_first_run_flow(root, errors)
                 self.assertTrue(any(f"defined and consumed: {feature}" in error for error in errors))
+
+    def test_kiyori_first_run_flow_rejects_restoring_old_page(self) -> None:
+        for token in ("rememberPagerState(", "preferences.readCurrentStep()", "preferences.saveCurrentStep("):
+            with self.subTest(token=token), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.write_kiyori_first_run_layout(root)
+                screen = root / KIYORI_FIRST_RUN_SCREEN_PATH
+                screen.write_text(screen.read_text(encoding="utf-8") + token, encoding="utf-8")
+                errors: list[str] = []
+                check_kiyori_first_run_flow(root, errors)
+                self.assertTrue(any(f"obsolete Kiyori onboarding UI contract remains: {token}" in error for error in errors))
 
     def test_kiyori_first_run_flow_requires_permission_selection_summary(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

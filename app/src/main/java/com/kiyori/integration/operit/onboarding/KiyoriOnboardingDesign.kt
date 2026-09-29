@@ -21,15 +21,7 @@ internal data class KiyoriOnboardingColors(
     val primary: Color,
     val onPrimary: Color,
     val primaryWeak: Color,
-    val success: Color,
-    val warning: Color,
-    val tones: List<KiyoriOnboardingToneColors>,
-)
-
-@Immutable
-internal data class KiyoriOnboardingToneColors(
-    val foreground: Color,
-    val background: Color,
+    val onPrimaryWeak: Color,
 )
 
 internal object KiyoriOnboardingMetrics {
@@ -47,7 +39,7 @@ internal object KiyoriOnboardingMetrics {
     const val IconSize = 20
     const val PrimaryButtonHeight = 50
     const val PrimaryButtonRadius = 15
-    const val SecondaryButtonHeight = 38
+    const val SecondaryButtonHeight = 48
     const val BottomScrimHeight = 18
 }
 
@@ -59,9 +51,6 @@ internal fun currentKiyoriOnboardingColors(): KiyoriOnboardingColors =
 internal fun resolveKiyoriOnboardingColors(isDark: Boolean): KiyoriOnboardingColors {
     val scheme = resolveKiyoriColorScheme(isDark)
     val settings = resolveKiyoriSettingsColors(isDark)
-    fun tone(role: KiyoriIconRole) = resolveKiyoriIconColors(role, isDark).let {
-        KiyoriOnboardingToneColors(it.content, it.container)
-    }
     return KiyoriOnboardingColors(
         background = settings.pageBackground,
         surface = settings.cardBackground,
@@ -72,12 +61,13 @@ internal fun resolveKiyoriOnboardingColors(isDark: Boolean): KiyoriOnboardingCol
         primary = scheme.primary,
         onPrimary = scheme.onPrimary,
         primaryWeak = scheme.primaryContainer,
-        success = tone(KiyoriIconRole.SUCCESS).foreground,
-        warning = tone(KiyoriIconRole.WARNING).foreground,
-        tones = listOf(KiyoriIconRole.BROWSER, KiyoriIconRole.AI,
-            KiyoriIconRole.SUCCESS, KiyoriIconRole.WARNING).map(::tone),
+        onPrimaryWeak = scheme.onPrimaryContainer,
     )
 }
+
+@Composable
+internal fun onboardingIconColors(role: KiyoriIconRole) =
+    resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
 
 @Composable
 internal fun KiyoriOnboardingTheme(content: @Composable () -> Unit) {
@@ -88,7 +78,7 @@ internal fun KiyoriOnboardingTheme(content: @Composable () -> Unit) {
                 primary = colors.primary,
                 onPrimary = colors.onPrimary,
                 primaryContainer = colors.primaryWeak,
-                onPrimaryContainer = colors.primary,
+                onPrimaryContainer = colors.onPrimaryWeak,
                 background = colors.background,
                 onBackground = colors.onSurface,
                 surface = colors.surface,

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -46,34 +47,20 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -97,9 +84,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,11 +115,24 @@ import com.ai.assistance.operit.core.tools.system.RootAuthorizer
 import com.ai.assistance.operit.data.preferences.AgreementPreferences
 import com.ai.assistance.operit.ui.features.agreement.screens.KiyoriAgreementDocumentScreen
 import com.ai.assistance.operit.ui.features.agreement.screens.KiyoriLegalDocument
-import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.KiyoriIconRole
+import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Backup
 import com.kiyori.platform.logging.KiyoriLogger
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -154,34 +152,18 @@ internal fun KiyoriOnboardingScreen(
             KiyoriOnboardingPreferences(context.applicationContext)
         }
     // 重看仍沿用协议所有者的已同意事实，只隔离页码和页面临时状态。
-    var agreementAcceptedState by rememberSaveable { mutableStateOf(agreementAccepted) }
-    val initialStep =
-        remember {
-            resolveInitialKiyoriOnboardingStep(
-                agreementAccepted = agreementAccepted,
-                persistedStep =
-                    if (startFromBeginning) KiyoriOnboardingStep.WELCOME else preferences.readCurrentStep(),
-                startFromBeginning = startFromBeginning,
-            )
-        }
-    // 重看是一次临时阅读会话，必须绕过首次安装流程的 SavedState。
-    // 不能用时间戳制造 key：它既不是页面事实，也不能阻止 SaveableStateHolder 恢复旧子树。
-    val pagerState =
-        if (startFromBeginning) {
-            // 该 PagerState 不进入 rememberSaveable；每次进入设置重看路由都会从第一页开始。
-            remember {
-                PagerState(
-                    currentPage = KiyoriOnboardingStep.WELCOME.ordinal,
-                    pageCount = { kiyoriOnboardingPageCount(agreementAcceptedState) },
-                )
-            }
-        } else {
-            rememberPagerState(
-                initialPage = initialStep.ordinal,
-                pageCount = { kiyoriOnboardingPageCount(agreementAcceptedState) },
-            )
-        }
+    var agreementAcceptedState by remember { mutableStateOf(agreementAccepted) }
+    // 首启与重看均创建新阅读会话。SavedState 的旧页码优先于 initialPage，故不使用
+    // rememberPagerState，也不读取磁盘页码；协议同意与完成状态仍由原 owner 持有。
+    val pagerState = remember {
+        PagerState(
+            currentPage = resolveInitialKiyoriOnboardingStep().ordinal,
+            pageCount = { kiyoriOnboardingPageCount(agreementAcceptedState) },
+        )
+    }
     val pagerScope = rememberCoroutineScope()
+    // 放在协议正文分支外，查看文档时仍保留各页的纵向阅读位置；不持有 Pager 页码。
+    val pageStateHolder = rememberSaveableStateHolder()
     val currentStep = KiyoriOnboardingStep.entries[pagerState.settledPage]
     var navigationInFlight by remember { mutableStateOf(false) }
     val navigationBusy by remember {
@@ -192,14 +174,12 @@ internal fun KiyoriOnboardingScreen(
             state = pagerState,
             pagerSnapDistance = PagerSnapDistance.atMost(1),
         )
-    var agreementChecked by rememberSaveable { mutableStateOf(agreementAccepted) }
-    var userAgreementRead by rememberSaveable { mutableStateOf(false) }
-    var privacyPolicyRead by rememberSaveable { mutableStateOf(false) }
-    var showAgreementExitConfirmation by rememberSaveable { mutableStateOf(false) }
+    var agreementChecked by remember { mutableStateOf(agreementAccepted) }
+    var userAgreementRead by remember { mutableStateOf(false) }
+    var privacyPolicyRead by remember { mutableStateOf(false) }
+    var showAgreementExitConfirmation by remember { mutableStateOf(false) }
     // 重看页码重建为第一页时，旧协议正文也不能盖住新会话的首屏。
-    var selectedLegalDocument by if (startFromBeginning) remember {
-        mutableStateOf<KiyoriLegalDocument?>(null)
-    } else rememberSaveable {
+    var selectedLegalDocument by remember {
         mutableStateOf<KiyoriLegalDocument?>(null)
     }
     val initialPermissionSnapshot =
@@ -234,41 +214,6 @@ internal fun KiyoriOnboardingScreen(
     fun persistSelection(selection: Set<KiyoriPermissionId>) {
         if (!startFromBeginning) preferences.saveSelectedPermissions(selection)
     }
-
-
-    // 调试日志：记录重看模式的初始化状态
-    LaunchedEffect(Unit) {
-        if (startFromBeginning) {
-            KiyoriLogger.d(
-                "KiyoriOnboarding",
-                "重看模式初始化: agreementAcceptedState=$agreementAcceptedState, " +
-                "pagerState.currentPage=${pagerState.currentPage}, " +
-                "pageCount=${kiyoriOnboardingPageCount(agreementAcceptedState)}"
-            )
-        }
-    }
-
-    // 防御性监控：防止重看模式下页面异常跳转到权限页
-    LaunchedEffect(pagerState.currentPage, startFromBeginning, agreementAcceptedState) {
-        if (startFromBeginning) {
-            // 重看模式下，如果协议未接受但页面跳到了权限页，强制回到协议页
-            val maxAllowedPage = if (agreementAcceptedState) {
-                KiyoriOnboardingStep.entries.lastIndex
-            } else {
-                KiyoriOnboardingStep.AGREEMENT.ordinal
-            }
-            
-            if (pagerState.currentPage > maxAllowedPage) {
-                KiyoriLogger.w(
-                    "KiyoriOnboarding",
-                    "重看模式检测到异常页面跳转: 当前=${pagerState.currentPage}, 最大允许=$maxAllowedPage, 协议接受=$agreementAcceptedState"
-                )
-                // 立即修正到最后一个允许的页面
-                pagerState.scrollToPage(maxAllowedPage)
-            }
-        }
-    }
-
     fun moveTo(
         step: KiyoriOnboardingStep,
         sourceStep: KiyoriOnboardingStep = currentStep,
@@ -282,24 +227,13 @@ internal fun KiyoriOnboardingScreen(
             )) return
         navigationInFlight = true
         pagerScope.launch {
-            // 单个动画任务避免快速点击争抢 Pager 的 scroll mutation；原生拖动仍可中断动画。
+            // 单个动画任务避免快速点击争抢 Pager；动画完成前不接受另一段拖动。
             try {
                 pagerState.animateScrollToPage(step.ordinal, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing))
             } finally {
                 navigationInFlight = false
             }
         }
-    }
-
-    LaunchedEffect(pagerState, preferences, startFromBeginning) {
-        if (startFromBeginning) return@LaunchedEffect
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { pageIndex ->
-                preferences.saveCurrentStep(
-                    KiyoriOnboardingStep.entries[pageIndex],
-                )
-            }
     }
 
     fun refreshPermissions() {
@@ -534,7 +468,8 @@ internal fun KiyoriOnboardingScreen(
 
     val pagerInputEnabled =
         shouldEnableKiyoriOnboardingPagerInput(
-            interactionLocked = authorizationActive || runtimeRequestInFlight,
+            interactionLocked = authorizationActive || runtimeRequestInFlight ||
+                navigationInFlight || completionDispatched || showAgreementExitConfirmation,
         )
 
     KiyoriOnboardingPresentation(reviewing = onExitReview != null, onBack = handleBack) {
@@ -569,8 +504,7 @@ internal fun KiyoriOnboardingScreen(
                         moveTo(KiyoriOnboardingStep.AGREEMENT, sourceStep, skipIntroduction = true)
                     },
                 )
-                // 仅首次安装流程保存正文状态；重看流程必须与历史页面子树隔离。
-                OnboardingPageStateHost(startFromBeginning = startFromBeginning) {
+                pageStateHolder.SaveableStateProvider("onboarding_pages") {
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.weight(1f).widthIn(max = 1080.dp).fillMaxWidth(),
@@ -599,33 +533,32 @@ internal fun KiyoriOnboardingScreen(
                                     featureCards =
                                         listOf(
                                             OnboardingFeatureCard(
-                                                icon = Icons.Default.Shield,
-                                                tone = KiyoriSemanticTone.BLUE,
+                                                icon = Icons.Outlined.Shield,
+                                                role = KiyoriIconRole.SECURITY,
                                                 title = stringResource(R.string.onb_card_adblock_title),
                                                 description = stringResource(R.string.onb_card_adblock_line1) + "\n" +
                                                     stringResource(R.string.onb_card_adblock_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.Default.Download,
-                                                tone = KiyoriSemanticTone.PURPLE,
+                                                icon = Icons.Outlined.Download,
+                                                role = KiyoriIconRole.DOWNLOAD,
                                                 title = stringResource(R.string.onb_card_download_title),
                                                 description = stringResource(R.string.onb_card_download_line1) + "\n" +
                                                     stringResource(R.string.onb_card_download_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.Default.PlayCircle,
-                                                tone = KiyoriSemanticTone.GREEN,
+                                                icon = Icons.Outlined.PlayCircle,
+                                                role = KiyoriIconRole.VIDEO,
                                                 title = stringResource(R.string.onb_card_video_title),
                                                 description = stringResource(R.string.onb_card_video_line1) + "\n" +
                                                     stringResource(R.string.onb_card_video_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.Outlined.MusicNote,
-                                                tone = KiyoriSemanticTone.ORANGE,
+                                                icon = Icons.Outlined.Audiotrack,
+                                                role = KiyoriIconRole.AUDIO,
                                                 title = stringResource(R.string.onb_card_music_title),
                                                 description = stringResource(R.string.onb_card_music_line1) + "\n" +
                                                     stringResource(R.string.onb_card_music_line2),
-                                                badge = stringResource(R.string.onb_badge_wip),
                                             ),
                                         ),
                                     step = KiyoriOnboardingStep.BROWSER_AND_MEDIA,
@@ -647,7 +580,7 @@ internal fun KiyoriOnboardingScreen(
                                             OnboardingFeatureCard(
                                                 badge = stringResource(R.string.onb_badge_setup),
                                                 icon = Icons.Outlined.Tune,
-                                                tone = KiyoriSemanticTone.BLUE,
+                                                role = KiyoriIconRole.AI,
                                                 title = stringResource(R.string.onb_card_model_title),
                                                 description = stringResource(R.string.onb_card_model_line1) + "\n" +
                                                     stringResource(R.string.onb_card_model_line2),
@@ -655,21 +588,21 @@ internal fun KiyoriOnboardingScreen(
                                             OnboardingFeatureCard(
                                                 badge = stringResource(R.string.onb_badge_setup),
                                                 icon = Icons.Outlined.Mic,
-                                                tone = KiyoriSemanticTone.PURPLE,
+                                                role = KiyoriIconRole.AUDIO,
                                                 title = stringResource(R.string.onb_card_voice_title),
                                                 description = stringResource(R.string.onb_card_voice_line1) + "\n" +
                                                     stringResource(R.string.onb_card_voice_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                                                tone = KiyoriSemanticTone.GREEN,
+                                                icon = Icons.Outlined.Memory,
+                                                role = KiyoriIconRole.MEMORY,
                                                 title = stringResource(R.string.onb_card_memory_title),
                                                 description = stringResource(R.string.onb_card_memory_line1) + "\n" +
                                                     stringResource(R.string.onb_card_memory_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.Outlined.WorkOutline,
-                                                tone = KiyoriSemanticTone.ORANGE,
+                                                icon = KiyoriActionIcons.toolbox,
+                                                role = KiyoriIconRole.TOOLS,
                                                 title = stringResource(R.string.onb_card_toolbox_title),
                                                 description = stringResource(R.string.onb_card_toolbox_line1) + "\n" +
                                                     stringResource(R.string.onb_card_toolbox_line2),
@@ -693,29 +626,29 @@ internal fun KiyoriOnboardingScreen(
                                         listOf(
                                             OnboardingFeatureCard(
                                                 badge = stringResource(R.string.onb_badge_setup),
-                                                icon = Icons.Default.Terminal,
-                                                tone = KiyoriSemanticTone.BLUE,
+                                                icon = Icons.Outlined.Terminal,
+                                                role = KiyoriIconRole.TERMINAL,
                                                 title = stringResource(R.string.onb_card_terminal_title),
                                                 description = stringResource(R.string.onb_card_terminal_line1) + "\n" +
                                                     stringResource(R.string.onb_card_terminal_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.Default.AccountTree,
-                                                tone = KiyoriSemanticTone.PURPLE,
+                                                icon = Icons.Outlined.AccountTree,
+                                                role = KiyoriIconRole.AUTOMATION,
                                                 title = stringResource(R.string.onb_card_workflow_title),
                                                 description = stringResource(R.string.onb_card_workflow_line1) + "\n" +
                                                     stringResource(R.string.onb_card_workflow_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.Default.Palette,
-                                                tone = KiyoriSemanticTone.GREEN,
+                                                icon = Icons.Outlined.Palette,
+                                                role = KiyoriIconRole.APPEARANCE,
                                                 title = stringResource(R.string.onb_card_theme_title),
                                                 description = stringResource(R.string.onb_card_theme_line1) + "\n" +
                                                     stringResource(R.string.onb_card_theme_line2),
                                             ),
                                             OnboardingFeatureCard(
-                                                icon = Icons.Default.Backup,
-                                                tone = KiyoriSemanticTone.ORANGE,
+                                                icon = Icons.Outlined.Backup,
+                                                role = KiyoriIconRole.BACKUP,
                                                 title = stringResource(R.string.onb_card_backup_title),
                                                 description = stringResource(R.string.onb_card_backup_line1) + "\n" +
                                                     stringResource(R.string.onb_card_backup_line2),
@@ -852,20 +785,6 @@ internal fun KiyoriOnboardingScreen(
 }
 
 @Composable
-private fun OnboardingPageStateHost(
-    startFromBeginning: Boolean,
-    content: @Composable () -> Unit,
-) {
-    if (startFromBeginning) {
-        content()
-    } else {
-        // 首次安装允许中断后续看；重看流程不使用这个 holder，避免旧页码/协议正文泄漏。
-        val stateHolder = rememberSaveableStateHolder()
-        stateHolder.SaveableStateProvider("onboarding_pages", content)
-    }
-}
-
-@Composable
 private fun KiyoriOnboardingPresentation(
     reviewing: Boolean,
     onBack: () -> Unit,
@@ -902,7 +821,8 @@ private fun OnboardingProgressHeader(
     onSkipIntroduction: (KiyoriOnboardingStep) -> Unit,
 ) {
     val backGesture = remember { KiyoriOnboardingTapGesture() }
-    val skipGesture = remember { KiyoriOnboardingTapGesture() }
+    val skipInteractionSource = remember { MutableInteractionSource() }
+    val latestSkip = rememberUpdatedState(onSkipIntroduction)
     val latestCanStartTap = rememberUpdatedState(canStartTap)
     val pageAnnouncement = stringResource(
         R.string.kiyori_onboarding_page_announcement,
@@ -956,9 +876,17 @@ private fun OnboardingProgressHeader(
             }
             if (step.ordinal < KiyoriOnboardingStep.AGREEMENT.ordinal) {
                 TextButton(
-                    onClick = { onSkipIntroduction(step) },
+                    // 仅键盘/无障碍经过原生 onClick；触摸由下方唯一识别器完整校验。
+                    onClick = { if (latestCanStartTap.value()) onSkipIntroduction(step) },
                     enabled = enabled,
-                    modifier = Modifier.onboardingTapOnly(skipGesture) { latestCanStartTap.value() },
+                    interactionSource = skipInteractionSource,
+                    modifier = Modifier.onboardingSkipTap(
+                        step = step,
+                        enabled = enabled,
+                        interactionSource = skipInteractionSource,
+                        canStartTap = { latestCanStartTap.value() },
+                        onTap = { latestSkip.value(step) },
+                    ),
                 ) {
                     Text(
                         stringResource(R.string.onb_skip),
@@ -993,6 +921,55 @@ private fun OnboardingProgressHeader(
     }
 }
 
+// 跳过是唯一跨页动作，不能与 Material clickable 同时识别同一触摸。
+// 在 Initial pass 接管 down，使原生 clickable 不再排队发送延迟 click；仍保留它的
+// 键盘、TalkBack、焦点与语义。只有同一页内完整且未移动的 down/up 才执行跨页。
+private fun Modifier.onboardingSkipTap(
+    step: KiyoriOnboardingStep,
+    enabled: Boolean,
+    interactionSource: MutableInteractionSource,
+    canStartTap: () -> Boolean,
+    onTap: () -> Unit,
+): Modifier = pointerInput(step, enabled, interactionSource) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val gesture = KiyoriOnboardingTapGesture()
+        fun inBounds(position: androidx.compose.ui.geometry.Offset): Boolean =
+            position.x >= 0f && position.y >= 0f && position.x < size.width && position.y < size.height
+        gesture.begin(enabled && canStartTap() && !down.isConsumed && inBounds(down.position))
+        down.consume()
+        val press = PressInteraction.Press(down.position)
+        if (enabled) interactionSource.tryEmit(press)
+        var clicked = false
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pointer = event.changes.firstOrNull { it.id == down.id }
+                // Android 可合并 MOVE；只比较最终位置会把“滑出再折返”误认为点击。
+                val positions = pointer?.let { it.historical.map { sample -> sample.position } + it.position }
+                    ?: emptyList()
+                gesture.update(
+                    distance = positions.maxOfOrNull { (it - down.position).getDistance() } ?: 0f,
+                    touchSlop = viewConfiguration.touchSlop,
+                    singlePointer = event.changes.size == 1 && pointer != null,
+                    pressed = event.changes.any { it.pressed },
+                    inBounds = positions.isNotEmpty() && positions.all(::inBounds),
+                    consumed = event.changes.any { it.isConsumed },
+                    allowed = enabled && canStartTap(),
+                )
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+            clicked = gesture.allowsClick
+            if (clicked) onTap()
+        } finally {
+            gesture.end()
+            if (enabled) interactionSource.tryEmit(
+                if (clicked) PressInteraction.Release(press) else PressInteraction.Cancel(press),
+            )
+        }
+    }
+}
+
 // 固定操作栏没有纵向滚动父级替它取消拖动。必须在原生 clickable 看到抬起之前
 // 消费无效的 up：onClick 可能异步派发，不能在 Final pass 后重置资格并让它复活。
 // 不消费移动事件，Pager 仍持有横向拖动；键盘和无障碍走原生 onClick，不受旧触摸影响。
@@ -1008,10 +985,14 @@ private fun Modifier.onboardingTapOnly(
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pointer = event.changes.firstOrNull { it.id == down.id }
                 gesture.update(
-                    distance = pointer?.let { (it.position - down.position).getDistance() } ?: 0f,
+                    distance = pointer?.let {
+                        (it.historical.map { sample -> sample.position } + it.position)
+                            .maxOf { position -> (position - down.position).getDistance() }
+                    } ?: 0f,
                     touchSlop = viewConfiguration.touchSlop,
                     singlePointer = event.changes.size == 1 && pointer != null,
                     pressed = event.changes.any { it.pressed },
+                    allowed = canStartTap(),
                 )
                 if (!gesture.allowsClick) {
                     event.changes.filter { it.previousPressed && !it.pressed }.forEach { it.consume() }
@@ -1070,7 +1051,7 @@ private fun OnboardingEyebrow(
 
 private data class OnboardingFeatureCard(
     val icon: ImageVector,
-    val tone: KiyoriSemanticTone,
+    val role: KiyoriIconRole,
     val title: String,
     val description: String,
     val badge: String? = null,
@@ -1079,8 +1060,8 @@ private data class OnboardingFeatureCard(
 @Composable
 private fun OnboardingFeatureGrid(cards: List<OnboardingFeatureCard>) {
     Box(Modifier.fillMaxWidth()) {
-        // 常规字号保持设计稿的 2×2 布局；从 1.3 倍起改为单列，避免压缩字号或截断标题。
-        val columns = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2
+        // 四张卡片始终保持 2×2；大字体只增加行高和卡片高度，正文通过纵向滚动完整阅读。
+        val columns = 2
         Column(verticalArrangement = Arrangement.spacedBy(KiyoriOnboardingMetrics.GridGap.dp)) {
             cards.chunked(columns).forEach { rowCards ->
                 Row(
@@ -1102,16 +1083,8 @@ private fun OnboardingFeatureCardSurface(
     modifier: Modifier = Modifier,
 ) {
     val palette = currentKiyoriOnboardingColors()
-    val toneIndex =
-        when (card.tone) {
-            KiyoriSemanticTone.BLUE -> 0
-            KiyoriSemanticTone.PURPLE -> 1
-            KiyoriSemanticTone.GREEN -> 2
-            else -> 3
-        }
-    val colors = palette.tones[toneIndex]
+    val colors = onboardingIconColors(card.role)
     val descriptionLines = card.description.split('\n', limit = 2)
-    val showSecondLine = LocalDensity.current.fontScale < 1.6f
     Surface(
         modifier =
             modifier
@@ -1128,8 +1101,8 @@ private fun OnboardingFeatureCardSurface(
             Surface(
                 modifier = Modifier.size(KiyoriOnboardingMetrics.IconBox.dp),
                 shape = RoundedCornerShape(11.dp),
-                color = colors.background,
-                contentColor = colors.foreground,
+                color = colors.container,
+                contentColor = colors.icon,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
@@ -1140,22 +1113,19 @@ private fun OnboardingFeatureCardSurface(
                 }
             }
             Spacer(Modifier.height(9.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     card.title,
-                    modifier = Modifier.weight(1f, fill = false),
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 card.badge?.let { badge ->
-                    val workInProgress = badge == stringResource(R.string.onb_badge_wip)
                     Surface(
                         shape = RoundedCornerShape(7.dp),
-                        color = if (workInProgress) palette.tones[3].background else palette.primaryWeak,
+                        color = palette.primaryWeak,
                     ) {
                         Text(
                             badge,
@@ -1163,7 +1133,7 @@ private fun OnboardingFeatureCardSurface(
                             fontSize = 10.sp,
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (workInProgress) palette.warning else palette.primary,
+                            color = palette.onPrimaryWeak,
                         )
                     }
                 }
@@ -1175,13 +1145,13 @@ private fun OnboardingFeatureCardSurface(
                 lineHeight = 17.sp,
                 color = palette.onSurfaceVariant,
             )
-            if (showSecondLine && descriptionLines.size > 1) {
+            if (descriptionLines.size > 1) {
                 Text(
                     text = descriptionLines[1],
                     modifier = Modifier.padding(top = 2.dp),
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
-                    color = palette.onSurfaceVariant.copy(alpha = 0.82f),
+                    color = palette.onSurfaceVariant,
                 )
             }
         }
@@ -1197,30 +1167,29 @@ private fun KiyoriWelcomePage(
     val featureCards =
         listOf(
             OnboardingFeatureCard(
-                icon = Icons.Default.Language,
-                tone = KiyoriSemanticTone.BLUE,
+                icon = Icons.Outlined.Language,
+                role = KiyoriIconRole.BROWSER,
                 title = stringResource(R.string.onb_card_browser_title),
                 description = stringResource(R.string.onb_card_browser_line1) + "\n" +
                     stringResource(R.string.onb_card_browser_line2),
             ),
             OnboardingFeatureCard(
-                icon = Icons.Default.SmartToy,
-                tone = KiyoriSemanticTone.PURPLE,
+                icon = KiyoriActionIcons.aiAssistant,
+                role = KiyoriIconRole.AI,
                 title = stringResource(R.string.onb_card_ai_title),
                 description = stringResource(R.string.onb_card_ai_line1) + "\n" +
                     stringResource(R.string.onb_card_ai_line2),
             ),
             OnboardingFeatureCard(
-                icon = Icons.Default.Widgets,
-                tone = KiyoriSemanticTone.GREEN,
+                icon = Icons.Outlined.Apps,
+                role = KiyoriIconRole.TOOLS,
                 title = stringResource(R.string.onb_card_miniapp_title),
                 description = stringResource(R.string.onb_card_miniapp_line1) + "\n" +
                     stringResource(R.string.onb_card_miniapp_line2),
-                badge = stringResource(R.string.onb_badge_wip),
             ),
             OnboardingFeatureCard(
-                icon = Icons.Default.Folder,
-                tone = KiyoriSemanticTone.ORANGE,
+                icon = Icons.Outlined.Folder,
+                role = KiyoriIconRole.FOLDER,
                 title = stringResource(R.string.onb_card_files_title),
                 description = stringResource(R.string.onb_card_files_line1) + "\n" +
                     stringResource(R.string.onb_card_files_line2),
@@ -1322,8 +1291,8 @@ private fun FeatureIntroductionPage(
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 20.dp),
     ) {
-        val useTwoColumns = maxWidth >= 600.dp
-        val showMap = maxHeight >= 440.dp && LocalDensity.current.fontScale < 1.3f
+        val useTwoColumns = maxWidth >= 720.dp && LocalDensity.current.fontScale < 1.3f
+        val showMap = maxWidth >= 300.dp && maxHeight >= 440.dp && LocalDensity.current.fontScale < 1.3f
         val titleBlock: @Composable () -> Unit = {
             if (showMap) {
                 OnboardingNavigationMap(step)
@@ -1394,11 +1363,11 @@ private fun OnboardingPrimaryButton(
                 disabledContainerColor = palette.outline,
                 disabledContentColor = palette.onSurfaceVariant,
             ),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(KiyoriOnboardingMetrics.PrimaryButtonHeight.dp)
+                .heightIn(min = KiyoriOnboardingMetrics.PrimaryButtonHeight.dp)
                 .onboardingTapOnly(gesture) { latestCanStartTap.value() },
     ) {
         if (loading) {
@@ -1454,15 +1423,15 @@ private fun OnboardingNavigationMap(step: KiyoriOnboardingStep) {
     val barStates =
         when (step) {
             KiyoriOnboardingStep.WELCOME -> setOf(0, 1, 2, 3, 4)
-            KiyoriOnboardingStep.BROWSER_AND_MEDIA -> setOf(1)
-            KiyoriOnboardingStep.FILES_AND_TOOLS -> setOf(4)
+            KiyoriOnboardingStep.BROWSER_AND_MEDIA -> setOf(1, 2)
+            KiyoriOnboardingStep.FILES_AND_TOOLS -> setOf(2, 3, 4)
             else -> emptySet()
         }
     val panels =
         listOf(
-            Triple(Icons.Default.Download, stringResource(R.string.kiyori_onboarding_map_left), false),
-            Triple(Icons.Default.Widgets, stringResource(R.string.kiyori_onboarding_map_home), true),
-            Triple(Icons.Default.AutoAwesome, stringResource(R.string.kiyori_onboarding_map_ai), false),
+            Triple(Icons.Outlined.Download, stringResource(R.string.kiyori_onboarding_map_left), false),
+            Triple(Icons.Outlined.Home, stringResource(R.string.kiyori_onboarding_map_home), true),
+            Triple(KiyoriActionIcons.aiAssistant, stringResource(R.string.kiyori_onboarding_map_ai), false),
         )
     Surface(
         modifier = Modifier.fillMaxWidth().height(KiyoriOnboardingMetrics.MapHeight.dp),
@@ -1577,7 +1546,7 @@ private fun OnboardingNavigationPanel(
                 text = label,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,
-                color = if (active) palette.primary else palette.onSurfaceVariant,
+                color = if (active) palette.onPrimaryWeak else palette.onSurfaceVariant,
             )
         }
     }
@@ -1622,7 +1591,6 @@ private fun KiyoriOnboardingAgreementPage(
                 document = KiyoriLegalDocument.USER_AGREEMENT,
                 description = stringResource(R.string.onb_p5_doc_terms_desc),
                 read = userAgreementRead || agreementAlreadyAccepted,
-                toneIndex = 0,
                 enabled = interactionEnabled,
                 onClick = onOpenUserAgreement,
             )
@@ -1631,7 +1599,6 @@ private fun KiyoriOnboardingAgreementPage(
                 document = KiyoriLegalDocument.PRIVACY_POLICY,
                 description = stringResource(R.string.onb_p5_doc_privacy_desc),
                 read = privacyPolicyRead || agreementAlreadyAccepted,
-                toneIndex = 2,
                 enabled = interactionEnabled,
                 onClick = onOpenPrivacyPolicy,
             )
@@ -1698,7 +1665,7 @@ private fun KiyoriOnboardingAgreementPage(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(KiyoriOnboardingMetrics.SecondaryButtonHeight.dp)
+                        .heightIn(min = KiyoriOnboardingMetrics.SecondaryButtonHeight.dp)
                         .onboardingTapOnly(canStartTap),
                 colors = ButtonDefaults.textButtonColors(contentColor = palette.onSurfaceVariant),
             ) {
@@ -1761,12 +1728,14 @@ private fun AgreementDocumentCard(
     document: KiyoriLegalDocument,
     description: String,
     read: Boolean,
-    toneIndex: Int,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val palette = currentKiyoriOnboardingColors()
-    val tone = palette.tones[toneIndex]
+    val tone = onboardingIconColors(
+        if (document == KiyoriLegalDocument.USER_AGREEMENT) KiyoriIconRole.DOCUMENT
+        else KiyoriIconRole.SECURITY,
+    )
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -1785,7 +1754,7 @@ private fun AgreementDocumentCard(
                     Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(tone.background),
+                        .background(tone.container),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1797,7 +1766,7 @@ private fun AgreementDocumentCard(
                         },
                     contentDescription = null,
                     modifier = Modifier.size(19.dp),
-                    tint = tone.foreground,
+                    tint = tone.icon,
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -1888,7 +1857,6 @@ private fun KiyoriPermissionAuthorizationPage(
                     permissionId = KiyoriPermissionId.NOTIFICATIONS,
                     title = stringResource(R.string.onb_p6_permission_notification),
                     description = stringResource(R.string.onb_p6_permission_notification_desc),
-                    toneIndex = 0,
                     status = snapshot.status(KiyoriPermissionId.NOTIFICATIONS),
                     selected = KiyoriPermissionId.NOTIFICATIONS in selectedPermissionIds,
                     selectable = snapshot.canSelect(KiyoriPermissionId.NOTIFICATIONS),
@@ -1899,7 +1867,6 @@ private fun KiyoriPermissionAuthorizationPage(
                     permissionId = KiyoriPermissionId.MEDIA,
                     title = stringResource(R.string.onb_p6_permission_media),
                     description = stringResource(R.string.onb_p6_permission_media_desc),
-                    toneIndex = 1,
                     status = snapshot.status(KiyoriPermissionId.MEDIA),
                     selected = KiyoriPermissionId.MEDIA in selectedPermissionIds,
                     selectable = snapshot.canSelect(KiyoriPermissionId.MEDIA),
@@ -1910,7 +1877,6 @@ private fun KiyoriPermissionAuthorizationPage(
                     permissionId = KiyoriPermissionId.MICROPHONE,
                     title = stringResource(R.string.onb_p6_permission_microphone),
                     description = stringResource(R.string.onb_p6_permission_microphone_desc),
-                    toneIndex = 2,
                     status = snapshot.status(KiyoriPermissionId.MICROPHONE),
                     selected = KiyoriPermissionId.MICROPHONE in selectedPermissionIds,
                     selectable = snapshot.canSelect(KiyoriPermissionId.MICROPHONE),
@@ -1926,7 +1892,6 @@ private fun KiyoriPermissionAuthorizationPage(
                     permissionId = KiyoriPermissionId.ALL_FILES,
                     title = stringResource(R.string.onb_p6_permission_files),
                     description = stringResource(R.string.onb_p6_permission_files_desc),
-                    toneIndex = 3,
                     status = snapshot.status(KiyoriPermissionId.ALL_FILES),
                     selected = KiyoriPermissionId.ALL_FILES in selectedPermissionIds,
                     selectable = false,
@@ -1938,7 +1903,6 @@ private fun KiyoriPermissionAuthorizationPage(
                     permissionId = KiyoriPermissionId.INSTALL_PACKAGES,
                     title = stringResource(R.string.onb_p6_permission_install),
                     description = stringResource(R.string.onb_p6_permission_install_desc),
-                    toneIndex = 0,
                     status = snapshot.status(KiyoriPermissionId.INSTALL_PACKAGES),
                     selected = KiyoriPermissionId.INSTALL_PACKAGES in selectedPermissionIds,
                     selectable = false,
@@ -2009,17 +1973,17 @@ private fun KiyoriPermissionAuthorizationPage(
                             canContinue -> R.string.kiyori_onboarding_permissions_continue
                             authorizationActive ->
                                 R.string.kiyori_onboarding_permissions_processing
+                            shouldAuthorizeKiyoriOnboardingSelection(selectedCount) -> R.string.onb_p6_cta
                             reviewing -> R.string.onb_p6_cta_replay
-                            selectedCount == 0 -> R.string.onb_p6_cta_zero
-                            else -> R.string.onb_p6_cta
+                            else -> R.string.onb_p6_cta_zero
                         },
                         selectedCount,
                     ),
                 onClick =
                     when {
                         canContinue -> onContinueAuthorization
-                        reviewing -> onFinish
-                        else -> onAuthorize
+                        shouldAuthorizeKiyoriOnboardingSelection(selectedCount) -> onAuthorize
+                        else -> onFinish
                     },
                 enabled = navigationEnabled && !waitingForExternalSettings && (!authorizationActive || canContinue),
                 canStartTap = canStartTap,
@@ -2040,7 +2004,7 @@ private fun KiyoriPermissionAuthorizationPage(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(KiyoriOnboardingMetrics.SecondaryButtonHeight.dp)
+                        .heightIn(min = KiyoriOnboardingMetrics.SecondaryButtonHeight.dp)
                         .onboardingTapOnly(canStartTap),
                 colors = ButtonDefaults.textButtonColors(contentColor = palette.onSurfaceVariant),
             ) {
@@ -2081,10 +2045,10 @@ private fun PermissionSelectionSummary(
                 lineHeight = 19.sp,
                 color = palette.onSurfaceVariant,
             )
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OnboardingChoiceChip(
                     text = stringResource(R.string.onb_p6_chip_recommend),
@@ -2114,9 +2078,10 @@ private fun OnboardingChoiceChip(
     Surface(
         onClick = onClick,
         enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(11.dp),
         color = if (emphasized) palette.primaryWeak else palette.surface,
-        contentColor = if (emphasized) palette.primary else palette.onSurfaceVariant,
+        contentColor = if (emphasized) palette.onPrimaryWeak else palette.onSurfaceVariant,
         border = if (emphasized) null else BorderStroke(1.dp, palette.outline),
     ) {
         Text(
@@ -2160,7 +2125,6 @@ private fun PermissionPreviewRow(
     permissionId: KiyoriPermissionId,
     title: String,
     description: String,
-    toneIndex: Int,
     status: KiyoriPermissionStatus,
     selected: Boolean,
     selectable: Boolean,
@@ -2169,7 +2133,15 @@ private fun PermissionPreviewRow(
     onClick: () -> Unit,
 ) {
     val palette = currentKiyoriOnboardingColors()
-    val tone = palette.tones[toneIndex]
+    val tone = onboardingIconColors(
+        when (permissionId) {
+            KiyoriPermissionId.NOTIFICATIONS -> KiyoriIconRole.WARNING
+            KiyoriPermissionId.MEDIA -> KiyoriIconRole.VIDEO
+            KiyoriPermissionId.MICROPHONE -> KiyoriIconRole.AUDIO
+            KiyoriPermissionId.ALL_FILES -> KiyoriIconRole.FOLDER
+            else -> KiyoriIconRole.SECURITY
+        },
+    )
     val granted = status == KiyoriPermissionStatus.GRANTED
     var rowModifier: Modifier = Modifier.fillMaxWidth()
     if (selectable) {
@@ -2197,14 +2169,14 @@ private fun PermissionPreviewRow(
                     Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(tone.background),
+                        .background(tone.container),
                 contentAlignment = Alignment.Center,
             ) {
                 com.ai.assistance.operit.ui.components.KiyoriFolderIcon(
                     imageVector = kiyoriPermissionMetadata(permissionId).icon,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
-                    tint = tone.foreground,
+                    tint = tone.icon,
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -2220,6 +2192,12 @@ private fun PermissionPreviewRow(
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                     color = palette.onSurfaceVariant,
+                )
+                Text(
+                    text = kiyoriPermissionStatusLabel(status),
+                    modifier = Modifier.padding(top = 3.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = kiyoriPermissionStatusTone(status).resolveColors().icon,
                 )
             }
             if (stateText != null) {

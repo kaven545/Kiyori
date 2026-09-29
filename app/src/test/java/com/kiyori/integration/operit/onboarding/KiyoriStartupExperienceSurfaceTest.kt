@@ -36,7 +36,10 @@ class KiyoriStartupExperienceSurfaceTest {
         )
         orderedTitles.forEach { id -> assertTrue(id, source.contains("onb_card_${id}_title")) }
         assertEquals(3, Regex("badge = stringResource\\(R.string.onb_badge_setup\\)").findAll(source).count())
-        assertEquals(2, Regex("badge = stringResource\\(R.string.onb_badge_wip\\)").findAll(source).count())
+        assertFalse(source.contains("onb_badge_wip"))
+        assertFalse(strings.contains("逐步完善"))
+        assertTrue(source.contains("icon = KiyoriActionIcons.aiAssistant"))
+        assertFalse(source.contains("icon = Icons.Default.SmartToy"))
     }
 
     @Test
@@ -59,17 +62,16 @@ class KiyoriStartupExperienceSurfaceTest {
     }
 
     @Test
-    fun `review pager ignores saved page while first run retains native restoration`() {
+    fun `first run and review create a welcome pager without persisted page restoration`() {
         val source = repositoryFile(
             "app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScreen.kt",
         ).readText()
         val pager = source.substringAfter("val pagerState =").substringBefore("val pagerScope")
-        assertTrue(pager.contains("if (startFromBeginning) {"))
-        assertTrue(pager.contains("currentPage = KiyoriOnboardingStep.WELCOME.ordinal"))
-        assertTrue(pager.contains("else {"))
-        assertTrue(source.contains("OnboardingPageStateHost(startFromBeginning = startFromBeginning)"))
-        assertTrue(source.contains("if (startFromBeginning)"))
-        assertTrue(source.contains("stateHolder.SaveableStateProvider(\"onboarding_pages\", content)"))
+        assertTrue(pager.contains("currentPage = resolveInitialKiyoriOnboardingStep().ordinal"))
+        assertFalse(pager.contains("rememberPagerState("))
+        assertFalse(source.contains("preferences.readCurrentStep()"))
+        assertFalse(source.contains("preferences.saveCurrentStep("))
+        assertTrue(source.contains("pageStateHolder.SaveableStateProvider(\"onboarding_pages\")"))
         assertFalse(source.contains("System.currentTimeMillis()"))
         assertFalse(source.contains("enabled = !navigationBusy"))
         assertFalse(source.contains("navigationEnabled = !navigationBusy"))
@@ -219,19 +221,40 @@ class KiyoriStartupExperienceSurfaceTest {
     }
 
     @Test
-    fun `large font introduction keeps all text and uses one column instead of shrinking`() {
+    fun `all widths and font sizes retain two by two cards and complete text`() {
         val source = repositoryFile(
             "app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScreen.kt",
         ).readText()
         val cards = source.substringAfter("private fun OnboardingFeatureGrid(")
             .substringBefore("private fun KiyoriWelcomePage(")
-        assertTrue(cards.contains("fontScale >= 1.3f"))
-        assertFalse(cards.contains("maxWidth < 340.dp"))
-        assertTrue(cards.contains("else 2"))
+        assertTrue(cards.contains("val columns = 2"))
+        assertFalse(cards.contains("fontScale"))
+        assertFalse(cards.contains("showSecondLine"))
         assertFalse(cards.contains("fittedStyle"))
         assertFalse(cards.contains("maxLines ="))
         assertFalse(cards.contains("softWrap = false"))
         assertTrue(cards.contains("semantics(mergeDescendants = true)"))
+        assertTrue(source.contains(".heightIn(min = KiyoriOnboardingMetrics.PrimaryButtonHeight.dp)"))
+    }
+
+    @Test
+    fun `skip has a single touch dispatcher and checks batched movement before clicking`() {
+        val source = repositoryFile(
+            "app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScreen.kt",
+        ).readText()
+        val skip = source.substringAfter("private fun Modifier.onboardingSkipTap(")
+            .substringBefore("private fun Modifier.onboardingTapOnly(")
+        assertTrue(skip.contains("pointerInput(step, enabled, interactionSource)"))
+        assertTrue(skip.contains("down.consume()"))
+        assertTrue(skip.contains("it.historical"))
+        assertTrue(skip.contains("positions.all(::inBounds)"))
+        assertTrue(skip.contains("consumed = event.changes.any { it.isConsumed }"))
+        assertTrue(skip.contains("clicked = gesture.allowsClick"))
+        assertTrue(skip.contains("if (clicked) onTap()"))
+        val permissionActions = source.substringAfter("val canContinue = authorizationActive")
+            .substringBefore("private fun PermissionSelectionSummary(")
+        assertTrue(permissionActions.contains("shouldAuthorizeKiyoriOnboardingSelection(selectedCount) -> onAuthorize"))
+        assertFalse(permissionActions.substringBefore("TextButton(").contains("reviewing -> onFinish"))
     }
 
     @Test

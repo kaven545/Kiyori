@@ -2,6 +2,29 @@
 
 > 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项面向未发布版本的首次安装流程；真实设备视觉与触摸验收仍需安装候选 APK 后完成。
 
+## 2026-09-29 引导内容、触摸与授权闭环
+
+状态：`verification_pending`。实现、定向自动验证与 Debug APK 核验完成，真实触摸与系统权限往返待设备验收。基线 `main / e316f4eb4`，开始时工作区干净；本轮授权审计后提交推送。
+
+- 目标：删除工具箱/音乐的“逐步完善”，复用设置页 AI 图标与共享功能色，按实际能力更新六页文案；每次新进入从欢迎页开始，滑动不能触发跳过。
+- 阶段：核对入口与状态所有者 → 修复触摸、恢复与权限动作 → 调整响应式布局及内容 → 定向回归、文档检查和串行 Debug 构建 → 精确审计、提交推送与远端核对。
+- 实现：跳过按钮由完整触摸序列决定是否执行，核对历史移动、越界、多指、事件取消、页面身份和导航忙状态；其键盘/无障碍操作保持原生语义。普通翻页维持相邻目标与单页吸附。
+- 其他修复：重看所选权限不能被“完成介绍”分支吞掉；授权返回仍需手动继续；按用户追加要求，前四页卡片在所有宽度和字号始终保持 2×2，大字体保留全部说明并自然增高、纵向滚动，按钮不固定截断高度。
+- 范围：onboarding Screen/Contract/Design/Preferences、引导资源、对应测试、产品壳契约与上手指南。保留 Manifest、协议正文/版本、应用标识、终端子模块及所有权限 owner，不新增依赖。
+- 回滚：本轮精确差异可逆向恢复；已有首启完成与权限选择保留，旧页码不再用于新会话定位。
+- 验收：拖动折返/多指/越界/取消/导航中抬手的回归，首启和重看起点、协议门、授权动作、共享色板与完整文案；构建核验实际 APK。真实触摸、TalkBack、明暗/大字体和系统授权往返需设备证据，未操作设备前保留 `verification_pending`。
+
+### 实现与本地证据
+
+- 跳过按钮接管按下并自行验证完整序列，不再与原生 clickable 同时识别触摸；取消路径包含合并 MOVE 的历史轨迹，正常逐页导航仍由唯一 Pager 持有。旧自动纠正页码的 Effect、页码读写及过时恢复逻辑已移除。上述为源码和逻辑回归证据，用户报告的概率性现场症状仍需候选 APK 复测。
+- 文案对照当前 Shell 的三页索引、ToolboxCatalog、MusicPlayerPage、设置与权限源码：AI 首页在右侧，应向左滑进入；音乐已提供在线搜索、歌词和列表；日志查看属于工具箱，权限管理属于设置的更多功能。保留真实配置与服务能力前提。
+- 卡片固定 2×2、全部说明自然换行；配置徽标独立成行，底部按钮用最小高度而非固定高度，权限快捷选择支持换行和 48dp 触摸目标。共享颜色测试暴露浅蓝底小字对比度 4.46，已改用主题 `onPrimaryContainer`，没有降低断言。
+- JVM：`gradlew.bat :app:testDebugUnitTest --tests 'com.kiyori.integration.operit.onboarding.*' --tests 'com.kiyori.design.theme.KiyoriColorAccessibilityTest' --tests 'com.kiyori.app.startup.KiyoriMainStartupGateCoordinatorTest' --no-daemon --console=plain` 通过；52 项、0 失败、0 错误、0 跳过。
+- Python：`python -B -m unittest discover -s ci/test -p test_architecture_boundaries.py -k first_run` 12 项通过，`-k m05a2` 2 项通过。旧页码恢复改为禁止项并新增反例；语义色 import 快照仅移除引导页不再使用的 `KiyoriSemanticTone`，唯一颜色所有者及其他快照保持不变。
+- `check_architecture_boundaries.py --repository . --require-main`：`PASS (phase=m03)`；`check_formal_readiness.py --repository . --require-main`：`PASS`；`check_documentation.py --repository . --base e316f4eb4`：542 文件、0 问题；`git diff --check` 通过。
+- 最终串行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m`，239 个任务（23 executed、216 up-to-date）。APK：`app/build/outputs/apk/debug/app-debug.apk`，585655135 bytes，2026-09-29 12:55:27 +08:00；SHA-256 `C1232AC65978DAC585F17538636164124CCBB6EB0426D7C50F674327ACE4070E`。`aapt` 核验 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 36 / arm64-v8a`，`apksigner verify --verbose` V2 单签名通过，`zipalign -c -P 16 4` 通过。
+- 未安装 APK、清数据或操作设备；未运行 Lint、Release 或远端 CI。下一步现场覆盖首次进入/设置重看、前四页普通与快速反向滑动、按钮区域折返/多指、主动跳过、协议正文返回、字体 100%/130%/160%/200%、明暗主题、TalkBack 和系统授权返回。
+
 ## 2026-09-08 引导页重设计 v1.0 高保真复刻
 
 状态：`verification_pending`。六页 Compose 呈现、专项自动验证和 Debug APK 已完成；本轮已授权审计后提交并推送 `origin/main`，真实设备视觉、手势与系统权限往返仍待验收。实现基线为 `main / 757f51e19baec48876ede35b4a70ec2f471b2baa`，开始时工作区干净。

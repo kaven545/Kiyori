@@ -12,20 +12,9 @@ internal class KiyoriOnboardingPreferences(
     fun isCompleted(): Boolean =
         preferences.getString(KEY_COMPLETED_VERSION, null) == CURRENT_ONBOARDING_VERSION
 
-    fun readCurrentStep(): KiyoriOnboardingStep =
-        preferences.getString(KEY_CURRENT_STEP, null)?.let(KiyoriOnboardingStep::valueOf)
-            ?: KiyoriOnboardingStep.WELCOME
-
-    fun saveCurrentStep(step: KiyoriOnboardingStep) {
-        preferences.edit {
-            putString(KEY_CURRENT_STEP, step.name)
-        }
-    }
-
     fun complete() {
         preferences.edit {
             putString(KEY_COMPLETED_VERSION, CURRENT_ONBOARDING_VERSION)
-            putString(KEY_CURRENT_STEP, KiyoriOnboardingStep.PERMISSIONS.name)
             remove(KEY_SELECTED_PERMISSIONS)
         }
     }
@@ -58,7 +47,6 @@ internal class KiyoriOnboardingPreferences(
 
     companion object {
         private const val PREFERENCES_NAME = "kiyori_onboarding_preferences_r9"
-        private const val KEY_CURRENT_STEP = "current_step_r9"
         private const val KEY_COMPLETED_VERSION = "completed_version"
         private const val KEY_SELECTED_PERMISSIONS = "selected_permissions_r2"
 

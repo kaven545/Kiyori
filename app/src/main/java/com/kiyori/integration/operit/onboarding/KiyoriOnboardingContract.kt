@@ -28,17 +28,9 @@ internal fun kiyoriOnboardingPageCount(agreementAccepted: Boolean): Int =
     if (agreementAccepted) KiyoriOnboardingStep.entries.size
     else KiyoriOnboardingStep.AGREEMENT.ordinal + 1
 
-internal fun resolveInitialKiyoriOnboardingStep(
-    agreementAccepted: Boolean,
-    persistedStep: KiyoriOnboardingStep,
-    startFromBeginning: Boolean = false,
-): KiyoriOnboardingStep =
-    when {
-        startFromBeginning -> KiyoriOnboardingStep.WELCOME
-        !agreementAccepted && persistedStep == KiyoriOnboardingStep.PERMISSIONS ->
-            KiyoriOnboardingStep.AGREEMENT
-        else -> persistedStep
-    }
+// 页码属于阅读会话，不是首启完成事实；重建会话时也不能从旧协议/权限页起步。
+internal fun resolveInitialKiyoriOnboardingStep(): KiyoriOnboardingStep =
+    KiyoriOnboardingStep.WELCOME
 
 internal fun canNavigateKiyoriOnboarding(
     currentStep: KiyoriOnboardingStep,
@@ -72,15 +64,29 @@ internal class KiyoriOnboardingTapGesture {
         released = false
     }
 
-    fun update(distance: Float, touchSlop: Float, singlePointer: Boolean, pressed: Boolean) {
-        cancelled = cancelled || !singlePointer || distance > touchSlop
+    fun update(
+        distance: Float,
+        touchSlop: Float,
+        singlePointer: Boolean,
+        pressed: Boolean,
+        inBounds: Boolean = true,
+        consumed: Boolean = false,
+        allowed: Boolean = true,
+    ) {
+        cancelled = cancelled || !singlePointer || distance > touchSlop ||
+            !inBounds || consumed || !allowed
         released = !pressed
     }
 
     fun end() {
+        // 协程取消/页面替换而没有完整抬起时，不能重新获得点击资格。
+        cancelled = cancelled || (tracking && !released)
         tracking = false
     }
 }
+
+internal fun shouldAuthorizeKiyoriOnboardingSelection(selectedCount: Int): Boolean =
+    selectedCount > 0
 
 internal enum class KiyoriPermissionId {
     NOTIFICATIONS,
