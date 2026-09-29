@@ -122,6 +122,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
         }, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
             IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
         }, actions = {
+            if (!downloads) IconButton(onClick = { login = true }, enabled = accountLoaded) { Icon(Icons.Outlined.AccountCircle, "哔哩哔哩账号") }
             IconButton(onClick = { downloads = true }) { Icon(Icons.Outlined.Download, "下载任务") }
             if (state.shelf != null && target.isBlank() && !downloads) IconButton(onClick = controller::refresh, enabled = !state.loading) {
                 Icon(Icons.Outlined.Refresh, "刷新")
@@ -168,7 +169,10 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                             keyboardActions = KeyboardActions(onGo = { if (input.isNotBlank()) target = input.trim() }),
                             trailingIcon = { IconButton(enabled = input.isNotBlank(), onClick = { target = input.trim() }) { Icon(Icons.Outlined.Link, "解析链接") } })
                     }
-                    item { Text("我的内容", style = MaterialTheme.typography.titleMedium) }
+                    item {
+                        Text("我的内容", style = MaterialTheme.typography.titleMedium)
+                        Text("与设置、哔哩番剧及默认配置的 AI 工具包共用账号", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     items(BiliShelf.entries.chunked(2)) { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { shelf ->

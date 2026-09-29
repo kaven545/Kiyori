@@ -56,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -98,6 +99,9 @@ import com.ai.assistance.operit.ui.components.KiyoriDraggableBottomDrawer
 import com.ai.assistance.operit.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
+import com.kiyori.platform.accounts.bilibili.accountErrorMessage
+import com.ai.assistance.operit.ui.main.shell.BilibiliLoginDialog
 
 @Composable
 internal fun PackageEnvironmentVariablesSheet(
@@ -659,6 +663,7 @@ private fun PackageEnvironmentVariableGroupCard(
 
             if (expanded) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (group.packageName == "com.kiyori.bilibili_toolkit") BilibiliEnvironmentAccountStatus()
                 group.variables.forEachIndexed { index, variable ->
                     PackageEnvironmentVariableEditor(
                         variable = variable,
@@ -680,6 +685,32 @@ private fun PackageEnvironmentVariableGroupCard(
 }
 
 @Composable
+private fun BilibiliEnvironmentAccountStatus() {
+    val context = LocalContext.current
+    val accounts = remember(context) { BilibiliAccountRepository.getInstance(context) }
+    val account by accounts.account.collectAsState()
+    var error by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var login by remember { mutableStateOf(false) }
+    LaunchedEffect(accounts) {
+        try { accounts.load() }
+        catch (c: CancellationException) { throw c }
+        catch (e: Exception) { error = accountErrorMessage(e) }
+        finally { loaded = true }
+    }
+    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Text(error ?: when {
+            !loaded -> "正在读取设置账号…"
+            account == null -> "设置账号：未登录，公开检索可用"
+            account?.valid != true -> "设置账号：登录已失效"
+            else -> "设置账号：${account?.name}" + if (account?.vip == true) " · 大会员" else ""
+        }, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { login = true }, enabled = loaded) { Text(if (account == null) "登录设置账号" else "管理设置账号") }
+    }
+    if (login) BilibiliLoginDialog(accounts) { login = false; error = null }
+}
+
+@Composable
 private fun PackageEnvironmentVariableEditor(
     variable: PackageEnvironmentVariableItem,
     value: String,
@@ -688,6 +719,7 @@ private fun PackageEnvironmentVariableEditor(
     onValueChange: (String) -> Unit,
 ) {
     val categoryColors = visual.resolveColors()
+    val biliSource = variable.key.ownerPackageName == "com.kiyori.bilibili_toolkit" && variable.name == "BILIBILI_ACCOUNT_SOURCE"
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -698,7 +730,7 @@ private fun PackageEnvironmentVariableEditor(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
-                text = variable.name,
+                text = if (biliSource) "哔哩哔哩账号来源" else variable.name,
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.5.sp,
@@ -755,7 +787,7 @@ private fun PackageEnvironmentVariableEditor(
             }
         }
         PackageEnvironmentValueField(
-            value = value,
+            value = if (biliSource) value.ifBlank { "settings" } else value,
             onValueChange = onValueChange,
             placeholder =
                 stringResource(
@@ -770,6 +802,7 @@ private fun PackageEnvironmentVariableEditor(
             allowedValues = variable.allowedValues,
             enabled = enabled,
             label = variable.name,
+            choiceLabel = if (biliSource) { choice -> when (choice) { "settings" -> "设置账号（默认）"; "cookie" -> "独立 Cookie"; "guest" -> "游客"; else -> choice } } else { choice -> choice },
         )
     }
 }
@@ -787,6 +820,7 @@ private fun PackageEnvironmentValueField(
     allowedValues: List<String>,
     enabled: Boolean,
     label: String,
+    choiceLabel: (String) -> String = { it },
 ) {
     val choices =
         when (inputType) {
@@ -801,6 +835,7 @@ private fun PackageEnvironmentValueField(
             onValueChange = onValueChange,
             accentColor = accentColor,
             enabled = enabled,
+            choiceLabel = choiceLabel,
         )
         return
     }
@@ -911,6 +946,7 @@ private fun PackageEnvironmentChoiceField(
     onValueChange: (String) -> Unit,
     accentColor: androidx.compose.ui.graphics.Color,
     enabled: Boolean,
+    choiceLabel: (String) -> String = { it },
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
@@ -945,7 +981,7 @@ private fun PackageEnvironmentChoiceField(
                     ),
             ) {
                 Text(
-                    text = choice,
+                    text = choiceLabel(choice),
                     color =
                         if (selected) {
                             accentColor

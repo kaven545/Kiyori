@@ -4,6 +4,34 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fixtureService, hostError, loadToolkit, memoryTools, readMetadata, repository, target, video } from "./bilibili_test_support.mjs";
 
+test("account source defaults to host settings and remains inaccessible to JavaScript", async () => {
+  const manifest = JSON.parse(await fs.readFile(path.join(repository, "examples/bilibili_toolkit/manifest.json"), "utf8"));
+  const source = manifest.environment.find(e => e.name === "BILIBILI_ACCOUNT_SOURCE");
+  assert.equal(source.default_value, "settings");
+  assert.deepEqual(source.allowed_values, ["settings", "cookie", "guest"]);
+  assert.ok(manifest.environment.every(e => e.scope === "package" && e.consumer === "host_service"));
+  assert.equal(manifest.enabled_by_default, false);
+});
+
+test("DASH array primary addresses work with official edge nodes without cookie headers", async () => {
+  const edge = "https://fixture.edge.mountaintoys.cn:4483/upgcxcode/video.m4s";
+  for (const field of [{ baseUrls: [edge] }, { base_urls: [{ base_url: edge }] }]) {
+    const service = fixtureService({ "/x/player/wbi/playurl": () => ({ code: 0, data: { quality: 16, dash: {
+      video: [{ id: 16, codecid: 7, codecs: "avc1", ...field }],
+      audio: [{ id: 30280, codecs: "mp4a", base_url: "https://fixture.bilivideo.com/audio.m4s" }]
+    } } }) });
+    const { tools } = memoryTools();
+    const download = tools.Files.download;
+    const calls = [];
+    tools.Files.download = async (...args) => { calls.push(args); return download(...args); };
+    const api = await loadToolkit(service, tools);
+    const result = await api.bilibili_download({ target, quality: "360p" });
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.ok(calls.some(call => call[0] === edge));
+    assert.ok(!JSON.stringify(calls).includes("SESSDATA"));
+  }
+});
+
 test('artifact defaults are read per call and explicit destinations retain precedence', async () => {
   const { tools, files } = memoryTools();
   let root = '/storage/emulated/0/Documents/资料一';

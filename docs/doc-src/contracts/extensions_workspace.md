@@ -242,7 +242,7 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 
 ## Bilibili 工具包
 
-- `com.kiyori.bilibili_toolkit` 内的 Media 子包为 `bilibili`，默认关闭，16 项工具共用宿主私密 `BILIBILI_COOKIE`；JavaScript 不接触 Cookie。
+- `com.kiyori.bilibili_toolkit` 内的 Media 子包为 `bilibili`，默认关闭，16 项工具默认由宿主读取设置中的产品账号；`BILIBILI_ACCOUNT_SOURCE` 可选 `settings / cookie / guest`，独立 Cookie 仅在 `cookie` 模式生效。JavaScript 不接触 Cookie，来源迁移与失效语义见[账号契约](bilibili_account.md)。
 - GET-only bridge 验证 URL 和每次重定向；nav `-101` 只在明确未登录且 WBI 图像 key 有效时接受，其他认证失败保留。
 - API 仅对 socket timeout 和 500/502/503/504 最多重试两次；下载以 GET Range 验证范围与字节数，同 URL/headers/route 最多三次尝试，403/412/429、证书错误与取消不重试。
 - API 与 CDN 使用匹配的桌面 Web 请求身份，媒体不带 Cookie；诊断保留 endpoint/phase/attempt/category，不记录 query 签名或原异常中的敏感数据。

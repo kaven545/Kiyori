@@ -33,6 +33,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.accounts.bilibili.*
+import com.ai.assistance.operit.ui.main.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,7 +59,7 @@ internal fun KiyoriBilibiliAccountSection() {
     }
     KiyoriSettingsGroupSection(
         title = "哔哩哔哩账号",
-        description = "管理哔哩哔哩登录，为工具箱相关功能准备账号。凭据仅在本机加密保存。",
+        description = "哔哩番剧、哔哩资源与 AI 哔哩工具包默认共用此账号。凭据仅在本机加密保存。",
     ) {
         val current = account
         KiyoriSettingsRow(
@@ -125,6 +126,7 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
     val state by controller.state.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    val account by repository.account.collectAsState()
     // Cookie 不使用 rememberSaveable，避免明文进入 SavedState/进程恢复 Bundle。
     var cookie by remember { mutableStateOf("") }
     var actionError by remember { mutableStateOf<String?>(null) }
@@ -153,7 +155,9 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text("登录哔哩哔哩", style = MaterialTheme.typography.titleLarge, color = colors.primaryText)
-                    Text("登录成功后将替换当前哔哩哔哩账号。", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                    Text(account?.let { "当前账号：${it.name}。验证成功后切换；失败时保留原账号。" }
+                        ?: "登录一次，即可在番剧、资源和默认配置的 AI 工具包中使用。",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BilibiliLoginMethod.entries.forEach { method ->
                             FilterChip(selected = state.method == method, onClick = {
@@ -183,6 +187,15 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
                             Text("从 Kiyori 浏览器获取并登录", textAlign = TextAlign.Center)
                         }
                         Text("读取 Kiyori 普通浏览模式下的哔哩哔哩登录信息。无痕模式、其他浏览器与其他应用的 Cookie 不会被读取。",
+                            style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                        TextButton(enabled = !state.busy, onClick = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bilibili.com/"), context, MainActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                                dismiss()
+                            } catch (_: Exception) { actionError = "无法打开 Kiyori 浏览器，请从浏览器首页访问哔哩哔哩" }
+                        }) { Text("打开 Kiyori 浏览器登录") }
+                        Text("请在普通模式完成网页登录，再回到此处一键导入。浏览器切换账号后需要重新导入；移除本地账号不会退出网页。",
                             style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                         HorizontalDivider()
                         OutlinedTextField(value = cookie, onValueChange = { if (it.length <= BilibiliCookiePolicy.MAX_LENGTH) cookie = it },

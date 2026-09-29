@@ -7,6 +7,7 @@
 - **扫码登录**：获取二维码，用哔哩哔哩官方客户端扫描并确认。同一手机可点“打开哔哩哔哩确认”；未安装官方客户端时显示提示。国际版客户端可能不支持 TV 确认。
 - **Cookie 登录**：粘贴包含 `SESSDATA` 的单行 Cookie 请求头，点击“验证并登录”。输入默认遮蔽，不自动读取剪贴板、不写入界面恢复状态。
 - **从 Kiyori 浏览器获取并登录**：先在 Kiyori 的普通浏览模式登录哔哩哔哩，再点击此按钮。仅取默认 WebView CookieManager 中 `https://www.bilibili.com/` 的 Cookie；不读取无痕 Profile、外部浏览器或其他应用数据，不改变浏览器的登录状态。
+- Cookie 面板提供“打开 Kiyori 浏览器登录”，沿用主 Activity 的浏览器导航请求。用户在普通模式登录后返回面板显式导入；网页登录、换号和退出不会自动覆盖产品账号，产品账号也不自动写回网页。
 - 已连接时显示昵称、UID、等级、会员与上次验证时间，可重新验证、重新登录以切换账号、移除本地账号。移除只删除产品账号，不向远端登出，不影响浏览器或官方客户端。
 
 ## 所有权与凭据
@@ -17,14 +18,17 @@
 
 Cookie 仅保留 `SESSDATA / bili_jct / DedeUserID / DedeUserID__ckMd5 / sid`，保留原始编码，拒绝换行、冲突字段和超长输入；扫码从 JSON Cookie 数组取值。不会将账号凭据写入日志、异常原文、URL、脚本环境、工具结果或公共下载参数。
 
-未来原生工具在宿主内部复用该仓库，必须自行定义目标 URL、方法、能力授权和凭据发送白名单，不能向脚本暴露凭据。现有 `com.kiyori.bilibili_toolkit` 继续使用用户显式配置的私密 `BILIBILI_COOKIE`；产品账号登录不自动把授权传播到插件，后续统一须单独明确迁移语义。
+原生工具和 `com.kiyori.bilibili_toolkit` 在宿主内部复用该仓库，仍需满足目标 URL、方法、能力授权与凭据发送白名单。插件保持默认关闭，只有已启用的该工具包及活动调用能使用专用桥；JavaScript 无法读取凭据。
+
+插件环境变量 `BILIBILI_ACCOUNT_SOURCE` 提供 `settings`（默认设置账号）、`cookie`（独立 `BILIBILI_COOKIE`）、`guest`（游客）。空值等价于 `settings`；旧独立 Cookie 保留但不隐式优先，用户需显式选择 `cookie` 才使用。配置页显示设置账号状态并复用同一登录面板。
+每次官方 API 请求从所选 owner 读取当前账号，不复制 Cookie 到环境变量或缓存另一份产品凭据。设置账号未登录允许公开请求；已失效、损坏或独立 Cookie 缺失明确报错，不自动切换来源。公开资源与短链请求不需要读取账号。
 
 ## 登录协议与生命周期
 
 [哔哩资源](bilibili_library.md)与设置复用同一登录弹窗和账号；账号变更清理列表代际。
 账号列表只读，不执行点赞、投币、收藏或历史删除等远端写操作。
 
-原生[哔哩番剧](bilibili_bangumi.md)通过 `credentialForNativeRequest` 读取当前凭据，仅发送到固定官方 API；未登录返回空凭据用于公开浏览，已失效账号明确报错。既有 ToolPkg 的环境变量授权保持独立。
+原生[哔哩番剧](bilibili_bangumi.md)及选择设置账号的 ToolPkg 宿主通过 `credentialForNativeRequest` 读取当前凭据，仅发送到固定官方 API；未登录返回空凭据用于公开浏览，已失效账号明确报错。
 
 - TV 生成：`POST https://passport.bilibili.com/x/passport-tv-login/qrcode/auth_code`；TV 轮询：同域 `/x/passport-tv-login/qrcode/poll`。排序签名参数按参考项目放入 query，空表单 POST；公开客户端协议常量不是用户凭据。
 - 顶层 `code`：`86101` 等待、`86090` 待确认、`86038` 过期、`0` 成功。成功后从 `cookie_info.cookies` 提取 Cookie，并请求 `https://api.bilibili.com/x/web-interface/nav` 验证 `isLogin` 与有效 UID，再原子保存。当前仅消费 Web Cookie，不保存尚无使用者的 access/refresh token。

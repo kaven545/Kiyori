@@ -409,7 +409,10 @@ function extractPlayInfo(payload: JsonRecord): JsonRecord {
 }
 
 function mediaStream(value: JsonRecord, kind: "video" | "audio"): MediaStream {
-  const baseUrl = stringAt(value, "baseUrl") || stringAt(value, "base_url");
+  const first = (arrayAt(value, "baseUrls").length ? arrayAt(value, "baseUrls") : arrayAt(value, "base_urls"))[0];
+  const firstRecord = optionalRecord(first);
+  const primary = typeof first === "string" ? first : firstRecord === null ? null : stringAt(firstRecord, "baseUrl") || stringAt(firstRecord, "base_url");
+  const baseUrl = stringAt(value, "baseUrl") || stringAt(value, "base_url") || primary;
   const id = integerAt(value, "id");
   if (baseUrl === null || id === null || !baseUrl.startsWith("https://")) {
     throw new Error("Bilibili DASH stream is missing an HTTPS URL or format id.");

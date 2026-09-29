@@ -21,7 +21,7 @@ internal data class BiliDetail(val title: String, val cover: String, val descrip
     val author: String = "", val statistics: String = "", val selectedPart: Int = 0)
 internal data class BiliProfile(val avatar: String, val following: Long, val followers: Long)
 internal data class BiliStream(val id: Int, val codec: String, val url: String, val bandwidth: Long, val label: String,
-    val width: Int = 0, val height: Int = 0, val frameRate: String = "") {
+    val width: Int = 0, val height: Int = 0, val frameRate: String = "", val preview: Boolean = false) {
     val key get() = "$id:$codec"
     val codecFamily get() = codec.substringBefore('.')
     val codecLabel get() = when (codecFamily) {
@@ -72,17 +72,19 @@ internal fun biliUgcParts(data: JSONObject): List<BiliPart> {
     return (current + collection).filter { it.cid > 0 && it.aid > 0 && it.bvid.isNotBlank() }.distinctBy { it.key }
 }
 internal fun parseBiliStreams(json: JSONObject): BiliStreams {
+    requireBiliUnencryptedMedia(json)
     if (json.text("v_voucher").isNotBlank()) throw BangumiException("需要在浏览器完成验证后重试")
     val dash = json.optJSONObject("dash") ?: throw BangumiException("当前内容未提供可用 DASH 资源，请检查权限或地区限制")
     val labels = json.optJSONArray("support_formats").objects().associate { it.optInt("quality") to it.text("new_description").ifBlank { it.text("description") } }
     fun stream(j: JSONObject, audio: Boolean) = BiliStream(j.optInt("id"), j.text("codecs"),
-        validateBangumiMediaUrl(j.text("baseUrl").ifBlank { j.text("base_url") }), j.optLong("bandwidth"),
+        biliDashMediaUrl(j), j.optLong("bandwidth"),
         if (audio) when (j.optInt("id")) {
             30216 -> "标准音质"; 30232 -> "高音质"; 30280 -> "高品质"; 30250 -> "杜比全景声"; 30251 -> "Hi-Res 无损"
             else -> "音轨 ${j.optInt("id")}"
         } + " · ${j.optLong("bandwidth") / 1000} kbps"
         else labels[j.optInt("id")].orEmpty().ifBlank { "清晰度 ${j.optInt("id")}" },
-        j.optInt("width"), j.optInt("height"), j.text("frameRate").ifBlank { j.text("frame_rate") })
+        j.optInt("width"), j.optInt("height"), j.text("frameRate").ifBlank { j.text("frame_rate") },
+        json.optBoolean("is_preview") || json.optInt("is_preview") == 1 || json.text("play_video_type") == "preview")
     val videos = dash.optJSONArray("video").objects().map { stream(it, false) }.distinctBy { it.key }
     val audios = (dash.optJSONArray("audio").objects() + dash.optJSONObject("dolby")?.optJSONArray("audio").objects() +
         listOfNotNull(dash.optJSONObject("flac")?.optJSONObject("audio"))).map { stream(it, true) }.distinctBy { it.key }

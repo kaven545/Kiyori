@@ -54,6 +54,7 @@ internal fun parseBangumiSeason(json: JSONObject): BangumiSeason {
 
 internal data class BangumiPlayback(val video: String, val audio: String, val quality: Int, val qualities: List<Pair<Int, String>>)
 internal fun parseBangumiPlayback(json: JSONObject): BangumiPlayback {
+    requireBiliUnencryptedMedia(json)
     if (json.text("v_voucher").isNotBlank()) throw BangumiException("哔哩哔哩要求验证，请在浏览器完成验证后重试")
     val videos = json.optJSONObject("dash")?.optJSONArray("video").objects()
     val audios = json.optJSONObject("dash")?.optJSONArray("audio").objects()
@@ -63,14 +64,30 @@ internal fun parseBangumiPlayback(json: JSONObject): BangumiPlayback {
     } ?: throw BangumiException("当前账号没有可播放的视频，请检查会员、地区或登录状态")
     val audio = audios.firstOrNull { it.optInt("id") == 30280 } ?: audios.firstOrNull()
         ?: throw BangumiException("服务未返回可播放的音轨")
-    fun url(stream: JSONObject): String {
-        val raw = stream.text("baseUrl").ifBlank { stream.text("base_url") }
-        return validateBangumiMediaUrl(raw)
-    }
     val ids = json.optJSONArray("accept_quality") ?: JSONArray()
     val labels = json.optJSONArray("accept_description") ?: JSONArray()
-    return BangumiPlayback(url(video), url(audio), quality,
+    return BangumiPlayback(biliDashMediaUrl(video), biliDashMediaUrl(audio), quality,
         (0 until ids.length()).map { ids.getInt(it) to labels.optString(it, ids.getInt(it).toString()) })
+}
+
+internal fun requireBiliUnencryptedMedia(json: JSONObject) {
+    if (json.optBoolean("has_drm") || json.optInt("has_drm") == 1 ||
+        json.optInt("drm_tech_type") > 0 || json.optJSONObject("drm_tech_type") != null) {
+        throw BangumiException("此媒体受 DRM 保护，当前播放器与下载器不支持，请在哔哩哔哩官方客户端观看")
+    }
+}
+
+/** 官方 DASH 的两种字段结构；只读取声明的主地址，不在校验失败时静默换源。 */
+internal fun biliDashMediaUrl(stream: JSONObject): String {
+    val primary = stream.text("baseUrl").ifBlank { stream.text("base_url") }.ifBlank {
+        val first = (stream.optJSONArray("baseUrls") ?: stream.optJSONArray("base_urls"))?.opt(0)
+        when (first) {
+            is String -> first
+            is JSONObject -> first.text("baseUrl").ifBlank { first.text("base_url") }
+            else -> ""
+        }
+    }
+    return validateBangumiMediaUrl(primary)
 }
 
 internal fun validateBangumiMediaUrl(raw: String): String {
@@ -83,9 +100,13 @@ internal fun validateBangumiMediaUrl(raw: String): String {
     // 官方 playurl 的 MCDN 使用 8082；不能因一条合法 AV1/音轨地址而拒绝整个 DASH 响应。
     // 仅为该域和资源路径开放端口，仍不接受任意主机或任意服务端口。
     val mcdn = host.endsWith(".mcdn.bilivideo.cn") && uri.path.startsWith("/v1/resource/upgcxcode/")
-    val portAllowed = uri.port in setOf(-1, 80, 443) || (uri.port == 8082 && mcdn)
-    if (uri.scheme !in setOf("https", "http") || uri.userInfo != null || uri.fragment != null || !portAllowed ||
-        listOf("bilivideo.com", "bilivideo.cn", "bilivideo.net", "bilibili.com").none { host == it || host.endsWith(".$it") }) {
+    // 2026-09 官方 UGC/PGC playurl 的边缘节点使用此 HTTPS 端口和路径；
+    // 不接受整个合作域、HTTP 或其他端口，且下载/播放仍不携带账号凭据。
+    val edge = host.endsWith(".edge.mountaintoys.cn") && uri.scheme == "https" && uri.port == 4483 &&
+        uri.path.startsWith("/upgcxcode/") && uri.normalize().path == uri.path
+    val standard = listOf("bilivideo.com", "bilivideo.cn", "bilivideo.net", "bilibili.com")
+        .any { host == it || host.endsWith(".$it") } && (uri.port in setOf(-1, 80, 443) || (uri.port == 8082 && mcdn))
+    if (uri.scheme !in setOf("https", "http") || uri.userInfo != null || uri.fragment != null || !(standard || edge)) {
         throw BangumiException("播放服务返回了不受支持的媒体地址")
     }
     return raw

@@ -173,7 +173,7 @@ export async function doctor(): Promise<JsonRecord> {
     note:
       loggedIn
         ? "Cookie is valid for the current account."
-        : "Public tools are available; configure BILIBILI_COOKIE for account lists and entitled formats."
+        : "公开工具可用。默认在设置 → 我的账号登录哔哩哔哩；插件环境变量可选择设置账号、独立 Cookie 或游客。"
   };
 }
 

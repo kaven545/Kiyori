@@ -28,18 +28,17 @@ internal fun BiliPartSheet(
         onSelection(if (!multiple) setOf(part.key) else if (part.key in selected) selected - part.key else selected + part.key)
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().imePadding()) {
             Text(if (multiple) "批量选集" else "选择分集", style = MaterialTheme.typography.titleLarge)
             Text("共 ${parts.size} 集 · 已选 ${selected.size} 集", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, label = { Text("搜索分集或合集") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (multiple) {
-                    TextButton(onClick = { onSelection(selected + filtered.map { it.key }) }) { Text("全选") }
+                    TextButton(onClick = { onSelection(selected + filtered.map { it.key }) }) { Text(if (query.isBlank()) "全选" else "选中结果") }
                     TextButton(onClick = { onSelection(selected - filtered.map { it.key }.toSet() + filtered.filter { it.key !in selected }.map { it.key }) }) { Text("反选") }
                     TextButton(onClick = { onSelection(emptySet()) }) { Text("清空") }
                 }
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { reverse = !reverse }) { Text(if (reverse) "倒序" else "正序") }
             }
             LazyColumn(Modifier.heightIn(max = 360.dp).weight(1f, fill = false)) {

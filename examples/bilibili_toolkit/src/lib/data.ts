@@ -309,7 +309,7 @@ export async function currentIdentity(client: BilibiliClient): Promise<JsonRecor
   }
   const loggedIn = booleanAt(data, "isLogin") === true;
   if (!loggedIn) {
-    throw new BilibiliError("NOT_LOGGED_IN", "当前账号未登录；请检查插件环境变量 BILIBILI_COOKIE。", { action: "configure_cookie" });
+    throw new BilibiliError("NOT_LOGGED_IN", "当前账号未登录；默认请在设置 → 我的账号登录哔哩哔哩。若使用独立账号，请检查插件的账号来源和 BILIBILI_COOKIE。", { action: "configure_account" });
   }
   const mid = integerAt(data, "mid");
   if (mid === null || mid < 1) {

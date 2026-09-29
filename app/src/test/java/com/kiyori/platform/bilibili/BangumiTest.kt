@@ -15,6 +15,24 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BangumiTest {
+    @Test fun officialEdgeMediaAndDashUrlShapesRemainStrict() {
+        val url = "https://fixture.edge.mountaintoys.cn:4483/upgcxcode/1/2/video.m4s?fixture=1"
+        assertEquals(url, validateBangumiMediaUrl(url))
+        listOf("baseUrls", "base_urls").forEach { field ->
+            assertEquals(url, biliDashMediaUrl(JSONObject().put(field, org.json.JSONArray().put(url))))
+            assertEquals(url, biliDashMediaUrl(JSONObject().put(field, org.json.JSONArray().put(JSONObject().put("base_url", url)))))
+        }
+        listOf(
+            url.replace("https:", "http:"), url.replace(":4483", ":8080"),
+            url.replace("/upgcxcode/", "/admin/"), url.replace("/upgcxcode/", "/upgcxcode/../"),
+            url.replace(".edge.mountaintoys.cn", ".edge.mountaintoys.cn.evil.test"),
+            url.replace("fixture.edge.mountaintoys.cn", "mountaintoys.cn"), "$url#fragment",
+            url.replace("fixture.edge", "user:password@fixture.edge"),
+        ).forEach { assertThrows(BangumiException::class.java) { validateBangumiMediaUrl(it) } }
+        val stream = JSONObject().put("baseUrl", "https://evil.test/media").put("baseUrls", org.json.JSONArray().put(url))
+        assertThrows(BangumiException::class.java) { biliDashMediaUrl(stream) }
+    }
+
     @Test fun wbiKnownVectorAndCharacterFiltering() {
         val key = bangumiMixinKey("https://i/7cd084941338484aae1ad9425b84077c.png", "https://i/4932caff0ff746eab6f01bf08b70ac45.png")
         assertEquals("ea1db124af3c7062474693fa704f4ff8", key)

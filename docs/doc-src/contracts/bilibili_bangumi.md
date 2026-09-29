@@ -10,8 +10,8 @@
 
 | 来源 | Kiyori 行为 |
 | --- | --- |
-| `lib/pages/bilibili/bili_index_page.dart` | 番剧与国创合并时间表、日期胶囊、横向封面卡、三列推荐、下拉刷新、滚动分页 |
-| `bili_bangumi_index_page.dart` | 接口返回的排序和筛选胶囊、展开/收起、三列结果 |
+| `lib/pages/bilibili/bili_index_page.dart` | 番剧与国创合并时间表、日期胶囊、横向封面卡、自适应推荐网格、下拉刷新、滚动分页 |
+| `bili_bangumi_index_page.dart` | 接口返回的排序和筛选胶囊、展开/收起、自适应结果网格 |
 | `bili_search_page.dart` | 关键词搜索、键盘提交、封面与标题/更新/地区/类型/评分、分页 |
 | `bili_season_page.dart`、`bili_episode_picker_page.dart` | 封面、评分、统计、展开简介、多季、正倒序、前十二集与全部选集 |
 | `bili_play_launcher.dart`、`bili_video_service.dart` | 解析 DASH，复用内置播放器，切集时刷新临时播放地址 |
@@ -21,6 +21,7 @@
 ## 服务、账号与请求
 
 - `BangumiApi` 复用产品账号 owner，不创建第二份登录存储。未登录允许公开浏览；已有失效账号或加密存储损坏时明确失败，不自动切为游客。
+- 首页账号卡和工具栏账号按钮复用设置登录面板；账号更新取消进行中的播放解析，重新加载推荐、搜索、索引、时间表和当前详情，防止旧权限结果继续显示。
 - Cookie 只发送到固定 `https://api.bilibili.com`，API 使用 `APP_SERVICES` 路由，不跟随重定向、不自动重试，20 秒超时，响应上限 4 MiB。CDN 仅携带 Referer 与 User-Agent，不携带账号 Cookie。
 - 推荐/索引使用 `/pgc/season/index/result`，条件使用 `/pgc/season/index/condition`，时间表合并 `/pgc/web/timeline` 的 `types=1/4`，详情使用 `/pgc/view/web/season`。
 - 搜索使用 `/x/web-interface/wbi/search/type` 的 `search_type=media_bangumi`；播放使用 `/pgc/player/web/v2/playurl`。WBI 密钥从 nav 获取，最多缓存六小时并在 UTC+8 跨日或时钟倒退时更新；buvid3 从官方 spi 获取，仅保存在内存。
@@ -34,6 +35,7 @@
 加载前清空 mpv `audio-files`，再用单项 `append` 添加音轨，避免上一次音轨残留及 URL 逗号被解析成列表分隔符。调用依据 [mpv 手册](https://mpv.io/manual/stable/#command-interface-change-list)。Binder 仅增加内部可选字段，不改变 AIDL 方法与外部 Intent。
 
 默认请求 1080P，详情可选择 480P/720P/1080P/4K 偏好；服务端实际 `quality` 决定视频流，音频优先 192K。视频/音轨必须来自明确的哔哩哔哩媒体域名，拒绝本机、未知主机及含用户信息的 URL。缺少视频、音轨或出现风控凭证时不启动播放器。
+媒体地址使用与[哔哩资源](bilibili_library.md)相同的字段解析与受限 CDN 规则，DRM 资源明确拒绝。
 
 整季只保留选集元信息及宿主内存解析回调。上一集、下一集与自动连播在切集时解析目标地址，不预取整季签名 URL；取消、关闭和新请求按代际拒绝迟到结果。关闭播放器后返回原番剧详情。临时媒体 URL 不写浏览历史或持久化队列，账号凭据不进入播放器或插件环境变量。
 

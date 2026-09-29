@@ -16,6 +16,29 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ToolPkgBilibiliBridgeTest {
+    @Test fun malformedCookieDiagnosticsNeverContainInput() {
+        for (cookie in listOf("SESSDATA=private-fixture\n", "SESSDATA=private-fixture\u0001", "SESSDATA=private-fixture中文")) {
+            // 换行放在值中，不能被 trim 当成表单首尾空白消除。
+            try { BilibiliToolPkgContract.validateCookie(cookie + "; sid=test"); org.junit.Assert.fail() }
+            catch (e: BilibiliToolPkgException) { assertFalse(e.message.contains("private-fixture")) }
+        }
+    }
+
+    @Test fun accountSourceDefaultsToSettingsAndNeverReadsOtherSources() = kotlinx.coroutines.runBlocking {
+        assertEquals("SESSDATA=product", resolveBilibiliToolPkgCookie(null, { error("must not read independent") }, { "SESSDATA=product" }))
+        assertNull(resolveBilibiliToolPkgCookie("", { error("must not read independent") }, { null }))
+        assertEquals("SESSDATA=independent", resolveBilibiliToolPkgCookie("cookie", { "SESSDATA=independent" }, { error("must not read product") }))
+        assertNull(resolveBilibiliToolPkgCookie("guest", { error("must not read independent") }, { error("must not read product") }))
+        for (source in listOf("cookie", "invalid", "settings")) {
+            try {
+                resolveBilibiliToolPkgCookie(source, { null }, { throw com.kiyori.platform.accounts.bilibili.BilibiliLoggedOutException() })
+                org.junit.Assert.fail("must reject missing, invalid or expired account")
+            } catch (error: BilibiliToolPkgException) {
+                assertEquals(if (source == "invalid") BilibiliToolPkgErrorCode.INVALID_ARGUMENT else BilibiliToolPkgErrorCode.NOT_LOGGED_IN, error.code)
+            }
+        }
+    }
+
     @Test
     fun onlyBilibiliToolPkgContainerOwnsBridge() {
         assertTrue(BilibiliToolPkgContract.ownsBridge(BilibiliToolPkgContract.TOOLPKG_ID))

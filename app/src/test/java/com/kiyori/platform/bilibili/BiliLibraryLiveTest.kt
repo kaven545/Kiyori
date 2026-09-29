@@ -13,10 +13,54 @@ import java.util.concurrent.TimeUnit
 
 /** 只在显式提供私有输入时联网；报告只记录数量和状态，不持久化身份、Cookie 或签名 URL。 */
 class BiliLibraryLiveTest {
+    @Test fun authorizedSixTargetsResolveAndReadMediaThroughProductionTransport() = runBlocking {
+        val input = System.getenv("KIYORI_BILI_LIVE_CONFIG")
+        assumeTrue("No explicit authorized live configuration", input != null)
+        val config = JSONObject(File(requireNotNull(input)).readText())
+        assumeTrue("Six-target probe not requested", config.optBoolean("probe_only"))
+        val cookie = File(config.getString("cookie_file")).readText().trim()
+        val output = File(config.getString("output_directory")).apply { mkdirs() }
+        val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false).callTimeout(25, TimeUnit.SECONDS).build()
+        try {
+            val api = BangumiApi({ cookie }, client)
+            val library = BiliLibraryApi(api)
+            BrowserDownloadTransport(BrowserDownloadTransportConfig(3, 6, 16,
+                DEFAULT_BROWSER_DOWNLOAD_CHUNK_SIZE_KB, true)).use { transport ->
+                for (target in listOf("BV1SgaY64EG5", "BV1yaaN6BEkn", "BV1P3eE67EE5", "ep321808", "ep1809188", "ep3992697")) {
+                    delay(500)
+                    val detail = library.detail(target)
+                    val part = detail.parts[detail.selectedPart]
+                    val streams = library.streams(part)
+                    assertTrue(streams.video.isNotEmpty()); assertTrue(streams.audio.isNotEmpty())
+                    // 每种域族最多一条视频，加一条音轨；不下载完整番剧或遍历全季。
+                    val samples = streams.video.distinctBy {
+                        val host = java.net.URI(it.url).host
+                        when { host.endsWith(".edge.mountaintoys.cn") -> "edge"; host.endsWith(".mcdn.bilivideo.cn") -> "mcdn"; else -> "standard" }
+                    } + streams.audio.take(1)
+                    for ((index, stream) in samples.withIndex()) {
+                        delay(500)
+                        val file = File(output, "probe-$index.bin")
+                        try {
+                            transport.downloadRangeWithRetry(stream.url, mapOf("User-Agent" to BANGUMI_UA, "Referer" to part.referer), 0, 1023, file, false)
+                            assertEquals(1024L, file.length())
+                        } finally { file.delete() }
+                    }
+                    if (part.epId > 0) {
+                        val playback = api.playback(BangumiEpisode(part.epId, part.cid, "fixture", "", ""))
+                        assertTrue(playback.video.isNotBlank()); assertTrue(playback.audio.isNotBlank())
+                    }
+                    println("six_target=$target video=${streams.video.size} audio=${streams.audio.size} range_samples=${samples.size} result=PASS")
+                }
+            }
+        } finally { client.dispatcher.executorService.shutdownNow(); client.connectionPool.evictAll() }
+    }
+
     @Test fun authorizedAccountAndMediaUseProductionApiAndDownloadTransport() = runBlocking {
         val input = System.getenv("KIYORI_BILI_LIVE_CONFIG")
         assumeTrue("No explicit authorized live configuration", input != null)
         val config = JSONObject(File(requireNotNull(input)).readText())
+        assumeTrue("Full download not requested", !config.optBoolean("probe_only"))
         val output = File(config.getString("output_directory")).apply { mkdirs() }
         val cookie = File(config.getString("cookie_file")).readText().trim()
         val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
@@ -32,8 +76,8 @@ class BiliLibraryLiveTest {
             val nav = api.get("/x/web-interface/nav").getJSONObject("data")
             assertTrue(nav.getBoolean("isLogin"))
             val uid = nav.getLong("mid")
-            library.profile(uid)
-            for (shelf in BiliShelf.entries) {
+            if (config.optBoolean("include_account_lists", true)) library.profile(uid)
+            for (shelf in if (config.optBoolean("include_account_lists", true)) BiliShelf.entries else emptyList()) {
                 delay(400)
                 val page = library.page(shelf, uid, BiliCursor())
                 println("live shelf=${shelf.name} count=${page.items.size} has_next=${page.next != null}")
@@ -46,7 +90,7 @@ class BiliLibraryLiveTest {
             delay(400)
             val detail = library.detail(config.getString("target"))
             val part = detail.parts[detail.selectedPart]
-            val streams = library.streams(part)
+            val streams = library.streams(part, config.optInt("quality", 127))
             assertTrue(streams.video.isNotEmpty()); assertTrue(streams.audio.isNotEmpty())
             println("live video_streams=${streams.video.size} audio_streams=${streams.audio.size} quality=${streams.quality}")
             val headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to part.referer)

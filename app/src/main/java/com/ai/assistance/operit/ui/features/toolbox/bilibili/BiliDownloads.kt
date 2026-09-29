@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -19,8 +20,8 @@ internal fun BiliDownloads(active: Boolean) {
     val context = LocalContext.current
     val manager = remember { BrowserDownloadManager.getInstance(context) }
     var tasks by remember { mutableStateOf(emptyList<BrowserDownloadTaskRecord>()) }
-    var completed by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var completed by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var actionError by remember { mutableStateOf<String?>(null) }
     fun perform(operation: () -> Unit) {
         actionError = null
@@ -36,7 +37,7 @@ internal fun BiliDownloads(active: Boolean) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(!completed, { completed = false }, label = { Text("下载中 ${tasks.count { it.status != BrowserDownloadStatus.COMPLETED }}") })
+                FilterChip(!completed, { completed = false }, label = { Text("任务 ${tasks.count { it.status != BrowserDownloadStatus.COMPLETED }}") })
                 FilterChip(completed, { completed = true }, label = { Text("已下载 ${tasks.count { it.status == BrowserDownloadStatus.COMPLETED }}") })
             }
             OutlinedTextField(query, { query = it }, label = { Text("搜索下载文件") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -44,7 +45,7 @@ internal fun BiliDownloads(active: Boolean) {
             actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         val visible = tasks.filter { (it.status == BrowserDownloadStatus.COMPLETED) == completed && it.fileName.contains(query, true) }
-        if (visible.isEmpty()) item { Text("暂无任务", Modifier.padding(24.dp)) }
+        if (visible.isEmpty()) item { Text(if (query.isNotBlank()) "没有匹配的文件" else if (completed) "还没有已完成的下载" else "暂无下载任务", Modifier.padding(24.dp)) }
         items(visible, key = { it.id }) { task ->
             OutlinedCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

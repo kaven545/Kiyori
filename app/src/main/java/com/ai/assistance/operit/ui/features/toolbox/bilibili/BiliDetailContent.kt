@@ -52,7 +52,11 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message, busy) {
         val current = message
-        if (!busy && current != null) snackbar.showSnackbar(current)
+        if (!busy && current != null) {
+            val result = snackbar.showSnackbar(current, actionLabel = if (current.contains("加入")) "查看下载" else null)
+            if (result == SnackbarResult.ActionPerformed) onDownloads()
+            if (message == current) message = null
+        }
     }
     LaunchedEffect(part?.key, version, active) {
         streams = null; streamsError = null; message = null
@@ -71,7 +75,10 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
     LaunchedEffect(part?.key, subtitleVersion, active) {
         if (part == null || !active) return@LaunchedEffect
         subtitles = emptyList(); subtitleError = null; subtitlesLoading = true
-        try { subtitles = api.subtitles(part); subtitleLanguage = subtitles.firstOrNull()?.language.orEmpty() }
+        try {
+            subtitles = api.subtitles(part)
+            subtitleLanguage = subtitles.firstOrNull { it.language == subtitleLanguage }?.language ?: subtitles.firstOrNull()?.language.orEmpty()
+        }
         catch (c: CancellationException) { throw c }
         catch (e: Exception) { subtitleError = bangumiError(e) }
         finally { subtitlesLoading = false }
@@ -118,14 +125,15 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                 }
             }
             item {
-                Text("视频与音轨", style = MaterialTheme.typography.titleMedium)
-                Text("只展示服务器实际返回的质量与编码", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("播放与下载", style = MaterialTheme.typography.titleMedium)
+                Text("选择清晰度、编码和音质，播放与下载使用同一组资源。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item {
                 if (streamsError != null) BiliError(streamsError!!) { version++ }
                 else if (streams == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val videos = streams!!.video
+                    if (video?.preview == true || audio?.preview == true) Text("当前账号仅可试看，无法下载完整内容。请检查登录与会员权限。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     BiliChoice("清晰度", videos.distinctBy { it.id }, videos.firstOrNull { it.id == video?.id }, { it.label }, !busy) { choice ->
                         videoKey = (videos.firstOrNull { it.id == choice.id && it.codecFamily == video?.codecFamily } ?: choice).key
                     }
@@ -136,10 +144,10 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     BiliChoice("下载内容", BiliDownloadMode.entries, mode, { it.label }, !busy) { mode = it }
                     val bitrate = (if (mode != BiliDownloadMode.AUDIO) video?.bandwidth ?: 0 else 0) + (if (mode != BiliDownloadMode.VIDEO) audio?.bandwidth ?: 0 else 0)
                     if (part.duration > 0 && bitrate > 0) Text("预计大小 ${biliSize(bitrate * part.duration / 8)} · 以实际文件为准", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         FilledTonalButton(onClick = { runAction { actions.download(detail, part, mode, video, audio); "已加入下载任务" } },
-                            enabled = !busy && (if (mode == BiliDownloadMode.AUDIO) audio != null else video != null) && (mode != BiliDownloadMode.MERGED || audio != null), modifier = Modifier.weight(1f)) { Text("下载当前分集") }
-                        OutlinedButton(onClick = { selectedParts = setOf(part.key); batch = true }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("批量选集") }
+                            enabled = !busy && video?.preview != true && audio?.preview != true && (if (mode == BiliDownloadMode.AUDIO) audio != null else video != null) && (mode != BiliDownloadMode.MERGED || audio != null), modifier = Modifier.weight(1f)) { Text("下载当前分集") }
+                        OutlinedButton(onClick = { selectedParts = setOf(part.key); batch = true }, enabled = !busy && detail.parts.size > 1, modifier = Modifier.weight(1f)) { Text("批量选集") }
                     }
                 }
             }

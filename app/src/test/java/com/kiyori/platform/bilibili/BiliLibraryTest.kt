@@ -10,6 +10,16 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BiliLibraryTest {
+    @Test fun encryptedMediaIsExplicitAndPreviewIsNotAFullDownload() {
+        for (flag in listOf("\"has_drm\":true", "\"drm_tech_type\":2", "\"drm_tech_type\":{}")) {
+            val data = JSONObject("{$flag}")
+            assertTrue(assertThrows(BangumiException::class.java) { parseBiliStreams(data) }.message!!.contains("DRM"))
+            assertTrue(assertThrows(BangumiException::class.java) { parseBangumiPlayback(data) }.message!!.contains("DRM"))
+        }
+        val preview = JSONObject("""{"is_preview":1,"dash":{"video":[{"id":16,"codecs":"avc1","baseUrl":"https://fixture.edge.mountaintoys.cn:4483/upgcxcode/a.m4s"}]}}""")
+        assertTrue(parseBiliStreams(preview).video.single().preview)
+    }
+
     private fun api(reply: (Request) -> String) = BiliLibraryApi(BangumiApi({ "fixture-only" }, OkHttpClient.Builder().addInterceptor { chain ->
         val req = chain.request()
         assertEquals("api.bilibili.com", req.url.host)

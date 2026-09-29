@@ -34,6 +34,8 @@ import com.kiyori.platform.bilibili.*
 import com.ai.assistance.operit.core.player.*
 import com.ai.assistance.operit.ui.features.player.PlayerActivity
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
+import com.ai.assistance.operit.ui.main.shell.BilibiliLoginDialog
+import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -45,6 +47,11 @@ internal fun BangumiScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val active = LocalIsCurrentScreen.current
     val api = remember { BangumiApi.getInstance(context) }
+    val accounts = remember { BilibiliAccountRepository.getInstance(context) }
+    val account by accounts.account.collectAsState()
+    var accountLoaded by remember { mutableStateOf(false) }
+    var accountError by remember { mutableStateOf<String?>(null) }
+    var login by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val home = remember { BangumiPager(scope) }
@@ -107,11 +114,24 @@ internal fun BangumiScreen(onBack: () -> Unit) {
         search.reset { api.search(query, it) }
         scope.launch { searchScroll.scrollToItem(0) }
     }
-    LaunchedEffect(Unit) { home.reset(api::recommend) }
-    LaunchedEffect(Unit) { if (submittedKeyword.isNotBlank()) { val query = submittedKeyword; search.reset { api.search(query, it) } } }
-    LaunchedEffect(active) { if (!active) { playGeneration++; playJob?.cancel(); playing = false; linkJob?.cancel(); linkDialog = false } }
-    LaunchedEffect(timelineVersion) {
+    LaunchedEffect(Unit) {
+        try { accounts.load() }
+        catch (c: CancellationException) { throw c }
+        catch (e: Exception) { accountError = bangumiError(e) }
+        finally { accountLoaded = true }
+    }
+    LaunchedEffect(accountLoaded, account) {
+        if (!accountLoaded) return@LaunchedEffect
+        playGeneration++; playJob?.cancel(); playing = false
+        home.reset(api::recommend)
+        if (submittedKeyword.isNotBlank()) { val query = submittedKeyword; search.reset { api.search(query, it) } }
+        if (selected.isNotEmpty()) { val params = selected; index.reset { api.index(it, params) } }
+    }
+    LaunchedEffect(active) { if (!active) { playGeneration++; playJob?.cancel(); playing = false; linkJob?.cancel(); linkDialog = false; login = false } }
+    LaunchedEffect(timelineVersion, accountLoaded, account, active) {
+        if (!accountLoaded || !active) return@LaunchedEffect
         timelineLoading = true; timelineError = null
+        days = emptyList()
         try { days = api.timeline(); dayIndex = days.indexOfFirst { it.today }.coerceAtLeast(0) }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) { timelineError = bangumiError(error) }
@@ -128,14 +148,14 @@ internal fun BangumiScreen(onBack: () -> Unit) {
         catch (error: Exception) { filtersError = bangumiError(error) }
         finally { filtersLoading = false }
     }
-    LaunchedEffect(route, seasonId, episodeRef, detailVersion) {
-        if (route != "detail") return@LaunchedEffect
+    LaunchedEffect(route, seasonId, episodeRef, detailVersion, accountLoaded, account, active) {
+        if (route != "detail" || !accountLoaded || !active) return@LaunchedEffect
         detail = null; detailError = null
         try { detail = api.season(seasonId, episodeRef) }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) { detailError = bangumiError(error) }
     }
-    BackHandler(enabled = active) { back() }
+    BackHandler(enabled = active && !login) { back() }
     fun play(ep: BangumiEpisode) {
         val season = detail ?: return
         if (playing) return
@@ -173,6 +193,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
                 colors = TextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface))
             else Text(when (route) { "index" -> "索引"; "detail" -> if (allEpisodes) "全部剧集" else "番剧详情"; else -> "哔哩番剧" })
         }, navigationIcon = { IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } }, actions = {
+            IconButton(onClick = { login = true }, enabled = accountLoaded) { Icon(Icons.Outlined.AccountCircle, "哔哩哔哩账号") }
             if (route == "home") IconButton(onClick = { linkDialog = true }) { Icon(Icons.Outlined.Link, "解析番剧链接") }
             if (route == "home" || route == "search") IconButton(onClick = { if (route == "search") submitSearch() else route = "search" }) { Icon(Icons.Outlined.Search, "搜索") }
         })
@@ -198,11 +219,20 @@ internal fun BangumiScreen(onBack: () -> Unit) {
                     PullToRefreshBox(isRefreshing = state.loading && state.items.isNotEmpty(), onRefresh = {
                         pager.refresh(); if (route == "home") timelineVersion++
                     }) {
-                        LazyVerticalGrid(columns = GridCells.Fixed(if (route == "search") 1 else 3), state = scroll,
+                        LazyVerticalGrid(columns = if (route == "search") GridCells.Fixed(1) else GridCells.Adaptive(108.dp), state = scroll,
                             contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (route == "home") {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
                                     Column {
+                                        OutlinedCard(onClick = { login = true }, enabled = accountLoaded, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                                            ListItem(headlineContent = { Text(account?.name ?: "登录哔哩哔哩") },
+                                                supportingContent = { Text(accountError ?: when {
+                                                    !accountLoaded -> "正在读取账号…"
+                                                    account == null -> "与设置、哔哩资源和 AI 工具包共用账号"
+                                                    account?.valid != true -> "登录已失效，点击重新登录"
+                                                    else -> if (account?.vip == true) "大会员 · 与设置账号同步" else "已登录 · 与设置账号同步"
+                                                }) }, leadingContent = { Icon(Icons.Outlined.AccountCircle, null) })
+                                        }
                                         Text("追番时间表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         if (timelineLoading || timelineError != null) BangumiStatus(timelineError, timelineLoading) { timelineVersion++ }
                                         if (days.isNotEmpty()) {
@@ -258,6 +288,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
             }
         }
     }
+    if (login && active) BilibiliLoginDialog(accounts) { login = false; accountError = null }
     if (playing) AlertDialog(onDismissRequest = { playGeneration++; playJob?.cancel(); playing = false }, title = { Text("正在解析播放地址") },
         text = { LinearProgressIndicator(Modifier.fillMaxWidth()) }, confirmButton = {},
         dismissButton = { TextButton(onClick = { playGeneration++; playJob?.cancel(); playing = false }) { Text("取消") } })

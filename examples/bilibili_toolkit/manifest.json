@@ -14,10 +14,23 @@
   "enabled_by_default": false,
   "environment": [
     {
+      "name": "BILIBILI_ACCOUNT_SOURCE",
+      "description": {
+        "zh": "账号来源：默认使用设置 → 我的账号，与哔哩番剧、哔哩资源共享登录。settings=设置账号，cookie=独立 Cookie，guest=游客。旧的独立 Cookie 仅在选择 cookie 后使用。",
+        "en": "Account source: settings shares the account in Settings with Bangumi and Library (default); cookie uses the separate Cookie below; guest sends no credentials. Existing independent cookies are used only after selecting cookie."
+      },
+      "default_value": "settings",
+      "required": false,
+      "scope": "package",
+      "consumer": "host_service",
+      "input_type": "enum",
+      "allowed_values": ["settings", "cookie", "guest"]
+    },
+    {
       "name": "BILIBILI_COOKIE",
       "description": {
-        "zh": "可选的 Bilibili Cookie。仅由 Kiyori 宿主读取，插件 JavaScript 无法读取；登录列表、会员权限和部分清晰度需要有效登录态。",
-        "en": "Optional Bilibili Cookie. Only the Kiyori host can read it; plugin JavaScript cannot. Account lists, member access, and some qualities require a valid session."
+        "zh": "仅在账号来源选择独立 Cookie 时使用。默认直接使用设置账号，无需重复粘贴。此值仅供宿主读取，插件 JavaScript 无法读取。",
+        "en": "Used only when the account source is cookie. The default settings account needs no extra Cookie. Only the native host can read this value; plugin JavaScript cannot."
       },
       "required": false,
       "scope": "package",

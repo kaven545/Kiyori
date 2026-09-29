@@ -5,6 +5,9 @@ import com.ai.assistance.operit.data.preferences.ToolPkgHostEnvironmentRepositor
 import com.ai.assistance.operit.util.AppLogger
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.applyKiyoriNetworkProxy
+import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
+import com.kiyori.platform.accounts.bilibili.BilibiliAccountException
+import com.kiyori.platform.accounts.bilibili.BilibiliLoggedOutException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import com.ai.assistance.operit.util.HttpTransferException
@@ -39,6 +42,7 @@ import org.json.JSONTokener
 internal object BilibiliToolPkgContract {
     const val TOOLPKG_ID = "com.kiyori.bilibili_toolkit"
     const val COOKIE_VARIABLE = "BILIBILI_COOKIE"
+    const val ACCOUNT_SOURCE_VARIABLE = "BILIBILI_ACCOUNT_SOURCE"
     const val API_HOST = "api.bilibili.com"
 
     private const val MAX_URL_CHARS = 8_192
@@ -167,7 +171,8 @@ internal object BilibiliToolPkgContract {
 
     fun validateCookie(rawCookie: String?): String? {
         val cookie = rawCookie?.trim()?.takeIf(String::isNotEmpty) ?: return null
-        if (cookie.length > 16_384 || cookie.any { it == '\r' || it == '\n' }) {
+        // OkHttp 的非法 header 异常可能包含原值；必须在构造请求前拒绝非 ASCII/控制字符。
+        if (cookie.length > 16_384 || cookie.any { it.code !in 32..126 }) {
             throw BilibiliToolPkgException(
                 code = BilibiliToolPkgErrorCode.INVALID_ARGUMENT,
                 message = "Configured Bilibili Cookie is invalid.",
@@ -685,6 +690,23 @@ internal class BilibiliToolPkgGateway(
     }
 }
 
+/** 来源选择只发生在宿主；没有账号时使用公开 API，失效或损坏账号明确失败。 */
+internal suspend fun resolveBilibiliToolPkgCookie(
+    source: String?, independentCookie: () -> String?, productCookie: suspend () -> String?,
+): String? = when (source?.trim().orEmpty()) {
+    "", "settings" -> try {
+        BilibiliToolPkgContract.validateCookie(productCookie())
+    } catch (_: BilibiliLoggedOutException) {
+        throw BilibiliToolPkgException(BilibiliToolPkgErrorCode.NOT_LOGGED_IN, "设置中的哔哩哔哩账号已失效，请在设置 → 我的账号重新登录。")
+    } catch (error: BilibiliAccountException) {
+        throw BilibiliToolPkgException(BilibiliToolPkgErrorCode.NOT_LOGGED_IN, error.message ?: "无法读取设置账号，请打开设置 → 我的账号。")
+    }
+    "cookie" -> BilibiliToolPkgContract.validateCookie(independentCookie())
+        ?: throw BilibiliToolPkgException(BilibiliToolPkgErrorCode.NOT_LOGGED_IN, "已选择独立 Cookie，请在插件环境变量中填写 BILIBILI_COOKIE，或切换为设置账号。")
+    "guest" -> null
+    else -> throw BilibiliToolPkgException(BilibiliToolPkgErrorCode.INVALID_ARGUMENT, "哔哩哔哩账号来源无效，请重新选择设置账号、独立 Cookie 或游客。")
+}
+
 internal class ToolPkgBilibiliBridge(
     context: Context,
     private val boundToolPkgContainerName: String?,
@@ -695,6 +717,7 @@ internal class ToolPkgBilibiliBridge(
     private val bridgeScope: CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
+    private val productAccount = BilibiliAccountRepository.getInstance(context.applicationContext)
     private data class ActiveRequest(
         val callId: String,
         val job: Job,
@@ -736,13 +759,13 @@ internal class ToolPkgBilibiliBridge(
                         requestMutex.withLock {
                             awaitRequestSpacing()
                             lastRequestStartedAtNanos = System.nanoTime()
-                            val cookie =
-                                BilibiliToolPkgContract.validateCookie(
-                                    environmentRepository.getValue(
-                                        BilibiliToolPkgContract.TOOLPKG_ID,
-                                        BilibiliToolPkgContract.COOKIE_VARIABLE,
-                                    )
+                            val cookie = if (parsedRequest.mode == BilibiliToolPkgRequestMode.API) {
+                                resolveBilibiliToolPkgCookie(
+                                    environmentRepository.getValue(BilibiliToolPkgContract.TOOLPKG_ID, BilibiliToolPkgContract.ACCOUNT_SOURCE_VARIABLE),
+                                    { environmentRepository.getValue(BilibiliToolPkgContract.TOOLPKG_ID, BilibiliToolPkgContract.COOKIE_VARIABLE) },
+                                    { productAccount.credentialForNativeRequest()?.header },
                                 )
+                            } else null
                             val executionContext = currentCoroutineContext()
                             gateway.execute(
                                 request = parsedRequest,

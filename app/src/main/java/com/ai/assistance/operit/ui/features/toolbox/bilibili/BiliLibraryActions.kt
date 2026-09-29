@@ -13,6 +13,8 @@ internal class BiliLibraryActions(private val context: Context, private val api:
     fun download(detail: BiliDetail, part: BiliPart, mode: BiliDownloadMode, video: BiliStream?, audio: BiliStream?): String {
         val primary = if (mode == BiliDownloadMode.AUDIO) audio else video
         if (primary == null || (mode == BiliDownloadMode.MERGED && audio == null)) throw BangumiException("请选择有效的视频和音轨")
+        if (primary.preview || (mode == BiliDownloadMode.MERGED && audio?.preview == true))
+            throw BangumiException("当前账号仅返回试看内容，不能作为完整视频下载；请检查账号权限后重新解析")
         val ext = if (mode == BiliDownloadMode.AUDIO) "m4a" else "mp4"
         return BrowserDownloadManager.getInstance(context).startHttpDownload(
             sessionId = "bilibili:${part.key}", url = validateBangumiMediaUrl(primary.url),
