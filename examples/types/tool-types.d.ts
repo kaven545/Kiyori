@@ -174,6 +174,7 @@ export interface ToolResultMap {
     'get_terminal_session_screen': TerminalSessionScreenResultData;
 
     // Music playback operations
+    'music_library': string;
     'music_play': MusicPlaybackResultData;
     'music_play_queue': MusicPlaybackResultData;
     'music_pause': MusicPlaybackResultData;

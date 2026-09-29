@@ -23,6 +23,7 @@ serpapi_search.js
 siliconflow_draw.js
 super_admin.js
 system_tools.js
+music.js
 tavily_search.js
 time.js
 various_search.js

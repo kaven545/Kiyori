@@ -413,6 +413,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
     )
 
     // 音乐播放工具
+    val musicLibraryTools = com.ai.assistance.operit.core.tools.defaultTool.standard.StandardMusicLibraryTools(context)
+    handler.registerTool(
+        name = "music_library",
+        descriptionGenerator = { _ -> "Use Kiyori music library and player" },
+        executor = { tool -> runBlocking(Dispatchers.IO) { musicLibraryTools.execute(tool) } }
+    )
     val musicPlaybackTools = ToolGetter.getMusicPlaybackTools(context)
 
     handler.registerTool(

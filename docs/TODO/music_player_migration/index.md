@@ -1,5 +1,36 @@
 # 内置音乐播放器移植
 
+## 第十八轮：AI 音乐脚本与宿主能力（2026-09-29）
+
+起点：干净 `main@fdfae4981`；用户授权实现、音源联调、验证、全部提交推送。
+状态：实现、自动化回归、主机音源联调与 Debug APK 实物核验通过；Git 候选交付核验中。
+设备实际出声、后台通知和 AI 对话端到端保持 `verification_pending`。
+
+任务契约与阶段：
+
+1. 复用 `MusicWorkspace` 与 `PlayerSession`，以原生能力桥承接内置 `music` 脚本。
+2. 提供能力发现、五平台歌曲搜索、收藏/历史/列表读取、播放/追加、状态/队列、分页歌词与控制。
+3. AI 使用短期 `track_ref`，不传递音源脚本、密钥、临时媒体 URL 或平台内部资料；队列修改校验条目身份。
+4. 严格验证参数，取消向上传播；查询不抢占 UI 搜索；播放受理不等于出声，失败可查询，不自动换源或换歌。
+5. 完成纯策略/JVM 与脚本契约验证、用户音源有界联调、文档检查及串行 Debug 构建；审计精确清单、候选提交与远端 ref。
+
+非目标：不更改音乐 UI、账户、音源配置或下载/播放器所有权，不新增依赖，不提交测试凭据。
+风险：平台可用性、设备音频焦点和异步切歌需分层验证；回滚采用本轮独立提交的逆向差异，保留加密曲库格式。
+影响：音乐工具/桥、工作区短期引用、脚本/类型/白名单、架构与用户指南；根 README 现有概览无需复制工具明细。
+
+验证证据（2026-09-29，Asia/Shanghai）：
+
+- `:app:testDebugUnitTest --tests 'com.ai.assistance.operit.core.player.Music*Test' --tests 'com.ai.assistance.operit.core.tools.defaultTool.standard.MusicLibraryToolInputTest' --no-daemon --console=plain`：15 套件、112 项，0 失败/错误/跳过；包含引用过期/逐出、曲目隐私、严格参数、歌词完整分页、快照容量、队列身份和播放器状态隔离。
+- `node --test tools/example_packages/music.test.mjs`：6 项通过；真实 `JsTools` 桥片段与已发货脚本联合验证，确认无自动重试、保留零值/布尔值、剥离宿主执行身份、编译产物一致。两份 CI 已接入严格 TypeScript 检查与该测试。
+- 两个用户音源均 HTTP 200，脚本分别为 8662/3824 bytes，在无文件/网络权限的 Node 子进程中使用仓库 `lx_bridge.js` 初始化成功；父进程经既定代理提供有界网络桥，分别完成 `wy/320k` 地址解析。两份音频均返回 HTTP 206、1024 bytes、`audio/mpeg`，未下载整首。
+- 同一主机探测使用应用 EAPI 算法查询网易云返回 20 项；测试曲目为平台返回的“晴天(深情版) / Lucky小爱”，歌词 HTTP/业务码均 200，原文 970 字符，无翻译。它不是周杰伦原唱，验证时没有按同名冒充目标版本。
+- 音源脚本 SHA-256：`944c47e9af28d82ca2068de287f73110284662490dad402b947499532bff5679`（源 1）；`00e7e5ad0c91dbd0c4fdf974166481251a0bd125bdc6908b62c8de185b95a40d`（源 2）。测试链接与密钥未进入 Git，临时凭据文件已删除。
+- 正式开发准备 PASS；文档以起点 SHA 检查，542 文件、0 问题。完整架构及最终树复核 PASS；22 文件精确允许清单完成凭据/产物/符号链接审计，terminal gitlink 不变。
+- 主机协议探测不代表 Android QuickJS/isolatedProcess、后台焦点、通知、视频切换或实际出声验收。未操作设备，未执行 Release、完整 Lint 或远端 CI。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain`：6m 5s 成功，239 任务 / 27 执行；单 launcher、脚本代理运行时与播放器运行时包体验证均通过。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，588,968,074 字节，生成于 19:01:15；SHA-256 `ef30ffbc6a07e9568df2a000408542406e44d10ac6902d022e75fd0465ddaa84`。V2 签名、16 KiB zipalign 通过；预置 `music.js` 与源码资产逐字节一致，DEX 包含能力桥、引用表及 `music_library` 注册标识。
+- 保留既有 Gradle 10 弃用提示；本轮未新增依赖或放宽架构边界。
+
 ## 第十七轮：下载与本地歌曲统一（2026-09-29）
 
 起点：干净 `main@12486ef1f2cda0319dcc20b9be06ab36d972a221`；本轮已授权实现、验证、提交推送。

@@ -5,8 +5,10 @@ import android.net.Uri
 import com.ai.assistance.operit.core.player.PlayerSession
 import com.ai.assistance.operit.core.player.PlayerMediaRequest
 import com.ai.assistance.operit.core.player.PlayerMediaSource
-import com.ai.assistance.operit.core.player.PlayerPresentation
+import com.ai.assistance.operit.core.player.projectMusicSystem
 import com.ai.assistance.operit.core.player.MusicRepeatMode
+import com.ai.assistance.operit.core.player.MusicWorkspace
+import com.ai.assistance.operit.core.player.musicToolStatus
 import com.ai.assistance.operit.core.tools.MusicPlaybackResultData
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
@@ -14,6 +16,7 @@ import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.util.AppLogger
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
@@ -61,6 +64,7 @@ class StandardMusicPlaybackTools(private val context: Context) {
                     startPositionMs = startPositionMs.value
                 )
             ToolResult(toolName = tool.name, success = true, result = result)
+        } catch (cancelled: CancellationException) { throw cancelled
         } catch (e: IllegalArgumentException) {
             ToolResult(
                 toolName = tool.name,
@@ -112,6 +116,7 @@ class StandardMusicPlaybackTools(private val context: Context) {
                     startPositionMs = startPositionMs.value
                 )
             ToolResult(toolName = tool.name, success = true, result = result)
+        } catch (cancelled: CancellationException) { throw cancelled
         } catch (e: IllegalArgumentException) {
             ToolResult(
                 toolName = tool.name,
@@ -160,6 +165,7 @@ class StandardMusicPlaybackTools(private val context: Context) {
     ): ToolResult {
         return try {
             ToolResult(toolName = tool.name, success = true, result = action())
+        } catch (cancelled: CancellationException) { throw cancelled
         } catch (e: IllegalStateException) {
             ToolResult(
                 toolName = tool.name,
@@ -347,7 +353,8 @@ private class MusicPlaybackManager private constructor(context: Context) {
     }
 
     suspend fun pause(): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
-        requireActiveMusic(); session.setPaused(true); result("Playback paused")
+        check(session.music.value.queue.isNotEmpty()) { "没有音乐队列" }
+        session.pauseMusic(); result("Pause requested")
     }
     suspend fun resume(): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) {
         session.resumeMusic(); result("Playback requested")
@@ -364,31 +371,28 @@ private class MusicPlaybackManager private constructor(context: Context) {
     suspend fun status(): MusicPlaybackResultData = withContext(Dispatchers.Main.immediate) { result("Playback status") }
 
     private fun requireActiveMusic() {
-        check(session.state.value.presentation == PlayerPresentation.AUDIO_ONLY) { "音乐未在播放；视频占用时请显式恢复音乐" }
+        check(projectMusicSystem(session.state.value, session.music.value).controls.canSeek) { "音乐尚未就绪，或视频占用运行时；请先查询状态" }
     }
     private fun result(message: String): MusicPlaybackResultData {
         val music = session.music.value
         val active = session.state.value
-        val ownsPlayer = active.presentation == PlayerPresentation.AUDIO_ONLY
         val item = music.queue.getOrNull(music.index)
-        val position = if (ownsPlayer) active.positionSeconds else music.positionSeconds
+        val projection = musicToolStatus(active, music)
+        val track = MusicWorkspace.track(item)
+        val positionMs = projection.getLong("position_ms")
         return MusicPlaybackResultData(
-            state = when {
-                item == null -> "stopped"
-                music.error != null || (ownsPlayer && active.error != null) -> "error"
-                !ownsPlayer -> "paused"
-                music.ended -> "ended"
-                active.loading || active.buffering -> "preparing"
-                active.paused -> "paused"
-                else -> "playing"
+            state = when (val value = projection.getString("state")) {
+                "resolving", "buffering" -> "preparing"
+                "suspended" -> "paused"
+                else -> value
             },
-            source = item?.originalSource, sourceType = item?.originalSourceType,
+            source = track?.key ?: item?.originalSource, sourceType = item?.originalSourceType,
             title = item?.title, artist = item?.artist,
-            durationMs = if (ownsPlayer && active.durationSeconds > 0) (active.durationSeconds * 1000).toLong() else null,
-            positionMs = (position * 1000).toLong(), bufferedPositionMs = (position * 1000).toLong(),
+            durationMs = projection.getLong("duration_ms").takeIf { it > 0 },
+            positionMs = positionMs, bufferedPositionMs = positionMs,
             volume = music.volume.toFloat(), loop = music.repeat !in setOf(MusicRepeatMode.OFF, MusicRepeatMode.SINGLE),
             queueIndex = music.index.takeIf { music.queue.size > 1 }, queueSize = music.queue.size.takeIf { it > 1 },
-            message = music.error ?: (if (ownsPlayer) active.error else null) ?: message,
+            message = projection.optString("error").takeUnless { it.isBlank() || it == "null" } ?: message,
         )
     }
 

@@ -285,6 +285,8 @@ jobs:
           node node_modules/typescript/bin/tsc -p examples/remote_kiyori/tsconfig.json --pretty false
           git diff --exit-code -- examples/kiyori_editor.js examples/remote_kiyori/dist
           node --test tools/example_packages/kiyori_editor.test.mjs tools/example_packages/remote_kiyori.test.mjs
+          node node_modules/typescript/bin/tsc examples/music.ts examples/types/index.d.ts --target es2020 --module commonjs --strict --skipLibCheck --noEmit --pretty false
+          node --test tools/example_packages/music.test.mjs
           node node_modules/typescript/bin/tsc -p examples/windows_control/tsconfig.json --pretty false
           git diff --exit-code -- examples/windows_control/dist
           node --test tools/example_packages/windows_control.test.mjs

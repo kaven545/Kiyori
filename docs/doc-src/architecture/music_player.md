@@ -1,5 +1,59 @@
 # Kiyori 内置音乐播放器架构与移植方案
 
+## AI 音乐脚本与能力桥
+
+`examples/music.ts` 是内置 `music` 脚本的源码，编译后的 `examples/music.js` 与
+`app/src/main/assets/packages/music.js` 保持一致，并进入生产白名单。默认启用，沿用扩展的
+工具授权与停用机制。脚本只有协议说明和转发；`Tools.System.music.request` 调用原生
+`music_library`，由 `StandardMusicLibraryTools` 适配既有 `MusicWorkspace` / `PlayerSession`。
+脚本不请求音源网络、不持有密钥、不创建播放器或持久曲库。
+
+| 操作 | 契约 |
+| --- | --- |
+| `help` / `capabilities` | 说明工作流，读取五平台与当前音源支持的动作/音质；不返回原始脚本、音源链接或作者元数据 |
+| `search` | 单一明确平台，默认 `wy`；其余 `tx/kg/kw/mg`，关键词 1–200 字符，页码 1–1000；使用原目录服务，不自动聚合或跨平台替换 |
+| `library` | 分页读取收藏、历史、自建列表与其中歌曲；不扫描第二份本地曲库，不修改列表 |
+| `play` / `enqueue` | 使用查询返回的 1–50 个 `track_ref`，替换或追加同一音乐队列；保留音量/循环模式和全局音质，播放前核对音源能力，不自动降质 |
+| `status` / `queue` | 当前状态与有界队列投影，列表每页 1–50 项，`entry_id` 标识具体条目；不返回原始媒体地址或平台内部 JSON |
+| `lyrics` | 读取原文/翻译，首次可省略曲目以读取当前歌；UTF-16 偏移分页，默认 4000、最多 8000 字符；后续使用 `lyric_ref` 与 `next_offset` |
+| `control` | 暂停/恢复/停止/上下首、按条目 ID 选曲/移除、定位、音量和五种循环模式；无下载、账号、源管理或曲库写入口 |
+
+引用表归 `MusicWorkspace`：最多 256 个歌曲引用、总计 2 Mi 字符元数据、每曲最多 32 Ki 字符，
+30 分钟或进程退出后失效。每页最多 50 首与当前歌曲可同时容纳；不返回因本页发布而立即失效的引用。
+歌词快照最多 8 份、合计 2 Mi 字符、5 分钟；原文不截断，超容量明确失败。
+分页切点避开 UTF-16 代理对；返回 `complete/next_offset/total_chars`，无歌词返回 `available=false`。
+歌词首次读取捕获具体曲目，后续沿同一快照分页，用户切歌不会改变正文；翻译缺失不自动生成。
+查询失败不覆盖用户搜索页；搜索历史仍遵循原 `search.history` 偏好。
+
+队列项使用 `PlayerMediaRequest.requestId`，即使重复加入同一歌曲也可区分。
+`select/remove` 必须提供 `entry_id`；位置敏感操作可携带 `expected_entry_id`，在主线程提交前
+与当前项核对，冲突返回 `CURRENT_TRACK_CHANGED`。上下首直接沿音乐队列操作，不能调用视频队列；
+暂停/停止不操作视频，恢复/选曲/切歌代表显式恢复音乐。曲库读取失败不能阻止状态查询、暂停或停止。
+
+播放立即返回 `accepted=true`、`playback_confirmed=false`，后续 `status` 区分
+`resolving/buffering/playing/paused/suspended/ended/stopped/error`。解析中的新歌不借用旧歌或视频的
+时间、时长、错误和 seek 能力；运行时原始异常不能进入对话。旧 `music_status` 兼容入口复用此投影，
+将解析/缓冲映射为 `preparing`、挂起映射为 `paused`，歌曲资料只返回平台身份；旧暂停入口也调用 `pauseMusic`。
+
+原生参数严格校验类型、枚举、边界和未知字段；脚本仅剥离宿主注入的 `__operit_*` 控制字段。
+单次查询 25 秒超时，外层取消向上传播。失败保留稳定错误码，例如 `STALE_TRACK_REF`、
+`STALE_LYRIC_REF`、`SOURCE_REQUIRED`、`PLATFORM_UNSUPPORTED`、`QUALITY_UNSUPPORTED`、
+`STALE_QUEUE_ENTRY`、`SEEK_UNAVAILABLE`、`TIMEOUT`；网络或脚本的原始错误统一脱敏。
+不自动重试、换歌、换源或重复播放；AI 必须根据状态和用户意图决定下一次操作。
+
+脚本构建与专项验证入口：
+
+```powershell
+node node_modules/typescript/bin/tsc examples/music.ts examples/types/index.d.ts --target es2020 --module commonjs --strict --alwaysStrict false --skipLibCheck --outDir work/music-compiled --pretty false
+Copy-Item work/music-compiled/music.js examples/music.js
+Copy-Item work/music-compiled/music.js app/src/main/assets/packages/music.js
+node --test tools/example_packages/music.test.mjs
+.\gradlew.bat :app:testDebugUnitTest --tests 'com.ai.assistance.operit.core.player.Music*Test' --no-daemon --console=plain
+```
+
+设备出声、音频焦点、隔离服务和 AI 对话端到端必须独立验收；主机协议探测、脚本测试与 Debug 构建
+不能替代它们。本轮状态与具体证据见[音乐专项](../../TODO/music_player_migration/index.md)。
+
 ## 歌曲页与抽屉契约（2026-09-29）
 
 音乐结果列表复用 `FileManagerScrollIndicator` 与原 `LazyListState`，拉链范围随已加载内容重测量更新，

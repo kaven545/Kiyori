@@ -11,6 +11,7 @@ import {
     TerminalSessionCreationResultData, TerminalSessionCloseResultData, TerminalSessionScreenResultData,
     MusicPlaybackResultData
 } from './results';
+import { MusicRequestInputs, MusicRequestOutputs } from './music';
 
 /**
  * System operations namespace
@@ -356,6 +357,9 @@ export namespace System {
      * App music playback operations.
      */
     namespace music {
+        /** 高层歌曲/歌词/队列能力；失败抛出含稳定错误码的异常。 */
+        function request<A extends keyof MusicRequestInputs>(action: A, options: MusicRequestInputs[A]):
+            Promise<MusicRequestOutputs[A] & { schema_version: 1; action: A }>;
         /**
          * Play audio inside the app.
          * @param options Playback options

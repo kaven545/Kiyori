@@ -883,6 +883,13 @@ fun getJsToolsDefinition(): String {
                     }
                 },
                 music: {
+                    request: async (action, options = {}) => {
+                        if (!options || typeof options !== "object" || Array.isArray(options)) {
+                            throw new Error("music.request requires an options object");
+                        }
+                        const result = await toolCall("music_library", { request: JSON.stringify({ ...options, action }) });
+                        return JSON.parse(result);
+                    },
                     play: (options) => {
                         if (!options || typeof options !== "object" || Array.isArray(options)) {
                             throw new Error("music.play requires one options object");

@@ -20,6 +20,8 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private val writes = Mutex()
     private val sources = MusicSourceClient(context)
     private val ready = CompletableDeferred<Unit>()
+    internal val toolReferences = MusicToolReferences()
+    internal val toolLyrics = MusicToolLyrics()
     private var document = JSONObject()
     private var localMatches = JSONObject()
     var localMatchRevision by mutableIntStateOf(0); private set
@@ -114,6 +116,35 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         settings = JSONObject(settings.toString()).apply { values.forEach { (key, value) -> put(key, value) } }; persist()
     }
     fun dismissMessage() { error = null; notice = null }
+
+    /** AI 查询使用调用方协程，不改页面关键词、列表或请求代际；历史仍遵循同一隐私偏好。 */
+    suspend fun searchForTool(source: String, term: String, page: Int): MusicCatalogPage {
+        awaitToolReady()
+        if (page == 1 && canEdit && flag("search.history")) {
+            searches = (listOf(term) + searches.filterNot { it == term }).take(30)
+            persist()
+        }
+        return withContext(Dispatchers.IO) { MusicCatalogSearch.search(source, MusicSearchType.SONG, term, page) }
+    }
+
+    suspend fun awaitToolReady() {
+        ready.await()
+        musicToolCheck(writable, "LIBRARY_UNAVAILABLE", "音乐资料读取失败，请在音乐页面检查或恢复资料")
+    }
+
+    /** 在替换队列前验证能力；不隐式切换音源或降低音质。网络解析仍由 PlayerSession 执行。 */
+    fun validateToolPlayback(tracks: List<MusicTrack>) {
+        tracks.filter { it.localUri.isBlank() }.forEach { track ->
+            musicToolCheck(sourceEnabled, "SOURCE_REQUIRED", "请在音乐播放器设置中导入并启用 LX 音源，再重新播放")
+            val capability = sourceCapabilities.optJSONObject(track.source)
+            val actions = capability?.optJSONArray("actions") ?: JSONArray()
+            musicToolCheck((0 until actions.length()).any { actions.optString(it) == "musicUrl" },
+                "PLATFORM_UNSUPPORTED", "当前音源不支持此平台播放；请明确选择受支持的平台或手动切换音源")
+            val qualities = capability?.optJSONArray("qualitys") ?: JSONArray()
+            musicToolCheck((0 until qualities.length()).any { qualities.optString(it) == text("player.quality", "320k") },
+                "QUALITY_UNSUPPORTED", "当前音源不支持所选播放音质，请在音乐设置中选择音源支持的音质")
+        }
+    }
     private fun persist() {
         // 解密/读取失败不能用空资料覆盖仍可恢复的原文件。
         if (!loaded || !writable) return
