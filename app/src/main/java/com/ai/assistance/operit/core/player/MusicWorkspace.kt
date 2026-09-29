@@ -277,12 +277,17 @@ internal class MusicWorkspace private constructor(private val context: Context) 
                 val result = withContext(Dispatchers.IO) { searchMusicBatch(source, type, pages, exhausted) { id, p -> MusicCatalogSearch.search(id, type, term, p) } }
                 ensureActive()
                 if (ticket == searchRevision) {
+                    val previousCount = if (append) results.size + entries.size else 0
                     results = ((if (append) results else emptyList()) + result.tracks).distinctBy { it.key }
                     entries = ((if (append) entries else emptyList()) + result.entries).distinctBy { it.key }
                     sourcePages = result.nextPages; exhaustedSources = result.exhausted
                     searchHasMore = (if (source == "all") type.sources() else listOf(source)).any { it !in exhaustedSources }
-                    searchWarning = result.failed.takeIf { it.isNotEmpty() }?.joinToString("、") { MUSIC_SEARCH_SOURCES[it].orEmpty() }?.let { "$it 暂未返回结果；继续加载会重试这些平台" }
+                    searchWarning = result.failed.takeIf { it.isNotEmpty() }?.joinToString("、") { MUSIC_SEARCH_SOURCES[it].orEmpty() }?.let { "$it 暂未返回结果；点击重试搜索继续加载" }
                     total = results.size + entries.size
+                    // 触底自动分页不能在服务端重复页/空页时持续请求；保留显式重试，不假报加载完毕。
+                    if (append && total == previousCount && searchHasMore && searchWarning == null) {
+                        searchWarning = "本页未返回新结果，自动加载已暂停，可点击重试搜索"
+                    }
                     page = next; resultQuery = term; resultPlatform = source; resultType = type
                 }
             } catch (cancelled: CancellationException) { throw cancelled }

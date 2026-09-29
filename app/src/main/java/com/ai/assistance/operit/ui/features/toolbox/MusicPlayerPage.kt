@@ -51,6 +51,7 @@ import com.ai.assistance.operit.core.player.*
 import com.ai.assistance.operit.ui.components.KiyoriModalNavigationDrawer
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
+import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components.FileManagerScrollIndicator
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.fileManagerCategoryAccessKey
 import com.kiyori.capability.files.FileManagerCategory
 import kotlinx.coroutines.*
@@ -291,13 +292,26 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         if (message != null) Text(message, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error)
                         if (workspace.tab == "搜索" && workspace.catalogEntry == null) {
                             workspace.searchWarning?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall) }
-                            if (workspace.error != null) TextButton(onClick = workspace::retrySearch, enabled = !workspace.searching) { Text("重试搜索") }
+                            if (workspace.error != null || workspace.searchWarning != null) TextButton(onClick = workspace::retrySearch, enabled = !workspace.searching) { Text("重试搜索") }
                         }
                         workspace.catalogError?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
                             TextButton(onClick = { workspace.loadCatalog(more = workspace.catalogTracks.isNotEmpty()) }) { Text("重试加载") } }
                         workspace.notice?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary) }
                         if (workspace.tab == "下载管理") MusicDownloads(Modifier.weight(1f))
-                        else LazyColumn(Modifier.weight(1f), state = if (workspace.catalogEntry == null) resultListState else detailListState,
+                        else Box(Modifier.weight(1f).fillMaxWidth()) {
+                        val listState = if (workspace.catalogEntry == null) resultListState else detailListState
+                        val inCatalog = workspace.catalogEntry != null
+                        MusicAutoPagination(listState,
+                            listOf(workspace.tab, workspace.query, workspace.platform, workspace.searchType, workspace.catalogEntry),
+                            loaded = if (inCatalog) workspace.catalogTracks.size else workspace.results.size + workspace.entries.size,
+                            renderedCount = tracks.size + (if (tracks.isNotEmpty()) 1 else 0) +
+                                (if (workspace.tab == "搜索" && !inCatalog) workspace.entries.size else 0),
+                            ready = !settingsOpen && !drawerOpen && !queue && menuTrack == null && downloadTrack == null && commentsTrack == null &&
+                                listFilter.isBlank() && !selecting &&
+                                if (inCatalog) workspace.catalogHasMore && !workspace.catalogLoading && workspace.catalogError == null
+                                else workspace.tab == "搜索" && workspace.searched && workspace.searchHasMore && !workspace.searching && workspace.error == null && workspace.searchWarning == null,
+                            onLoad = { if (inCatalog) workspace.loadCatalog(true) else workspace.search(true) })
+                        LazyColumn(Modifier.fillMaxSize(), state = listState,
                             contentPadding = PaddingValues(bottom = 16.dp)) {
                             if (workspace.tab == "搜索" && workspace.catalogEntry == null && !workspace.searched) {
                                 item { MusicSearchHistory(workspace, active = !settingsOpen && !drawerOpen) { term -> workspace.updateQuery(term); submitSearch() } }
@@ -326,8 +340,8 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                     Spacer(Modifier.height(16.dp)); Text(if (listFilter.isNotBlank()) "没有匹配的歌曲，试试其他关键词" else if (workspace.catalogEntry != null) "暂无可显示的歌曲" else when (workspace.tab) { "本地音乐" -> "索引中暂无匹配音乐，也可选择音频文件"; "我的列表" -> if (selectedList == null) "收藏歌曲后会显示在这里" else "通过歌曲的更多操作添加到此列表"; "播放历史" -> "播放过的歌曲会显示在这里"; "歌单" -> "输入歌单链接，浏览并播放歌曲"; "排行榜" -> "暂无榜单歌曲，点击上方榜单重试"; else -> if (workspace.error != null) "搜索未完成，请重试" else "没有找到相关${workspace.searchType.label}，试试其他关键词或平台" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            if (workspace.tab == "搜索" && workspace.catalogEntry == null && workspace.searchHasMore) item { TextButton(onClick = { workspace.search(true) }, enabled = !workspace.searching, modifier = Modifier.fillMaxWidth()) { Text("加载更多") } }
-                            if (workspace.catalogEntry != null && workspace.catalogHasMore) item { TextButton(onClick = { workspace.loadCatalog(true) }, enabled = !workspace.catalogLoading, modifier = Modifier.fillMaxWidth()) { Text("加载更多歌曲") } }
+                        }
+                        FileManagerScrollIndicator(listState, Modifier.fillMaxSize())
                         }
                         }
                     }

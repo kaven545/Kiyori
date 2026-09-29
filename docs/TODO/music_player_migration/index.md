@@ -1,5 +1,23 @@
 # 内置音乐播放器移植
 
+## 第十六轮：触底分页与列表拉链（2026-09-29）
+
+基线为干净 `main@a3738b1cee66d541cabc87874c0e3ac5ac9a6aea`。延续本任务提交推送授权。
+目标：搜索和目录曲目列表移除“加载更多”，触底自动分页；复用文件管理器右侧拉链，追加结果后更新可滚动总范围。
+计划：接入原 LazyListState 与分页 owner；按搜索身份/已加载数量防重，等待新列表测量同步；
+失败、部分失败、重复空页暂停自动续页并显示重试；回归边界策略并串行构建、审计提交推送。
+筛选及多选期间暂停自动分页，关闭后恢复；后台和弹层期间不自动请求。无第二份列表或进度状态。
+风险：服务端分页、触摸拖动及加载时拉链位置需设备验收；回滚以本轮提交逆向变更，不改变存储协议。
+状态：实现与本地验证通过；真实网络和设备验收保留 `verification_pending`。
+
+验证证据（2026-09-29，Asia/Shanghai）：
+
+- `:app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.toolbox.MusicPageEdgeGateTest' --tests 'com.ai.assistance.operit.core.player.MusicSearchPolicyTest' --no-daemon --console=plain`：15 项，0 失败。
+- 完整架构、正式准备检查通过；文档以本轮起点 SHA 检查，542 文件、0 问题。
+- 最终 `:app:assembleDebug --no-daemon --console=plain` 成功，1m 42s，239 任务 / 24 执行；APK 生成于 16:38:22，588,968,004 字节，V2 签名及 16 KiB zipalign 通过。
+- APK SHA-256：`b7d228bf9b669fbb40a8007044cae84a8e9229057c7bcdcac20ce0c0533ddfe8`。
+- 不操作设备；真实平台连续翻页、错误重试、旋转/大字号和拖柄加载后位置仍待现场验证。
+
 ## 第十五轮：设置崩溃与进度绘制修复（2026-09-29）
 
 起点：干净 `main@8d6b65f6cf0a37517bea0f78b6ccf74909daa5ce`；用户授权修复、验证、提交推送。
