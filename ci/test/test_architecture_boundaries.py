@@ -2215,6 +2215,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicSettingsPage.kt",
+                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDesktopLyricSettings.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"

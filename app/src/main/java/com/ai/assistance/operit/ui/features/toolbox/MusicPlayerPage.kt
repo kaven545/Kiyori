@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.text.KeyboardActions
@@ -298,7 +299,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         if (workspace.tab == "下载管理") MusicDownloads(Modifier.weight(1f))
                         else LazyColumn(Modifier.weight(1f), state = if (workspace.catalogEntry == null) resultListState else detailListState,
                             contentPadding = PaddingValues(bottom = 16.dp)) {
-                            if (workspace.tab == "搜索" && workspace.catalogEntry == null && !workspace.searched && workspace.flag("search.history")) {
+                            if (workspace.tab == "搜索" && workspace.catalogEntry == null && !workspace.searched) {
                                 item { MusicSearchHistory(workspace, active = !settingsOpen && !drawerOpen) { term -> workspace.updateQuery(term); submitSearch() } }
                             }
                             if (workspace.tab == "搜索" && workspace.catalogEntry == null) items(workspace.entries, key = { it.key }) { entry ->
@@ -428,14 +429,35 @@ private data class MusicRemovalRequest(val tab: String, val listId: String?, val
 @Composable
 internal fun MusicTrackRow(track: MusicTrack, workspace: MusicWorkspace, selected: Boolean, onClick: () -> Unit,
     onMore: () -> Unit, onLongClick: () -> Unit, checked: Boolean? = null) {
-    ListItem(headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
-        supportingContent = { Text(listOfNotNull(track.artist.takeIf { it.isNotBlank() }, track.album.takeIf { it.isNotBlank() && workspace.flag("list.album") },
-            musicSourceLabel(track.source).takeIf { workspace.flag("list.source") }).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingContent = if (checked != null) { { Checkbox(checked, onCheckedChange = { onClick() }) } } else if (workspace.flag("list.cover")) { { MusicCover(track.cover, Modifier.size(44.dp)) } } else null,
-        trailingContent = { Row(verticalAlignment = Alignment.CenterVertically) {
-            if (workspace.flag("list.duration") && track.duration > 0) Text(musicTime(track.duration), style = MaterialTheme.typography.labelSmall)
-            IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "${track.title}的更多操作") }
-        } }, modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择歌曲"))
+    // 不使用 ListItem 固定的左右/槽位间距，把剩余宽度全部交给歌名；操作仍保留 48dp 触摸区域。
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择歌曲")
+            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (checked != null) {
+                Checkbox(checked, onCheckedChange = { onClick() }, modifier = Modifier.size(48.dp))
+                Spacer(Modifier.width(4.dp))
+            } else if (workspace.flag("list.cover")) {
+                MusicCover(track.cover, Modifier.size(40.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(track.title, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                Text(listOfNotNull(track.artist.takeIf { it.isNotBlank() }, track.album.takeIf { it.isNotBlank() && workspace.flag("list.album") },
+                    musicSourceLabel(track.source).takeIf { workspace.flag("list.source") }).joinToString(" · "),
+                    fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (workspace.flag("list.duration") && track.duration > 0) {
+                Text(musicTime(track.duration), Modifier.padding(start = 4.dp), fontSize = 11.sp,
+                    maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.MoreVert, "${track.title}的更多操作", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @Composable

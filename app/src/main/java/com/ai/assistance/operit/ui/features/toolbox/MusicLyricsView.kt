@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -97,15 +97,15 @@ internal fun MusicLyricsView(
             if (!follow && allowSeek) {
                 val preview = previewIndex?.let(lines::getOrNull)
                 // 细线透明覆盖，左右预留时间与播放按钮；行文仍可阅读、滚动及点击。
-                HorizontalDivider(Modifier.align(Alignment.Center).padding(horizontal = 60.dp),
+                HorizontalDivider(Modifier.align(Alignment.Center).padding(start = 56.dp, end = 52.dp),
                     thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                 Text(musicTime(((preview?.seconds ?: 0.0) - offset).coerceAtLeast(0.0)),
-                    Modifier.align(Alignment.CenterStart).padding(start = 8.dp), fontSize = 10.sp,
+                    Modifier.align(Alignment.CenterStart).padding(start = 16.dp), fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = {
                     preview?.let { seek((it.seconds - offset).coerceAtLeast(0.0)); follow = true }
                 }, enabled = canSeek && preview != null, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
-                    Icon(Icons.Filled.PlayArrow, "播放所选歌词", Modifier.size(22.dp))
+                    Icon(Icons.Rounded.PlayArrow, "播放所选歌词", Modifier.size(22.dp))
                 }
             }
         }

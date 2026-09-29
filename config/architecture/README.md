@@ -1,5 +1,9 @@
 # 架构边界控制面
 
+2026-09-29 桌面歌词设置崩溃修复：`MusicDesktopLyricSettings` 共享入口显式提供设置主题，
+新增该文件的 `KiyoriSettingsTheme` 精确消费者及正向夹具，修复从播放器抽屉进入时的主题缺失。
+不扩大包级允许范围，不改变设置与播放器状态所有权。
+
 2026-09-29 音乐歌曲页与抽屉：新增 `MusicDrawers`、`MusicPlayerPage` 与 `MusicPlaybackUi` 对现有语义色的精确消费登记，
 生产消费者 79 → 82、import 136 → 141；共享颜色 owner、七色定义及非 UI 越层规则保持不变。
 对应正反夹具同步；音乐继续复用 `PlayerSession`、`MusicWorkspace` 和原下载 owner。

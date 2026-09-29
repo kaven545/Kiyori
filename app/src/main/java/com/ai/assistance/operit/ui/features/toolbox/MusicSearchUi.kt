@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,25 +86,39 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
     var editing by rememberSaveable { mutableStateOf(false) }
     var deleted by remember { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf(false) }
+    val incognito = !workspace.flag("search.history")
+    LaunchedEffect(incognito, workspace.searches.isEmpty()) {
+        if (incognito || workspace.searches.isEmpty()) { editing = false; deleted = emptySet(); confirm = false }
+    }
     BackHandler(editing && active) { editing = false; deleted = emptySet(); confirm = false }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("搜索历史", Modifier.weight(1f), fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-            if (workspace.searches.isNotEmpty()) {
+        // 普通态与编辑态使用同一固定槽位，避免 TextButton 的最小高度使整组向下移动。
+        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("搜索历史", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            IconToggleButton(checked = incognito, onCheckedChange = { workspace.setting("search.history", !it) },
+                enabled = workspace.canEdit, modifier = Modifier.size(48.dp).semantics {
+                    stateDescription = if (incognito) "无痕模式已开启，不记录搜索历史" else "无痕模式已关闭"
+                }) {
+                Icon(if (incognito) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, "无痕模式", Modifier.size(22.dp),
+                    tint = if (incognito) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.weight(1f))
+            if (!incognito && workspace.searches.isNotEmpty()) {
                 if (editing) {
-                    TextButton(onClick = { confirm = true }, enabled = workspace.canEdit, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("清空", fontSize = 14.sp) }
+                    TextButton(onClick = { confirm = true }, enabled = workspace.canEdit, modifier = Modifier.width(48.dp), contentPadding = PaddingValues(0.dp)) { Text("清空", fontSize = 14.sp) }
                     VerticalDivider(Modifier.height(12.dp))
                     TextButton(onClick = { workspace.removeSearches(deleted); deleted = emptySet(); editing = false }, enabled = workspace.canEdit,
-                        contentPadding = PaddingValues(horizontal = 8.dp)) { Text("完成", fontSize = 14.sp) }
-                } else IconButton(onClick = { deleted = emptySet(); editing = true }, enabled = workspace.canEdit, modifier = Modifier.size(40.dp)) {
+                        modifier = Modifier.width(48.dp), contentPadding = PaddingValues(0.dp)) { Text("完成", fontSize = 14.sp) }
+                } else IconButton(onClick = { deleted = emptySet(); editing = true }, enabled = workspace.canEdit, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.DeleteOutline, "编辑搜索历史", Modifier.size(24.dp))
                 }
             }
         }
-        if (workspace.searches.isEmpty()) Text("暂无搜索历史", fontSize = 14.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (incognito) Text("无痕模式已开启，不记录搜索历史", fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (workspace.searches.isEmpty()) Text("暂无搜索历史", fontSize = 14.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             workspace.searches.filterNot { it in deleted }.forEach { term ->
-                key(term) { SearchHistoryTag(term, editing, { onSearch(term) }, { deleted = deleted + term }) }
+                key(term) { SearchHistoryTag(term, editing, { onSearch(term) }, { deleted = deleted + term }, reserveDeleteSpace = true) }
             }
         }
     }

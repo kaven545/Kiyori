@@ -1238,13 +1238,14 @@ internal fun SearchHistoryTag(
     isEditing: Boolean,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
+    reserveDeleteSpace: Boolean = false,
 ) {
     val deleteColors = KiyoriSemanticTone.RED.resolveColors()
     Box(
         modifier =
             Modifier.padding(
-                top = if (isEditing) 4.dp else 0.dp,
-                end = if (isEditing) 4.dp else 0.dp,
+                top = if (isEditing || reserveDeleteSpace) 4.dp else 0.dp,
+                end = if (isEditing || reserveDeleteSpace) 4.dp else 0.dp,
             ),
     ) {
         Surface(

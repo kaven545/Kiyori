@@ -14,10 +14,12 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.MusicDesktopLyricStyle
 import com.ai.assistance.operit.core.player.MusicWorkspace
 import com.ai.assistance.operit.ui.main.shell.*
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import kotlin.math.roundToInt
 
 @Composable
-internal fun MusicDesktopLyricSettings(workspace: MusicWorkspace) {
+internal fun MusicDesktopLyricSettings(workspace: MusicWorkspace) = KiyoriSettingsTheme {
+    // 此内容既可挂载在设置页，也可直接挂载在播放器抽屉；主题依赖由共享入口提供。
     val style = MusicDesktopLyricStyle.read(workspace.settings)
     val editable = workspace.canEdit
     val toggle = rememberMusicDesktopLyricToggle(workspace)

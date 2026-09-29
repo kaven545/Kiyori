@@ -72,24 +72,27 @@ private fun MusicCompactSlider(title: String, value: Float, range: ClosedFloatin
     MusicThinSlider(draft ?: value.coerceIn(range), { draft = it }, range, enabled) { draft?.let(change); draft = null }
 }
 
-/** 轨道和圆点都按 10dp 测量，再在同一中心线绘制；不混用 Material 轨道的内部最小高度。 */
+/** 标准 Slider 持有手势与语义，轨道和圆点只在一个 Canvas 中绘制，避免两个槽位的布局偏移。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MusicThinSlider(value: Float, change: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, enabled: Boolean,
-    modifier: Modifier = Modifier, finish: () -> Unit) {
-    val active = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.14f else 0.08f)
+    modifier: Modifier = Modifier, keepThemeColor: Boolean = false, finish: () -> Unit) {
+    val active = if (enabled || keepThemeColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled || keepThemeColor) 0.14f else 0.08f)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Slider(value = value, onValueChange = change, valueRange = range, enabled = enabled, onValueChangeFinished = finish,
         modifier = modifier.fillMaxWidth(),
-        thumb = { Canvas(Modifier.size(10.dp)) { drawCircle(active, radius = size.minDimension / 2, center = center) } },
+        // 保留圆点宽度用于端点留白及标准触摸坐标换算；不在独立 thumb 槽位绘制。
+        thumb = { Spacer(Modifier.size(10.dp)) },
         track = { slider ->
             Canvas(Modifier.fillMaxWidth().height(10.dp)) {
                 val fraction = ((slider.value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
                 val start = Offset(if (rtl) size.width else 0f, center.y)
                 val end = Offset(if (rtl) 0f else size.width, center.y)
+                val thumbCenter = Offset(if (rtl) size.width * (1 - fraction) else size.width * fraction, center.y)
                 drawLine(inactive, start, end, 2.dp.toPx(), StrokeCap.Round)
-                drawLine(active, start, Offset(if (rtl) size.width * (1 - fraction) else size.width * fraction, center.y), 2.dp.toPx(), StrokeCap.Round)
+                if (fraction > 0f) drawLine(active, start, thumbCenter, 2.dp.toPx(), StrokeCap.Round)
+                drawCircle(active, radius = 5.dp.toPx(), center = thumbCenter)
             }
         })
 }

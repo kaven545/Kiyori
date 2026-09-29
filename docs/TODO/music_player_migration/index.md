@@ -1,5 +1,48 @@
 # 内置音乐播放器移植
 
+## 第十五轮：设置崩溃与进度绘制修复（2026-09-29）
+
+起点：干净 `main@8d6b65f6cf0a37517bea0f78b6ccf74909daa5ce`；用户授权修复、验证、提交推送。
+状态：实现、定向回归与最终 Debug 构建通过，设备验收保持 `verification_pending`。
+
+计划与验收：
+
+1. 根据用户崩溃报告修复 `MusicDesktopLyricSettings` 缺少 `KiyoriSettingsTheme` 的调用路径；共享入口提供主题，覆盖设置页与播放器抽屉。
+2. 滑块轨道与圆点在同一个 Canvas 中绘制，保留标准 Slider 的触摸与无障碍；歌曲进度暂不可拖动时仍保留主题主色。
+3. 播放、暂停及前后切歌采用 Rounded 实心图标；歌词定位时间从 8dp 右移至 16dp，中线左右留白改为 56/52dp。
+4. mini bar 移除 Material 末端 stop indicator，加载态与播放态统一 2dp 高度，避免末端孤立像素和缓冲时布局跳动。
+5. 定向音乐回归、正式准备与文档检查，串行 Debug 构建；审阅精确差异，候选提交新鲜克隆后推送核对远端。
+
+追加范围：搜索、歌单、收藏、历史、本地曲目共用歌曲行，标题/歌手缩为 13/11sp，
+封面 40dp、左边距 8dp、封面至标题 8dp、标题至时长 4dp，更多按钮贴右并保留 48dp 触摸区域。
+队列缩小左留白与序号间距，长序号可扩展，保持既有队列操作。
+
+追加搜索历史修复：固定标题操作行高度，标签提前预留删除角标空间，切换编辑不改变尺寸。
+标题右侧采用浏览器同款睁眼/闭眼无痕开关，复用 `search.history`：开启时不记录搜索并隐藏旧记录，
+头部开关始终可达，关闭后恢复旧记录；不自动删除数据。
+
+追加 mini bar：复用软件/浏览器底栏 16dp 横向留白、44dp 按钮及 6dp 下留白，总内容高度 50dp；
+2dp 进度叠加顶边，浅色背景为同一白色主题 token、无色调叠加，深色跟随软件主题。
+歌名/歌手 12/10sp、封面 36dp，右侧依次播放或暂停、下一首、队列；下一首复用原队列模式策略。
+
+验证边界：尝试 Robolectric Compose/Canvas 渲染测试，运行环境出现 SSH FileSystemProvider
+类加载冲突和 `RenderNode` native binding 缺失，三项未执行到产品断言；该临时测试已移除，
+未更改依赖或禁用检查。实际像素及崩溃入口设备复测仍待验收，不能以 JVM 测试替代。
+
+边界：不变更播放、偏好、下载状态所有者，不升级依赖，不执行设备安装或操控。
+风险与回滚：触摸端点、深浅主题、大字体和原崩溃入口需目标设备复测；可逆向本轮独立提交回到上述基线。
+
+本地验证证据（2026-09-29，Asia/Shanghai）：
+
+- `:app:testDebugUnitTest --tests 'com.ai.assistance.operit.core.player.Music*Test' --no-daemon --console=plain`：12 套件、92 项，0 失败/错误。
+- `.venv/Scripts/python.exe -B -m unittest ci.test.test_architecture_boundaries`：116 项通过；完整架构边界检查 PASS。
+- `check_formal_readiness.py --repository . --require-main` PASS；`check_documentation.py --base 8d6b65f6cf0a37517bea0f78b6ccf74909daa5ce`：542 文件、0 问题。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain`：5m 15s 成功，239 任务 / 27 执行。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，588,968,004 字节，生成于 16:18:51；`com.kiyori / 45 / 0.1.0`，minSdk 26 / targetSdk 36，V2 签名及 16 KiB zipalign 通过。
+- SHA-256：`56c7abb6ca684a632368ca5771bfd747c4663daea5db5724339a03df9c16fbdc`。
+- 精确交付 13 文件，不含 APK、私有报告、work 日志或 terminal gitlink；新鲜克隆与最终远端 ref 在候选提交形成后核验。
+- 未执行设备安装/现场复测、Release、完整 Lint 或远端 CI；搜索编辑/无痕开关、窄屏/大字号及新底栏三按钮仍待现场验收。
+
 ## 第十四轮：截图对齐与歌词中线交互（2026-09-29）
 
 状态：实现、定向回归与 Debug 交付构建通过；设备视觉与手势验收保持 `verification_pending`。
