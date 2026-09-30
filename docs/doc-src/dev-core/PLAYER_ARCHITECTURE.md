@@ -16,7 +16,7 @@ Kiyori 只有一套播放器运行时。全屏、Browser 悬浮、外部视频�
 
 | 所有者 | 职责 |
 | --- | --- |
-| 主进程 `PlayerSession` | 活动请求、展示状态、播放快照、显式队列、章节、预览、Surface lease；不构造 mpv、不打开媒体 descriptor |
+| 主进程 `PlayerSession` | 活动请求、展示状态、播放快照、显式队列、章节、预览、Surface lease、附加资源与定时暂停；不构造 mpv、不打开媒体 descriptor |
 | 主进程 transport resolver / `PlayerMediaStreamBridge` | HTTP(S) 路由与 loopback 传输 |
 | 非导出 `:player` 的 `PlayerRuntimeService` | 一个 HandlerThread、MpvPlayerEngine、PlayerMediaResolver、content descriptor 与远端 Surface wrapper |
 | `MpvPlayerEngine` | 唯一可导入 `MPVLib / MPVNode` 的生产源文件，管理所有 mpv/JNI 调用 |
@@ -42,13 +42,26 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 - 初始化与 load 先应用 broad rendering profile，再应用独立解码、seek 等属性，使专用设置保持最终所有权。
 - 初始化记录已应用值，首 load 不重复写相同属性。更换 profile 使包括 shaders 的属性缓存失效，再应用专用值。
 - 活跃设置可更新渲染、解码、seek、字幕、音量、shader；网络缓存按请求快照，播放中不能替换缓存所有者。
-- 设置分组依次为播放/队列、手势/进度、画面/Anime4K、音频/字幕、保存/下载、窗口/在线。
+- 设置首页先提供字幕、声音、弹幕、界面四个详情入口，再展示播放/队列、手势/进度、画面/Anime4K、保存/下载、窗口/在线。详情与播放面板共用同一内容和 store，不维护第二份偏好。
 - 截图与视频目录是可选 SAF tree。未单独配置时，动作执行时解析实际 Browser 下载目录，不复制第二份设置。
 - 单独视频 tree 冻结到请求并使用既有内部引擎，因为系统 DownloadManager 不支持任意 SAF tree；直链 staging 完成后移动，M3U8 包留在应用下载目录。
 - 释放持久 tree 权限前同时检查 Browser 设置、两个播放器目录与所有保留任务。
 - 重力旋转使用 `FULL_SENSOR`，关闭后恢复默认 sensor-landscape；开启时手动旋转禁用并显示“自动”。横屏 Anime4K 控件固定左下宽度，不漂移到中央播放控制。
 
 ## 展示与 Surface 状态机
+
+### 字幕、音轨与弹幕
+
+功能参考 `xiaomiao-player@baf5bf42`，Compose 布局独立设计；采用与差异见
+[源码对照](../../TODO/kiyori_browser_product_completion/22_video_player_experience.md)。
+
+- `PlayerSubtitleStyle` / `PlayerAudioOptions` 经既有 Parcelable config 到 mpv；ASS 默认 `scale`，显式覆盖使用 `force`，同名加载为 `exact`。
+- 外部轨道通过新增的有类型 AIDL 操作加载、移除、调延迟，携带 loadCommandId；`:player` 独立持有 descriptor，旧 fd 到新媒体 FILE_LOADED 后释放。新媒体归零延迟与 aid/sid 选择。
+- `PlayerSession` 持有 `PlayerCompanions`，它只管理弹幕数据、来源、加载代际与延迟。`PlayerDanmakuLayer` 消费同一进度，不创建第二播放器。
+- 本地 XML/JSON 与网络读取有容量上限；后台解析和排版，渲染仅查询当前时间窗。普通行独占可用时间，暂停/seek/倍速按媒体时钟投影。
+- 哔哩请求携带 cid 与在线字幕 loader；切集重新解析对应来源。网络字幕在私有缓存中临时物化为 SRT，关闭会话清理；没有新增下载库或凭据存储。
+- 字幕/音轨导入失败单独发布 companionError，不把播放中视频标记为失败。文件选择和网络结果在主进程核对 request ID，内核操作再次核对 load ID。
+- 所有面板只投影状态。横屏侧面板、竖屏底部面板共用容器；子页 Back 优先，开启期间禁止控制栏自动隐藏。
 
 展示状态只有 `BROWSER_ONLY / FLOATING_PLAYER / FULLSCREEN_PLAYER`。
 

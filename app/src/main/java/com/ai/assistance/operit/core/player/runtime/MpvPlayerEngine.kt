@@ -261,7 +261,7 @@ internal class MpvPlayerEngine(
         setRequiredOption("cache-pause-initial", "no")
         setRequiredOption("cache-pause", "yes")
         setRequiredOption("cache-pause-wait", "1.0")
-        setRequiredOption("sub-auto", "fuzzy")
+        setRequiredOption("sub-auto", if (settings.subtitleStyle.autoLoad) "exact" else "no")
         setRequiredOption("sub-codepage", "auto")
         setRequiredOption("sub-font-provider", "auto")
         setRequiredOption("sub-fonts-dir", "/system/fonts")
@@ -370,6 +370,10 @@ internal class MpvPlayerEngine(
             policy = settings.networkCachePolicy,
         )
         applySubtitleScale(settings.subtitleScale)
+        applyExperienceSettings(settings)
+        setTrackDelays(0.0, 0.0)
+        MPVLib.setPropertyString("sid", "auto")
+        MPVLib.setPropertyString("aid", "auto")
         applyVolumeBoost(settings.volumeBoostEnabled)
         applyShaders(shaderFiles)
         MPVLib.setPropertyDouble("speed", initialSpeed)
@@ -441,8 +445,53 @@ internal class MpvPlayerEngine(
     }
 
     fun setAudioTrack(id: Int) = callMpv("切换音轨") {
-        MPVLib.setPropertyInt("aid", id)
+        if (id < 0) MPVLib.setPropertyString("aid", "no") else MPVLib.setPropertyInt("aid", id)
     }
+
+    fun addExternalTrack(target: String, title: String, subtitle: Boolean) = callMpv("导入外部轨道") {
+        val before = readTracks().let { if (subtitle) it.subtitleTracks.size else it.audioTracks.size }
+        MPVLib.command(if (subtitle) "sub-add" else "audio-add", target, "select", title)
+        val after = readTracks().let { if (subtitle) it.subtitleTracks else it.audioTracks }
+        check(after.size > before && after.any { it.external && it.selected }) { "文件未产生可用轨道，请检查格式和内容" }
+    }
+
+    fun removeExternalTrack(id: Int, subtitle: Boolean) = callMpv("移除外部轨道") {
+        val tracks = readTracks().let { if (subtitle) it.subtitleTracks else it.audioTracks }
+        require(tracks.any { it.id == id && it.external }) { "只能移除外部轨道" }
+        MPVLib.command(if (subtitle) "sub-remove" else "audio-remove", id.toString())
+    }
+
+    fun setTrackDelays(subtitle: Double, audio: Double) = callMpv("调整轨道同步") {
+        require(subtitle.isFinite() && subtitle in -600.0..600.0 && audio.isFinite() && audio in -30.0..30.0)
+        MPVLib.setPropertyDouble("sub-delay", subtitle)
+        MPVLib.setPropertyDouble("audio-delay", audio)
+    }
+
+    fun applyExperienceSettings(settings: PlayerSettings) = callMpv("应用字幕和音频设置") {
+        val style = settings.subtitleStyle
+        if (appliedSubtitleStyle != style) {
+            MPVLib.setPropertyInt("sub-pos", style.position)
+            // mpv 接收 #AARRGGBB；ASS 默认保留片源排版，只有显式开启才覆盖。
+            MPVLib.setPropertyString("sub-color", style.textColor)
+            MPVLib.setPropertyDouble("sub-border-size", style.borderSize.toDouble())
+            MPVLib.setPropertyString("sub-bold", if (style.bold) "yes" else "no")
+            MPVLib.setPropertyString("sub-back-color", if (style.background) "#99000000" else "#00000000")
+            MPVLib.setPropertyString("sub-border-style", if (style.background) "background-box" else "outline-and-shadow")
+            MPVLib.setPropertyString("sub-ass-override", if (style.overrideAss) "force" else "scale")
+            MPVLib.setPropertyString("slang", if (style.preferChinese) "zh,chi,zho,chs,cht,zh-Hans,zh-Hant" else "")
+            MPVLib.setPropertyString("sub-auto", if (style.autoLoad) "exact" else "no")
+            MPVLib.setPropertyString("sub-font", style.font)
+            appliedSubtitleStyle = style
+        }
+        if (appliedAudioOptions != settings.audioOptions) {
+            MPVLib.setPropertyString("audio-channels", settings.audioOptions.channels)
+            MPVLib.setPropertyString("af", if (settings.audioOptions.normalize) "lavfi=[dynaudnorm=f=150:g=15]" else "")
+            appliedAudioOptions = settings.audioOptions
+        }
+    }
+
+    private var appliedSubtitleStyle: com.ai.assistance.operit.core.player.PlayerSubtitleStyle? = null
+    private var appliedAudioOptions: com.ai.assistance.operit.core.player.PlayerAudioOptions? = null
 
     fun setSubtitleTrack(id: Int?) = callMpv("切换字幕") {
         if (id == null) {
@@ -471,6 +520,8 @@ internal class MpvPlayerEngine(
         appliedSubtitleScale = null
         appliedVolumeBoost = null
         appliedShaderFiles = null
+        appliedSubtitleStyle = null
+        appliedAudioOptions = null
     }
 
     fun applyPreciseSeeking(enabled: Boolean) = callMpv("应用精确跳转设置") {
@@ -684,7 +735,9 @@ internal class MpvPlayerEngine(
                     ?: language?.takeIf(String::isNotBlank)
                     ?: "轨道 $id"
             val selected = MPVLib.getPropertyBoolean("track-list/$index/selected") == true
-            val track = PlayerTrack(id, title, language, selected)
+            val track = PlayerTrack(id, title, language, selected,
+                external = MPVLib.getPropertyBoolean("track-list/$index/external") == true,
+                codec = MPVLib.getPropertyString("track-list/$index/codec"))
             when (type) {
                 "video" -> {
                     videoTrackCount += 1

@@ -50,7 +50,8 @@ FFmpeg 本地合并。错误保留主视频分片；任务恢复、输出目录�
 - 全屏和悬浮进度条只维护拖动草稿，结束提交一次 seek，取消不提交。PlayerSession 立即投影目标，旧进度快照不能拉回滑块。
 - 每 load 最多一个原生 seek 在途，后续输入合并为最新目标；只有匹配 `MPV_EVENT_SEEK → MPV_EVENT_PLAYBACK_RESTART` 才消费。Surface 重配置 seek 不占用未来用户目标。
 - 新媒体、关闭、死亡、命令失败清理 pending。普通 seek 用 `absolute+keyframes`，精确模式用 `absolute+exact` 与 `hr-seek-framedrop=yes`。
-- 准备指示延迟 160ms，避免快速首帧闪烁。重力旋转使用 `FULL_SENSOR`，开启后禁用冲突的手动方向动作；弹幕无实际所有者时明确禁用。
+- 准备指示延迟 160ms，避免快速首帧闪烁。重力旋转使用 `FULL_SENSOR`，开启后禁用冲突的手动方向动作。
+- 字幕、音轨、弹幕和更多使用同一自适应面板；具体格式、设置生效范围与操作见[视频播放器指南](../../user-guide/video_player.md)。附加资源生命周期由 PlayerSession 持有，失败不覆盖主视频播放状态。
 
 ## 缓存与外部打开
 

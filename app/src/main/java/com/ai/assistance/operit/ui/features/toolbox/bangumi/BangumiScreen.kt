@@ -198,8 +198,14 @@ internal fun BangumiScreen(onBack: () -> Unit) {
                     return PlayerMediaRequest("bilibili-ep-${episode.id}-${System.nanoTime()}", media.video,
                         "${season.card.title} · ${episode.displayTitle}",
                         headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to "https://www.bilibili.com/"),
-                        source = PlayerMediaSource.BILIBILI, externalAudioUri = media.audio, persistPlaybackHistory = false,
-                        originalSource = "https://www.bilibili.com/bangumi/play/ep${episode.id}", originalSourceType = "bilibili_episode")
+                        source = PlayerMediaSource.BILIBILI, externalAudioUri = media.audio, bilibiliCid = episode.cid, persistPlaybackHistory = false,
+                        originalSource = "https://www.bilibili.com/bangumi/play/ep${episode.id}", originalSourceType = "bilibili_episode",
+                        onlineSubtitles = {
+                            val library = BiliLibraryApi(api)
+                            library.subtitles(BiliPart(episode.cid, episode.displayTitle, aid = episode.aid, epId = episode.id)).map { subtitle ->
+                                PlayerOnlineSubtitle(subtitle.title, subtitle.language) { library.subtitleText(subtitle, BiliSubtitleFormat.SRT) }
+                            }
+                        })
                 }
                 val current = resolve(ep)
                 val queue = season.episodes.map { episode ->

@@ -6,6 +6,16 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.ui.features.player.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,7 +29,6 @@ import com.ai.assistance.operit.core.player.Anime4KMode
 import com.ai.assistance.operit.core.player.PLAYER_DOUBLE_TAP_SEEK_OPTIONS
 import com.ai.assistance.operit.core.player.PLAYER_SEEK_STEP_OPTIONS
 import com.ai.assistance.operit.core.player.PLAYER_SPEED_OPTIONS
-import com.ai.assistance.operit.core.player.PLAYER_SUBTITLE_SCALE_OPTIONS
 import com.ai.assistance.operit.core.player.PlayerBackgroundBehavior
 import com.ai.assistance.operit.core.player.PlayerDecoderBackend
 import com.ai.assistance.operit.core.player.PlayerDefaultVideoPlayer
@@ -64,8 +73,6 @@ internal enum class KiyoriPlayerSettingsAction {
     SELECT_RENDERING_PROFILE,
     TOGGLE_GPU_NEXT,
     TOGGLE_VULKAN,
-    TOGGLE_VOLUME_BOOST,
-    SELECT_SUBTITLE_SCALE,
     SELECT_SCREENSHOT_DIRECTORY,
     SELECT_VIDEO_DOWNLOAD_DIRECTORY,
     TOGGLE_FOLLOW_GRAVITY_ROTATION,
@@ -228,23 +235,6 @@ internal val kiyoriPlayerSettingsGroups =
                 ),
         ),
         KiyoriPlayerSettingsGroupSpec(
-            title = "音频与字幕",
-            description = "直接作用于 MPV 的软件音量和字幕渲染",
-            entries =
-                listOf(
-                    playerToggleSpec(
-                        "音量增强",
-                        "允许 MPV 软件音量超过普通 100% 上限",
-                        KiyoriPlayerSettingsAction.TOGGLE_VOLUME_BOOST,
-                    ),
-                    playerNavigationSpec(
-                        "字幕缩放",
-                        "调整内嵌和外挂字幕的显示比例",
-                        KiyoriPlayerSettingsAction.SELECT_SUBTITLE_SCALE,
-                    ),
-                ),
-        ),
-        KiyoriPlayerSettingsGroupSpec(
             title = "保存与下载",
             description = "默认跟随文件下载器，也可以为播放器分别指定独立目录",
             entries =
@@ -300,6 +290,7 @@ internal fun KiyoriPlayerSettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val store = remember(context) { PlayerSettingsStore.getInstance(context) }
     val settings by store.state.collectAsState()
@@ -350,11 +341,30 @@ internal fun KiyoriPlayerSettingsPage(
         }
 
     KiyoriCollapsingSettingsPage(
-        title = KIYORI_PLAYER_SETTINGS_PAGE_TITLE,
-        onBack = onBack,
+        title = detail ?: KIYORI_PLAYER_SETTINGS_PAGE_TITLE,
+        onBack = { if (detail != null) detail = null else onBack() },
         modifier = modifier,
     ) {
-        items(kiyoriPlayerSettingsGroups, key = KiyoriPlayerSettingsGroupSpec::title) { group ->
+        if (detail != null) item {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (detail) {
+                    "字幕样式" -> PlayerSubtitleSettings(settings, store)
+                    "声音处理" -> PlayerAudioSettings(settings, store)
+                    "弹幕设置" -> PlayerDanmakuSettingsContent(settings, store)
+                    "界面与播放" -> PlayerControlSettingsContent(settings, store)
+                }
+            }
+        }
+        if (detail == null) item {
+            KiyoriSettingsGroupSection(title = "播放体验", description = "与播放面板实时同步的显示与声音偏好") {
+                listOf("字幕样式" to "大小、位置、颜色、样式覆盖与语言优先", "声音处理" to "输出声道、响度均衡与音量增强",
+                    "弹幕设置" to "显示区域、类型、去重与屏蔽词", "界面与播放" to "状态信息、控制栏隐藏与片头片尾").forEachIndexed { index, (title, description) ->
+                    KiyoriSettingsRow(title = title, description = description, kind = KiyoriSettingsRowKind.NAVIGATION, onClick = { detail = title })
+                    if (index < 3) KiyoriSettingsDivider()
+                }
+            }
+        }
+        if (detail == null) items(kiyoriPlayerSettingsGroups, key = KiyoriPlayerSettingsGroupSpec::title) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
                 description = group.description,
@@ -404,6 +414,7 @@ internal fun KiyoriPlayerSettingsPage(
         }
     }
 
+    BackHandler(enabled = detail != null) { detail = null }
     selection?.let { current ->
         KiyoriSettingsSelectionSheet(
             selection = current,
@@ -450,8 +461,6 @@ private fun togglePlayerSetting(
             store.setGpuNextEnabled(!settings.gpuNextEnabled)
         KiyoriPlayerSettingsAction.TOGGLE_VULKAN ->
             store.setVulkanEnabled(!settings.vulkanEnabled)
-        KiyoriPlayerSettingsAction.TOGGLE_VOLUME_BOOST ->
-            store.setVolumeBoostEnabled(!settings.volumeBoostEnabled)
         KiyoriPlayerSettingsAction.TOGGLE_FOLLOW_GRAVITY_ROTATION ->
             store.setFollowGravityRotation(!settings.followGravityRotation)
         else -> error("Player setting action is not a toggle: $action")
@@ -480,8 +489,6 @@ private fun playerSettingValue(
             settings.decoderBackend.displayName
         KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE ->
             settings.renderingProfile.displayName
-        KiyoriPlayerSettingsAction.SELECT_SUBTITLE_SCALE ->
-            formatSubtitleScale(settings.subtitleScale)
         KiyoriPlayerSettingsAction.SELECT_SCREENSHOT_DIRECTORY ->
             formatPlayerDirectoryValue(
                 settings.screenshotDirectoryUri,
@@ -518,7 +525,6 @@ private fun playerSettingToggleValue(
         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K -> settings.rememberAnime4KMode
         KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT -> settings.gpuNextEnabled
         KiyoriPlayerSettingsAction.TOGGLE_VULKAN -> settings.vulkanEnabled
-        KiyoriPlayerSettingsAction.TOGGLE_VOLUME_BOOST -> settings.volumeBoostEnabled
         KiyoriPlayerSettingsAction.TOGGLE_FOLLOW_GRAVITY_ROTATION ->
             settings.followGravityRotation
         else -> false
@@ -612,13 +618,6 @@ private fun playerSettingSelection(
                         description = value.description,
                         selected = value == settings.renderingProfile,
                     ) { store.setRenderingProfile(value) }
-                }
-            KiyoriPlayerSettingsAction.SELECT_SUBTITLE_SCALE ->
-                PLAYER_SUBTITLE_SCALE_OPTIONS.map { value ->
-                    KiyoriSettingsSelectionOption(
-                        label = formatSubtitleScale(value),
-                        selected = value == settings.subtitleScale,
-                    ) { store.setSubtitleScale(value) }
                 }
             KiyoriPlayerSettingsAction.SELECT_SCREENSHOT_DIRECTORY ->
                 playerDirectoryOptions(
@@ -784,7 +783,6 @@ private fun networkCachePolicyDescription(value: PlayerNetworkCachePolicy): Stri
             "符合条件的 HTTP/HTTPS 直链点播会边播边缓存整个文件；占用较多内部存储，关闭播放器或切换视频后释放"
     }
 
-private fun formatSubtitleScale(value: Double): String = "${(value * 100).toInt()}%"
 
 private fun formatPlayerDirectoryValue(uri: String, name: String): String =
     if (uri.isBlank()) "跟随文件下载器" else name

@@ -56,6 +56,14 @@ internal class PlayerSession private constructor(context: Context) {
     private val _state = MutableStateFlow(PlayerSessionState())
 
     val state: StateFlow<PlayerSessionState> = _state.asStateFlow()
+    val companions = PlayerCompanions(appContext, mainScope)
+    private var subtitleJob: kotlinx.coroutines.Job? = null
+    private var subtitleRevision = 0L
+    private val pendingTrackCommands = mutableMapOf<Long, String>()
+    private val importedSubtitleFiles = mutableListOf<File>()
+    private var sleepJob: kotlinx.coroutines.Job? = null
+    private val _sleepDeadline = MutableStateFlow<Long?>(null)
+    val sleepDeadline: StateFlow<Long?> = _sleepDeadline.asStateFlow()
     private val _music = MutableStateFlow(MusicPlaybackState())
     val music: StateFlow<MusicPlaybackState> = _music.asStateFlow()
     private val musicPlaybackGate = MusicPlaybackRequestGate()
@@ -78,6 +86,8 @@ internal class PlayerSession private constructor(context: Context) {
     private var pendingRestartSeekSeconds: Double? = null
     private var activeQueue: List<PlayerMediaRequest> = emptyList()
     private var activeQueueIndex: Int = 0
+    private var introHandledLoad: Long = -1L
+    private var outroHandledLoad: Long = -1L
     private var queueResolveJob: kotlinx.coroutines.Job? = null
     private var queueResolveGeneration = 0L
     private var pendingThumbnailCommandId: Long? = null
@@ -119,6 +129,11 @@ internal class PlayerSession private constructor(context: Context) {
                 commandType: PlayerRuntimeCommandType,
             ) {
                 if (!isCurrentRuntime(runtimeGeneration)) return
+                pendingTrackCommands.remove(commandId)?.let { requestId ->
+                    if (_state.value.request?.requestId == requestId) {
+                        _state.value = _state.value.copy(companionLoading = false, companionError = null)
+                    }
+                }
                 PlayerDebugLogBuffer.append(
                     PlayerDebugLogLevel.DEBUG,
                     TAG,
@@ -148,6 +163,14 @@ internal class PlayerSession private constructor(context: Context) {
                         "operation=$operation message=$message",
                 )
                 when (commandType) {
+                    PlayerRuntimeCommandType.ADD_EXTERNAL_TRACK,
+                    PlayerRuntimeCommandType.REMOVE_EXTERNAL_TRACK,
+                    PlayerRuntimeCommandType.SET_TRACK_DELAYS -> {
+                        if (pendingTrackCommands.remove(commandId) == _state.value.request?.requestId) {
+                            _state.value = _state.value.copy(companionError = "$operation：$message", companionLoading = false)
+                        }
+                        return
+                    }
                     PlayerRuntimeCommandType.ATTACH_SURFACE ->
                         handleSurfaceAttachFailure(commandId)
                     PlayerRuntimeCommandType.DETACH_SURFACE ->
@@ -336,6 +359,7 @@ internal class PlayerSession private constructor(context: Context) {
                         fullVideoCacheFileBytes = snapshot.fullVideoCacheFileBytes,
                         fullVideoCacheExpectedBytes = snapshot.fullVideoCacheExpectedBytes,
                     )
+                applyIntroOutro()
             }
 
             override fun onFileLoaded(
@@ -960,6 +984,7 @@ internal class PlayerSession private constructor(context: Context) {
         }
         val settings = if (presentation == PlayerPresentation.AUDIO_ONLY) settingsStore.current.copy(
             volumeBoostEnabled = false,
+            audioOptions = PlayerAudioOptions(),
             networkCachePolicy = PlayerNetworkCachePolicy.BALANCED,
         ) else settingsStore.current
         val queueAwareState =
@@ -978,6 +1003,15 @@ internal class PlayerSession private constructor(context: Context) {
             prepareSurfaceLeaseForPresentation(presentation)
             return
         }
+
+        if (presentation == PlayerPresentation.AUDIO_ONLY) {
+            // 音乐与视频共享内核，但视频附加资源和定时器不能进入音乐会话。
+            companions.close()
+            setSleepTimer(null)
+        } else companions.open(request)
+        pendingTrackCommands.clear()
+        subtitleRevision++
+        subtitleJob?.cancel()
 
         if (clearDiagnostics) {
             PlayerDebugLogBuffer.clear()
@@ -1482,7 +1516,7 @@ internal class PlayerSession private constructor(context: Context) {
             )
             _state.value =
                 snapshot.copy(
-                    selectedAudioTrackId = trackId,
+                    selectedAudioTrackId = trackId.takeIf { it >= 0 },
                     audioTracks =
                         snapshot.audioTracks.map { track ->
                             track.copy(selected = track.id == trackId)
@@ -1523,6 +1557,100 @@ internal class PlayerSession private constructor(context: Context) {
                 "发送画面模式命令 mode=$mode",
             )
         }
+    }
+
+    fun addExternalTrack(requestId: String, uri: String, title: String, subtitle: Boolean) {
+        requireMainThread()
+        if (_state.value.request?.requestId != requestId) return
+        if (_state.value.loading || !_state.value.runtimeState.acceptsCommands()) {
+            _state.value = _state.value.copy(companionError = "视频尚未加载完成，请稍后重新导入", companionLoading = false)
+            return
+        }
+        val loadId = lastLoadCommandId ?: return
+        val command = runtimeConnection.addExternalTrack(loadId, uri, title, subtitle)
+        if (command == null) {
+            _state.value = _state.value.copy(companionError = "播放器尚未就绪，请稍后重新导入")
+        } else {
+            pendingTrackCommands[command] = requestId
+            _state.value = _state.value.copy(companionError = null, companionLoading = true)
+        }
+    }
+
+    fun loadOnlineSubtitle(requestId: String, subtitle: PlayerOnlineSubtitle) {
+        requireMainThread()
+        if (_state.value.request?.requestId != requestId || !_state.value.runtimeState.acceptsCommands()) return
+        if (importedSubtitleFiles.size >= 32) {
+            _state.value = _state.value.copy(companionError = "本次会话最多导入 32 个在线字幕，请关闭播放器后重试")
+            return
+        }
+        subtitleJob?.cancel()
+        val revision = ++subtitleRevision
+        subtitleJob = mainScope.launch {
+            _state.value = _state.value.copy(companionLoading = true, companionError = null)
+            var file: File? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val text = subtitle.loadSrt()
+                    require(text.toByteArray(Charsets.UTF_8).size <= 8 * 1024 * 1024) { "字幕超过 8 MB 限制" }
+                    val directory = File(appContext.cacheDir, "player-imported-subtitles").apply { mkdirs() }
+                    file = File.createTempFile("subtitle-", ".srt", directory)
+                    requireNotNull(file).writeText(text, Charsets.UTF_8)
+                }
+                val downloaded = requireNotNull(file)
+                if (revision != subtitleRevision || _state.value.request?.requestId != requestId) {
+                    downloaded.delete()
+                    return@launch
+                }
+                importedSubtitleFiles += downloaded
+                addExternalTrack(requestId, android.net.Uri.fromFile(downloaded).toString(), subtitle.title, true)
+            } catch (error: kotlinx.coroutines.CancellationException) { file?.delete(); throw error }
+            catch (_: Exception) {
+                file?.delete()
+                if (revision == subtitleRevision) _state.value = _state.value.copy(companionError = "在线字幕加载失败，请检查网络后重试", companionLoading = false)
+            }
+        }
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        requireMainThread()
+        require(minutes == null || minutes in 1..180)
+        sleepJob?.cancel()
+        _sleepDeadline.value = minutes?.let { android.os.SystemClock.elapsedRealtime() + it * 60_000L }
+        if (minutes != null) sleepJob = mainScope.launch {
+            delay(minutes * 60_000L)
+            _sleepDeadline.value = null
+            setPaused(true)
+        }
+    }
+
+    fun removeExternalTrack(track: PlayerTrack, subtitle: Boolean) {
+        requireMainThread()
+        if (!track.external) return
+        val loadId = lastLoadCommandId ?: return
+        runtimeConnection.removeExternalTrack(loadId, track.id, subtitle)?.let { command ->
+            pendingTrackCommands[command] = _state.value.request?.requestId.orEmpty()
+        }
+    }
+
+    fun setTrackDelay(seconds: Double, subtitle: Boolean) {
+        requireMainThread()
+        val loadId = lastLoadCommandId ?: return
+        val snapshot = _state.value
+        val sub = if (subtitle) seconds.coerceIn(-600.0, 600.0) else snapshot.subtitleDelaySeconds
+        val audio = if (!subtitle) seconds.coerceIn(-30.0, 30.0) else snapshot.audioDelaySeconds
+        val command = runtimeConnection.setTrackDelays(loadId, sub, audio)
+        if (command != null) {
+            pendingTrackCommands[command] = snapshot.request?.requestId.orEmpty()
+            _state.value = snapshot.copy(subtitleDelaySeconds = sub, audioDelaySeconds = audio)
+        }
+    }
+
+    fun queueItems(): List<PlayerMediaRequest> = activeQueue.toList()
+
+    fun playQueueItem(index: Int) {
+        requireMainThread()
+        if (index !in activeQueue.indices || index == activeQueueIndex) return
+        openQueueItem(index)
     }
 
     fun cycleAudioTrack() {
@@ -1736,6 +1864,9 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun close() {
         requireMainThread()
+        companions.close()
+        subtitleRevision++; subtitleJob?.cancel()
+        setSleepTimer(null)
         cancelQueueResolution()
         musicResolveJob?.cancel(); musicRevision++
         _music.value = _music.value.copy(resolving = false)
@@ -2125,6 +2256,10 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun finalizeClosedSession() {
+        cancelCompanionWork()
+        val obsoleteSubtitles = importedSubtitleFiles.toList()
+        importedSubtitleFiles.clear()
+        mainScope.launch(Dispatchers.IO) { obsoleteSubtitles.forEach { it.delete() } }
         val snapshot = _state.value
         val resetLease =
             resetPlayerSurfaceLeaseAfterRuntimeStop(
@@ -2157,6 +2292,7 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun handleUnexpectedRuntimeStop(message: String) {
+        cancelCompanionWork()
         cancelQueueResolution()
         musicPlaybackGate.invalidate()
         val snapshot = _state.value
@@ -2210,10 +2346,20 @@ internal class PlayerSession private constructor(context: Context) {
                 seeking = false,
                 pendingSeekTargetSeconds = null,
                 paused = true,
+                companionLoading = false,
                 error = message,
             )
         pendingUserSeekLoadCommandId = null
         PlayerDebugLogBuffer.append(PlayerDebugLogLevel.ERROR, TAG, message)
+    }
+
+    private fun cancelCompanionWork() {
+        companions.close()
+        subtitleRevision++
+        subtitleJob?.cancel()
+        subtitleJob = null
+        pendingTrackCommands.clear()
+        setSleepTimer(null)
     }
 
     fun restartAfterCrash(runtimeGeneration: Long): PlayerPresentation? {
@@ -2430,7 +2576,7 @@ internal class PlayerSession private constructor(context: Context) {
 
     private fun handleNaturalEndOfFile() {
         val snapshot = _state.value
-        if (!snapshot.hasMedia) return
+        if (!snapshot.hasMedia || queueResolveJob?.isActive == true) return
         if (snapshot.presentation == PlayerPresentation.AUDIO_ONLY) {
             // 用户暂停或失去焦点后到达的 EOF 不能自动启动下一首。
             if (!musicPlaybackGate.allowed) return
@@ -2446,13 +2592,34 @@ internal class PlayerSession private constructor(context: Context) {
             return
         }
         when (settings.queueEndBehavior) {
-            PlayerQueueEndBehavior.STAY ->
-                _state.value = snapshot.copy(paused = true, buffering = false)
+            PlayerQueueEndBehavior.STAY -> setPaused(true)
             PlayerQueueEndBehavior.CLOSE -> close()
             PlayerQueueEndBehavior.LOOP_CURRENT -> {
+                outroHandledLoad = -1L
                 seekTo(0.0)
                 setPaused(false)
             }
+        }
+    }
+
+    private fun applyIntroOutro() {
+        val snapshot = _state.value
+        if (snapshot.presentation == PlayerPresentation.AUDIO_ONLY || snapshot.loading || snapshot.seeking ||
+            snapshot.pendingSeekTargetSeconds != null || snapshot.durationSeconds <= 0 || snapshot.error != null) return
+        val controls = settingsStore.current.controls
+        if (introHandledLoad != snapshot.loadGeneration) {
+            introHandledLoad = snapshot.loadGeneration
+            if (controls.introSeconds > 0 && snapshot.positionSeconds < 2.0 && controls.introSeconds < snapshot.durationSeconds / 2) {
+                seekTo(controls.introSeconds.toDouble())
+                return
+            }
+        }
+        if (!snapshot.paused && !snapshot.buffering && controls.outroSeconds > 0 &&
+            controls.outroSeconds < snapshot.durationSeconds / 2 &&
+            snapshot.positionSeconds >= snapshot.durationSeconds - controls.outroSeconds &&
+            outroHandledLoad != snapshot.loadGeneration) {
+            outroHandledLoad = snapshot.loadGeneration
+            handleNaturalEndOfFile()
         }
     }
 

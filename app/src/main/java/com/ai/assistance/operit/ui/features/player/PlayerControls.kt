@@ -78,8 +78,10 @@ import com.ai.assistance.operit.core.player.parsePlayerSpeedInput
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-internal val PlayerAccent = Color(0xFF7792FF)
-internal val PlayerAccentSecondary = Color(0xFF9A7BFF)
+internal val PlayerAccent: Color
+    @Composable get() = androidx.compose.material3.MaterialTheme.colorScheme.inversePrimary
+internal val PlayerAccentSecondary: Color
+    @Composable get() = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
 private val PlayerPopupBackground = Color(0xF21B1E27)
 private val PlayerPopupText = Color(0xFFF7F8FC)
 private val PlayerPopupMutedText = Color(0xFFAEB5C5)
@@ -102,6 +104,7 @@ internal fun PlayerControls(
     batteryText: String,
     clockText: String,
     onBack: () -> Unit,
+    onPanel: (PlayerPanel) -> Unit,
     onRotate: () -> Unit,
     onScreenshot: () -> Unit,
     onDownload: () -> Unit,
@@ -145,8 +148,7 @@ internal fun PlayerControls(
             settings = settings,
             isPortrait = isPortrait,
             onBack = onBack,
-            onAutoRotateChanged = onAutoRotateChanged,
-            onShowPlaybackLog = onShowPlaybackLog,
+            onPanel = onPanel,
             onInteraction = onInteraction,
             onPopupVisibilityChanged = onPopupVisibilityChanged,
         )
@@ -156,11 +158,13 @@ internal fun PlayerControls(
             session = session,
             isPortrait = isPortrait,
             onRotate = onRotate,
+            onPanel = onPanel,
             onInteraction = onInteraction,
             onPopupVisibilityChanged = onPopupVisibilityChanged,
             onSeekInteractionChanged = onSeekInteractionChanged,
         )
         PlayerSideActions(
+            settings = settings,
             downloadEnabled = state.request?.source == PlayerMediaSource.BROWSER_CANDIDATE,
             onScreenshot = onScreenshot,
             onLock = { onLockChanged(true) },
@@ -172,773 +176,12 @@ internal fun PlayerControls(
 }
 
 @Composable
-private fun PlayerTopControls(
-    state: PlayerSessionState,
-    networkSpeedBytesPerSecond: Long,
-    batteryText: String,
-    clockText: String,
-    session: PlayerSession,
-    settings: PlayerSettings,
-    isPortrait: Boolean,
-    onBack: () -> Unit,
-    onAutoRotateChanged: (Boolean) -> Unit,
-    onShowPlaybackLog: () -> Unit,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(70.dp)
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to Color(0xB0000000),
-                        0.5f to Color(0x60000000),
-                        1f to Color.Transparent,
-                    ),
-                ),
-            ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LegacyImageButton(
-                painter = painterResource(R.drawable.arrow_left),
-                description = "返回",
-                onClick = {
-                    onInteraction()
-                    onBack()
-                },
-                size = 40.dp,
-                padding = 8.dp,
-            )
-            Spacer(Modifier.width(8.dp))
-            if (isPortrait) {
-                Text(
-                    text = state.request?.title.orEmpty(),
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(64.dp),
-                )
-                Row(
-                    modifier = Modifier.weight(1f).padding(end = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayerStatusColumn(
-                        first = formatPlayerNetworkSpeed(networkSpeedBytesPerSecond).first,
-                        second = formatPlayerNetworkSpeed(networkSpeedBytesPerSecond).second,
-                        modifier = Modifier.weight(1.15f),
-                        compact = true,
-                    )
-                    PlayerStatusColumn(
-                        first = batteryText,
-                        second = clockText,
-                        modifier = Modifier.weight(1f),
-                        compact = true,
-                    )
-                    PlayerSubtitlePopup(
-                        state = state,
-                        session = session,
-                        onInteraction = onInteraction,
-                        onPopupVisibilityChanged = onPopupVisibilityChanged,
-                        modifier = Modifier.weight(1f),
-                        size = 28.dp,
-                        padding = 2.dp,
-                    )
-                    PlayerDanmakuButton(
-                        modifier = Modifier.weight(1f),
-                        size = 28.dp,
-                        padding = 2.dp,
-                    )
-                    PlayerAudioTrackPopup(
-                        state = state,
-                        session = session,
-                        onInteraction = onInteraction,
-                        onPopupVisibilityChanged = onPopupVisibilityChanged,
-                        modifier = Modifier.weight(1f),
-                        size = 28.dp,
-                        padding = 2.dp,
-                    )
-                    PlayerAspectPopup(
-                        mode = state.videoFitMode,
-                        session = session,
-                        onInteraction = onInteraction,
-                        onPopupVisibilityChanged = onPopupVisibilityChanged,
-                        modifier = Modifier.weight(1f),
-                        size = 28.dp,
-                        padding = 2.dp,
-                    )
-                    PlayerMorePopup(
-                        autoRotateEnabled = settings.followGravityRotation,
-                        onAutoRotateChanged = onAutoRotateChanged,
-                        onShowPlaybackLog = onShowPlaybackLog,
-                        onInteraction = onInteraction,
-                        onPopupVisibilityChanged = onPopupVisibilityChanged,
-                        modifier = Modifier.weight(1f),
-                        size = 28.dp,
-                        padding = 4.dp,
-                    )
-                }
-            } else {
-                Text(
-                    text = state.request?.title.orEmpty(),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 0.dp, top = 4.dp, end = 8.dp),
-                )
-                PlayerStatusColumn(
-                    first = formatPlayerNetworkSpeed(networkSpeedBytesPerSecond).first,
-                    second = formatPlayerNetworkSpeed(networkSpeedBytesPerSecond).second,
-                )
-                Spacer(Modifier.width(4.dp))
-                PlayerStatusColumn(first = batteryText, second = clockText)
-                Spacer(Modifier.width(2.dp))
-                PlayerSubtitlePopup(
-                    state = state,
-                    session = session,
-                    onInteraction = onInteraction,
-                    onPopupVisibilityChanged = onPopupVisibilityChanged,
-                )
-                Spacer(Modifier.width(2.dp))
-                PlayerDanmakuButton()
-                Spacer(Modifier.width(2.dp))
-                PlayerAudioTrackPopup(
-                    state = state,
-                    session = session,
-                    onInteraction = onInteraction,
-                    onPopupVisibilityChanged = onPopupVisibilityChanged,
-                )
-                Spacer(Modifier.width(2.dp))
-                PlayerAspectPopup(
-                    mode = state.videoFitMode,
-                    session = session,
-                    onInteraction = onInteraction,
-                    onPopupVisibilityChanged = onPopupVisibilityChanged,
-                )
-                Spacer(Modifier.width(2.dp))
-                PlayerMorePopup(
-                    autoRotateEnabled = settings.followGravityRotation,
-                    onAutoRotateChanged = onAutoRotateChanged,
-                    onShowPlaybackLog = onShowPlaybackLog,
-                    onInteraction = onInteraction,
-                    onPopupVisibilityChanged = onPopupVisibilityChanged,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlayerStatusColumn(
-    first: String,
-    second: String,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-) {
-    Column(
-        modifier =
-            modifier
-                .heightIn(min = 32.dp)
-                .padding(horizontal = if (compact) 2.dp else 4.dp),
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = first,
-            color = Color.White,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-        )
-        Text(
-            text = second,
-            color = Color.White,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-            modifier = Modifier.padding(top = 1.dp),
-        )
-    }
-}
-
-@Composable
-private fun PlayerSubtitlePopup(
-    state: PlayerSessionState,
-    session: PlayerSession,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 32.dp,
-    padding: androidx.compose.ui.unit.Dp = 4.dp,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    fun setExpanded(value: Boolean) {
-        if (expanded == value) return
-        expanded = value
-        onPopupVisibilityChanged(value)
-        onInteraction()
-    }
-    val items = buildList {
-        add(
-            PlayerPopupItem(
-                label = "关闭字幕",
-                selected = state.selectedSubtitleTrackId == null,
-            ),
-        )
-        state.subtitleTracks.forEach { track ->
-            add(
-                PlayerPopupItem(
-                    label = track.title,
-                    supportingText = track.language,
-                    selected = track.id == state.selectedSubtitleTrackId,
-                ),
-            )
-        }
-    }
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        LegacyImageButton(
-            painter = painterResource(R.drawable.ic_kiyori_player_subtitle_outline),
-            description = "字幕",
-            onClick = { setExpanded(true) },
-            size = size,
-            padding = padding,
-        )
-        PlayerPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { setExpanded(false) },
-            title = "字幕",
-            items = items,
-            fixedHeight = items.size > 3,
-            showScrollHint = items.size > 3,
-        ) { position ->
-            session.setSubtitleTrack(if (position == 0) null else state.subtitleTracks[position - 1].id)
-            setExpanded(false)
-        }
-    }
-}
-
-@Composable
-private fun PlayerDanmakuButton(
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 32.dp,
-    padding: androidx.compose.ui.unit.Dp = 4.dp,
-) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        LegacyImageButton(
-            painter = painterResource(R.drawable.ic_kiyori_player_danmaku_outline),
-            description = "弹幕（当前资源不支持）",
-            onClick = {},
-            size = size,
-            padding = padding,
-            enabled = false,
-        )
-    }
-}
-
-@Composable
-private fun PlayerAudioTrackPopup(
-    state: PlayerSessionState,
-    session: PlayerSession,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 32.dp,
-    padding: androidx.compose.ui.unit.Dp = 4.dp,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    fun setExpanded(value: Boolean) {
-        if (expanded == value) return
-        expanded = value
-        onPopupVisibilityChanged(value)
-        onInteraction()
-    }
-    val items =
-        state.audioTracks.map { track ->
-            PlayerPopupItem(
-                label = track.title,
-                supportingText = track.language,
-                selected = track.id == state.selectedAudioTrackId,
-            )
-        }
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        LegacyImageButton(
-            painter = painterResource(R.drawable.ic_kiyori_player_audio_outline),
-            description = "音轨",
-            onClick = { setExpanded(true) },
-            size = size,
-            padding = padding,
-            enabled = items.isNotEmpty(),
-        )
-        PlayerPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { setExpanded(false) },
-            title = "音轨",
-            items = items,
-        ) { position ->
-            state.audioTracks.getOrNull(position)?.let { session.setAudioTrack(it.id) }
-            setExpanded(false)
-        }
-    }
-}
-
-@Composable
-private fun PlayerAspectPopup(
-    mode: PlayerVideoFitMode,
-    session: PlayerSession,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 32.dp,
-    padding: androidx.compose.ui.unit.Dp = 4.dp,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    fun setExpanded(value: Boolean) {
-        if (expanded == value) return
-        expanded = value
-        onPopupVisibilityChanged(value)
-        onInteraction()
-    }
-    val modes =
-        listOf(
-            PlayerVideoFitMode.FIT to "适应屏幕",
-            PlayerVideoFitMode.STRETCH to "拉伸画面",
-            PlayerVideoFitMode.CROP to "裁剪填充",
-        )
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        LegacyImageButton(
-            painter = painterResource(R.drawable.ic_kiyori_player_aspect_outline),
-            description = "画面比例",
-            onClick = { setExpanded(true) },
-            size = size,
-            padding = padding,
-        )
-        PlayerPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { setExpanded(false) },
-            title = "画面比例",
-            items =
-                modes.map { (candidate, label) ->
-                    PlayerPopupItem(
-                        label = label,
-                        selected = candidate == mode,
-                    )
-                },
-        ) { position ->
-            modes.getOrNull(position)?.first?.let(session::setVideoFitMode)
-            setExpanded(false)
-        }
-    }
-}
-
-@Composable
-private fun PlayerMorePopup(
-    autoRotateEnabled: Boolean,
-    onAutoRotateChanged: (Boolean) -> Unit,
-    onShowPlaybackLog: () -> Unit,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 32.dp,
-    padding: androidx.compose.ui.unit.Dp = 6.dp,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    fun setExpanded(value: Boolean) {
-        if (expanded == value) return
-        expanded = value
-        onPopupVisibilityChanged(value)
-        onInteraction()
-    }
-    val items =
-        listOf(
-            PlayerPopupItem(
-                label = "自动旋转",
-                supportingText = if (autoRotateEnabled) "跟随设备方向" else "保持手动横竖屏",
-                toggleState = autoRotateEnabled,
-            ),
-            PlayerPopupItem(
-                label = "查看播放日志",
-                supportingText = "检查 MPV、网络与画面渲染状态",
-            ),
-        )
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        LegacyImageButton(
-            painter = painterResource(R.drawable.menudotsvertical),
-            description = "更多选项",
-            onClick = { setExpanded(true) },
-            size = size,
-            padding = padding,
-        )
-        PlayerPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { setExpanded(false) },
-            title = "更多选项",
-            items = items,
-        ) { position ->
-            when (position) {
-                0 -> onAutoRotateChanged(!autoRotateEnabled)
-                1 -> {
-                    setExpanded(false)
-                    onShowPlaybackLog()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.PlayerBottomControls(
-    state: PlayerSessionState,
-    settings: PlayerSettings,
-    session: PlayerSession,
-    isPortrait: Boolean,
-    onRotate: () -> Unit,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-    onSeekInteractionChanged: (Boolean) -> Unit,
-) {
-    var seekDraft by remember { mutableStateOf<Double?>(null) }
-    val duration = state.durationSeconds.coerceAtLeast(0.0)
-    val position = (seekDraft ?: state.positionSeconds).coerceIn(0.0, duration.coerceAtLeast(0.01))
-    val visibleChapters = if (settings.chapterBarEnabled) state.chapters else emptyList()
-    val displayedChapter = chapterAtPosition(visibleChapters, position)
-
-    LaunchedEffect(
-        seekDraft,
-        settings.seekbarThumbnailEnabled,
-        state.loadGeneration,
-    ) {
-        val target = seekDraft
-        if (target == null || !settings.seekbarThumbnailEnabled) {
-            session.clearSeekPreview()
-            return@LaunchedEffect
-        }
-        delay(120)
-        session.requestSeekPreview(target)
-    }
-
-    if (seekDraft != null && settings.seekbarThumbnailEnabled) {
-        PlayerSeekPreviewCard(
-            preview = state.seekPreview,
-            position = position,
-            chapter = displayedChapter,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 108.dp),
-        )
-    }
-    Box(
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(108.dp).background(
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0f to Color.Transparent,
-                    0.5f to Color(0x60000000),
-                    1f to Color(0xB0000000),
-                ),
-            ),
-        ),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 6.dp),
-        ) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(modifier = Modifier.fillMaxWidth().widthIn(max = 800.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${formatPlayerTime(position)}/${formatPlayerTime(duration)}",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                        )
-                        displayedChapter?.let { chapter ->
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = chapter.title,
-                                color = Color.White.copy(alpha = 0.82f),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    LegacySeekBar(
-                        position = position,
-                        duration = duration,
-                        chapters = visibleChapters,
-                        onValueChange = { seekDraft = it },
-                        onValueChangeFinished = { target ->
-                            session.seekTo(target)
-                            seekDraft = null
-                            session.clearSeekPreview()
-                        },
-                        onValueChangeCanceled = {
-                            seekDraft = null
-                            session.clearSeekPreview()
-                        },
-                        onInteractionStarted = {
-                            onSeekInteractionChanged(true)
-                            onInteraction()
-                        },
-                        onInteractionFinished = {
-                            onSeekInteractionChanged(false)
-                            onInteraction()
-                        },
-                        modifier = Modifier.fillMaxWidth().height(30.dp),
-                    )
-                }
-            }
-            Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                if (isPortrait) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().align(Alignment.Center),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PortraitAnime4KControlCell(
-                            mode = state.anime4KMode,
-                            session = session,
-                            onInteraction = onInteraction,
-                            onPopupVisibilityChanged = onPopupVisibilityChanged,
-                        )
-                        PortraitImageControlCell(
-                            painter = painterResource(R.drawable.ic_danmaku_visible),
-                            description = "弹幕（当前资源不支持）",
-                            onClick = {},
-                            enabled = false,
-                        )
-                        PortraitImageControlCell(
-                            painter = painterResource(R.drawable.previous_square),
-                            description = "上一项",
-                            onClick = {
-                                onInteraction()
-                                session.playPrevious()
-                            },
-                            enabled = state.hasPreviousQueueItem,
-                        )
-                        PortraitImageControlCell(
-                            painter = painterResource(R.drawable.ic_rewind_new),
-                            description = "后退",
-                            onClick = {
-                                onInteraction()
-                                session.seekBackward()
-                            },
-                        )
-                        PortraitImageControlCell(
-                            painter = painterResource(if (state.paused) R.drawable.play else R.drawable.pause),
-                            description = if (state.paused) "播放" else "暂停",
-                            onClick = {
-                                onInteraction()
-                                session.togglePause()
-                            },
-                            size = 36.dp,
-                        )
-                        PortraitImageControlCell(
-                            painter = painterResource(R.drawable.ic_forward_new),
-                            description = "前进",
-                            onClick = {
-                                onInteraction()
-                                session.seekForward()
-                            },
-                        )
-                        PortraitImageControlCell(
-                            painter = painterResource(R.drawable.next_square),
-                            description = "下一项",
-                            onClick = {
-                                onInteraction()
-                                session.playNext()
-                            },
-                            enabled = state.hasNextQueueItem,
-                        )
-                        Box(
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            PlayerSpeedMenu(
-                                speed = state.speed,
-                                session = session,
-                                onInteraction = onInteraction,
-                                onPopupVisibilityChanged = onPopupVisibilityChanged,
-                                size = 32.dp,
-                                padding = 5.dp,
-                            )
-                        }
-                        PortraitTextControlCell(
-                            text = if (settings.followGravityRotation) "自动" else "旋转",
-                            onClick = {
-                                onInteraction()
-                                onRotate()
-                            },
-                            enabled = !settings.followGravityRotation,
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.align(Alignment.Center),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        LegacyImageButton(
-                            painterResource(R.drawable.ic_danmaku_visible),
-                            "弹幕（当前资源不支持）",
-                            onClick = {},
-                            size = 38.dp,
-                            padding = 6.dp,
-                            enabled = false,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        LegacyImageButton(
-                            painterResource(R.drawable.previous_square),
-                            "上一项",
-                            onClick = {
-                                onInteraction()
-                                session.playPrevious()
-                            },
-                            size = 38.dp,
-                            padding = 6.dp,
-                            enabled = state.hasPreviousQueueItem,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        LegacyImageButton(
-                            painterResource(R.drawable.ic_rewind_new),
-                            "后退",
-                            onClick = {
-                                onInteraction()
-                                session.seekBackward()
-                            },
-                            size = 38.dp,
-                            padding = 6.dp,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        LegacyImageButton(
-                            painter = painterResource(if (state.paused) R.drawable.play else R.drawable.pause),
-                            description = if (state.paused) "播放" else "暂停",
-                            onClick = {
-                                onInteraction()
-                                session.togglePause()
-                            },
-                            size = 42.dp,
-                            padding = 6.dp,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        LegacyImageButton(
-                            painterResource(R.drawable.ic_forward_new),
-                            "前进",
-                            onClick = {
-                                onInteraction()
-                                session.seekForward()
-                            },
-                            size = 38.dp,
-                            padding = 6.dp,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        LegacyImageButton(
-                            painterResource(R.drawable.next_square),
-                            "下一项",
-                            onClick = {
-                                onInteraction()
-                                session.playNext()
-                            },
-                            size = 38.dp,
-                            padding = 6.dp,
-                            enabled = state.hasNextQueueItem,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        PlayerSpeedMenu(
-                            speed = state.speed,
-                            session = session,
-                            onInteraction = onInteraction,
-                            onPopupVisibilityChanged = onPopupVisibilityChanged,
-                        )
-                    }
-                    Anime4KTextControl(
-                        mode = state.anime4KMode,
-                        session = session,
-                        onInteraction = onInteraction,
-                        onPopupVisibilityChanged = onPopupVisibilityChanged,
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .width(64.dp)
-                                .height(34.dp),
-                    )
-                    LegacyTextButton(
-                        text = if (settings.followGravityRotation) "自动" else "旋转",
-                        onClick = {
-                            onInteraction()
-                            onRotate()
-                        },
-                        modifier = Modifier.align(Alignment.BottomEnd).height(34.dp),
-                        enabled = !settings.followGravityRotation,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.PortraitImageControlCell(
-    painter: Painter,
-    description: String,
-    onClick: () -> Unit,
-    size: androidx.compose.ui.unit.Dp = 32.dp,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier = Modifier.weight(1f).height(48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        LegacyImageButton(
-            painter = painter,
-            description = description,
-            onClick = onClick,
-            size = size,
-            padding = 5.dp,
-            enabled = enabled,
-        )
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.PortraitAnime4KControlCell(
+internal fun Anime4KTextControl(
     mode: Anime4KMode,
     session: PlayerSession,
     onInteraction: () -> Unit,
     onPopupVisibilityChanged: (Boolean) -> Unit,
-) {
-    Anime4KTextControl(
-        mode = mode,
-        session = session,
-        onInteraction = onInteraction,
-        onPopupVisibilityChanged = onPopupVisibilityChanged,
-        modifier = Modifier.weight(1f).height(48.dp),
-    )
-}
-
-@Composable
-private fun Anime4KTextControl(
-    mode: Anime4KMode,
-    session: PlayerSession,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
     fun setExpanded(value: Boolean) {
@@ -991,71 +234,6 @@ private fun Anime4KTextControl(
             Anime4KMode.entries.getOrNull(position)?.let(session::setAnime4KMode)
             setExpanded(false)
         }
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.PortraitTextControlCell(
-    text: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier =
-            Modifier
-                .weight(1f)
-                .height(48.dp)
-                .alpha(if (enabled) 1f else 0.5f)
-                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = text, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun PlayerSideActions(
-    downloadEnabled: Boolean,
-    onScreenshot: () -> Unit,
-    onLock: () -> Unit,
-    onDownload: () -> Unit,
-    onInteraction: () -> Unit,
-    modifier: Modifier,
-) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        LegacyImageButton(
-            painterResource(R.drawable.ic_kiyori_player_camera_outline),
-            "截图",
-            onClick = {
-                onInteraction()
-                onScreenshot()
-            },
-            size = 44.dp,
-            padding = 8.dp,
-        )
-        Spacer(Modifier.height(28.dp))
-        LegacyImageButton(
-            painterResource(R.drawable.ic_kiyori_player_unlock_outline),
-            "锁定控制",
-            onClick = {
-                onInteraction()
-                onLock()
-            },
-            size = 44.dp,
-            padding = 8.dp,
-        )
-        Spacer(Modifier.height(28.dp))
-        LegacyImageButton(
-            painterResource(R.drawable.ic_kiyori_player_download_outline),
-            "下载视频",
-            onClick = {
-                onInteraction()
-                onDownload()
-            },
-            size = 44.dp,
-            padding = 8.dp,
-            enabled = downloadEnabled,
-        )
     }
 }
 
@@ -1386,7 +564,7 @@ private fun LegacyTextButton(
 }
 
 @Composable
-private fun LegacySeekBar(
+internal fun LegacySeekBar(
     position: Double,
     duration: Double,
     chapters: List<PlayerChapter>,
@@ -1406,6 +584,8 @@ private fun LegacySeekBar(
         val fraction = ((x - start) / (end - start)).coerceIn(0f, 1f)
         return (duration * fraction).coerceIn(0.0, duration)
     }
+    val accent = PlayerAccent
+    val secondary = PlayerAccentSecondary
     Canvas(
         modifier = modifier
             .pointerInput(duration) {
@@ -1453,7 +633,7 @@ private fun LegacySeekBar(
         drawRoundRect(
             brush =
                 Brush.horizontalGradient(
-                    listOf(PlayerAccent, PlayerAccentSecondary),
+                    listOf(accent, secondary),
                 ),
             topLeft = Offset(horizontalPadding, trackY - trackHeight / 2f),
             size = Size(trackWidth * progress, trackHeight),
@@ -1473,7 +653,7 @@ private fun LegacySeekBar(
             }
         }
         drawCircle(
-            color = PlayerAccent,
+            color = accent,
             radius = 6.dp.toPx(),
             center = Offset(horizontalPadding + trackWidth * progress, trackY),
         )
@@ -1481,7 +661,7 @@ private fun LegacySeekBar(
 }
 
 @Composable
-private fun PlayerSeekPreviewCard(
+internal fun PlayerSeekPreviewCard(
     preview: com.ai.assistance.operit.core.player.PlayerSeekPreview?,
     position: Double,
     chapter: PlayerChapter?,
@@ -1553,7 +733,7 @@ private fun PlayerSeekPreviewCard(
     }
 }
 
-private fun chapterAtPosition(
+internal fun chapterAtPosition(
     chapters: List<PlayerChapter>,
     positionSeconds: Double,
 ): PlayerChapter? =

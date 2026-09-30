@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.core.player.runtime
 
 import android.os.Parcelable
+import com.ai.assistance.operit.core.player.PlayerSubtitleStyle
+import com.ai.assistance.operit.core.player.PlayerAudioOptions
 import com.ai.assistance.operit.core.player.PlayerDecoderBackend
 import com.ai.assistance.operit.core.player.PlayerNetworkCachePolicy
 import com.ai.assistance.operit.core.player.PlayerChapter
@@ -23,6 +25,8 @@ internal data class PlayerRuntimeConfig(
     val subtitleScale: Double,
     val volumeBoostEnabled: Boolean,
     val shaderFiles: List<String>,
+    val subtitleStyle: PlayerSubtitleStyle = PlayerSubtitleStyle(),
+    val audioOptions: PlayerAudioOptions = PlayerAudioOptions(),
 ) : Parcelable {
     init {
         PlayerDecoderBackend.fromPersistedId(decoderBackendId)
@@ -118,6 +122,8 @@ internal data class PlayerRuntimeTrack(
     val title: String,
     val language: String?,
     val selected: Boolean,
+    val external: Boolean = false,
+    val codec: String? = null,
 ) : Parcelable
 
 @Parcelize
@@ -169,6 +175,8 @@ internal fun PlayerSettings.toRuntimeConfig(shaderFiles: List<String>): PlayerRu
         subtitleScale = subtitleScale,
         volumeBoostEnabled = volumeBoostEnabled,
         shaderFiles = shaderFiles.toList(),
+        subtitleStyle = subtitleStyle,
+        audioOptions = audioOptions,
     )
 
 internal fun PlayerRuntimeConfig.toPlayerSettings(): PlayerSettings =
@@ -181,6 +189,8 @@ internal fun PlayerRuntimeConfig.toPlayerSettings(): PlayerSettings =
         networkCachePolicy = PlayerNetworkCachePolicy.fromPersistedId(networkCachePolicyId),
         subtitleScale = subtitleScale,
         volumeBoostEnabled = volumeBoostEnabled,
+        subtitleStyle = subtitleStyle,
+        audioOptions = audioOptions,
     )
 
 internal fun PlayerTrack.toRuntimeTrack(): PlayerRuntimeTrack =
@@ -189,6 +199,8 @@ internal fun PlayerTrack.toRuntimeTrack(): PlayerRuntimeTrack =
         title = title,
         language = language,
         selected = selected,
+        external = external,
+        codec = codec,
     )
 
 internal fun PlayerRuntimeTrack.toPlayerTrack(): PlayerTrack =
@@ -197,6 +209,8 @@ internal fun PlayerRuntimeTrack.toPlayerTrack(): PlayerTrack =
         title = title,
         language = language,
         selected = selected,
+        external = external,
+        codec = codec,
     )
 
 internal fun PlayerChapter.toRuntimeChapter(): PlayerRuntimeChapter =

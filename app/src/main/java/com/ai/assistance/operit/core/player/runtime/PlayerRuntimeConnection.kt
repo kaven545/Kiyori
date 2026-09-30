@@ -504,6 +504,21 @@ internal class PlayerRuntimeConnection(
             activeRemote.applySettings(generation, commandId, config)
         }
 
+    fun addExternalTrack(loadId: Long, uri: String, title: String, subtitle: Boolean): Long? =
+        sendCommand(PlayerRuntimeCommandType.ADD_EXTERNAL_TRACK) { remote, generation, command ->
+            remote.addExternalTrack(generation, command, loadId, uri, title, subtitle)
+        }
+
+    fun removeExternalTrack(loadId: Long, trackId: Int, subtitle: Boolean): Long? =
+        sendCommand(PlayerRuntimeCommandType.REMOVE_EXTERNAL_TRACK) { remote, generation, command ->
+            remote.removeExternalTrack(generation, command, loadId, trackId, subtitle)
+        }
+
+    fun setTrackDelays(loadId: Long, subtitle: Double, audio: Double): Long? =
+        sendCommand(PlayerRuntimeCommandType.SET_TRACK_DELAYS) { remote, generation, command ->
+            remote.setTrackDelays(generation, command, loadId, subtitle, audio)
+        }
+
     fun applyVideoFitMode(mode: String): Long? =
         sendCommand(PlayerRuntimeCommandType.APPLY_VIDEO_FIT) {
                 activeRemote,

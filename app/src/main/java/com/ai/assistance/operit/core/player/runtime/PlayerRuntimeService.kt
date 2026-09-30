@@ -31,6 +31,8 @@ internal class PlayerRuntimeService : Service() {
     private var eventSequence: Long = 0L
     private var engine: MpvPlayerEngine? = null
     private var mediaResolver: PlayerMediaResolver? = null
+    private val externalTrackResolvers = mutableListOf<PlayerMediaResolver>()
+    private val retiredTrackResolvers = mutableListOf<PlayerMediaResolver>()
     private var networkSnapshotObserver: PlayerNetworkSnapshotObserver? = null
     private var remoteSurface: Surface? = null
     private var remoteSurfaceGeneration: Long? = null
@@ -68,10 +70,17 @@ internal class PlayerRuntimeService : Service() {
 
             override fun onDoubleProperty(name: String, value: Double) = Unit
 
-            override fun onFileLoaded() {
+            override fun onFileLoaded() = refreshTracks(releaseRetired = true)
+
+            fun refreshTracks(releaseRetired: Boolean) {
                 val loadedCommandId = currentLoadCommandId
                 runtimeHandler.post {
                     if (loadedCommandId != currentLoadCommandId) return@post
+                    // 只有真实 FILE_LOADED 才能证明旧媒体已放弃描述符。
+                    if (releaseRetired) {
+                        retiredTrackResolvers.forEach { it.close() }
+                        retiredTrackResolvers.clear()
+                    }
                     val activeEngine = engine ?: return@post
                     runCatching { activeEngine.readTracks() }
                         .onSuccess { tracks ->
@@ -380,6 +389,8 @@ internal class PlayerRuntimeService : Service() {
                         phase = "LOAD",
                         runtimeGeneration = runtimeGeneration,
                     )
+                    retiredTrackResolvers += externalTrackResolvers
+                    externalTrackResolvers.clear()
                     activeEngine.load(
                         requestId = request.requestId,
                         target = target,
@@ -588,8 +599,44 @@ internal class PlayerRuntimeService : Service() {
                     activeEngine.applyDecoderBackend(settings.decoderBackend)
                     activeEngine.applyPreciseSeeking(settings.preciseSeeking)
                     activeEngine.applySubtitleScale(settings.subtitleScale)
+                    activeEngine.applyExperienceSettings(settings)
                     activeEngine.applyVolumeBoost(settings.volumeBoostEnabled)
                     activeEngine.applyShaders(config.shaderFiles)
+                    emitCommandCompleted(commandId)
+                }
+            }
+
+            override fun addExternalTrack(runtimeGeneration: Long, commandId: Long, loadCommandId: Long,
+                uri: String?, title: String?, subtitle: Boolean) {
+                postCommand(runtimeGeneration, commandId, "导入外部轨道") {
+                    check(loadCommandId == currentLoadCommandId && loadCommandId > 0) { "视频已切换，请重新选择文件" }
+                    require(uri != null && (uri.startsWith("content://") || uri.startsWith("file://"))) { "请选择本地文件" }
+                    check(externalTrackResolvers.size < 32) { "每个视频最多导入 32 个外部轨道" }
+                    val resolver = PlayerMediaResolver(applicationContext)
+                    try {
+                        requireNotNull(engine).addExternalTrack(resolver.resolveLocal(uri), title.orEmpty().take(200), subtitle)
+                        externalTrackResolvers += resolver
+                    } catch (error: Exception) { resolver.close(); throw error }
+                    engineListener.refreshTracks(releaseRetired = false)
+                    emitCommandCompleted(commandId)
+                }
+            }
+
+            override fun removeExternalTrack(runtimeGeneration: Long, commandId: Long, loadCommandId: Long,
+                trackId: Int, subtitle: Boolean) {
+                postCommand(runtimeGeneration, commandId, "移除外部轨道") {
+                    check(loadCommandId == currentLoadCommandId && loadCommandId > 0) { "视频已切换" }
+                    requireNotNull(engine).removeExternalTrack(trackId, subtitle)
+                    engineListener.refreshTracks(releaseRetired = false)
+                    emitCommandCompleted(commandId)
+                }
+            }
+
+            override fun setTrackDelays(runtimeGeneration: Long, commandId: Long, loadCommandId: Long,
+                subtitleSeconds: Double, audioSeconds: Double) {
+                postCommand(runtimeGeneration, commandId, "调整轨道同步") {
+                    check(loadCommandId == currentLoadCommandId && loadCommandId > 0) { "视频已切换" }
+                    requireNotNull(engine).setTrackDelays(subtitleSeconds, audioSeconds)
                     emitCommandCompleted(commandId)
                 }
             }
@@ -926,6 +973,10 @@ internal class PlayerRuntimeService : Service() {
         }
         engine = null
         mediaResolver?.close()
+        externalTrackResolvers.forEach { it.close() }
+        externalTrackResolvers.clear()
+        retiredTrackResolvers.forEach { it.close() }
+        retiredTrackResolvers.clear()
         mediaResolver = null
         currentLoadCommandId = 0L
         currentMediaSource = null

@@ -101,6 +101,8 @@ internal fun PlayerScreen(
     var gestureInteractionActive by remember { mutableStateOf(false) }
     var controlsInteractionRevision by remember { mutableLongStateOf(0L) }
     var showPlaybackLog by remember { mutableStateOf(false) }
+    var activePanel by remember { mutableStateOf<PlayerPanel?>(null) }
+    val companions by session.companions.state.collectAsState()
     var preparationVisible by remember(state.request?.requestId) { mutableStateOf(false) }
     var batteryAndTime by remember { mutableStateOf(readBatteryAndTime(context)) }
     var networkSpeedBytesPerSecond by remember { mutableLongStateOf(0L) }
@@ -131,10 +133,12 @@ internal fun PlayerScreen(
         state.paused,
         state.loading,
         controlsPopupVisible,
+        activePanel,
         showPlaybackLog,
         seekInteractionActive,
         gestureInteractionActive,
         controlsInteractionRevision,
+        settings.controls.autoHideSeconds,
     ) {
         val inputs =
             PlayerControlsAutoHideInputs(
@@ -142,13 +146,13 @@ internal fun PlayerScreen(
                 controlsLocked = controlsLocked,
                 paused = state.paused,
                 loading = state.loading,
-                popupVisible = controlsPopupVisible,
+                popupVisible = controlsPopupVisible || activePanel != null,
                 logVisible = showPlaybackLog,
                 seekActive = seekInteractionActive,
                 gestureActive = gestureInteractionActive,
             )
         if (shouldAutoHidePlayerControls(inputs)) {
-            delay(PLAYER_CONTROLS_AUTO_HIDE_MILLIS)
+            delay(settings.controls.autoHideSeconds * 1000L)
             controlsVisible = false
         }
     }
@@ -195,7 +199,7 @@ internal fun PlayerScreen(
             doubleTapAction = settings.doubleTapAction,
             doubleTapSeekSeconds = settings.doubleTapSeekSeconds,
             longPressSpeedBoostEnabled = settings.longPressSpeedBoostEnabled,
-            gesturesEnabled = !controlsLocked,
+            gesturesEnabled = !controlsLocked && activePanel == null,
             onSingleTap = {
                 when (
                     resolvePlayerControlsTapAction(
@@ -221,6 +225,13 @@ internal fun PlayerScreen(
             },
             modifier = Modifier.fillMaxSize(),
         )
+        PlayerDanmakuLayer(state, companions, settings.danmaku)
+        if (settings.controls.persistentProgress && !controlsVisible && state.durationSeconds > 0) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (state.positionSeconds / state.durationSeconds).toFloat().coerceIn(0f, 1f) },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
+            )
+        }
         if (preparationVisible) {
             Column(
                 modifier =
@@ -301,6 +312,7 @@ internal fun PlayerScreen(
                 batteryText = batteryAndTime.first,
                 clockText = batteryAndTime.second,
                 onBack = onBack,
+                onPanel = { activePanel = it; registerControlsInteraction() },
                 onRotate = onRotate,
                 onScreenshot = onScreenshot,
                 onDownload = onDownload,
@@ -338,6 +350,11 @@ internal fun PlayerScreen(
                     registerControlsInteraction()
                 },
             )
+        }
+        activePanel?.let { panel ->
+            PlayerPanelHost(panel, session, state, settings, settingsStore,
+                onDismiss = { activePanel = null; registerControlsInteraction() },
+                onLog = { showPlaybackLog = true })
         }
     }
 }

@@ -387,6 +387,10 @@ internal data class PlayerSettings(
     val queueEndBehavior: PlayerQueueEndBehavior = PlayerQueueEndBehavior.CLOSE,
     val networkCachePolicy: PlayerNetworkCachePolicy = PlayerNetworkCachePolicy.BALANCED,
     val subtitleScale: Double = 1.0,
+    val subtitleStyle: PlayerSubtitleStyle = PlayerSubtitleStyle(),
+    val audioOptions: PlayerAudioOptions = PlayerAudioOptions(),
+    val danmaku: PlayerDanmakuSettings = PlayerDanmakuSettings(),
+    val controls: PlayerControlSettings = PlayerControlSettings(),
     val screenshotDirectoryUri: String = "",
     val screenshotDirectoryName: String = "",
     val videoDownloadDirectoryUri: String = "",
@@ -410,6 +414,8 @@ internal data class PlayerMediaRequest(
     val originalSource: String = uri,
     val originalSourceType: String = "uri",
     val externalAudioUri: String? = null,
+    val bilibiliCid: Long? = null,
+    val onlineSubtitles: (suspend () -> List<PlayerOnlineSubtitle>)? = null,
     // 在线剧集仅在实际切集时解析临时地址；不预取整季，也不持久化闭包或签名 URL。
     val resolveForPlayback: (suspend () -> PlayerMediaRequest)? = null,
 ) {
@@ -431,6 +437,8 @@ internal data class PlayerTrack(
     val title: String,
     val language: String?,
     val selected: Boolean,
+    val external: Boolean = false,
+    val codec: String? = null,
 )
 
 @Immutable
@@ -477,6 +485,10 @@ internal data class PlayerSessionState(
     val subtitleTracks: List<PlayerTrack> = emptyList(),
     val selectedAudioTrackId: Int? = null,
     val selectedSubtitleTrackId: Int? = null,
+    val subtitleDelaySeconds: Double = 0.0,
+    val audioDelaySeconds: Double = 0.0,
+    val companionError: String? = null,
+    val companionLoading: Boolean = false,
     val chapters: List<PlayerChapter> = emptyList(),
     val seekPreview: PlayerSeekPreview? = null,
     val mediaContainer: String? = null,

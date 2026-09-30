@@ -61,7 +61,12 @@ internal class BiliLibraryActions(private val context: Context, private val api:
         fun request(p: BiliPart, v: BiliStream, a: BiliStream?) = PlayerMediaRequest(
             "bili-${p.key}-${System.nanoTime()}", v.url, "${detail.title} · ${p.title}",
             headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to p.referer), source = PlayerMediaSource.BILIBILI,
-            externalAudioUri = a?.url, persistPlaybackHistory = false, originalSource = p.referer, originalSourceType = "bilibili",
+            externalAudioUri = a?.url, bilibiliCid = p.cid, persistPlaybackHistory = false, originalSource = p.referer, originalSourceType = "bilibili",
+            onlineSubtitles = { api.subtitles(p).map { subtitle ->
+                com.ai.assistance.operit.core.player.PlayerOnlineSubtitle(subtitle.title, subtitle.language) {
+                    api.subtitleText(subtitle, BiliSubtitleFormat.SRT)
+                }
+            } },
         )
         val queue = detail.parts.map { p ->
             val base = if (p.key == part.key) request(p, video, audio) else

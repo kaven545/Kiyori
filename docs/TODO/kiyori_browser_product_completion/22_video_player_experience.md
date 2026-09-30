@@ -1,0 +1,104 @@
+---
+status: verification_pending
+reference: xiaomiao-player@baf5bf4273955fd2c0ea31891ae5443bf179aefb
+baseline: 4df86870cd41b0998128f9715a5c5d4ce163052e
+---
+
+# 视频播放器功能对照与原创界面方案
+
+本轮目标是完善 Kiyori 视频播放器的真实功能与交互，参考小喵的源码能力，独立设计适合
+Kiyori 的界面。用户进一步明确禁止完全照抄小喵 UI。源码、持久化、内核和网络状态继续归
+Kiyori 原有所有者。本文件记录本轮选择与验收，长期合同见[播放器架构](../../doc-src/dev-core/PLAYER_ARCHITECTURE.md)。
+
+## 基线与参考
+
+- 2026-09-30 起点：Kiyori `main@4df86870`、小喵 `main@baf5bf42`，两个工作区均干净。
+- 小喵来源：[固定提交源码](https://github.com/azxcvn/xiaomiao-player/tree/baf5bf4273955fd2c0ea31891ae5443bf179aefb)，GPL-3.0；本轮没有复制 Dart UI、图片或品牌资产。
+- Kiyori 采用 Kotlin/Compose + 隔离 `:player`；参考项目采用 Flutter、media_kit、canvas_danmaku。
+- mpv 参数核对：[轨道与字幕官方手册](https://mpv.io/manual/stable/)，观察日期 2026-09-30；实际设备能力仍需验证固定 AAR。
+
+## 源码对照与采用决策
+
+下表小喵 `views/` 相对 `lib/pages/player/`，`models/`、`services/`、`utils/`、`pages/`
+相对 `lib/`；Kiyori 标识对应 app 源码的播放器域或设置域。
+
+| 范围 | 小喵依据 | Kiyori 起点与本轮选择 |
+| --- | --- | --- |
+| 顶栏 | `views/player_top_bar.dart`、`models/player_action.dart` | 起点为标题、网速、电量和五个 28–32dp 按钮同排；独立设计标题/状态层与四个 48dp 入口，竖屏分行 |
+| 底栏 | `views/player_bottom_bar.dart`、`portrait_player_bottom_bar.dart` | 保留原 seek 所有权；重排进度、选集、播放组、倍速和旋转，竖屏避免九个控件挤成一行 |
+| 侧栏 | `views/player_right_actions.dart` | 保留真实截图、锁定、浏览器来源下载；统一触控尺寸，不保留无操作图标 |
+| 字幕轨道 | `views/subtitle_panel.dart`、`services/subtitle_service.dart` | 内嵌轨道扩展为轨道信息、外部导入/移除、关闭、延迟、在线来源 |
+| 字幕样式 | `services/subtitle_settings.dart`、`utils/subtitle_style_properties.dart` | 原来仅缩放；新增位置、颜色、描边、粗体、背景、字库族、ASS 覆盖与中文优先；默认保留 ASS 排版并允许缩放 |
+| 字幕自动加载 | `utils/subtitle_auto_match.dart` | 复用 mpv 本地路径扫描，改为 exact 防误匹配，可关闭；content URI 无目录权限时显式导入 |
+| 网络字幕 | `services/wyzie/`、`services/subtitle/custom_subtitle_api.dart` | 采用明确 HTTPS 字幕链接与现有哔哩 API；不预置新的影视搜索供应商或参考项目密钥 |
+| 弹幕来源 | `views/player_danmaku_panel.dart`、`services/danmaku_service.dart` | 原来禁用占位；新增 XML/JSON 文件、HTTPS 文件、配置式兼容服务搜索/选集与哔哩原声弹幕 |
+| 弹幕网络 | `services/dandan_play_api.dart`、`danmaku_network_service.dart` | 沿用已存在应用服务代理；显式配置 HTTPS 兼容服务器，不复制官方签名密钥，不静默换源 |
+| 弹幕调度 | `services/danmaku_scheduler.dart`、`views/player_danmaku_layer.dart` | 采用媒体时间驱动的有界时间窗；解析/布局在后台、行占用防重叠，暂停/seek 不积累旧定时回调 |
+| 弹幕显示 | `views/player_danmaku_settings_panel.dart` | 字号、透明度、区域、时长、滚动/顶部/底部、五秒去重、屏蔽词和当前视频延迟；保留原色 |
+| 音轨 | `views/audio_panel.dart`、`services/audio_service.dart` | 新增本地外部轨道、移除、关闭、延迟、声道选择和响度均衡；DASH 伴随音轨继续原链路 |
+| 更多 | `models/player_action.dart`、各 `views/player_*_panel.dart` | 从旋转/日志扩展为导航、画面、解码、Anime4K、连播、界面、定时暂停与诊断；使用统一面板子页 |
+| 选集 | `views/player_playlist_panel.dart`、`player_bili_playlist_panel.dart` | 原来只有上一/下一；新增按集号/标题搜索、当前项定位与高亮，保持调用方队列顺序 |
+| 章节 | `views/player_chapter_panel.dart`、`player_chapter_bar.dart` | 保留原章节进度标记，新增可搜索章节列表，点击走原 seek 协议 |
+| 双击/长按 | `services/player_controls_settings.dart`、`views/player_gesture_layer.dart` | 保留 Kiyori 已实现的双击模式、步长与长按加速，不引入第二手势调度器 |
+| 亮度/音量 | 同上 | 保留原左右垂直手势与 Android 音量所有者；新增声道/响度不改写系统全局音量 |
+| 顶部信息 | `pages/settings/player_settings_page.dart` | 新增时钟、电量、网速开关；不伪造当前播放源的速率，文案明确为设备实时流量 |
+| 控制隐藏 | 同上 | 新增 2–10 秒隐藏设置、常驻细进度线、按钮背景；面板开启期间不隐藏控制 |
+| 连播/结尾 | 同上、`views/player_loop_panel.dart` | 保留自动下一集与末项停留/关闭/循环；修复 STAY 未向内核暂停的问题 |
+| 片头片尾 | `views/player_intro_outro_panel.dart`、`services/intro_outro_tracker.dart` | 新增全局秒数；时长已知且跳过段小于半片长才执行，片头只在新视频起点触发 |
+| 定时 | `views/audio_player_panels.dart` | 由 PlayerSession 定时暂停，切集保持剩余时间，关闭会话取消 |
+| 解码/渲染 | `views/player_decode_panel.dart`、`services/decode_settings.dart` | 保留显式软解/硬解/复制、渲染预设、GPU Next/Vulkan 设置；不采用自动回退 |
+| Anime4K | `views/player_super_resolution_panel.dart` | 保留原七档 shader 资产和记忆策略，更多中可选，横屏底栏仍有快捷入口 |
+| 缩略图 | `views/player_thumbnail_preview.dart` | 保留 Kiyori 本地/完整缓存资格与有界提取；不照搬对网络媒体另开无请求头连接的方案 |
+| 保存目录 | 原设置与截图服务 | 继续原 SAF 和 BrowserDownloadManager；不增加平行下载配置 |
+| 诊断 | `views/player_diagnostics_panel.dart` | 复用 Kiyori 已有脱敏诊断面板，不复制日志缓存 |
+
+小喵播放设置中其余选项也逐项核对：手势灵敏度、自定义长按倍率、Wi-Fi/移动数据类型、
+双指缩放、锁定双击豁免、播放动画开关、已观看阈值、音量增强上限和退出时写回系统音量。
+本轮保留 Kiyori 既有手势与锁定合同，不增加锁定后仍可触发播放的例外；媒体库“已观看”
+阈值没有对应的 Kiyori 数据所有者，不在播放器设置中添加无效选项。长按加速提示与控制
+过渡使用现有实现，声音沿现有系统音量入口和显式播放增益，不额外写回全局音量。
+敏感度、双指缩放和自定义增益上限没有在本轮移植，不能把本轮描述为小喵全部能力的等同实现。
+
+## 刻意差异与边界
+
+- UI 不是小喵的像素复刻。面板使用 Kiyori 的 MaterialTheme，24dp 图标、48dp 按钮、56dp 主播放键、清晰标题和有界正文；详情页、错误和空态也遵循同一设计。
+- 顶栏固定保留用户点名的四个入口，不加入任意槽位编辑；选集保持来源顺序，筛选仅改变列表投影，不暗中改写连播顺序。
+- 不移植独立媒体扫描库、投屏服务、网络存储客户端、更新/壁纸/隐私设置，这些属于其他产品领域。
+- 本轮没有新增系统 PiP、听视频新宿主、十段均衡器、自定义字体文件管理、片源哈希自动匹配、随机渐变/海量重叠弹幕或字幕跨会话记忆；它们涉及新的窗口、持久资源或第三方服务合同。现有对应入口不伪装为可用。
+- 弹幕支持普通滚动、逆向、顶/底固定；高级、代码、BAS 弹幕不执行。密集时不重叠排布，不承诺同时展示所有评论。
+- 字幕链接和弹幕链接不携带产品 Cookie，不跟随重定向；B 站 API 继续通过现有账号所有者获取其有权读取的来源。
+- 外部轨道临时有效。导入结果绑定 request/load，关闭与切集释放；没有目录权限的 content 视频不尝试猜测路径。
+
+## 生命周期与错误审查
+
+1. 新媒体使旧弹幕网络请求失效；原声 cid 来自当前分集，不从标题或网页 URL 猜测。
+2. 文件选择回调核对 request ID；原生附加轨道命令再核对 loadCommandId，防止旧文件导入新视频。
+3. 外部 descriptor 保留到替换媒体真正 FILE_LOADED 或内核关闭；不提前复用 fd。
+4. 同一时刻只有一个面板，子页返回先回父面板；方向变化复用 PlayerSession。
+5. 字幕/音频同步在新视频重置，样式由唯一设置存储持久化；样式/滤镜缓存避免无关设置触发音频重建。
+6. 外部附加资源失败只显示附加资源错误，不把正常视频标成播放失败；没有成功轨道则不宣称导入成功。
+7. XML 禁止 DTD/entity 声明，输入 16 MB / 20 万条上限，网络读取与协程取消联动；搜索超过 2,000 集要求缩小关键词。
+8. 错误和空态可见；搜索结果分页、选集懒加载、渲染查询当前时间窗，避免逐帧扫描全量评论。
+9. 音乐加载显式恢复默认声道/滤镜并取消视频定时器；运行时死亡或正常关闭取消附加资源任务。
+10. 外部轨道列表刷新不冒充真实 FILE_LOADED，不能提前释放旧媒体 descriptor；新视频加载中拒绝导入并给出说明。
+11. 面板方向使用设备配置，键盘改变可用高度不会把竖屏误判成横屏；同步调整限制与内核一致，开关提供 Switch 无障碍语义。
+
+## 验证记录
+
+- 首轮 `:app:compileDebugKotlin` 通过，4m13s，86 tasks；此时不包含后续所有修订，不能代表最终树。
+- 第一轮 targeted test 编译期间新增了布局测试，生产编译与测试输入时点不一致，出现 `Unresolved reference layoutPlayerDanmaku`；已冻结生产源码后重新执行，不将该次算作通过。
+- 第二次回归 95 项中 1 项失败：旧设置测试仍在 PlayerActivity 查找系统外部打开逻辑；起点源码已迁到统一文件路由。改为验证现有 FileExternalOpen 的自身排除、显式目标和 URI 读授权，未放松对应行为要求。
+- 修订后的六个定向 JVM 测试类 95/95 通过，`BUILD SUCCESSFUL in 1m 56s`。新增 8 项覆盖弹幕解析/过滤/时间窗/防重叠与偏好/Binder 往返。原过滤条件 `*BangumiPolicyTest` 未命中真实测试类，另用准确类名补测。记录日期 2026-09-30。
+- `BangumiTest` 12/12、`BiliLibraryTest` 21/21 通过，1m18s；补充验证分集 `aid/cid` 保留与缺省语义。两轮共 128 项、0 失败，没有执行真实账号/线上接口测试。
+- 最终 `:app:assembleDebug --no-daemon --console=plain` 通过，2m32s，239 tasks；包含 `verifyDebugPlayerRuntimePackaging`、单 launcher 与脚本代理打包检查。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，596,569,921 bytes，`com.kiyori` `0.1.0 (45)`；SHA-256 `14682d81876c0637b2dd2b8474e71b1bfa0632918bd9fc37d34260b658741524`，观察时间 2026-09-30 20:30 +08:00。
+- 文档检查 549 文件、0 问题，formal readiness 通过；精确交付清单 32 文件，不包含参考仓库、terminal gitlink、私密配置或构建产物。候选提交的新鲜克隆与远端 ref 核验结果记录在交付日记和本次交付报告，设备待验收状态保持不变。
+- 设备验收保持 `verification_pending`：横竖屏/大字体、系统选择器、SRT/ASS/位图字幕、外部音轨、真实网络服务、密集弹幕/seek、前后台/旋转/Surface 交接。
+
+## 验收方法
+
+- 选择带多字幕、多音轨与章节的本地视频，验证切换/关闭/导入/移除、同步归零与下集不串轨。
+- 导入 XML 与 JSON，暂停、0.5x/3x、前后 seek、快速换片；确认无旧弹幕残留、过滤即时应用。
+- 在哔哩视频和番剧分别切集，核对原声弹幕 cid、在线字幕来源和取消行为；服务失败应能手动重试。
+- 测试 320dp 竖屏、短横屏、1.5x 字体与键盘；面板正文可滚动，标题与关闭可触达，选集保持来源顺序。
+- 设置往返与播放器面板相互修改，核对持久值与实时生效项；GPU Next/Vulkan、缓存等延迟生效项遵从已有文案。

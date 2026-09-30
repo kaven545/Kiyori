@@ -37,6 +37,9 @@ oneway interface IPlayerRuntime {
         boolean disabled
     );
     void applySettings(long runtimeGeneration, long commandId, in PlayerRuntimeConfig config);
+    void addExternalTrack(long runtimeGeneration, long commandId, long loadCommandId, String uri, String title, boolean subtitle);
+    void removeExternalTrack(long runtimeGeneration, long commandId, long loadCommandId, int trackId, boolean subtitle);
+    void setTrackDelays(long runtimeGeneration, long commandId, long loadCommandId, double subtitleSeconds, double audioSeconds);
     void applyVideoFitMode(long runtimeGeneration, long commandId, String mode);
     void requestThumbnail(
         long runtimeGeneration,

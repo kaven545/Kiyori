@@ -11,7 +11,7 @@ internal data class BangumiCard(
 internal data class BangumiPage(val items: List<BangumiCard>, val hasNext: Boolean)
 internal data class BangumiFilter(val field: String, val name: String, val values: List<Pair<String, String>>)
 internal data class BangumiDay(val date: String, val week: Int, val today: Boolean, val items: List<BangumiCard>)
-internal data class BangumiEpisode(val id: Long, val cid: Long, val title: String, val longTitle: String, val badge: String) {
+internal data class BangumiEpisode(val id: Long, val cid: Long, val title: String, val longTitle: String, val badge: String, val aid: Long = 0) {
     val displayTitle: String get() = listOf(title, longTitle).filter { it.isNotBlank() }.joinToString(" · ")
 }
 internal data class BangumiSeason(
@@ -50,7 +50,7 @@ internal fun bangumiScore(json: JSONObject): String {
 internal fun parseBangumiSeason(json: JSONObject): BangumiSeason {
     val episodes = (json.optJSONArray("episodes").objects() + json.optJSONArray("section").objects()
         .flatMap { it.optJSONArray("episodes").objects() }).map { ep ->
-        BangumiEpisode(ep.optLong("ep_id", ep.optLong("id")), ep.optLong("cid"), ep.text("title"), ep.text("long_title"), ep.text("badge"))
+        BangumiEpisode(ep.optLong("ep_id", ep.optLong("id")), ep.optLong("cid"), ep.text("title"), ep.text("long_title"), ep.text("badge"), ep.optLong("aid"))
     }.filter { it.id > 0 }.distinctBy { it.id }
     val stat = json.optJSONObject("stat") ?: JSONObject()
     return BangumiSeason(

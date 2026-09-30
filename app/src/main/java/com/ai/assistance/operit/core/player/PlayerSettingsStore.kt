@@ -150,6 +150,26 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         _state.value = _state.value.copy(subtitleScale = value)
     }
 
+    fun setSubtitleStyle(value: PlayerSubtitleStyle) {
+        preferences.edit { putString("subtitle_style", value.toJson()) }
+        _state.value = current.copy(subtitleStyle = value)
+    }
+
+    fun setAudioOptions(value: PlayerAudioOptions) {
+        preferences.edit { putString("audio_options", value.toJson()) }
+        _state.value = current.copy(audioOptions = value)
+    }
+
+    fun setDanmaku(value: PlayerDanmakuSettings) {
+        preferences.edit { putString("danmaku_settings", value.toJson()) }
+        _state.value = current.copy(danmaku = value)
+    }
+
+    fun setControls(value: PlayerControlSettings) {
+        preferences.edit { putString("control_settings", value.toJson()) }
+        _state.value = current.copy(controls = value)
+    }
+
     fun setScreenshotDirectory(uri: String, displayName: String) {
         val normalizedUri = uri.trim()
         val normalizedName = displayName.trim()
@@ -248,6 +268,10 @@ internal class PlayerSettingsStore private constructor(context: Context) {
             "Invalid persisted remembered player speed: $lastPlaybackSpeed"
         }
         return PlayerSettings(
+            subtitleStyle = readPlayerSubtitleStyle(requireNotNull(preferences.getString("subtitle_style", "{}"))),
+            audioOptions = readPlayerAudioOptions(requireNotNull(preferences.getString("audio_options", "{}"))),
+            danmaku = readPlayerDanmakuSettings(requireNotNull(preferences.getString("danmaku_settings", "{}"))),
+            controls = readPlayerControlSettings(requireNotNull(preferences.getString("control_settings", "{}"))),
             defaultVideoPlayer =
                 PlayerDefaultVideoPlayer.fromPersistedId(
                     requireNotNull(

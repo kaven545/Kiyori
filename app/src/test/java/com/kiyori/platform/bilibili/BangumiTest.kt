@@ -57,8 +57,10 @@ class BangumiTest {
     @Test fun parsesStringIdentifiersHtmlAndBothEpisodeIdentifiers() {
         val card = parseBangumiCard(JSONObject("""{"season_id":"42","title":"<em class=\"keyword\">测试</em>","cover":"//i0.hdslb.com/a.jpg"}"""))
         assertEquals(42L, card.id); assertEquals("测试", card.title); assertTrue(card.cover.startsWith("https://"))
-        val season = parseBangumiSeason(JSONObject("""{"season_id":42,"episodes":[{"id":9,"cid":"8","title":"1"}],"section":[{"episodes":[{"ep_id":10,"cid":7}]}]}"""))
+        val season = parseBangumiSeason(JSONObject("""{"season_id":42,"episodes":[{"id":9,"cid":"8","aid":"99","title":"1"}],"section":[{"episodes":[{"ep_id":10,"cid":7}]}]}"""))
         assertEquals(listOf(9L, 10L), season.episodes.map { it.id })
+        assertEquals(listOf(99L, 0L), season.episodes.map { it.aid })
+        assertEquals(listOf(8L, 7L), season.episodes.map { it.cid })
     }
     @Test fun playbackUsesActualQualityAndRejectsMissingAudioAndUntrustedHosts() {
         val data = JSONObject("""{"quality":64,"dash":{"video":[{"id":80,"baseUrl":"https://a.bilivideo.com/high"},{"id":64,"codecid":7,"base_url":"https://a.bilivideo.com/low"}],"audio":[{"id":30280,"baseUrl":"https://a.bilivideo.com/audio"}]}}""")

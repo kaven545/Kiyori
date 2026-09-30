@@ -1009,7 +1009,7 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `player settings expose only capabilities owned by PlayerSettingsStore`() {
         assertEquals(
-            listOf(5, 7, 6, 2, 2, 4),
+            listOf(5, 7, 6, 2, 4),
             kiyoriPlayerSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
@@ -1032,8 +1032,6 @@ class KiyoriSettingsPagesTest {
                 "渲染预设",
                 "GPU Next 渲染",
                 "Vulkan 渲染上下文",
-                "音量增强",
-                "字幕缩放",
                 "截图保存位置",
                 "视频下载位置",
                 "跟随重力自动旋转",
@@ -1069,8 +1067,6 @@ class KiyoriSettingsPagesTest {
                 "渲染预设" to KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE,
                 "GPU Next 渲染" to KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT,
                 "Vulkan 渲染上下文" to KiyoriPlayerSettingsAction.TOGGLE_VULKAN,
-                "音量增强" to KiyoriPlayerSettingsAction.TOGGLE_VOLUME_BOOST,
-                "字幕缩放" to KiyoriPlayerSettingsAction.SELECT_SUBTITLE_SCALE,
                 "截图保存位置" to
                     KiyoriPlayerSettingsAction.SELECT_SCREENSHOT_DIRECTORY,
                 "视频下载位置" to
@@ -1091,7 +1087,6 @@ class KiyoriSettingsPagesTest {
                 "播放与连播",
                 "手势与进度",
                 "画面与超分",
-                "音频与字幕",
                 "保存与下载",
                 "窗口与在线",
             ),
@@ -1100,19 +1095,24 @@ class KiyoriSettingsPagesTest {
     }
 
     @Test
-    fun `system video player delegation excludes Kiyori and respects Android resolution`() {
+    fun `system video player delegation uses shared file routing and excludes Kiyori`() {
         val source =
             repositoryFile(
-                "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt",
+                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileExternalOpen.kt",
             ).readText()
 
-        assertTrue(source.contains("Intent.EXTRA_EXCLUDE_COMPONENTS"))
-        assertTrue(source.contains("info.activityInfo.packageName != packageName"))
-        assertTrue(source.contains("queryIntentActivities(externalIntent, PackageManager.MATCH_DEFAULT_ONLY)"))
-        assertTrue(source.contains("resolveActivity(externalIntent, PackageManager.MATCH_DEFAULT_ONLY)"))
-        assertTrue(source.contains("Intent.createChooser(externalIntent, \"选择系统视频播放器\")"))
-        assertTrue(source.contains("catch (error: SecurityException)"))
-        assertFalse(source.contains("externalActivities.firstOrNull()?.activityInfo"))
+        assertTrue(source.contains("it.activityInfo.packageName != context.packageName"))
+        assertTrue(source.contains("queryIntentActivities(base, PackageManager.MATCH_DEFAULT_ONLY)"))
+        assertTrue(source.contains("setComponent(ComponentName(info.activityInfo.packageName, info.activityInfo.name))"))
+        assertTrue(source.contains("Intent.EXTRA_INITIAL_INTENTS"))
+        assertTrue(source.contains("Intent.FLAG_GRANT_READ_URI_PERMISSION"))
+        assertTrue(source.contains("ClipData.newRawUri(name, uri)"))
+        assertTrue(source.contains("check(targets.isNotEmpty())"))
+        val host = repositoryFile(
+            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerContentHost.kt",
+        ).readText()
+        assertTrue(host.contains("current.defaultVideoPlayer == PlayerDefaultVideoPlayer.SYSTEM"))
+        assertTrue(host.contains("FileManagerOpenKind.SYSTEM -> openFileInOtherApp"))
     }
 
     @Test

@@ -425,6 +425,7 @@
 | [18_android16_player_close_and_handoff_repair.md](TODO/kiyori_browser_product_completion/18_android16_player_close_and_handoff_repair.md) | Android 16 播放器关闭与重复交接修复 |
 | [19_latest_log_runtime_readiness_and_diagnostic_noise.md](TODO/kiyori_browser_product_completion/19_latest_log_runtime_readiness_and_diagnostic_noise.md) | 最新日志复核：runtime readiness 与诊断噪声 |
 | [21_browser_gesture_reload_ua_stability.md](TODO/kiyori_browser_product_completion/21_browser_gesture_reload_ua_stability.md) | 浏览器重复刷新、触摸回吸与 UA 生效稳定性 |
+| [22_video_player_experience.md](TODO/kiyori_browser_product_completion/22_video_player_experience.md) | 视频播放器功能对照与原创界面方案 |
 | [index.md](TODO/kiyori_browser_product_completion/index.md) | 浏览器产品能力连续完善 |
 
 ## docs/TODO/kiyori_browser_topbar_search_toolbox_windows
@@ -955,6 +956,7 @@
 | [network_and_media.md](user-guide/network_and_media.md) | 网络、媒体与特权能力 |
 | [privacy_and_data.md](user-guide/privacy_and_data.md) | 隐私、数据与迁移 |
 | [toolbox.md](user-guide/toolbox.md) | 工具箱 |
+| [video_player.md](user-guide/video_player.md) | 内置视频播放器 |
 
 ## dragonbones
 
