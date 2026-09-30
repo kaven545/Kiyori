@@ -6,6 +6,26 @@ baseline: 4df86870cd41b0998128f9715a5c5d4ce163052e
 
 # 视频播放器功能对照与原创界面方案
 
+## 第三轮精修计划
+
+- 基线 `main@f12dede3e`，工作区干净；范围为全屏弹层、诊断、控件、系统边缘手势与缓存进度，继续复用唯一 PlayerSession/mpv。
+- 超分、倍速、自定义倍速及诊断共用 PlayerPanelFrame，横屏同高、竖屏紧凑；倍速行压缩。按用户追加要求，倍速入口改成与超分一致的两行文字：上方“倍速”，下方当前速度。
+- 按用户明确要求取用小喵同款弹幕 SVG 路径（源注释标明 Kazumi），统一白色，保留勾/关闭状态及单入口；中间五键改为圆角图形，视觉尺寸 22/28/36/28/22dp，无衬底。
+- 侧键以画面中心为锚点，截图改相机，锁定与解锁共用热区和尺寸；三个侧键及解锁均为纯白无灰色衬底。时间/选集靠近进度条。
+- 按 down 起点排除系统上下边缘，整段不接管；进度条显示蓝色已播放、灰蓝缓存与深色未播放，缓存只消费 mpv 实际观测，不创建网络请求。
+- 风险与验收：小屏/大字体、锁定坐标、拖动草稿、无时长/异常缓存、面板 Back 和导出；执行定向 JVM/Compose 渲染、串行 Debug 构建、文档及候选提交检查。设备系统手势与真实缓存保持待验证。
+- 回滚点为本轮起点提交；按精确文件清单提交推送，不改变 terminal gitlink、依赖和播放器架构。
+
+### 第三轮本地验证
+
+- 观察时间：2026-10-01（Asia/Shanghai）；本轮从 9 月 30 日会话跨午夜执行。
+- 最终定向命令：`./gradlew.bat :app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.player.*' --tests 'com.ai.assistance.operit.core.player.runtime.PlayerRuntime*' --no-daemon --console=plain`，41 项通过，0 失败/错误/跳过；覆盖运行时代际/seek、边缘起手判定、缓存异常值和 pending seek、九项布局与锁定前后中心/尺寸。
+- Compose 原生渲染核对：800×360、640×280、320×640，含大字体；超分、倍速、诊断共用面板、实际横屏控件、320px 九项底栏、小窗和锁定中心均已查看。测试图片位于构建输出，不进入 Git。
+- 早期编译遗漏 Insets opt-in 和 Compose 委托导入已修复；无资源 Robolectric 环境不能加载旧字幕页的 Material 输入框字符串，因此新面板渲染限定本次超分、倍速与诊断，既有通用容器几何回归继续保留。最终全部测试通过，不把渲染当作实际 Android 验收。
+- 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，239 个任务，播放器原生打包、单启动器与脚本代理检查通过。APK 为 `com.kiyori / 0.1.0 (45)`，596,569,921 bytes；SHA-256 `315e75d66c0f3ca464ded6bb278ff6431218480bf010d81c1297830a4967572b`，Debug v2 签名与 `zipalign -c -P 16 4` 通过。
+- 文档检查 549 个文件、0 问题；formal readiness 与差异空白检查通过。交付限定 22 个源码/测试/文档文件，无私密配置、构建输出、临时脚本或 gitlink 改动。
+- 状态 `verification_pending`：仍需目标设备复测系统顶部/底部手势、实际媒体缓存、输入法与自定义倍速、诊断复制导出，以及横竖屏真实触控与全屏/悬浮衔接。
+
 本轮目标是完善 Kiyori 视频播放器的真实功能与交互，参考小喵的源码能力，独立设计适合
 Kiyori 的界面。用户进一步明确禁止完全照抄小喵 UI。源码、持久化、内核和网络状态继续归
 Kiyori 原有所有者。本文件记录本轮选择与验收，长期合同见[播放器架构](../../doc-src/dev-core/PLAYER_ARCHITECTURE.md)。

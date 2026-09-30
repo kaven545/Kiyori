@@ -480,6 +480,7 @@ internal data class PlayerSessionState(
     val speed: Double = 1.0,
     val loading: Boolean = false,
     val buffering: Boolean = false,
+    val bufferedPositionSeconds: Double? = null,
     val seeking: Boolean = false,
     val pendingSeekTargetSeconds: Double? = null,
     val error: String? = null,

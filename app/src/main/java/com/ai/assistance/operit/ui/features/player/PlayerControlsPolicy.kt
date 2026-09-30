@@ -6,6 +6,22 @@ internal const val PLAYER_CONTROLS_AUTO_HIDE_MILLIS = 3_000L
 internal const val PLAYER_UNLOCK_BUTTONS_AUTO_HIDE_MILLIS = 3_000L
 internal const val PLAYER_HORIZONTAL_GESTURE_MAX_SPAN_SECONDS = 300.0
 
+/** 用按下位置裁决整段手势，系统边缘滑入画面后也不能被播放器接管。 */
+internal fun isPlayerGestureStartAllowed(y: Float, height: Int, topGuard: Float, bottomGuard: Float): Boolean =
+    y.isFinite() && height > 0 && y >= topGuard && y < height - bottomGuard
+
+/** 缓存是实际读取范围，不是从零开始的下载百分比；拖动草稿不能改变缓存起点。 */
+internal fun playerBufferedFractionRange(state: com.ai.assistance.operit.core.player.PlayerSessionState): ClosedFloatingPointRange<Float>? {
+    val duration = state.durationSeconds
+    if (!duration.isFinite() || duration <= 0 || state.seeking || state.pendingSeekTargetSeconds != null) return null
+    val start = if (state.fullVideoCacheComplete) state.fullVideoCacheStartSeconds else state.positionSeconds
+    val end = if (state.fullVideoCacheComplete) state.fullVideoCacheEndSeconds else state.bufferedPositionSeconds
+    if (start == null || end == null || !start.isFinite() || !end.isFinite() || end <= start) return null
+    val left = (start / duration).coerceIn(0.0, 1.0).toFloat()
+    val right = (end / duration).coerceIn(0.0, 1.0).toFloat()
+    return if (right > left) left..right else null
+}
+
 internal enum class PlayerControlsTapAction {
     SHOW_CONTROLS,
     HIDE_CONTROLS,

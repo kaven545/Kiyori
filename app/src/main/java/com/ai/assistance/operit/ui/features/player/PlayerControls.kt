@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,30 +33,28 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,24 +63,18 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.player.PLAYER_SPEED_MENU_OPTIONS
 import com.ai.assistance.operit.core.player.Anime4KMode
 import com.ai.assistance.operit.core.player.PlayerChapter
-import com.ai.assistance.operit.core.player.PlayerMediaSource
 import com.ai.assistance.operit.core.player.PlayerSession
 import com.ai.assistance.operit.core.player.PlayerSessionState
 import com.ai.assistance.operit.core.player.PlayerSettings
-import com.ai.assistance.operit.core.player.PlayerVideoFitMode
 import com.ai.assistance.operit.core.player.formatPlayerSpeedLabel
 import com.ai.assistance.operit.core.player.parsePlayerSpeedInput
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 internal val PlayerAccent: Color
     @Composable get() = androidx.compose.material3.MaterialTheme.colorScheme.inversePrimary
-internal val PlayerAccentSecondary: Color
-    @Composable get() = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
 
 private data class PlayerPopupItem(
     val label: String,
@@ -108,31 +98,13 @@ internal fun PlayerControls(
     onRotate: () -> Unit,
     onScreenshot: () -> Unit,
     onDownload: () -> Unit,
-    onAutoRotateChanged: (Boolean) -> Unit,
-    onShowPlaybackLog: () -> Unit,
     onLockChanged: (Boolean) -> Unit,
     onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
     onSeekInteractionChanged: (Boolean) -> Unit,
 ) {
     if (controlsLocked) {
         Box(Modifier.fillMaxSize()) {
-            LegacyImageButton(
-                painter = painterResource(R.drawable.ic_kiyori_player_lock_outline),
-                description = "解锁控制",
-                onClick = { onLockChanged(false) },
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
-                size = 44.dp,
-                padding = 8.dp,
-            )
-            LegacyImageButton(
-                painter = painterResource(R.drawable.ic_kiyori_player_lock_outline),
-                description = "解锁控制",
-                onClick = { onLockChanged(false) },
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-                size = 44.dp,
-                padding = 8.dp,
-            )
+            PlayerUnlockControl(settings, { onLockChanged(false) })
         }
         return
     }
@@ -162,7 +134,6 @@ internal fun PlayerControls(
             onRotate = onRotate,
             onPanel = onPanel,
             onInteraction = onInteraction,
-            onPopupVisibilityChanged = onPopupVisibilityChanged,
             onSeekInteractionChanged = onSeekInteractionChanged,
             modifier = Modifier.onSizeChanged { bottomBarHeight = with(density) { it.height.toDp() } },
         )
@@ -180,67 +151,22 @@ internal fun PlayerControls(
 }
 
 @Composable
-internal fun Anime4KTextControl(
-    mode: Anime4KMode,
-    onModeSelected: (Anime4KMode) -> Unit,
-    onInteraction: () -> Unit,
-    onPopupVisibilityChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    fun setExpanded(value: Boolean) {
-        if (expanded == value) return
-        expanded = value
-        onPopupVisibilityChanged(value)
-        onInteraction()
+internal fun Anime4KTextControl(mode: Anime4KMode, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("超分", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+        Text(formatAnime4KControlMode(mode), color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp,
+            lineHeight = 11.sp, maxLines = 1, softWrap = false)
     }
-    // 本控件必须自带边界。内部填满的是点击热区，不能继承整块播放器的最大约束。
-    Box(modifier = modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clickable { setExpanded(true) },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "超分",
-                color = Color.White,
-                fontSize = 10.sp,
-                maxLines = 1,
-                softWrap = false,
-                lineHeight = 11.sp,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = formatAnime4KControlMode(mode),
-                color = PlayerAccent,
-                fontSize = 9.sp,
-                lineHeight = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier.offset(y = (-1).dp),
-            )
-        }
-        PlayerPopupMenu(
-            expanded = expanded,
-            onDismissRequest = { setExpanded(false) },
-            title = "Anime4K 模式",
-            items =
-                Anime4KMode.entries.map { candidate ->
-                    PlayerPopupItem(
-                        label = formatAnime4KMode(candidate).first,
-                        supportingText = formatAnime4KMode(candidate).second,
-                        selected = candidate == mode,
-                    )
-                },
-            fixedHeight = true,
-            showScrollHint = true,
-        ) { position ->
-            Anime4KMode.entries.getOrNull(position)?.let(onModeSelected)
-            setExpanded(false)
-        }
+}
+
+@Composable
+internal fun PlayerSpeedControl(speed: Double, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("倍速", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+        Text(formatPlayerSpeedLabel(speed), color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp,
+            lineHeight = 11.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -251,7 +177,6 @@ internal fun PlayerSpeedMenu(
     onInteraction: () -> Unit,
     onPopupVisibilityChanged: (Boolean) -> Unit,
     size: androidx.compose.ui.unit.Dp = 38.dp,
-    padding: androidx.compose.ui.unit.Dp = 6.dp,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var customSpeedDialogVisible by remember { mutableStateOf(false) }
@@ -268,13 +193,7 @@ internal fun PlayerSpeedMenu(
         onInteraction()
     }
     Box {
-        PlayerChromeButton(
-            Icons.Outlined.Speed,
-            "播放速度 ${formatPlayerSpeedLabel(speed)}",
-            onClick = { setExpanded(true) },
-            background = false,
-            modifier = Modifier.size(size),
-        )
+        PlayerSpeedControl(speed, Modifier.size(size)) { setExpanded(true) }
         PlayerPopupMenu(
             expanded = expanded,
             onDismissRequest = { setExpanded(false) },
@@ -521,57 +440,6 @@ private fun PlayerPopupMenu(
 }
 
 @Composable
-private fun LegacyImageButton(
-    painter: Painter,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp,
-    padding: androidx.compose.ui.unit.Dp,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier =
-            modifier
-                .size(size)
-                .alpha(if (enabled) 1f else 0.42f)
-                // 仅约束点击涟漪范围；按钮静态状态只显示图标，不绘制圆形底色或描边。
-                .clip(CircleShape)
-                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painter = painter,
-            contentDescription = description,
-            colorFilter = ColorFilter.tint(Color.White),
-            // 九等分竖屏会收窄热区，图标大小不能再从被收窄的宽度减去固定内边距。
-            modifier = Modifier.size((size - padding * 2).coerceAtLeast(18.dp)),
-        )
-    }
-}
-
-@Composable
-private fun LegacyTextButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier =
-            modifier
-                .alpha(if (enabled) 1f else 0.42f)
-                // 文本控制保持原点击热区，但不再绘制胶囊底色或描边。
-                .clip(RoundedCornerShape(14.dp))
-                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = text, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
 internal fun LegacySeekBar(
     position: Double,
     duration: Double,
@@ -582,10 +450,11 @@ internal fun LegacySeekBar(
     onInteractionStarted: () -> Unit,
     onInteractionFinished: () -> Unit,
     modifier: Modifier,
+    bufferedRange: ClosedFloatingPointRange<Float>? = null,
 ) {
     val density = LocalDensity.current
     val horizontalPaddingPx = with(density) { 6.dp.toPx() }
-    val progress = if (duration > 0.0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
+    val progress = if (duration.isFinite() && duration > 0.0 && position.isFinite()) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
     fun resolvePosition(x: Float, width: Float): Double {
         if (!duration.isFinite() || duration <= 0.0 || width <= horizontalPaddingPx * 2) return 0.0
         val start = horizontalPaddingPx
@@ -593,10 +462,21 @@ internal fun LegacySeekBar(
         val fraction = ((x - start) / (end - start)).coerceIn(0f, 1f)
         return (duration * fraction).coerceIn(0.0, duration)
     }
-    val accent = PlayerAccent
-    val secondary = PlayerAccentSecondary
+    val accent = Color(0xFF68A9FF)
     Canvas(
         modifier = modifier
+            .semantics {
+                contentDescription = "播放进度"
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                if (duration.isFinite() && duration > 0.0) setProgress { fraction ->
+                    if (!fraction.isFinite()) false else {
+                        onInteractionStarted()
+                        val target = duration * fraction.coerceIn(0f, 1f)
+                        onValueChange(target); onValueChangeFinished(target); onInteractionFinished()
+                        true
+                    }
+                }
+            }
             .pointerInput(duration) {
                 if (!duration.isFinite() || duration <= 0.0) return@pointerInput
                 detectTapGestures { offset ->
@@ -636,36 +516,41 @@ internal fun LegacySeekBar(
         val trackY = size.height / 2f
         val trackWidth = (size.width - horizontalPadding * 2f).coerceAtLeast(0f)
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.8f),
+            color = Color(0xFF3D4555),
             topLeft = Offset(horizontalPadding, trackY - trackHeight / 2f),
             size = Size(trackWidth, trackHeight),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f),
         )
+        bufferedRange?.let { range ->
+            val start = range.start.coerceIn(0f, 1f)
+            val end = range.endInclusive.coerceIn(start, 1f)
+            drawRoundRect(color = Color(0xFF91A4BF),
+                topLeft = Offset(horizontalPadding + trackWidth * start, trackY - trackHeight / 2),
+                size = Size(trackWidth * (end - start), trackHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2))
+        }
         drawRoundRect(
-            brush =
-                Brush.horizontalGradient(
-                    listOf(accent, secondary),
-                ),
+            color = accent,
             topLeft = Offset(horizontalPadding, trackY - trackHeight / 2f),
             size = Size(trackWidth * progress, trackHeight),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f),
         )
-        if (duration > 0.0) {
+        if (duration.isFinite() && duration > 0.0) {
             chapters.forEach { chapter ->
-                if (chapter.startSeconds <= 0.0 || chapter.startSeconds >= duration) return@forEach
+                if (!chapter.startSeconds.isFinite() || chapter.startSeconds <= 0.0 || chapter.startSeconds >= duration) return@forEach
                 val chapterProgress = (chapter.startSeconds / duration).toFloat().coerceIn(0f, 1f)
                 val x = horizontalPadding + trackWidth * chapterProgress
                 drawLine(
-                    color = Color.White,
-                    start = Offset(x, trackY - 5.dp.toPx()),
-                    end = Offset(x, trackY + 5.dp.toPx()),
+                    color = Color(0xFF172033),
+                    start = Offset(x, trackY - 2.dp.toPx()),
+                    end = Offset(x, trackY + 2.dp.toPx()),
                     strokeWidth = 1.5.dp.toPx(),
                 )
             }
         }
         drawCircle(
             color = accent,
-            radius = 6.dp.toPx(),
+            radius = 5.dp.toPx(),
             center = Offset(horizontalPadding + trackWidth * progress, trackY),
         )
     }
@@ -761,7 +646,7 @@ private fun formatAnime4KControlMode(mode: Anime4KMode): String =
         Anime4KMode.C_PLUS -> "C+"
     }
 
-private fun formatAnime4KMode(mode: Anime4KMode): Pair<String, String> =
+internal fun formatAnime4KMode(mode: Anime4KMode): Pair<String, String> =
     when (mode) {
         Anime4KMode.OFF -> "关 - 原始画质" to "不加载 Anime4K 着色器"
         Anime4KMode.A -> "A - 强力重建" to "Restore 与双阶段 Upscale"

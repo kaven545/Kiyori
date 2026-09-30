@@ -352,6 +352,8 @@ internal class PlayerSession private constructor(context: Context) {
                         fullVideoCacheComplete = snapshot.fullVideoCacheComplete,
                         fullVideoCacheStartSeconds = snapshot.fullVideoCacheStartSeconds,
                         fullVideoCacheEndSeconds = snapshot.fullVideoCacheEndSeconds,
+                        bufferedPositionSeconds = if (current.pendingSeekTargetSeconds != null) null
+                            else snapshot.bufferedPositionSeconds?.takeIf { it.isFinite() && it >= 0.0 },
                         fullVideoCachePhase = snapshot.fullVideoCachePhase,
                         fullVideoCacheReason = snapshot.fullVideoCacheReason,
                         fullVideoCacheStateEvidence =
@@ -1402,6 +1404,7 @@ internal class PlayerSession private constructor(context: Context) {
             _state.value.copy(
                 positionSeconds = target,
                 pendingSeekTargetSeconds = target,
+                bufferedPositionSeconds = null,
             )
         PlayerDebugLogBuffer.append(
             PlayerDebugLogLevel.DEBUG,

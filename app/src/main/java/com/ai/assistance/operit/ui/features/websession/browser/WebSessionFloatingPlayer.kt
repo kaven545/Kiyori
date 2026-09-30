@@ -145,12 +145,12 @@ internal fun WebSessionFloatingPlayer(
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).padding(horizontal = 8.dp)) {
                     Text("${formatPlayerTime(draft ?: state.positionSeconds)} / ${formatPlayerTime(state.durationSeconds)}", color = Color.White, fontSize = 10.sp)
                     LegacySeekBar(draft ?: state.positionSeconds, state.durationSeconds, emptyList(), { draft = it },
-                        { session.seekTo(it); draft = null; interact() }, { draft = null; interact() }, { interact() }, { interact() }, Modifier.fillMaxWidth().height(24.dp))
+                        { session.seekTo(it); draft = null; interact() }, { draft = null; interact() }, { interact() }, { interact() }, Modifier.fillMaxWidth().height(24.dp), bufferedRange = playerBufferedFractionRange(state))
                     Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         PlayerChromeButton(Icons.Outlined.SkipPrevious, "上一集", enabled = state.hasPreviousQueueItem, modifier = Modifier.size(40.dp)) { session.playPrevious(); interact() }
                         PlayerChromeButton(if (state.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause, if (state.paused) "播放" else "暂停", modifier = Modifier.size(40.dp)) { onTogglePause(); interact() }
                         PlayerChromeButton(Icons.Outlined.SkipNext, "下一集", enabled = state.hasNextQueueItem, modifier = Modifier.size(40.dp)) { session.playNext(); interact() }
-                        PlayerSpeedMenu(state.speed, session, ::interact, { popup = it; interact() }, size = 40.dp, padding = 10.dp)
+                        PlayerSpeedMenu(state.speed, session, ::interact, { popup = it; interact() }, size = 40.dp)
                         PlayerChromeButton(Icons.Outlined.Fullscreen, "进入全屏播放器", modifier = Modifier.size(40.dp)) { onFullscreen() }
                     }
                 }

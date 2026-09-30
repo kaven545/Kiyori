@@ -103,6 +103,7 @@ internal data class PlayerRuntimePlaybackSnapshot(
     val buffering: Boolean?,
     val speed: Double?,
     val networkSpeedBytesPerSecond: Long,
+    val bufferedPositionSeconds: Double? = null,
     val fullVideoCacheActive: Boolean = false,
     val fullVideoCacheComplete: Boolean = false,
     val fullVideoCacheStartSeconds: Double? = null,

@@ -37,7 +37,8 @@ import kotlinx.coroutines.CancellationException
 
 internal enum class PlayerPanel(val title: String) {
     SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"),
-    QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频")
+    QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
+    ANIME4K("Anime4K 超分"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速")
 }
 
 /** 一次只有一个面板；子页复用同一容器，Back 先回面板首页。 */
@@ -77,6 +78,17 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
             (importError ?: state.companionError)?.let { PlayerPanelNotice(it, true) }
             if (state.companionLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (page) {
+                PlayerPanel.ANIME4K -> Anime4KMode.entries.forEach { mode ->
+                    val description = formatAnime4KMode(mode)
+                    PlayerPanelAction(description.first, description.second, Icons.Outlined.AutoAwesome, selected = mode == state.anime4KMode) {
+                        session.setAnime4KMode(mode); onDismiss()
+                    }
+                }
+                PlayerPanel.SPEED -> PlayerSpeedChoices(state.speed, { session.setSpeed(it); onDismiss() }, { page = PlayerPanel.CUSTOM_SPEED })
+                PlayerPanel.CUSTOM_SPEED -> PlayerCustomSpeedContent(state.speed) { speed ->
+                    if (speed == 0.0) session.setPaused(true) else session.setSpeed(speed)
+                    onDismiss()
+                }
                 PlayerPanel.DOWNLOAD -> {
                     PlayerSectionLabel("当前视频", state.request?.title.orEmpty())
                     val unavailable = playerDownloadUnavailableReason(state.request)
@@ -226,9 +238,9 @@ internal fun PlayerPanelFrame(title: String, onBack: (() -> Unit)? = null, onDis
                 color = PlayerPopupBackground, tonalElevation = 0.dp) {
                 Column {
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
+                        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级", tint = Color.White) }
                         Text(title, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭面板") }
+                        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭面板", tint = Color.White) }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(Modifier.weight(1f)) { content() }

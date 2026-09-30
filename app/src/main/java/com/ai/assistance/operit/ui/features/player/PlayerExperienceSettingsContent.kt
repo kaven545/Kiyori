@@ -64,7 +64,7 @@ internal fun PlayerControlSettingsContent(settings: PlayerSettings, store: Playe
     PlayerPanelToggle("显示时钟", "顶部状态信息", controls.showClock) { store.setControls(controls.copy(showClock = it)) }
     PlayerPanelToggle("显示电量", "顶部状态信息", controls.showBattery) { store.setControls(controls.copy(showBattery = it)) }
     PlayerPanelToggle("显示网速", "设备实时流量速率", controls.showNetworkSpeed) { store.setControls(controls.copy(showNetworkSpeed = it)) }
-    PlayerPanelToggle("按钮背景", "为视频上的按钮增加柔和衬底", controls.buttonBackground) { store.setControls(controls.copy(buttonBackground = it)) }
+    PlayerPanelToggle("按钮背景", "为返回与旋转按钮增加柔和衬底", controls.buttonBackground) { store.setControls(controls.copy(buttonBackground = it)) }
     PlayerPanelToggle("常驻进度线", "隐藏控制栏后显示底部细线", controls.persistentProgress) { store.setControls(controls.copy(persistentProgress = it)) }
     PlayerValueSlider("自动隐藏控制栏", controls.autoHideSeconds, 2..10, " 秒") { store.setControls(controls.copy(autoHideSeconds = it)) }
     PlayerSectionLabel("片头与片尾", "适用于有时长的视频；设为 0 关闭。只在新视频开始或到达结尾时触发。")

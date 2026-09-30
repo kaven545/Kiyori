@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +77,7 @@ private data class PlayerGestureFeedback(
     val progress: Float? = null,
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayerGestureLayer(
     session: PlayerSession,
@@ -86,6 +92,14 @@ internal fun PlayerGestureLayer(
     modifier: Modifier,
 ) {
     val activity = LocalContext.current as PlayerActivity
+    val density = LocalDensity.current
+    val minimumEdge = with(density) { 24.dp.toPx() }
+    val topGuard by rememberUpdatedState(maxOf(minimumEdge,
+        WindowInsets.statusBarsIgnoringVisibility.getTop(density).toFloat(),
+        WindowInsets.systemGestures.getTop(density).toFloat()))
+    val bottomGuard by rememberUpdatedState(maxOf(minimumEdge,
+        WindowInsets.navigationBarsIgnoringVisibility.getBottom(density).toFloat(),
+        WindowInsets.systemGestures.getBottom(density).toFloat()))
     val audioManager =
         remember(activity) {
             activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -143,6 +157,12 @@ internal fun PlayerGestureLayer(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val downPosition = down.position
+                        if (down.isConsumed || !isPlayerGestureStartAllowed(downPosition.y, size.height, topGuard, bottomGuard)) {
+                            pendingSingleTap?.cancel()
+                            lastTapTimeMillis = 0L
+                            // awaitEachGesture 会等待所有手指抬起；不消费事件，不建立长按或双击任务。
+                            return@awaitEachGesture
+                        }
                         val downState = latestState
                         val gestureAllowed = latestGesturesEnabled
                         val basePosition = downState.positionSeconds
@@ -210,6 +230,8 @@ internal fun PlayerGestureLayer(
                                 val pointer =
                                     event.changes.firstOrNull { change -> change.id == down.id }
                                         ?: break
+                                // 子控件/系统已经取得这段输入时立即取消，不能在抬起时提交残留 seek。
+                                if (pointer.isConsumed) break
                                 val total = pointer.position - downPosition
                                 if (
                                     !dragActive &&

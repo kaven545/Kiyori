@@ -65,6 +65,9 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 - 下载由播放器自身确认当前请求，再经 `PlayerDownload` 将原 URL、请求头、MIME、目录与伴随音轨交给原下载派发器；系统引擎保持自身所有权，SAF 与分离音轨明确使用内部引擎。来源提供的试看限制随请求保留。
 - 浏览器小播放器显示同一弹幕数据，保留 Surface lease；主界面只放标题、进度与核心播放操作，其余工具进入紧凑菜单。隐藏控制、锁定和拖动草稿归该展示层，不复制媒体状态。
 - 视频覆盖控件、弹层与小播放器统一白色图标，禁用状态降低透明度；选中状态使用背景与勾选，不依赖彩色图标表达。
+- 倍速与超分使用相同两行文字规格，下面显示当前值；侧边三键及解锁固定无衬底，按钮背景偏好仅控制全屏返回与旋转。
+- 全屏 Anime4K、倍速、自定义倍速及播放诊断复用 PlayerPanelFrame；没有独立窗口改变 Insets。侧键中心锚定完整画面，锁定前后使用相同 48dp 热区与 26dp 图形；短横屏底栏预留侧边空间。传输控件视觉尺寸为 22/28/36/28/22dp，九个槽位仍等分。
+- 弹幕图形取用 `xiaomiao-player@baf5bf42` 的 `player_danmaku_buttons.dart` 与 `danmaku_off.svg` 路径，上游注明 Kazumi 来源（GPL-3.0）；Kiyori 改为全白、单入口打开设置，不复制其双按钮布局。
 
 展示状态只有 `BROWSER_ONLY / FLOATING_PLAYER / FULLSCREEN_PLAYER`。
 
@@ -90,6 +93,15 @@ FIT 重置 aspect override 与 panscan，CROP 使用 panscan，STRETCH 使用当
 
 拖动在 UI 保留草稿，抬起提交一次，取消不提交。当前 runtime/load 接受命令后 PlayerSession 立即投影目标，旧周期进度不能覆盖。
 
+进度条的蓝色已播放段与灰蓝缓存段分开投影。`bufferedPositionSeconds` 由唯一 mpv 的
+`demuxer-cache-time` 经周期 Parcelable 快照传递，普通缓存只画真实当前位置到观测末端；
+已证明完整缓存使用原完整缓存范围。无数据、非有限值、无时长和 pending seek 不画缓存，
+拖动草稿不改变真实缓存起点；不增加网络请求或下载任务。属性语义见 [mpv 官方手册](https://mpv.io/manual/stable/#command-interface-demuxer-cache-time)。
+
+手势在首次按下时排除顶部与底部保护区，保护区取 24dp、系统手势 Insets 和忽略可见性的
+状态栏/导航栏 Insets 的较大值；边缘起手整段不消费，也不创建长按/双击任务。已被其他
+控件消费的手势取消，不提交残留 seek。
+
 一个 load 最多一个 seek 在途。后续动作合并为最新目标，匹配 `MPV_EVENT_SEEK → MPV_EVENT_PLAYBACK_RESTART` 完成后再提交；Surface/VO 内部 seek 只记录诊断，不进入用户 seeking 或消费未来目标。新媒体、关闭、死亡和错误清理 pending。
 
 长按加速与恢复反馈各显示一秒，不写速度记忆。准备指示延迟 160ms，避免快速首帧闪烁。完整手势契约见 [媒体与下载](../contracts/media_downloads.md)。
@@ -109,7 +121,7 @@ FIT 重置 aspect override 与 panscan，CROP 使用 panscan，STRETCH 使用当
 `PlayerDebugLogBuffer` 是唯一全屏日志视图所有者。新媒体清旧段，主进程记录 session/command/Surface；引擎在初始化前设置 `msg-level=all=warn,ffmpeg=info,demux=info`，原生日志经有序 AIDL 返回，不逐 250ms 记录进度。
 
 - 上限 2,000 条，记录丢弃数量；追加时赋 sequence 与 topics，UI 有界采样 revision、倒序懒加载，过滤不重分类全缓存。
-- 对话框固定头、过滤与底栏，日志区使用剩余高度；清空二次点击确认，复制/导出按时间正序，输出到 `Download/Kiyori/exports`。
+- 诊断共用暗色紧凑面板，固定头、分类过滤与操作底栏；可展开概况与日志共享剩余滚动区。Back 回到播放工具，关闭收起覆盖层。清空二次点击确认，复制/导出按时间正序，输出到 `Download/Kiyori/exports`。
 - 保留所需 scheme、host、port、path shape；移除 query 值、header 值、Cookie、Authorization、标题与私有本地路径。
 - 报告包含应用/设备版本、generation/PID、展示、Surface lease、解码、Anime4K、轨道与可见错误。
 - 播放器在串行 Handler 注册一次网络回调，250ms 合并突发，只发布变化事实；每 load 记录请求开始快照，导出记录主进程当前快照。

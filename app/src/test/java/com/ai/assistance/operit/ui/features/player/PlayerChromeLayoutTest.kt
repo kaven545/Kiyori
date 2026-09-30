@@ -22,6 +22,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.ai.assistance.operit.core.player.Anime4KMode
 import com.ai.assistance.operit.core.player.PlayerSessionState
 import com.ai.assistance.operit.core.player.PlayerMediaRequest
@@ -60,6 +63,76 @@ class PlayerChromeLayoutTest {
 
     @Test fun allNineControlsFitNarrowPortraitWithoutOverlap() = verifyNineControls(320, 640, 1.5f)
     @Test fun allNineControlsFitLandscapeWithoutOverlap() = verifyNineControls(800, 360, 1f)
+
+    @Test fun lockAndUnlockKeepTheSameCenterAndSize() {
+        for ((width, height) in listOf(800 to 360, 640 to 280, 320 to 640)) {
+            val bounds = mutableMapOf<String, Rect>()
+            renderPolish("lock-$width", width, height) {
+                Box(Modifier.fillMaxSize()) {
+                    PlayerAuxiliaryControls(52.dp, 106.dp, PlayerSettings(), true, {}, {}, {}, {},
+                        Modifier.onGloballyPositioned { bounds["tools"] = it.boundsInRoot() })
+                    PlayerUnlockControl(PlayerSettings(), {}, Modifier.onGloballyPositioned { bounds["unlock"] = it.boundsInRoot() })
+                }
+            }
+            val tools = bounds.getValue("tools")
+            val unlock = bounds.getValue("unlock")
+            assertEquals(height / 2f, tools.center.y, 0.1f)
+            assertEquals(tools.center, unlock.center)
+            assertEquals(48f, unlock.width, 0.1f)
+            assertEquals(48f, unlock.height, 0.1f)
+            assertEquals(152f, tools.height, 0.1f)
+        }
+    }
+
+    @Test fun actualPanelsShareGeometryAndRenderCompactContent() {
+        val session = com.ai.assistance.operit.core.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        val store = com.ai.assistance.operit.core.player.PlayerSettingsStore.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        com.ai.assistance.operit.core.player.PlayerDebugLogBuffer.append(
+            com.ai.assistance.operit.core.player.PlayerDebugLogLevel.INFO, "PlayerRender", "布局回归样本：缓冲状态已更新")
+        for ((width, height) in listOf(800 to 360, 640 to 280, 320 to 640)) {
+            for (page in listOf(PlayerPanel.ANIME4K, PlayerPanel.SPEED)) {
+                renderPolish("${page.name.lowercase()}-$width", width, height) {
+                    PlayerPanelHost(page, session, PlayerSessionState(speed = 1.25), PlayerSettings(), store, {}, {})
+                }
+            }
+            renderPolish("diagnostics-$width", width, height) {
+                PlayerLogDialog(PlayerSessionState(videoCodec = "h264", audioCodec = "aac", bufferedPositionSeconds = 98.0), {}, {})
+            }
+        }
+    }
+
+    @Test fun actualLandscapeChromeRendersWithBufferAndTransportHierarchy() {
+        val session = com.ai.assistance.operit.core.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        for ((width, height) in listOf(800 to 360, 640 to 280)) renderPolish("chrome-$width", width, height) {
+            PlayerControls(PlayerSessionState(request = PlayerMediaRequest("chrome", "https://example.test/movie.mp4", "视频播放测试", source = PlayerMediaSource.BROWSER_CANDIDATE, sourceSessionId = "layout"),
+                positionSeconds = 30.0, durationSeconds = 100.0, bufferedPositionSeconds = 75.0, speed = 1.25, queueIndex = 1, queueSize = 3),
+                PlayerSettings(), session, false, 0, "80%", "00:00", {}, {}, {}, {}, {}, {}, {}, {})
+        }
+    }
+
+    private fun renderPolish(name: String, width: Int, height: Int, content: @Composable () -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val view = ComposeView(controller.get())
+        view.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, if (width < 800) 1.3f else 1f),
+                LocalConfiguration provides android.content.res.Configuration(controller.get().resources.configuration).apply {
+                    orientation = if (width > height) android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT
+                    screenWidthDp = width; screenHeightDp = height
+                }) { MaterialTheme { content() } }
+        }
+        controller.get().setContentView(view)
+        try {
+            repeat(4) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, width, height)
+            }
+            val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.rgb(35, 45, 62)); view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/outputs/player-layout-qa/$name.png"); file.parentFile!!.mkdirs()
+            file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
+        } finally { view.disposeComposition(); controller.pause().stop().destroy() }
+    }
 
     @Test fun floatingPlayerRendersNarrowViewportWithLargeFont() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -101,7 +174,7 @@ class PlayerChromeLayoutTest {
                 MaterialTheme {
                     Box(Modifier.fillMaxSize()) {
                         PlayerBottomControls(PlayerSessionState(positionSeconds = 372.0, durationSeconds = 5832.0, paused = true),
-                            PlayerSettings(), session, true, {}, {}, {}, {}, {})
+                            PlayerSettings(), session, true, {}, {}, {}, {})
                     }
                 }
             }
@@ -136,7 +209,7 @@ class PlayerChromeLayoutTest {
                         PlayerBottomBarContainer(Modifier.align(Alignment.BottomCenter)) {
                             PlayerNineControlRow((0..8).map { index -> {
                                 val modifier = Modifier.onGloballyPositioned { bounds[index] = it.boundsInRoot() }
-                                if (index == 0) Anime4KTextControl(Anime4KMode.OFF, {}, {}, {}, modifier)
+                                if (index == 0) Anime4KTextControl(Anime4KMode.OFF, {}, modifier)
                                 else PlayerChromeButton(Icons.Outlined.PlayArrow, "slot $index", modifier = modifier) {}
                             } })
                         }
@@ -178,7 +251,7 @@ class PlayerChromeLayoutTest {
         assertEquals(height.toFloat(), bounds.getValue("bottom").bottom, 0.1f)
         assertTrue("顶底栏重叠：$bounds", bounds.getValue("top").bottom < bounds.getValue("bottom").top)
         assertTrue("侧键与顶部重叠：$bounds", bounds.getValue("side").top >= bounds.getValue("top").bottom)
-        assertTrue("侧键与底部重叠：$bounds", bounds.getValue("side").bottom <= bounds.getValue("bottom").top)
+        assertEquals("锁定工具组必须与画面垂直中心一致", height / 2f, bounds.getValue("side").center.y, 0.1f)
         assertEquals(48f, bounds.getValue("transport").height, 0.1f)
         assertEquals(48f, bounds.getValue("anime").width, 0.1f)
         assertEquals(48f, bounds.getValue("anime").height, 0.1f)
@@ -213,7 +286,7 @@ class PlayerChromeLayoutTest {
                             Spacer(Modifier.height(24.dp))
                             PlayerTransportRow(Modifier.capture("transport")) {
                                 // 故意不从调用方传 size，防止再次依赖外部尺寸才能正常布局。
-                                Anime4KTextControl(Anime4KMode.OFF, {}, {}, {}, Modifier.capture("anime"))
+                                Anime4KTextControl(Anime4KMode.OFF, {}, Modifier.capture("anime"))
                                 Spacer(Modifier.weight(1f))
                                 PlayerChromeButton(Icons.Outlined.PlayArrow, "播放", modifier = Modifier.capture("play")) {}
                                 PlayerChromeButton(Icons.Outlined.PlayArrow, "下一集", modifier = Modifier.capture("next")) {}

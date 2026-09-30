@@ -239,6 +239,7 @@ internal class PlayerRuntimeService : Service() {
                                 fullVideoCacheComplete = progress.fullVideoCacheComplete,
                                 fullVideoCacheStartSeconds = progress.fullVideoCacheStartSeconds,
                                 fullVideoCacheEndSeconds = progress.fullVideoCacheEndSeconds,
+                                bufferedPositionSeconds = progress.bufferedPositionSeconds,
                                 fullVideoCachePhase = progress.fullVideoCachePhase,
                                 fullVideoCacheReason = progress.fullVideoCacheReason,
                                 fullVideoCacheStateEvidence =

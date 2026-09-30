@@ -33,6 +33,7 @@ internal data class MpvPlayerProgress(
     val buffering: Boolean?,
     val speed: Double?,
     val networkSpeedBytesPerSecond: Long,
+    val bufferedPositionSeconds: Double?,
     val fullVideoCacheActive: Boolean,
     val fullVideoCacheComplete: Boolean,
     val fullVideoCacheStartSeconds: Double?,
@@ -703,6 +704,8 @@ internal class MpvPlayerEngine(
             durationSeconds = MPVLib.getPropertyDouble("duration"),
             paused = MPVLib.getPropertyBoolean("pause"),
             buffering = MPVLib.getPropertyBoolean("paused-for-cache"),
+            // demuxer-cache-time 是缓冲末端时间戳；缺失时不能伪造缓存进度。
+            bufferedPositionSeconds = MPVLib.getPropertyDouble("demuxer-cache-time")?.takeIf { it.isFinite() && it >= 0.0 },
             speed = MPVLib.getPropertyDouble("speed"),
             networkSpeedBytesPerSecond =
                 MPVLib.getPropertyInt("cache-speed")?.toLong()?.coerceAtLeast(0L) ?: 0L,
