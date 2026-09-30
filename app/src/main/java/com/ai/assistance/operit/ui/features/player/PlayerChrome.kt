@@ -31,7 +31,8 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSecond: Long, batteryText: String,
     clockText: String, settings: PlayerSettings, isPortrait: Boolean,
-    onBack: () -> Unit, onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, modifier: Modifier = Modifier) {
+    onBack: () -> Unit, onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, modifier: Modifier = Modifier,
+    onListen: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)))
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
         .padding(horizontal = 8.dp, vertical = 2.dp)) {
@@ -47,17 +48,19 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
                 }.joinToString("  ·  ")
                 if (status.isNotBlank()) Text(status, color = Color.White.copy(alpha = 0.68f), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction)
+            if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction, onListen, state)
         }
         if (isPortrait) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PlayerPrimaryActions(onPanel, onInteraction)
+            PlayerPrimaryActions(onPanel, onInteraction, onListen, state)
         }
     }
 }
 
 @Composable
-private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit) {
+private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, onListen: (() -> Unit)?, state: PlayerSessionState) {
     Row {
+        if (onListen != null) PlayerChromeButton(Icons.Outlined.Headphones, "听视频", background = false,
+            enabled = canListenToVideo(state)) { onInteraction(); onListen() }
         listOf(Triple(Icons.Outlined.Subtitles, "字幕", PlayerPanel.SUBTITLE), Triple(Icons.Outlined.Bookmarks, "章节", PlayerPanel.CHAPTERS),
             Triple(Icons.Outlined.Audiotrack, "音轨", PlayerPanel.AUDIO), Triple(Icons.Outlined.MoreVert, "更多", PlayerPanel.MORE)).forEach { (icon, label, page) ->
             PlayerChromeButton(icon, label, background = false) { onInteraction(); onPanel(page) }
@@ -112,10 +115,10 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
             { Anime4KTextControl(state.anime4KMode, { onInteraction(); onPanel(PlayerPanel.ANIME4K) }) },
             { PlayerDanmakuButton(settings.danmaku.enabled) { onInteraction(); onPanel(PlayerPanel.DANMAKU) } },
             { PlayerChromeButton(Icons.Rounded.SkipPrevious, "上一集", background = false, iconSize = 22.dp, enabled = state.hasPreviousQueueItem) { onInteraction(); session.playPrevious() } },
-            { PlayerChromeButton(Icons.Rounded.FastRewind, "后退 ${settings.seekStepSeconds} 秒", background = false, iconSize = 28.dp) { onInteraction(); session.seekBackward() } },
+            { PlayerChromeButton(Icons.Rounded.FastRewind, "后退 ${settings.seekStepSeconds} 秒", background = false, iconSize = 28.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekBackward() } },
             { PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon, if (state.paused) "播放" else "暂停", background = false, iconSize = 36.dp,
                 tint = Color.White) { onInteraction(); session.togglePause() } },
-            { PlayerChromeButton(Icons.Rounded.FastForward, "前进 ${settings.seekStepSeconds} 秒", background = false, iconSize = 28.dp) { onInteraction(); session.seekForward() } },
+            { PlayerChromeButton(Icons.Rounded.FastForward, "前进 ${settings.seekStepSeconds} 秒", background = false, iconSize = 28.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekForward() } },
             { PlayerChromeButton(Icons.Rounded.SkipNext, "下一集", background = false, iconSize = 22.dp, enabled = state.hasNextQueueItem) { onInteraction(); session.playNext() } },
             { PlayerSpeedControl(state.speed) { onInteraction(); onPanel(PlayerPanel.SPEED) } },
             { PlayerChromeButton(Icons.Outlined.ScreenRotation, if (settings.followGravityRotation) "自动旋转已开启" else "旋转", settings.controls.buttonBackground, enabled = !settings.followGravityRotation) { onInteraction(); onRotate() } },
@@ -155,7 +158,7 @@ internal fun PlayerDanmakuButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 // Material PlayArrow 的留白使 36dp 图标实际小于 28dp 快进；显式圆角轮廓保证视觉层级。
-private val PlayerRoundedPlayIcon = ImageVector.Builder("PlayerRoundedPlay", 24.dp, 24.dp, 24f, 24f).apply {
+internal val PlayerRoundedPlayIcon = ImageVector.Builder("PlayerRoundedPlay", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = SolidColor(Color.White)) {
         moveTo(6f, 2.7f)
         quadTo(3.5f, 1.25f, 3.5f, 4.2f)
@@ -167,7 +170,7 @@ private val PlayerRoundedPlayIcon = ImageVector.Builder("PlayerRoundedPlay", 24.
     }
 }.build()
 
-private val PlayerRoundedPauseIcon = ImageVector.Builder("PlayerRoundedPause", 24.dp, 24.dp, 24f, 24f).apply {
+internal val PlayerRoundedPauseIcon = ImageVector.Builder("PlayerRoundedPause", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = SolidColor(Color.White)) {
         for (left in listOf(4f, 15f)) {
             moveTo(left + 1.5f, 3f); lineTo(left + 3.5f, 3f); quadTo(left + 5f, 3f, left + 5f, 4.5f)

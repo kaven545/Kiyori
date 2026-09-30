@@ -11,6 +11,17 @@ class MusicSystemProjectionTest {
         runtimeState = PlayerRuntimeState.ACTIVE, paused = false, durationSeconds = 180.0, positionSeconds = 25.0, speed = 1.5)
     private val music = MusicPlaybackState(listOf(first, second))
 
+    @Test fun `listening video projects current media without exposing episode navigation as music queue`() {
+        val video = first.copy(isVideoListening = true)
+        val projection = projectMusicSystem(state.copy(request = video, subtitleText = "当前字幕"),
+            MusicPlaybackState(listOf(video), repeat = MusicRepeatMode.SINGLE))
+        assertTrue(projection.ownsRuntime && projection.controls.canPause && projection.controls.canSeek)
+        assertFalse(projection.controls.canPrevious || projection.controls.canNext)
+        assertEquals(25000L, projection.positionMillis)
+        assertEquals(1.5f, projection.speed)
+        assertEquals("first", projection.metadata.title)
+    }
+
     @Test fun `actual speed position and available queue actions reach system projection`() {
         val result = projectMusicSystem(state, music)
         assertEquals(MusicSystemStatus.PLAYING, result.status)

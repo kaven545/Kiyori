@@ -50,4 +50,5 @@ oneway interface IPlayerRuntime {
     );
     void captureScreenshot(long runtimeGeneration, long commandId, String path);
     void close(long runtimeGeneration, long commandId);
+    void setListeningToVideo(long runtimeGeneration, long commandId, long loadCommandId, boolean enabled);
 }

@@ -45,7 +45,7 @@ internal enum class PlayerPanel(val title: String) {
 @Composable
 internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state: PlayerSessionState,
     settings: PlayerSettings, store: PlayerSettingsStore, onDismiss: () -> Unit, onLog: () -> Unit, onDownload: () -> Unit = {}) {
-    var page by remember(initial) { mutableStateOf(initial) }
+    var page by remember(initial, state.request?.requestId) { mutableStateOf(initial) }
     var pickerRequest by rememberSaveable { mutableStateOf<String?>(null) }
     var pickerKind by rememberSaveable { mutableStateOf("") }
     var importError by remember(state.request?.requestId) { mutableStateOf<String?>(null) }
@@ -327,7 +327,7 @@ private fun PlayerDelayControl(value: Double, limit: Double = 600.0, onChange: (
 @Composable
 private fun PlayerQueuePanel(session: PlayerSession, state: PlayerSessionState, chapters: Boolean, onDismiss: () -> Unit) {
     val queue = session.queueItems()
-    var filter by remember { mutableStateOf("") }
+    var filter by remember(state.request?.requestId, chapters) { mutableStateOf("") }
     val listState = rememberLazyListState()
     val items = if (chapters) state.chapters.mapIndexed { i, chapter -> i to chapter.title } else queue.mapIndexed { i, request -> i to request.title }
     val current = if (chapters) state.chapters.indexOf(state.currentChapter) else state.queueIndex

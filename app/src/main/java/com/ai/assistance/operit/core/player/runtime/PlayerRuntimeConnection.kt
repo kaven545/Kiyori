@@ -467,6 +467,11 @@ internal class PlayerRuntimeConnection(
             activeRemote.setVolume(generation, commandId, volume)
         }
 
+    fun setListeningToVideo(loadId: Long, enabled: Boolean): Long? =
+        sendCommand(PlayerRuntimeCommandType.SET_LISTENING_TO_VIDEO) { remote, generation, command ->
+            remote.setListeningToVideo(generation, command, loadId, enabled)
+        }
+
     fun setSpeed(speed: Double): Long? =
         sendCommand(PlayerRuntimeCommandType.SET_SPEED) { activeRemote, generation, commandId ->
             activeRemote.setSpeed(generation, commandId, speed)

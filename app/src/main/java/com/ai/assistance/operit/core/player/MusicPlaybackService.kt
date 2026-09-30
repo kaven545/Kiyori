@@ -168,10 +168,12 @@ internal class MusicPlaybackService : Service() {
     private fun notification(content: MusicNotificationContent): Notification {
         fun action(id: String) = PendingIntent.getService(this, id.hashCode(), Intent(this, MusicPlaybackService::class.java).setAction(id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        val launch = Intent(this, com.ai.assistance.operit.ui.main.MainActivity::class.java)
+            .setAction(com.kiyori.app.startup.KiyoriMainIntentContract.ACTION_OPEN_KIYORI_MUSIC)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val builder = Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(content.title).setContentText(content.subtitle)
-            .setContentIntent(launch?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) })
+            .setContentIntent(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC)
         var count = 0
         fun add(icon: Int, title: String, id: String) {

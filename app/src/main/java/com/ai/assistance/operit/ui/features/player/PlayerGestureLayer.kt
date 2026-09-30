@@ -136,9 +136,13 @@ internal fun PlayerGestureLayer(
             }
         }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(state.request?.requestId, gesturesEnabled) {
         onDispose {
             pendingSingleTap?.cancel()
+            feedback = null
+            verticalProgress = null
+            feedbackPersistent = false
+            lastTapTimeMillis = 0L
             if (longPressBoostActive) {
                 session.endLongPressSpeedBoost()
                 longPressBoostActive = false
@@ -151,9 +155,8 @@ internal fun PlayerGestureLayer(
         modifier =
             modifier
                 .onSizeChanged { size = it }
-                // 播放进度会高频更新，因此手势 detector 必须只创建一次；把 position/duration
-                // 放进 pointerInput key 会在 ACTION_DOWN 与 ACTION_UP 之间取消识别协程。
-                .pointerInput(Unit) {
+                // 仅换片/锁定/弹层中断手势；高频 position/duration 不作为 key。
+                .pointerInput(state.request?.requestId, gesturesEnabled) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val downPosition = down.position
@@ -165,7 +168,7 @@ internal fun PlayerGestureLayer(
                         }
                         val downState = latestState
                         val gestureAllowed = latestGesturesEnabled
-                        val basePosition = downState.positionSeconds
+                        var basePosition = downState.positionSeconds
                         val baseBrightness =
                             activity.window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
                         val baseVolume =
@@ -233,6 +236,15 @@ internal fun PlayerGestureLayer(
                                 // 子控件/系统已经取得这段输入时立即取消，不能在抬起时提交残留 seek。
                                 if (pointer.isConsumed) break
                                 val total = pointer.position - downPosition
+                                if (gestureAllowed && !latestGesturesEnabled) break
+                                if (longPressConsumed && total.getDistance() > viewConfiguration.touchSlop) {
+                                    // 长按后转为滑动：先恢复原速，再从当前播放位置开始定位，避免倍速残留。
+                                    session.endLongPressSpeedBoost()
+                                    longPressBoostActive = false
+                                    longPressConsumed = false
+                                    basePosition = latestState.positionSeconds
+                                    feedback = null
+                                }
                                 if (
                                     !dragActive &&
                                         !longPressConsumed &&
@@ -266,6 +278,7 @@ internal fun PlayerGestureLayer(
                                     }
                                     when (requireNotNull(mode)) {
                                         PlayerGestureMode.SEEK -> {
+                                            if (!downState.durationSeconds.isFinite() || downState.durationSeconds <= 0 || downState.loading) break
                                             val duration =
                                                 downState.durationSeconds.coerceAtLeast(0.0)
                                             val span = duration.coerceAtMost(300.0)
@@ -349,24 +362,20 @@ internal fun PlayerGestureLayer(
                                     pointerPressed = false
                                     longPressJob?.cancel()
                                     if (longPressConsumed) {
-                                        longPressResult?.let { result ->
+                                        longPressResult?.let {
                                             session.endLongPressSpeedBoost()
                                             longPressBoostActive = false
-                                            feedback =
-                                                PlayerGestureFeedback(
-                                                    title =
-                                                        formatPlayerSpeedLabel(
-                                                            result.originalSpeed,
-                                                        ),
-                                                    detail = "已恢复原速",
-                                                )
                                         }
+                                        feedback = null
+                                        verticalProgress = null
                                         feedbackPersistent = false
                                         feedbackRevision += 1L
                                         latestOnInteraction()
                                     } else if (dragActive) {
                                         if (gestureAllowed) {
                                             pendingSeek?.let(session::seekTo)
+                                            feedback = null
+                                            verticalProgress = null
                                             feedbackPersistent = false
                                             feedbackRevision += 1L
                                             latestOnInteraction()
@@ -390,18 +399,11 @@ internal fun PlayerGestureLayer(
                                             when (latestDoubleTapAction) {
                                                 PlayerDoubleTapAction.PLAY_PAUSE -> {
                                                     session.togglePause()
-                                                    feedback =
-                                                        PlayerGestureFeedback(
-                                                            title =
-                                                                if (latestState.paused) {
-                                                                    "继续播放"
-                                                                } else {
-                                                                    "暂停播放"
-                                                                },
-                                                            detail = "双击画面",
-                                                        )
+                                                    feedback = null
+                                                    verticalProgress = null
                                                 }
                                                 PlayerDoubleTapAction.SEEK -> {
+                                                    if (!latestState.durationSeconds.isFinite() || latestState.durationSeconds <= 0 || latestState.loading) break
                                                     val seconds =
                                                         latestDoubleTapSeekSeconds
                                                     val duration =
@@ -474,6 +476,11 @@ internal fun PlayerGestureLayer(
                         } finally {
                             pointerPressed = false
                             longPressJob?.cancel()
+                            // 包含系统接管、多指取消和组件退出；拖动提示不能等延时任务清除。
+                            if (dragActive || longPressConsumed) {
+                                feedback = null
+                                verticalProgress = null
+                            }
                             if (longPressBoostActive) {
                                 session.endLongPressSpeedBoost()
                                 longPressBoostActive = false
@@ -524,22 +531,22 @@ private fun PlayerCenterGestureFeedback(
     Column(
         modifier =
             modifier
-                .width(178.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .width(148.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xD91A1D25))
                 .border(
                     width = 1.dp,
                     color = Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(16.dp),
                 )
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = feedback.title,
             color = Color.White,
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
+            fontSize = 17.sp,
+            lineHeight = 21.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
@@ -587,8 +594,8 @@ private fun PlayerVerticalIndicator(
     Column(
         modifier =
             modifier
-                .width(64.dp)
-                .height(184.dp)
+                .width(48.dp)
+                .height(148.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xD91A1D25))
                 .border(
@@ -620,7 +627,7 @@ private fun PlayerVerticalIndicator(
                 Modifier
                     .padding(top = 9.dp)
                     .width(6.dp)
-                    .height(104.dp)
+                    .height(76.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(Color.White.copy(alpha = 0.16f)),
             contentAlignment = Alignment.BottomCenter,

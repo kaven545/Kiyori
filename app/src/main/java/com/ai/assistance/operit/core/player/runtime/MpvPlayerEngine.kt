@@ -43,6 +43,7 @@ internal data class MpvPlayerProgress(
     val fullVideoCacheStateEvidence: String,
     val fullVideoCacheFileBytes: Long,
     val fullVideoCacheExpectedBytes: Long?,
+    val subtitleText: String = "",
 )
 
 internal fun parsePlayerRuntimeHardwareDecoderMetadata(
@@ -187,6 +188,7 @@ internal class MpvPlayerEngine(
 ) : MPVLib.EventObserver, MPVLib.LogObserver {
     private val appContext = context.applicationContext
     private var initialized = false
+    private var listeningVideoTrack: String? = null
     private var attachedSurface: Surface? = null
     private var videoOutput = VIDEO_OUTPUT_GPU
     private var surfaceWidth = 0
@@ -337,6 +339,7 @@ internal class MpvPlayerEngine(
         externalAudioTarget: String? = null,
     ) = callMpv("加载媒体") {
         check(initialized) { "mpv engine is not initialized" }
+        listeningVideoTrack = null
         firstPlaybackFailure = null
         MPVLib.setPropertyBoolean("pause", true)
         MPVLib.command("stop")
@@ -719,7 +722,19 @@ internal class MpvPlayerEngine(
             fullVideoCacheStateEvidence = fullCacheState.stateEvidence.name,
             fullVideoCacheFileBytes = fullCacheState.fileCacheBytes,
             fullVideoCacheExpectedBytes = fullCacheState.expectedFileBytes,
+            // 直接消费 mpv 已选字幕（含延迟/ASS 清理），不另开媒体连接或运行转录。
+            subtitleText = if (listeningVideoTrack != null) MPVLib.getPropertyString("sub-text").orEmpty().take(16_384) else "",
         )
+    }
+
+    fun setListeningToVideo(enabled: Boolean) = callMpv("切换听视频") {
+        if (enabled) {
+            if (listeningVideoTrack == null) listeningVideoTrack = checkNotNull(MPVLib.getPropertyString("vid")) { "视频轨道尚未就绪" }
+            MPVLib.setPropertyString("vid", "no")
+        } else {
+            MPVLib.setPropertyString("vid", checkNotNull(listeningVideoTrack) { "听视频现场已结束" })
+            listeningVideoTrack = null
+        }
     }
 
     fun readTracks(): MpvPlayerTrackSnapshot = callMpv("读取媒体轨道") {

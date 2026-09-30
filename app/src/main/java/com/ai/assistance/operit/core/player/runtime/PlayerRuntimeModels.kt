@@ -115,6 +115,7 @@ internal data class PlayerRuntimePlaybackSnapshot(
     val fullVideoCacheFileBytes: Long = 0L,
     val fullVideoCacheExpectedBytes: Long? = null,
     val loadCommandId: Long = 0L,
+    val subtitleText: String = "",
 ) : Parcelable
 
 @Parcelize

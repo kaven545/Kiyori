@@ -84,7 +84,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
                 }
                 IconButton(onClick = {
                     nextMusicIndex(music.index, music.queue.size, if (music.repeat in setOf(MusicRepeatMode.ONE, MusicRepeatMode.SINGLE)) MusicRepeatMode.ALL else music.repeat)?.let(session::playMusicItem)
-                }, enabled = music.queue.isNotEmpty() && (music.index < music.queue.lastIndex || music.repeat != MusicRepeatMode.OFF), modifier = actionModifier, colors = colors) {
+                }, enabled = music.canNext(), modifier = actionModifier, colors = colors) {
                     Icon(Icons.Rounded.SkipNext, "下一首", iconModifier)
                 }
                 IconButton(onClick = onQueue, modifier = actionModifier, colors = colors) { Icon(Icons.AutoMirrored.Outlined.QueueMusic, "播放队列", iconModifier) }
@@ -109,7 +109,9 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     val projection = projectMusicSystem(state, music)
     val owns = projection.ownsRuntime
     val playing = projection.status == MusicSystemStatus.PLAYING
-    val pager = rememberPagerState { 2 }
+    val listening = request?.isVideoListening == true
+    val pager = rememberPagerState(initialPage = if (listening) 1 else 0) { 2 }
+    LaunchedEffect(request?.requestId) { if (listening) pager.scrollToPage(1) }
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(view, lifecycle, pager.currentPage, workspace.flag("lyric.keepAwake"), visible) {
@@ -148,6 +150,11 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
         Text(track?.artist ?: request?.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
     } }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, "返回音乐列表") } },
         actions = {
+            if (listening) {
+                val context = LocalContext.current
+                IconButton(enabled = !state.listeningTransition && state.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED,
+                    onClick = { com.ai.assistance.operit.ui.features.player.returnFromVideoListening(context, session) }) { Icon(Icons.Outlined.OndemandVideo, "返回视频") }
+            }
             IconButton(onClick = { timer = true }) { Icon(Icons.Outlined.Timer, "定时停止", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Tune, "播放器设置", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         })
@@ -167,8 +174,10 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
                 val previewLines = remember(lyric) { parseMusicLrc(lyric?.first.orEmpty()) }
                 val previewPosition = (if (owns) state.positionSeconds else music.positionSeconds) + workspace.number("lyric.offset", 0.0)
                 val preview = previewLines.lastOrNull { it.seconds <= previewPosition }?.text?.takeIf { it.isNotBlank() }
-                Text(preview ?: "向左滑动查看歌词", Modifier.padding(horizontal = 24.dp).clickable { scope.launch { pager.animateScrollToPage(1) } }, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text((if (listening) state.subtitleText.takeIf { it.isNotBlank() } else preview) ?: "向左滑动查看歌词", Modifier.padding(horizontal = 24.dp).clickable { scope.launch { pager.animateScrollToPage(1) } }, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        } else if (listening) {
+            VideoListeningLyrics(state, session, owns, workspace)
         } else {
             val lines = remember(lyric) { parseMusicLrc(lyric?.first.orEmpty()) }
             val translated = remember(lyric) { parseMusicLrc(lyric?.second.orEmpty()).associateBy { it.seconds } }
@@ -187,7 +196,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
         }
     }
     if (track?.localUri?.isNotBlank() == true) MusicLocalMatchControl(track, workspace)
-    (music.error ?: state.error.takeIf { owns })?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
+    (music.error ?: state.error.takeIf { owns } ?: state.companionError.takeIf { listening })?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
     Column(Modifier.padding(horizontal = 24.dp)) {
         val duration = if (owns) state.durationSeconds.coerceAtLeast(0.0) else track?.duration ?: 0.0
         val loadedRequestId = state.request?.requestId
@@ -211,15 +220,15 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
             Text(musicTime(duration), Modifier.weight(1f), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
+            IconButton(enabled = !listening, onClick = {
                 val next = session.music.value.repeat.next()
                 session.setMusicRepeat(next); modeNotice = next.label(); modeRevision++
             }) {
                 Icon(when (music.repeat) { MusicRepeatMode.ONE -> Icons.Outlined.RepeatOne; MusicRepeatMode.SHUFFLE -> Icons.Outlined.Shuffle; MusicRepeatMode.SINGLE -> Icons.Outlined.LooksOne; MusicRepeatMode.OFF -> Icons.AutoMirrored.Outlined.PlaylistPlay; MusicRepeatMode.ALL -> Icons.Outlined.Repeat }, "播放模式：${music.repeat.label()}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary), onClick = { session.playMusicItem(if (music.index > 0) music.index - 1 else music.queue.lastIndex) }, enabled = music.queue.isNotEmpty() && (music.index > 0 || music.repeat != MusicRepeatMode.OFF)) { Icon(Icons.Rounded.SkipPrevious, "上一首", Modifier.size(36.dp)) }
+            IconButton(colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary), onClick = { session.playMusicItem(if (music.index > 0) music.index - 1 else music.queue.lastIndex) }, enabled = music.canPrevious()) { Icon(Icons.Rounded.SkipPrevious, "上一首", Modifier.size(36.dp)) }
             IconButton(colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary), onClick = { toggleMusic(session) }, enabled = request != null && state.runtimeState != PlayerRuntimeState.CLOSING, modifier = Modifier.size(60.dp)) { Icon(if (music.resolving) Icons.Outlined.Close else if (projection.controls.canPause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (music.resolving) "取消解析" else if (projection.controls.canPause) "暂停" else "播放", Modifier.size(52.dp)) }
-            IconButton(colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary), onClick = { nextMusicIndex(music.index, music.queue.size, if (music.repeat in setOf(MusicRepeatMode.ONE, MusicRepeatMode.SINGLE)) MusicRepeatMode.ALL else music.repeat)?.let(session::playMusicItem) }, enabled = music.queue.isNotEmpty() && (music.index < music.queue.lastIndex || music.repeat != MusicRepeatMode.OFF)) { Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(36.dp)) }
+            IconButton(colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary), onClick = { nextMusicIndex(music.index, music.queue.size, if (music.repeat in setOf(MusicRepeatMode.ONE, MusicRepeatMode.SINGLE)) MusicRepeatMode.ALL else music.repeat)?.let(session::playMusicItem) }, enabled = music.canNext()) { Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(36.dp)) }
             IconButton(onClick = onQueue) { Icon(Icons.AutoMirrored.Outlined.QueueMusic, "播放队列", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }

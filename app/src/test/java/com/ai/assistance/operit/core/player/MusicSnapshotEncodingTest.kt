@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MusicSnapshotEncodingTest {
+    @Test(expected = IllegalArgumentException::class)
+    fun `temporary video authority cannot be persisted as ordinary music`() {
+        encodeMusicSnapshot(MusicPlaybackState(listOf(PlayerMediaRequest("video", "https://example.test/media", "Video",
+            source = PlayerMediaSource.MUSIC, isVideoListening = true))))
+    }
     private val item = PlayerMediaRequest("song", "content://audio/1", "中文歌曲", source = PlayerMediaSource.MUSIC,
         artist = "歌手", originalSource = "local:1", originalSourceType = "path")
 

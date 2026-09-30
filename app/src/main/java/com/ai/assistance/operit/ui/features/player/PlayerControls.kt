@@ -110,6 +110,7 @@ internal fun PlayerControls(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val context = androidx.compose.ui.platform.LocalContext.current
         val isPortrait = maxHeight > maxWidth
         val density = LocalDensity.current
         var topBarHeight by remember { mutableStateOf(0.dp) }
@@ -124,6 +125,7 @@ internal fun PlayerControls(
             onBack = onBack,
             onPanel = onPanel,
             onInteraction = onInteraction,
+            onListen = { openVideoListening(context, session) },
             modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = with(density) { it.height.toDp() } },
         )
         PlayerBottomControls(

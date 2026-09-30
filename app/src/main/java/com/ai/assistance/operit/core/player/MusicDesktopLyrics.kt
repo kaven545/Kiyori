@@ -82,7 +82,8 @@ internal class MusicDesktopLyrics(private val context: Context, private val play
                         }
                     }
                     val line = lines.value.lastOrNull { it.seconds <= projection.positionMillis / 1000.0 + config.offset }
-                    val text = failure.value ?: line?.text?.takeIf { it.isNotBlank() }?.let { original ->
+                    val listening = state.request?.isVideoListening == true
+                    val text = if (listening) state.subtitleText.ifBlank { "听视频 · 字幕间隙" } else failure.value ?: line?.text?.takeIf { it.isNotBlank() }?.let { original ->
                         if (config.translation) translations[line.seconds]?.text?.takeIf { it.isNotBlank() }?.let { "$original\n$it" } ?: original else original
                     } ?: track?.title.orEmpty()
                     try {

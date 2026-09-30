@@ -52,8 +52,8 @@ internal fun projectMusicSystem(state: PlayerSessionState, music: MusicPlaybackS
         canPlay = active && status in setOf(MusicSystemStatus.PAUSED, MusicSystemStatus.ERROR),
         canPause = active && status in setOf(MusicSystemStatus.CONNECTING, MusicSystemStatus.BUFFERING, MusicSystemStatus.PLAYING),
         canSeek = owns && failure == null && !music.ended && state.durationSeconds > 0 && !state.loading,
-        canPrevious = active && (music.index > 0 || music.repeat != MusicRepeatMode.OFF),
-        canNext = active && (music.index < music.queue.lastIndex || music.repeat != MusicRepeatMode.OFF),
+        canPrevious = active && music.canPrevious(),
+        canNext = active && music.canNext(),
     )
     val title = current?.title.orEmpty().ifBlank { "Kiyori 音乐" }
     val artist = current?.artist.orEmpty()

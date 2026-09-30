@@ -110,6 +110,21 @@ class PlayerChromeLayoutTest {
         }
     }
 
+    @Test fun listeningSubtitlePageRendersLongCueAndEmptyState() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val session = com.ai.assistance.operit.core.player.PlayerSession.getInstance(context)
+        val workspace = com.ai.assistance.operit.core.player.MusicWorkspace.getInstance(context)
+        for (text in listOf("", "在播放的同一时间轴上显示视频字幕。\n这是一段较长的双行字幕，用于检查窄屏和大字体下的排版。")) {
+            renderPolish(if (text.isEmpty()) "listening-empty" else "listening-cue", 320, 420) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                com.ai.assistance.operit.ui.features.toolbox.VideoListeningLyrics(
+                    PlayerSessionState(subtitleTracks = listOf(com.ai.assistance.operit.core.player.PlayerTrack(1, "简体中文", "zh", true)),
+                        selectedSubtitleTrackId = 1, subtitleText = text), session, true, workspace)
+                }
+            }
+        }
+    }
+
     private fun renderPolish(name: String, width: Int, height: Int, content: @Composable () -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val view = ComposeView(controller.get())

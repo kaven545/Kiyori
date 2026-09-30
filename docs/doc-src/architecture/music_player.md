@@ -1,5 +1,27 @@
 # Kiyori 内置音乐播放器架构与移植方案
 
+## 视频收听与字幕投影
+
+视频耳机入口复用 `PlayerSession` 和 `MusicSongPage`，不创建第二播放器或音乐曲库记录。
+`isVideoListening` 标识临时条目：原媒体请求保留 headers、WebSession、独立音轨、load 身份，
+mpv 命令确认 `vid=no` 后才进入 `AUDIO_ONLY` 并由 UI 导航至原音乐宿主。
+Surface 沿原 lease 分离，返回视频必须等待分离完成；恢复原视频轨道后重新获取全屏 Surface。
+普通视频重选必须重新加载，不能把相同 requestId 的听视频现场误当成普通画面复用。
+
+听视频保留原视频队列，音乐投影只有当前一项、单次播放；之前的音乐队列保存为挂起状态，
+返回/关闭时恢复。临时条目不能进入音乐快照编码，也不能插队或重排，不能被普通 `playMusic`
+重新解释为缺少授权的直链；重新选择真实音乐仍沿原解析链。听视频改速不写入独立音乐倍速偏好。
+
+歌词消费 mpv `sub-text`，通过原 250ms 播放快照传输，仅收听期间读取，最多 16 Ki 字符/当前句。
+当前字幕随 mpv 的暂停、seek 和字幕延迟更新，seek 待确认时清空旧句。歌曲页和桌面歌词共用这一事实，
+不复制完整字幕库；图片字幕/烧录文字没有文本转换能力。无内嵌字幕且请求含在线来源时，沿原字幕
+下载/导入生命周期选择中文优先轨道；取消与 requestId 校验阻止迟到结果污染下个媒体。
+通知点击进入现有音乐宿主，音频焦点、停止、暂停仍归 `MusicPlaybackService`。
+
+本次内部 Binder 接口在原 AIDL 末尾追加切换命令，携带 runtime generation 和 loadCommandId；
+前后台进程同 APK 更新，无外部公开调用者，不改变持久格式。设备上的字幕解码、焦点与 Surface
+交接仍须独立验证，详见[视频专项](../../TODO/kiyori_browser_product_completion/22_video_player_experience.md)。
+
 ## AI 音乐脚本与能力桥
 
 `examples/music.ts` 是内置 `music` 脚本的源码，编译后的 `examples/music.js` 与

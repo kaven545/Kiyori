@@ -69,6 +69,11 @@ internal fun PlayerScreen(
     var showPlaybackLog by remember { mutableStateOf(false) }
     var activePanel by remember { mutableStateOf<PlayerPanel?>(null) }
     val companions by session.companions.state.collectAsState()
+    LaunchedEffect(state.companionError) {
+        state.companionError?.takeIf { activePanel == null }?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     var preparationVisible by remember(state.request?.requestId) { mutableStateOf(false) }
     var batteryAndTime by remember { mutableStateOf(readBatteryAndTime(context)) }
     var networkSpeedBytesPerSecond by remember { mutableLongStateOf(0L) }

@@ -12,6 +12,9 @@ internal fun isPlayerGestureStartAllowed(y: Float, height: Int, topGuard: Float,
 
 /** 缓存是实际读取范围，不是从零开始的下载百分比；拖动草稿不能改变缓存起点。 */
 internal fun playerBufferedFractionRange(state: com.ai.assistance.operit.core.player.PlayerSessionState): ClosedFloatingPointRange<Float>? {
+    // file/content/本地路径已具备完整文件；解复用器的预读水位不代表下载缓存。
+    val uri = state.request?.uri ?: return null
+    if (uri.startsWith("file:", true) || uri.startsWith("content:", true) || uri.startsWith("/")) return null
     val duration = state.durationSeconds
     if (!duration.isFinite() || duration <= 0 || state.seeking || state.pendingSeekTargetSeconds != null) return null
     val start = if (state.fullVideoCacheComplete) state.fullVideoCacheStartSeconds else state.positionSeconds

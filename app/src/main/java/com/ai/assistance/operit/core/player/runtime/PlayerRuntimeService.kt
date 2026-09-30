@@ -240,6 +240,7 @@ internal class PlayerRuntimeService : Service() {
                                 fullVideoCacheStartSeconds = progress.fullVideoCacheStartSeconds,
                                 fullVideoCacheEndSeconds = progress.fullVideoCacheEndSeconds,
                                 bufferedPositionSeconds = progress.bufferedPositionSeconds,
+                                subtitleText = progress.subtitleText,
                                 fullVideoCachePhase = progress.fullVideoCachePhase,
                                 fullVideoCacheReason = progress.fullVideoCacheReason,
                                 fullVideoCacheStateEvidence =
@@ -553,6 +554,14 @@ internal class PlayerRuntimeService : Service() {
             override fun setVolume(runtimeGeneration: Long, commandId: Long, volume: Double) {
                 if (!volume.isFinite() || volume !in 0.0..1.0) return
                 postSimpleCommand(runtimeGeneration, commandId, "设置音乐音量") { setVolume(volume) }
+            }
+
+            override fun setListeningToVideo(runtimeGeneration: Long, commandId: Long, loadCommandId: Long, enabled: Boolean) {
+                postCommand(runtimeGeneration, commandId, "切换听视频") {
+                    check(loadCommandId == currentLoadCommandId && loadCommandId > 0) { "媒体已切换，请重新操作" }
+                    requireNotNull(engine).setListeningToVideo(enabled)
+                    emitCommandCompleted(commandId)
+                }
             }
 
             override fun setSpeed(

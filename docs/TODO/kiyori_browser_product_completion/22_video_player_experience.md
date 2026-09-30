@@ -6,6 +6,28 @@ baseline: 4df86870cd41b0998128f9715a5c5d4ce163052e
 
 # 视频播放器功能对照与原创界面方案
 
+## 第四轮：轻提示、悬浮窗与听视频
+
+- 2026-10-01，基线 `main@0b1e213e`，起点工作区干净；用户授权本轮完成后全部提交推送。
+- 手势提示：双击播放/暂停取消中心文字；长按与进度/音量/亮度滑动抬手立即清空，系统接管、锁定、弹层和换片同样清空。长按加速转滑动先恢复原速再定位。
+- 本地进度：file/content/绝对路径隐藏缓存段，网络视频继续显示实际缓存范围，不创建新请求。
+- 悬浮窗：白色无衬底图标、圆角主播放、紧凑 40dp 工具行、子页顶部返回，流媒体未就绪及无时长时禁用无效动作。切集重置菜单和草稿。
+- 听视频：顶部耳机与小窗工具复用同一 mpv、同一 load 和媒体授权；内部命令带 generation/load，确认后由 UI 导航到原音乐歌曲页。Surface 先分离，返回原视频轨道后再获取全屏画面。
+- 字幕：原选轨优先，已有轨道未开启时启用；无内嵌且有在线来源时中文优先加载。歌词页与桌面歌词消费当前 `sub-text`，随视频时钟/字幕延迟同步，不按标题搜索歌曲、不做 OCR/转录。无字幕、字幕间隙和失败有明确文案。
+- 状态审查：临时音乐条目只含当前视频，单次播放，禁用音乐上下首/插队/重排，不写音乐快照；返回/关闭恢复原音乐队列为挂起状态。视频重选不复用已关闭画面的现场，通知打开现成音乐页面，改速不污染普通音乐倍速偏好。
+- 子页审查覆盖字幕/音轨导入移除、同步、弹幕过滤与网络源、队列搜索/章节、下载、倍速、自定义输入、超分、诊断复制导出和设置复用；修正换片后面板路由/搜索草稿残留，没有引入新设置所有者。
+- 正式语义同步 [视频指南](../../user-guide/video_player.md)、[播放器架构](../../doc-src/dev-core/PLAYER_ARCHITECTURE.md) 和[音乐架构](../../doc-src/architecture/music_player.md)。内部 Binder 末尾追加方法，同 APK 双进程更新，无持久化迁移；回滚以本轮提交为单位。
+- 验收采用相关 JVM/Compose、文档检查、正式准备、串行 Debug 构建及候选提交克隆。播放器 Surface/后台焦点/真实字幕与系统边缘手势保留 `verification_pending`，不操作设备。
+
+### 第四轮验证记录
+
+- 最终定向 JVM/Compose 为 20 suites / 171 tests，0 failures / errors / skipped；覆盖播放器布局/策略、音乐状态/快照、运行时协议、Surface 租约及新增听视频策略。命令为 `./gradlew.bat :app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.player.*' --tests 'com.ai.assistance.operit.core.player.Music*Test' --tests 'com.ai.assistance.operit.core.player.runtime.PlayerRuntime*' --tests 'com.ai.assistance.operit.core.player.PlayerSurfaceLease*' --tests 'com.ai.assistance.operit.core.player.PlayerListening*' --no-daemon --console=plain`。随后新增的无时长入口 guard 与 mpv 轨道判空由最终编译构建检查；JVM 不验证原生切轨。
+- 中间编译发现跨文件图标可见性和测试夹具多余泛型参数，均已修复，失败轮次不算通过。
+- 已核对 640px 横屏和 320×180/1.5x 小窗实际 Compose 输出。字幕页增加长句/空态渲染，使用音乐 Surface 背景；输出位于 `app/build/outputs/player-layout-qa/`，不提交。
+- 文档检查 549 文件、0 问题，formal readiness 和空白差异检查通过；精确允许清单 34 个文件，无 APK/临时脚本/私密配置，terminal gitlink 不变。
+- 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 2m 20s`，239 tasks；播放器 native、唯一启动器和脚本代理打包检查通过。2026-10-01 01:39:15 +08:00 APK 为 `com.kiyori / 0.1.0 (45)`、596,569,921 bytes，SHA-256 `85ff90a4eea684f0edc0b41a424226da728edf0d3d0d3652547e1bd3dd1b6d3c`；Debug v2 单 signer 与 `zipalign -c -P 16 4` 通过。
+- 设备验收仍为 `verification_pending`：长按转滑动/系统取消、真实内嵌/外挂/在线字幕、后台通知焦点、锁屏、重复听视频与返回、悬浮/全屏 Surface、无时长流，以及诊断复制导出/SAF 下载需实际设备验证。未安装 APK 或发布 Release。
+
 ## 第三轮精修计划
 
 - 基线 `main@f12dede3e`，工作区干净；范围为全屏弹层、诊断、控件、系统边缘手势与缓存进度，继续复用唯一 PlayerSession/mpv。

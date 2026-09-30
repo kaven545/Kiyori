@@ -17,6 +17,14 @@ internal data class MusicPlaybackState(
 
 internal enum class MusicRepeatMode { OFF, ONE, ALL, SHUFFLE, SINGLE }
 
+internal fun MusicPlaybackState.canPrevious() = queue.isNotEmpty() && queue.getOrNull(index)?.isVideoListening != true && (index > 0 || repeat != MusicRepeatMode.OFF)
+internal fun MusicPlaybackState.canNext() = queue.isNotEmpty() && queue.getOrNull(index)?.isVideoListening != true && (index < queue.lastIndex || repeat != MusicRepeatMode.OFF)
+
+internal fun canListenToVideo(state: PlayerSessionState): Boolean = state.hasMedia && !state.loading &&
+    state.error == null && state.audioTracks.isNotEmpty() && !state.listeningTransition &&
+    state.presentation in setOf(PlayerPresentation.FULLSCREEN_PLAYER, PlayerPresentation.FLOATING_PLAYER) &&
+    state.runtimeState == PlayerRuntimeState.ACTIVE
+
 internal fun MusicRepeatMode.next(): MusicRepeatMode = when (this) {
     MusicRepeatMode.OFF -> MusicRepeatMode.ALL
     MusicRepeatMode.ALL -> MusicRepeatMode.SHUFFLE

@@ -69,7 +69,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(music.queue.getOrNull(music.index)?.requestId) {
-        if (MusicWorkspace.track(music.queue.getOrNull(music.index))?.localUri?.isNotBlank() == true) detail = true
+        if (music.queue.getOrNull(music.index)?.isVideoListening == true || MusicWorkspace.track(music.queue.getOrNull(music.index))?.localUri?.isNotBlank() == true) detail = true
     }
     var queue by remember { mutableStateOf(false) }
     var localQuery by rememberSaveable { mutableStateOf("") }

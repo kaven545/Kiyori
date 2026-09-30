@@ -25,6 +25,7 @@ internal enum class PlayerRuntimeCommandType {
     THUMBNAIL,
     SCREENSHOT,
     CLOSE,
+    SET_LISTENING_TO_VIDEO,
 }
 
 internal data class PlayerRuntimeEventCursor(

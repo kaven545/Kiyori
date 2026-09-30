@@ -420,6 +420,8 @@ internal data class PlayerMediaRequest(
     val downloadMimeType: String? = null,
     // 在线剧集仅在实际切集时解析临时地址；不预取整季，也不持久化闭包或签名 URL。
     val resolveForPlayback: (suspend () -> PlayerMediaRequest)? = null,
+    // 听视频沿用当前加载和授权，仅当前进程有效，不进入音乐恢复文件。
+    val isVideoListening: Boolean = false,
 ) {
     init {
         require(requestId.isNotBlank()) { "Player request ID is blank" }
@@ -488,6 +490,8 @@ internal data class PlayerSessionState(
     val subtitleTracks: List<PlayerTrack> = emptyList(),
     val selectedAudioTrackId: Int? = null,
     val selectedSubtitleTrackId: Int? = null,
+    val subtitleText: String = "",
+    val listeningTransition: Boolean = false,
     val subtitleDelaySeconds: Double = 0.0,
     val audioDelaySeconds: Double = 0.0,
     val companionError: String? = null,
@@ -609,6 +613,7 @@ internal fun resolvePlayerOpenTransition(
     }
     if (
         current.request?.requestId == request.requestId &&
+            current.request.isVideoListening == request.isVideoListening &&
             current.runtimeState != PlayerRuntimeState.DEAD &&
             current.error == null
     ) {
