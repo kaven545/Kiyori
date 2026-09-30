@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,18 +140,20 @@ internal fun PlayerControls(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isPortrait = maxHeight > maxWidth
+        val density = LocalDensity.current
+        var topBarHeight by remember { mutableStateOf(0.dp) }
+        var bottomBarHeight by remember { mutableStateOf(0.dp) }
         PlayerTopControls(
             state = state,
             networkSpeedBytesPerSecond = networkSpeedBytesPerSecond,
             batteryText = batteryText,
             clockText = clockText,
-            session = session,
             settings = settings,
             isPortrait = isPortrait,
             onBack = onBack,
             onPanel = onPanel,
             onInteraction = onInteraction,
-            onPopupVisibilityChanged = onPopupVisibilityChanged,
+            modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = with(density) { it.height.toDp() } },
         )
         PlayerBottomControls(
             state = state,
@@ -162,15 +165,17 @@ internal fun PlayerControls(
             onInteraction = onInteraction,
             onPopupVisibilityChanged = onPopupVisibilityChanged,
             onSeekInteractionChanged = onSeekInteractionChanged,
+            modifier = Modifier.onSizeChanged { bottomBarHeight = with(density) { it.height.toDp() } },
         )
-        PlayerSideActions(
+        PlayerAuxiliaryControls(
+            topBarHeight = topBarHeight,
+            bottomBarHeight = bottomBarHeight,
             settings = settings,
             downloadEnabled = state.request?.source == PlayerMediaSource.BROWSER_CANDIDATE,
             onScreenshot = onScreenshot,
             onLock = { onLockChanged(true) },
             onDownload = onDownload,
             onInteraction = onInteraction,
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
         )
     }
 }
@@ -178,7 +183,7 @@ internal fun PlayerControls(
 @Composable
 internal fun Anime4KTextControl(
     mode: Anime4KMode,
-    session: PlayerSession,
+    onModeSelected: (Anime4KMode) -> Unit,
     onInteraction: () -> Unit,
     onPopupVisibilityChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -190,7 +195,8 @@ internal fun Anime4KTextControl(
         onPopupVisibilityChanged(value)
         onInteraction()
     }
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    // 本控件必须自带边界。内部填满的是点击热区，不能继承整块播放器的最大约束。
+    Box(modifier = modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Column(
             modifier =
                 Modifier
@@ -231,7 +237,7 @@ internal fun Anime4KTextControl(
             fixedHeight = true,
             showScrollHint = true,
         ) { position ->
-            Anime4KMode.entries.getOrNull(position)?.let(session::setAnime4KMode)
+            Anime4KMode.entries.getOrNull(position)?.let(onModeSelected)
             setExpanded(false)
         }
     }
