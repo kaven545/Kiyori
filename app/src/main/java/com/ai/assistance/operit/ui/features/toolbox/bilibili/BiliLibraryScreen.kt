@@ -32,14 +32,14 @@ import kotlinx.coroutines.launch
 /** bilibilias 用户首页/内容列表的原生移植，颜色、导航和登录沿用 Kiyori。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BiliLibraryScreen(onBack: () -> Unit) {
+internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val active = LocalIsCurrentScreen.current
     val scope = rememberCoroutineScope()
     val accountRepository = remember { BilibiliAccountRepository.getInstance(context) }
     val account by accountRepository.account.collectAsState()
     val api = remember { BiliLibraryApi(BangumiApi.getInstance(context)) }
-    val controller = remember { BiliLibraryController(scope, api::page) }
+    val controller = remember { BiliLibraryController(scope, api::page).apply { activate(false) } }
     val state by controller.state.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
@@ -56,6 +56,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
     var keyword by rememberSaveable { mutableStateOf("") }
     var submittedKeyword by rememberSaveable { mutableStateOf("") }
     var searchReturnTarget by rememberSaveable { mutableStateOf("") }
+    SideEffect { onRootChanged(target.isBlank() && !searching && state.shelf == null && commentsPart == null) }
     val searchController = remember { BiliVideoSearchController(scope, api::search) }
     val searchState by searchController.state.collectAsState()
     val searchGridState = rememberLazyGridState()
@@ -74,9 +75,13 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
     LaunchedEffect(searching, target, active) {
         if (searching && target.isBlank() && active && submittedKeyword.isBlank()) searchFocus.requestFocus()
     }
-    LaunchedEffect(accountLoaded, account, active) {
+    LaunchedEffect(accountLoaded, account) {
         searchController.cancel()
-        if (accountLoaded && active && submittedKeyword.isNotBlank()) searchController.search(submittedKeyword)
+        if (accountLoaded && submittedKeyword.isNotBlank()) searchController.search(submittedKeyword, active && searching && target.isBlank())
+    }
+    LaunchedEffect(active, searching, target) {
+        if (!active || !searching || target.isNotBlank()) searchController.cancel()
+        else if (!searchState.loaded && submittedKeyword.isNotBlank()) searchController.load()
     }
     var accountError by remember { mutableStateOf<String?>(null) }
     var ownerUid by rememberSaveable { mutableLongStateOf(-1) }
@@ -113,10 +118,11 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
         if (savedShelf.isNotBlank() && uid > 0) controller.open(BiliShelf.valueOf(savedShelf),
             savedFolder.takeIf { it > 0 }?.let { BiliItem("folder:$it", "收藏夹", "", "", folderId = it) })
     }
-    LaunchedEffect(active) {
-        if (!active) { controller.cancel(); login = false }
-        else if (state.shelf != null && !state.loaded) controller.load()
+    LaunchedEffect(active, searching, target) {
+        controller.activate(active && !searching && target.isBlank())
+        if (!active) login = false
     }
+    DisposableEffect(Unit) { onDispose { controller.cancel(); searchController.cancel() } }
     LaunchedEffect(target, detailVersion, active, accountLoaded, account?.verifiedAt) {
         if (target.isBlank() || !active || !accountLoaded) return@LaunchedEffect
         detail = null; detailError = null
@@ -146,7 +152,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
     }
     Scaffold(topBar = {
         if (searching && target.isBlank()) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", searchFocus, ::back, ::submitSearch)
-        else BiliTopBar(if (target.isNotBlank()) "视频详情" else state.folder?.title ?: state.shelf?.label ?: "哔哩视频", ::back) {
+        else BiliTopBar(if (target.isNotBlank()) "视频详情" else state.folder?.title ?: state.shelf?.label ?: "哔哩哔哩 · 我的", ::back) {
             IconButton(onClick = openDownloads) { Icon(Icons.Outlined.Download, "下载", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Download)) }
             IconButton(onClick = { if (!searching) searchReturnTarget = target; target = ""; searching = true }) { Icon(Icons.Outlined.Search, "搜索视频", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Search)) }
         }
@@ -158,7 +164,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                     val current = detail
                     if (current != null) key(target, account?.uid, account?.verifiedAt) {
                         detailState.SaveableStateProvider(detailStateKey) {
-                            BiliDetailContent(current, api, active, onDownloads = openDownloads, onComments = { commentsPart = it })
+                            BiliDetailContent(current, api, active, onDownloads = openDownloads, onComments = { commentsPart = it }, onSeason = { target = "ss$it" })
                         }
                     } else if (detailError != null) BiliError(detailError!!) { detailVersion++ }
                     else CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -191,7 +197,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit) {
                     item { BiliParseField(input, { input = it }, onSubmit = ::parseInput) }
                     item {
                         Text("我的内容", style = MaterialTheme.typography.titleMedium)
-                        Text("与设置、哔哩番剧及默认配置的 AI 工具包共用账号", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("与设置及默认配置的 AI 工具包共用账号", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(BiliShelf.entries.chunked(2)) { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

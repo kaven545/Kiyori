@@ -240,7 +240,6 @@ object ScreenRouteRegistry {
             hostEntryDefinition(
                 entryId = "toolbox.bilibili_bangumi",
                 screen = Screen.BilibiliBangumi,
-                surface = NavigationSurface.TOOLBOX,
                 titleResId = R.string.bilibili_bangumi_title,
                 descriptionResId = R.string.bilibili_bangumi_description,
                 icon = Icons.Default.LiveTv,
@@ -249,11 +248,19 @@ object ScreenRouteRegistry {
             hostEntryDefinition(
                 entryId = "toolbox.bilibili_library",
                 screen = Screen.BilibiliLibrary,
-                surface = NavigationSurface.TOOLBOX,
                 titleResId = R.string.bilibili_library_title,
                 descriptionResId = R.string.bilibili_library_description,
                 icon = Icons.Default.VideoLibrary,
                 order = 96
+            ),
+            hostEntryDefinition(
+                entryId = "toolbox.bilibili",
+                screen = Screen.Bilibili,
+                surface = NavigationSurface.TOOLBOX,
+                titleResId = R.string.bilibili_title,
+                descriptionResId = R.string.bilibili_description,
+                icon = Icons.Default.VideoLibrary,
+                order = 95
             ),
             hostEntryDefinition(
                 entryId = "toolbox.ffmpeg_toolbox",

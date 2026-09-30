@@ -25,7 +25,7 @@ Cookie 仅保留 `SESSDATA / bili_jct / DedeUserID / DedeUserID__ckMd5 / sid`，
 
 ## 登录协议与生命周期
 
-[哔哩视频](bilibili_library.md)与设置复用同一登录弹窗和账号；账号变更清理列表代际。
+[哔哩哔哩模块](bilibili_library.md)的五个栏目与设置复用同一登录弹窗和账号；账号变更清理列表代际。
 账号列表只读，不执行点赞、投币、收藏或历史删除等远端写操作。
 
 原生[哔哩番剧](bilibili_bangumi.md)及选择设置账号的 ToolPkg 宿主通过 `credentialForNativeRequest` 读取当前凭据，仅发送到固定官方 API；未登录返回空凭据用于公开浏览，已失效账号明确报错。

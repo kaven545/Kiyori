@@ -40,6 +40,18 @@ class ToolboxPreferencesTest {
 
     @After fun close() = runBlocking { scope.cancel(); job.join() }
 
+    @Test fun `bilibili migration commits merged references before first emission`() = runBlocking {
+        store.edit {
+            it[stringPreferencesKey("favorites")] = "[\"toolbox.bilibili_bangumi\",\"other\",\"toolbox.bilibili_library\"]"
+            it[stringPreferencesKey("tool_colors")] = "{\"toolbox.bilibili_library\":\"BROWSER\"}"
+        }
+        val value = preferences.data.first()
+        assertEquals(listOf("toolbox.bilibili", "other"), value.favorites)
+        assertEquals("BROWSER", value.colors["toolbox.bilibili"])
+        assertFalse(store.data.first()[stringPreferencesKey("favorites")]!!.contains("bilibili_bangumi"))
+        assertEquals(value, preferences.data.first())
+    }
+
     @Test fun `old favorites and collapse data remain readable without category order key`() = runBlocking {
         val disk = PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("toolbox.preferences_pb") }
         disk.edit {

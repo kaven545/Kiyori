@@ -12,16 +12,16 @@ import org.junit.Test
 
 class ToolboxCatalogTest {
     @Test fun bilibiliLibraryIsSearchableContentTool() {
-        val item = buildToolboxCatalog(listOf(entry("toolbox.bilibili_library"))).single { it.id == "toolbox.bilibili_library" }
+        val item = buildToolboxCatalog(listOf(entry("toolbox.bilibili"))).single { it.id == "toolbox.bilibili" }
         assertEquals(ToolboxCategory.CONTENT, item.category)
         assertTrue(item.matches("字幕 下载"))
         assertTrue(item.matches("bilibilias"))
     }
     @Test fun `bangumi uses registered content entry and appears in toolbox search`() {
-        val tools = buildToolboxCatalog(listOf(entry("toolbox.bilibili_bangumi")))
-        val item = tools.single { it.id == "toolbox.bilibili_bangumi" }
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.bilibili")))
+        val item = tools.single { it.id == "toolbox.bilibili" }
         assertEquals(ToolboxCategory.CONTENT, item.category)
-        assertEquals("哔哩番剧", item.title)
+        assertEquals("哔哩哔哩", item.title)
         assertTrue(item.matches("B站"))
         assertTrue(item.matches("番剧 搜索"))
         assertNotNull(item.entry)

@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,7 +52,7 @@ import kotlinx.coroutines.launch
 /** 对照 xiaomiao-player 的番剧页面结构移植；沿用 Kiyori 主题、路由与唯一播放器。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BangumiScreen(onBack: () -> Unit) {
+internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val active = LocalIsCurrentScreen.current
     val api = remember { BangumiApi.getInstance(context) }
@@ -63,10 +64,12 @@ internal fun BangumiScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
-    val home = remember { BangumiPager(scope) }
-    val search = remember { BangumiPager(scope) }
-    val index = remember { BangumiPager(scope) }
+    val home = remember { BangumiPager(scope).apply { activate(false) } }
+    val search = remember { BangumiPager(scope).apply { activate(false) } }
+    val index = remember { BangumiPager(scope).apply { activate(false) } }
     var route by rememberSaveable { mutableStateOf("home") }
+    var resourceTarget by rememberSaveable { mutableStateOf("") }
+    SideEffect { onRootChanged(route == "home" && resourceTarget.isBlank()) }
     var parent by rememberSaveable { mutableStateOf("home") }
     var seasonId by rememberSaveable { mutableLongStateOf(0) }
     var episodeRef by rememberSaveable { mutableStateOf(false) }
@@ -82,6 +85,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
     var timelineError by remember { mutableStateOf<String?>(null) }
     var timelineLoading by remember { mutableStateOf(true) }
     var timelineVersion by remember { mutableIntStateOf(0) }
+    var timelineLoadedKey by remember { mutableStateOf("") }
     var filterVersion by remember { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<BangumiSeason?>(null) }
     var detailError by remember { mutableStateOf<String?>(null) }
@@ -101,6 +105,15 @@ internal fun BangumiScreen(onBack: () -> Unit) {
     val homeScroll = rememberLazyGridState()
     val indexScroll = rememberLazyGridState()
     val searchScroll = rememberLazyGridState()
+    val detailHolder = rememberSaveableStateHolder()
+    val detailStateKey = "$seasonId:$episodeRef:${account?.uid}:${account?.verifiedAt}"
+    DisposableEffect(detailStateKey) { onDispose { detailHolder.removeState(detailStateKey) } }
+    LaunchedEffect(active, route, resourceTarget) {
+        home.activate(active && route == "home" && resourceTarget.isBlank())
+        search.activate(active && route == "search" && resourceTarget.isBlank())
+        index.activate(active && route == "index" && resourceTarget.isBlank())
+    }
+    DisposableEffect(Unit) { onDispose { home.activate(false); search.activate(false); index.activate(false) } }
     fun back() {
         focus.clearFocus()
         playGeneration++; playJob?.cancel(); playing = false
@@ -152,22 +165,24 @@ internal fun BangumiScreen(onBack: () -> Unit) {
     LaunchedEffect(accountLoaded, account) {
         if (!accountLoaded) return@LaunchedEffect
         playGeneration++; playJob?.cancel(); playing = false
+        days = emptyList(); timelineLoadedKey = ""; timelineError = null
         home.reset(api::recommend)
         if (submittedKeyword.isNotBlank()) { val query = submittedKeyword; search.reset { api.search(query, it) } }
         if (selected.isNotEmpty()) { val params = selected; index.reset { api.index(it, params) } }
     }
     LaunchedEffect(active) { if (!active) { playGeneration++; playJob?.cancel(); playing = false; linkJob?.cancel(); login = false } }
-    LaunchedEffect(timelineVersion, accountLoaded, account, active) {
-        if (!accountLoaded || !active) return@LaunchedEffect
+    LaunchedEffect(timelineVersion, accountLoaded, account, active, route, resourceTarget) {
+        if (!accountLoaded || !active || route != "home" || resourceTarget.isNotBlank()) return@LaunchedEffect
+        val key = "${account?.uid}:${account?.valid}:${account?.verifiedAt}:$timelineVersion"
+        if (timelineLoadedKey == key) return@LaunchedEffect
         timelineLoading = true; timelineError = null
-        days = emptyList()
-        try { days = api.timeline(); dayIndex = days.indexOfFirst { it.today }.coerceAtLeast(0) }
+        try { days = api.timeline(); dayIndex = days.indexOfFirst { it.today }.coerceAtLeast(0); timelineLoadedKey = key }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) { timelineError = bangumiError(error) }
         finally { timelineLoading = false }
     }
-    LaunchedEffect(route, filterVersion) {
-        if (route != "index" || filters.isNotEmpty()) return@LaunchedEffect
+    LaunchedEffect(route, filterVersion, active) {
+        if (!active || route != "index" || filters.isNotEmpty()) return@LaunchedEffect
         filtersLoading = true; filtersError = null
         try {
             filters = api.conditions().filter { it.field.isNotBlank() && it.values.isNotEmpty() }
@@ -184,7 +199,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
         catch (error: CancellationException) { throw error }
         catch (error: Exception) { detailError = bangumiError(error) }
     }
-    BackHandler(enabled = active && !login) { back() }
+    BackHandler(enabled = active && !login && resourceTarget.isBlank()) { back() }
     fun play(ep: BangumiEpisode) {
         val season = detail ?: return
         if (playing) return
@@ -222,9 +237,16 @@ internal fun BangumiScreen(onBack: () -> Unit) {
             finally { if (generation == playGeneration) playing = false }
         }
     }
+    if (resourceTarget.isNotBlank()) {
+        BiliResourceScreen(resourceTarget) { resourceTarget = "" }
+        return
+    }
     Scaffold(modifier = Modifier.fillMaxSize(), snackbarHost = { SnackbarHost(snackbar) }, topBar = {
         if (route == "search") BiliSearchTopBar(keyword, { keyword = it }, "搜索番剧", searchFocus, ::back, ::submitSearch)
-        else BiliTopBar(when (route) { "index" -> "索引"; "detail" -> if (allEpisodes) "全部剧集" else "番剧详情"; else -> "哔哩番剧" }, ::back) {
+        else BiliTopBar(when (route) { "index" -> "索引"; "detail" -> if (allEpisodes) "全部剧集" else "番剧详情"; else -> "哔哩哔哩 · 番剧" }, ::back) {
+            if (route == "detail") IconButton(onClick = { resourceTarget = (if (episodeRef) "ep" else "ss") + seasonId }) {
+                Icon(Icons.Outlined.Download, "资源、下载与评论", tint = kiyoriIconColor(Icons.Outlined.Download))
+            }
             IconButton(onClick = { route = "search" }) {
                 Icon(Icons.Outlined.Search, "搜索番剧", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Search))
             }
@@ -237,13 +259,13 @@ internal fun BangumiScreen(onBack: () -> Unit) {
                 "detail" -> {
                     val season = detail
                     if (season == null) BangumiStatus(detailError, detailError == null) { detailVersion++ }
-                    else BangumiDetail(season, allEpisodes, { allEpisodes = true }, reverse, { reverse = !reverse },
+                    else detailHolder.SaveableStateProvider(detailStateKey) { BangumiDetail(season, allEpisodes, { allEpisodes = true }, reverse, { reverse = !reverse },
                         descriptionExpanded, { descriptionExpanded = !descriptionExpanded }, quality, { quality = it },
                         { id -> if (id != season.card.id) {
                             playGeneration++; playJob?.cancel(); playing = false
                             detail = null; detailError = null; seasonId = id; episodeRef = false
                             allEpisodes = false; reverse = false; descriptionExpanded = false
-                        } }, ::play)
+                        } }, ::play) }
                 }
                 else -> {
                     val pager = when (route) { "search" -> search; "index" -> index; else -> home }
@@ -253,7 +275,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
                         val info = scroll.layoutInfo
                         info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
                     } }
-                    LaunchedEffect(nearEnd, state.page, route) { if (nearEnd && state.started) pager.loadMore() }
+                    LaunchedEffect(nearEnd, state.page, route, active) { if (active && nearEnd && state.started) pager.loadMore() }
                     PullToRefreshBox(isRefreshing = state.loading && state.items.isNotEmpty(), onRefresh = {
                         pager.refresh(); if (route == "home") timelineVersion++
                     }) {
@@ -378,7 +400,7 @@ private fun BangumiPoster(card: BangumiCard, modifier: Modifier = Modifier) {
 
 /** 紧凑视觉高度随字体增长；每行仍留出间隔，不裁切大字号或中文上下沿。 */
 @Composable
-private fun BangumiChoiceChip(selected: Boolean, label: String, onClick: () -> Unit) {
+internal fun BangumiChoiceChip(selected: Boolean, label: String, onClick: () -> Unit) {
     Surface(modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(999.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,

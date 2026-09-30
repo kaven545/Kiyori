@@ -3,6 +3,8 @@ package com.ai.assistance.operit.ui.features.toolbox.bilibili
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,7 +33,8 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: Boolean, onDownloads: () -> Unit, onComments: (BiliPart) -> Unit) {
+internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: Boolean, onDownloads: () -> Unit,
+    onComments: (BiliPart) -> Unit, onSeason: ((Long) -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val actions = remember { BiliLibraryActions(context.applicationContext, api) }
@@ -130,6 +133,15 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     onTextLayout = { if (!expanded) descriptionOverflow = it.hasVisualOverflow }) }
                 if (expanded || descriptionOverflow) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起简介" else "展开简介", fontSize = 12.sp) }
+            }
+        }
+        if (detail.seasons.size > 1 && onSeason != null) item {
+            Text("系列作品", style = MaterialTheme.typography.titleSmall)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(detail.seasons, key = { it.id }) { season ->
+                    FilterChip(selected = season.id == detail.seasonId, onClick = { if (season.id != detail.seasonId) onSeason(season.id) },
+                        label = { Text(season.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.widthIn(max = 180.dp))
+                }
             }
         }
         if (part == null) item { Text("该内容没有可用分集", color = MaterialTheme.colorScheme.error) }

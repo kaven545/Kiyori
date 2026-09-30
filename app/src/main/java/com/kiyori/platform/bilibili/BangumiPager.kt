@@ -20,6 +20,17 @@ internal class BangumiPager(private val scope: CoroutineScope) {
     private var job: Job? = null
     private var generation = 0L
     private var failedRefresh = false
+    private var active = true
+    private var pending = false
+    fun activate(value: Boolean) {
+        active = value
+        if (!value) {
+            generation++
+            if (mutable.value.loading) pending = true
+            job?.cancel()
+            mutable.value = mutable.value.copy(loading = false)
+        } else if (pending) load(refresh = failedRefresh || mutable.value.page == 0)
+    }
     fun reset(loader: suspend (Int) -> BangumiPage) {
         generation++
         job?.cancel()
@@ -39,11 +50,13 @@ internal class BangumiPager(private val scope: CoroutineScope) {
     fun retry() = load(refresh = failedRefresh || mutable.value.page == 0)
     private fun load(refresh: Boolean = false) {
         val loader = fetch ?: return
+        if (!active) { pending = true; failedRefresh = refresh; return }
+        pending = false
         val token = generation
         val previous = mutable.value
         if (previous.loading && !refresh) return
         val nextPage = if (refresh) 1 else previous.page + 1
-        failedRefresh = false
+        failedRefresh = refresh
         mutable.value = previous.copy(loading = true, started = true, error = null)
         job = scope.launch {
             try {
@@ -53,6 +66,7 @@ internal class BangumiPager(private val scope: CoroutineScope) {
                     items = (if (nextPage == 1) result.items else previous.items + result.items).distinctBy { it.id },
                     page = nextPage, hasNext = result.hasNext && result.items.isNotEmpty(), started = true,
                 )
+                failedRefresh = false
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (token == generation) {

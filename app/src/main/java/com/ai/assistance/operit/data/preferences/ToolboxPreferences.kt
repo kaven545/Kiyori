@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -34,7 +36,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val layoutKey = stringPreferencesKey("layout_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
-    val data = store.data.map { values ->
+    private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
         ToolboxDisplayPreferences(
             favorites = values[favoritesKey]?.let { Json.decodeFromString<List<String>>(it).distinct() } ?: defaultToolboxFavorites,
             collapsed = values[collapsedKey].orEmpty(),
@@ -44,6 +46,21 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             colors = values[colorsKey]?.let { Json.decodeFromString<Map<String, String>>(it) }.orEmpty(),
             layout = readLayout(values),
         )
+    val data = store.data.onStart {
+        // 在首次发出偏好前原子迁移；纯函数幂等，导入旧备份后再次订阅也能正确合并。
+        val initial = readDisplay(store.data.first())
+        if (mergeBilibiliToolPreferences(initial) != initial) store.edit { values ->
+            val current = readDisplay(values)
+            val merged = mergeBilibiliToolPreferences(current)
+            if (merged != current) {
+                values[favoritesKey] = Json.encodeToString(merged.favorites)
+                values[categoryOrdersKey] = Json.encodeToString(merged.categoryOrders)
+                values[colorsKey] = Json.encodeToString(merged.colors)
+                values[layoutKey] = Json.encodeToString(merged.layout)
+            }
+        }
+    }.map { values ->
+        mergeBilibiliToolPreferences(readDisplay(values))
     }
 
     /** 颜色以稳定名称保存，不能保存会随色板排序变化的 ordinal。null 表示恢复默认。 */

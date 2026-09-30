@@ -19,6 +19,13 @@ internal class BiliLibraryController(private val scope: CoroutineScope,
     private var uid = 0L
     private var revision = 0L
     private var refreshFailed = false
+    private var active = true
+    private var pending = false
+    fun activate(value: Boolean) {
+        active = value
+        if (!value) cancel()
+        else if (pending || (!mutable.value.loaded && mutable.value.error == null)) retry()
+    }
     fun account(id: Long, version: Long = 0) {
         if (id == uid && revision == version) return
         uid = id; revision = version; cancel(); mutable.value = BiliLibraryState()
@@ -27,16 +34,23 @@ internal class BiliLibraryController(private val scope: CoroutineScope,
         cancel(); refreshFailed = false; mutable.value = BiliLibraryState(shelf, folder)
         if (shelf != null) load()
     }
-    fun cancel() { generation++; job?.cancel(); mutable.value = mutable.value.copy(loading = false) }
+    fun cancel() {
+        generation++
+        if (mutable.value.loading) pending = true
+        job?.cancel(); mutable.value = mutable.value.copy(loading = false)
+    }
     fun refresh() { cancel(); load(refresh = true) }
     fun retry() = load(refresh = refreshFailed)
     fun load(refresh: Boolean = false) {
         val previous = mutable.value
         val shelf = previous.shelf ?: return
+        if (!active) { pending = true; refreshFailed = refresh; return }
         if (previous.loading || uid <= 0) return
         val cursor = if (refresh) BiliCursor() else previous.next ?: return
         val token = generation
         val owner = uid
+        pending = false
+        refreshFailed = refresh
         mutable.value = previous.copy(loading = true, error = null)
         job = scope.launch {
             try {

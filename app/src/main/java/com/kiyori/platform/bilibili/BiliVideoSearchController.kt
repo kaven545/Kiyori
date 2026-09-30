@@ -16,10 +16,10 @@ internal class BiliVideoSearchController(private val scope: CoroutineScope, priv
     val state = mutable.asStateFlow()
     private var job: Job? = null
     private var generation = 0L
-    fun search(query: String) {
+    fun search(query: String, loadImmediately: Boolean = true) {
         cancel()
         mutable.value = BiliVideoSearchState(query.trim())
-        load()
+        if (loadImmediately) load()
     }
     fun cancel() {
         generation++

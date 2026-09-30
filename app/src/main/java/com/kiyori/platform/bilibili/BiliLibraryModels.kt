@@ -19,7 +19,8 @@ internal data class BiliPart(val cid: Long, val title: String, val aid: Long = 0
     val referer get() = if (epId > 0) "https://www.bilibili.com/bangumi/play/ep$epId" else "https://www.bilibili.com/video/$bvid?p=$page"
 }
 internal data class BiliDetail(val title: String, val cover: String, val description: String, val parts: List<BiliPart>,
-    val author: String = "", val statistics: String = "", val selectedPart: Int = 0)
+    val author: String = "", val statistics: String = "", val selectedPart: Int = 0,
+    val seasons: List<BangumiCard> = emptyList(), val seasonId: Long = 0)
 internal data class BiliProfile(val avatar: String, val following: Long, val followers: Long)
 internal data class BiliStream(val id: Int, val codec: String, val url: String, val bandwidth: Long, val label: String,
     val width: Int = 0, val height: Int = 0, val frameRate: String = "", val preview: Boolean = false) {

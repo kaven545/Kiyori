@@ -1609,7 +1609,8 @@ sealed class Screen(
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
             onGestureConsumed: (Boolean) -> Unit,
         ) {
-            com.ai.assistance.operit.ui.features.toolbox.bangumi.BangumiScreen(onBack = onGoBack)
+            com.ai.assistance.operit.ui.features.toolbox.bilibili.BiliHubScreen(onBack = onGoBack,
+                initialTab = com.ai.assistance.operit.ui.features.toolbox.bilibili.BiliTab.BANGUMI)
         }
     }
 
@@ -1620,7 +1621,19 @@ sealed class Screen(
             hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
             onGestureConsumed: (Boolean) -> Unit,
         ) {
-            com.ai.assistance.operit.ui.features.toolbox.bilibili.BiliLibraryScreen(onBack = onGoBack)
+            com.ai.assistance.operit.ui.features.toolbox.bilibili.BiliHubScreen(onBack = onGoBack,
+                initialTab = com.ai.assistance.operit.ui.features.toolbox.bilibili.BiliTab.MINE)
+        }
+    }
+
+    data object Bilibili : Screen(navItem = NavItem.Toolbox, titleRes = R.string.bilibili_title, usesEmbeddedSettingsTopBar = true) {
+        @Composable
+        override fun Content(
+            navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
+            onGestureConsumed: (Boolean) -> Unit,
+        ) {
+            com.ai.assistance.operit.ui.features.toolbox.bilibili.BiliHubScreen(onBack = onGoBack)
         }
     }
 

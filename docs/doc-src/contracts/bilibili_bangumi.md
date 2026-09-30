@@ -4,7 +4,7 @@
 
 逐步使用说明见[用户指南](../../user-guide/bilibili_bangumi.md)。
 
-工具箱内容分类通过 `toolbox.bilibili_bangumi` 注册“哔哩番剧”，参与既有常用、搜索、排序、分组和图标颜色设置。路由复用 Shell/Router；页面返回先退出全部选集、详情、搜索或索引，再回到原工具箱来源。
+工具箱通过 `toolbox.bilibili` 注册“哔哩哔哩”，番剧是五栏之一，参与同一入口的常用、搜索、排序、分组和颜色设置。旧 `BilibiliBangumi` 路由定位该模块番剧栏。页面返回先退出资源详情、全部选集、详情、搜索或索引，再回到原工具箱来源。
 
 页面结构移植自 GPL-3.0 项目 `xiaomiao-player@52c086cd5bab58cc9f10c13db5e38f299a120f95`：
 
@@ -16,7 +16,7 @@
 | `bili_season_page.dart`、`bili_episode_picker_page.dart` | 封面、评分、统计、展开简介、多季、正倒序；短季预览与全部选集，长季每 50 集分组 |
 | `bili_play_launcher.dart`、`bili_video_service.dart` | 解析 DASH，复用内置播放器，切集时刷新临时播放地址 |
 
-界面使用 Kiyori Material 主题，不引入 Flutter 运行时。番剧 ss/ep 链接与 b23.tv 短链可进入详情；短链只接受官方站点跳转，不发送账号 Cookie。普通投稿 BV/av、下载、弹幕不属于这个原生番剧工具；账号使用[我的账号](bilibili_account.md)。与参考项目的刻意差异：时间表、刷新和分页失败明确显示并允许重试，不静默隐藏错误；筛选少于六行时全部展示；全部选集使用可滚动列表。
+界面使用 Kiyori Material 主题，不引入 Flutter 运行时。番剧 ss/ep 链接与 b23.tv 短链可进入详情；短链只接受官方站点跳转，不发送账号 Cookie。普通投稿 BV/av 在“我的”解析；番剧详情资源按钮复用[资源详情](bilibili_library.md)的下载、字幕、弹幕快照和评论。账号使用[我的账号](bilibili_account.md)。与参考项目的刻意差异：时间表、刷新和分页失败明确显示并允许重试，不静默隐藏错误；筛选少于六行时全部展示；全部选集使用可滚动列表。
 
 搜索通过 `BiliSearchTopBar` 复用文档工作台 `KiyoriFileSearchTopBar` 的输入几何，只显示返回、输入、
 清空与提交，不显示账号操作或重复的输入说明。封面右下角显示服务返回的有效评分：索引顶层

@@ -100,7 +100,8 @@ internal class BiliLibraryApi(private val api: BangumiApi) {
                     duration = it.optLong("duration") / 1000, section = section)
             }.filter { it.cid > 0 && it.epId > 0 }.distinctBy { it.key }
             return BiliDetail(data.text("title"), bangumiCover(data.text("cover")), data.text("evaluate"), parts,
-                statistics = parseBangumiSeason(data).statistics, selectedPart = biliSelectedPart(target, parts))
+                statistics = parseBangumiSeason(data).statistics, selectedPart = biliSelectedPart(target, parts),
+                seasons = parseBangumiSeason(data).seasons, seasonId = data.optLong("season_id"))
         }
         val reference = biliVideoReference(target) ?: throw BangumiException("请输入 BV / av / ss / ep 号或哔哩哔哩、b23.tv 链接")
         val data = api.signed("/x/web-interface/wbi/view", mapOf(reference)).getJSONObject("data")

@@ -1,20 +1,51 @@
-# 哔哩视频与账号内容
+# 哔哩哔哩模块与账号内容
 
 ## 入口与所有权
 
-工具箱 `toolbox.bilibili_library`（哔哩视频）复用产品账号、原生路由、Kiyori 主题、
+工具箱只展示 `toolbox.bilibili`（哔哩哔哩），复用产品账号、原生路由、Kiyori 主题、
 `PlayerSession`、`BrowserDownloadManager` 和隔离进程 FFmpeg。用户操作见
-[使用说明](../../user-guide/bilibili_library.md)。已有哔哩番剧入口保持独立。
+[使用说明](../../user-guide/bilibili_library.md)。
 
 `BiliLibraryApi` 消费同一 `BangumiApi` 官方 API 客户端和 WBI 签名。
 `BiliLibraryController` 持有单页列表与游标；账号、页面变化取消旧请求并校验代际。
 `BiliLibraryActions` 是 UI 到已有播放器/下载器的适配器，不属于平台数据层，不持有后台执行器。
 登录弹窗直接复用设置的 `BilibiliLoginDialog`，没有第二份 Cookie 存储。
 
+## 五栏、会话与兼容
+
+`BiliHubScreen` 的底栏依次为推荐、热门、番剧、影视、我的；默认推荐，模块存活期间保持选中栏目。
+访问过的页面保留组合状态，隐藏页面不测量/放置，不参与触摸和无障碍树；栏目活动信号与
+`LocalIsCurrentScreen` 合并，后台不处理 Back、焦点或自动分页。列表、筛选和位置保留在会话内存，
+不把私人列表或签名 URL 写入 SavedState；进程重建按保存的栏目/关键词重新请求。
+搜索、详情、评论、个人内容子页与索引隐藏模块底栏，逐级返回原来源；根页退出交给 Shell，
+不把切栏记录变成返回栈。视频/影视详情直接复用资源详情与评论，番剧详情的资源按钮进入同一能力。
+
+旧 `BilibiliBangumi` / `BilibiliLibrary` Screen 继续解析，但不作为目录独立入口，分别定位番剧/我的。
+`ToolboxPreferences` 在首次发出数据前原子合并旧工具 ID 的常用、排序、归属与颜色；映射幂等，
+冲突优先新入口、旧视频、旧番剧，保留其他工具与用户分组。账号、下载和媒体文件不迁移。
+
+| 栏目 | 数据与行为 |
+| --- | --- |
+| 推荐 | WBI `/x/web-interface/wbi/index/top/feed/rcmd`；刷新重开批次，继续加载推进 `fresh_idx/fresh_idx_1h`；仅展示支持的视频卡片，按视频身份去重 |
+| 热门 | `/x/web-interface/popular`，`pn/ps` 分页，`no_more` 结束；与推荐来源独立 |
+| 番剧 | 保留时间表、推荐、索引、搜索与选集，见番剧契约 |
+| 影视 | 电影 2、电视剧 5、纪录片 3、综艺 7；`/pgc/season/index/result` 与 `/pgc/season/index/condition`，每类独立筛选与位置；WBI `media_ft` 搜索 |
+| 我的 | 账号、链接解析和八类个人内容，复用原资源页 |
+
+`BiliBrowseController` 持有新浏览列表的批次、加载、错误、代际和暂停状态。隐藏时取消读取，
+恢复时仅续接未完成请求，不刷新已加载列表；账号验证版本变化丢弃旧结果。刷新失败保留内容并重试
+第一页，分页失败重试同一页。推荐没有明确结束游标，空的原始批次结束；过滤或去重后没有新增内容时
+暂停自动加载并显示“继续加载”，不无限自动补请求。每个新浏览会话最多保留 600 张卡片，达到上限
+明确提示刷新，不滑动删除已经浏览的卡片；单条正文不截断。影视条件由服务端提供，不复制番剧条件。
+
+推荐与热门的关键词搜索复用 `search_type=video`；影视搜索为四类内容联合检索。新影视详情支持
+服务返回的系列作品、正片和附加分集。可发现不表示可完整播放；会员/地区/试看/DRM 边界保持原义。
+模块只读取推荐和账号内容，不自动提交曝光、观看心跳或历史，不承诺 Kiyori 内观看同步改变官方推荐。
+
 ## 页面与协议
 
 首页账号卡、资源链接输入、个人内容入口对应 bilibilias 的用户与解析页面。
-展示名为“哔哩视频”，稳定路由 `toolbox.bilibili_library` 不变。首页与番剧共用 `BiliAccountCard`、
+“我的”复用原哔哩视频页面。首页与番剧共用 `BiliAccountCard`、
 `BiliParseField`；链接解析与顶栏关键词搜索是不同操作。搜索通过同一 WBI 客户端调用
 `/x/web-interface/wbi/search/type?search_type=video`；`BiliVideoSearchController` 持有页码、代际及结果，
 取消和换词拒绝旧响应，分页错误保留列表并重试原页；账号更新重新搜索，不沿用旧账号结果。
