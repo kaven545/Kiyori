@@ -66,7 +66,7 @@ internal fun parseBangumiSeason(json: JSONObject): BangumiSeason {
     )
 }
 
-internal data class BangumiPlayback(val video: String, val audio: String, val quality: Int, val qualities: List<Pair<Int, String>>)
+internal data class BangumiPlayback(val video: String, val audio: String, val quality: Int, val qualities: List<Pair<Int, String>>, val preview: Boolean = false)
 internal fun parseBangumiPlayback(json: JSONObject): BangumiPlayback {
     requireBiliUnencryptedMedia(json)
     if (json.text("v_voucher").isNotBlank()) throw BangumiException("哔哩哔哩要求验证，请在浏览器完成验证后重试")
@@ -81,7 +81,8 @@ internal fun parseBangumiPlayback(json: JSONObject): BangumiPlayback {
     val ids = json.optJSONArray("accept_quality") ?: JSONArray()
     val labels = json.optJSONArray("accept_description") ?: JSONArray()
     return BangumiPlayback(biliDashMediaUrl(video), biliDashMediaUrl(audio), quality,
-        (0 until ids.length()).map { ids.getInt(it) to labels.optString(it, ids.getInt(it).toString()) })
+        (0 until ids.length()).map { ids.getInt(it) to labels.optString(it, ids.getInt(it).toString()) },
+        json.optBoolean("is_preview") || json.optInt("is_preview") == 1 || json.text("play_video_type") == "preview")
 }
 
 internal fun requireBiliUnencryptedMedia(json: JSONObject) {

@@ -35,6 +35,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,9 +85,6 @@ internal val PlayerAccent: Color
     @Composable get() = androidx.compose.material3.MaterialTheme.colorScheme.inversePrimary
 internal val PlayerAccentSecondary: Color
     @Composable get() = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
-private val PlayerPopupBackground = Color(0xF21B1E27)
-private val PlayerPopupText = Color(0xFFF7F8FC)
-private val PlayerPopupMutedText = Color(0xFFAEB5C5)
 
 private data class PlayerPopupItem(
     val label: String,
@@ -171,7 +170,7 @@ internal fun PlayerControls(
             topBarHeight = topBarHeight,
             bottomBarHeight = bottomBarHeight,
             settings = settings,
-            downloadEnabled = state.request?.source == PlayerMediaSource.BROWSER_CANDIDATE,
+            downloadEnabled = com.ai.assistance.operit.core.player.playerDownloadUnavailableReason(state.request) == null,
             onScreenshot = onScreenshot,
             onLock = { onLockChanged(true) },
             onDownload = onDownload,
@@ -208,7 +207,9 @@ internal fun Anime4KTextControl(
             Text(
                 text = "超分",
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
+                maxLines = 1,
+                softWrap = false,
                 lineHeight = 11.sp,
                 textAlign = TextAlign.Center,
             )
@@ -267,12 +268,12 @@ internal fun PlayerSpeedMenu(
         onInteraction()
     }
     Box {
-        LegacyImageButton(
-            painterResource(R.drawable.tachometer_alt_fastest),
-            formatPlayerSpeedLabel(speed),
+        PlayerChromeButton(
+            Icons.Outlined.Speed,
+            "播放速度 ${formatPlayerSpeedLabel(speed)}",
             onClick = { setExpanded(true) },
-            size = size,
-            padding = padding,
+            background = false,
+            modifier = Modifier.size(size),
         )
         PlayerPopupMenu(
             expanded = expanded,
@@ -543,7 +544,8 @@ private fun LegacyImageButton(
             painter = painter,
             contentDescription = description,
             colorFilter = ColorFilter.tint(Color.White),
-            modifier = Modifier.fillMaxSize().padding(padding),
+            // 九等分竖屏会收窄热区，图标大小不能再从被收窄的宽度减去固定内边距。
+            modifier = Modifier.size((size - padding * 2).coerceAtLeast(18.dp)),
         )
     }
 }
@@ -585,6 +587,7 @@ internal fun LegacySeekBar(
     val horizontalPaddingPx = with(density) { 6.dp.toPx() }
     val progress = if (duration > 0.0) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
     fun resolvePosition(x: Float, width: Float): Double {
+        if (!duration.isFinite() || duration <= 0.0 || width <= horizontalPaddingPx * 2) return 0.0
         val start = horizontalPaddingPx
         val end = width - horizontalPaddingPx
         val fraction = ((x - start) / (end - start)).coerceIn(0f, 1f)
@@ -595,6 +598,7 @@ internal fun LegacySeekBar(
     Canvas(
         modifier = modifier
             .pointerInput(duration) {
+                if (!duration.isFinite() || duration <= 0.0) return@pointerInput
                 detectTapGestures { offset ->
                     onInteractionStarted()
                     val target = resolvePosition(offset.x, size.width.toFloat())
@@ -604,6 +608,7 @@ internal fun LegacySeekBar(
                 }
             }
             .pointerInput(duration) {
+                if (!duration.isFinite() || duration <= 0.0) return@pointerInput
                 var pending = position
                 detectDragGestures(
                     onDragStart = { offset ->

@@ -315,7 +315,7 @@ internal fun PlayerScreen(
                 onPanel = { activePanel = it; registerControlsInteraction() },
                 onRotate = onRotate,
                 onScreenshot = onScreenshot,
-                onDownload = onDownload,
+                onDownload = { activePanel = PlayerPanel.DOWNLOAD; registerControlsInteraction() },
                 onAutoRotateChanged = settingsStore::setFollowGravityRotation,
                 onShowPlaybackLog = {
                     controlsPopupVisible = false
@@ -354,7 +354,7 @@ internal fun PlayerScreen(
         activePanel?.let { panel ->
             PlayerPanelHost(panel, session, state, settings, settingsStore,
                 onDismiss = { activePanel = null; registerControlsInteraction() },
-                onLog = { showPlaybackLog = true })
+                onLog = { showPlaybackLog = true }, onDownload = onDownload)
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -28,28 +29,149 @@ import com.ai.assistance.operit.core.player.PlayerMediaSource
 import com.ai.assistance.operit.core.player.PlayerSettings
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /** 真实 Compose 测量回归：旧 Anime4K fillMaxSize 会把底栏撑高并挤走后续控件。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [28], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlayerChromeLayoutTest {
+    @Before fun initializeHostFileSystems() {
+        val thread = Thread.currentThread()
+        val previous = thread.contextClassLoader
+        try {
+            thread.contextClassLoader = Class.forName("org.apache.sshd.sftp.client.fs.SftpFileSystemProvider", false,
+                ClassLoader.getSystemClassLoader()).classLoader
+            java.nio.file.spi.FileSystemProvider.installedProviders()
+        } finally { thread.contextClassLoader = previous }
+    }
     @Test fun landscapeControlsStayInSeparateBands() = verifyLayout(800, 360, 1f)
     @Test fun shortLandscapeWithLargeFontKeepsTransportVisible() = verifyLayout(640, 280, 1.5f)
     @Test fun narrowPortraitKeepsBothBarsInsideViewport() = verifyLayout(320, 640, 1.5f)
+
+    @Test fun allNineControlsFitNarrowPortraitWithoutOverlap() = verifyNineControls(320, 640, 1.5f)
+    @Test fun allNineControlsFitLandscapeWithoutOverlap() = verifyNineControls(800, 360, 1f)
+
+    @Test fun floatingPlayerRendersNarrowViewportWithLargeFont() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val view = ComposeView(controller.get())
+        val session = com.ai.assistance.operit.core.player.PlayerSession.getInstance(controller.get())
+        view.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                MaterialTheme {
+                    com.ai.assistance.operit.ui.features.websession.browser.WebSessionFloatingPlayer(
+                        session, PlayerSessionState(request = PlayerMediaRequest("floating-layout", "https://example.test/video.mp4",
+                            "很长的在线视频标题 · 第一集", source = PlayerMediaSource.BROWSER_CANDIDATE, sourceSessionId = "test"),
+                            positionSeconds = 372.0, durationSeconds = 5832.0, paused = true), {}, {}, {})
+                }
+            }
+        }
+        controller.get().setContentView(view)
+        try {
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                view.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, 320, 180)
+            }
+            val bitmap = android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/outputs/player-layout-qa/floating-320x180.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+            assertFalse("UI 测量不得启动播放器内核", session.state.value.hasMedia)
+        } finally { view.disposeComposition(); controller.pause().stop().destroy() }
+    }
+
+    @Test fun actualNineControlBarRendersWithCompactSpeedIcon() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val view = ComposeView(controller.get())
+        val session = com.ai.assistance.operit.core.player.PlayerSession.getInstance(controller.get())
+        view.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        PlayerBottomControls(PlayerSessionState(positionSeconds = 372.0, durationSeconds = 5832.0, paused = true),
+                            PlayerSettings(), session, true, {}, {}, {}, {}, {})
+                    }
+                }
+            }
+        }
+        controller.get().setContentView(view)
+        try {
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                view.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, 320, 200)
+            }
+            val bitmap = android.graphics.Bitmap.createBitmap(320, 200, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.rgb(35, 45, 62))
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/outputs/player-layout-qa/nine-controls-320.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            bitmap.recycle()
+        } finally { view.disposeComposition(); controller.pause().stop().destroy() }
+    }
+
+    private fun verifyNineControls(width: Int, height: Int, fontScale: Float) {
+        val bounds = mutableMapOf<Int, Rect>()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val view = ComposeView(controller.get())
+        view.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale), LocalConfiguration provides android.content.res.Configuration(controller.get().resources.configuration).apply {
+                orientation = if (width > height) android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT
+            }) {
+                MaterialTheme {
+                    Box(Modifier.fillMaxSize()) {
+                        PlayerBottomBarContainer(Modifier.align(Alignment.BottomCenter)) {
+                            PlayerNineControlRow((0..8).map { index -> {
+                                val modifier = Modifier.onGloballyPositioned { bounds[index] = it.boundsInRoot() }
+                                if (index == 0) Anime4KTextControl(Anime4KMode.OFF, {}, {}, {}, modifier)
+                                else PlayerChromeButton(Icons.Outlined.PlayArrow, "slot $index", modifier = modifier) {}
+                            } })
+                        }
+                    }
+                }
+            }
+        }
+        controller.get().setContentView(view)
+        try {
+            repeat(3) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, width, height)
+            }
+            assertEquals(9, bounds.size)
+            (0..8).forEach { index ->
+                val rect = bounds.getValue(index)
+                assertTrue("九项控件被挤出视口 $index: $rect", rect.left >= 0 && rect.right <= width && rect.width >= 30)
+                assertEquals(48f, rect.height, 0.1f)
+                if (index > 0) assertTrue("相邻热区重叠", bounds.getValue(index - 1).right <= rect.left)
+            }
+        } finally { view.disposeComposition(); controller.pause().stop().destroy() }
+    }
 
     private fun verifyLayout(width: Int, height: Int, fontScale: Float) {
         // 测量两阶段分别建立独立 View：先取得真实栏高，再验证辅助区投影。
         // 不让 Robolectric 的暂停帧时钟决定 onSizeChanged 重组是否已提交。
         val initial = measureLayout(width, height, fontScale, 0.dp, 0.dp)
         val bounds = measureLayout(width, height, fontScale, initial.getValue("top").height.dp, initial.getValue("bottom").height.dp)
+        val withPanel = measureLayout(width, height, fontScale, initial.getValue("top").height.dp, initial.getValue("bottom").height.dp, showPanel = true)
+        for (name in listOf("top", "bottom", "side")) assertEquals("打开面板改变了 $name 的位置", bounds[name], withPanel[name])
+        val panel = withPanel.getValue("panel")
+        assertTrue("弹层必须四周留边", panel.left > 0 && panel.top > 0 && panel.right < width && panel.bottom < height)
+        if (width > height) assertTrue("横屏抽屉不超过约半屏宽", panel.width <= width * 0.55f)
+        else assertTrue("竖屏弹窗不超过六成屏高", panel.height <= height * 0.60f)
         assertEquals(setOf("top", "bottom", "transport", "anime", "play", "next", "side"), bounds.keys)
         println("viewport=${width}x$height font=$fontScale bounds=$bounds")
         assertEquals(0f, bounds.getValue("top").top, 0.1f)
@@ -68,7 +190,7 @@ class PlayerChromeLayoutTest {
         }
     }
 
-    private fun measureLayout(width: Int, height: Int, fontScale: Float, topBarHeight: Dp, bottomBarHeight: Dp): Map<String, Rect> {
+    private fun measureLayout(width: Int, height: Int, fontScale: Float, topBarHeight: Dp, bottomBarHeight: Dp, showPanel: Boolean = false): Map<String, Rect> {
         val bounds = mutableMapOf<String, Rect>()
         fun Modifier.capture(name: String) = onGloballyPositioned { bounds[name] = it.boundsInRoot() }
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -76,7 +198,9 @@ class PlayerChromeLayoutTest {
         val view = ComposeView(activity)
         val portrait = height > width
         view.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale), LocalConfiguration provides android.content.res.Configuration(activity.resources.configuration).apply {
+                orientation = if (width > height) android.content.res.Configuration.ORIENTATION_LANDSCAPE else android.content.res.Configuration.ORIENTATION_PORTRAIT
+            }) {
                 MaterialTheme {
                     Box(Modifier.fillMaxSize()) {
                         PlayerTopControls(PlayerSessionState(request = PlayerMediaRequest("layout", "file:///video.mp4", "刀剑神域进击篇：无星之夜 · 正片 · 很长的影片标题", source = PlayerMediaSource.EXTERNAL_INTENT)), 33_700_000, "59%", "20:39", PlayerSettings(), portrait,
@@ -96,6 +220,13 @@ class PlayerChromeLayoutTest {
                             }
                         }
                         PlayerAuxiliaryControls(topBarHeight, bottomBarHeight, PlayerSettings(), true, {}, {}, {}, {}, Modifier.capture("side"))
+                        if (showPanel) PlayerPanelFrame("字幕", onDismiss = {}, modifier = Modifier.capture("panel")) {
+                            Column(Modifier.fillMaxSize()) {
+                                PlayerSectionLabel("当前字幕", "2 条可用轨道")
+                                PlayerPanelAction("简体中文", "zh · ASS", Icons.Outlined.PlayArrow, true) {}
+                                PlayerPanelToggle("优先中文字幕", "下一个视频优先选择中文轨道", true) {}
+                            }
+                        }
                     }
                 }
             }
@@ -106,6 +237,15 @@ class PlayerChromeLayoutTest {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
                 view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                 view.layout(0, 0, width, height)
+            }
+            if (showPanel) {
+                val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(android.graphics.Color.rgb(35, 45, 62))
+                view.draw(android.graphics.Canvas(bitmap))
+                val file = java.io.File("build/outputs/player-layout-qa/panel-${width}x$height.png")
+                file.parentFile!!.mkdirs()
+                file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
             }
             return bounds.toMap()
         } finally {

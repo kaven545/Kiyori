@@ -62,6 +62,7 @@ internal class BiliLibraryActions(private val context: Context, private val api:
             "bili-${p.key}-${System.nanoTime()}", v.url, "${detail.title} · ${p.title}",
             headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to p.referer), source = PlayerMediaSource.BILIBILI,
             externalAudioUri = a?.url, bilibiliCid = p.cid, persistPlaybackHistory = false, originalSource = p.referer, originalSourceType = "bilibili",
+            downloadBlockedReason = if (v.preview || a?.preview == true) "当前账号仅返回试看资源，请检查权限后重新解析完整视频" else null,
             onlineSubtitles = { api.subtitles(p).map { subtitle ->
                 com.ai.assistance.operit.core.player.PlayerOnlineSubtitle(subtitle.title, subtitle.language) {
                     api.subtitleText(subtitle, BiliSubtitleFormat.SRT)

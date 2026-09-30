@@ -707,7 +707,6 @@ internal fun WebSessionBrowserScreen(
                         state = playerState,
                         onTogglePause = onTogglePlayerPause,
                         onFullscreen = onOpenPlayerFullscreen,
-                        onDownload = onDownloadMediaCandidate,
                         onClose = {
                             onClosePlayer()
                         },

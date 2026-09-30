@@ -54,7 +54,7 @@ internal fun PlayerDanmakuSettingsContent(settings: PlayerSettings, store: Playe
     var words by remember(value.blockedWords) { mutableStateOf(value.blockedWords) }
     OutlinedTextField(words, { if (it.length <= 4000) words = it }, Modifier.fillMaxWidth(), label = { Text("屏蔽词 · 每行一个") }, minLines = 3, maxLines = 6)
     OutlinedButton({ store.setDanmaku(value.copy(blockedWords = words)) }, Modifier.fillMaxWidth(), enabled = words != value.blockedWords) { Text("保存屏蔽词") }
-    TextButton({ store.setDanmaku(PlayerDanmakuSettings(server = value.server, blockedWords = value.blockedWords)) }, Modifier.fillMaxWidth()) { Text("恢复默认弹幕样式") }
+    TextButton({ store.setDanmaku(PlayerDanmakuSettings(enabled = value.enabled, server = value.server, blockedWords = value.blockedWords)) }, Modifier.fillMaxWidth()) { Text("恢复默认弹幕样式") }
 }
 
 @Composable

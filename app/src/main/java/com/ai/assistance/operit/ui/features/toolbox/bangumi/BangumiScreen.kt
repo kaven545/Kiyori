@@ -199,6 +199,7 @@ internal fun BangumiScreen(onBack: () -> Unit) {
                         "${season.card.title} · ${episode.displayTitle}",
                         headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to "https://www.bilibili.com/"),
                         source = PlayerMediaSource.BILIBILI, externalAudioUri = media.audio, bilibiliCid = episode.cid, persistPlaybackHistory = false,
+                        downloadBlockedReason = if (media.preview) "当前账号仅返回试看资源，请检查权限后重新解析完整视频" else null,
                         originalSource = "https://www.bilibili.com/bangumi/play/ep${episode.id}", originalSourceType = "bilibili_episode",
                         onlineSubtitles = {
                             val library = BiliLibraryApi(api)

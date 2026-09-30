@@ -163,39 +163,12 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun downloadCurrentMedia() {
-        val request = playerSession.state.value.request
-        val settings = settingsStore.current
-        val destination =
-            if (settings.videoDownloadDirectoryUri.isBlank()) {
-                BrowserDownloadDestination.FollowSettings
-            } else {
-                BrowserDownloadDestination.DocumentTree(
-                    treeUri = settings.videoDownloadDirectoryUri,
-                    displayName = settings.videoDownloadDirectoryName,
-                )
-            }
-        val accepted =
-            request?.source == PlayerMediaSource.BROWSER_CANDIDATE &&
-                StandardBrowserSessionTools.getSharedInstance(applicationContext).browserHost
-                    ?.requestMediaCandidateDownload(
-                        candidateId = request.requestId,
-                        sourceSessionId = request.sourceSessionId,
-                        destination = destination,
-                    ) == true
-        Toast.makeText(
-                this,
-                if (accepted) {
-                    when (destination) {
-                        BrowserDownloadDestination.FollowSettings -> "已交给文件下载器"
-                        is BrowserDownloadDestination.DocumentTree ->
-                            "已交给内置下载器：${destination.displayName}"
-                    }
-                } else {
-                    "当前视频没有可用的浏览器下载请求"
-                },
-                Toast.LENGTH_SHORT,
-            )
-            .show()
+        val request = playerSession.state.value.request ?: return
+        com.ai.assistance.operit.core.player.playerDownloadUnavailableReason(request)?.let {
+            Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
+            return
+        }
+        com.ai.assistance.operit.core.player.downloadPlayerMedia(this, request, settingsStore.current)
     }
 
     companion object {

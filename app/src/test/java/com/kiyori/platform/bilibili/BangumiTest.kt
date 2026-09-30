@@ -65,6 +65,9 @@ class BangumiTest {
     @Test fun playbackUsesActualQualityAndRejectsMissingAudioAndUntrustedHosts() {
         val data = JSONObject("""{"quality":64,"dash":{"video":[{"id":80,"baseUrl":"https://a.bilivideo.com/high"},{"id":64,"codecid":7,"base_url":"https://a.bilivideo.com/low"}],"audio":[{"id":30280,"baseUrl":"https://a.bilivideo.com/audio"}]}}""")
         assertTrue(parseBangumiPlayback(data).video.endsWith("/low"))
+        assertFalse(parseBangumiPlayback(data).preview)
+        data.put("is_preview", 1)
+        assertTrue(parseBangumiPlayback(data).preview)
         data.getJSONObject("dash").remove("audio")
         assertThrows(BangumiException::class.java) { parseBangumiPlayback(data) }
         listOf("http://127.0.0.1/", "https://evilbilivideo.com/a", "https://a.bilivideo.com.evil.test/a", "file:///etc/passwd", "https://u:p@a.bilivideo.com/a").forEach {

@@ -280,6 +280,7 @@ internal fun createBrowserPlayerMediaRequest(
         cookieScopeUrl = candidate.cookieScopeUrl,
         sourcePageUrl = candidate.pageUrl,
         persistPlaybackHistory = sourceProfile.shouldPersistBrowserHistory,
+        downloadMimeType = candidate.displayMimeType,
     )
 }
 

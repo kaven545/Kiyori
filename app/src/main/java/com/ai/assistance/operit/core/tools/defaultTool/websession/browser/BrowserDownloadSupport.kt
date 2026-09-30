@@ -3295,10 +3295,14 @@ private fun StandardBrowserSessionTools.enqueueBrowserDownloadConfirmationOnMain
     return true
 }
 
-private fun StandardBrowserSessionTools.dispatchBrowserDownloadRequest(
+internal fun StandardBrowserSessionTools.dispatchBrowserDownloadRequest(
     request: PendingBrowserDownloadRequest,
+    companionAudioUrl: String? = null,
 ): Boolean {
     val result = runCatching {
+        require(companionAudioUrl == null || request.engine == BrowserDownloadEngine.INTERNAL) {
+            "分离音轨必须交给内置下载器合并"
+        }
         when (request.engine) {
             BrowserDownloadEngine.INTERNAL -> {
                 browserDownloadManager().startHttpDownload(
@@ -3308,6 +3312,7 @@ private fun StandardBrowserSessionTools.dispatchBrowserDownloadRequest(
                     mimeType = request.mimeType,
                     headers = request.headers,
                     destinationPolicy = request.destination,
+                    companionAudioUrl = companionAudioUrl,
                 )
                 showToast(context.getString(com.ai.assistance.operit.R.string.download_started, request.fileName))
             }

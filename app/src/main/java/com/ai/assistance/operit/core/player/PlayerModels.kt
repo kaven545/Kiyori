@@ -416,6 +416,8 @@ internal data class PlayerMediaRequest(
     val externalAudioUri: String? = null,
     val bilibiliCid: Long? = null,
     val onlineSubtitles: (suspend () -> List<PlayerOnlineSubtitle>)? = null,
+    val downloadBlockedReason: String? = null,
+    val downloadMimeType: String? = null,
     // 在线剧集仅在实际切集时解析临时地址；不预取整季，也不持久化闭包或签名 URL。
     val resolveForPlayback: (suspend () -> PlayerMediaRequest)? = null,
 ) {

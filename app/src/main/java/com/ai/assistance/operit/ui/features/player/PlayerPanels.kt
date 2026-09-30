@@ -27,25 +27,27 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import com.ai.assistance.operit.core.player.*
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 internal enum class PlayerPanel(val title: String) {
     SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"),
-    QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放")
+    QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频")
 }
 
 /** 一次只有一个面板；子页复用同一容器，Back 先回面板首页。 */
 @Composable
 internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state: PlayerSessionState,
-    settings: PlayerSettings, store: PlayerSettingsStore, onDismiss: () -> Unit, onLog: () -> Unit) {
+    settings: PlayerSettings, store: PlayerSettingsStore, onDismiss: () -> Unit, onLog: () -> Unit, onDownload: () -> Unit = {}) {
     var page by remember(initial) { mutableStateOf(initial) }
     var pickerRequest by rememberSaveable { mutableStateOf<String?>(null) }
     var pickerKind by rememberSaveable { mutableStateOf("") }
-    var importError by remember { mutableStateOf<String?>(null) }
+    var importError by remember(state.request?.requestId) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val id = pickerRequest
@@ -70,11 +72,23 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
     PlayerPanelFrame(page.title, onBack = if (page != initial) ({ page = initial }) else null, onDismiss = onDismiss) {
         if (page == PlayerPanel.QUEUE || page == PlayerPanel.CHAPTERS) {
             PlayerQueuePanel(session, state, page == PlayerPanel.CHAPTERS, onDismiss)
-        } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        } else Column(Modifier.fillMaxSize().verticalScroll(key(page) { rememberScrollState() }).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (importError ?: state.companionError)?.let { PlayerPanelNotice(it, true) }
             if (state.companionLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (page) {
+                PlayerPanel.DOWNLOAD -> {
+                    PlayerSectionLabel("当前视频", state.request?.title.orEmpty())
+                    val unavailable = playerDownloadUnavailableReason(state.request)
+                    if (unavailable != null) PlayerPanelNotice(unavailable)
+                    else {
+                        PlayerPanelNotice(if (settings.videoDownloadDirectoryName.isBlank()) "保存位置跟随文件下载器设置" else "保存到：${settings.videoDownloadDirectoryName}")
+                        if (state.request?.externalAudioUri != null) PlayerPanelNotice("下载当前画质的视频和音轨，由内置下载器合并为 MP4。")
+                        Button(onClick = { onDownload(); onDismiss() }, modifier = Modifier.fillMaxWidth(), enabled = !state.loading) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Color.White); Spacer(Modifier.width(6.dp)); Text("开始下载")
+                        }
+                    }
+                }
                 PlayerPanel.SUBTITLE, PlayerPanel.AUDIO -> {
                     val subtitle = page == PlayerPanel.SUBTITLE
                     val tracks = if (subtitle) state.subtitleTracks else state.audioTracks
@@ -110,7 +124,7 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                             val url = subtitleUrl.trim()
                             state.request?.requestId?.let { id -> session.loadOnlineSubtitle(id,
                                 PlayerOnlineSubtitle("网络字幕", "") { session.companions.subtitleText(url) }) }
-                        }, Modifier.fillMaxWidth(), enabled = subtitleUrl.startsWith("https://") && !state.companionLoading) { Text("加载网络字幕") }
+                        }, Modifier.fillMaxWidth(), enabled = subtitleUrl.trim().startsWith("https://") && !state.companionLoading) { Text("加载网络字幕") }
                         PlayerPanelAction("字幕样式", "大小、位置、颜色与内嵌样式", Icons.Outlined.TextFields) { page = PlayerPanel.SUBTITLE_STYLE }
                         PlayerPanelToggle("优先中文字幕", "下一个视频优先选择中文轨道", settings.subtitleStyle.preferChinese) { store.setSubtitleStyle(settings.subtitleStyle.copy(preferChinese = it)) }
                     } else PlayerAudioSettings(settings, store)
@@ -148,7 +162,14 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                     PlayerPanelToggle("重力旋转", "根据设备方向切换横竖屏", settings.followGravityRotation, store::setFollowGravityRotation)
                     PlayerPanelAction("界面与播放", "控制栏、隐藏时间、片头片尾", Icons.Outlined.Tune) { page = PlayerPanel.CONTROLS }
                     val deadline by session.sleepDeadline.collectAsState()
-                    PlayerSectionLabel("定时暂停", if (deadline == null) "未设置" else "约 ${((deadline!! - android.os.SystemClock.elapsedRealtime()) / 60_000).coerceAtLeast(1)} 分钟后暂停")
+                    val remaining by produceState(0L, deadline) {
+                        val target = deadline ?: return@produceState
+                        while (true) {
+                            value = ((target - android.os.SystemClock.elapsedRealtime() + 59_999) / 60_000).coerceAtLeast(0)
+                            kotlinx.coroutines.delay(1_000)
+                        }
+                    }
+                    PlayerSectionLabel("定时暂停", if (deadline == null) "未设置" else "约 $remaining 分钟后暂停")
                     PlayerChoiceRow(listOf("关闭" to 0, "15 分" to 15, "30 分" to 30, "60 分" to 60), if (deadline == null) 0 else -1) {
                         session.setSleepTimer(it.takeIf { minutes -> minutes > 0 })
                     }
@@ -188,24 +209,29 @@ private fun PlayerOnlineSubtitles(session: PlayerSession, state: PlayerSessionSt
 }
 
 @Composable
-internal fun PlayerPanelFrame(title: String, onBack: (() -> Unit)? = null, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun PlayerPanelFrame(title: String, onBack: (() -> Unit)? = null, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    Dialog(onDismissRequest = { if (onBack != null) onBack() else onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BoxWithConstraints(Modifier.fillMaxSize().imePadding().background(Color.Black.copy(alpha = 0.32f)).clickable(onClick = onDismiss)) {
-            Surface(modifier = Modifier.align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter)
-                .then(if (landscape) Modifier.width(maxWidth.times(0.48f).coerceIn(minOf(340.dp, maxWidth), minOf(460.dp, maxWidth))).fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.86f))
+    BackHandler { if (onBack != null) onBack() else onDismiss() }
+    // 同窗口覆盖避免 Dialog 焦点切换改变沉浸式安全区，底层控制栏无需重新定位。
+    PlayerCompactTheme(overlay = true) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.24f)).clickable(onClick = onDismiss)
+            .windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(8.dp)) {
+            Surface(modifier = Modifier.align(if (landscape) Alignment.CenterEnd else Alignment.Center)
+                .then(if (landscape) Modifier.width(maxWidth.times(0.42f).coerceIn(minOf(280.dp, maxWidth), minOf(360.dp, maxWidth))).fillMaxHeight()
+                    else Modifier.width((maxWidth * 0.94f).coerceAtMost(360.dp)).height((maxHeight * 0.60f).coerceAtMost(520.dp)))
+                .then(modifier)
+                .semantics { paneTitle = title }
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
-                shape = if (landscape) RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-                Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                shape = RoundedCornerShape(16.dp),
+                color = PlayerPopupBackground, tonalElevation = 0.dp) {
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
-                        Text(title, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(title, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭面板") }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    content()
+                    Column(Modifier.weight(1f)) { content() }
                 }
             }
         }
@@ -214,7 +240,7 @@ internal fun PlayerPanelFrame(title: String, onBack: (() -> Unit)? = null, onDis
 
 @Composable
 internal fun PlayerSectionLabel(title: String, detail: String = "") {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -222,8 +248,8 @@ internal fun PlayerSectionLabel(title: String, detail: String = "") {
 
 @Composable
 internal fun PlayerPanelNotice(text: String, error: Boolean = false) {
-    Surface(shape = RoundedCornerShape(16.dp), color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Text(text, Modifier.fillMaxWidth().padding(14.dp), style = MaterialTheme.typography.bodyMedium,
+    Surface(shape = RoundedCornerShape(10.dp), color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Text(text, Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodyMedium,
             color = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -231,10 +257,10 @@ internal fun PlayerPanelNotice(text: String, error: Boolean = false) {
 @Composable
 internal fun PlayerPanelAction(title: String, description: String, icon: ImageVector, selected: Boolean = false,
     modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.padding(14.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -246,12 +272,12 @@ internal fun PlayerPanelAction(title: String, description: String, icon: ImageVe
 
 @Composable
 internal fun PlayerPanelToggle(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onCheckedChange = null)
+        Switch(checked, onCheckedChange = null, modifier = Modifier.scale(0.8f))
     }
 }
 
@@ -295,7 +321,7 @@ private fun PlayerQueuePanel(session: PlayerSession, state: PlayerSessionState, 
     val current = if (chapters) state.chapters.indexOf(state.currentChapter) else state.queueIndex
     val filtered = remember(items, filter) { items.filter { it.second.contains(filter, true) || (it.first + 1).toString() == filter } }
     LaunchedEffect(filter, current) { val index = filtered.indexOfFirst { it.first == current }; if (index >= 0) listState.scrollToItem(index) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true, label = { Text(if (chapters) "搜索章节" else "搜索集数或标题") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
         if (filtered.isEmpty()) PlayerPanelNotice(if (items.isEmpty()) "当前视频没有${if (chapters) "章节" else "选集"}信息" else "没有匹配结果")
         LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {

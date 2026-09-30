@@ -346,14 +346,14 @@ internal fun KiyoriPlayerSettingsPage(
         modifier = modifier,
     ) {
         if (detail != null) item {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PlayerCompactTheme { Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (detail) {
                     "字幕样式" -> PlayerSubtitleSettings(settings, store)
                     "声音处理" -> PlayerAudioSettings(settings, store)
                     "弹幕设置" -> PlayerDanmakuSettingsContent(settings, store)
                     "界面与播放" -> PlayerControlSettingsContent(settings, store)
                 }
-            }
+            } }
         }
         if (detail == null) item {
             KiyoriSettingsGroupSection(title = "播放体验", description = "与播放面板实时同步的显示与声音偏好") {

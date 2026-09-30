@@ -9,6 +9,7 @@
 - 媒体身份依赖真实证据：video DOM 高于误导后缀或音频 MIME；音频和视频 DOM 均被观察。单纯扩展名不能证明解码器能力。
 - 请求线程使用 `appliedUserAgent` 快照、WebResourceRequest 与 Profile Cookie，不在 Chromium worker 上调用 WebView API。
 - 候选播放使用同一 PlayerSession，下载使用同一 BrowserDownloadManager；不存在第二个媒体下载或播放入口状态源。
+- 播放器下载入口确认当前媒体后直接复用原派发器，避免确认窗口留在全屏后方；网络与历史播放保留原始 URL、请求头和 MIME，分离音轨沿原合并链。播放器目录覆盖只影响该次请求；本地和试看资源给出明确说明。
 
 ## 图片查看
 
