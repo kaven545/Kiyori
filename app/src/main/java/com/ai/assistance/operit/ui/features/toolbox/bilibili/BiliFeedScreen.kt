@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -16,9 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.ai.assistance.operit.ui.components.kiyoriIconColor
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
-import com.ai.assistance.operit.ui.main.navigation.LocalOpenDownloadDrawer
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.bilibili.*
 import kotlinx.coroutines.CancellationException
@@ -82,12 +78,10 @@ internal fun BiliFeedScreen(feed: BiliFeed, onBack: () -> Unit, onRootChanged: (
         search.activate(active && loaded)
         scope.launch { searchScroll.scrollToItem(0) }
     }
-    val downloads = LocalOpenDownloadDrawer.current
     Scaffold(topBar = {
         if (searching) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", requester, ::back, ::submit)
         else BiliTopBar("哔哩哔哩 · ${feed.label}", ::back) {
-            IconButton(onClick = downloads) { Icon(Icons.Outlined.Download, "下载", tint = kiyoriIconColor(Icons.Outlined.Download)) }
-            IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "搜索视频", tint = kiyoriIconColor(Icons.Outlined.Search)) }
+            BiliBrowseActions("搜索视频") { searching = true }
         }
     }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {

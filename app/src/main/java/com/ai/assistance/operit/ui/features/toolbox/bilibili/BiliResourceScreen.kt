@@ -27,18 +27,19 @@ internal fun BiliResourceScreen(target: String, onBack: () -> Unit) {
     val account by accounts.account.collectAsState()
     val api = remember { BiliLibraryApi(BangumiApi.getInstance(context)) }
     var loaded by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<BiliDetail?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableIntStateOf(0) }
-    var comments by remember { mutableStateOf<BiliPart?>(null) }
     var currentTarget by rememberSaveable(target) { mutableStateOf(target) }
+    var detail by remember(currentTarget, account, version) { mutableStateOf<BiliDetail?>(null) }
+    var error by remember(currentTarget, account, version) { mutableStateOf<String?>(null) }
+    var comments by remember(currentTarget, account, version) { mutableStateOf<BiliPart?>(null) }
     val saved = rememberSaveableStateHolder()
     val stateKey = "$currentTarget:${account?.uid}:${account?.verifiedAt}"
     DisposableEffect(stateKey) { onDispose { saved.removeState(stateKey) } }
     LaunchedEffect(currentTarget, account, loaded, version, active) {
-        comments = null
         if (!active) return@LaunchedEffect
-        detail = null; error = null
+        // 覆盖层/播放器返回只恢复未完成加载，不清掉正在阅读的评论和详情位置。
+        if (detail != null) return@LaunchedEffect
+        error = null
         try {
             if (!loaded) { accounts.load(); loaded = true; return@LaunchedEffect }
             detail = api.detail(currentTarget)
@@ -51,7 +52,7 @@ internal fun BiliResourceScreen(target: String, onBack: () -> Unit) {
         BiliCommentsScreen(part, detail?.title.orEmpty(), api, active) { comments = null }
         return
     }
-    Scaffold(topBar = { BiliTopBar("详情", onBack) {
+    Scaffold(topBar = { BiliTopBar("视频详情", onBack) {
         IconButton(onClick = openDownloads) { Icon(Icons.Outlined.Download, "下载", tint = kiyoriIconColor(Icons.Outlined.Download)) }
     } }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {

@@ -33,33 +33,39 @@ import java.util.Locale
 @Composable
 internal fun BiliCommentsScreen(part: BiliPart, title: String, api: BiliLibraryApi, active: Boolean, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val main = remember { BiliCommentsController(scope, api::comments) }
-    val replies = remember { BiliCommentsController(scope, api::comments) }
+    val main = remember { BiliCommentsController(scope, api::comments).apply { activate(false) } }
+    val replies = remember { BiliCommentsController(scope, api::comments).apply { activate(false) } }
     val mainState by main.state.collectAsState()
     val replyState by replies.state.collectAsState()
     var order by rememberSaveable { mutableStateOf(BiliCommentOrder.HOT) }
     var root by remember { mutableStateOf<BiliComment?>(null) }
     val mainScroll = rememberLazyListState()
     val replyScroll = rememberLazyListState()
-    LaunchedEffect(part.aid, order, active) {
-        if (active) { main.open(part.aid, order); mainScroll.scrollToItem(0) } else main.cancel()
+    LaunchedEffect(part.aid, order) {
+        root = null; main.open(part.aid, order); mainScroll.scrollToItem(0)
     }
-    LaunchedEffect(root?.id, active) {
+    LaunchedEffect(part.aid, root?.id, order) {
         replies.cancel()
-        if (active) root?.let { replies.open(part.aid, order, it.id); replyScroll.scrollToItem(0) }
+        root?.let { replies.open(part.aid, order, it.id); replyScroll.scrollToItem(0) }
     }
-    DisposableEffect(Unit) { onDispose { main.cancel(); replies.cancel() } }
+    LaunchedEffect(active, root?.id) { main.activate(active && root == null); replies.activate(active && root != null) }
+    DisposableEffect(Unit) { onDispose { main.activate(false); replies.activate(false) } }
     fun back() { if (root != null) root = null else onBack() }
     BackHandler(active) { back() }
     val controller = if (root == null) main else replies
     val state = if (root == null) mainState else replyState
     val scroll = if (root == null) mainScroll else replyScroll
+    // 新首屏/主动刷新完成后再复位，不能只在请求发出前定位尚未出现的数据。
+    LaunchedEffect(mainState.firstPageRevision) { if (mainState.firstPageRevision > 0) mainScroll.scrollToItem(0) }
+    LaunchedEffect(replyState.firstPageRevision) { if (replyState.firstPageRevision > 0) replyScroll.scrollToItem(0) }
     val nearEnd by remember(scroll) { derivedStateOf {
         val layout = scroll.layoutInfo
-        layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 4
+        // 只有用户离开顶部后才自动翻页，避免首屏状态项锚定在末尾引发连锁请求。
+        (scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0) &&
+            layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 4
     } }
     LaunchedEffect(nearEnd, state.next, state.loading, state.loaded, state.error, active, root?.id) {
-        if (active && nearEnd && state.loaded && !state.loading && state.error == null && state.next != null) controller.load()
+        if (active && nearEnd && state.loaded && !state.loading && state.next != null) controller.load(automatic = true)
     }
     Scaffold(topBar = {
         BiliTopBar(if (root == null) "评论" else "评论回复", ::back) {
@@ -81,6 +87,8 @@ internal fun BiliCommentsScreen(part: BiliPart, title: String, api: BiliLibraryA
                 }
             }
             LazyColumn(state = scroll, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                // 首屏始终有顶部锚点；加载行的 key 不能被保持为插入评论后的首个可见项。
+                item(key = "start") { Spacer(Modifier.height(1.dp)) }
                 root?.let { original -> item(key = "root") {
                     BiliCommentCard(original, active = active, showReplies = false)
                     Text(state.total?.let { "全部回复 · $it" } ?: "全部回复", Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.titleSmall)
@@ -93,11 +101,18 @@ internal fun BiliCommentsScreen(part: BiliPart, title: String, api: BiliLibraryA
                         main.cancel(); root = comment
                     })
                 }
-                item(key = "status") {
+                item(key = if (state.loaded) "footer" else "initial-status") {
                     Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                         when {
                             state.loading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                             state.error != null -> BiliError(state.error, controller::retry)
+                            state.paginationError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(state.paginationError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = controller::refresh) { Text("刷新评论区") }
+                            }
+                            state.loaded && state.next != null -> TextButton(onClick = { controller.load() }) {
+                                Text(if (state.autoPaused) "本页没有新增评论，继续加载" else "加载更多评论")
+                            }
                             state.loaded && state.items.isEmpty() && state.notice.isBlank() -> Text(if (root == null) "暂无评论" else "暂无可见回复", style = MaterialTheme.typography.bodySmall)
                             state.loaded && state.next == null && state.items.isNotEmpty() -> Text("已显示全部可见${if (root == null) "评论" else "回复"}",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

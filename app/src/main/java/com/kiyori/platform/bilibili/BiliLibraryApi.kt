@@ -9,7 +9,8 @@ internal class BiliLibraryApi(private val api: BangumiApi) {
         val response = try {
             if (root > 0) api.get("/x/v2/reply/reply", mapOf("oid" to "$aid", "type" to "1", "root" to "$root", "pn" to "${cursor.page}", "ps" to "20"))
             else api.signed("/x/v2/reply/wbi/main", mapOf("oid" to "$aid", "type" to "1", "mode" to "${order.mode}",
-                "pagination_str" to JSONObject().put("offset", cursor.offset).toString(), "plat" to "1", "seek_rpid" to "", "web_location" to "1315875"))
+                "pagination_str" to JSONObject().put("offset", cursor.offset).toString(), "plat" to "1", "web_location" to "1315875") +
+                if (cursor.offset.isEmpty()) mapOf("seek_rpid" to "") else emptyMap())
         } catch (error: BangumiException) {
             if (error.apiCode == 12002) return BiliCommentPage(emptyList(), notice = "该视频的评论区已关闭")
             throw error
@@ -99,9 +100,11 @@ internal class BiliLibraryApi(private val api: BangumiApi) {
                     it.optLong("aid"), it.text("bvid"), it.optLong("ep_id", it.optLong("id")),
                     duration = it.optLong("duration") / 1000, section = section)
             }.filter { it.cid > 0 && it.epId > 0 }.distinctBy { it.key }
+            val season = parseBangumiSeason(data)
             return BiliDetail(data.text("title"), bangumiCover(data.text("cover")), data.text("evaluate"), parts,
-                statistics = parseBangumiSeason(data).statistics, selectedPart = biliSelectedPart(target, parts),
-                seasons = parseBangumiSeason(data).seasons, seasonId = data.optLong("season_id"))
+                statistics = season.statistics, selectedPart = biliSelectedPart(target, parts),
+                seasons = season.seasons, seasonId = data.optLong("season_id"),
+                subtitle = season.card.subtitle, metadata = season.metadata, score = season.card.score)
         }
         val reference = biliVideoReference(target) ?: throw BangumiException("请输入 BV / av / ss / ep 号或哔哩哔哩、b23.tv 链接")
         val data = api.signed("/x/web-interface/wbi/view", mapOf(reference)).getJSONObject("data")

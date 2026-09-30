@@ -10,7 +10,7 @@ internal data class BiliComment(
 )
 internal data class BiliCommentCursor(val offset: String = "", val page: Int = 1)
 internal data class BiliCommentPage(val items: List<BiliComment>, val total: Int? = null,
-    val next: BiliCommentCursor? = null, val notice: String = "")
+    val next: BiliCommentCursor? = null, val notice: String = "", val paginationError: String? = null)
 
 private fun parseBiliComment(json: JSONObject, pinned: Boolean = false, includeReplies: Boolean = true): BiliComment? {
     val id = json.optLong("rpid", json.optLong("rpid_str"))
@@ -44,16 +44,18 @@ internal fun parseBiliComments(data: JSONObject, cursor: BiliCommentCursor, repl
         return BiliCommentPage(items.distinctBy { it.id }, total,
             if (raw.isNotEmpty() && total != null && cursor.page.toLong() * size < total) cursor.copy(page = cursor.page + 1) else null)
     }
-    val state = data.optJSONObject("cursor") ?: JSONObject()
+    val state = data.optJSONObject("cursor") ?: throw BangumiException("评论服务未返回分页状态，请刷新重试")
     val nextOffset = state.optJSONObject("pagination_reply")?.text("next_offset").orEmpty()
-    val end = state.optBoolean("is_end") || raw.isEmpty()
-    // 不猜测游标；无法推进时暴露协议错误，避免滚动触发无限请求。
-    if (!end && (nextOffset.isBlank() || nextOffset == cursor.offset)) throw BangumiException("评论分页游标未推进，请稍后重试")
+    val end = state.optBoolean("is_end")
+    // 热门会话可连续返回相同 offset，由服务端推进内容；不能以字符串相等判定停滞。
+    // 控制器结合新增评论判断进展；空批次也不代表结束，结束以 is_end 为准。
+    val paginationError = if (!end && nextOffset.isBlank())
+        "后续评论暂不可用，已保留当前内容。请刷新评论区后重试。" else null
     val top = data.optJSONObject("top_replies")
     val pinned = data.optJSONArray("top_replies").objects() + listOfNotNull(
         top?.optJSONObject("up"), data.optJSONObject("upper")?.optJSONObject("top"))
     val notice = data.optJSONObject("notice")?.text("content").orEmpty()
     return BiliCommentPage((pinned.mapNotNull { parseBiliComment(it, pinned = true) } + items).distinctBy { it.id },
         state.optInt("all_count", -1).takeIf { it >= 0 },
-        if (end) null else cursor.copy(offset = nextOffset, page = cursor.page + 1), notice)
+        if (end || paginationError != null) null else cursor.copy(offset = nextOffset, page = cursor.page + 1), notice, paginationError)
 }

@@ -30,6 +30,8 @@ import com.kiyori.platform.bilibili.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +59,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var actionJob by remember { mutableStateOf<Job?>(null) }
+    var actionGeneration by remember { mutableLongStateOf(0) }
     var selectedParts by remember { mutableStateOf<Set<String>>(emptySet()) }
     var batch by remember { mutableStateOf(false) }
     var selectPart by remember { mutableStateOf(false) }
@@ -94,24 +97,44 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
         catch (e: Exception) { subtitleError = bangumiError(e) }
         finally { subtitlesLoading = false }
     }
-    LaunchedEffect(active) { if (!active) { actionJob?.cancel(); busy = false; batch = false; selectPart = false } }
+    LaunchedEffect(active) { if (!active) { actionGeneration++; actionJob?.cancel(); busy = false; batch = false; selectPart = false } }
     val video = streams?.video?.firstOrNull { it.key == videoKey }
     val audio = streams?.audio?.firstOrNull { it.key == audioKey }
+    val canDownload = !busy && video?.preview != true && audio?.preview != true &&
+        (if (mode == BiliDownloadMode.AUDIO) audio != null else video != null) &&
+        (mode != BiliDownloadMode.MERGED || audio != null)
     fun runAction(operation: suspend () -> String) {
-        if (busy) return
+        if (busy || !active) return
         busy = true; message = null
+        val generation = ++actionGeneration
         actionJob = scope.launch {
-            try { message = operation() }
+            try { val result = operation(); if (generation == actionGeneration) message = result }
             catch (c: CancellationException) { throw c }
-            catch (e: Exception) { message = if (e is IllegalStateException) "任务未能启动，请检查下载管理中的错误后重试" else bangumiError(e) }
-            finally { busy = false }
+            catch (e: Exception) { if (generation == actionGeneration) message = if (e is IllegalStateException) "任务未能启动，请检查下载管理中的错误后重试" else bangumiError(e) }
+            finally { if (generation == actionGeneration) busy = false }
         }
     }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(state = listState, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = if (busy) 96.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            AsyncImage(detail.cover, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-            SelectionContainer { Text(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
+            if (detail.seasonId > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AsyncImage(detail.cover, null, Modifier.width(92.dp).aspectRatio(0.72f).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SelectionContainer { Text(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+                    if (detail.subtitle.isNotBlank()) Text(detail.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    if (detail.metadata.isNotBlank()) Text(detail.metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (detail.score.isNotBlank()) {
+                            Icon(Icons.Outlined.StarOutline, null, Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.StarOutline))
+                            Text("${detail.score} 分 ·", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text("${detail.parts.size} 集可选", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                AsyncImage(detail.cover, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                SelectionContainer { Text(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)) }
+            }
             if (detail.author.isNotBlank()) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Outlined.AccountCircle, null, Modifier.size(16.dp), tint = kiyoriIconColor(Icons.Outlined.AccountCircle))
                 Text(detail.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -126,7 +149,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     }
                 }
             }
-            var expanded by remember { mutableStateOf(false) }
+            var expanded by rememberSaveable { mutableStateOf(false) }
             var descriptionOverflow by remember { mutableStateOf(false) }
             if (detail.description.isNotBlank()) {
                 SelectionContainer { Text(detail.description, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
@@ -137,10 +160,11 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
         }
         if (detail.seasons.size > 1 && onSeason != null) item {
             Text("系列作品", style = MaterialTheme.typography.titleSmall)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(state = rememberLazyListState(initialFirstVisibleItemIndex = detail.seasons.indexOfFirst { it.id == detail.seasonId }.coerceAtLeast(0)),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(detail.seasons, key = { it.id }) { season ->
-                    FilterChip(selected = season.id == detail.seasonId, onClick = { if (season.id != detail.seasonId) onSeason(season.id) },
-                        label = { Text(season.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.widthIn(max = 180.dp))
+                    FilterChip(selected = season.id == detail.seasonId, enabled = !busy, onClick = { if (season.id != detail.seasonId) onSeason(season.id) },
+                        label = { Text(season.title, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }, modifier = Modifier.widthIn(max = 180.dp))
                 }
             }
         }
@@ -152,14 +176,15 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                         Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.ChatBubbleOutline))
                         Column(Modifier.weight(1f)) {
                             Text("评论区", style = MaterialTheme.typography.titleSmall)
-                            Text(if (part.aid > 0) "热门 · 最新 · 楼中楼回复" else "当前内容未提供评论标识", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (part.aid > 0) part.title else "当前内容未提供评论标识", maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Icon(Icons.Outlined.ChevronRight, "查看评论", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             item {
-                OutlinedCard(onClick = { selectedParts = setOf(part.key); selectPart = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                OutlinedCard(onClick = { selectedParts = setOf(part.key); selectPart = true }, enabled = !busy && detail.parts.size > 1, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.VideoLibrary, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.VideoLibrary))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -167,8 +192,10 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(part.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        Text("选集", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (detail.parts.size > 1) {
+                            Text("选集", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -196,11 +223,11 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     if (part.duration > 0 && bitrate > 0) Text("预计大小 ${biliSize(bitrate * part.duration / 8)} · 以实际文件为准", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = { runAction { actions.download(detail, part, mode, video, audio); "已加入下载任务" } },
-                            enabled = !busy && video?.preview != true && audio?.preview != true && (if (mode == BiliDownloadMode.AUDIO) audio != null else video != null) && (mode != BiliDownloadMode.MERGED || audio != null),
+                            enabled = canDownload,
                             modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("下载本集", fontSize = 13.sp)
                         }
-                        if (detail.parts.size > 1) OutlinedButton(onClick = { selectedParts = setOf(part.key); batch = true }, enabled = !busy,
+                        if (detail.parts.size > 1) OutlinedButton(onClick = { selectedParts = setOf(part.key); batch = true }, enabled = canDownload,
                             modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("批量选集", fontSize = 13.sp) }
                     }
                 }
@@ -223,6 +250,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     if (subtitles.size > 1) TextButton(onClick = { runAction {
                         var accepted = 0
                         for (subtitle in subtitles) {
+                            currentCoroutineContext().ensureActive()
                             actions.subtitle(detail, part, subtitle, format); accepted++
                             message = "已加入 $accepted / ${subtitles.size} 份字幕"
                         }
@@ -247,7 +275,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(message ?: "正在处理…", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { actionJob?.cancel(); busy = false; message = "已停止，已加入的下载任务保留" }) { Text("停止") }
+                    TextButton(onClick = { actionGeneration++; actionJob?.cancel(); busy = false; message = "已停止，已加入的下载任务保留" }) { Text("停止") }
                 }
             }
         }
@@ -269,6 +297,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                             val resolved = api.streams(p, chosenVideo?.id ?: 127)
                             val v = resolved.video.firstOrNull { chosenVideo != null && it.id == chosenVideo.id && it.codecFamily == chosenVideo.codecFamily }
                             val a = resolved.audio.firstOrNull { it.id == chosenAudio?.id }
+                            currentCoroutineContext().ensureActive()
                             actions.download(detail, p, chosenMode, v, a)
                             accepted++
                             message = "已加入 $accepted / ${requested.size} 个分集"

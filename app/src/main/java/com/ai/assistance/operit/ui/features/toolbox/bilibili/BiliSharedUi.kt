@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.ui.components.*
 import com.ai.assistance.operit.ui.main.shell.KiyoriFileSearchTopBar
+import com.ai.assistance.operit.ui.main.navigation.LocalOpenDownloadDrawer
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.platform.accounts.bilibili.BilibiliAccount
 import com.kiyori.platform.bilibili.*
@@ -44,6 +45,18 @@ internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable 
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background,
                 titleContentColor = MaterialTheme.colorScheme.onBackground, navigationIconContentColor = MaterialTheme.colorScheme.onBackground))
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/** 五个根栏共用相同顺序、图标与触摸槽位，避免页面各自调整后产生跳动。 */
+@Composable
+internal fun BiliBrowseActions(searchLabel: String, onSearch: () -> Unit) {
+    val downloads = LocalOpenDownloadDrawer.current
+    IconButton(onClick = downloads, modifier = Modifier.size(48.dp)) {
+        Icon(Icons.Outlined.Download, "下载", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Download))
+    }
+    IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
+        Icon(Icons.Outlined.Search, searchLabel, Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Search))
     }
 }
 

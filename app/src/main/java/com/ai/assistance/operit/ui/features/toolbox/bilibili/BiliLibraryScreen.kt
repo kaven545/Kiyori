@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 import com.ai.assistance.operit.ui.components.KiyoriSearchField
 import com.ai.assistance.operit.ui.main.navigation.LocalOpenDownloadDrawer
-import com.kiyori.design.theme.KiyoriSearchGeometry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -153,8 +152,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
     Scaffold(topBar = {
         if (searching && target.isBlank()) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", searchFocus, ::back, ::submitSearch)
         else BiliTopBar(if (target.isNotBlank()) "视频详情" else state.folder?.title ?: state.shelf?.label ?: "哔哩哔哩 · 我的", ::back) {
-            IconButton(onClick = openDownloads) { Icon(Icons.Outlined.Download, "下载", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Download)) }
-            IconButton(onClick = { if (!searching) searchReturnTarget = target; target = ""; searching = true }) { Icon(Icons.Outlined.Search, "搜索视频", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Search)) }
+            BiliBrowseActions("搜索视频") { if (!searching) searchReturnTarget = target; target = ""; searching = true }
         }
     }, snackbarHost = { SnackbarHost(snack) }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {

@@ -10,6 +10,22 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BiliLibraryTest {
+    @Test fun commentsPassBase64CursorUnchangedAndSeekOnlyOnFirstPage() = runBlocking {
+        var requests = 0
+        val opaque = "CAEaADIECK/uBQ=="
+        val api = api { req ->
+            assertEquals("/x/v2/reply/wbi/main", req.url.encodedPath)
+            val cursor = JSONObject(req.url.queryParameter("pagination_str")!!).getString("offset")
+            assertEquals(if (requests++ == 0) "" else opaque, cursor)
+            if (cursor.isEmpty()) assertEquals("", req.url.queryParameter("seek_rpid")) else assertNull(req.url.queryParameter("seek_rpid"))
+            """{"code":0,"data":{"cursor":{"is_end":false,"pagination_reply":{"next_offset":"$opaque"}},"replies":[{"rpid":1}]}}"""
+        }
+        val first = api.comments(170001, BiliCommentOrder.NEW, 0, BiliCommentCursor())
+        val next = api.comments(170001, BiliCommentOrder.NEW, 0, first.next!!)
+        assertEquals(1L, next.items.single().id)
+        assertNull(next.paginationError)
+        assertEquals(opaque, next.next?.offset)
+    }
     @Test fun keywordSearchUsesSignedVideoEndpointAndPreservesKeyword() = runBlocking {
         val api = api { req ->
             assertEquals("/x/web-interface/wbi/search/type", req.url.encodedPath)

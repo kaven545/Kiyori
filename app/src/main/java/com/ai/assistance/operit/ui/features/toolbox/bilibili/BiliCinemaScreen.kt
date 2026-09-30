@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -16,7 +14,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
-import com.ai.assistance.operit.ui.components.kiyoriIconColor
 import com.ai.assistance.operit.ui.features.toolbox.bangumi.BangumiCoverCard
 import com.ai.assistance.operit.ui.features.toolbox.bangumi.BangumiChoiceChip
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
@@ -69,7 +66,7 @@ internal fun BiliCinemaScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Un
             BiliRetainedPage(browseVisible) {
                 Column(Modifier.fillMaxSize()) {
                     BiliTopBar("哔哩哔哩 · 影视", ::back) {
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "搜索影视", tint = kiyoriIconColor(Icons.Outlined.Search)) }
+                        BiliBrowseActions("搜索影视") { searching = true }
                     }
                     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(BiliCinema.entries) { item -> BangumiChoiceChip(category == item, item.label) {

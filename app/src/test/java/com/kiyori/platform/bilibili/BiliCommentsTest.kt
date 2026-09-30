@@ -27,11 +27,15 @@ class BiliCommentsTest {
         assertEquals(7L, result.items.last().likes)
     }
 
-    @Test fun missingOrRepeatedCursorIsVisibleErrorInsteadOfInfinitePagination() {
+    @Test fun missingCursorRequiresRefreshButRepeatedSessionCursorRemainsUsable() {
         val data = JSONObject("""{"cursor":{"is_end":false},"replies":[{"rpid":1}]}""")
-        assertThrows(BangumiException::class.java) { parseBiliComments(data, BiliCommentCursor(), false) }
+        val missing = parseBiliComments(data, BiliCommentCursor(), false)
+        assertEquals(1L, missing.items.single().id)
+        assertNull(missing.next); assertNotNull(missing.paginationError)
         data.getJSONObject("cursor").put("pagination_reply", JSONObject().put("next_offset", "same"))
-        assertThrows(BangumiException::class.java) { parseBiliComments(data, BiliCommentCursor("same"), false) }
+        val repeated = parseBiliComments(data, BiliCommentCursor("same"), false)
+        assertEquals(1L, repeated.items.single().id)
+        assertEquals("same", repeated.next?.offset); assertNull(repeated.paginationError)
     }
 
     @Test fun emptyAndFinalPageStopPaginationAndKeepNotice() {
@@ -100,12 +104,77 @@ class BiliCommentsTest {
 
     @Test fun repeatedOffsetCycleStopsWithoutDiscardingLoadedComments() = runTest {
         val controller = BiliCommentsController(backgroundScope) { _, _, _, cursor ->
-            BiliCommentPage(listOf(comment(cursor.page.toLong())), next = BiliCommentCursor(if (cursor.page == 2) "b" else "a", cursor.page + 1))
+            BiliCommentPage(listOf(comment(1)), next = BiliCommentCursor(if (cursor.page == 2) "b" else "a", cursor.page + 1))
         }
         controller.open(1, BiliCommentOrder.HOT); runCurrent()
         controller.load(); runCurrent(); controller.load(); runCurrent()
-        assertEquals(2, controller.state.value.items.size)
-        assertNotNull(controller.state.value.error)
-        assertEquals("b", controller.state.value.next?.offset)
+        assertEquals(1, controller.state.value.items.size)
+        assertNotNull(controller.state.value.paginationError)
+        assertNull(controller.state.value.next)
+    }
+
+    @Test fun hotSessionCanReuseOffsetAcrossPagesWhileCommentsAdvance() = runTest {
+        val controller = BiliCommentsController(backgroundScope) { _, _, _, cursor ->
+            BiliCommentPage(listOf(comment(cursor.page.toLong())), next = cursor.copy(offset = "session", page = cursor.page + 1))
+        }
+        controller.open(1, BiliCommentOrder.HOT); runCurrent()
+        repeat(4) { controller.load(automatic = true); runCurrent() }
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), controller.state.value.items.map { it.id })
+        assertEquals("session", controller.state.value.next?.offset)
+        assertNull(controller.state.value.paginationError)
+        assertFalse(controller.state.value.autoPaused)
+    }
+
+    @Test fun emptyBatchWithAdvancingOpaqueCursorIsNotReportedAsTheEnd() {
+        val data = JSONObject("""{"cursor":{"is_end":false,"pagination_reply":{"next_offset":"CAEaADIECJjwBA=="}},"replies":[]}""")
+        val page = parseBiliComments(data, BiliCommentCursor("CAEaADIECL/wBA=="), false)
+        assertEquals("CAEaADIECJjwBA==", page.next?.offset)
+        assertNull(page.paginationError)
+    }
+
+    @Test fun backgroundResumeDoesNotResetLoadedReadingSession() = runTest {
+        var calls = 0
+        val controller = BiliCommentsController(backgroundScope) { _, _, _, _ ->
+            calls++; BiliCommentPage(listOf(comment(1)), next = BiliCommentCursor("next", 2))
+        }
+        controller.open(1, BiliCommentOrder.HOT); runCurrent()
+        val revision = controller.state.value.firstPageRevision
+        controller.activate(false); controller.activate(true); runCurrent()
+        assertEquals(1, calls); assertEquals(revision, controller.state.value.firstPageRevision)
+        controller.refresh(); runCurrent()
+        assertTrue(controller.state.value.firstPageRevision > revision)
+    }
+
+    @Test fun cancelledRefreshResumesFirstPageAndEmptyBatchPausesAutomation() = runTest {
+        var calls = 0; var block = false
+        val cursors = mutableListOf<String>()
+        val controller = BiliCommentsController(backgroundScope) { _, _, _, cursor ->
+            cursors += cursor.offset; calls++
+            if (block) delay(1000)
+            BiliCommentPage(emptyList(), next = BiliCommentCursor("p$calls", cursor.page + 1))
+        }
+        controller.open(1, BiliCommentOrder.HOT); runCurrent()
+        assertTrue(controller.state.value.autoPaused)
+        controller.load(automatic = true); runCurrent(); assertEquals(1, calls)
+        controller.load(); runCurrent(); assertEquals(2, calls)
+        block = true; controller.refresh(); runCurrent(); controller.activate(false)
+        block = false; controller.activate(true); runCurrent()
+        assertEquals(listOf("", "p1", "", ""), cursors)
+    }
+
+    @Test fun protocolPauseRetainsValidContentAndRefreshStartsNewCursor() = runTest {
+        val calls = mutableListOf<String>()
+        val controller = BiliCommentsController(backgroundScope) { _, _, _, cursor ->
+            calls += cursor.offset
+            if (cursor.page == 1) BiliCommentPage(listOf(comment(1)), next = BiliCommentCursor("same", 2))
+            else BiliCommentPage(listOf(comment(2)), paginationError = "请刷新")
+        }
+        controller.open(1, BiliCommentOrder.HOT); runCurrent()
+        controller.load(); runCurrent()
+        assertEquals(listOf(1L, 2L), controller.state.value.items.map { it.id })
+        repeat(3) { controller.load(automatic = true) }; runCurrent(); assertEquals(2, calls.size)
+        controller.refresh(); runCurrent()
+        assertEquals(listOf("", "same", ""), calls)
+        assertNull(controller.state.value.paginationError)
     }
 }
