@@ -6,6 +6,24 @@ baseline: 4df86870cd41b0998128f9715a5c5d4ce163052e
 
 # 视频播放器功能对照与原创界面方案
 
+## 2026-10-01 调节条与听视频返回修正
+
+- 基线 `main@cb734ca68`，工作区干净；沿用本轮提交推送授权。仅修正调节提示与导航，不改内核、媒体请求、依赖或设备。
+- 恢复调节条 64×184dp 基准及 104dp 轨道，百分比单行完整显示；大字体允许容器按内容扩展，保留抬手立即清空。
+- 听视频普通返回先关闭子弹窗，根页面直接收起音乐、露出播放视频前的来源页，音频继续；普通歌曲详情仍返回音乐列表。
+- 主动“返回视频”在运行时确认并成功启动画面后收起音乐页，避免退出视频落到残留音乐页面；消费音乐入口 Intent，避免重建重复导航。
+- 计划：实现 → 百分比实际 Compose 测量/渲染与导航回归 → 串行 Debug 构建 → 精确候选提交与推送核验。回滚点为上述基线；Android 返回手势、配置重建和 Surface 交接仍需设备验收。
+
+### 修正验证记录
+
+- 定向 JVM/Compose 4 suites / 29 tests，0 failures / errors / skipped（1m43s）：`PlayerChromeLayoutTest`、`MusicBackNavigationTest`、`KiyoriMusicNavigationTest`、`KiyoriMainIntentDecoderTest`。
+- 实际测量 0/9/50/100%、1/1.5/2 倍字体；正常尺寸 64×184dp，轨道 104dp，大字体按内容扩展，文字单行无溢出。人工查看正常与 2 倍字体渲染；无资源 JVM 中仅装饰图标以矢量替代，生产继续使用原音量/亮度图案。
+- 首轮文字段落宽度与实际宽度不一致导致溢出断言，已改为完整宽度居中排版；来源恢复测试修正了一次性文件入口命令不持久化的夹具假设。失败轮次不计通过。
+- 追加架构检查发现前轮音乐入口跨层引用及旧快照。复用 `MainActivity` 已有入口常量；审阅后更新此前白色控件移除的语义色消费、下载委派后的 PlayerActivity、追加听视频 AIDL 与本轮 MainActivity 快照。相关架构接受/拒绝回归 6 项通过，不放宽 owner 规则。
+- 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（2m13s、239 tasks），含播放器 native 打包检查。2026-10-01 02:05:26 +08:00 APK 为 596,569,921 bytes、`com.kiyori / 0.1.0 (45)`，SHA-256 `3222565851db777ad898fdad3e2933787475dbe46250cf988c3296bcb3a9a692`；Debug v2 单 signer 与 16KB ZIP 对齐通过。
+- 文档检查 549 文件、0 问题，formal readiness 通过；精确清单 18 文件，未修改 terminal gitlink，未混入私密配置与构建产物。设备返回手势、旋转重建、来源现场与音视频交接继续保留 `verification_pending`。
+- 最终 `check_architecture_boundaries.py --repository . --require-main` 全量通过；主题快照记录 `PlayerOverlayTheme` 对设置页的单项语义色依赖，视频画面控件仍全白。候选提交克隆和远端 ref 核验记录于本轮交付日记。
+
 ## 第四轮：轻提示、悬浮窗与听视频
 
 - 2026-10-01，基线 `main@0b1e213e`，起点工作区干净；用户授权本轮完成后全部提交推送。

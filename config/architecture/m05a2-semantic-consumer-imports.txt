@@ -37,8 +37,7 @@ app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PluginTa
 app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PluginTabContent.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/SkillConfigScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/SkillConfigScreen.kt	com.kiyori.design.theme.resolveColors
-app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
-app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt	com.kiyori.design.theme.resolveColors
+app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerOverlayTheme.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/WaifuModeSettingsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/WaifuModeSettingsScreen.kt	com.kiyori.design.theme.resolveColors
 app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/ThemeSettingsBasicTab.kt	com.kiyori.design.theme.KiyoriSemanticTone

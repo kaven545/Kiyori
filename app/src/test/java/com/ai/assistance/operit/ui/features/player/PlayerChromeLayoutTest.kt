@@ -19,6 +19,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -63,6 +68,63 @@ class PlayerChromeLayoutTest {
 
     @Test fun allNineControlsFitNarrowPortraitWithoutOverlap() = verifyNineControls(320, 640, 1.5f)
     @Test fun allNineControlsFitLandscapeWithoutOverlap() = verifyNineControls(800, 360, 1f)
+
+    @Test fun verticalIndicatorsKeepOriginalTrackAndCompletePercentAtAllFontSizes() {
+        for (fontScale in listOf(1f, 1.5f, 2f)) {
+            val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            val view = ComposeView(controller.get())
+            val bounds = mutableMapOf<Int, Rect>()
+            val percents = listOf(0, 9, 50, 100)
+            view.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                    MaterialTheme {
+                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            percents.forEach { percent ->
+                                // 无资源 JVM 环境替换装饰图案，测量使用实际生产容器、文字和轨道。
+                                PlayerVerticalIndicator(percent / 100f, percent, rememberVectorPainter(Icons.Outlined.PlayArrow),
+                                    Modifier.onGloballyPositioned { bounds[percent] = it.boundsInRoot() })
+                            }
+                        }
+                    }
+                }
+            }
+            controller.get().setContentView(view)
+            try {
+                repeat(3) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                    view.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(280, View.MeasureSpec.EXACTLY))
+                    view.layout(0, 0, 480, 280)
+                }
+                val results = mutableListOf<TextLayoutResult>()
+                fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
+                    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                    node.children.forEach(::collect)
+                }
+                collect((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
+                assertEquals(percents.map { "$it%" }.toSet(), results.map { it.layoutInput.text.text }.toSet())
+                results.forEach {
+                    assertEquals(1, it.lineCount)
+                    assertFalse("百分比被裁切：${it.layoutInput.text} font=$fontScale", it.hasVisualOverflow)
+                }
+                bounds.values.forEach {
+                    assertTrue(it.height >= 184f && it.width >= 64f && it.bottom <= 280f)
+                    if (fontScale == 1f) { assertEquals(64f, it.width, 0.1f); assertEquals(184f, it.height, 0.1f) }
+                }
+                val bitmap = android.graphics.Bitmap.createBitmap(480, 280, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                val x = bounds.getValue(100).center.x.toInt()
+                val trackPixels = (0 until 280).count { y ->
+                    val pixel = bitmap.getPixel(x, y)
+                    android.graphics.Color.blue(pixel) == 255 && android.graphics.Color.red(pixel) in 111..139 && android.graphics.Color.green(pixel) in 108..140
+                }
+                assertTrue("轨道被压短：$trackPixels font=$fontScale", trackPixels in 102..105)
+                val file = java.io.File("build/outputs/player-layout-qa/vertical-indicators-$fontScale.png")
+                file.parentFile!!.mkdirs()
+                file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+                bitmap.recycle()
+            } finally { view.disposeComposition(); controller.pause().stop().destroy() }
+        }
+    }
 
     @Test fun lockAndUnlockKeepTheSameCenterAndSize() {
         for ((width, height) in listOf(800 to 360, 640 to 280, 320 to 640)) {

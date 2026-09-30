@@ -264,6 +264,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 is KiyoriMainIntentCommand.OpenShellDestination -> {
+                    // 音乐入口是一次性导航；返回来源页后旋转不应重放旧 Intent。
+                    if (command.destination == KiyoriShellExternalDestination.MUSIC) intent?.action = null
                     pendingRequests.recordShellDestination(
                         destination = command.destination,
                         requestId = System.currentTimeMillis(),

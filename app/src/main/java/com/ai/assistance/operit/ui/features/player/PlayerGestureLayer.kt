@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -591,11 +595,19 @@ private fun PlayerVerticalIndicator(
     isBrightness: Boolean,
     modifier: Modifier,
 ) {
+    PlayerVerticalIndicator(value, percent,
+        painterResource(if (isBrightness) R.drawable.ic_brightness else R.drawable.ic_volume), modifier)
+}
+
+@Composable
+internal fun PlayerVerticalIndicator(value: Float, percent: Int, icon: Painter, modifier: Modifier = Modifier) {
     Column(
         modifier =
             modifier
-                .width(48.dp)
-                .height(148.dp)
+                // 保留原来的轨道长度；大字体按文字宽高扩展，不能挤断百分比或压短轨道。
+                .widthIn(min = 64.dp)
+                .width(IntrinsicSize.Max)
+                .heightIn(min = 184.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xD91A1D25))
                 .border(
@@ -607,10 +619,7 @@ private fun PlayerVerticalIndicator(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
-            painter =
-                painterResource(
-                    if (isBrightness) R.drawable.ic_brightness else R.drawable.ic_volume,
-                ),
+            painter = icon,
             contentDescription = null,
             colorFilter = ColorFilter.tint(Color.White),
             modifier = Modifier.size(19.dp),
@@ -619,15 +628,19 @@ private fun PlayerVerticalIndicator(
             text = "$percent%",
             color = Color.White,
             fontSize = 12.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 7.dp),
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
         )
         Box(
             modifier =
                 Modifier
                     .padding(top = 9.dp)
                     .width(6.dp)
-                    .height(76.dp)
+                    .height(104.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(Color.White.copy(alpha = 0.16f)),
             contentAlignment = Alignment.BottomCenter,

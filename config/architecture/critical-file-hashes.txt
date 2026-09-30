@@ -10,7 +10,7 @@ A75B04E7091F4DCA259D64FDDCCC5F17C3B6D863C8EB5A16BAE84F69B8CC1FB3	app/src/main/ai
 92F498194BE2CE2CC105722B3032230850AE16DAD169D815EA70F87BBCD1C60F	app/src/main/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeStreamInformation.aidl
 5CF352BB61018BDCE4F8D48AAD8AAC4B2CF23BFBB4030081DBDD245B8A858292	app/src/main/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/IFFmpegRuntime.aidl
 44D8AB2059B0087A694ED403DF05E5229D20AD0B6A0A801D7AAB4FD9B839DF14	app/src/main/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/IFFmpegRuntimeCallback.aidl
-72411E5CA973E46ABF23A00D8F89A5914873E15B6CD27021B6184071FEC63387	app/src/main/aidl/com/ai/assistance/operit/core/player/runtime/IPlayerRuntime.aidl
+CD775FD503A7EAA08040AAE1ECFF6FB18E29FB7A1E4FD6A309468E83AC41EA32	app/src/main/aidl/com/ai/assistance/operit/core/player/runtime/IPlayerRuntime.aidl
 2C268154E9FD9DFDED9602502D7D0BB277D29FC7C3FD50A5891ADD9480A74319	app/src/main/aidl/com/ai/assistance/operit/core/player/runtime/IPlayerRuntimeCallback.aidl
 A8A57EB5C847D34B4D79A7975F15384F0B5E5DB30BAF3C46632FC5D779CDACC2	app/src/main/aidl/com/ai/assistance/operit/core/player/runtime/PlayerRuntimeConfig.aidl
 D59006C8041F56BB1E9626809C5C98EAAFE24998C3D97B5D869C71AC46F79221	app/src/main/aidl/com/ai/assistance/operit/core/player/runtime/PlayerRuntimeLoadRequest.aidl

@@ -556,7 +556,7 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
 M05A2_PRODUCTION_CONSUMER_COUNT = 83
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 142
+M05A2_CONSUMER_IMPORT_COUNT = 141
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -611,8 +611,6 @@ M05A2_EXPECTED_QUALIFIED_REFERENCES = {
     "KiyoriSemanticColors": {
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogModels.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
-        "PlayerScreen.kt",
     },
 }
 M05A2_M04B_SEMANTIC_SNAPSHOT_REPLACEMENTS = {
@@ -706,7 +704,7 @@ M05A3_STYLE_DECLARATION_COUNT = 6
 M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 6
 M05A3_CONSUMER_IMPORT_COUNT = 7
 M05A3_PLAYER_BASELINE_HASH = (
-    "8009821D2A3E75466C1A74E5B54A2A31418DA221365B24F3D2514FA9FA294718"
+    "181DE1A7B3338B823DED83CD1C81C77EA383D4F1B12D8532C0CA9C3E4EF40681"
 )
 M05A3_EXPECTED_APP_HOST_PROJECT_IMPORTS = (
     "com.ai.assistance.operit.data.preferences.UserPreferencesManager",

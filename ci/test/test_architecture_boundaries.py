@@ -2569,6 +2569,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt": ["kiyoriSemanticToneForStableId"],
         }
         drawer_paths = {
+            "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerOverlayTheme.kt": ["KiyoriSemanticTone"],
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDownloads.kt": ["KiyoriSemanticTone"],
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDrawers.kt": ["KiyoriSemanticTone", "resolveColors"],
             "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicPlaybackUi.kt": ["KiyoriSemanticTone", "resolveColors"],
@@ -7081,6 +7082,16 @@ class KiyoriPathsTest {
                     "import com.ai.assistance.operit.ui.theme.KiyoriSemanticTone",
                 )
                 .replace(
+                    "com.kiyori.design.theme.KiyoriSemanticColors",
+                    "com.ai.assistance.operit.ui.theme.KiyoriSemanticColors",
+                ),
+                encoding="utf-8",
+            )
+
+            # 播放器已统一白色控件；限定名漂移在仍消费语义颜色的日志页验证。
+            qualified_consumer = root / sorted(M05A2_EXPECTED_QUALIFIED_REFERENCES["KiyoriSemanticColors"])[0]
+            qualified_consumer.write_text(
+                qualified_consumer.read_text(encoding="utf-8").replace(
                     "com.kiyori.design.theme.KiyoriSemanticColors",
                     "com.ai.assistance.operit.ui.theme.KiyoriSemanticColors",
                 ),

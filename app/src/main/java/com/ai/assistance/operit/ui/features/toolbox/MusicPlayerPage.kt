@@ -64,6 +64,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     val workspace = remember(context) { MusicWorkspace.getInstance(context) }
     val session = remember(context) { PlayerSession.getInstance(context) }
     val music by session.music.collectAsState()
+    val listening = music.queue.getOrNull(music.index)?.isVideoListening == true
     val scope = rememberCoroutineScope()
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -177,14 +178,14 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
         }) finishSelection()
     }
     fun back() {
-        when {
-            queue -> queue = false
-            settingsOpen -> settingsOpen = false
-            drawerOpen -> drawerOpen = false
-            selecting && !detail -> finishSelection()
-            detail -> detail = false
-            workspace.catalogEntry != null -> workspace.closeCatalog()
-            else -> onBack()
+        when (musicBackTarget(queue, settingsOpen, drawerOpen, selecting, detail, listening, workspace.catalogEntry != null)) {
+            MusicBackTarget.QUEUE -> queue = false
+            MusicBackTarget.SETTINGS -> settingsOpen = false
+            MusicBackTarget.DRAWER -> drawerOpen = false
+            MusicBackTarget.SELECTION -> finishSelection()
+            MusicBackTarget.LIST -> detail = false
+            MusicBackTarget.CATALOG -> workspace.closeCatalog()
+            MusicBackTarget.SOURCE -> onBack()
         }
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -221,7 +222,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 IconButton(onClick = { error = null; workspace.dismissMessage() }) { Icon(Icons.Filled.Close, "关闭提示") }
                             }
                         }
-                        MusicSongPage(session, workspace, onBack = { detail = false }, onQueue = { queue = true }, onMenu = { menuTrack = it }, onDownload = { downloadTrack = it }, onComments = { commentsTrack = it },
+                        MusicSongPage(session, workspace, onBack = ::back, onVideoOpened = onBack, onQueue = { queue = true }, onMenu = { menuTrack = it }, onDownload = { downloadTrack = it }, onComments = { commentsTrack = it },
                             visible = !settingsOpen && !queue && !drawerOpen && menuTrack == null && downloadTrack == null && commentsTrack == null && addTracks == null)
 
                     } else {
@@ -523,3 +524,20 @@ internal fun musicTime(seconds: Double): String {
 }
 
 internal fun musicSourceLabel(source: String): String = MUSIC_PLATFORMS[source] ?: if (source == "direct") "音频直链" else "本地"
+
+internal enum class MusicBackTarget { QUEUE, SETTINGS, DRAWER, SELECTION, LIST, CATALOG, SOURCE }
+
+/** 听视频只借用歌曲页；不能让历史音乐目录成为视频来源的返回层级。 */
+internal fun musicBackTarget(
+    queue: Boolean, settings: Boolean, drawer: Boolean, selecting: Boolean,
+    detail: Boolean, listening: Boolean, catalog: Boolean,
+): MusicBackTarget = when {
+    queue -> MusicBackTarget.QUEUE
+    settings -> MusicBackTarget.SETTINGS
+    drawer -> MusicBackTarget.DRAWER
+    selecting && !detail -> MusicBackTarget.SELECTION
+    listening -> MusicBackTarget.SOURCE
+    detail -> MusicBackTarget.LIST
+    catalog -> MusicBackTarget.CATALOG
+    else -> MusicBackTarget.SOURCE
+}

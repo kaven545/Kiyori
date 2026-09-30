@@ -101,7 +101,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicWorkspace, onBack: () -> Unit, onQueue: () -> Unit, onMenu: (MusicTrack) -> Unit, onDownload: (MusicTrack) -> Unit, onComments: (MusicTrack) -> Unit, visible: Boolean = true) {
+internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicWorkspace, onBack: () -> Unit, onVideoOpened: () -> Unit, onQueue: () -> Unit, onMenu: (MusicTrack) -> Unit, onDownload: (MusicTrack) -> Unit, onComments: (MusicTrack) -> Unit, visible: Boolean = true) {
     val state by session.state.collectAsState()
     val music by session.music.collectAsState()
     val request = music.queue.getOrNull(music.index)
@@ -148,12 +148,12 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, fontSize = 14.sp)
         }
         Text(track?.artist ?: request?.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-    } }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, "返回音乐列表") } },
+    } }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, if (listening) "返回来源页面" else "返回音乐列表") } },
         actions = {
             if (listening) {
                 val context = LocalContext.current
                 IconButton(enabled = !state.listeningTransition && state.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED,
-                    onClick = { com.ai.assistance.operit.ui.features.player.returnFromVideoListening(context, session) }) { Icon(Icons.Outlined.OndemandVideo, "返回视频") }
+                    onClick = { com.ai.assistance.operit.ui.features.player.returnFromVideoListening(context, session, onVideoOpened) }) { Icon(Icons.Outlined.OndemandVideo, "返回视频") }
             }
             IconButton(onClick = { timer = true }) { Icon(Icons.Outlined.Timer, "定时停止", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Tune, "播放器设置", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
