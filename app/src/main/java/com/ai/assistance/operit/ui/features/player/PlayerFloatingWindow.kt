@@ -1,9 +1,12 @@
 package com.ai.assistance.operit.ui.features.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -12,13 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,15 +51,7 @@ internal fun PlayerFloatingWindow(
     var preparing by remember { mutableStateOf(false) }
     val move by rememberUpdatedState(onMove)
     val resize by rememberUpdatedState(onResize)
-    val hostView = LocalView.current
     val accessibleMove = with(LocalDensity.current) { 48.dp.toPx() }
-    var resizeOrigin by remember { mutableStateOf(Offset.Zero) }
-    // 窗口在 MOVE 后改变原点。把每次采样投影到屏幕坐标，避免局部坐标反向抵消导致拖动抖动。
-    fun screenPoint(local: Offset): Offset {
-        val location = IntArray(2)
-        hostView.getLocationOnScreen(location)
-        return local + Offset(location[0].toFloat(), location[1].toFloat())
-    }
     fun interact() { controls = true; revision++ }
     LaunchedEffect(state.paused, state.loading, state.error) {
         if (state.paused || state.loading || state.error != null) controls = true
@@ -71,7 +67,8 @@ internal fun PlayerFloatingWindow(
         if (state.loading || state.buffering) { delay(160); preparing = true }
     }
     KiyoriBrowserTheme { PlayerCompactTheme(overlay = true) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).semantics {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).semantics {
             customActions = listOf(
                 CustomAccessibilityAction("放大小窗") { onScale(1.15f); true },
                 CustomAccessibilityAction("缩小小窗") { onScale(1f / 1.15f); true },
@@ -83,64 +80,65 @@ internal fun PlayerFloatingWindow(
         }) {
             AndroidView(factory = { createPlayerSurfaceView(it, session, PlayerSurfaceRole.FLOATING) }, modifier = Modifier.fillMaxSize())
             PlayerDanmakuLayer(state, companions, settings.danmaku)
-            Box(Modifier.fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures(onTap = { controls = !controls; revision++ }) }
-                .pointerInput(Unit) {
-                    var previous = Offset.Zero
-                    detectDragGestures(onDragStart = { previous = screenPoint(it); dragging = true }, onDragEnd = { dragging = false; revision++ },
-                        onDragCancel = { dragging = false }) { change, _ ->
-                        change.consume()
-                        val point = screenPoint(change.position)
-                        val amount = point - previous
-                        previous = point
-                        move(amount.x, amount.y)
-                    }
-                })
+            AndroidView(factory = { PlayerFloatingTouchView(it) }, modifier = Modifier.fillMaxSize(), update = {
+                it.onDelta = { dx, dy -> move(dx, dy) }
+                it.onGestureActive = { active -> dragging = active; if (!active) revision++ }
+                it.onTap = { controls = !controls; revision++ }
+            })
             if (preparing && state.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = Color.White, strokeWidth = 2.dp)
             val compact = maxHeight < 168.dp
             // 横屏中的竖视频可能只有约 120dp 宽；不能把三颗 48dp 按钮硬塞进一行。
-            val narrow = maxWidth < 144.dp
+            val narrow = maxWidth < 152.dp
             val playInTopBar = compact && !narrow
             val showNext = state.hasNextQueueItem && maxWidth >= 248.dp
             val resizeRatio by rememberUpdatedState(maxWidth.value / maxHeight.value.coerceAtLeast(1f))
             if (controls || state.error != null) {
-                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    PlayerChromeButton(Icons.Outlined.Close, "关闭小窗并停止播放", background = false, onClick = onClose)
-                    Spacer(Modifier.weight(1f))
-                    if (playInTopBar) PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon,
-                        if (state.paused) "播放" else "暂停", background = false, enabled = state.error == null) { session.togglePause(); interact() }
-                    PlayerChromeButton(Icons.Outlined.OpenInFull, "恢复完整播放器", background = false,
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(64.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.60f), Color.Transparent))))
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(48.dp).padding(horizontal = 4.dp)) {
+                    PlayerFloatingButton(Icons.Outlined.Close, "关闭小窗并停止播放", Modifier.align(Alignment.CenterStart), onClick = onClose)
+                    if (playInTopBar) PlayerFloatingButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon,
+                        if (state.paused) "播放" else "暂停", Modifier.align(Alignment.Center), prominent = true,
+                        enabled = state.error == null && !preparing) { session.togglePause(); interact() }
+                    PlayerFloatingButton(Icons.Outlined.Fullscreen, "恢复完整播放器", Modifier.align(Alignment.CenterEnd),
                         enabled = state.surfaceLease.phase == PlayerSurfaceTransferPhase.FLOATING_ACTIVE || state.surfaceLease.currentOwner == null,
                         onClick = onRestore)
                 }
                 if (!playInTopBar && state.error == null && !preparing) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                    if (!narrow) PlayerChromeButton(Icons.Outlined.FastRewind, "后退 ${settings.seekStepSeconds} 秒", enabled = state.durationSeconds > 0 && !state.loading) { session.seekBackward(); interact() }
-                    PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon,
-                        if (state.paused) "播放" else "暂停", iconSize = 30.dp) { session.togglePause(); interact() }
-                    if (!narrow) PlayerChromeButton(Icons.Outlined.FastForward, "前进 ${settings.seekStepSeconds} 秒", enabled = state.durationSeconds > 0 && !state.loading) { session.seekForward(); interact() }
+                    if (!narrow) PlayerFloatingButton(Icons.Outlined.FastRewind, "后退 ${settings.seekStepSeconds} 秒", enabled = state.durationSeconds > 0 && !state.loading) { session.seekBackward(); interact() }
+                    PlayerFloatingButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon,
+                        if (state.paused) "播放" else "暂停", prominent = true) { session.togglePause(); interact() }
+                    if (!narrow) PlayerFloatingButton(Icons.Outlined.FastForward, "前进 ${settings.seekStepSeconds} 秒", enabled = state.durationSeconds > 0 && !state.loading) { session.seekForward(); interact() }
                 }
-                if (maxHeight >= 100.dp && !narrow && state.error == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(end = 48.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))), verticalAlignment = Alignment.CenterVertically) {
-                    PlayerChromeButton(Icons.Outlined.Remove, "缩小小窗", background = false) { onScale(1f / 1.15f); interact() }
-                    PlayerChromeButton(Icons.Outlined.Add, "放大小窗", background = false) { onScale(1.15f); interact() }
-                    if (showNext) PlayerChromeButton(Icons.Outlined.SkipNext, "下一集", background = false) { session.playNext(); interact() }
-                }
-                if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomEnd).size(48.dp)
-                    .onGloballyPositioned { resizeOrigin = it.positionInRoot() }.pointerInput(Unit) {
-                    var previous = Offset.Zero
-                    detectDragGestures(onDragStart = { previous = screenPoint(resizeOrigin + it); dragging = true }, onDragEnd = { dragging = false; revision++ },
-                        onDragCancel = { dragging = false }) { change, _ ->
-                        change.consume()
-                        // 手柄自身也会随尺寸移动，必须以手指的绝对位置计算，不累计局部位移。
-                        val point = screenPoint(resizeOrigin + change.position)
-                        val delta = point - previous
-                        previous = point
-                        resize((delta.x + delta.y / resizeRatio) / (1f + 1f / (resizeRatio * resizeRatio)))
-                        interact()
+                if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)))))
+                if (maxHeight >= 100.dp && !narrow && state.error == null) Row(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 88.dp, height = 30.dp).background(Color.Black.copy(alpha = 0.32f), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape))
+                        Row {
+                            PlayerFloatingButton(Icons.Outlined.Remove, "缩小小窗", surface = false) { onScale(1f / 1.15f); interact() }
+                            PlayerFloatingButton(Icons.Outlined.Add, "放大小窗", surface = false) { onScale(1.15f); interact() }
+                        }
                     }
-                }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.OpenInFull, "拖动调整小窗大小", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                    if (showNext) PlayerFloatingButton(Icons.Outlined.SkipNext, "下一集") { session.playNext(); interact() }
+                }
+                if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).size(48.dp)
+                    .semantics { contentDescription = "拖动调整小窗大小" }, contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(22.dp)) {
+                        for (inset in listOf(5f, 11f, 17f)) drawLine(Color.White.copy(alpha = 0.82f),
+                            Offset(size.width * inset / 22f, size.height - 2.dp.toPx()),
+                            Offset(size.width - 2.dp.toPx(), size.height * inset / 22f),
+                            strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                    AndroidView(factory = { PlayerFloatingTouchView(it) }, modifier = Modifier.fillMaxSize(), update = {
+                        it.onDelta = { dx, dy ->
+                            resize((dx + dy / resizeRatio) / (1f + 1f / (resizeRatio * resizeRatio)))
+                        }
+                        it.onGestureActive = { active -> dragging = active; interact() }
+                    })
+                }
             }
             state.error?.let { message ->
                 Text(message, Modifier.align(Alignment.Center).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 8.dp),
@@ -154,4 +152,26 @@ internal fun PlayerFloatingWindow(
             )
         }
     } }
+}
+
+/** 48dp 热区与轻量圆形衬底分离，恢复全屏和右下角缩放使用不同图形。 */
+@Composable
+private fun PlayerFloatingButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    prominent: Boolean = false,
+    surface: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (prominent) 40.dp else 32.dp)
+            .background(if (surface) Color.Black.copy(alpha = if (prominent) 0.48f else 0.30f) else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(if (prominent) 28.dp else 20.dp),
+                tint = Color.White.copy(alpha = if (enabled) 1f else 0.32f))
+        }
+    }
 }

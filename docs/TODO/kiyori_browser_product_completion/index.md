@@ -15,6 +15,7 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 - 设计、分阶段计划与验收见[视频自由小窗](23_video_floating_window.md)。
 - 统一所有视频来源的系统小窗、二维拖动、尺寸边界、授权与后台生命周期，复用唯一播放会话。
 - 实现与 63 项定向 JVM/Compose 回归、4 项架构正反测试及完整架构检查通过；最终 Debug 产物证据见分项。手机、平板与桌面现场验收保持 `verification_pending`。
+- 用户随后反馈长按微拖乱跳；[现场反馈续修](23_video_floating_window.md#现场反馈续修长按微拖与小窗控件)已改用原始触摸坐标，优化按钮分区、图标及缩放手柄；22 项定向回归通过，设备微拖复验仍为 `verification_pending`。
 
 ## 视频播放器第三轮交互精修
 

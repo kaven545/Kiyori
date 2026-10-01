@@ -260,7 +260,7 @@ class PlayerChromeLayoutTest {
 
     @Test fun floatingWindowRendersPhoneTabletPortraitAndError() {
         val session = com.ai.assistance.operit.core.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
-        for ((width, height) in listOf(120 to 240, 135 to 240, 200 to 112, 240 to 135, 280 to 498, 420 to 236, 640 to 360)) {
+        for ((width, height) in listOf(120 to 240, 135 to 240, 151 to 240, 152 to 168, 200 to 112, 240 to 135, 280 to 498, 420 to 236, 640 to 360)) {
             renderPolish("floating-$width-$height", width, height) {
                 PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0, positionSeconds = 36.0,
                     queueSize = 3, queueIndex = 1,
