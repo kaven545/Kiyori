@@ -1369,7 +1369,7 @@ export namespace ToolPkg {
         readResource(key: string, outputFileName?: string, internal?: boolean): Promise<string>;
         storage(): StorageApi;
         buildArtifact(options: ArtifactBuildOptions): Promise<ArtifactBuildResult>;
-        /** Legacy public workspace under Download/Kiyori/plugins/<id>. */
+        /** Legacy public workspace under Download/Kiyori-Android/plugins/<id>. */
         getConfigDir(pluginId?: string): string;
         ipc: IpcApi;
         wasm: WasmApi;

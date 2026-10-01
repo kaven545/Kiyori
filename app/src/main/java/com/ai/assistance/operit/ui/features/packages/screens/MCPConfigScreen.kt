@@ -770,7 +770,7 @@ fun MCPConfigScreen(
                                 value = remoteEndpointInput,
                                 onValueChange = { remoteEndpointInput = it },
                                 label = { Text(stringResource(R.string.host_address)) },
-                                placeholder = { Text("http://127.0.0.1:8752") },
+                                placeholder = { Text("http://127.0.0.1:18752") },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)

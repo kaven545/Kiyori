@@ -76,8 +76,8 @@ Release 签名、商店发布或用户验收。
 直接克隆 Kiyori 并只初始化公开构建依赖 `terminal`：
 
 ```bash
-git clone https://github.com/Kiyori-CN/Kiyori.git
-cd Kiyori
+git clone https://github.com/Kiyori-CN/Kiyori-Android.git
+cd Kiyori-Android
 git switch main
 git submodule sync -- terminal
 git submodule update --init --recursive terminal
@@ -87,7 +87,7 @@ git submodule update --init --recursive terminal
 `upstream`：
 
 ```bash
-git remote add upstream https://github.com/Kiyori-CN/Kiyori.git
+git remote add upstream https://github.com/Kiyori-CN/Kiyori-Android.git
 git fetch upstream
 ```
 
@@ -217,7 +217,7 @@ cp local.properties.example local.properties
 如需 GitHub 登录或相关集成功能，为自己的 GitHub OAuth App 配置 Client ID。稳定回调协议仍是：
 
 ```text
-operit://github-oauth-callback
+kiyori-android://github-oauth-callback
 ```
 
 `local.properties` 已被 Git 忽略，不得把真实 Client ID、Client Secret、签名材料或本机路径提交

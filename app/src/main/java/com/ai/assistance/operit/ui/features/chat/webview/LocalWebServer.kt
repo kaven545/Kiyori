@@ -75,7 +75,7 @@ private constructor(
         private const val SOCK_CLOEXEC = 0x80000
 
         // Port constants
-        const val WORKSPACE_PORT = 8093
+        const val WORKSPACE_PORT = 18093
 
         @Volatile
         private var instances = mutableMapOf<ServerType, LocalWebServer>()

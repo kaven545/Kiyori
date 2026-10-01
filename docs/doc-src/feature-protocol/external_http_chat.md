@@ -15,7 +15,7 @@
 - 记录页面展示的监听地址和 Bearer Token
 - 如有需要，修改端口并保存
 
-默认端口为 `8094`。
+默认端口为 `18094`。
 
 ## 2. 鉴权
 
@@ -36,7 +36,7 @@ Bearer Token 在首次启用时自动生成，也可以在设置页里重置。
 示例：
 
 ```bash
-curl -H "Authorization: Bearer YOUR_TOKEN" "http://DEVICE_IP:8094/api/health"
+curl -H "Authorization: Bearer YOUR_TOKEN" "http://DEVICE_IP:18094/api/health"
 ```
 
 返回示例：
@@ -46,7 +46,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" "http://DEVICE_IP:8094/api/health"
   "status": "ok",
   "enabled": true,
   "service_running": true,
-  "port": 8094,
+  "port": 18094,
   "version_name": "1.10.0+1"
 }
 ```
@@ -87,7 +87,7 @@ HTTP 新增字段：
 示例：
 
 ```bash
-curl -X POST "http://DEVICE_IP:8094/api/external-chat" \
+curl -X POST "http://DEVICE_IP:18094/api/external-chat" \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Content-Type: application/json; charset=utf-8" \
   -d '{
@@ -122,7 +122,7 @@ curl -X POST "http://DEVICE_IP:8094/api/external-chat" \
 示例：
 
 ```bash
-curl -N -X POST "http://DEVICE_IP:8094/api/external-chat" \
+curl -N -X POST "http://DEVICE_IP:18094/api/external-chat" \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Accept: text/event-stream" \
   -H "Content-Type: application/json; charset=utf-8" \
@@ -175,7 +175,7 @@ data: {"event":"error","request_id":"req-001","success":false,"error":"Invalid p
 示例：
 
 ```bash
-curl -X POST "http://DEVICE_IP:8094/api/external-chat" \
+curl -X POST "http://DEVICE_IP:18094/api/external-chat" \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Content-Type: application/json; charset=utf-8" \
   -d '{

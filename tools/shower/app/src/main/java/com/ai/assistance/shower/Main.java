@@ -119,7 +119,7 @@ public class Main {
     static synchronized void logToFile(String msg, Throwable t) {
         try {
             if (fileLog == null) {
-                File logFile = new File("/data/local/tmp/shower.log");
+                File logFile = new File(System.getProperty("kiyori.shower.log", "/data/local/tmp/shower.log"));
                 fileLog = new PrintWriter(new FileWriter(logFile, true), true);
             }
             long now = System.currentTimeMillis();

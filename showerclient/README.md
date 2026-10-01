@@ -57,9 +57,11 @@ class YourApplication : Application() {
 - 宿主 App **不需要** 再手动打包或拷贝任何 JAR 文件；
 - 运行时库会自动从自身 `assets` 中读取，并复制到宿主通过
   `ShowerEnvironment.stagingDirectoryProvider` 指定的目录，再拷贝到
-  `/data/local/tmp/shower-server.jar`
+  `/data/local/tmp/kiyori-shower-<hostPackage>.jar`
 
 ---
+
+停止操作只匹配当前宿主进程名，日志与 JAR 也按实际宿主包名隔离。修改服务端后需通过 `tools/shower/build_server.bat` 重建随包 JAR。
 
 ## 4. 处理 Binder 交接广播
 
@@ -104,7 +106,7 @@ class ShowerBinderReceiver : BroadcastReceiver() {
 
 说明：
 
- - `ShowerServerManager` 启动命令会附带宿主包名参数：`CLASSPATH=/data/local/tmp/shower-server.jar app_process / com.ai.assistance.shower.Main <hostPackage> &`。
+ - `ShowerServerManager` 启动命令会附带宿主包名参数：`CLASSPATH=/data/local/tmp/kiyori-shower-<hostPackage>.jar app_process -Dkiyori.shower.log=/data/local/tmp/kiyori-shower-<hostPackage>.log / --nice-name=kiyori-shower-<hostPackage> com.ai.assistance.shower.Main <hostPackage> &`。
  - shower-server 读取该参数后，会通过 `IActivityManager.broadcastIntent(...)` 发送 `SHOWER_BINDER_READY`，并用 `Intent.setPackage(<hostPackage>)` 只投递给目标宿主包。
  - 因此宿主 App 侧的关键是：**Manifest 里声明 intent-filter 的 action 必须匹配**，并在 `onReceive()` 里把 `ShowerBinderContainer` 交给 `ShowerBinderRegistry.setService()`。
 

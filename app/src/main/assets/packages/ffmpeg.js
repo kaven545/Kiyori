@@ -15,7 +15,7 @@
     "tools": [
         {
             "name": "ffmpeg_execute",
-            "description": { "zh": "在 Android com.kiyori:ffmpeg 中原样执行 FFmpeg 参数；不是 Shell，拒绝管道、重定向或命令链，不调用 Ubuntu/播放器 FFmpeg；drawtext 需绝对 fontfile。", "en": "Execute raw FFmpeg arguments in Android com.kiyori:ffmpeg. This is not a shell. Shell syntax is rejected, Ubuntu/player FFmpeg is never invoked, and drawtext needs an absolute fontfile." },
+            "description": { "zh": "在 Android com.kiyori.android:ffmpeg 中原样执行 FFmpeg 参数；不是 Shell，拒绝管道、重定向或命令链，不调用 Ubuntu/播放器 FFmpeg；drawtext 需绝对 fontfile。", "en": "Execute raw FFmpeg arguments in Android com.kiyori.android:ffmpeg. This is not a shell. Shell syntax is rejected, Ubuntu/player FFmpeg is never invoked, and drawtext needs an absolute fontfile." },
             "parameters": [
                 { "name": "command", "description": { "zh": "要执行的 FFmpeg 参数（不要包含前缀 ffmpeg 或 Shell 语法）", "en": "FFmpeg arguments to execute (do not include the leading ffmpeg or shell syntax)" }, "type": "string", "required": true }
             ]
@@ -29,7 +29,7 @@
         },
         {
             "name": "ffmpeg_probe",
-            "description": { "zh": "使用 Android com.kiyori:ffmpeg 中的 FFprobe 探测媒体并返回结构化信息。", "en": "Probe media with FFprobe in Android com.kiyori:ffmpeg and return structured metadata." },
+            "description": { "zh": "使用 Android com.kiyori.android:ffmpeg 中的 FFprobe 探测媒体并返回结构化信息。", "en": "Probe media with FFprobe in Android com.kiyori.android:ffmpeg and return structured metadata." },
             "parameters": [
                 { "name": "input_path", "description": { "zh": "存在且非空的媒体文件绝对路径", "en": "Absolute path to an existing non-empty media file" }, "type": "string", "required": true }
             ]

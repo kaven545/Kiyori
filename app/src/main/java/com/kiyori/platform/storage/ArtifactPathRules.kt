@@ -8,7 +8,7 @@ import java.nio.file.Path
 
 /** 无 Android 依赖的路径规则；默认路径不是任意脚本的文件系统沙箱。 */
 internal object ArtifactPathRules {
-    const val DEFAULT_ANDROID_RELATIVE = "Download/Kiyori/workspace"
+    const val DEFAULT_ANDROID_RELATIVE = "Download/Kiyori-Android/workspace"
     const val DEFAULT_LINUX = "/workspace"
 
     private fun validateCharacters(path: String) {

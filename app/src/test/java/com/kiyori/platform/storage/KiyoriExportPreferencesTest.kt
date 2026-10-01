@@ -9,7 +9,7 @@ import org.mockito.Mockito.*
 class KiyoriExportPreferencesTest {
     private val downloads = "/storage/emulated/0/Download"
     @Test fun `default and unicode nested absolute directories are retained`() {
-        assertEquals("$downloads/Kiyori/exports", KiyoriExportPreferences.normalize("", downloads))
+        assertEquals("$downloads/Kiyori-Android/exports", KiyoriExportPreferences.normalize("", downloads))
         assertEquals("$downloads/我的导出/文件", KiyoriExportPreferences.normalize("$downloads/我的导出/文件/", downloads))
     }
     @Test fun `collection root traversal and reserved names are rejected`() {

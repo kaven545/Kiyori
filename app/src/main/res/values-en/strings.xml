@@ -3,7 +3,7 @@
     <string name="chat_history_empty_hint">Start a new conversation; you can group it by character card or folder later.</string>
     <string name="chat_delete_selected_messages_confirmation">Delete the %1$d selected messages? This cannot be undone.</string>
     <string name="chat_draft_changed_before_send">The conversation or draft changed. Review the current content before sending again.</string>
-    <string name="app_name">Kiyori</string>
+    <string name="app_name">Kiyori Android</string>
     <string name="accessibility_service_description">Used to obtain the UI hierarchy, providing faster interface analysis capabilities for AI assistants, and does not collect or store any personal information.</string>
 
     <!-- Model selector related -->
@@ -546,7 +546,7 @@
 
     <!-- Plugin Loading Screen -->
     <string name="plugin_skip">Skip</string>
-    <string name="plugin_app_name">Kiyori</string>
+    <string name="plugin_app_name">Kiyori Android</string>
     <string name="plugin_status">Started: %1$d / %2$d</string>
     <string name="plugin_loading_status_title">Plugin Loading Status</string>
     <string name="plugin_loading_success">Loading successful</string>
@@ -917,7 +917,7 @@
     <string name="overlay_permission">Overlay Permission</string>
     <string name="battery_optimization">Battery Optimization Exemption</string>
     <string name="location_permission">Location Permission</string>
-    <string name="operit_terminal">Kiyori Terminal</string>
+    <string name="operit_terminal">Kiyori Android Terminal</string>
 
     <!-- Permission Level Descriptions -->
     <string name="permission_level_standard">Standard Permission</string>
@@ -1209,7 +1209,7 @@
     <string name="external_http_chat_enable">Enable External HTTP Service</string>
     <string name="external_http_chat_enable_desc">Starts the external HTTP service and binds it to 0.0.0.0. The same port serves both the HTTP API and the browser-accessible web chat UI</string>
     <string name="external_http_chat_port">Listen Port</string>
-    <string name="external_http_chat_port_desc">Default is 8094. The service listens on 0.0.0.0:PORT. Saving restarts the service when it is enabled</string>
+    <string name="external_http_chat_port_desc">Default is 18094. The service listens on 0.0.0.0:PORT. Saving restarts the service when it is enabled</string>
     <string name="external_http_chat_save_port">Save Port</string>
     <string name="external_http_chat_port_saved">Port saved</string>
     <string name="external_http_chat_invalid_port">Invalid port. Enter a value between 1 and 65535</string>
@@ -3031,9 +3031,9 @@
     <string name="import_color_qr">Import Color QR</string>
     <string name="scan_color_qr">Scan Color QR</string>
     <string name="tavern_json">Tavern JSON</string>
-    <string name="export_tavern_json_desc">Export as .json and save to Download/Kiyori/exports</string>
+    <string name="export_tavern_json_desc">Export as .json and save to Download/Kiyori-Android/exports</string>
     <string name="tavern_png">Tavern PNG</string>
-    <string name="export_tavern_png_desc">Export as image importable to Tavern and save to Download/Kiyori/exports</string>
+    <string name="export_tavern_png_desc">Export as image importable to Tavern and save to Download/Kiyori-Android/exports</string>
     <string name="image_read_error">Cannot read image</string>
     <string name="image_parse_error">Cannot parse image</string>
     <string name="color_qr_not_recognized">Cannot recognize color QR code</string>
@@ -3338,7 +3338,7 @@
     <string name="default_assistant_guide_step1_title">Open System Settings</string>
     <string name="default_assistant_guide_step1_desc">First, you need to enter the Android system settings interface</string>
     <string name="default_assistant_guide_step1_detail1">• Open System Settings → Apps → Default apps → Digital assistant app</string>
-    <string name="default_assistant_guide_step1_detail2">• Find and select "Kiyori" in the assistant app list</string>
+    <string name="default_assistant_guide_step1_detail2">• Find and select "Kiyori Android" in the assistant app list</string>
     <string name="default_assistant_guide_step1_detail_android12">Android 12+: Settings → Apps → Default apps → Digital assistant app → Default digital assistant app</string>
     <string name="default_assistant_guide_open_settings">Open Settings</string>
 
@@ -3882,7 +3882,7 @@
 
     <string name="backup_character_cards_title">Character Cards</string>
     <string name="backup_character_cards_subtitle">Backup and restore character card settings</string>
-    <string name="backup_character_cards_current_count">Currently %1$d character card(s). Exported files will be saved in the "Download/Kiyori" folder.</string>
+    <string name="backup_character_cards_current_count">Currently %1$d character card(s). Exported files will be saved in the "Download/Kiyori-Android" folder.</string>
     <string name="backup_character_card_count">Character Cards</string>
     <string name="backup_character_card_files">Character Cards</string>
 
@@ -6677,7 +6677,7 @@
     <string name="conversation_audit_conversation_empty">This conversation has no messages to display yet</string>
     <string name="conversation_audit_message_index">Message timestamp=%1$d</string>
     <string name="conversation_audit_export_title">Export conversation details</string>
-    <string name="conversation_audit_export_description">Saved to Download/Kiyori/exports/conversation-audit. Includes all persisted records at export time, regardless of search or pagination. Active output may not be recorded yet.</string>
+    <string name="conversation_audit_export_description">Saved to Download/Kiyori-Android/exports/conversation-audit. Includes all persisted records at export time, regardless of search or pagination. Active output may not be recorded yet.</string>
     <string name="conversation_audit_export_ai_title">Export AI diagnostics (plain-text Markdown)</string>
     <string name="conversation_audit_export_ai_description">UTF-8 plain text with messages, events, and readable payloads for direct AI analysis. Sensitive content is redacted; the export is not encrypted.</string>
     <string name="conversation_audit_export_package_title">Export full audit package (signed ZIP)</string>

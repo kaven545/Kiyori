@@ -186,7 +186,7 @@
     <string name="colorpicker_select_primary">Pilih warna utama</string>
     <string name="colorpicker_select_secondary">Pilih warna sekunder</string>
 
-    <string name="app_name">Kiyori</string>
+    <string name="app_name">Kiyori Android</string>
     <string name="accessibility_service_description">Digunakan untuk mendapatkan hierarki UI, memberikan kemampuan analisis antarmuka yang lebih cepat untuk asisten AI, tidak akan mengumpulkan atau menyimpan informasi pribadi apa pun.</string>
     <string name="model">Model</string>
     <string name="nav_ai_chat">Obrolan AI</string>
@@ -552,7 +552,7 @@
     <string name="token_info_cancel">Batal</string>
     <string name="token_info_confirm">Pergi untuk Mendapatkan</string>
     <string name="plugin_skip">Lewati</string>
-    <string name="plugin_app_name">Kiyori</string>
+    <string name="plugin_app_name">Kiyori Android</string>
     <string name="plugin_status">Sudah dimulai: %1$d / %2$d</string>
     <string name="plugin_loading_status_title">Status Pemuatan Plugin</string>
     <string name="plugin_loading_success">Pemuatan berhasil</string>
@@ -681,7 +681,7 @@
     <string name="overlay_permission">Izin Overlay</string>
     <string name="battery_optimization">Pengecualian Optimasi Baterai</string>
     <string name="location_permission">Izin Lokasi</string>
-    <string name="operit_terminal">Terminal Kiyori</string>
+    <string name="operit_terminal">Kiyori Android Terminal</string>
     <string name="permission_level_standard">Izin Standar</string>
     <string name="permission_level_accessibility">Izin Aksesibilitas</string>
     <string name="permission_level_admin">Izin Administrator</string>
@@ -2340,9 +2340,9 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="import_color_qr">Impor kode multi-dimensi</string>
     <string name="scan_color_qr">Pindai kode multi-dimensi</string>
     <string name="tavern_json">JSON Tavern</string>
-    <string name="export_tavern_json_desc">Ekspor sebagai .json dan simpan ke Download/Kiyori/exports</string>
+    <string name="export_tavern_json_desc">Ekspor sebagai .json dan simpan ke Download/Kiyori-Android/exports</string>
     <string name="tavern_png">PNG Tavern</string>
-    <string name="export_tavern_png_desc">Ekspor sebagai gambar yang dapat diimpor ke Tavern, dan simpan ke Download/Kiyori/exports</string>
+    <string name="export_tavern_png_desc">Ekspor sebagai gambar yang dapat diimpor ke Tavern, dan simpan ke Download/Kiyori-Android/exports</string>
     <string name="image_read_error">Tidak dapat membaca gambar</string>
     <string name="image_parse_error">Tidak dapat mengurai gambar</string>
     <string name="color_qr_not_recognized">Tidak dapat mengenali kode multi-dimensi berwarna</string>
@@ -2870,7 +2870,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="external_http_chat_enable">Aktifkan Layanan HTTP Eksternal</string>
     <string name="external_http_chat_enable_desc">Saat diaktifkan, akan memulai layanan HTTP eksternal yang benar-benar mendengarkan di 0.0.0.0; port yang sama menyediakan API HTTP dan antarmuka obrolan web yang dapat diakses langsung</string>
     <string name="external_http_chat_port">Port Mendengarkan</string>
-    <string name="external_http_chat_port_desc">Default 8094. Layanan akan mendengarkan di 0.0.0.0:port; setelah disimpan, layanan akan restart otomatis jika dalam keadaan aktif</string>
+    <string name="external_http_chat_port_desc">Default 18094. Layanan akan mendengarkan di 0.0.0.0:port; setelah disimpan, layanan akan restart otomatis jika dalam keadaan aktif</string>
     <string name="external_http_chat_save_port">Simpan Port</string>
     <string name="external_http_chat_port_saved">Port telah disimpan</string>
     <string name="external_http_chat_invalid_port">Port tidak valid, harap masukkan 1-65535</string>
@@ -2984,7 +2984,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="default_assistant_guide_step1_title">Atur sebagai Asisten Default</string>
     <string name="default_assistant_guide_step1_desc">Atur Kiyori sebagai aplikasi asisten digital default sistem</string>
     <string name="default_assistant_guide_step1_detail1">• Buka Pengaturan sistem → Aplikasi → Aplikasi default → Aplikasi asisten digital</string>
-    <string name="default_assistant_guide_step1_detail2">• Temukan dan pilih "Kiyori" dalam daftar aplikasi asisten</string>
+    <string name="default_assistant_guide_step1_detail2">• Temukan dan pilih "Kiyori Android" dalam daftar aplikasi asisten</string>
     <string name="default_assistant_guide_step1_detail_android12">Android 12+: Pengaturan → Aplikasi → Aplikasi default → Aplikasi asisten digital → Aplikasi asisten digital default</string>
     <string name="default_assistant_guide_open_settings">Buka pengaturan asisten</string>
     <string name="default_assistant_guide_open_gesture_settings">Buka pengaturan gestur</string>
@@ -3277,7 +3277,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_faq_why">Mengapa perlu mencadangkan data?</string>
     <string name="backup_faq_why_answer">Mencadangkan riwayat percakapan dapat mencegah hilangnya konten penting Anda saat aplikasi dihapus atau data hilang. Mencadangkan secara berkala adalah kebiasaan yang baik!</string>
     <string name="backup_faq_where">Di mana file ekspor disimpan?</string>
-    <string name="backup_faq_where_answer">File cadangan yang diekspor akan disimpan di folder "Unduhan/Kiyori" di ponsel Anda. Nama file mencakup jenis data yang diekspor, tanggal, dan waktu.</string>
+    <string name="backup_faq_where_answer">File cadangan yang diekspor akan disimpan di folder "Unduhan/Kiyori-Android" di ponsel Anda. Nama file mencakup jenis data yang diekspor, tanggal, dan waktu.</string>
     <string name="backup_faq_duplicate">Apakah akan ada data duplikat setelah diimpor?</string>
     <string name="backup_faq_duplicate_answer">Sistem akan menilai berdasarkan ID catatan. Catatan dengan ID yang sama akan diperbarui, bukan diimpor ulang. Catatan dengan ID berbeda akan ditambahkan sebagai catatan baru.</string>
     <string name="backup_select_export_format">Pilih format ekspor</string>
@@ -3306,7 +3306,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_export_result_success">Berhasil mengekspor ke: %1$s</string>
     <string name="backup_character_cards_title">Kartu Karakter</string>
     <string name="backup_character_cards_subtitle">Cadangkan dan pulihkan konfigurasi kartu karakter</string>
-    <string name="backup_character_cards_current_count">Saat ini ada %1$d kartu karakter. File yang diekspor akan disimpan di folder "Unduhan/Kiyori".</string>
+    <string name="backup_character_cards_current_count">Saat ini ada %1$d kartu karakter. File yang diekspor akan disimpan di folder "Unduhan/Kiyori-Android".</string>
     <string name="backup_character_card_count">Kartu Karakter</string>
     <string name="backup_character_card_files">Kartu Karakter</string>
     <string name="backup_character_cards_export_result_success">Berhasil mengekspor %1$d kartu karakter ke:\n%2$s</string>

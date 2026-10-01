@@ -11,6 +11,7 @@
 | [AI 对话详情与完整审计](ai_conversation_audit/index.md) | `ai_conversation_audit` |
 | [AI 中断后会话损坏：根因、回合收口与恢复方案](ai_interrupted_turn_recovery/index.md) | `ai_interrupted_turn_recovery` |
 | [AI 助手模型名称标签管理](ai_model_tag_management/index.md) | `ai_model_tag_management` |
+| [Android 独立身份与双应用并存](android_coexistence/index.md) | `android_coexistence` |
 | [Android 工具链与 16 KB native 对齐](android_toolchain_16kb_native/index.md) | `android_toolchain_16kb_native` |
 | [API Key 首次引导修复](api_key_onboarding/index.md) | `api_key_onboarding` |
 | [模型与 API 供应商及协议重构](api_provider_configuration_redesign/index.md) | `api_provider_configuration_redesign` |

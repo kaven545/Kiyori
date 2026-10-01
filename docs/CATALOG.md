@@ -200,6 +200,12 @@
 | [04_ui_refinement.md](TODO/ai_model_tag_management/04_ui_refinement.md) | 4. 第二轮 UI 与布局精修 |
 | [index.md](TODO/ai_model_tag_management/index.md) | AI 助手模型名称标签管理 |
 
+## docs/TODO/android_coexistence
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/android_coexistence/index.md) | Android 独立身份与双应用并存 |
+
 ## docs/TODO/android_toolchain_16kb_native
 
 | 文档 | 用途或标题 |

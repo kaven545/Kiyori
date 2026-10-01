@@ -237,7 +237,7 @@ class FFmpegToolResultContractTest {
     @Test
     fun processDeathPreservesStartedSessionAndRetainedDiagnosticLog() {
         val diagnosticLog =
-            "/data/user/0/com.kiyori/cache/ffmpeg-runtime/${"a".repeat(32)}.log"
+            "/data/user/0/com.kiyori.android/cache/ffmpeg-runtime/${"a".repeat(32)}.log"
         val result =
             FFmpegRuntimeProcessDiedException(
                 requestId = "a".repeat(32),

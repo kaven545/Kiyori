@@ -1,5 +1,5 @@
 ---
-fork: https://github.com/Kiyori-CN/Kiyori
+fork: https://github.com/Kiyori-CN/Kiyori-Android
 upstream: https://github.com/AAswordman/Operit
 status: verification_pending
 ---
@@ -12,7 +12,7 @@ status: verification_pending
 
 - 父仓库：`main`，Kiyori 远端只保留 `main`
 - 终端模块：`terminal` 指向 KiyoriTerminalCore 的固定 gitlink
-- Android application ID：`com.kiyori`
+- Android application ID：`com.kiyori.android`
 - 开发版本：`versionCode 45`、`versionName 0.1.0`
 - 上游兼容 namespace：`com.ai.assistance.operit` 与 `com.ai.assistance.operit.terminal`
 

@@ -8,7 +8,7 @@ const OutputStreamWriter = Java.type('java.io.OutputStreamWriter');
 const Charset = Java.type('java.nio.charset.Charset');
 
 const UTF8 = Charset.forName('UTF-8');
-const BASE_DIR = '/sdcard/Download/Kiyori/browser_tool_suite';
+const BASE_DIR = '/sdcard/Download/Kiyori-Android/browser_tool_suite';
 const PAGE_PATH = BASE_DIR + '/browser_tool_suite.html';
 const PAGE_URL = 'file://' + PAGE_PATH;
 const STRICT_CSP_PAGE_PATH = BASE_DIR + '/browser_tool_strict_csp.html';

@@ -23,21 +23,21 @@ class KiyoriPathsTest {
 
     @Test
     fun `public sdcard paths keep exact Kiyori layout`() {
-        assertEquals("/sdcard/Download/Kiyori", KiyoriPaths.kiyoriRootPathSdcard())
+        assertEquals("/sdcard/Download/Kiyori-Android", KiyoriPaths.kiyoriRootPathSdcard())
         assertEquals(
-            "/sdcard/Download/Kiyori/cleanOnExit",
+            "/sdcard/Download/Kiyori-Android/cleanOnExit",
             KiyoriPaths.cleanOnExitPathSdcard(),
         )
-        assertEquals("/sdcard/Download/Kiyori/plugins", KiyoriPaths.pluginsPathSdcard())
-        assertEquals("/sdcard/Download/Kiyori/bridge", KiyoriPaths.bridgePathSdcard())
-        assertEquals("/sdcard/Download/Kiyori/exports", KiyoriPaths.exportsPathSdcard())
+        assertEquals("/sdcard/Download/Kiyori-Android/plugins", KiyoriPaths.pluginsPathSdcard())
+        assertEquals("/sdcard/Download/Kiyori-Android/bridge", KiyoriPaths.bridgePathSdcard())
+        assertEquals("/sdcard/Download/Kiyori-Android/exports", KiyoriPaths.exportsPathSdcard())
         assertEquals(
-            "/sdcard/Download/Kiyori/workspace/chat-1",
+            "/sdcard/Download/Kiyori-Android/workspace/chat-1",
             KiyoriPaths.workspacePathSdcard("chat-1"),
         )
-        assertEquals("/sdcard/Download/Kiyori/test", KiyoriPaths.testPathSdcard())
+        assertEquals("/sdcard/Download/Kiyori-Android/test", KiyoriPaths.testPathSdcard())
         assertEquals(
-            "/sdcard/Download/Kiyori/websession/userscripts",
+            "/sdcard/Download/Kiyori-Android/websession/userscripts",
             KiyoriPaths.webSessionUserscriptsPathSdcard(),
         )
     }
@@ -61,21 +61,21 @@ class KiyoriPathsTest {
         assertEquals(
             KiyoriPublicPathProjection(
                 collection = KiyoriPublicCollection.DOWNLOADS,
-                relativePath = "Download/Kiyori/browser/downloads",
+                relativePath = "Download/Kiyori-Android/browser/downloads",
             ),
             KiyoriPaths.publicProjection(KiyoriPublicLocation.BROWSER_DOWNLOADS),
         )
         assertEquals(
             KiyoriPublicPathProjection(
                 collection = KiyoriPublicCollection.DOWNLOADS,
-                relativePath = "Download/Kiyori/exports/userscripts",
+                relativePath = "Download/Kiyori-Android/exports/userscripts",
             ),
             KiyoriPaths.publicProjection(KiyoriPublicLocation.EXPORT_USERSCRIPTS),
         )
         assertEquals(
             KiyoriPublicPathProjection(
                 collection = KiyoriPublicCollection.PICTURES,
-                relativePath = "Pictures/Kiyori/Markdown",
+                relativePath = "Pictures/Kiyori-Android/Markdown",
             ),
             KiyoriPaths.publicProjection(KiyoriPublicLocation.PICTURE_MARKDOWN),
         )

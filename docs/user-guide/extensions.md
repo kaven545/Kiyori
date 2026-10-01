@@ -49,7 +49,7 @@ Shell 命令按当前权限设置执行，运行期间不能再次发送或重�
 ## Bilibili 工具包
 
 办公与 Bilibili 的默认输出统一使用 [AI 产物保存位置](files_and_workspaces.md#对话工作区与默认输出)。
-Android 初始根为 `Download/Kiyori/workspace`，修改默认值不会搬移旧目录或历史文件。
+Android 初始根为 `Download/Kiyori-Android/workspace`，修改默认值不会搬移旧目录或历史文件。
 
 内置“哔哩哔哩工具包”提供 16 项只读检索、导出与媒体处理工具。在 **扩展 → 插件** 配置 `BILIBILI_COOKIE`，再在 AI 抽屉 Media 分组启用 `bilibili`。Cookie 只由宿主使用，不交给脚本。
 

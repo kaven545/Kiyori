@@ -35,6 +35,9 @@ private const val OPERIT_SNAPSHOT_PACKAGE_NAME_PREFIX = "com.ai.assistance.operi
 
 internal fun isSupportedSnapshotPackageName(packageName: String): Boolean =
     packageName == KIYORI_SNAPSHOT_PACKAGE_NAME ||
+        packageName == "com.kiyori.clone" ||
+        packageName == "com.kiyori.android" ||
+        packageName == "com.kiyori.android.clone" ||
         packageName == OPERIT_SNAPSHOT_PACKAGE_NAME_PREFIX ||
         packageName.startsWith("$OPERIT_SNAPSHOT_PACKAGE_NAME_PREFIX.")
 

@@ -69,7 +69,7 @@ METADATA
                 },
                 {
                     "name": "download_dir",
-                    "description": { "zh": "下载目录 (可选, 默认: /sdcard/Download/Kiyori/plugins/jmcomic_downloader/downloads)", "en": "Download directory (optional; default: /sdcard/Download/Kiyori/plugins/jmcomic_downloader/downloads)." },
+                    "description": { "zh": "下载目录 (可选, 默认: /sdcard/Download/Kiyori-Android/plugins/jmcomic_downloader/downloads)", "en": "Download directory (optional; default: /sdcard/Download/Kiyori-Android/plugins/jmcomic_downloader/downloads)." },
                     "type": "string",
                     "required": false
                 }
@@ -87,7 +87,7 @@ METADATA
                 },
                 {
                     "name": "download_dir",
-                    "description": { "zh": "下载目录 (可选, 默认: /sdcard/Download/Kiyori/plugins/jmcomic_downloader/downloads)", "en": "Download directory (optional; default: /sdcard/Download/Kiyori/plugins/jmcomic_downloader/downloads)." },
+                    "description": { "zh": "下载目录 (可选, 默认: /sdcard/Download/Kiyori-Android/plugins/jmcomic_downloader/downloads)", "en": "Download directory (optional; default: /sdcard/Download/Kiyori-Android/plugins/jmcomic_downloader/downloads)." },
                     "type": "string",
                     "required": false
                 }

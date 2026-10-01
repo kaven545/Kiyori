@@ -98,7 +98,7 @@ internal fun KiyoriFileManagementPage(
             awaitCancellation()
         }
     }
-    val workspace = kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, "$root/Download/Kiyori/workspace")
+    val workspace = kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, "$root/Download/Kiyori-Android/workspace")
     val storage = remember(root, workspace, settings.linuxWorkspacePath) {
         kiyoriFileStorageRowItems(root, workspace, settings.linuxWorkspacePath)
     }

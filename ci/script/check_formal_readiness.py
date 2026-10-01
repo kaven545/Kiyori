@@ -77,8 +77,8 @@ def check_git_identity(root: Path, errors: list[str], require_main: bool) -> Non
 
     app_build_path = root / "app" / "build.gradle.kts"
     app_build = app_build_path.read_text(encoding="utf-8")
-    if not re.search(r'applicationId\s*=\s*"com\.kiyori"', app_build):
-        errors.append("app/build.gradle.kts must use applicationId com.kiyori")
+    if not re.search(r'applicationId\s*=\s*"com\.kiyori\.android"', app_build):
+        errors.append("app/build.gradle.kts must use applicationId com.kiyori.android")
     version_code = re.search(r"versionCode\s*=\s*(\d+)", app_build)
     if version_code is None or int(version_code.group(1)) <= 0:
         errors.append("app/build.gradle.kts must define a positive versionCode")

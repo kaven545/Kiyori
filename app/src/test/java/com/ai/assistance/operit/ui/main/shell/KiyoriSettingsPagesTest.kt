@@ -1489,7 +1489,7 @@ class KiyoriSettingsPagesTest {
 
     @Test
     fun `file page storage rows expose internal storage Linux workspace and recycle bin in order`() {
-        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori/workspace", "/workspace")
+        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori-Android/workspace", "/workspace")
         assertEquals(
             listOf(
                 KiyoriFileStorageKind.INTERNAL, KiyoriFileStorageKind.LINUX,
@@ -1504,7 +1504,7 @@ class KiyoriSettingsPagesTest {
 
     @Test
     fun `fixed storage rows survive hiding while Linux and workspace can be toggled off and back on`() {
-        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori/workspace", "/workspace")
+        val rows = kiyoriFileStorageRowItems("/storage/emulated/0", "/storage/emulated/0/Download/Kiyori-Android/workspace", "/workspace")
         val linux = rows.single { it.kind == KiyoriFileStorageKind.LINUX }
         val workspaces = rows.filter { it.isWorkspace }
 
@@ -1530,12 +1530,12 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `default workspace path falls back only when unconfigured`() {
         assertEquals(
-            "/storage/emulated/0/Download/Kiyori/workspace",
-            kiyoriDefaultWorkspacePath("", "/storage/emulated/0/Download/Kiyori/workspace"),
+            "/storage/emulated/0/Download/Kiyori-Android/workspace",
+            kiyoriDefaultWorkspacePath("", "/storage/emulated/0/Download/Kiyori-Android/workspace"),
         )
         assertEquals(
             "/custom/workspace",
-            kiyoriDefaultWorkspacePath("/custom/workspace", "/storage/emulated/0/Download/Kiyori/workspace"),
+            kiyoriDefaultWorkspacePath("/custom/workspace", "/storage/emulated/0/Download/Kiyori-Android/workspace"),
         )
     }
 

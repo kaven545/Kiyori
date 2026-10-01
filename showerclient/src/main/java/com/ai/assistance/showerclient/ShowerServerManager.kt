@@ -25,6 +25,9 @@ object ShowerServerManager {
     @Volatile
     var additionalTargetPackages: Set<String> = emptySet()
 
+    @Volatile
+    private var activeHost: ShowerHostIdentity? = null
+
     /**
      * Ensure the Shower server is started in the background.
      * Returns true if the start command was issued successfully and a Binder
@@ -44,6 +47,8 @@ object ShowerServerManager {
         }
 
         val appContext = context.applicationContext
+        val host = ShowerHostIdentity(appContext.packageName)
+        activeHost = host
         val jarFile = try {
             copyJarToExternalDir(appContext)
         } catch (e: Exception) {
@@ -52,13 +57,13 @@ object ShowerServerManager {
         }
 
         // 1) Kill existing server (ignore errors about missing process).
-        val killCmd = "pkill -f com.ai.assistance.shower.Main || true"
+        val killCmd = host.stopCommand
         ShowerLog.d(TAG, "Stopping existing Shower server (if any) with command: $killCmd")
         runner.run(killCmd, ShellIdentity.DEFAULT)
 
         // 2) With highest available identity, remove any stale jar and log under /data/local/tmp.
-        val remoteJarPath = "/data/local/tmp/$LOCAL_JAR_NAME"
-        val remoteLogPath = "/data/local/tmp/shower.log"
+        val remoteJarPath = host.jarPath
+        val remoteLogPath = host.logPath
         val cleanupCmd = "rm -f $remoteJarPath $remoteLogPath || true"
         ShowerLog.d(TAG, "Cleaning up previous Shower jar and log with command: $cleanupCmd")
         val cleanupResult = runner.run(cleanupCmd, ShellIdentity.DEFAULT)
@@ -71,7 +76,8 @@ object ShowerServerManager {
 
         // 3) Copy the jar from the host-owned public staging directory to /data/local/tmp using shell identity,
         // so that the resulting file is owned by the shell user.
-        val copyCmd = "cp ${jarFile.absolutePath} $remoteJarPath"
+        val escapedSource = jarFile.absolutePath.replace("'", "'\\''")
+        val copyCmd = "cp '$escapedSource' $remoteJarPath"
         ShowerLog.d(TAG, "Copying Shower jar with shell identity using command: $copyCmd")
         val copyResult = runner.run(copyCmd, ShellIdentity.SHELL)
         if (!copyResult.success) {
@@ -84,7 +90,7 @@ object ShowerServerManager {
 
         // 4) Start app_process with CLASSPATH pointing to /data/local/tmp/shower-server.jar, in background.
         val targetPackagesArg = appContext.packageName
-        val startCmd = "CLASSPATH=$remoteJarPath app_process / com.ai.assistance.shower.Main $targetPackagesArg &"
+        val startCmd = "CLASSPATH=$remoteJarPath app_process -Dkiyori.shower.log=$remoteLogPath / --nice-name=${host.processName} com.ai.assistance.shower.Main $targetPackagesArg &"
         ShowerLog.d(TAG, "Starting Shower server with command: $startCmd")
         val startResult = runner.run(startCmd, ShellIdentity.SHELL)
         if (!startResult.success) {
@@ -120,7 +126,8 @@ object ShowerServerManager {
             ShowerLog.e(TAG, "No ShellRunner configured in ShowerEnvironment; cannot stop server")
             return false
         }
-        val cmd = "pkill -f com.ai.assistance.shower.Main || true"
+        val host = activeHost ?: return true
+        val cmd = host.stopCommand
         val result = runner.run(cmd, ShellIdentity.DEFAULT)
         if (!result.success) {
             ShowerLog.e(TAG, "Failed to stop Shower server: ${result.stderr}")

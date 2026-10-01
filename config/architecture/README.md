@@ -1,5 +1,10 @@
 # 架构边界控制面
 
+2026-10-01 Android 并存身份：审阅 application ID、两个对外 action 和 OAuth scheme 后
+同步当前 m03 Manifest 精确快照；原权限、组件与进程隔离不变。备份白名单新增 Android/Clone
+安装身份，公共目录使用 Kiyori-Android，私有 Kiyori 布局保持兼容；同步这两处源码摘要，
+没有放宽架构检查。验证与设备边界见 [并存专项](../../docs/TODO/android_coexistence/index.md)。
+
 2026-10-01 视频系统小窗：审阅非导出 `PlayerFloatingService` 的 mediaPlayback 声明、
 `PlayerActivity` 权限流程和共享会话交接后更新精确组件与源码快照。
 窗口服务只持有窗口、通知和几何；`PlayerFloatingWindow` 在 UI 层消费 `KiyoriBrowserTheme`，

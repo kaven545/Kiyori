@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-set "APP_ID=com.kiyori"
+set "APP_ID=com.kiyori.android"
 set "ACTION=com.ai.assistance.operit.DUMP_COMPOSE_DSL_UI"
 set "RECEIVER=%APP_ID%/com.ai.assistance.operit.core.tools.packTool.ToolPkgComposeDslDebugDumpReceiver"
 set "REMOTE_DIR=/sdcard/Android/data/%APP_ID%/files/debug/compose_dsl_dump/current"

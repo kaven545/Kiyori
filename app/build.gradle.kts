@@ -458,7 +458,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.kiyori"
+        applicationId = "com.kiyori.android"
+        resValue("string", "host_application_id", "com.kiyori.android")
         minSdk = 26
         targetSdk = 36
         versionCode = 45
@@ -511,11 +512,12 @@ android {
         create("clone") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".clone"
+            resValue("string", "host_application_id", "com.kiyori.android.clone")
             if (releaseSigningConfig != null) {
                 signingConfig = releaseSigningConfig
             }
             matchingFallbacks += listOf("debug")
-            resValue("string", "app_name", "Kiyori")
+            resValue("string", "app_name", "Kiyori Android Clone")
         }
         create("nightly") {
             isMinifyEnabled = false

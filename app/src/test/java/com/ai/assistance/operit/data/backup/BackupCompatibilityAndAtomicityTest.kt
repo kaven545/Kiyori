@@ -17,6 +17,11 @@ class BackupCompatibilityAndAtomicityTest {
     @Test
     fun `snapshot package whitelist accepts Kiyori and explicit Operit variants`() {
         assertTrue(isSupportedSnapshotPackageName("com.kiyori"))
+        assertTrue(isSupportedSnapshotPackageName("com.kiyori.android"))
+        assertTrue(isSupportedSnapshotPackageName("com.kiyori.android.clone"))
+        assertTrue(isSupportedSnapshotPackageName("com.kiyori.clone"))
+        assertFalse(isSupportedSnapshotPackageName("com.kiyori.androidmalicious"))
+        assertFalse(isSupportedSnapshotPackageName("com.kiyori.unrelated"))
         assertTrue(isSupportedSnapshotPackageName("com.ai.assistance.operit"))
         assertTrue(isSupportedSnapshotPackageName("com.ai.assistance.operit.debug"))
         assertFalse(isSupportedSnapshotPackageName("com.ai.assistance.operitmalicious"))

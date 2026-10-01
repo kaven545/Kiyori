@@ -9,12 +9,12 @@ import java.io.IOException
 /** 用户主动导出的位置；下载和 AI 产物仍由各自所有者管理，不移动旧文件。 */
 object KiyoriExportPreferences {
     private fun preferences(context: Context) = context.getSharedPreferences("kiyori_export_storage", Context.MODE_PRIVATE)
-    fun defaultRoot(): String = File(KiyoriPaths.downloadsDir(), "Kiyori/exports").absolutePath
+    fun defaultRoot(): String = File(KiyoriPaths.downloadsDir(), "${KiyoriPaths.KIYORI_DIR_NAME}/exports").absolutePath
     fun root(context: Context): String = normalize(preferences(context).getString("root", null).orEmpty())
     fun savedInput(context: Context): String = preferences(context).getString("root", null) ?: defaultRoot()
 
     internal fun normalize(input: String, downloads: String = KiyoriPaths.downloadsDir().absolutePath): String {
-        val candidate = input.ifBlank { "$downloads/Kiyori/exports" }.trim().trimEnd('/')
+        val candidate = input.ifBlank { "$downloads/${KiyoriPaths.KIYORI_DIR_NAME}/exports" }.trim().trimEnd('/')
         require(candidate.startsWith("$downloads/") && candidate.split('/').none { it == "." || it == ".." } &&
             candidate.none { it.isISOControl() || it in "\\:*?\"<>|" }) {
             "导出目录必须是 $downloads 下的专用绝对目录，不含上级跳转或保留字符"

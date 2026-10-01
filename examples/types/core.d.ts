@@ -169,7 +169,7 @@ export namespace NativeInterface {
 
     /**
      * Resolve the persistent config directory for a package or toolpkg.
-     * Returns an absolute path under `/sdcard/Download/Kiyori/plugins/<id>`.
+     * Returns an absolute path under `/sdcard/Download/Kiyori-Android/plugins/<id>`.
      */
     function getPluginConfigDir(pluginId: string): string;
 

@@ -20,7 +20,7 @@ data class WorkspaceConfig(
 @Serializable
 data class ServerConfig(
     val enabled: Boolean = false,
-    val port: Int = 8093,
+    val port: Int = 18093,
     val autoStart: Boolean = false,
 )
 
@@ -89,7 +89,7 @@ object WorkspaceConfigReader {
 
     fun defaultWebConfig(): WorkspaceConfig =
         WorkspaceConfig(
-            server = ServerConfig(enabled = true, port = 8093, autoStart = true),
-            preview = PreviewConfig(type = "browser", url = "http://localhost:8093"),
+            server = ServerConfig(enabled = true, port = 18093, autoStart = true),
+            preview = PreviewConfig(type = "browser", url = "http://localhost:18093"),
         )
 }

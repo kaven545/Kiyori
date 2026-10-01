@@ -11,11 +11,12 @@ class ArtifactPathRulesTest {
     @get:Rule val temporary = TemporaryFolder()
     private val external = "/storage/emulated/0"
 
-    @Test fun androidDefaultsAndBothLegacyInputsResolveToTheSameAbsolutePath() {
-        val expected = "$external/Download/Kiyori/workspace"
-        for (input in listOf(null, "", "Download/Kiyori/workspace", "Kiyori/workspace", expected, "/sdcard/Download/Kiyori/workspace")) {
+    @Test fun androidDefaultsResolveToIsolatedRootAndExplicitLegacyInputStaysUnchanged() {
+        val expected = "$external/Download/Kiyori-Android/workspace"
+        for (input in listOf(null, "", "Download/Kiyori-Android/workspace", "Kiyori-Android/workspace", expected, "/sdcard/Download/Kiyori-Android/workspace")) {
             assertEquals(expected, ArtifactPathRules.androidRoot(input, external))
         }
+        assertEquals("$external/Download/Kiyori/workspace", ArtifactPathRules.androidRoot("Kiyori/workspace", external))
         assertEquals("$external/Documents/我的报告", ArtifactPathRules.androidRoot("$external/Documents/我的报告", external))
         assertEquals("$external/Download/v1..2", ArtifactPathRules.androidRoot("v1..2", external))
     }

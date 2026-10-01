@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<resources><string name="app_name">Kiyori</string>
+<resources><string name="app_name">Kiyori Android</string>
     <string name="accessibility_service_description">Ele é usado para obter a hierarquia da IU e fornecer recursos de análise de interface mais rápidos para o assistente de IA. Nenhuma informação pessoal será coletada ou armazenada.</string>
     <string name="model">Modelo</string>
     <string name="nav_ai_chat">Conversa de IA</string>
@@ -463,7 +463,7 @@
     <string name="token_info_cancel">Cancelar</string>
     <string name="token_info_confirm">Vá para pegar</string>
     <string name="plugin_skip">pular sobre</string>
-    <string name="plugin_app_name">Kiyori</string>
+    <string name="plugin_app_name">Kiyori Android</string>
     <string name="plugin_status">Iniciado: %1$d / %2$d</string>
     <string name="plugin_loading_status_title">Status de carregamento do plug-in</string>
     <string name="plugin_loading_success">Carregando com sucesso</string>
@@ -713,7 +713,7 @@
     <string name="overlay_permission">Permissões de janela flutuante</string>
     <string name="battery_optimization">Isenção de otimização de bateria</string>
     <string name="location_permission">permissões de localização</string>
-    <string name="operit_terminal">Terminal Kiyori</string>
+    <string name="operit_terminal">Kiyori Android Terminal</string>
     <string name="permission_level_standard">Permissões padrão</string>
     <string name="permission_level_accessibility">Acessibilidade</string>
     <string name="permission_level_admin">Direitos de administrador</string>
@@ -2327,9 +2327,9 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="import_color_qr">Importar código multidimensional</string>
     <string name="scan_color_qr">Digitalize o código QR</string>
     <string name="tavern_json">Taverna JSON</string>
-    <string name="export_tavern_json_desc">Exporte para .json e salve em Download/Kiyori/exports</string>
+    <string name="export_tavern_json_desc">Exporte para .json e salve em Download/Kiyori-Android/exports</string>
     <string name="tavern_png">Bar PNG</string>
-    <string name="export_tavern_png_desc">Exporte como uma imagem que pode ser importada para a taverna e salva em Download/Kiyori/exports</string>
+    <string name="export_tavern_png_desc">Exporte como uma imagem que pode ser importada para a taverna e salva em Download/Kiyori-Android/exports</string>
     <string name="image_read_error">Não é possível ler a imagem</string>
     <string name="image_parse_error">Não foi possível analisar a imagem</string>
     <string name="color_qr_not_recognized">Incapaz de reconhecer o código multidimensional de cores</string>
@@ -2463,7 +2463,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="external_http_chat_enable">Habilitar serviço HTTP externo</string>
     <string name="external_http_chat_enable_desc">Após ser ligada, será iniciada a interface de chat HTTP externa, que na verdade escutará 0.0.0.0 e será chamada por clientes que possam acessar o dispositivo.</string>
     <string name="external_http_chat_port">porta de escuta</string>
-    <string name="external_http_chat_port_desc">Padrão 8094. O serviço escutará 0.0.0.0: port; após salvar, o serviço será reiniciado automaticamente no estado habilitado.</string>
+    <string name="external_http_chat_port_desc">Padrão 18094. O serviço escutará 0.0.0.0: port; após salvar, o serviço será reiniciado automaticamente no estado habilitado.</string>
     <string name="external_http_chat_save_port">salvar porta</string>
     <string name="external_http_chat_port_saved">Porta salva</string>
     <string name="external_http_chat_invalid_port">Porta inválida, digite 1-65535</string>
@@ -2634,7 +2634,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="default_assistant_guide_step1_title">Definir como assistente padrão</string>
     <string name="default_assistant_guide_step1_desc">Defina o Kiyori como o aplicativo de assistente digital padrão do seu sistema</string>
     <string name="default_assistant_guide_step1_detail1">• Abra Configurações do sistema → Aplicativos → Aplicativos padrão → Aplicativo Assistente Digital</string>
-    <string name="default_assistant_guide_step1_detail2">• Encontre e selecione "Kiyori" na lista de aplicativos assistentes</string>
+    <string name="default_assistant_guide_step1_detail2">• Encontre e selecione "Kiyori Android" na lista de aplicativos assistentes</string>
     <string name="default_assistant_guide_step1_detail_android12">Android 12+: Configurações → Aplicativos → Aplicativos padrão → Aplicativo Digital Assistant → Aplicativo Digital Assistant padrão</string>
     <string name="default_assistant_guide_open_settings">Abra as configurações do assistente</string>
     <string name="default_assistant_guide_open_gesture_settings">Abrir configurações de gestos</string>
@@ -3012,7 +3012,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="backup_faq_why">Por que fazer backup de dados?</string>
     <string name="backup_faq_why_answer">Fazer backup do seu histórico de bate-papo pode evitar que seu conteúdo importante seja perdido quando aplicativos são desinstalados ou dados são perdidos. Backups regulares são um bom hábito!</string>
     <string name="backup_faq_where">Onde os arquivos exportados são salvos?</string>
-    <string name="backup_faq_where_answer">O arquivo de backup exportado será salvo na pasta "Downloads/Kiyori" do seu telefone. O nome do arquivo contém o tipo de dados exportados, data e hora.</string>
+    <string name="backup_faq_where_answer">O arquivo de backup exportado será salvo na pasta "Downloads/Kiyori-Android" do seu telefone. O nome do arquivo contém o tipo de dados exportados, data e hora.</string>
     <string name="backup_faq_duplicate">Os dados duplicados aparecerão após a importação?</string>
     <string name="backup_faq_duplicate_answer">O sistema julgará com base no ID do registro, e os registros com o mesmo ID serão atualizados em vez de serem importados repetidamente. Registros com IDs diferentes serão adicionados como novos registros.</string>
     <string name="backup_select_export_format">Selecione o formato de exportação</string>
@@ -3041,7 +3041,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="backup_export_result_success">Exportado com sucesso para: %1$s</string>
     <string name="backup_character_cards_title">cartão de personagem</string>
     <string name="backup_character_cards_subtitle">Fazendo backup e restaurando configurações de cartões de personagem</string>
-    <string name="backup_character_cards_current_count">Atualmente existem %1$d cartas de personagem no total. O arquivo exportado será salvo na pasta "Downloads/Kiyori".</string>
+    <string name="backup_character_cards_current_count">Atualmente existem %1$d cartas de personagem no total. O arquivo exportado será salvo na pasta "Downloads/Kiyori-Android".</string>
     <string name="backup_character_card_count">cartão de personagem</string>
     <string name="backup_character_card_files">cartão de personagem</string>
     <string name="backup_character_cards_export_result_success">%1$d cartões de personagem foram exportados com sucesso para:\n%2$s</string>
@@ -5155,11 +5155,11 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="artifact_publish_node_updated">Nó «%1$s» atualizado</string>
     <string name="plugin_creation_fresh_task_line">Ative o operit editor e use o kit de desenvolvimento sandbox para desenvolver um novo pacote sandbox.</string>
     <string name="plugin_creation_fresh_package_rule_line">Primeiro, determine o ID do novo pacote sandbox e não o renomeie depois.</string>
-    <string name="plugin_creation_fresh_dev_directory_line">O diretório de desenvolvimento é fixo em Download/Kiyori/dev_package/ID definido. Desenvolvimento, instalação e teste são feitos apenas aqui.</string>
+    <string name="plugin_creation_fresh_dev_directory_line">O diretório de desenvolvimento é fixo em Download/Kiyori-Android/dev_package/ID definido. Desenvolvimento, instalação e teste são feitos apenas aqui.</string>
     <string name="plugin_creation_continue_task_line">Ative o operit editor, localize o pacote sandbox %1$s e continue o desenvolvimento e teste com base nesta versão.</string>
     <string name="plugin_creation_merge_task_line">Ative o operit editor, localize o pacote sandbox %1$s e faça o desenvolvimento de mesclagem e teste com base nesta versão.</string>
     <string name="plugin_creation_existing_package_rule_line">O ID do pacote sandbox atual é %1$s. O ID do pacote e o nome do plugin devem ser mantidos, não renomeie nem crie um novo pacote.</string>
-    <string name="plugin_creation_existing_dev_directory_line">O diretório de desenvolvimento é fixo em Download/Kiyori/dev_package/%1$s. Desenvolvimento, instalação e teste são feitos apenas aqui.</string>
+    <string name="plugin_creation_existing_dev_directory_line">O diretório de desenvolvimento é fixo em Download/Kiyori-Android/dev_package/%1$s. Desenvolvimento, instalação e teste são feitos apenas aqui.</string>
     <string name="plugin_creation_update_sandbox_package_dev">Primeiro, atualize o SandboxPackage_DEV.</string>
     <string name="plugin_creation_copy_types_to_dev_dir">Copie os types de skills para o diretório de desenvolvimento, substituindo os existentes.</string>
     <string name="plugin_creation_use_terminal_ts_js_hint">Use o terminal sempre que possível, priorize escrever ts e js, depois compile para o js final. Consulte os exemplos para tsconfig.</string>

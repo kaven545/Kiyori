@@ -3,7 +3,7 @@
     <string name="chat_history_empty_hint">新建一个对话开始协作，之后可以按角色卡或文件夹归类。</string>
     <string name="chat_delete_selected_messages_confirmation">确定要删除选中的 %1$d 条消息吗？此操作不可撤销。</string>
     <string name="chat_draft_changed_before_send">对话或草稿已改变，请确认当前内容后重新发送。</string>
-    <string name="app_name">Kiyori</string>
+    <string name="app_name">Kiyori Android</string>
     <string name="accessibility_service_description">用于获取UI层次结构，为AI助手提供更快速的界面分析能力，不会收集或存储任何个人信息。</string>
 
     <!-- 模型选择器相关 -->
@@ -536,7 +536,7 @@
     <!-- Plugin Loading Screen -->
     <string name="plugin_skip">跳过</string>
     <string name="plugin_collapse" translatable="false">收起加载详情</string>
-    <string name="plugin_app_name">Kiyori</string>
+    <string name="plugin_app_name">Kiyori Android</string>
     <string name="plugin_status">已启动: %1$d / %2$d</string>
     <string name="plugin_loading_status_title">插件加载状态</string>
     <string name="plugin_loading_success">加载成功</string>
@@ -880,7 +880,7 @@
     <string name="overlay_permission">悬浮窗权限</string>
     <string name="battery_optimization">电池优化豁免</string>
     <string name="location_permission">位置权限</string>
-    <string name="operit_terminal">Kiyori终端</string>
+    <string name="operit_terminal">Kiyori Android Terminal</string>
 
     <!-- 权限级别描述 -->
     <string name="permission_level_standard">标准权限</string>
@@ -2977,9 +2977,9 @@
     <string name="import_color_qr">导入多维码</string>
     <string name="scan_color_qr">扫描多维码</string>
     <string name="tavern_json">酒馆 JSON</string>
-    <string name="export_tavern_json_desc">导出为 .json 并保存到 Download/Kiyori/exports</string>
+    <string name="export_tavern_json_desc">导出为 .json 并保存到 Download/Kiyori-Android/exports</string>
     <string name="tavern_png">酒馆 PNG</string>
-    <string name="export_tavern_png_desc">导出为可导入酒馆的图片，并保存到 Download/Kiyori/exports</string>
+    <string name="export_tavern_png_desc">导出为可导入酒馆的图片，并保存到 Download/Kiyori-Android/exports</string>
     <string name="image_read_error">无法读取图片</string>
     <string name="image_parse_error">无法解析图片</string>
     <string name="color_qr_not_recognized">无法识别彩色多维码</string>
@@ -3384,7 +3384,7 @@
     <string name="external_http_chat_enable">启用外部 HTTP 服务</string>
     <string name="external_http_chat_enable_desc">开启后会启动外部 HTTP 服务，实际监听 0.0.0.0；同一端口既提供 HTTP API，也提供可直接访问的网页聊天界面</string>
     <string name="external_http_chat_port">监听端口</string>
-    <string name="external_http_chat_port_desc">默认 8094。服务会监听 0.0.0.0:端口；保存后会在启用状态下自动重启服务</string>
+    <string name="external_http_chat_port_desc">默认 18094。服务会监听 0.0.0.0:端口；保存后会在启用状态下自动重启服务</string>
     <string name="external_http_chat_save_port">保存端口</string>
     <string name="external_http_chat_port_saved">端口已保存</string>
     <string name="external_http_chat_invalid_port">端口无效，请输入 1-65535</string>
@@ -3602,7 +3602,7 @@
     <string name="default_assistant_guide_step1_title">设置为默认助理</string>
     <string name="default_assistant_guide_step1_desc">将 Kiyori 设置为系统的默认数字助理应用</string>
     <string name="default_assistant_guide_step1_detail1">• 打开系统设置 → 应用 → 默认应用 → 数字助理应用</string>
-    <string name="default_assistant_guide_step1_detail2">• 在助手应用列表中找到并选择"Kiyori"</string>
+    <string name="default_assistant_guide_step1_detail2">• 在助手应用列表中找到并选择"Kiyori Android"</string>
     <string name="default_assistant_guide_step1_detail_android12">Android 12+: 设置 → 应用 → 默认应用 → 数字助理应用 → 默认数字助理应用</string>
     <string name="default_assistant_guide_open_settings">打开助理设置</string>
 
@@ -4162,7 +4162,7 @@
     <string name="conversation_audit_next_page">下一页</string>
     <string name="conversation_audit_note_short">备注</string>
     <string name="conversation_audit_last_failure">最近记录异常：%1$s</string>
-    <string name="conversation_audit_export_description">保存到 Download/Kiyori/exports/conversation-audit。包含导出时已落盘的全部记录，不受搜索和分页影响；正在生成的内容可能尚未记录。</string>
+    <string name="conversation_audit_export_description">保存到 Download/Kiyori-Android/exports/conversation-audit。包含导出时已落盘的全部记录，不受搜索和分页影响；正在生成的内容可能尚未记录。</string>
     <string name="conversation_audit_export_ai_title">导出 AI 诊断（明文 Markdown）</string>
     <string name="conversation_audit_export_ai_description">UTF-8 明文，包含消息、事件和可读 payload，适合直接交给 AI 分析；内容已脱敏，不加密。</string>
     <string name="conversation_audit_export_package_title">导出完整审计包（签名 ZIP）</string>
@@ -6600,7 +6600,7 @@
         <p><b>12. 免责声明</b><br>在适用法律允许的范围内，本软件按“现状”和“可用”状态提供，不对无缺陷、不间断、适销性、特定目的适用性或第三方内容不侵权作出保证。开发版本、设备差异、系统更新、网络中断、模型变化、第三方接口调整或恶意扩展可能导致功能不可用、结果错误或数据损失。备份、安全提示和权限控制可降低部分风险，但不构成绝对安全、可恢复或兼容性保证。</p>
         <p><b>13. 责任限制与法定权利</b><br>在法律允许的范围内，对第三方服务、扩展、网络故障或超出合理控制范围的事件造成的损失，按实际原因、过错和适用法律确定责任；不因提供技术入口而自动承担第三方的全部责任。对于依法可以限制的间接、附带、特殊或后果性损失，以及利润、业务机会或数据损失，适用相应责任限制。上述条款不免除依法应承担的责任，尤其不排除因故意或重大过失造成的损失、人身损害责任，以及法律规定不得排除的消费者权利；用户也不因此承担本不应由其承担的责任。</p>
         <p><b>14. 变更、停止使用与数据保留</b><br>功能和依赖可能因维护、安全、法律或兼容性要求调整、暂停或移除。你可随时停止使用，撤销外部授权并卸载应用；此前请导出需要保留的资料。卸载不必然删除公共目录、导出备份或第三方服务器中的副本。协议或隐私边界实质变化时，提高协议版本并在继续使用前要求重新确认；不同意时可以退出。</p>
-        <p><b>15. 解释、争议与联系</b><br>本协议以随应用提供的当前中文正文为阅读依据；如条款依法无效，其余条款在法律允许范围内继续适用，不影响法定救济途径。争议应依据适用法律处理，可先通过应用内反馈或项目仓库 https://github.com/Kiyori-CN/Kiyori/issues 联系维护者，不排除依法有管辖权的机构受理。请勿在公开反馈中提交密钥或个人敏感信息。当前协议版本：%1$s。</p>
+        <p><b>15. 解释、争议与联系</b><br>本协议以随应用提供的当前中文正文为阅读依据；如条款依法无效，其余条款在法律允许范围内继续适用，不影响法定救济途径。争议应依据适用法律处理，可先通过应用内反馈或项目仓库 https://github.com/Kiyori-CN/Kiyori-Android/issues 联系维护者，不排除依法有管辖权的机构受理。请勿在公开反馈中提交密钥或个人敏感信息。当前协议版本：%1$s。</p>
     ]]></string>
     <string name="kiyori_onboarding_privacy_policy_title" translatable="false">Kiyori 隐私政策</string>
     <string name="kiyori_onboarding_privacy_policy_summary" translatable="false">说明设备端与网站数据、第三方联网场景、权限用途、保存期限、安全措施和删除方式。</string>
@@ -6620,7 +6620,7 @@
         <p><b>12. 保存期限与删除</b><br>本地记录通常保留至你删除、覆盖配置、按功能清理或清除应用数据；缓存与日志还可能按各自生命周期淘汰。可在相应页面管理聊天、浏览数据、模型、下载、插件和工作区。Android 清除应用数据或卸载通常移除应用私有内容，但不自动删除共享目录、SAF 文件、导出备份和第三方副本，也不自动撤销服务端令牌；请分别处理。为避免丢失，清理前检查需要保留的内容与备份。</p>
         <p><b>13. 你的选择与权利</b><br>你可以按功能查看、更正、导出或删除本地数据，在系统与对应能力管理器撤销权限，停止后台任务、禁用扩展或断开第三方连接。撤销不影响撤销前依法进行的处理，也不能收回已被第三方保存的副本。针对第三方数据，请向实际服务提供方提出访问、删除或其他适用权利请求；客户端维护者通常无法代替你访问这些账户。需要帮助时可通过应用内反馈说明所涉功能与最小必要信息。</p>
         <p><b>14. 安全与敏感信息</b><br>请使用设备锁屏、可信来源、最小权限和可靠备份，妥善管理密钥、Cookie、密码与令牌。任何防护均不能保证绝对安全；Root、恶意代码、共享目录、错误配置或第三方工具可能扩大泄露和删除风险。发现异常时停止相关任务、撤销权限与令牌、轮换凭据，并保留不含秘密的必要线索。涉及未成年人、医疗、财务、身份信息或他人资料时，应取得合法依据及必要授权并限制处理范围。</p>
-        <p><b>15. 政策更新与联系</b><br>当数据处理或权利边界发生实质变化时，Kiyori 会提高协议版本并要求重新确认。你可在设置中的用户协议与隐私政策入口查看当前完整内容。隐私问题可通过应用内反馈或 https://github.com/Kiyori-CN/Kiyori/issues 联系；请先脱敏，不要在公开页面提交敏感信息。若不同意当前政策，可退出并按上述方式管理数据及外部授权。当前协议版本：%1$s。</p>
+        <p><b>15. 政策更新与联系</b><br>当数据处理或权利边界发生实质变化时，Kiyori 会提高协议版本并要求重新确认。你可在设置中的用户协议与隐私政策入口查看当前完整内容。隐私问题可通过应用内反馈或 https://github.com/Kiyori-CN/Kiyori-Android/issues 联系；请先脱敏，不要在公开页面提交敏感信息。若不同意当前政策，可退出并按上述方式管理数据及外部授权。当前协议版本：%1$s。</p>
     ]]></string>
     <string name="kiyori_onboarding_legal_documents_title" translatable="false">用户协议与隐私政策</string>
     <string name="kiyori_onboarding_legal_documents_desc" translatable="false">用户协议与隐私政策是两份独立文档，可分别查看当前完整内容。</string>

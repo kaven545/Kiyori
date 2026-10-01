@@ -192,7 +192,7 @@ class McpBridge {
         this.IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 默认5分钟闲置超时
         // 默认配置
         this.config = {
-            port: 8752,
+            port: 18752,
             host: '127.0.0.1',
             mcpCommand: 'node',
             mcpArgs: ['../your-mcp-server.js'],
@@ -1266,7 +1266,7 @@ if (require.main === require.cache[eval('__filename')]) {
         console.log('Bridge script is main module. Initializing...');
         // Parse config from command line args
         const args = process.argv.slice(2);
-        const port = parseInt(args[0]) || 8752;
+        const port = parseInt(args[0]) || 18752;
         const mcpCommand = args[1] || 'node';
         const mcpArgs = args.slice(2);
         const bridge = new McpBridge({

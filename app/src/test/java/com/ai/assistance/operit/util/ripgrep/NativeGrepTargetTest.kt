@@ -5,7 +5,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class NativeGrepTargetTest {
-    private val rootfs = "/data/user/0/com.kiyori/files/usr/var/lib/proot-distro/installed-rootfs/ubuntu"
+    private val rootfs = "/data/user/0/com.kiyori.android/files/usr/var/lib/proot-distro/installed-rootfs/ubuntu"
 
     private fun linux(path: String) = NativeGrepTarget.linux(path) { rootfs + it }
 

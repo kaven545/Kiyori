@@ -7,7 +7,7 @@ import org.junit.Test
 class JsRuntimeConstantsContractTest {
     @Test
     fun `Kiyori paths and imported script aliases share correctly escaped values`() {
-        val download = "/sdcard/Download/Kiyori/\"quoted\"/\\path"
+        val download = "/sdcard/Download/Kiyori-Android/\"quoted\"/\\path"
         val cleanup = "$download/clean_on_exit\nline"
         val modules = buildInitRuntimeModules(download, cleanup)
         val script = modules.single { it.fileName == "quickjs/init/runtime-constants.js" }.source

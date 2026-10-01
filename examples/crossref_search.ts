@@ -355,7 +355,7 @@ const CrossrefSearch = (function () {
         const query = encodeQuery(params);
         const response = await client.get(`${BASE_URL}${path}${query ? `?${query}` : ""}`, {
             Accept: "application/json",
-            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori)",
+            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori-Android)",
         });
         if (!response.isSuccessful()) return requestError(response);
         const payload = response.json() as CrossrefResponse;

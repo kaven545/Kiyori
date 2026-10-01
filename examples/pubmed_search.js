@@ -103,7 +103,7 @@ const PubMedSearch = (function () {
         const request = requestParams(params);
         const response = await client.get(`${BASE_URL}/${path}?${encodeQuery(request.params)}`, {
             Accept: "application/json",
-            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori)",
+            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori-Android)",
         });
         if (!response.isSuccessful()) {
             return { success: false, message: failureMessage(response, request.apiKeyConfigured), statusCode: response.statusCode };

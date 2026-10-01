@@ -36,7 +36,7 @@ echo [INFO] 使用 APK: %APK_PATH%
 
 rem === 3. 推送到设备 /data/local/tmp 并重命名为 .jar ===
 set REMOTE_DIR=/data/local/tmp
-set REMOTE_JAR=shower-server.jar
+set REMOTE_JAR=kiyori-shower-com.kiyori.android.jar
 
 echo [2/4] Pushing APK as %REMOTE_JAR% to %REMOTE_DIR% ...
 adb push "%APK_PATH%" "%REMOTE_DIR%/%REMOTE_JAR%"
@@ -49,12 +49,12 @@ rem === 4. 使用 app_process 在 adb 环境中启动 Shower server ===
 set REMOTE_CLASSPATH=%REMOTE_DIR%/%REMOTE_JAR%
 
 echo [3/4] Killing existing Shower server (if any) ...
-adb shell "pkill -f com.ai.assistance.shower.Main >/dev/null 2>&1 || true"
+adb shell "pkill -f '^kiyori-shower-com[.]kiyori[.]android( |$)' >/dev/null 2>&1 || true"
 
 echo [4/4] Starting Shower server via app_process ...
 rem 与 scrcpy 类似：CLASSPATH=/data/local/tmp/shower-server.jar app_process / com.ai.assistance.shower.Main
-echo adb shell "CLASSPATH=%REMOTE_CLASSPATH% app_process / com.ai.assistance.shower.Main &"
-adb shell "CLASSPATH=%REMOTE_CLASSPATH% app_process / com.ai.assistance.shower.Main &"
+echo adb shell "CLASSPATH=%REMOTE_CLASSPATH% app_process -Dkiyori.shower.log=/data/local/tmp/kiyori-shower-com.kiyori.android.log / --nice-name=kiyori-shower-com.kiyori.android com.ai.assistance.shower.Main com.kiyori.android &"
+adb shell "CLASSPATH=%REMOTE_CLASSPATH% app_process -Dkiyori.shower.log=/data/local/tmp/kiyori-shower-com.kiyori.android.log / --nice-name=kiyori-shower-com.kiyori.android com.ai.assistance.shower.Main com.kiyori.android &"
 if errorlevel 1 (
     echo [ERROR] 无法通过 app_process 启动 Shower server。
     exit /b 1
@@ -73,7 +73,7 @@ echo 来测试虚拟屏幕创建和销毁逻辑。
 
 echo.
 echo 若需要停止该进程，可在設備上通過 WebSocket 發送 STOP 或使用:
-echo   adb shell pkill -f com.ai.assistance.shower.Main
+echo   adb shell pkill -f '^kiyori-shower-com[.]kiyori[.]android( |$)'
 
 echo.
 endlocal

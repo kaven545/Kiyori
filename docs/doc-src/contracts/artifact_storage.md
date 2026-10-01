@@ -4,7 +4,7 @@
 
 默认根目录为：
 
-- Android：系统共享存储根下的 `Download/Kiyori/workspace`，通常为 `/storage/emulated/0/Download/Kiyori/workspace`；提示词、读取 API 与设置页均展示绝对路径。
+- Android：系统共享存储根下的 `Download/Kiyori-Android/workspace`，通常为 `/storage/emulated/0/Download/Kiyori-Android/workspace`；提示词、读取 API 与设置页均展示绝对路径。
 - Ubuntu：`/workspace`，该路径位于 Ubuntu rootfs 内，避免在 `/root` 产生脚手架和临时项目文件。
 
 两者是独立文件系统，不是共享挂载别名。用户明确指定目标时保留原目标；`ArtifactStorageAccess` 从调用所属 chat ID 读取工作区绑定，在匹配环境覆盖默认根，不持久化第二份绑定。原生工具与脚本异步桥携带该调用上下文，不读取界面当前选中的对话。SAF/网络工作区不能伪装成本地路径，默认交付不支持时明确要求指定匹配环境。普通文件工具仍要求绝对路径，保留 `repo:`、网络和显式 Linux `~` 的既有语义；不把读取、覆盖编辑、安装、删除等操作静默重定向到新文件。

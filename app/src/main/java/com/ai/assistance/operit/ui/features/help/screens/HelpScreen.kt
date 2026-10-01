@@ -26,7 +26,7 @@ import com.ai.assistance.operit.util.RenderProcessSafeWebViewClient
 fun HelpScreen(onBackPressed: () -> Unit = {}) {
     val context = LocalContext.current
     var isLoading by remember { mutableStateOf(true) }
-    val helpUrl = "https://github.com/Kiyori-CN/Kiyori"
+    val helpUrl = "https://github.com/Kiyori-CN/Kiyori-Android"
     val focusRequester = remember { FocusRequester() }
 
     // 创建WebView实例

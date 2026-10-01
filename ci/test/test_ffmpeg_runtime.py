@@ -213,7 +213,7 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
         for source in (prompts, package):
             self.assertIn("not a shell", source)
             self.assertIn("管道、重定向或命令链", source)
-            self.assertIn("com.kiyori:ffmpeg", source)
+            self.assertIn("com.kiyori.android:ffmpeg", source)
             self.assertIn("Ubuntu", source)
         self.assertIn('"ffmpeg_probe"', package)
         self.assertIn('name = "ffmpeg_probe"', prompts)

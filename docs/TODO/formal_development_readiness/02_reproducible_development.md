@@ -3,8 +3,8 @@
 ## 源码入口
 
 ```bash
-git clone https://github.com/Kiyori-CN/Kiyori.git
-cd Kiyori
+git clone https://github.com/Kiyori-CN/Kiyori-Android.git
+cd Kiyori-Android
 git switch main
 git submodule sync -- terminal
 git submodule update --init --recursive terminal

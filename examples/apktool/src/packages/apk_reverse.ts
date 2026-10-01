@@ -320,8 +320,8 @@ function ensureJvmCompatibilitySystemProperties() {
     const System = Java.type("java.lang.System");
     const Locale = Java.type("java.util.Locale");
     const File = Java.type("java.io.File");
-    const filesDir = new File("/data/data/com.kiyori/files");
-    const cacheDir = new File("/data/data/com.kiyori/cache");
+    const filesDir = new File("/data/data/com.kiyori.android/files");
+    const cacheDir = new File("/data/data/com.kiyori.android/cache");
     const locale = Locale.getDefault();
     const country = asText(locale.getCountry()).trim();
 

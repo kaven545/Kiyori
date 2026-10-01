@@ -51,8 +51,8 @@ class MCPBridge private constructor(private val context: Context) {
     companion object {
         private const val TAG = "MCPBridge"
         private const val DEFAULT_HOST = "127.0.0.1"
-        private const val BRIDGE_PORT = 8752  // 远程bridge监听的端口
-        private const val CLIENT_PORT = 8751  // Android客户端连接的端口（SSH转发）
+        private const val BRIDGE_PORT = 18752  // 远程bridge监听的端口
+        private const val CLIENT_PORT = 18751  // Android客户端连接的端口（SSH转发）
         private const val TERMUX_BRIDGE_PATH = "~/bridge"
         private const val START_COMMAND_THROTTLE_MS = 4000L
         private const val COMMAND_CONNECTION_KEEP_MS = 3500L
@@ -101,7 +101,7 @@ class MCPBridge private constructor(private val context: Context) {
         
         /**
          * 智能检测可用端口
-         * 优先尝试 8752（本地直连），失败后尝试 8751（SSH转发）
+         * 优先尝试 18752（本地直连），失败后尝试 18751（SSH转发）
          */
         private suspend fun detectPort(): Int = withContext(Dispatchers.IO) {
             val nowMs = System.currentTimeMillis()

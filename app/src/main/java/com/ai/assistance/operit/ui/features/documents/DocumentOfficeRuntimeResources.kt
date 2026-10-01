@@ -38,6 +38,8 @@ internal class DocumentOfficeRuntimeResources(
         val nativeBytes = openAsset("office/native-manifest.json").use { readBounded(it, 128 * 1024) }
         val resources = JSONObject(resourceBytes.toString(Charsets.UTF_8))
         val native = JSONObject(nativeBytes.toString(Charsets.UTF_8))
+        // 这里的 application_id 是已校验原生制品的构建身份，不是当前 APK 的安装包名。
+        // 缓存/用户配置与 JNI bootstrap 始终使用调用方传入的私有目录，允许宿主改名和多用户。
         require(resources.getInt("schema") == 1 && resources.getString("artifact") == "office_resources" &&
             resources.getString("application_id") == "com.kiyori") { "办公资源清单不兼容" }
         require(native.getInt("schema") == 1 && native.getString("artifact") == "office_native" &&

@@ -118,13 +118,13 @@ class LocalFileRecycleBinTest {
     @Test fun `shared storage recycling stays outside Android data while legacy roots remain readable`() {
         val context = org.mockito.kotlin.mock<android.content.Context>()
         val internal = Files.createDirectories(root.resolve("private/files")).toFile()
-        val external = Files.createDirectories(root.resolve("volume/Android/data/com.kiyori/files")).toFile()
+        val external = Files.createDirectories(root.resolve("volume/Android/data/com.kiyori.android/files")).toFile()
         org.mockito.kotlin.whenever(context.filesDir).thenReturn(internal)
         org.mockito.kotlin.whenever(context.getExternalFilesDir(null)).thenReturn(external)
         org.mockito.kotlin.whenever(context.getExternalFilesDirs(null)).thenReturn(arrayOf(external))
         val source = Files.writeString(root.resolve("volume/photo.png"), "image")
         val chosen = fileRecycleRootForSource(context, source)
-        assertEquals(root.resolve("volume/.kiyori-recycle-bin/com.kiyori"), chosen)
+        assertEquals(root.resolve("volume/.kiyori-recycle-bin/com.kiyori.android"), chosen)
         assertFalse(chosen.startsWith(root.resolve("volume/Android")))
         LocalFileRecycleBin.recycle(source, chosen, inspectManagedTree(source).fingerprint) { from, to ->
             // 模拟 Android/data 绑定挂载：旧目标返回 EXDEV，新目标应一次成功而非失败后降级。
@@ -142,10 +142,10 @@ class LocalFileRecycleBinTest {
     }
 
     @Test fun `shared recycle directory is derived from each volume without matching similar names`() {
-        val external = root.resolve("sd/Android/data/com.kiyori/files")
-        assertEquals(root.resolve("sd/.kiyori-recycle-bin/com.kiyori"), sharedFileRecycleRoot(external))
-        assertNull(sharedFileRecycleRoot(root.resolve("sd/MyAndroid/data/com.kiyori/files")))
-        assertNull(sharedFileRecycleRoot(root.resolve("sd/Android/data/com.kiyori/cache")))
+        val external = root.resolve("sd/Android/data/com.kiyori.android/files")
+        assertEquals(root.resolve("sd/.kiyori-recycle-bin/com.kiyori.android"), sharedFileRecycleRoot(external))
+        assertNull(sharedFileRecycleRoot(root.resolve("sd/MyAndroid/data/com.kiyori.android/files")))
+        assertNull(sharedFileRecycleRoot(root.resolve("sd/Android/data/com.kiyori.android/cache")))
     }
 
     @Test fun `corrupt metadata remains visible without blocking valid restore`() {

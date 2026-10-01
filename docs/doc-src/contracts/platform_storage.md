@@ -123,10 +123,10 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 - “设置 → 更多功能 → 存储与路径 → 日志与自动备份”集中投影两个独立偏好：扩展诊断日志由
   `KiyoriLogger` 持有，数据库每日备份复用 `RoomDatabaseBackupPreferences`。两者缺省关闭，
   已明确保存的备份选择保持；备份页面与聚合页消费同一 DataStore，读取完成前不允许操作。
-- 扩展日志开启后仅把 `ToolPkg` 日志额外写入 `Download/Kiyori/logs/packages`，按 UTF-8 字节
+- 扩展日志开启后仅把 `ToolPkg` 日志额外写入 `Download/Kiyori-Android/logs/packages`，按 UTF-8 字节
   轮转，最多 5 份、每份 2 MiB。开关保存与文件写入共用日志队列；关闭成功返回后不继续写公共
   副本。旧 `Download/Kiyori/packageLogs` 不迁移、不删除，内部应用日志及对话详情审计保持独立。
-- 数据库自动和手动 ZIP 继续使用 `Download/Kiyori/backup/room_db`，不跟随主动导出根。
+- 数据库自动和手动 ZIP 继续使用 `Download/Kiyori-Android/backup/room_db`，不跟随主动导出根。
   自动开关不影响“立即备份”或从文件恢复；默认保留 10 份，沿用原 1–100 份设置。设置与启动
   调度同步和备份写入使用同一互斥锁；关闭等待已开始的写入结束并取消后续周期任务，不删除备份。
   路径展示与数据库备份扫描不创建目标目录。公共文件可能包含对话和扩展运行内容，设置页说明

@@ -293,7 +293,7 @@ internal fun AddBrowserDownloadDialog(
                     KiyoriFolderIcon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = "保存到：" + when {
-                            engine == BrowserDownloadEngine.SYSTEM -> "Download/Kiyori/browser/downloads"
+                            engine == BrowserDownloadEngine.SYSTEM -> "Download/Kiyori-Android/browser/downloads"
                             settings.customDirectoryUri.isNotBlank() -> settings.customDirectoryName
                             settings.autoTransferToPublicDirectory -> "公共下载目录（完成后转存）"
                             else -> "应用下载目录"

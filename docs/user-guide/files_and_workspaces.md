@@ -197,7 +197,7 @@ SSH 不会映射为手机同名文件。SAF 内容打开与原文件编辑保存
 ### 让 AI 查看路径中的图片、音频和视频
 
 在聊天模型配置中开启该模型实际支持的“直接处理图片/音频/视频”能力，并选择支持该输入的
-API 协议后，可以直接提供文件绝对路径，例如“查看 `/sdcard/Download/Kiyori/chart.png`，
+API 协议后，可以直接提供文件绝对路径，例如“查看 `/sdcard/Download/Kiyori-Android/chart.png`，
 分析颜色、图形和布局”。Agent 的文件读取工具会提供对应原生媒体参数，不需要先手动添加附件。
 
 手机路径、Ubuntu/SSH 路径和附加储存仓库属于不同环境，描述时说明文件所在位置。Linux/SSH、
@@ -219,7 +219,7 @@ PDF、Word、幻灯片需要看版式时，请要求文档工具渲染页图后�
 
 | 环境 | 初始根目录 | 常见分类 |
 | --- | --- | --- |
-| Android | 内部共享存储的 `Download/Kiyori/workspace` | `office/<task_id>`、`bilibili/library`、`browser` |
+| Android | 内部共享存储的 `Download/Kiyori-Android/workspace` | `office/<task_id>`、`bilibili/library`、`browser` |
 | 本地 Ubuntu | `/workspace` | `code-runner`，以及显式选择 Linux 交付的办公任务 |
 
 明确指定的目标优先；未指定时，匹配环境的对话工作区优先于默认设置。Android 与 Ubuntu
@@ -236,10 +236,10 @@ Shell 权限。“恢复默认”只修改草稿，保存后生效；“检查�
 
 | 用途 | 设置入口与生效范围 |
 | --- | --- |
-| Android工作区 / Linux工作区 | 文件管理器的固定目录入口；默认分别为共享存储 `Download/Kiyori/workspace` 的绝对路径和 `/workspace`；打开时准备目录，保存设置不创建目录 |
+| Android工作区 / Linux工作区 | 文件管理器的固定目录入口；默认分别为共享存储 `Download/Kiyori-Android/workspace` 的绝对路径和 `/workspace`；打开时准备目录，保存设置不创建目录 |
 | 文件下载 | 沿用下载器的应用目录、公开目录、SAF 目录；设置展示实际绝对路径或授权 URI；系统下载按系统规则处理 |
 | 播放器截图与视频 | 沿用下载器设置或播放器独立授权位置 |
-| 主动导出 | 公共 `Download` 下可配置专用绝对根，默认 `Download/Kiyori/exports`；浏览器、配置、备份、审计和工作区打包保留分类 |
+| 主动导出 | 公共 `Download` 下可配置专用绝对根，默认 `Download/Kiyori-Android/exports`；浏览器、配置、备份、审计和工作区打包保留分类 |
 | AI 与工具生成文件 | Android/Linux 默认产物根；显式目标、调用所属对话的同环境工作区优先；第三方和远端工具遵循各自实际文件系统 |
 
 工作区入口与 AI 默认产物是不同用途的配置。修改任一项不移动旧文件，不改变已有 AI 对话绑定、

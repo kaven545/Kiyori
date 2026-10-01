@@ -10,7 +10,7 @@ Kiyori 是面向 Android 的人机协作应用，浏览器与内容处理构成�
 
 - Browser Home 与 AI 浏览器工具继续共用唯一 Browser Runtime
 - 播放器、下载器、设置、存储和权限继续使用既有唯一状态所有者
-- `com.ai.assistance.operit`、`operit://`、AIDL、JNI、Intent、数据库、备份和 ToolPkg 等稳定
+- `com.ai.assistance.operit`、`kiyori-android://`、AIDL、JNI、Intent、数据库、备份和 ToolPkg 等稳定
   兼容标识不做机械品牌替换
 - 用户数据、公开协议和外部调用行为的变化具有明确兼容与迁移说明
 
@@ -33,7 +33,7 @@ Kiyori 是面向 Android 的人机协作应用，浏览器与内容处理构成�
 
 ## 提交 Issue
 
-提交前先搜索 [Kiyori Issues](https://github.com/Kiyori-CN/Kiyori/issues)，并选择匹配的
+提交前先搜索 [Kiyori Issues](https://github.com/Kiyori-CN/Kiyori-Android/issues)，并选择匹配的
 Issue Form：
 
 - Bug report：可复现错误、崩溃、卡死或异常行为
@@ -68,16 +68,16 @@ git submodule update --init --recursive terminal
 
 ## Fork 与分支
 
-以下流程面向外部贡献者自己的 fork；其中 `upstream` 指向 **Kiyori-CN/Kiyori**。
+以下流程面向外部贡献者自己的 fork；其中 `upstream` 指向 **Kiyori-CN/Kiyori-Android**。
 维护者直接在 Kiyori checkout 持续开发时遵循根 `AGENTS.md` 的 `main` 规则，不套用本节的分支创建或 rebase。
 已有 checkout 的 `upstream` 可能指向原始 Operit，执行前用 `git remote -v` 核对，不能只凭名称判断目标。
 
 外部贡献者 Fork Kiyori 后克隆自己的仓库：
 
 ```bash
-git clone https://github.com/<your-account>/Kiyori.git
-cd Kiyori
-git remote add upstream https://github.com/Kiyori-CN/Kiyori.git
+git clone https://github.com/<your-account>/Kiyori-Android.git
+cd Kiyori-Android
+git remote add upstream https://github.com/Kiyori-CN/Kiyori-Android.git
 git fetch upstream
 git switch -c fix/short-description upstream/main
 git submodule update --init --recursive terminal
