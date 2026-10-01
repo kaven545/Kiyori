@@ -67,13 +67,19 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 - 字幕/音轨导入失败单独发布 companionError，不把播放中视频标记为失败。文件选择和网络结果在主进程核对 request ID，内核操作再次核对 load ID。
 - 所有面板只投影状态。横屏约 42% 宽的留边侧抽屉、竖屏最多约 60% 高的居中弹窗共用同窗口覆盖容器，不以独立 Dialog 改变沉浸式窗口安全区；子页 Back 优先，开启期间禁止控制栏自动隐藏。标题和关闭固定，正文独立滚动；面板使用超分/倍速暗色体系，设置详情只共享紧凑密度并保留应用主题。
 - 下载由播放器自身确认当前请求，再经 `PlayerDownload` 将原 URL、请求头、MIME、目录与伴随音轨交给原下载派发器；系统引擎保持自身所有权，SAF 与分离音轨明确使用内部引擎。来源提供的试看限制随请求保留。
-- 浏览器小播放器显示同一弹幕数据，保留 Surface lease；主界面只放标题、进度与核心播放操作，其余工具进入紧凑菜单。隐藏控制、锁定和拖动草稿归该展示层，不复制媒体状态。
+- 系统小窗由 `PlayerFloatingService` 唯一承载，覆盖所有内置播放器支持的视频来源；复用同一弹幕、请求与 Surface lease。窗口只放关闭、恢复、播放、seek、可用下一集及缩放，完整工具通过恢复播放器使用。画面二维拖动只移动，不执行 seek。
 - 视频覆盖控件、弹层与小播放器统一白色图标，禁用状态降低透明度；选中状态使用背景与勾选，不依赖彩色图标表达。
 - 倍速与超分使用相同两行文字规格，下面显示当前值；侧边三键及解锁固定无衬底，按钮背景偏好仅控制全屏返回与旋转。
 - 全屏 Anime4K、倍速、自定义倍速及播放诊断复用 PlayerPanelFrame；没有独立窗口改变 Insets。侧键中心锚定完整画面，锁定前后使用相同 48dp 热区与 26dp 图形；短横屏底栏预留侧边空间。传输控件视觉尺寸为 22/28/36/28/22dp，九个槽位仍等分。
 - 弹幕图形取用 `xiaomiao-player@baf5bf42` 的 `player_danmaku_buttons.dart` 与 `danmaku_off.svg` 路径，上游注明 Kazumi 来源（GPL-3.0）；Kiyori 改为全白、单入口打开设置，不复制其双按钮布局。
 
 展示状态只有 `BROWSER_ONLY / FLOATING_PLAYER / FULLSCREEN_PLAYER`。
+
+小窗使用系统 overlay 与 mediaPlayback 前台服务；权限成功后才从全屏交接，自动浏览器接管须已有授权。
+全屏启动请求由 PlayerSession 集中消费，不能依赖浏览器是否挂载。后台小窗继续播放，锁屏、耳机拔出与
+音频焦点丢失暂停；关闭、系统撤权及服务异常销毁清理当前小窗播放。普通全屏后台策略保持原义。
+尺寸策略使用系统安全区、媒体显示比例、手机/平板宽度约束；自由位置不吸边，旋转按相对位置重投影。
+详细设计及现场验收见[视频自由小窗](../../TODO/kiyori_browser_product_completion/23_video_floating_window.md)。
 
 一个新 request ID 最多执行一次 `loadfile`。悬浮与全屏切换保留同一请求、进度、时长、pending seek、暂停/速度、完整缓存状态、load/runtime generation、PID、内核和 demuxer 缓存；只解绑旧 Surface 并绑定新代际。owner token 防止旧 Surface 的迟到销毁影响新 Surface。
 

@@ -98,6 +98,7 @@ internal fun PlayerControls(
     onRotate: () -> Unit,
     onScreenshot: () -> Unit,
     onDownload: () -> Unit,
+    onFloating: () -> Unit,
     onLockChanged: (Boolean) -> Unit,
     onInteraction: () -> Unit,
     onSeekInteractionChanged: (Boolean) -> Unit,
@@ -126,6 +127,7 @@ internal fun PlayerControls(
             onPanel = onPanel,
             onInteraction = onInteraction,
             onListen = { openVideoListening(context, session) },
+            onFloating = onFloating,
             modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = with(density) { it.height.toDp() } },
         )
         PlayerBottomControls(

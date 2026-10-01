@@ -12,7 +12,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -231,10 +230,6 @@ internal fun WebSessionBrowserScreen(
     onPlayMediaCandidate: (String) -> Boolean,
     onPlayMediaCandidateFloating: (String) -> Boolean,
     onDownloadMediaCandidate: (String) -> Boolean,
-    onTogglePlayerPause: () -> Unit,
-    onOpenPlayerFullscreen: () -> Unit,
-    onLaunchPlayerFullscreen: () -> Unit,
-    onClosePlayer: () -> Unit,
     onPauseDownload: (String) -> Unit,
     onResumeDownload: (String) -> Unit,
     onCancelDownload: (String) -> Unit,
@@ -352,7 +347,6 @@ internal fun WebSessionBrowserScreen(
     val latestMediaCandidates by rememberUpdatedState(currentDocumentMediaCandidates)
     var totalHeightPx by remember { mutableIntStateOf(0) }
     var browserAreaHeightPx by remember { mutableIntStateOf(0) }
-    var floatingOffsetYPx by remember(playerState.request?.requestId) { mutableFloatStateOf(0f) }
     LaunchedEffect(totalHeightPx, browserAreaHeightPx) {
         val chromeHeightPx = (totalHeightPx - browserAreaHeightPx).coerceAtLeast(0)
         if (
@@ -409,7 +403,7 @@ internal fun WebSessionBrowserScreen(
         playerState.request?.requestId,
         playerState.presentation,
     ) {
-        if (!automaticFloatingPlaybackEnabled) return@LaunchedEffect
+        if (!automaticFloatingPlaybackEnabled || !android.provider.Settings.canDrawOverlays(context)) return@LaunchedEffect
         if (
             !shouldAttemptAutomaticFloatingPlayback(
                 hasMedia = playerState.hasMedia,
@@ -444,14 +438,6 @@ internal fun WebSessionBrowserScreen(
         if (stableSelection?.id == selected.id) {
             onPlayMediaCandidateFloating(selected.id)
         }
-    }
-    val fullscreenLaunchRequestId = playerState.surfaceLease.fullscreenLaunchRequestId
-    LaunchedEffect(fullscreenLaunchRequestId) {
-        val requestId = fullscreenLaunchRequestId ?: return@LaunchedEffect
-        // The floating Surface has already reported surfaceDestroyed and native detach has
-        // completed before this one-shot request is emitted.
-        onLaunchPlayerFullscreen()
-        playerSession.acknowledgeFullscreenLaunchRequest(requestId)
     }
     val activeSheetRoute = hostState.sheetRoute
     val pluginEditorRoute =
@@ -513,12 +499,6 @@ internal fun WebSessionBrowserScreen(
                 widthDp = maxWidth.value,
                 heightDp = maxHeight.value,
             )
-        val floatingPlayerHeightPx = with(density) { maxWidth.toPx() * 9f / 16f }
-        val floatingMinOffsetYPx =
-            -(browserAreaHeightPx.toFloat() - floatingPlayerHeightPx).coerceAtLeast(0f)
-        LaunchedEffect(floatingMinOffsetYPx, playerState.request?.requestId) {
-            floatingOffsetYPx = floatingOffsetYPx.coerceIn(floatingMinOffsetYPx, 0f)
-        }
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier =
@@ -697,41 +677,6 @@ internal fun WebSessionBrowserScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-                }
-                if (
-                    playerState.presentation == PlayerPresentation.FLOATING_PLAYER &&
-                        playerState.request?.source == PlayerMediaSource.BROWSER_CANDIDATE
-                ) {
-                    WebSessionFloatingPlayer(
-                        session = playerSession,
-                        state = playerState,
-                        onTogglePause = onTogglePlayerPause,
-                        onFullscreen = onOpenPlayerFullscreen,
-                        onClose = {
-                            onClosePlayer()
-                        },
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .offset {
-                                    IntOffset(
-                                        x = 0,
-                                        y = floatingOffsetYPx.roundToInt(),
-                                    )
-                                }
-                                .pointerInput(
-                                    playerState.request.requestId,
-                                    floatingMinOffsetYPx,
-                                ) {
-                                    detectVerticalDragGestures { change, dragAmount ->
-                                        change.consume()
-                                        floatingOffsetYPx =
-                                            (floatingOffsetYPx + dragAmount)
-                                                .coerceIn(floatingMinOffsetYPx, 0f)
-                                    }
-                                }
-                                .fillMaxWidth(),
-                    )
                 }
                 hostState.textSelectionActions?.let { selection ->
                     val actionWidthPx = with(density) { 220.dp.roundToPx() }

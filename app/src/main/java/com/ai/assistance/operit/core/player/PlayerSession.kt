@@ -40,6 +40,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -404,6 +406,7 @@ internal class PlayerSession private constructor(context: Context) {
                         videoCodec = tracks.videoCodec,
                         audioCodec = tracks.audioCodec,
                         videoTrackCount = tracks.videoTrackCount,
+                        videoAspectRatio = tracks.videoAspectRatio,
                         activeHardwareDecoder = tracks.activeHardwareDecoder,
                         videoPixelFormat = tracks.videoPixelFormat,
                         videoCodecProfile = tracks.videoCodecProfile,
@@ -444,6 +447,7 @@ internal class PlayerSession private constructor(context: Context) {
                         videoCodec = identity.videoCodec,
                         audioCodec = identity.audioCodec,
                         videoTrackCount = identity.videoTrackCount,
+                        videoAspectRatio = identity.videoAspectRatio,
                         activeHardwareDecoder = identity.activeHardwareDecoder,
                         videoPixelFormat = identity.videoPixelFormat,
                         videoCodecProfile = identity.videoCodecProfile,
@@ -668,6 +672,27 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     init {
+        // 展示请求由会话集中消费，不能依赖浏览器页面是否仍在组合中。
+        mainScope.launch {
+            // 连续打开两个小窗请求时也要投递最新身份，否则异步 Service 会丢弃旧 Intent 后没有宿主。
+            state.map { Triple(it.request?.requestId, it.presentation, it.surfaceLease.fullscreenLaunchRequestId) }
+                .distinctUntilChanged().collect { (requestId, presentation, launchId) ->
+                    if (requestId != null && presentation == PlayerPresentation.FLOATING_PLAYER) {
+                        if (!PlayerFloatingService.start(appContext)) close()
+                    }
+                    if (requestId != null && launchId != null && presentation == PlayerPresentation.FULLSCREEN_PLAYER) {
+                        try {
+                            appContext.startActivity(com.ai.assistance.operit.ui.features.player.PlayerActivity
+                                .createReuseSessionIntent(appContext).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            acknowledgeFullscreenLaunchRequest(launchId)
+                        } catch (error: Exception) {
+                            AppLogger.e(TAG, "Cannot restore player window: ${error.javaClass.simpleName}")
+                            close()
+                            android.widget.Toast.makeText(appContext, "无法恢复播放器，请重新打开视频", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+        }
         mainScope.launch {
             val revision = musicRevision
             val restored = withContext(Dispatchers.IO) { runCatching { musicSnapshotStore.read() } }
@@ -1196,9 +1221,8 @@ internal class PlayerSession private constructor(context: Context) {
     fun requestFullscreenFromFloating() {
         requireMainThread()
         val snapshot = _state.value
-        check(snapshot.presentation == PlayerPresentation.FLOATING_PLAYER) {
-            "Only floating playback can request fullscreen transfer"
-        }
+        if (!snapshot.hasMedia || snapshot.presentation != PlayerPresentation.FLOATING_PLAYER) return
+        if (snapshot.surfaceLease.currentOwner != null && snapshot.surfaceLease.phase != PlayerSurfaceTransferPhase.FLOATING_ACTIVE) return
         val nextLease =
             when (snapshot.surfaceLease.currentOwner?.role) {
                 PlayerSurfaceRole.FLOATING ->
@@ -1236,14 +1260,27 @@ internal class PlayerSession private constructor(context: Context) {
             )
     }
 
-    fun requestExitFullscreen(): Long? {
+    fun requestExitFullscreen(): Boolean {
         requireMainThread()
         val snapshot = _state.value
-        if (!snapshot.hasMedia) return null
-        if (!shouldReturnFullscreenPlayerToFloating(snapshot, settingsStore.current)) {
+        if (!snapshot.hasMedia) return false
+        if (!shouldReturnFullscreenPlayerToFloating(snapshot, settingsStore.current) ||
+            !android.provider.Settings.canDrawOverlays(appContext)) {
             close()
-            return null
+            return false
         }
+        PlayerFloatingService.start(appContext, enterFromFullscreen = true)
+        // 服务启动成功后由服务请求交接；这里保持 Activity 可见，避免异步启动前抢先退后台。
+        return true
+    }
+
+    fun requestFloating(): Long? {
+        requireMainThread()
+        val snapshot = _state.value
+        if (!snapshot.hasMedia || snapshot.presentation != PlayerPresentation.FULLSCREEN_PLAYER) return null
+        endLongPressSpeedBoost()
+        if (snapshot.surfaceLease.transferTarget == PlayerSurfaceRole.FLOATING) return snapshot.surfaceLease.fullscreenFinishRequestId
+        if (snapshot.surfaceLease.currentOwner != null && snapshot.surfaceLease.phase != PlayerSurfaceTransferPhase.FULLSCREEN_ACTIVE) return null
         snapshot.surfaceLease.fullscreenFinishRequestId?.let { return it }
         val nextLease =
             when (snapshot.surfaceLease.currentOwner?.role) {
@@ -1966,11 +2003,7 @@ internal class PlayerSession private constructor(context: Context) {
     fun onHostBackgrounded() {
         requireMainThread()
         endLongPressSpeedBoost()
-        if (
-            _state.value.hasMedia &&
-                _state.value.presentation != PlayerPresentation.AUDIO_ONLY &&
-                settingsStore.current.backgroundBehavior == PlayerBackgroundBehavior.PAUSE
-        ) {
+        if (shouldPausePlayerOnHostBackground(_state.value, settingsStore.current)) {
             setPaused(true)
         }
     }

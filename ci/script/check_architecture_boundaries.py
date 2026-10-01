@@ -407,6 +407,7 @@ M05A1_DECLARATION_OWNERS = {
 }
 M05A1_EXPECTED_IMPORT_CONSUMERS = {
     "KiyoriBrowserTheme": {
+        "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerFloatingWindow.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSearchField.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt",
         "app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerHeader.kt",
@@ -704,7 +705,7 @@ M05A3_STYLE_DECLARATION_COUNT = 6
 M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 6
 M05A3_CONSUMER_IMPORT_COUNT = 7
 M05A3_PLAYER_BASELINE_HASH = (
-    "181DE1A7B3338B823DED83CD1C81C77EA383D4F1B12D8532C0CA9C3E4EF40681"
+    "10854A82F5197414DAAF60E582EE9AB4B2254424BB783A00F1766337F29AE9F5"
 )
 M05A3_EXPECTED_APP_HOST_PROJECT_IMPORTS = (
     "com.ai.assistance.operit.data.preferences.UserPreferencesManager",

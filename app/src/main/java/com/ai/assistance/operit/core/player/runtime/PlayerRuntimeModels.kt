@@ -140,6 +140,7 @@ internal data class PlayerRuntimeTrackSnapshot(
     val activeHardwareDecoder: String? = null,
     val videoPixelFormat: String? = null,
     val videoCodecProfile: String? = null,
+    val videoAspectRatio: Double = 0.0,
 ) : Parcelable
 
 @Parcelize
@@ -151,6 +152,7 @@ internal data class PlayerRuntimeMediaIdentitySnapshot(
     val activeHardwareDecoder: String? = null,
     val videoPixelFormat: String? = null,
     val videoCodecProfile: String? = null,
+    val videoAspectRatio: Double = 0.0,
 ) : Parcelable
 
 @Parcelize

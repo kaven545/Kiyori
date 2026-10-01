@@ -27,6 +27,7 @@
 | 浏览器 | `StandardBrowserSessionTools.getSharedInstance` 构造唯一 Browser Runtime；人工与 AI 共用 WebSession / 真实 WebView | [浏览器](docs/doc-src/contracts/browser.md) |
 | 下载 | `BrowserDownloadManager` 持有内部任务；系统下载留在 Android DownloadManager | [媒体与下载](docs/doc-src/contracts/media_downloads.md) |
 | 播放器 | 主进程 `PlayerSession`；非导出的 `:player` 进程持有 mpv，Surface 通过 lease 交接 | [播放器架构](docs/doc-src/dev-core/PLAYER_ARCHITECTURE.md) |
+| 视频小窗 | `PlayerFloatingService` 只拥有系统窗口、通知与几何；所有视频来源复用 `PlayerSession`，授权后可在后台显示 | [小窗设计与验收](docs/TODO/kiyori_browser_product_completion/23_video_floating_window.md) |
 | 音乐 | 工具箱入口；复用 `PlayerSession`，`MusicPlaybackService` 只负责系统媒体控制；视频占用后手动恢复音乐 | [音乐架构与阶段方案](docs/doc-src/architecture/music_player.md) |
 | 应用代理 | 主进程 `KiyoriNetworkProxyManager`、一个加密配置、一个 Mihomo；各请求按统一路由执行 | [网络路由](docs/doc-src/contracts/network_proxy.md) |
 | 设置 | 产品设置与 AI 助手设置各有领域所有者，共用来源保持的设置会话 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |

@@ -56,9 +56,11 @@ internal fun isDuplicateBrowserPlayerHandoff(
 
 private fun StandardBrowserSessionTools.openMediaCandidate(
     candidateId: String,
-    presentation: PlayerPresentation,
+    requestedPresentation: PlayerPresentation,
 ): Boolean =
     runOnMainSync {
+        val needsPermission = requestedPresentation == PlayerPresentation.FLOATING_PLAYER && !android.provider.Settings.canDrawOverlays(context)
+        val presentation = if (needsPermission) PlayerPresentation.FULLSCREEN_PLAYER else requestedPresentation
         val browserSession = getActiveSessionOnMain() ?: return@runOnMainSync false
         val candidate = findMediaCandidate(browserSession, candidateId) ?: return@runOnMainSync false
         require(candidate.isActionableVideo) {
@@ -78,6 +80,10 @@ private fun StandardBrowserSessionTools.openMediaCandidate(
                 presentation = presentation,
             )
         ) {
+            if (needsPermission) {
+                context.startActivity(PlayerActivity.createReuseSessionIntent(context, requestFloating = true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             browserSession.automaticFloatingConsumedDocumentToken = candidate.documentToken
             notifySessionStateChanged(browserSession)
             return@runOnMainSync true
@@ -114,7 +120,10 @@ private fun StandardBrowserSessionTools.openMediaCandidate(
                 ),
         )
         if (presentation == PlayerPresentation.FULLSCREEN_PLAYER) {
-            playerSession.requestFullscreenActivityLaunchWhenReady()
+            if (needsPermission) {
+                context.startActivity(PlayerActivity.createReuseSessionIntent(context, requestFloating = true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } else playerSession.requestFullscreenActivityLaunchWhenReady()
         }
         browserSession.automaticFloatingConsumedDocumentToken = candidate.documentToken
         notifySessionStateChanged(browserSession)
@@ -148,28 +157,6 @@ internal fun StandardBrowserSessionTools.downloadMediaCandidate(
             }
         }
     }
-
-internal fun StandardBrowserSessionTools.toggleBrowserPlayerPause() {
-    runOnMainSync<Unit> {
-        PlayerSession.getInstance(context).togglePause()
-    }
-}
-
-internal fun StandardBrowserSessionTools.openBrowserPlayerFullscreen() {
-    runOnMainSync<Unit> {
-        val playerSession = PlayerSession.getInstance(context)
-        check(playerSession.state.value.presentation == PlayerPresentation.FLOATING_PLAYER) {
-            "Only a floating player can enter browser fullscreen presentation"
-        }
-        playerSession.requestFullscreenFromFloating()
-    }
-}
-
-internal fun StandardBrowserSessionTools.closeBrowserPlayer() {
-    runOnMainSync<Unit> {
-        PlayerSession.getInstance(context).close()
-    }
-}
 
 internal fun StandardBrowserSessionTools.closePlayerOwnedByBrowserSession(sessionId: String) {
     val playerSession = PlayerSession.getInstance(context)

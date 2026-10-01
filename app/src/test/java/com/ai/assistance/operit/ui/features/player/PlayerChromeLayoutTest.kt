@@ -168,7 +168,7 @@ class PlayerChromeLayoutTest {
         for ((width, height) in listOf(800 to 360, 640 to 280)) renderPolish("chrome-$width", width, height) {
             PlayerControls(PlayerSessionState(request = PlayerMediaRequest("chrome", "https://example.test/movie.mp4", "视频播放测试", source = PlayerMediaSource.BROWSER_CANDIDATE, sourceSessionId = "layout"),
                 positionSeconds = 30.0, durationSeconds = 100.0, bufferedPositionSeconds = 75.0, speed = 1.25, queueIndex = 1, queueSize = 3),
-                PlayerSettings(), session, false, 0, "80%", "00:00", {}, {}, {}, {}, {}, {}, {}, {})
+                PlayerSettings(), session, false, 0, "80%", "00:00", {}, {}, {}, {}, {}, {}, {}, {}, {})
         }
     }
 
@@ -204,6 +204,22 @@ class PlayerChromeLayoutTest {
                 view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                 view.layout(0, 0, width, height)
             }
+            if (name.startsWith("floating-")) {
+                val buttons = mutableListOf<Rect>()
+                fun collectButtons(node: androidx.compose.ui.semantics.SemanticsNode) {
+                    if (node.config.getOrNull(SemanticsActions.OnClick) != null) buttons += node.boundsInRoot
+                    node.children.forEach(::collectButtons)
+                }
+                collectButtons((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
+                assertTrue("必须保留关闭、播放与恢复入口", buttons.size >= 3)
+                buttons.forEach { bounds ->
+                    assertTrue("热区被裁切 $name $bounds", bounds.width >= 47.9f && bounds.height >= 47.9f &&
+                        bounds.left >= 0 && bounds.top >= 0 && bounds.right <= width && bounds.bottom <= height)
+                }
+                buttons.forEachIndexed { index, first -> buttons.drop(index + 1).forEach { second ->
+                    assertFalse("小窗按钮重叠 $name: $first $second", first.overlaps(second))
+                } }
+            }
             val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.rgb(35, 45, 62)); view.draw(android.graphics.Canvas(bitmap))
             val file = java.io.File("build/outputs/player-layout-qa/$name.png"); file.parentFile!!.mkdirs()
@@ -218,10 +234,10 @@ class PlayerChromeLayoutTest {
         view.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
                 MaterialTheme {
-                    com.ai.assistance.operit.ui.features.websession.browser.WebSessionFloatingPlayer(
+                    PlayerFloatingWindow(
                         session, PlayerSessionState(request = PlayerMediaRequest("floating-layout", "https://example.test/video.mp4",
                             "很长的在线视频标题 · 第一集", source = PlayerMediaSource.BROWSER_CANDIDATE, sourceSessionId = "test"),
-                            positionSeconds = 372.0, durationSeconds = 5832.0, paused = true), {}, {}, {})
+                            positionSeconds = 372.0, durationSeconds = 5832.0, paused = true), { _, _ -> }, {}, {}, {}, {})
                 }
             }
         }
@@ -240,6 +256,22 @@ class PlayerChromeLayoutTest {
             bitmap.recycle()
             assertFalse("UI 测量不得启动播放器内核", session.state.value.hasMedia)
         } finally { view.disposeComposition(); controller.pause().stop().destroy() }
+    }
+
+    @Test fun floatingWindowRendersPhoneTabletPortraitAndError() {
+        val session = com.ai.assistance.operit.core.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        for ((width, height) in listOf(120 to 240, 135 to 240, 200 to 112, 240 to 135, 280 to 498, 420 to 236, 640 to 360)) {
+            renderPolish("floating-$width-$height", width, height) {
+                PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0, positionSeconds = 36.0,
+                    queueSize = 3, queueIndex = 1,
+                    surfaceLease = com.ai.assistance.operit.core.player.PlayerSurfaceLeaseState(phase = com.ai.assistance.operit.core.player.PlayerSurfaceTransferPhase.FLOATING_ACTIVE)),
+                    { _, _ -> }, {}, {}, {}, {})
+            }
+        }
+        renderPolish("floating-error", 240, 135) {
+            PlayerFloatingWindow(session, PlayerSessionState(error = "视频无法加载，请恢复完整播放器查看详情"), { _, _ -> }, {}, {}, {}, {})
+        }
+        assertFalse("排版测量不创建播放器内核", session.state.value.hasMedia)
     }
 
     @Test fun actualNineControlBarRendersWithCompactSpeedIcon() {
@@ -354,7 +386,7 @@ class PlayerChromeLayoutTest {
                 MaterialTheme {
                     Box(Modifier.fillMaxSize()) {
                         PlayerTopControls(PlayerSessionState(request = PlayerMediaRequest("layout", "file:///video.mp4", "刀剑神域进击篇：无星之夜 · 正片 · 很长的影片标题", source = PlayerMediaSource.EXTERNAL_INTENT)), 33_700_000, "59%", "20:39", PlayerSettings(), portrait,
-                            {}, {}, {}, Modifier.align(Alignment.TopCenter).capture("top"))
+                            {}, {}, {}, Modifier.align(Alignment.TopCenter).capture("top"), onListen = {}, onFloating = {})
                         PlayerBottomBarContainer(Modifier.align(Alignment.BottomCenter).capture("bottom")) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("06:12 / 1:36:58")

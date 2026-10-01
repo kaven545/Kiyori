@@ -1,5 +1,10 @@
 # 架构边界控制面
 
+2026-10-01 视频系统小窗：审阅非导出 `PlayerFloatingService` 的 mediaPlayback 声明、
+`PlayerActivity` 权限流程和共享会话交接后更新精确组件与源码快照。
+窗口服务只持有窗口、通知和几何；`PlayerFloatingWindow` 在 UI 层消费 `KiyoriBrowserTheme`，
+同步精确消费者及正反夹具，不允许 core 层依赖设计主题，不放宽包级导入边界。
+
 2026-09-30 哔哩视频下载入口：审阅 `KiyoriAppShell` 三行 provider 接线，
 `LocalOpenDownloadDrawer` 只调用原 `openDownloadDrawer()`，继续挂载唯一
 `KiyoriDownloadDrawerHost`；没有新增下载状态、运行时或包依赖。同步 Shell 归一化哈希，

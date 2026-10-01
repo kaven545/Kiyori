@@ -129,6 +129,7 @@ process	:player
 process	:repair
 process	:repair
 service	.core.player.MusicPlaybackService
+service	.core.player.PlayerFloatingService
 process	:music_script
 service	.core.player.MusicSourceService
 data-scheme	content

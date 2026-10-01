@@ -32,7 +32,7 @@ import kotlinx.coroutines.delay
 internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSecond: Long, batteryText: String,
     clockText: String, settings: PlayerSettings, isPortrait: Boolean,
     onBack: () -> Unit, onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, modifier: Modifier = Modifier,
-    onListen: (() -> Unit)? = null) {
+    onListen: (() -> Unit)? = null, onFloating: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)))
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
         .padding(horizontal = 8.dp, vertical = 2.dp)) {
@@ -48,17 +48,18 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
                 }.joinToString("  ·  ")
                 if (status.isNotBlank()) Text(status, color = Color.White.copy(alpha = 0.68f), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction, onListen, state)
+            if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction, onListen, state, onFloating)
         }
         if (isPortrait) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PlayerPrimaryActions(onPanel, onInteraction, onListen, state)
+            PlayerPrimaryActions(onPanel, onInteraction, onListen, state, onFloating)
         }
     }
 }
 
 @Composable
-private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, onListen: (() -> Unit)?, state: PlayerSessionState) {
+private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, onListen: (() -> Unit)?, state: PlayerSessionState, onFloating: (() -> Unit)?) {
     Row {
+        if (onFloating != null) PlayerChromeButton(Icons.Outlined.PictureInPictureAlt, "小窗播放", background = false) { onInteraction(); onFloating() }
         if (onListen != null) PlayerChromeButton(Icons.Outlined.Headphones, "听视频", background = false,
             enabled = canListenToVideo(state)) { onInteraction(); onListen() }
         listOf(Triple(Icons.Outlined.Subtitles, "字幕", PlayerPanel.SUBTITLE), Triple(Icons.Outlined.Bookmarks, "章节", PlayerPanel.CHAPTERS),

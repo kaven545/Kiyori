@@ -155,10 +155,6 @@ internal class WebSessionBrowserHost(
             sourceSessionId: String?,
             destination: BrowserDownloadDestination,
         ): Boolean
-        fun onTogglePlayerPause()
-        fun onOpenPlayerFullscreen()
-        fun onLaunchPlayerFullscreen()
-        fun onClosePlayer()
         fun onPauseDownload(taskId: String)
         fun onResumeDownload(taskId: String)
         fun onCancelDownload(taskId: String)
@@ -397,10 +393,6 @@ internal class WebSessionBrowserHost(
                     BrowserDownloadDestination.FollowSettings,
                 )
             },
-            onTogglePlayerPause = callbacks::onTogglePlayerPause,
-            onOpenPlayerFullscreen = callbacks::onOpenPlayerFullscreen,
-            onLaunchPlayerFullscreen = callbacks::onLaunchPlayerFullscreen,
-            onClosePlayer = callbacks::onClosePlayer,
             onPauseDownload = callbacks::onPauseDownload,
             onResumeDownload = callbacks::onResumeDownload,
             onCancelDownload = callbacks::onCancelDownload,

@@ -9,6 +9,15 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import android.provider.Settings
+import com.ai.assistance.operit.core.player.PlayerFloatingService
 import androidx.lifecycle.lifecycleScope
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -37,6 +46,18 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var settingsStore: PlayerSettingsStore
     private var appliedGravityRotation: Boolean? = null
     private var hostsFullscreen = false
+    private var showFloatingPermission by mutableStateOf(false)
+    private var permissionRequestId: String? = null
+    private val overlayPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val requested = permissionRequestId
+        permissionRequestId = null
+        // 设置页停留期间可能已换片或关闭，旧授权结果不能改变新播放会话。
+        if (requested != null && playerSession.state.value.request?.requestId == requested &&
+            playerSession.state.value.presentation == PlayerPresentation.FULLSCREEN_PLAYER) {
+            if (Settings.canDrawOverlays(this)) PlayerFloatingService.start(this, enterFromFullscreen = true)
+            else Toast.makeText(this, "未开启悬浮窗权限，继续使用完整播放器", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +68,8 @@ class PlayerActivity : ComponentActivity() {
         }
         playerSession = PlayerSession.getInstance(this)
         settingsStore = PlayerSettingsStore.getInstance(this)
+        permissionRequestId = savedInstanceState?.getString("floatingPermissionRequest")
+        showFloatingPermission = savedInstanceState?.getBoolean("showFloatingPermission") == true
         lifecycleScope.launch {
             settingsStore.state
                 .map { settings -> settings.followGravityRotation }
@@ -66,15 +89,55 @@ class PlayerActivity : ComponentActivity() {
                     onRotate = ::rotatePlayer,
                     onScreenshot = ::captureScreenshot,
                     onDownload = ::downloadCurrentMedia,
+                    onFloating = ::requestFloating,
+                )
+                if (showFloatingPermission) AlertDialog(
+                    onDismissRequest = { showFloatingPermission = false },
+                    title = { Text("开启小窗播放") },
+                    text = { Text("允许 Kiyori 显示在其他应用上层后，视频可在桌面继续播放。你可以自由拖动、调整大小，点击关闭即可停止播放。") },
+                    confirmButton = { TextButton(onClick = {
+                        showFloatingPermission = false
+                        if (permissionRequestId != playerSession.state.value.request?.requestId) return@TextButton
+                        try { overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+                        catch (error: Exception) {
+                            permissionRequestId = null
+                            AppLogger.e("PlayerActivity", "Cannot open overlay settings: ${error.javaClass.simpleName}")
+                            Toast.makeText(this@PlayerActivity, "无法打开悬浮窗设置，请在系统应用权限中开启", Toast.LENGTH_LONG).show()
+                        }
+                    }) { Text("前往设置") } },
+                    dismissButton = { TextButton(onClick = { showFloatingPermission = false }) { Text("暂不开启") } },
                 )
             }
         }
+        consumeFloatingIntent()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (!handlePlayerIntent(intent)) finish()
+        if (!handlePlayerIntent(intent)) finish() else consumeFloatingIntent()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("floatingPermissionRequest", permissionRequestId)
+        outState.putBoolean("showFloatingPermission", showFloatingPermission)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun consumeFloatingIntent() {
+        if (intent.getBooleanExtra(EXTRA_REQUEST_FLOATING, false)) {
+            intent.removeExtra(EXTRA_REQUEST_FLOATING)
+            requestFloating()
+        }
+    }
+
+    private fun requestFloating() {
+        if (!playerSession.state.value.hasMedia) return
+        if (Settings.canDrawOverlays(this)) PlayerFloatingService.start(this, enterFromFullscreen = true)
+        else {
+            permissionRequestId = playerSession.state.value.request?.requestId
+            showFloatingPermission = true
+        }
     }
 
     override fun onStop() {
@@ -115,7 +178,7 @@ class PlayerActivity : ComponentActivity() {
 
 
     private fun exitPlayer() {
-        if (playerSession.requestExitFullscreen() == null) {
+        if (!playerSession.requestExitFullscreen()) {
             finish()
         }
     }
@@ -172,12 +235,14 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val EXTRA_REQUEST_FLOATING = "com.kiyori.player.extra.REQUEST_FLOATING"
         private const val EXTRA_REUSE_ACTIVE_SESSION =
             "com.ai.assistance.operit.player.extra.REUSE_ACTIVE_SESSION"
 
-        internal fun createReuseSessionIntent(context: Context): Intent =
+        internal fun createReuseSessionIntent(context: Context, requestFloating: Boolean = false): Intent =
             Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_REUSE_ACTIVE_SESSION, true)
+                putExtra(EXTRA_REQUEST_FLOATING, requestFloating)
             }
     }
 }

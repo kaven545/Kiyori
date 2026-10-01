@@ -26,6 +26,12 @@ import java.nio.file.Files
 
 private const val PLAYER_RUNTIME_METADATA_VALUE_MAX_LENGTH = 64
 
+/** mpv 的 aspect 与 rotate 是独立元数据；手机拍摄的旋转视频必须使用最终显示方向。 */
+internal fun resolvePlayerDisplayAspectRatio(aspect: Double, rotation: Int): Double {
+    if (!aspect.isFinite() || aspect <= 0.0) return 0.0
+    return if (Math.floorMod(rotation, 180) == 90) 1.0 / aspect else aspect
+}
+
 internal data class MpvPlayerProgress(
     val positionSeconds: Double?,
     val durationSeconds: Double?,
@@ -134,6 +140,7 @@ internal data class MpvPlayerTrackSnapshot(
     val activeHardwareDecoder: String?,
     val videoPixelFormat: String?,
     val videoCodecProfile: String?,
+    val videoAspectRatio: Double = 0.0,
 )
 
 internal data class MpvPlayerMediaIdentitySnapshot(
@@ -144,6 +151,7 @@ internal data class MpvPlayerMediaIdentitySnapshot(
     val activeHardwareDecoder: String?,
     val videoPixelFormat: String?,
     val videoCodecProfile: String?,
+    val videoAspectRatio: Double = 0.0,
 )
 
 internal data class MpvThumbnailSource(
@@ -789,6 +797,7 @@ internal class MpvPlayerEngine(
             videoCodec = MPVLib.getPropertyString("video-codec"),
             audioCodec = MPVLib.getPropertyString("audio-codec-name"),
             videoTrackCount = videoTrackCount,
+            videoAspectRatio = readDisplayAspectRatio(),
             activeHardwareDecoder =
                 normalizePlayerActiveHardwareDecoder(
                     MPVLib.getPropertyString("hwdec-current"),
@@ -820,6 +829,7 @@ internal class MpvPlayerEngine(
             videoCodec = MPVLib.getPropertyString("video-codec"),
             audioCodec = MPVLib.getPropertyString("audio-codec-name"),
             videoTrackCount = videoTrackCount,
+            videoAspectRatio = readDisplayAspectRatio(),
             activeHardwareDecoder =
                 normalizePlayerActiveHardwareDecoder(
                     MPVLib.getPropertyString("hwdec-current"),
@@ -833,6 +843,11 @@ internal class MpvPlayerEngine(
                     ?.takeIf(String::isNotBlank),
         )
     }
+
+    private fun readDisplayAspectRatio(): Double = resolvePlayerDisplayAspectRatio(
+        MPVLib.getPropertyDouble("video-out-params/aspect") ?: 0.0,
+        MPVLib.getPropertyInt("video-out-params/rotate") ?: 0,
+    )
 
     private fun readRuntimeCapabilitySnapshot(): PlayerRuntimeCapabilitySnapshot {
         val hardwareDecoderMetadata =

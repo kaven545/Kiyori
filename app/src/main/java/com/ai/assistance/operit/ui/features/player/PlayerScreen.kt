@@ -55,6 +55,7 @@ internal fun PlayerScreen(
     onRotate: () -> Unit,
     onScreenshot: () -> Unit,
     onDownload: () -> Unit,
+    onFloating: () -> Unit,
 ) {
     val state by session.state.collectAsState()
     val context = LocalContext.current
@@ -285,6 +286,7 @@ internal fun PlayerScreen(
                 onPanel = { activePanel = it; registerControlsInteraction() },
                 onRotate = onRotate,
                 onScreenshot = onScreenshot,
+                onFloating = onFloating,
                 onDownload = { activePanel = PlayerPanel.DOWNLOAD; registerControlsInteraction() },
                 onLockChanged = { locked ->
                     controlsLocked = locked

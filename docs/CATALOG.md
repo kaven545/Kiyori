@@ -426,6 +426,7 @@
 | [19_latest_log_runtime_readiness_and_diagnostic_noise.md](TODO/kiyori_browser_product_completion/19_latest_log_runtime_readiness_and_diagnostic_noise.md) | 最新日志复核：runtime readiness 与诊断噪声 |
 | [21_browser_gesture_reload_ua_stability.md](TODO/kiyori_browser_product_completion/21_browser_gesture_reload_ua_stability.md) | 浏览器重复刷新、触摸回吸与 UA 生效稳定性 |
 | [22_video_player_experience.md](TODO/kiyori_browser_product_completion/22_video_player_experience.md) | 视频播放器功能对照与原创界面方案 |
+| [23_video_floating_window.md](TODO/kiyori_browser_product_completion/23_video_floating_window.md) | 视频自由小窗设计与验收 |
 | [index.md](TODO/kiyori_browser_product_completion/index.md) | 浏览器产品能力连续完善 |
 
 ## docs/TODO/kiyori_browser_topbar_search_toolbox_windows

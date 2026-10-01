@@ -519,6 +519,7 @@ internal data class PlayerSessionState(
     val activeHardwareDecoder: String? = null,
     val videoPixelFormat: String? = null,
     val videoCodecProfile: String? = null,
+    val videoAspectRatio: Double = 0.0,
     val anime4KMode: Anime4KMode = Anime4KMode.OFF,
     val activeShaderFiles: List<String> = emptyList(),
     val networkSpeedBytesPerSecond: Long = 0L,
@@ -660,6 +661,12 @@ internal fun shouldReturnFullscreenPlayerToFloating(
 ): Boolean =
     state.request?.source == PlayerMediaSource.BROWSER_CANDIDATE &&
         settings.fullscreenExitBehavior == PlayerFullscreenExitBehavior.RETURN_TO_FLOATING
+
+/** 主页面退后台不能暂停系统小窗，交接期间也不能被 Activity.onStop 抢先暂停。 */
+internal fun shouldPausePlayerOnHostBackground(state: PlayerSessionState, settings: PlayerSettings): Boolean =
+    state.hasMedia && state.presentation == PlayerPresentation.FULLSCREEN_PLAYER &&
+        state.surfaceLease.transferTarget != PlayerSurfaceRole.FLOATING &&
+        settings.backgroundBehavior == PlayerBackgroundBehavior.PAUSE
 
 internal fun isPlayerAtNaturalEnd(
     positionSeconds: Double,

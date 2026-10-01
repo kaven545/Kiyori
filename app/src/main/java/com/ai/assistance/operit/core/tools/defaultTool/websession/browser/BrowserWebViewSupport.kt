@@ -1973,23 +1973,6 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                         false
                     },
                 )
-
-        override fun onTogglePlayerPause() {
-            toggleBrowserPlayerPause()
-        }
-
-        override fun onOpenPlayerFullscreen() {
-            openBrowserPlayerFullscreen()
-        }
-
-        override fun onLaunchPlayerFullscreen() {
-            launchBrowserPlayerFullscreenActivity()
-        }
-
-        override fun onClosePlayer() {
-            closeBrowserPlayer()
-        }
-
         override fun onPauseDownload(taskId: String) {
             performBrowserDownloadAction(taskId, BrowserDownloadAction.PAUSE)
         }

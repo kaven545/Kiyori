@@ -101,6 +101,7 @@ internal class PlayerRuntimeService : Service() {
                                     activeHardwareDecoder = tracks.activeHardwareDecoder,
                                     videoPixelFormat = tracks.videoPixelFormat,
                                     videoCodecProfile = tracks.videoCodecProfile,
+                                    videoAspectRatio = tracks.videoAspectRatio,
                                 )
                             lastMediaIdentitySnapshot = snapshot.toMediaIdentitySnapshot()
                             emitDiagnostic(
@@ -1105,6 +1106,7 @@ private fun PlayerRuntimeTrackSnapshot.toMediaIdentitySnapshot(): PlayerRuntimeM
         activeHardwareDecoder = activeHardwareDecoder,
         videoPixelFormat = videoPixelFormat,
         videoCodecProfile = videoCodecProfile,
+        videoAspectRatio = videoAspectRatio,
     )
 
 private fun MpvPlayerMediaIdentitySnapshot.toRuntimeSnapshot(): PlayerRuntimeMediaIdentitySnapshot =
@@ -1116,6 +1118,7 @@ private fun MpvPlayerMediaIdentitySnapshot.toRuntimeSnapshot(): PlayerRuntimeMed
         activeHardwareDecoder = activeHardwareDecoder,
         videoPixelFormat = videoPixelFormat,
         videoCodecProfile = videoCodecProfile,
+        videoAspectRatio = videoAspectRatio,
     )
 
 private data class PendingThumbnailRequest(

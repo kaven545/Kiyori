@@ -274,7 +274,7 @@ internal val kiyoriBrowserSettingsGroups =
                     ),
                     browserToggle(
                         title = "自动悬浮播放",
-                        description = "发现推荐视频后自动打开浏览器悬浮播放器",
+                        description = "已允许悬浮窗权限时，发现推荐视频后自动打开可在桌面播放的小窗",
                         action =
                             KiyoriBrowserSettingsAction.TOGGLE_AUTOMATIC_FLOATING_PLAYBACK,
                     ),

@@ -2191,6 +2191,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         imports_by_consumer: dict[str, set[str]] = {}
         expected_import_consumers = {
             "KiyoriBrowserTheme": {
+                "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerFloatingWindow.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSearchField.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt",
                 "app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerHeader.kt",

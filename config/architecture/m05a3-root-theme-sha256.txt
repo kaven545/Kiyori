@@ -2,6 +2,6 @@
 B46FDF3DF4BEC9B5622BFA714D666936AAC8DEB433431989227D54EAB9AA6D39	app/src/main/java/com/ai/assistance/operit/ui/theme/Type.kt
 4F20979042E3B5C4B2AE178C63027511075F97F12D0C007D429333EED440AA6C	app/src/main/java/com/ai/assistance/operit/ui/theme/LiquidGlass.kt
 8D3A7913CBC2E4D9C40323A1BD61A78A3A5AC88E2ADEF527C8F4746C00E31A94	app/src/main/java/com/ai/assistance/operit/ui/theme/WaterGlass.kt
-181DE1A7B3338B823DED83CD1C81C77EA383D4F1B12D8532C0CA9C3E4EF40681	app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
+10854A82F5197414DAAF60E582EE9AB4B2254424BB783A00F1766337F29AE9F5	app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
 6CC88D554C3D345DBE271E80D431DC0249C98D01008FFE7633EA4E8B83DA302A	app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt
 C9F4B93DAE6BAC4FD984D9ECD16F47B98910E541186D6F1C084CB539C1186AFA	app/src/main/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt
