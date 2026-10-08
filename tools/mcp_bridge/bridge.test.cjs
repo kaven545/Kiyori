@@ -1,0 +1,145 @@
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const http = require('node:http');
+const net = require('node:net');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { randomUUID } = require('node:crypto');
+const os = require('node:os');
+const { test } = require('node:test');
+const root = path.resolve(__dirname, '../..');
+const mcpRequire = createRequire(path.join(root, 'tools/mcp_bridge/package.json'));
+const { Server } = mcpRequire('@modelcontextprotocol/sdk/server/index.js');
+const { ListToolsRequestSchema, CallToolRequestSchema } = mcpRequire('@modelcontextprotocol/sdk/types.js');
+
+function server() {
+  const instance = new Server({ name: 'local-audit-server', version: '1.0.0' }, { capabilities: { tools: {} } });
+  instance.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [{ name: 'echo', description: 'Local audit echo', inputSchema: { type: 'object', properties: { value: { type: 'string' } } } }] }));
+  instance.setRequestHandler(CallToolRequestSchema, async request => request.params.arguments?.value === 'fail'
+    ? { content: [{ type: 'text', text: 'deliberate local tool error' }], isError: true }
+    : { content: [{ type: 'text', text: String(request.params.arguments?.value ?? '') }] });
+  return instance;
+}
+
+async function childMode() {
+  if (process.argv[2] === '--stdio') {
+    const { StdioServerTransport } = mcpRequire('@modelcontextprotocol/sdk/server/stdio.js');
+    await server().connect(new StdioServerTransport());
+    return true;
+  }
+  if (process.argv[2] === '--bridge') {
+    const Bridge = require(path.join(root, 'apps/android/src/main/assets/bridge/index.js')).default;
+    const bridge = new Bridge({ port: 0, host: '127.0.0.1', registryPath: path.join(process.cwd(), 'registry.json') });
+    bridge.start();
+    bridge.server.once('listening', () => console.log('SMOKE_READY ' + bridge.server.address().port));
+    return true;
+  }
+  return false;
+}
+
+async function verifyBridge(t) {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'kiyori-mcp-test-'));
+  const child = spawn(process.execPath, [__filename, '--bridge'], { cwd: temporary, stdio: ['ignore', 'pipe', 'pipe'] });
+  let logs = ''; // 仅保留本地夹具日志，失败时用于诊断。
+  let socket;
+  let command;
+  const activeServices = new Set();
+  const servers = [];
+  const transports = [];
+  try {
+    const port = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Bridge startup timeout')), 10000);
+      child.stdout.on('data', chunk => { logs += chunk; const found = /SMOKE_READY (\d+)/.exec(logs); if (found) { clearTimeout(timer); resolve(Number(found[1])); } });
+      child.stderr.on('data', chunk => { logs += chunk; });
+      child.once('exit', code => { clearTimeout(timer); reject(new Error('Bridge exited ' + code)); });
+    });
+    socket = net.connect(port, '127.0.0.1');
+    await once(socket, 'connect');
+    let buffer = '';
+    let sequence = 0;
+    const pending = new Map();
+    socket.on('data', chunk => {
+      buffer += chunk;
+      for (let index; (index = buffer.indexOf('\n')) >= 0;) {
+        const message = JSON.parse(buffer.slice(0, index)); buffer = buffer.slice(index + 1);
+        const resolve = pending.get(message.id); if (resolve) { pending.delete(message.id); resolve(message); }
+      }
+    });
+    command = (name, params) => new Promise((resolve, reject) => {
+      const id = String(++sequence);
+      const timeout = setTimeout(() => { pending.delete(id); reject(new Error('Command timeout: ' + name)); }, 15000);
+      pending.set(id, response => { clearTimeout(timeout); resolve(response); });
+      socket.write(JSON.stringify({ command: name, id, params }) + '\n');
+    });
+    const checks = [];
+    for (const type of ['stdio', 'httpStream', 'sse']) {
+      await t.test(type, async () => {
+        const name = 'audit-' + type;
+        let registration;
+        if (type === 'stdio') {
+          registration = { name, command: process.execPath, args: [__filename, '--stdio'], cwd: temporary };
+        } else {
+          let transport;
+          if (type === 'httpStream') {
+            const { StreamableHTTPServerTransport } = mcpRequire('@modelcontextprotocol/sdk/server/streamableHttp.js');
+            transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID, enableJsonResponse: true });
+            await server().connect(transport);
+          }
+          const endpoint = http.createServer(async (request, response) => {
+            try {
+              if (type === 'httpStream') await transport.handleRequest(request, response);
+              else if (request.method === 'GET') {
+                const { SSEServerTransport } = mcpRequire('@modelcontextprotocol/sdk/server/sse.js');
+                transport = new SSEServerTransport('/message', response);
+                transports.push(transport);
+                await server().connect(transport);
+              } else await transport.handlePostMessage(request, response);
+            } catch (error) { if (!response.headersSent) response.writeHead(500); response.end(String(error)); }
+          });
+          await new Promise(resolve => endpoint.listen(0, '127.0.0.1', resolve));
+          servers.push(endpoint);
+          if (type === 'httpStream') transports.push(transport);
+          registration = { name, type: 'remote', endpoint: `http://127.0.0.1:${endpoint.address().port}/mcp`, connectionType: type };
+          assert.equal((await command('register', registration)).success, true);
+        }
+        activeServices.add(name);
+        const ready = await command('spawn', registration);
+        assert.equal(ready.success, true, JSON.stringify(ready) + '\n' + logs);
+        assert.equal(ready.result.ready, true);
+        const listed = await command('listtools', { name });
+        assert.equal(listed.success, true);
+        assert.equal(listed.result.tools[0].name, 'echo');
+        const value = 'verified-' + type;
+        const echoed = await command('toolcall', { name, method: 'echo', params: { value } });
+        assert.equal(echoed.success, true, JSON.stringify(echoed));
+        assert.equal(echoed.result.content[0].text, value);
+        const failed = await command('toolcall', { name, method: 'echo', params: { value: 'fail' } });
+        assert.equal(failed.success, false);
+        assert.equal(failed.error.message, 'deliberate local tool error');
+        assert.equal((await command('shutdown', { name })).success, true);
+        activeServices.delete(name);
+        checks.push({ transport: type, ready: true, listtools: true, toolcall: true, toolErrorPreserved: true, shutdown: true });
+      });
+    }
+    assert.equal(checks.length, 3);
+    t.diagnostic('Bundled bridge verified on stdio, Streamable HTTP and SSE.');
+  } finally {
+    for (const name of activeServices) {
+      try { await command('shutdown', { name }); }
+      catch (error) { t.diagnostic('Fixture shutdown failed: ' + error.message); }
+    }
+    socket?.destroy();
+    child.kill('SIGTERM');
+    await Promise.race([once(child, 'exit'), new Promise(resolve => setTimeout(resolve, 2000))]);
+    for (const transport of transports) await transport.close();
+    for (const endpoint of servers) { endpoint.closeAllConnections(); endpoint.close(); }
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+}
+if (['--bridge', '--stdio'].includes(process.argv[2])) {
+  childMode().catch(error => { console.error(error); process.exitCode = 1; });
+} else {
+  test('bundled MCP bridge preserves transport, tool and error semantics', { timeout: 60000 }, verifyBridge);
+}

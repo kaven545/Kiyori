@@ -87,6 +87,8 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 - Kotlin/Java 和普通 Android 资源：运行 JVM unit tests 与 Android lint
 - Native、Gradle 和构建输入：运行 assemble、JVM unit tests 与 Android lint
 - `buildSrc/**`：进入完整 Android lane；任务行为测试由 `:buildSrc:test` 执行，应用注册和 Variant 接线由 APK 构建验证
+- `tools/mcp_bridge/**`：进入完整 Android lane；先按 lockfile 构建并同步 bridge 资产，运行本地
+  stdio/Streamable HTTP/SSE 行为测试，再核对已提交资产无生成漂移。Android Build 使用相同入口。
 - `tools/office_native_build/**`：进入完整 Android lane，源码锁影响办公桥 CMake 输入；Python 测试验证
   构建入口和资源事务。所有 Variant 都要求预先准备经清单核验的办公产物，使用
   `kiyori.office.runtimeDirectory` 或约定的 `apps/android/libs/office-runtime-arm64` 目录；具体生成入口见

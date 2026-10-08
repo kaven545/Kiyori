@@ -24,7 +24,7 @@ updated: 2026-10-08
 | 02 问题修复 | 根据实际失败修复路径、README 双语与指南漂移；必要的源码根因修复与回归 | 不降低断言或扩大 baseline；保持现有接口与功能 | 实现与本地复验完成 |
 | 03 暂停项目清理 | Flutter 生成物、过期恢复输出；核对迁移 bundles 和未跟踪输入 | 路径清单、字节统计、清理前后 tracked blob/状态不变；不能删除唯一恢复材料 | 审核完成，删除受阻 |
 | 04 本地验证 | Python/Node/类型/构建逻辑检查、按风险 JVM/Lint、串行 Debug 与 APK | 实际报告、APK 元数据、签名及 16 KiB；现场边界保持待验证 | 已完成；现场待验证 |
-| 05 Git 与远端交付 | 审计本轮及两个既有提交、fresh clone、普通 push、数字 ID/ref/清洁状态复验 | 精确候选树、子模块可获取、本地/跟踪/远端一致；不强推或更改全局认证 | 元数据完成，候选待形成 |
+| 05 Git 与远端交付 | 审计本轮及两个既有提交、fresh clone、普通 push、数字 ID/ref/清洁状态复验 | 精确候选树、子模块可获取、本地/跟踪/远端一致；不强推或更改全局认证 | 主体已推送；安全接续复验中 |
 
 ### README 变更说明
 
@@ -101,7 +101,7 @@ Browser、Player、Download、DocumentWorkspace、账号、权限和产物路径
 本轮已补简介、文档主页与主题，Flutter 简介明确暂停并指向唯一主项目，数字 ID 保持。
 环境 Token 仅有 `repo`，同账号既有 keyring 包含 `workflow`；本轮推送使用单次进程的既有凭据，保持全局认证配置。
 Flutter `main@825b43c` 干净且同步，保持暂停；迁移备份含 Git bundle、配置和签名，唯一内容核对已完成，
-待原生推送/三仓最终 ref 验收后才满足删除最后条件；执行平台删除拒绝仍未解除。
+原生主体已推送、三仓 ref 同步，安全接续结束后再次复验；执行平台删除拒绝仍未解除。
 此前迁移的设备并存、外部 OAuth 登记和 Apple/Linux 运行验收仍保持原边界。
 
 ### 本轮本地验证与制品
@@ -139,6 +139,41 @@ Flutter `main@825b43c` 干净且同步，保持暂停；迁移备份含 Git bund
 
 设备、真实账号/服务、OEM/触控/无障碍、Apple/Linux、Release 与远端 Actions 未由本轮执行；
 沿用各专项 `verification_pending`，不宣称未经测量的性能改善或全部历史缺陷已解决。
+
+### GitHub 安全告警接续
+
+主体 `037da0c3e17e2c4780179812e8cfd804634592f4` 与两条既有迁移提交已正常推送，三仓 ref
+和清洁状态核对通过。候选树以交付前远端 `6a6af6426c4b11a4fb63eb184a178b452aced49b` 为
+边界，仓库卫生检查 169 个路径、本地化、Markdown 链接均为 0 errors / 0 warnings，
+新鲜克隆通过。推送返回 6 条 Dependabot 告警，随后读取仓库 API 与官方 advisory 逐项核对：
+
+| 包 / 输入 | 当前已修复版本 | 对应告警与核对结果 |
+| --- | --- | --- |
+| MCP `@modelcontextprotocol/sdk` | 1.30.0 → 1.31.0；直接范围下限同步 | [OAuth 凭据发行者绑定](https://github.com/advisories/GHSA-6qxp-vccf-f47h)；bridge 没有 authProvider/交互 OAuth，仍消除锁文件受影响版本 |
+| MCP `proxy-addr` | 2.0.7 → 2.0.8 | [代理地址信任网段](https://github.com/advisories/GHSA-jqcg-44mw-7w3h)；bridge 使用 loopback net.Server，无 Express trust-proxy 配置 |
+| MCP `fast-uri` | 3.1.7 → 3.1.8 | [编码主机大小写](https://github.com/advisories/GHSA-hrr3-gc8f-f4qj)；保留既有同 major 依赖接口 |
+| MCP `ip-address` | 10.7.0 → 10.7.3 | [输入诊断内存](https://github.com/advisories/GHSA-h3mg-xc3c-68pw)、[跨地址族子网比较](https://github.com/advisories/GHSA-j6r3-76f7-8jcv)；两项修复下限均 10.7.1 |
+| WebChat `source-map-js` | 1.2.1 → 1.2.2 | [索引 source map 拒绝服务](https://github.com/advisories/GHSA-68fv-2mgg-jv7q)；属于构建依赖 |
+
+这次只更新有实际告警依据的五个包，没有跨 major 迁移、添加 override 或全量升级依赖。
+MCP 构建复制入口同时从旧 `app/` 修至 `apps/android/`，重建并提交 helper 分发；bridge 主体
+资产与已有 blob 相同。原 README 的目录、8752 端口、隐含自动启动与原始 JSON-RPC 示例不符合
+当前实现，已按真实 host 协议重写。
+
+新增 `npm --prefix tools/mcp_bridge test` 先构建并同步，再运行真实本地 stdio、Streamable HTTP、
+SSE 握手/列工具/成功调用/工具错误/关闭，4 个 Node 测试全部通过、0 skipped。fixture
+只使用 loopback、临时目录和测试服务。CI 完整 Android 路由增加 MCP source/lockfile，
+PR/Android Build 运行相同入口并检查已提交资产无生成漂移；27 项 Python 路由/身份回归通过，
+官方校验和核验后的 actionlint 1.7.12 对两份工作流通过。WebChat 类型/构建/资产同步通过，
+根 npm、MCP 和 WebChat 的 `npm audit` 均 0 个已知漏洞（2026-10-08 观察）。
+
+安全接续最终串行 Debug 为 `BUILD SUCCESSFUL in 34s`，239 tasks（23 executed、216 up-to-date）。
+APK 生成时间 `2026-10-08 22:50:40 +08:00`，`587392521` bytes，SHA-256：
+`4d30fa0c52d1d941a273de5e7f478a5336e82a7640476f80f1a95f2595a11159`。
+此值替代上一段修复前的 APK 摘要；文件大小相同不代表内容相同。身份、V2 签名、ZIP/CRC 与
+69 ELF / 206 LOAD 的独立审计再次通过，bridge 两资产与 WebChat 七资产与当前分发逐字节一致。
+完整架构复验通过。远端告警关闭状态在最终交付时核对；不手动 dismiss 告警，不把 npm audit
+结果当作所有运行时均安全或真实远端服务验收。
 
 ## 2026-09-17 优化轮次接续验收
 

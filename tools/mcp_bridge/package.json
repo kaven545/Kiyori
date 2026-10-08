@@ -6,10 +6,11 @@
     "scripts": {
         "build": "tsc && npm run bundle && npm run copy",
         "bundle": "ncc build dist/index.js -o bundle && ncc build dist/spawn-helper.js -o bundle-helper",
-        "copy": "node -e \"require('fs').copyFileSync('bundle/index.js', '../../app/src/main/assets/bridge/index.js')\" && node -e \"require('fs').copyFileSync('bundle-helper/index.js', '../../app/src/main/assets/bridge/spawn-helper.js')\"",
+        "copy": "node -e \"require('fs').copyFileSync('bundle/index.js', '../../apps/android/src/main/assets/bridge/index.js')\" && node -e \"require('fs').copyFileSync('bundle-helper/index.js', '../../apps/android/src/main/assets/bridge/spawn-helper.js')\"",
         "start": "node dist/index.js",
         "dev": "ts-node index.ts",
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "pretest": "npm run build",
+        "test": "node --test bridge.test.cjs"
     },
     "keywords": [
         "mcp",
@@ -20,9 +21,9 @@
     "author": "",
     "license": "MIT",
     "dependencies": {
-        "uuid": "^11.1.1",
+        "@modelcontextprotocol/sdk": "^1.31.0",
         "mcp-client": "^1.13.1",
-        "@modelcontextprotocol/sdk": "^1.18.2"
+        "uuid": "^11.1.1"
     },
     "devDependencies": {
         "@types/node": "^18.0.0",

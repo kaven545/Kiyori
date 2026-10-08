@@ -59,6 +59,7 @@ on:
       - libraries/terminal
       - tools/native_ripgrep/**
       - tools/mihomo_runtime/**
+      - tools/mcp_bridge/**
       - tools/example_packages/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py
       - apps/web-chat/**
@@ -187,6 +188,14 @@ jobs:
           set -euo pipefail
           npm ci --no-audit --no-fund
           npm --prefix apps/web-chat ci --no-audit --no-fund
+          npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
+
+      - name: Check MCP bridge source and bundled assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix tools/mcp_bridge test
+          git diff --exit-code -- apps/android/src/main/assets/bridge
 
       - name: Build WebChat assets
         run: |

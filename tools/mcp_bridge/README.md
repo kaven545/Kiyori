@@ -1,139 +1,78 @@
 # MCP TCP 桥接器
 
-这个工具充当基于STDIO的MCP服务器与TCP客户端之间的桥梁，让无法直接访问命名管道(FIFO)的客户端(如Android应用)能够与MCP服务器通信。
+本工具将 Android 宿主的行分隔 JSON 命令转给 MCP helper。helper 支持本地 stdio 服务、
+远程 Streamable HTTP 和 SSE；工具结果与错误原样返回宿主。TCP 默认只监听
+`127.0.0.1:18752`，启动桥接器本身不会启动任何 MCP 服务。
 
-## 功能特点
+源码位于 `tools/mcp_bridge/`，Android 消费已提交的
+`apps/android/src/main/assets/bridge/index.js` 与 `spawn-helper.js`。宿主连接、命令最多
+提交一次和取消语义见 [扩展工作区契约](../../docs/doc-src/contracts/extensions_workspace.md)。
 
-- 将STDIO型MCP服务器桥接到TCP端口
-- 支持并发连接
-- 自动重启崩溃的MCP进程
-- 优雅地处理连接错误和进程终止
-- 详细的日志记录
+## 构建与验证
 
-## 安装
-
-```bash
-# 进入bridge目录
-cd bridge
-
-# 安装依赖
-npm install
-
-# 编译TypeScript
-npm run build
-```
-
-## 使用方法
-
-### 基本用法
+从仓库根目录执行：
 
 ```bash
-# 使用默认配置启动
-npm start
+npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
+npm --prefix tools/mcp_bridge run build
+npm --prefix tools/mcp_bridge test
 ```
 
-这将在默认端口8752上启动桥接器，连接到`../your-mcp-server.js`。
+`build` 按 `tsconfig.json` 编译，以 ncc 分别打包 bridge/helper，再同步两份 Android 资产。
+`test` 的 `pretest` 也会执行这一过程，然后在本机临时端口验证三种传输的握手、工具列表、
+成功调用、工具错误与关闭。测试只使用本地夹具，不连接用户服务或读取用户注册表。
 
-### 高级用法
+修改源码或依赖后必须审阅并提交对应资产；只改 lockfile 不会修复 APK 中的旧分发代码。
+`dist/`、`bundle/` 和 `bundle-helper/` 是可再生成输出，不提交。PR 完整 Android 检查与
+Android Build 会重建、执行测试并检查已提交资产漂移；远端是否实际运行仍受仓库 Actions 设置约束。
 
-您可以通过命令行参数自定义桥接器：
+安全依赖核对入口：
 
 ```bash
-# 格式
-npm start -- [端口] [命令] [参数...]
-
-# 示例：在端口9000上启动，连接到Python MCP服务器
-npm start -- 9000 python ../python_mcp_server.py
-
-# 示例：连接到Java MCP服务器
-npm start -- 18752 java -jar ../java_mcp_server.jar
+npm --prefix tools/mcp_bridge audit
 ```
 
-### 在代码中使用
+## 启动与协议
 
-您也可以在其他Node.js应用中使用这个桥接器：
-
-```typescript
-import McpBridge from './path/to/bridge';
-
-const bridge = new McpBridge({
-  port: 18752,
-  host: '127.0.0.1',
-  mcpCommand: 'node',
-  mcpArgs: ['../your-mcp-server.js'],
-  verbose: true
-});
-
-bridge.start();
-```
-
-## 在Termux中使用
-
-在Termux环境中，可以按以下步骤设置：
+在源码工程中启动：
 
 ```bash
-# 安装Node.js
-pkg install nodejs
-
-# 克隆或下载此项目
-git clone <项目URL>
-cd <项目目录>/bridge
-
-# 安装依赖
-npm install
-
-# 编译
-npm run build
-
-# 启动桥接器
-npm start -- 18752 node ../your-mcp-server.js
+cd tools/mcp_bridge
+npm start -- 18752
 ```
 
-## Android客户端示例
+在 Node.js 环境部署已打包代码时，把 Android 资产中的 `index.js` 与 `spawn-helper.js`
+放在同一目录，执行 `node index.js 18752`。需要更改监听地址时，通过代码配置 `host`；
+CLI 的端口参数不会注册或启动服务。
 
-以下是Android客户端连接到MCP桥接器的示例代码：
+TCP 协议每行一个 UTF-8 JSON 对象。它是宿主 bridge 命令，服务内部才使用 MCP JSON-RPC；
+不要把原始 `tools/call` JSON-RPC 直接写入这个 TCP 端口。以下示例中的绝对路径需要替换：
 
-```kotlin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.PrintWriter
-import java.net.Socket
-import org.json.JSONObject
-
-class McpClient {
-    private val host = "127.0.0.1"
-    private val port = 18752
-    
-    suspend fun sendRequest(method: String, params: JSONObject): JSONObject = withContext(Dispatchers.IO) {
-        Socket(host, port).use { socket ->
-            val input = BufferedReader(InputStreamReader(socket.getInputStream()))
-            val output = PrintWriter(socket.getOutputStream(), true)
-            
-            // 创建JSONRPC请求
-            val requestId = System.currentTimeMillis().toString()
-            val request = JSONObject().apply {
-                put("jsonrpc", "2.0")
-                put("id", requestId)
-                put("method", method)
-                put("params", params)
-            }
-            
-            // 发送请求
-            output.println(request.toString())
-            
-            // 读取响应
-            val response = input.readLine()
-            JSONObject(response)
-        }
-    }
-}
+```json
+{"command":"spawn","id":"1","params":{"name":"example","command":"node","args":["/absolute/path/server.js"],"cwd":"/absolute/path"}}
+{"command":"listtools","id":"2","params":{"name":"example"}}
+{"command":"toolcall","id":"3","params":{"name":"example","method":"echo","params":{"value":"hello"}}}
+{"command":"shutdown","id":"4","params":{"name":"example"}}
 ```
 
-## 注意事项
+`spawn` 等待实际工具初始化后返回 ready；`toolcall.params.method` 是工具名，
+内层 `params` 是工具参数。响应保留请求 `id`，以 `success` 和 `result` 或 `error` 表达结果。
+`shutdown` 关闭并注销指定服务；终止 bridge 进程使用 `SIGINT` 或 `SIGTERM`。
+请求失败或超时不能证明远端工具未执行，宿主不得静默重复提交。
 
-- 确保MCP服务器程序已正确安装并可执行
-- 桥接器应当与内部网络一起使用，不要暴露到公共互联网
-- 对于生产环境，考虑添加认证和加密层
-- 在Android环境中，确保应用有INTERNET权限
+远程服务先通过 `register` 提供 `type="remote"`、`endpoint` 和
+`connectionType="httpStream"` 或 `"sse"`，再以同一 `name` 调用 `spawn`。
+认证支持显式 `bearerToken` 与 `headers`；没有隐含的交互 OAuth 登录流程。
+真实端点的证书、认证、网络和工具行为需要独立验收。
+
+## 边界与部署
+
+- bridge 端口本身没有认证或 TLS。保持 loopback 监听；若需要跨机器访问，先完成独立的认证、
+  加密、访问控制和暴露范围设计，不能直接改为公网监听。
+- 本地 MCP 服务在 helper 子进程运行，路径、环境与执行权限来自明确配置。日志、Bearer Token
+  和自定义 header 不应复制到公开问题报告。
+- 服务启动失败会按既有上限重试；普通工具调用不因此自动重放。用户操作与真实服务验收
+  不能由本地 fixture 或 AndroidTest 编译结果替代。
+- SDK 和传递依赖的安全版本由 `package-lock.json` 固定；升级必须同时核对构建、实际桥接
+  行为及分发资产。具体本轮告警和验证证据见
+  [开发状态审查](../../docs/TODO/documentation_system_refinement/index.md#2026-10-08-架构文档与开发状态深度审查)。

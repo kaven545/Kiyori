@@ -62,6 +62,14 @@ class ScopeClassificationTest(unittest.TestCase):
         self.assertTrue(plan.android_full)
         self.assertFalse(plan.android_jvm)
 
+    def test_mcp_bridge_build_inputs_select_full_android_lane(self) -> None:
+        for path in ("tools/mcp_bridge/index.ts", "tools/mcp_bridge/package-lock.json",
+                     "tools/mcp_bridge/package.json", "tools/mcp_bridge/bridge.test.cjs"):
+            with self.subTest(path=path):
+                plan = classify_paths([path])
+                self.assertTrue(plan.android_full)
+                self.assertFalse(plan.android_jvm)
+
     def test_office_build_inputs_select_full_android_lane(self) -> None:
         for path in ("tools/office_native_build/source_lock.json", "tools/office_native_build/resources.py",
                      "tools/office_native_build/native.py", "tools/office_native_build/audit_apk.py",

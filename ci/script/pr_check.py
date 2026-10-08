@@ -59,6 +59,8 @@ ANDROID_FULL_PATTERNS = (
     "tools/native_ripgrep/**",
     "tools/office_native_build/**",
     "tools/mihomo_runtime/**",
+    # The bridge build produces Android runtime assets, so validate source, bundle and APK together.
+    "tools/mcp_bridge/**",
 )
 ANDROID_MODULE_ROOTS = (
     "libraries/dragonbones",

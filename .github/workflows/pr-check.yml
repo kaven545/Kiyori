@@ -248,9 +248,20 @@ jobs:
             npm ci --no-audit --no-fund
             npm --prefix extensions/toolpkg_wasm_demo ci --no-audit --no-fund
           fi
+          if [[ "$FULL_ANDROID_REQUIRED" == "true" ]]; then
+            npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
+          fi
           if [[ "$WEB_REQUIRED" == "true" || "$FULL_ANDROID_REQUIRED" == "true" ]]; then
             npm --prefix apps/web-chat ci --no-audit --no-fund
           fi
+
+      - name: Check MCP bridge source and bundled assets
+        if: steps.plan.outputs.android_full == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix tools/mcp_bridge test
+          git diff --exit-code -- apps/android/src/main/assets/bridge
 
       - name: Check WebChat
         if: steps.plan.outputs.web == 'true' || steps.plan.outputs.android_full == 'true'

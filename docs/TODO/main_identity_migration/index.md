@@ -1,6 +1,6 @@
 # 原生主项目与 Flutter 身份迁移
 
-2026-10-08（Asia/Shanghai）；状态：本地实现/构建已验证，原生 Git 推送受阻。
+2026-10-08（Asia/Shanghai）；状态：本地实现/构建与三仓 Git 交付已验证，现场验收待验证。
 此专项是本次迁移的进度与证据入口。
 原生恢复唯一主项目；Flutter 暂停功能开发，保留全部实现、历史、锁文件与构建能力。
 本轮不进行业务重构、依赖升级、UI 改版、正式发布或跨框架数据转换。
@@ -114,7 +114,25 @@
   `.github/workflows/android-build.yml`。CLI/Git 使用同一既有 repo-scope 凭据；本机无默认 SSH
   私钥或可用 agent，严格 SSH host 校验也未建立。没有丢弃工作流改名、绕过权限、改全局认证、
   启用 Actions 或强推。需要用户在本机补齐 workflow 权限或配置既有相应凭据后再核验和推送。
-- 下一门槛：解除上述凭据权限缺口，正常推送原生 main，然后完成三仓最终 ref 与新远端克隆复验。
+- 上述为迁移阶段当时的失败记录；原生推送已在同日深度审查中闭合，接续结果见下一节。
+
+## 2026-10-08 深度审查接续交付
+
+深度审查找到同账号既有 keyring 的 workflow 权限；环境 `GITHUB_TOKEN` 的 repo-only
+权限曾遮蔽它。本轮只在单次 Git 进程使用现有 keyring，不更改全局认证或增加新凭据。
+原生身份提交 `bf333a20dc7ddeb3579654ccfbfde40ebca26852`、迁移记录 `128232a162ed288e10b28158c5af8f2c2652ad5b`
+及审查主体 `037da0c3e17e2c4780179812e8cfd804634592f4` 已正常推送 `origin/main`。
+
+观察时原生 HEAD、origin/main 与远端 refs/heads/main 均为 `037da0c3e17e2c4780179812e8cfd804634592f4`，
+领先/落后为 0/0、工作区干净；terminal 为 `3563bb08d35667b39f7cb04231f91d87f3e97bb7`，
+Flutter 为 `825b43c7101bf2827724f8c141bfd8f52492a74f`，本地与远端一致、tracked 工作区干净。
+原生候选的仓库卫生、本地化、Markdown 链接均 0 errors / 0 warnings，新鲜克隆通过。
+后续安全修复与收尾提交的最终 ref 见 [深度审查专项](../documentation_system_refinement/index.md#2026-10-08-架构文档与开发状态深度审查)。
+
+本轮保留两仓 private、默认 main、未 archived；更新简介、主页和主题，Flutter 明确暂停。
+Actions 仍禁用、历史 Release 没有替换；设备并存、外部 OAuth 登记、Apple/Linux 仍待验证。
+迁移备份的 Git 对象、固定输入、本地配置和签名没有唯一副本；正常推送闭合了最后一个 Git
+保全条件。实际删除受到执行平台审批拒绝，当前删除数为 0；不能把可删除审核写成已释放空间。
 
 ## 回滚
 

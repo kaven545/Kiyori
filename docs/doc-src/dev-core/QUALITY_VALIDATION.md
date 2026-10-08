@@ -33,6 +33,8 @@
 ```powershell
 node --test tools/example_packages/*.test.mjs tools/compose_dsl/*.test.mjs ci/test/music_source_bridge.test.cjs
 npm run test:toolpkg:types
+npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
+npm --prefix tools/mcp_bridge test
 npm --prefix apps/web-chat run typecheck
 npm run build:webchat
 .\.venv\Scripts\python.exe -B -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
@@ -43,6 +45,9 @@ Kotlin 生成的源码，不能独立启动。Windows 真实 Bash PTY 测试需�
 `KIYORI_PTY_WSL_DISTRO`；未配置时的跳过不能报告为通过。
 先用 `wsl --list --quiet` 核对当前实际发行版，再指定该变量，不能复制历史发行版名称。
 音乐 LX 桥与 ToolPkg API 测试直接读取当前生产资产/源码，包含在上面的 Node 入口中。
+MCP 测试先构建并同步 Android bridge 资产，再通过本机临时端口验证 stdio、Streamable HTTP、
+SSE 的真实握手、工具列表、调用、工具错误与关闭；不连接用户服务或读取用户注册表。
+完成后审阅 `apps/android/src/main/assets/bridge/` 的生成差异，不能只更新 npm lockfile。
 
 重建示例后审阅源码与已提交分发文件的一致性：
 

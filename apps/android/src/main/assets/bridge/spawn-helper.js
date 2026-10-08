@@ -7590,6 +7590,44 @@ async function parseErrorResponse(input) {
     }
 }
 /**
+ * Compares two authorization server identifiers, tolerating a single trailing `/`
+ * difference (`String(new URL(...))` is slash-suffixed, advertised values often are not).
+ */
+function issuersMatch(a, b) {
+    let [x, y] = [a, b];
+    try {
+        // Two URLs are compared as parsed, so the spelling of scheme, host or default port does not matter.
+        [x, y] = [new URL(a).href, new URL(b).href];
+    }
+    catch {
+        // Not two URLs: compared as written.
+    }
+    return x === y || (x.endsWith('/') && x.slice(0, -1) === y) || (y.endsWith('/') && y.slice(0, -1) === x);
+}
+/**
+ * {@linkcode auth} stamps everything it passes to `saveClientInformation` / `saveTokens` with
+ * `issuer`, the authorization server URL used for discovery. This returns `stored` unless its
+ * stamp names a different authorization server, in which case the caller behaves as if nothing
+ * were stored. A value without a stamp (saved by an earlier version) is returned as-is, and
+ * is stamped once this authorization server has accepted it.
+ */
+function discardIfIssuerMismatch(stored, issuer) {
+    // `null`: a `JSON.parse(storage.getItem(...))`-style getter with nothing stored.
+    if (!stored)
+        return undefined;
+    // A stamp that is not a string (raw storage) counts as no stamp.
+    if (typeof stored.issuer !== 'string')
+        return stored.issuer == null ? stored : { ...stored, issuer: undefined };
+    return issuersMatch(stored.issuer, issuer) ? stored : undefined;
+}
+// `issuer` is added by the client when it stores a value; authorization server responses are parsed without it.
+const TokenResponseSchema = auth_js_2.OAuthTokensSchema.omit({ issuer: true });
+const RegistrationResponseSchema = auth_js_2.OAuthClientInformationFullSchema.omit({ issuer: true });
+function boundElsewhereError(stored, issuer) {
+    return new Error(`OAuth client information is bound to authorization server ${stored.issuer} and is not presented to ${issuer}. ` +
+        'Clear the stored client information, or correct `expectedIssuer`, if the authorization server has moved.');
+}
+/**
  * Orchestrates the full auth flow with a server.
  *
  * This can be used as a single entry point for all authorization functionality,
@@ -7667,15 +7705,45 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
             authorizationServerMetadata: metadata
         });
     }
-    const resource = await selectResourceURL(serverUrl, provider, resourceMetadata);
+    // Binding key for stored credentials: the authorization server URL that discovery used
+    // (advertised by the resource server, restored from discoveryState(), or the legacy
+    // resource-origin fallback). `metadata.issuer` is deliberately not used: this version does
+    // not check that the metadata document echoes the URL it was fetched from.
+    const issuer = String(authorizationServerUrl);
+    // Send the metadata's resource indicator verbatim: `selectResourceURL` returns a parsed
+    // `URL`, and `URL.href` appends "/" to a pathless indicator such as `https://example.com`,
+    // which exact-match authorization servers reject (#1968). A URL returned by the
+    // provider's own `validateResourceURL` is used as returned.
+    const selectedResource = await selectResourceURL(serverUrl, provider, resourceMetadata);
+    const resource = selectedResource && resourceMetadata && !provider.validateResourceURL ? resourceMetadata.resource : selectedResource;
     // Apply scope selection strategy (SEP-835):
     // 1. WWW-Authenticate scope (passed via `scope` param)
     // 2. PRM scopes_supported
     // 3. Client metadata scope (user-configured fallback)
     // The resolved scope is used consistently for both DCR and the authorization request.
     const resolvedScope = scope || resourceMetadata?.scopes_supported?.join(' ') || provider.clientMetadata.scope;
-    // Handle client registration if needed
-    let clientInformation = await Promise.resolve(provider.clientInformation());
+    // Handle client registration if needed. Client information stamped for a different
+    // authorization server reads back as `undefined`, so the flow re-registers exactly as if
+    // nothing were stored.
+    const storedClientInformation = await Promise.resolve(provider.clientInformation());
+    let clientInformation = discardIfIssuerMismatch(storedClientInformation, issuer);
+    const canRegisterAgain = provider.saveClientInformation !== undefined && !!provider.redirectUrl;
+    if (storedClientInformation && !clientInformation && !canRegisterAgain) {
+        // Pre-registered credentials, or a non-interactive client running on configured
+        // credentials: neither can be re-created by registering with this authorization server.
+        throw boundElsewhereError(storedClientInformation, issuer);
+    }
+    // Saved by an earlier version: bound to the first authorization server that accepts it.
+    const unstampedClientInformation = clientInformation?.issuer == null ? clientInformation : undefined;
+    const bindClientInformation = async () => {
+        try {
+            if (unstampedClientInformation)
+                await provider.saveClientInformation?.({ ...unstampedClientInformation, issuer });
+        }
+        catch {
+            // A provider that only expects this call after a registration keeps working, unbound.
+        }
+    };
     if (!clientInformation) {
         if (authorizationCode !== undefined) {
             throw new Error('Existing OAuth client information is required when exchanging an authorization code');
@@ -7688,9 +7756,7 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
         const shouldUseUrlBasedClientId = supportsUrlBasedClientId && clientMetadataUrl;
         if (shouldUseUrlBasedClientId) {
             // SEP-991: URL-based Client IDs
-            clientInformation = {
-                client_id: clientMetadataUrl
-            };
+            clientInformation = { client_id: clientMetadataUrl, issuer };
             await provider.saveClientInformation?.(clientInformation);
         }
         else {
@@ -7704,8 +7770,8 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
                 scope: resolvedScope,
                 fetchFn
             });
-            await provider.saveClientInformation(fullInformation);
-            clientInformation = fullInformation;
+            clientInformation = { ...fullInformation, issuer };
+            await provider.saveClientInformation(clientInformation);
         }
     }
     // Non-interactive flows (e.g., client_credentials, jwt-bearer) don't need a redirect URL
@@ -7718,10 +7784,19 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
             authorizationCode,
             fetchFn
         });
-        await provider.saveTokens(tokens);
+        await bindClientInformation();
+        await provider.saveTokens({ ...tokens, issuer });
         return 'AUTHORIZED';
     }
-    const tokens = await provider.tokens();
+    // A refresh token stamped for a different authorization server reads back as `undefined`,
+    // so it is never posted to this one's token endpoint.
+    const tokens = discardIfIssuerMismatch(await provider.tokens(), issuer);
+    if (tokens?.refresh_token && tokens.issuer == null) {
+        // eslint-disable-next-line no-console
+        console.warn("[mcp-sdk] stored OAuth tokens have no 'issuer' property (saved by an earlier version, or by a provider that " +
+            'does not keep it) and are used as-is; make sure your OAuthClientProvider stores what saveTokens() and ' +
+            'saveClientInformation() receive unchanged.');
+    }
     // Handle token refresh or new authorization
     if (tokens?.refresh_token) {
         try {
@@ -7734,7 +7809,8 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
                 addClientAuthentication: provider.addClientAuthentication,
                 fetchFn
             });
-            await provider.saveTokens(newTokens);
+            await bindClientInformation();
+            await provider.saveTokens({ ...newTokens, issuer });
             return 'AUTHORIZED';
         }
         catch (error) {
@@ -7777,6 +7853,17 @@ function isHttpsUrl(value) {
         return false;
     }
 }
+/**
+ * Selects the RFC 8707 resource indicator for an MCP server: the provider's
+ * {@linkcode OAuthClientProvider.validateResourceURL | validateResourceURL} result when
+ * implemented, otherwise the protected resource metadata's `resource` (checked against the
+ * server URL with `checkResourceAllowed`), or `undefined` when there is no metadata.
+ *
+ * The result is a parsed `URL`, so a pathless indicator such as `https://example.com` has
+ * the `href` `https://example.com/`. {@linkcode auth} therefore sends the metadata string
+ * verbatim instead of this URL's `href` (#1968); callers that emit the `resource`
+ * parameter themselves should do the same.
+ */
 async function selectResourceURL(serverUrl, provider, resourceMetadata) {
     const defaultResource = (0, auth_utils_js_1.resourceUrlFromServerUrl)(serverUrl);
     // If provider has custom validation, delegate to it
@@ -8135,6 +8222,9 @@ async function discoverOAuthServerInfo(serverUrl, opts) {
         resourceMetadata
     };
 }
+function resourceIndicatorToString(resource) {
+    return typeof resource === 'string' ? resource : resource.href;
+}
 /**
  * Begins the authorization flow with the given server, by generating a PKCE challenge and constructing the authorization URL.
  */
@@ -8175,7 +8265,7 @@ async function startAuthorization(authorizationServerUrl, { metadata, clientInfo
         authorizationUrl.searchParams.append('prompt', 'consent');
     }
     if (resource) {
-        authorizationUrl.searchParams.set('resource', resource.href);
+        authorizationUrl.searchParams.set('resource', resourceIndicatorToString(resource));
     }
     return { authorizationUrl, codeVerifier };
 }
@@ -8209,7 +8299,7 @@ async function executeTokenRequest(authorizationServerUrl, { metadata, tokenRequ
         Accept: 'application/json'
     });
     if (resource) {
-        tokenRequestParams.set('resource', resource.href);
+        tokenRequestParams.set('resource', resourceIndicatorToString(resource));
     }
     if (addClientAuthentication) {
         await addClientAuthentication(headers, tokenRequestParams, tokenUrl, metadata);
@@ -8227,7 +8317,7 @@ async function executeTokenRequest(authorizationServerUrl, { metadata, tokenRequ
     if (!response.ok) {
         throw await parseErrorResponse(response);
     }
-    return auth_js_2.OAuthTokensSchema.parse(await response.json());
+    return TokenResponseSchema.parse(await response.json());
 }
 /**
  * Exchanges an authorization code for an access token with the given server.
@@ -8307,6 +8397,16 @@ async function refreshAuthorization(authorizationServerUrl, { metadata, clientIn
  * const tokens = await fetchToken(provider, authServerUrl, { metadata });
  */
 async function fetchToken(provider, authorizationServerUrl, { metadata, resource, authorizationCode, fetchFn } = {}) {
+    // Nothing is sent to an authorization server other than the one the client information is stamped for.
+    const readClientInformation = async () => {
+        const storedClientInformation = await provider.clientInformation();
+        const checked = discardIfIssuerMismatch(storedClientInformation, String(authorizationServerUrl));
+        if (storedClientInformation && !checked) {
+            throw boundElsewhereError(storedClientInformation, String(authorizationServerUrl));
+        }
+        return checked;
+    };
+    let clientInformation = await readClientInformation();
     const scope = provider.clientMetadata.scope;
     // Use provider's prepareTokenRequest if available, otherwise fall back to authorization_code
     let tokenRequestParams;
@@ -8324,11 +8424,12 @@ async function fetchToken(provider, authorizationServerUrl, { metadata, resource
         const codeVerifier = await provider.codeVerifier();
         tokenRequestParams = prepareAuthorizationCodeRequest(authorizationCode, codeVerifier, provider.redirectUrl);
     }
-    const clientInformation = await provider.clientInformation();
+    // A provider may fill in its client information while the request is prepared.
+    clientInformation ?? (clientInformation = await readClientInformation());
     return executeTokenRequest(authorizationServerUrl, {
         metadata,
         tokenRequestParams,
-        clientInformation: clientInformation ?? undefined,
+        clientInformation,
         addClientAuthentication: provider.addClientAuthentication,
         resource,
         fetchFn
@@ -8365,7 +8466,7 @@ async function registerClient(authorizationServerUrl, { metadata, clientMetadata
     if (!response.ok) {
         throw await parseErrorResponse(response);
     }
-    return auth_js_2.OAuthClientInformationFullSchema.parse(await response.json());
+    return RegistrationResponseSchema.parse(await response.json());
 }
 //# sourceMappingURL=auth.js.map
 
@@ -9500,7 +9601,12 @@ exports.OAuthTokensSchema = z
     token_type: z.string(),
     expires_in: z.coerce.number().optional(),
     scope: z.string().optional(),
-    refresh_token: z.string().optional()
+    refresh_token: z.string().optional(),
+    /**
+     * Not part of the wire format: the authorization server this value was obtained from, added by
+     * the client's `auth()` before it is stored and compared when it is read back.
+     */
+    issuer: z.string().optional().catch(undefined)
 })
     .strip();
 /**
@@ -9546,7 +9652,12 @@ exports.OAuthClientInformationSchema = z
     client_id: z.string(),
     client_secret: z.string().optional(),
     client_id_issued_at: z.number().optional(),
-    client_secret_expires_at: z.number().optional()
+    client_secret_expires_at: z.number().optional(),
+    /**
+     * Not part of the wire format: the authorization server this value was obtained from, added by
+     * the client's `auth()` before it is stored and compared when it is read back.
+     */
+    issuer: z.string().optional().catch(undefined)
 })
     .strip();
 /**
@@ -12340,13 +12451,17 @@ function parseWithStatus (uri, opts) {
       malformedHost = canonicalizeHost(parsed, options, schemeHandler, isIP)
     }
 
-    if (!schemeHandler || (schemeHandler && !schemeHandler.skipNormalize)) {
-      if (uri.indexOf('%') !== -1) {
-        if (parsed.host !== undefined && !malformedIPLiteral) {
-          const host = isIP ? parsed.host : normalizePercentEncoding(parsed.host, true)
-          parsed.host = reescapeHostDelimiters(host, isIP)
-        }
+    if (uri.indexOf('%') !== -1 && parsed.host !== undefined && !malformedIPLiteral) {
+      let host = isIP ? parsed.host : normalizePercentEncoding(parsed.host, true)
+      if (!isIP) {
+        // Fold reg-name case after decoding unreserved octets. The second
+        // pass only restores uppercase hex in escapes that remain encoded.
+        host = normalizePercentEncoding(host.toLowerCase())
       }
+      parsed.host = reescapeHostDelimiters(host, isIP)
+    }
+
+    if (!schemeHandler || (schemeHandler && !schemeHandler.skipNormalize)) {
       if (parsed.path) {
         parsed.path = normalizePathEncoding(parsed.path)
       }
@@ -52340,7 +52455,12 @@ const OAuthTokensSchema = object({
     token_type: schemas_string(),
     expires_in: coerce_number().optional(),
     scope: schemas_string().optional(),
-    refresh_token: schemas_string().optional()
+    refresh_token: schemas_string().optional(),
+    /**
+     * Not part of the wire format: the authorization server this value was obtained from, added by
+     * the client's `auth()` before it is stored and compared when it is read back.
+     */
+    issuer: schemas_string().optional().catch(undefined)
 })
     .strip();
 /**
@@ -52384,7 +52504,12 @@ const OAuthClientInformationSchema = object({
     client_id: schemas_string(),
     client_secret: schemas_string().optional(),
     client_id_issued_at: schemas_number().optional(),
-    client_secret_expires_at: schemas_number().optional()
+    client_secret_expires_at: schemas_number().optional(),
+    /**
+     * Not part of the wire format: the authorization server this value was obtained from, added by
+     * the client's `auth()` before it is stored and compared when it is read back.
+     */
+    issuer: schemas_string().optional().catch(undefined)
 })
     .strip();
 /**
@@ -52775,6 +52900,44 @@ async function parseErrorResponse(input) {
     }
 }
 /**
+ * Compares two authorization server identifiers, tolerating a single trailing `/`
+ * difference (`String(new URL(...))` is slash-suffixed, advertised values often are not).
+ */
+function issuersMatch(a, b) {
+    let [x, y] = [a, b];
+    try {
+        // Two URLs are compared as parsed, so the spelling of scheme, host or default port does not matter.
+        [x, y] = [new URL(a).href, new URL(b).href];
+    }
+    catch {
+        // Not two URLs: compared as written.
+    }
+    return x === y || (x.endsWith('/') && x.slice(0, -1) === y) || (y.endsWith('/') && y.slice(0, -1) === x);
+}
+/**
+ * {@linkcode auth} stamps everything it passes to `saveClientInformation` / `saveTokens` with
+ * `issuer`, the authorization server URL used for discovery. This returns `stored` unless its
+ * stamp names a different authorization server, in which case the caller behaves as if nothing
+ * were stored. A value without a stamp (saved by an earlier version) is returned as-is, and
+ * is stamped once this authorization server has accepted it.
+ */
+function discardIfIssuerMismatch(stored, issuer) {
+    // `null`: a `JSON.parse(storage.getItem(...))`-style getter with nothing stored.
+    if (!stored)
+        return undefined;
+    // A stamp that is not a string (raw storage) counts as no stamp.
+    if (typeof stored.issuer !== 'string')
+        return stored.issuer == null ? stored : { ...stored, issuer: undefined };
+    return issuersMatch(stored.issuer, issuer) ? stored : undefined;
+}
+// `issuer` is added by the client when it stores a value; authorization server responses are parsed without it.
+const TokenResponseSchema = OAuthTokensSchema.omit({ issuer: true });
+const RegistrationResponseSchema = OAuthClientInformationFullSchema.omit({ issuer: true });
+function boundElsewhereError(stored, issuer) {
+    return new Error(`OAuth client information is bound to authorization server ${stored.issuer} and is not presented to ${issuer}. ` +
+        'Clear the stored client information, or correct `expectedIssuer`, if the authorization server has moved.');
+}
+/**
  * Orchestrates the full auth flow with a server.
  *
  * This can be used as a single entry point for all authorization functionality,
@@ -52852,15 +53015,45 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
             authorizationServerMetadata: metadata
         });
     }
-    const resource = await selectResourceURL(serverUrl, provider, resourceMetadata);
+    // Binding key for stored credentials: the authorization server URL that discovery used
+    // (advertised by the resource server, restored from discoveryState(), or the legacy
+    // resource-origin fallback). `metadata.issuer` is deliberately not used: this version does
+    // not check that the metadata document echoes the URL it was fetched from.
+    const issuer = String(authorizationServerUrl);
+    // Send the metadata's resource indicator verbatim: `selectResourceURL` returns a parsed
+    // `URL`, and `URL.href` appends "/" to a pathless indicator such as `https://example.com`,
+    // which exact-match authorization servers reject (#1968). A URL returned by the
+    // provider's own `validateResourceURL` is used as returned.
+    const selectedResource = await selectResourceURL(serverUrl, provider, resourceMetadata);
+    const resource = selectedResource && resourceMetadata && !provider.validateResourceURL ? resourceMetadata.resource : selectedResource;
     // Apply scope selection strategy (SEP-835):
     // 1. WWW-Authenticate scope (passed via `scope` param)
     // 2. PRM scopes_supported
     // 3. Client metadata scope (user-configured fallback)
     // The resolved scope is used consistently for both DCR and the authorization request.
     const resolvedScope = scope || resourceMetadata?.scopes_supported?.join(' ') || provider.clientMetadata.scope;
-    // Handle client registration if needed
-    let clientInformation = await Promise.resolve(provider.clientInformation());
+    // Handle client registration if needed. Client information stamped for a different
+    // authorization server reads back as `undefined`, so the flow re-registers exactly as if
+    // nothing were stored.
+    const storedClientInformation = await Promise.resolve(provider.clientInformation());
+    let clientInformation = discardIfIssuerMismatch(storedClientInformation, issuer);
+    const canRegisterAgain = provider.saveClientInformation !== undefined && !!provider.redirectUrl;
+    if (storedClientInformation && !clientInformation && !canRegisterAgain) {
+        // Pre-registered credentials, or a non-interactive client running on configured
+        // credentials: neither can be re-created by registering with this authorization server.
+        throw boundElsewhereError(storedClientInformation, issuer);
+    }
+    // Saved by an earlier version: bound to the first authorization server that accepts it.
+    const unstampedClientInformation = clientInformation?.issuer == null ? clientInformation : undefined;
+    const bindClientInformation = async () => {
+        try {
+            if (unstampedClientInformation)
+                await provider.saveClientInformation?.({ ...unstampedClientInformation, issuer });
+        }
+        catch {
+            // A provider that only expects this call after a registration keeps working, unbound.
+        }
+    };
     if (!clientInformation) {
         if (authorizationCode !== undefined) {
             throw new Error('Existing OAuth client information is required when exchanging an authorization code');
@@ -52873,9 +53066,7 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
         const shouldUseUrlBasedClientId = supportsUrlBasedClientId && clientMetadataUrl;
         if (shouldUseUrlBasedClientId) {
             // SEP-991: URL-based Client IDs
-            clientInformation = {
-                client_id: clientMetadataUrl
-            };
+            clientInformation = { client_id: clientMetadataUrl, issuer };
             await provider.saveClientInformation?.(clientInformation);
         }
         else {
@@ -52889,8 +53080,8 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
                 scope: resolvedScope,
                 fetchFn
             });
-            await provider.saveClientInformation(fullInformation);
-            clientInformation = fullInformation;
+            clientInformation = { ...fullInformation, issuer };
+            await provider.saveClientInformation(clientInformation);
         }
     }
     // Non-interactive flows (e.g., client_credentials, jwt-bearer) don't need a redirect URL
@@ -52903,10 +53094,19 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
             authorizationCode,
             fetchFn
         });
-        await provider.saveTokens(tokens);
+        await bindClientInformation();
+        await provider.saveTokens({ ...tokens, issuer });
         return 'AUTHORIZED';
     }
-    const tokens = await provider.tokens();
+    // A refresh token stamped for a different authorization server reads back as `undefined`,
+    // so it is never posted to this one's token endpoint.
+    const tokens = discardIfIssuerMismatch(await provider.tokens(), issuer);
+    if (tokens?.refresh_token && tokens.issuer == null) {
+        // eslint-disable-next-line no-console
+        console.warn("[mcp-sdk] stored OAuth tokens have no 'issuer' property (saved by an earlier version, or by a provider that " +
+            'does not keep it) and are used as-is; make sure your OAuthClientProvider stores what saveTokens() and ' +
+            'saveClientInformation() receive unchanged.');
+    }
     // Handle token refresh or new authorization
     if (tokens?.refresh_token) {
         try {
@@ -52919,7 +53119,8 @@ async function authInternal(provider, { serverUrl, authorizationCode, scope, res
                 addClientAuthentication: provider.addClientAuthentication,
                 fetchFn
             });
-            await provider.saveTokens(newTokens);
+            await bindClientInformation();
+            await provider.saveTokens({ ...newTokens, issuer });
             return 'AUTHORIZED';
         }
         catch (error) {
@@ -52962,6 +53163,17 @@ function isHttpsUrl(value) {
         return false;
     }
 }
+/**
+ * Selects the RFC 8707 resource indicator for an MCP server: the provider's
+ * {@linkcode OAuthClientProvider.validateResourceURL | validateResourceURL} result when
+ * implemented, otherwise the protected resource metadata's `resource` (checked against the
+ * server URL with `checkResourceAllowed`), or `undefined` when there is no metadata.
+ *
+ * The result is a parsed `URL`, so a pathless indicator such as `https://example.com` has
+ * the `href` `https://example.com/`. {@linkcode auth} therefore sends the metadata string
+ * verbatim instead of this URL's `href` (#1968); callers that emit the `resource`
+ * parameter themselves should do the same.
+ */
 async function selectResourceURL(serverUrl, provider, resourceMetadata) {
     const defaultResource = resourceUrlFromServerUrl(serverUrl);
     // If provider has custom validation, delegate to it
@@ -53320,6 +53532,9 @@ async function discoverOAuthServerInfo(serverUrl, opts) {
         resourceMetadata
     };
 }
+function resourceIndicatorToString(resource) {
+    return typeof resource === 'string' ? resource : resource.href;
+}
 /**
  * Begins the authorization flow with the given server, by generating a PKCE challenge and constructing the authorization URL.
  */
@@ -53360,7 +53575,7 @@ async function startAuthorization(authorizationServerUrl, { metadata, clientInfo
         authorizationUrl.searchParams.append('prompt', 'consent');
     }
     if (resource) {
-        authorizationUrl.searchParams.set('resource', resource.href);
+        authorizationUrl.searchParams.set('resource', resourceIndicatorToString(resource));
     }
     return { authorizationUrl, codeVerifier };
 }
@@ -53394,7 +53609,7 @@ async function executeTokenRequest(authorizationServerUrl, { metadata, tokenRequ
         Accept: 'application/json'
     });
     if (resource) {
-        tokenRequestParams.set('resource', resource.href);
+        tokenRequestParams.set('resource', resourceIndicatorToString(resource));
     }
     if (addClientAuthentication) {
         await addClientAuthentication(headers, tokenRequestParams, tokenUrl, metadata);
@@ -53412,7 +53627,7 @@ async function executeTokenRequest(authorizationServerUrl, { metadata, tokenRequ
     if (!response.ok) {
         throw await parseErrorResponse(response);
     }
-    return OAuthTokensSchema.parse(await response.json());
+    return TokenResponseSchema.parse(await response.json());
 }
 /**
  * Exchanges an authorization code for an access token with the given server.
@@ -53492,6 +53707,16 @@ async function refreshAuthorization(authorizationServerUrl, { metadata, clientIn
  * const tokens = await fetchToken(provider, authServerUrl, { metadata });
  */
 async function fetchToken(provider, authorizationServerUrl, { metadata, resource, authorizationCode, fetchFn } = {}) {
+    // Nothing is sent to an authorization server other than the one the client information is stamped for.
+    const readClientInformation = async () => {
+        const storedClientInformation = await provider.clientInformation();
+        const checked = discardIfIssuerMismatch(storedClientInformation, String(authorizationServerUrl));
+        if (storedClientInformation && !checked) {
+            throw boundElsewhereError(storedClientInformation, String(authorizationServerUrl));
+        }
+        return checked;
+    };
+    let clientInformation = await readClientInformation();
     const scope = provider.clientMetadata.scope;
     // Use provider's prepareTokenRequest if available, otherwise fall back to authorization_code
     let tokenRequestParams;
@@ -53509,11 +53734,12 @@ async function fetchToken(provider, authorizationServerUrl, { metadata, resource
         const codeVerifier = await provider.codeVerifier();
         tokenRequestParams = prepareAuthorizationCodeRequest(authorizationCode, codeVerifier, provider.redirectUrl);
     }
-    const clientInformation = await provider.clientInformation();
+    // A provider may fill in its client information while the request is prepared.
+    clientInformation ?? (clientInformation = await readClientInformation());
     return executeTokenRequest(authorizationServerUrl, {
         metadata,
         tokenRequestParams,
-        clientInformation: clientInformation ?? undefined,
+        clientInformation,
         addClientAuthentication: provider.addClientAuthentication,
         resource,
         fetchFn
@@ -53550,7 +53776,7 @@ async function registerClient(authorizationServerUrl, { metadata, clientMetadata
     if (!response.ok) {
         throw await parseErrorResponse(response);
     }
-    return OAuthClientInformationFullSchema.parse(await response.json());
+    return RegistrationResponseSchema.parse(await response.json());
 }
 //# sourceMappingURL=auth.js.map
 ;// CONCATENATED MODULE: ./node_modules/@modelcontextprotocol/sdk/dist/esm/client/sse.js
