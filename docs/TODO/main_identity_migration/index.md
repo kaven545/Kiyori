@@ -1,6 +1,7 @@
 # 原生主项目与 Flutter 身份迁移
 
-2026-10-08（Asia/Shanghai）；状态：in_progress。此专项是本次迁移的进度与证据入口。
+2026-10-08（Asia/Shanghai）；状态：本地实现/构建已验证，原生 Git 推送受阻。
+此专项是本次迁移的进度与证据入口。
 原生恢复唯一主项目；Flutter 暂停功能开发，保留全部实现、历史、锁文件与构建能力。
 本轮不进行业务重构、依赖升级、UI 改版、正式发布或跨框架数据转换。
 
@@ -66,7 +67,7 @@
   libs/jniLibs/models/subpack/pets 输入分别保全。没有修改设备数据。
 - 首次目录改名被旧会话占用拒绝；新会话恢复时占用已释放。没有结束未知进程，已按顺序将
   Flutter 改至 `D:\10_Project\Kiyori-flutter`，原生改至 `D:\10_Project\Kiyori`。
-  目录切换时三仓 HEAD 未变，terminal gitdir、gitlink 可用；GitHub 尚待候选验收后切换。
+  目录切换时三仓 HEAD 未变，terminal gitdir、gitlink 可用；GitHub 已在候选验收后按 ID 切换。
 - 原生 formal readiness、架构 m03 全量检查通过；身份/检查器/FFmpeg 38 项、架构回归 116 项、
   资产同步与文档回归 35 项通过，文档检查 552 文件、0 问题。
 - 活动身份、路径、OAuth/action、五平台 Flutter 配置与凭据边界已修改；桥接 5 文件生成检查一致。
@@ -103,7 +104,17 @@
 - MuMu 只读发现 vmIndex 1 未启动，没有可用 serial；同设备并存为 verification_pending。
 - terminal 已提交并正常推送 `3563bb08d35667b39f7cb04231f91d87f3e97bb7`；数字 ID
   `1359027870` 不变，HEAD/origin/main/远端一致、0/0、工作区干净。
-- 下一门槛：两父候选/新鲜克隆检查与 GitHub 名称切换，随后正常推送和远端克隆复验。
+- 原生候选 `bf333a20dc7ddeb3579654ccfbfde40ebca26852` 的 hygiene、Markdown 与
+  localization 检查均 0 errors/0 warnings，新鲜克隆通过，terminal 按远端固定提交初始化。
+  Flutter 候选 `51447fba9853acbc72d96891d3472f8b03e0b449` 的新鲜克隆 foundation 通过。
+- GitHub 先将 ID `1400228299` 改为 `Kiyori-flutter`，再将 ID `1307864617` 改为 `Kiyori`；
+  两 origin 随即更新并经数字 ID/节点 ID/名称交叉复验，private/nonfork/main/未 archived 保持。
+  Flutter 迁移提交已正常推送并同步；原生远端 main 仍为本轮起点 `6a6af6426c4b11a4fb63eb184a178b452aced49b`。
+- 原生两次普通 push 被 GitHub 拒绝，精确原因：当前 PAT 没有 workflow scope，不能修改
+  `.github/workflows/android-build.yml`。CLI/Git 使用同一既有 repo-scope 凭据；本机无默认 SSH
+  私钥或可用 agent，严格 SSH host 校验也未建立。没有丢弃工作流改名、绕过权限、改全局认证、
+  启用 Actions 或强推。需要用户在本机补齐 workflow 权限或配置既有相应凭据后再核验和推送。
+- 下一门槛：解除上述凭据权限缺口，正常推送原生 main，然后完成三仓最终 ref 与新远端克隆复验。
 
 ## 回滚
 
