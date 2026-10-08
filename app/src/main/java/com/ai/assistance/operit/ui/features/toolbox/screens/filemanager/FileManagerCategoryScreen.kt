@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -408,7 +410,7 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
                 TopAppBar(title = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
                     IconButton(onClick = ::up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (path == root) "取消选择目标" else "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = MaterialTheme.colorScheme.onSurface) }
                 })
-            }, bottomBar = { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.End) {
+            }, bottomBar = { KiyoriBottomBarRow(horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("取消") }
                 Button(enabled = !loading && error == null, onClick = { onChoose(path) }) { Text(confirmLabel) }
             } }) { padding ->

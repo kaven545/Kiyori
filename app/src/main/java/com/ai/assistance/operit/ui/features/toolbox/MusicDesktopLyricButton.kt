@@ -5,10 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -24,8 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.player.MusicWorkspace
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.ai.assistance.operit.ui.common.icons.KiyoriActionIcons
 
 @Composable
@@ -62,22 +59,24 @@ internal fun rememberMusicDesktopLyricToggle(workspace: MusicWorkspace): (Boolea
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MusicDesktopLyricButton(workspace: MusicWorkspace) {
+internal fun RowScope.MusicDesktopLyricButton(workspace: MusicWorkspace) {
     val toggle = rememberMusicDesktopLyricToggle(workspace)
     val context = LocalContext.current
     val enabled = workspace.flag("desktopLyric.enabled", false)
     val locked = workspace.flag("desktopLyric.locked", false)
-    Box(Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp).clip(CircleShape)
+    Box(Modifier.weight(1f).height(KiyoriBottomBarGeometry.contentHeight.dp).clipToBounds()
         .semantics { stateDescription = "${if (enabled) "已开启" else "已关闭"}，${if (locked) "位置已锁定" else "位置可拖动"}" }
         .combinedClickable(enabled = workspace.canEdit, role = Role.Button,
             onClickLabel = if (enabled) "关闭桌面歌词" else "开启桌面歌词", onLongClickLabel = "锁定或解锁桌面歌词位置",
             onClick = { toggle(!enabled) }, onLongClick = {
                 workspace.setting("desktopLyric.locked", !locked)
                 android.widget.Toast.makeText(context, if (locked) "桌面歌词已解锁，可拖动位置" else "桌面歌词位置已锁定", android.widget.Toast.LENGTH_SHORT).show()
-            }), contentAlignment = Alignment.Center) {
-        Icon(if (enabled) KiyoriActionIcons.desktopLyricOn else KiyoriActionIcons.desktopLyricOff,
-            if (enabled) "关闭桌面歌词" else "开启桌面歌词", Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp),
-            tint = (if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                .copy(alpha = if (workspace.canEdit) 1f else 0.38f))
+            })) {
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(KiyoriBottomBarGeometry.actionHeight.dp), contentAlignment = Alignment.Center) {
+            Icon(if (enabled) KiyoriActionIcons.desktopLyricOn else KiyoriActionIcons.desktopLyricOff,
+                if (enabled) "关闭桌面歌词" else "开启桌面歌词", Modifier.size(KiyoriBottomBarGeometry.icon.dp),
+                tint = (if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    .copy(alpha = if (workspace.canEdit) 1f else 0.38f))
+        }
     }
 }

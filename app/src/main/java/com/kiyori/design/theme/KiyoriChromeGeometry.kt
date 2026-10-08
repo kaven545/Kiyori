@@ -1,5 +1,23 @@
 package com.kiyori.design.theme
 
+/** 全软件固定底栏：沿用软件/浏览器50dp高度，系统安全区不计入内容。 */
+object KiyoriBottomBarGeometry {
+    const val horizontalPadding = 16
+    const val topPadding = 0
+    const val bottomPadding = 6
+    const val actionHeight = 44
+    const val contentHeight = topPadding + actionHeight + bottomPadding
+    const val icon = 26
+    const val centerIcon = 25
+    const val labeledIcon = 22
+    const val labeledBadge = 26
+    const val labeledBadgeIcon = 19
+    const val labelSize = 11
+    const val labelLineHeight = 13
+    const val iconLabelGap = 1
+    const val labeledVerticalPadding = 2
+}
+
 /** 浏览器现有顶栏基准；系统安全区由各页面原有 owner 消费。 */
 object KiyoriSearchGeometry {
     const val horizontalPadding = 8

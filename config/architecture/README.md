@@ -1,5 +1,10 @@
 # 架构边界控制面
 
+2026-10-08 固定底栏统一：审阅 `KiyoriPrimaryNavigation` 对共享底栏行/槽位组件的两项导入，
+同步主导航精确项目import快照，移除其四项失效的浏览器尺寸导入。
+导航状态仍由原 Shell 持有，设计几何保持软件/浏览器原50dp基准；未放宽包级依赖范围。
+验证与现场边界见 [UI专项](../../docs/TODO/ui_style_unification/index.md#2026-10-08-全软件固定底栏规范统一)。
+
 2026-10-01 Android 并存身份：审阅 application ID、两个对外 action 和 OAuth scheme 后
 同步当前 m03 Manifest 精确快照；原权限、组件与进程隔离不变。备份白名单新增 Android/Clone
 安装身份，公共目录使用 Kiyori-Android，私有 Kiyori 布局保持兼容；同步这两处源码摘要，

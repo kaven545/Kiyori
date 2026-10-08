@@ -9,11 +9,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -64,19 +62,19 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
     Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp, shadowElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
         Box {
             // 系统安全区由父容器消费；内容高度与软件/浏览器底栏相同，细进度覆盖顶边，不额外增高。
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides KiyoriBottomBarGeometry.actionHeight.dp) {
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen)
-                .padding(horizontal = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp)
-                .padding(top = WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP.dp, bottom = WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP.dp)
-                .height(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+                .padding(horizontal = KiyoriBottomBarGeometry.horizontalPadding.dp)
+                .padding(top = KiyoriBottomBarGeometry.topPadding.dp, bottom = KiyoriBottomBarGeometry.bottomPadding.dp)
+                .height(KiyoriBottomBarGeometry.actionHeight.dp), verticalAlignment = Alignment.CenterVertically) {
                 MusicCover(track?.cover.orEmpty(), Modifier.size(36.dp).clip(CircleShape))
                 Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
                     Text(track?.title ?: current?.title ?: "未在播放", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp)
                     Text(music.error ?: state.error.takeIf { owns } ?: if (music.resolving) "正在解析音源…" else if (state.hasMedia && state.presentation != PlayerPresentation.AUDIO_ONLY && current != null) "视频播放中 · 点击播放恢复音乐" else current?.artist?.takeIf { it.isNotBlank() } ?: "选择喜欢的歌曲", maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontSize = 10.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                val actionModifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp)
-                val iconModifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp)
+                val actionModifier = Modifier.size(KiyoriBottomBarGeometry.actionHeight.dp)
+                val iconModifier = Modifier.size(KiyoriBottomBarGeometry.icon.dp)
                 val colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = { toggleMusic(session) }, enabled = current != null && state.runtimeState != PlayerRuntimeState.CLOSING, modifier = actionModifier, colors = colors) {
                     Icon(if (music.resolving) Icons.Outlined.Close else if (projection.controls.canPause) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -233,28 +231,22 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
         }
     }
     // 与软件/浏览器底栏共用 16dp 边距和五等分槽位，不受进度条的 24dp 内边距影响。
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp)
-        .padding(top = WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP.dp, bottom = WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { MusicDesktopLyricButton(workspace) }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            val favorite = workspace.favorites.any { it.key == track?.key }
-            IconButton(modifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp), onClick = { track?.let(workspace::toggleFavorite) }, enabled = track != null && workspace.canEdit) {
-                Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (favorite) "取消收藏" else "收藏歌曲", Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp),
-                    tint = if (favorite) KiyoriSemanticTone.RED.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
+        MusicDesktopLyricButton(workspace)
+        val favorite = workspace.favorites.any { it.key == track?.key }
+        KiyoriBottomBarItem(if (favorite) "取消收藏" else "收藏歌曲", { track?.let(workspace::toggleFavorite) }, enabled = track != null && workspace.canEdit,
+            contentColor = if (favorite) KiyoriSemanticTone.RED.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant) {
+            Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, null, it)
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            IconButton(modifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp), onClick = { track?.let(onDownload) }, enabled = track != null && track.localUri.isBlank()) { Icon(Icons.Outlined.FileDownload, "下载歌曲", Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        KiyoriBottomBarItem("下载歌曲", { track?.let(onDownload) }, enabled = track != null && track.localUri.isBlank(), contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+            Icon(Icons.Outlined.FileDownload, null, it)
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            IconButton(modifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp), onClick = { track?.let(onComments) }, enabled = track != null) { Icon(Icons.Outlined.ChatBubbleOutline, "歌曲评论", Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        KiyoriBottomBarItem("歌曲评论", { track?.let(onComments) }, enabled = track != null, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+            Icon(Icons.Outlined.ChatBubbleOutline, null, it)
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            IconButton(modifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp), onClick = { track?.let(onMenu) }, enabled = track != null) { Icon(Icons.Outlined.MoreHoriz, "更多歌曲操作", Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        KiyoriBottomBarItem("更多歌曲操作", { track?.let(onMenu) }, enabled = track != null, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+            Icon(Icons.Outlined.MoreHoriz, null, it)
         }
-    }
     }
     }
     modeNotice?.let { message ->

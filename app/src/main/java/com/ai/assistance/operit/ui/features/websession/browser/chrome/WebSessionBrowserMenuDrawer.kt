@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.websession.browser.chrome
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+import androidx.compose.foundation.layout.WindowInsets
+
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -125,7 +129,7 @@ internal fun WebSessionBrowserMenuDrawer(
                                 start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp,
                                 top = WEB_SESSION_BROWSER_MENU_TOP_PADDING_DP.dp,
                                 end = WEB_SESSION_BROWSER_MENU_END_PADDING_DP.dp,
-                                bottom = WEB_SESSION_BROWSER_MENU_BOTTOM_PADDING_DP.dp,
+                                bottom = 0.dp,
                             ),
                     verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP.dp),
                 ) {
@@ -172,59 +176,31 @@ internal fun WebSessionBrowserMenuDrawer(
                         MenuAction(stringResource(R.string.web_session_ad_marking), KiyoriActionIcons.adMarking, onOpenAdMarking, tone = WebSessionBrowserMenuTone.AD_MARKING),
                         MenuAction(stringResource(R.string.web_session_site_config), KiyoriActionIcons.siteSettings, onOpenSiteConfig, tone = WebSessionBrowserMenuTone.SITE_CONFIG),
                     )
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    start = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP.dp,
-                                    top = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_TOP_PADDING_DP.dp,
-                                    end = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP.dp,
-                                ),
-                        verticalAlignment = Alignment.CenterVertically,
+                    KiyoriBottomBarRow(
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        horizontalPadding = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP.dp,
                     ) {
-                        Box(
-                            modifier =
-                                Modifier.weight(
-                                    WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat(),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BottomMenuAction(
-                                title = stringResource(R.string.web_session_exit_browser),
-                                iconResId = R.drawable.ic_kiyori_tool_power,
-                                onClick = onExitBrowser,
-                                tone = WebSessionBrowserMenuTone.EXIT_BROWSER,
-                            )
-                        }
-                        Box(
-                            modifier =
-                                Modifier.weight(
-                                    WEB_SESSION_BROWSER_MENU_BOTTOM_CENTER_SLOT_WEIGHT.toFloat(),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BottomMenuAction(
-                                title = stringResource(R.string.collapse_verb),
-                                iconResId = R.drawable.ic_kiyori_tool_collapse,
-                                onClick = onCollapse,
-                                tone = WebSessionBrowserMenuTone.COLLAPSE,
-                            )
-                        }
-                        Box(
-                            modifier =
-                                Modifier.weight(
-                                    WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat(),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            BottomMenuAction(
-                                title = stringResource(R.string.settings),
-                                iconResId = R.drawable.ic_kiyori_tool_settings,
-                                onClick = onOpenSettingsHome,
-                                tone = WebSessionBrowserMenuTone.SETTINGS,
-                            )
-                        }
+                        BottomMenuAction(
+                            title = stringResource(R.string.web_session_exit_browser),
+                            iconResId = R.drawable.ic_kiyori_tool_power,
+                            onClick = onExitBrowser,
+                            tone = WebSessionBrowserMenuTone.EXIT_BROWSER,
+                            weight = WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat(),
+                        )
+                        BottomMenuAction(
+                            title = stringResource(R.string.collapse_verb),
+                            iconResId = R.drawable.ic_kiyori_tool_collapse,
+                            onClick = onCollapse,
+                            tone = WebSessionBrowserMenuTone.COLLAPSE,
+                            weight = WEB_SESSION_BROWSER_MENU_BOTTOM_CENTER_SLOT_WEIGHT.toFloat(),
+                        )
+                        BottomMenuAction(
+                            title = stringResource(R.string.settings),
+                            iconResId = R.drawable.ic_kiyori_tool_settings,
+                            onClick = onOpenSettingsHome,
+                            tone = WebSessionBrowserMenuTone.SETTINGS,
+                            weight = WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat(),
+                        )
                     }
                 }
             }
@@ -300,41 +276,33 @@ private fun RowScope.MenuCell(action: MenuAction) {
 }
 
 @Composable
-internal fun BottomMenuAction(
+internal fun RowScope.BottomMenuAction(
     title: String,
     iconResId: Int,
     onClick: () -> Unit,
     tone: WebSessionBrowserMenuTone,
+    weight: Float = 1f,
 ) {
     val colors = tone.resolveColors()
-    Surface(
-        modifier =
-            Modifier
-                .size(
-                    width = WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_WIDTH_DP.dp,
-                    height = WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_HEIGHT_DP.dp,
-                )
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = title
-                    role = Role.Button
-                },
-        shape = CircleShape,
-        color = colors.container,
-        contentColor = colors.content,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Box(
-        contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(iconResId),
-                contentDescription = null,
-                tint = colors.icon,
-                modifier = Modifier.size(WEB_SESSION_BROWSER_MENU_BOTTOM_ICON_SIZE_DP.dp),
-            )
+    KiyoriBottomBarItem(title, onClick, weight = weight, iconSize = WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_WIDTH_DP.dp) { modifier ->
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Surface(
+                modifier = Modifier.size(WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_WIDTH_DP.dp, WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_HEIGHT_DP.dp),
+                shape = CircleShape,
+                color = colors.container,
+                contentColor = colors.content,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(iconResId),
+                        contentDescription = null,
+                        tint = colors.icon,
+                        modifier = Modifier.size(WEB_SESSION_BROWSER_MENU_BOTTOM_ICON_SIZE_DP.dp),
+                    )
+                }
+            }
         }
     }
 }

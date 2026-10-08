@@ -24,22 +24,22 @@ internal fun KiyoriDrawerFooter(
     onClose: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically) {
-        DrawerFooterAction(R.drawable.ic_kiyori_tool_collapse, stringResource(R.string.collapse_verb),
-            KiyoriIconRole.NEUTRAL, enabled, onCollapse, rotation = 90f)
-        DrawerFooterAction(R.drawable.ic_kiyori_tool_power, closeLabel,
-            KiyoriIconRole.EXIT, enabled, onClose)
-        DrawerFooterAction(R.drawable.ic_kiyori_tool_settings, stringResource(R.string.settings),
-            KiyoriIconRole.SETTINGS, enabled, onSettings)
+    Box(Modifier.fillMaxWidth()) {
+        KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0), horizontalPadding = 12.dp) {
+            DrawerFooterAction(R.drawable.ic_kiyori_tool_collapse, stringResource(R.string.collapse_verb),
+                KiyoriIconRole.NEUTRAL, enabled, onCollapse, rotation = 90f)
+            DrawerFooterAction(R.drawable.ic_kiyori_tool_power, closeLabel,
+                KiyoriIconRole.EXIT, enabled, onClose)
+            DrawerFooterAction(R.drawable.ic_kiyori_tool_settings, stringResource(R.string.settings),
+                KiyoriIconRole.SETTINGS, enabled, onSettings)
+        }
+        HorizontalDivider(Modifier.align(Alignment.TopCenter).padding(horizontal = 20.dp), thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
-private fun DrawerFooterAction(
+private fun RowScope.DrawerFooterAction(
     icon: Int,
     label: String,
     role: KiyoriIconRole,
@@ -48,13 +48,15 @@ private fun DrawerFooterAction(
     rotation: Float = 0f,
 ) {
     val colors = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    // 胶囊保持浏览器的 46×36 dp 外观，实际点击区域至少 48×48 dp，且关闭动画期间不再触发动作。
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
-        Surface(shape = CircleShape, color = colors.container, modifier = Modifier.size(46.dp, 36.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), contentDescription = label,
-                    modifier = Modifier.size(22.dp).rotate(rotation),
-                    tint = colors.icon.copy(alpha = if (enabled) 1f else 0.38f))
+    // 46×36dp胶囊保留；实际触摸为整格50dp，关闭动画期间不再触发动作。
+    KiyoriBottomBarItem(label, onClick, enabled = enabled, iconSize = 46.dp) { modifier ->
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Surface(shape = CircleShape, color = colors.container, modifier = Modifier.size(46.dp, 36.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), contentDescription = null,
+                        modifier = Modifier.size(22.dp).rotate(rotation),
+                        tint = colors.icon)
+                }
             }
         }
     }

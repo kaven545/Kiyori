@@ -1,26 +1,21 @@
 package com.ai.assistance.operit.ui.features.token
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+import androidx.compose.ui.semantics.Role
+
 import com.ai.assistance.operit.util.AppLogger
 import androidx.activity.compose.BackHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -28,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import com.ai.assistance.operit.ui.components.CustomScaffold
 import com.ai.assistance.operit.ui.main.components.LocalAppBarContentColor
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
@@ -48,9 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.token.components.UrlConfigDialog
@@ -235,66 +227,33 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 2.dp,
                 ) {
-                    Column {
-                        HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                thickness = 0.5.dp
-                        )
-
                     // 导航栏
-                        Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                                                .height(60.dp)
-                                                .background(MaterialTheme.colorScheme.surface),
-                                verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            navDestinations.forEachIndexed { index, destination ->
-                                val isSelected = selectedTabIndex == index
-                                val semanticColors =
-                                    kiyoriSemanticToneForStableId(destination.url).resolveColors()
-                                Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                                        .fillMaxSize()
-                                                        .clickable {
-                                                            navigateTo(destination.url, index)
-                                                        }
-                                                        .padding(4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                            imageVector = destination.icon,
-                                            contentDescription = destination.title,
-                                            modifier = Modifier.size(24.dp),
-                                    tint = if (isSelected) 
-                                                            semanticColors.icon
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    Text(
-                                            text = destination.title,
-                                            fontSize = 12.sp,
-                                    fontWeight = if (isSelected) 
-                                        FontWeight.Medium 
-                                                    else FontWeight.Normal,
-                                    color = if (isSelected)
-                                                            semanticColors.icon
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                    KiyoriBottomBarRow {
+                        navDestinations.forEachIndexed { index, destination ->
+                            val isSelected = selectedTabIndex == index
+                            val semanticColors = kiyoriSemanticToneForStableId(destination.url).resolveColors()
+                            KiyoriBottomBarItem(
+                                contentDescription = destination.title,
+                                label = destination.title,
+                                selected = isSelected,
+                                role = Role.Tab,
+                                contentColor = if (isSelected) semanticColors.icon else MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = { navigateTo(destination.url, index) },
+                            ) { modifier ->
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = null,
+                                    modifier = modifier,
+                                )
                             }
                         }
                     }
                 }
-            }
+            },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             AndroidView(

@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +33,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.automirrored.outlined.Redo
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
 
 /** chrome 收起动画时长；正文不参与这段动画，只有栏自身平移。 */
 private const val DOCUMENT_CHROME_ANIMATION_MILLIS = 240
@@ -145,10 +146,19 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
             contextRow?.let { it(); HorizontalDivider() }
-            Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Scaffold 已消费系统栏；这里只测量同软件/浏览器一致的50dp内容。
+            KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
                 items.forEach { item ->
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        DocumentViewerChromeButton(item, 0, onAction, onBlocked, Modifier.fillMaxWidth(), showLabel = true)
+                    KiyoriBottomBarItem(
+                        contentDescription = item.blockedReason?.let { "${item.label}，$it" } ?: item.label,
+                        onClick = { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
+                        label = item.label,
+                        selected = item.selected,
+                        // 格式受限仍可点击说明原因，不能把视觉置灰误作真正禁用。
+                        visualEnabled = item.enabled,
+                        contentColor = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ) { modifier ->
+                        Icon(documentViewerIcon(item.action), null, modifier)
                     }
                 }
             }
@@ -162,22 +172,19 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
  */
 @Composable
 private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount: Int,
-    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier, showLabel: Boolean = false) {
+    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier) {
     val description = item.blockedReason?.let { "${item.label}，${it}" } ?: item.label
     val tint = when {
         !item.enabled -> MaterialTheme.colorScheme.onSurfaceVariant
         item.selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Box(modifier.height(if (showLabel) 64.dp else 48.dp).semantics { contentDescription = description }
+    Box(modifier.height(48.dp).semantics { contentDescription = description }
         .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount)
             else Icon(documentViewerIcon(item.action), null, Modifier.alpha(if (item.enabled) 1f else .38f), tint = tint)
-            if (showLabel) Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall,
-                color = tint, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

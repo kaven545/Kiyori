@@ -29,6 +29,7 @@
 | 工程基线 | [正式开发准备](formal_development_readiness/index.md) | 五份准备清单、构建、设备和发行边界 |
 | 音乐 | [内置音乐播放器移植](music_player_migration/index.md) | 统一播放底座、网易云、多源、本地音乐与同步分阶段实施 |
 | 图标与色彩 | [全软件图标配色](icon_color_refinement/index.md) | 图标/颜色/资源清单、全局对比度与状态色；保留布局和空点击入口 |
+| 固定底栏 | [UI风格统一](ui_style_unification/index.md#2026-10-08-全软件固定底栏规范统一) | 全软件50dp高度、图文密度、整格点击与现场验收 |
 | 运行性能 | [全页面运行性能优化](runtime_performance_refinement/index.md) | 大目录、启动、AI 渲染、浏览器与设置热路径 |
 | 文件管理 | [内置文件管理器](mt_file_manager_replica/index.md) | 原创交互、可靠操作、存储与专业工具 |
 | 文档 | [统一文档工作台](document_workbench/index.md) | 文本/代码编辑、阅读、AI 修订与办公衔接 |

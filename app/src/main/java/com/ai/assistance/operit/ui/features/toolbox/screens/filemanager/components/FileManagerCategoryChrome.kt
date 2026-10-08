@@ -52,6 +52,9 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.design.theme.kiyoriFolderColors
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
 
 /** 图片分类页的浏览顶栏：与文件管理器右上角相同的四个语义色动作，选择从长按进入。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -163,27 +166,20 @@ private fun FileManagerCategoryCrumb(label: String, current: Boolean, onClick: (
 internal data class FileManagerCategoryBarAction(val label: String, val icon: ImageVector,
     val tone: WebSessionBrowserMenuTone, val enabled: Boolean, val onClick: () -> Unit)
 
-/** 保持文件管理器五等分横向位置，增高以容纳图标下的文字，彩色图标使用菜单徽标。 */
+/** 文件管理、搜索与文档列表共用50dp五格带标签动作，不因文字增高。 */
 @Composable
 internal fun FileManagerCategorySelectionBar(actions: List<FileManagerCategoryBarAction>) {
     Surface(color = MaterialTheme.colorScheme.background) {
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(
-            start = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-            top = WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP.dp,
-            end = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-            bottom = WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP.dp,
-        ), verticalAlignment = Alignment.CenterVertically) {
+        KiyoriBottomBarRow {
             actions.forEach { action ->
-                Column(Modifier.weight(1f).heightIn(min = 62.dp).clip(KiyoriUiShapes.control)
-                    .clickable(enabled = action.enabled, role = Role.Button, onClickLabel = action.label, onClick = action.onClick)
-                    .alpha(if (action.enabled) 1f else 0.38f).padding(vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    WebSessionBrowserMenuIconBadge(imageVector = action.icon, tone = action.tone, contentDescription = null,
-                        containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp,
-                        iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
-                    Spacer(Modifier.height(3.dp))
-                    Text(action.label, color = MaterialTheme.colorScheme.onBackground,
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                KiyoriBottomBarItem(action.label, action.onClick, label = action.label, enabled = action.enabled,
+                    contentColor = MaterialTheme.colorScheme.onBackground, iconSize = KiyoriBottomBarGeometry.labeledBadge.dp,
+                ) { modifier ->
+                    BoxWithConstraints(modifier) {
+                        // 徽标与真实图标同步缩放，避免大字体留下越界的固定32dp容器。
+                        WebSessionBrowserMenuIconBadge(imageVector = action.icon, tone = action.tone, contentDescription = null,
+                            containerSize = maxWidth, iconSize = maxWidth * KiyoriBottomBarGeometry.labeledBadgeIcon / KiyoriBottomBarGeometry.labeledBadge)
+                    }
                 }
             }
         }

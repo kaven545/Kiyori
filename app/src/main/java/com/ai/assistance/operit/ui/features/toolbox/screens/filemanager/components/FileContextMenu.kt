@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -126,7 +128,7 @@ fun FileContextMenu(
                         shadowElevation = KiyoriSurfaceTokens.sheetElevation, modifier = Modifier.fillMaxWidth().heightIn(max = maximumHeight)) {
                         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
                             .padding(start = WEB_SESSION_BROWSER_MENU_START_PADDING_DP.dp, top = WEB_SESSION_BROWSER_MENU_TOP_PADDING_DP.dp,
-                                end = WEB_SESSION_BROWSER_MENU_END_PADDING_DP.dp, bottom = WEB_SESSION_BROWSER_MENU_BOTTOM_PADDING_DP.dp),
+                                end = WEB_SESSION_BROWSER_MENU_END_PADDING_DP.dp, bottom = 0.dp),
                             verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP.dp)) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                                 Text("${if (indexedFiles) indexedLabel else if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "${selectionCount.coerceAtLeast(1)} 项" else "未选择项目"}", style = MaterialTheme.typography.labelMedium)
@@ -153,22 +155,16 @@ fun FileContextMenu(
                                     }
                                 }
                             }
-                            Row(
-                                Modifier.fillMaxWidth().padding(
-                                    start = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP.dp,
-                                    top = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_TOP_PADDING_DP.dp,
-                                    end = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP.dp,
-                                ), verticalAlignment = Alignment.CenterVertically,
+                            KiyoriBottomBarRow(
+                                windowInsets = WindowInsets(0, 0, 0, 0),
+                                horizontalPadding = WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP.dp,
                             ) {
-                                Box(Modifier.weight(WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat()), contentAlignment = Alignment.Center) {
-                                    BottomMenuAction("关闭", R.drawable.ic_kiyori_tool_power, { close(onExit) }, WebSessionBrowserMenuTone.EXIT_BROWSER)
-                                }
-                                Box(Modifier.weight(WEB_SESSION_BROWSER_MENU_BOTTOM_CENTER_SLOT_WEIGHT.toFloat()), contentAlignment = Alignment.Center) {
-                                    BottomMenuAction("收起", R.drawable.ic_kiyori_tool_collapse, { close() }, WebSessionBrowserMenuTone.COLLAPSE)
-                                }
-                                Box(Modifier.weight(WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat()), contentAlignment = Alignment.Center) {
-                                    BottomMenuAction("设置", R.drawable.ic_kiyori_tool_settings, { close(onSettings) }, WebSessionBrowserMenuTone.SETTINGS)
-                                }
+                                BottomMenuAction("关闭", R.drawable.ic_kiyori_tool_power, { close(onExit) }, WebSessionBrowserMenuTone.EXIT_BROWSER,
+                                    weight = WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat())
+                                BottomMenuAction("收起", R.drawable.ic_kiyori_tool_collapse, { close() }, WebSessionBrowserMenuTone.COLLAPSE,
+                                    weight = WEB_SESSION_BROWSER_MENU_BOTTOM_CENTER_SLOT_WEIGHT.toFloat())
+                                BottomMenuAction("设置", R.drawable.ic_kiyori_tool_settings, { close(onSettings) }, WebSessionBrowserMenuTone.SETTINGS,
+                                    weight = WEB_SESSION_BROWSER_MENU_BOTTOM_SIDE_SLOT_WEIGHT.toFloat())
                             }
                         }
                     }

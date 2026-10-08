@@ -1,7 +1,66 @@
 # 全软件 UI 风格统一优化
 
 状态：`LOCAL SETTINGS TITLE IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项针对 Kiyori 未发布版本，统一现有用户界面的视觉语言和高频交互表达，
-不改变协议、数据格式、导航兼容标识或既有状态所有权。
+不改变协议、数据格式、导航兼容标识或既有状态所有权。本轮固定底栏增量见下节。
+
+## 2026-10-08 全软件固定底栏规范统一
+
+状态：`IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。
+基线为 `main@6b03b03aa082803bb279db5e78773583e2d91154`，父仓库和 `terminal` 均无既有改动。
+本轮用户已授权完成验证后提交并推送 `origin/main`。
+
+### 目标、约束与实施计划
+
+- 以软件底栏和浏览器底栏现有的 `0 + 44 + 6 = 50dp` 内容高度为基准，系统导航安全区另计。
+- 共用设计层几何与固定底栏组件；保留各栏原有图标/标签显示方式、功能、顺序、选择和禁用状态。
+- 带标签项缩小图标、文字与边缘间距；单行标签按真实字体度量分配空间，大字体不撑高底栏。
+- 操作响应覆盖整个等分槽位，避免图标周围和槽位之间出现无效点击区；受限文档动作仍可点击说明原因。
+- 不改变数据、导航来源或领域状态 owner；不修改播放器时间轴、聊天输入、抽屉表单和阅读信息行的内容语义。
+- 阶段：完成入口盘点 → 共用组件与全软件迁移 → Compose 实测/源码复核 → 串行 Debug 构建 → 精确审计、提交推送。
+- 风险：安全区重复消费、大字体挤压图标、禁用态丢失、纯图标栏位置变化；回滚点为本轮基线及独立提交。
+- 验收：真实 Compose 测量覆盖窄屏/横屏、浅深主题及大字体；检查标签与图标不重叠、整格点击与状态语义；核验 Debug APK 与远端 ref。
+
+### 全软件源码盘点
+
+| 固定栏或入口 | 基线实现 | 本轮处理 |
+| --- | --- | --- |
+| 软件首页/工具箱/文件首页/设置主底栏 | `KiyoriBottomNavigation`，50dp，纯图标 | 共用50dp几何，保留图标视觉位置和动画，整格点击 |
+| 浏览器页面 | `WebSessionBrowserBottomBar`，50dp，纯图标 | 同一固定行与动作槽 |
+| 浏览器窗口总览 | `WebSessionBrowserTabOverview`，48dp加16dp | 三格纯图标50dp，保留新增/清空与Profile状态 |
+| 双栏文件管理 | `FileManagerBottomBar`，50dp，纯图标 | 同一固定行与动作槽，保留同步双色箭头 |
+| 哔哩哔哩五栏 | `BiliHubScreen`，Material默认导航高度 | 紧凑50dp带标签导航，保留栏目会话及子页显隐 |
+| 文档预览/编辑/阅读 | `DocumentViewerBottomChrome`，72dp | 全格式五格50dp；情境/符号行仍为独立区域 |
+| 文件分类/首页搜索/文档列表多选 | `FileManagerCategorySelectionBar`，62dp加6dp | 共用50dp带标签动作，保留语义色 |
+| 文档已打开/最近关闭窗口 | `DocumentWindowsScreen`，48dp加16dp | 三格纯图标50dp，保留创建和清空确认 |
+| 扩展市场 | `UnifiedMarketScreen`，56dp，纯图标 | 三格50dp，保留Tab状态 |
+| Token配置浏览页 | `TokenConfigWebViewScreen`，60dp | 50dp带标签导航 |
+| 用户脚本/网页源码编辑 | `UserscriptEditorFooter` / `PageSourceEditorFooter`，50/52dp | 同一50dp固定行，保留校验、预览和应用状态 |
+| 浏览器图片查看 | 图片计数/保存操作行，按内容加32dp | 50dp固定行，保留图片手势与保存弹层 |
+| 文件复制/移动目标选择 | 取消/确认操作行，按按钮加24dp | 50dp固定行，保留错误与加载禁用 |
+| 音乐迷你播放栏 | `MusicBottomBar`，50dp | 已符合；几何改为共享来源，进度覆盖顶边 |
+| 音乐详情最下五入口 | 桌面歌词/收藏/下载/评论/更多，50dp | 同一固定行与槽位；桌面歌词保留长按锁定和状态播报 |
+| AI/音乐左抽屉图标底行 | `KiyoriDrawerFooter`，48dp加16dp | 50dp整格点击，保留46×36dp胶囊与关闭禁用 |
+| 浏览器/文件菜单图标底行 | `BottomMenuAction`，36dp加上下留白 | 50dp，保持三项顺序、胶囊及2:1:2槽位比例 |
+| 浏览器元素拦截操作行 | `WebSessionWebElementOverlays`，50dp | 已符合；沿用共享高度，保留六项文字操作 |
+
+审计但不属于固定单行导航/操作栏的区域：播放器时间/进度/九控件复合控制层、音乐完整播放页、
+AI及浮窗的多行输入/语音区、首启步骤确认、弹窗/抽屉表单页脚、列表内工作流选择卡、
+网页阅读器底部阅读进度与小说信息行、SnackBar、图片卡片覆盖、插件Compose DSL自定义内容、
+终端输入工具栏和虚拟键盘。
+这些区域按自身内容或外部DSL契约测量，不将多行正文压进50dp。共享页面入口已逐一追踪，
+未新增底栏导航owner或持久化来源。
+
+### 本轮验证与交付
+
+- 2026-10-08：共用设计几何、固定行与完整触摸槽位已迁移上述入口；移除失效菜单顶边留白常量和窗口总览禁用透明度叠加，准确更新主导航项目import快照。
+- `:app:testDebugUnitTest` 定向运行 `KiyoriBottomBarLayoutTest`、`DocumentViewerChromeTest`、`BiliHubNavigationTest` 和 `WebSessionBrowserChromeLayoutTest`：33项，0失败、0错误、0跳过。
+- 新增6项真实Compose/Robolectric测试，覆盖280/320/600dp宽度、1×/1.5×/2×字体、浅深主题、安全区消费、槽位边角触摸、Tab/禁用语义，以及所有文档格式×预览/编辑/阅读模式。
+- 生成40张本地布局PNG（`app/build/outputs/bottom-bar-layout-qa`），抽查哔哩哔哩、文档阅读和文件选择；这是本地Compose渲染证据。
+- 完整架构检查 `check_architecture_boundaries.py --phase m03 --base 6b03b03aa082803bb279db5e78773583e2d91154 --require-main`、正式准备检查和差异空白检查通过；文档检查551份，0问题。
+- 串行执行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：成功，239项任务（23执行、216最新）；单启动入口、脚本代理和播放器运行时打包校验通过。
+- 实际APK：`app/build/outputs/apk/debug/app-debug.apk`，`com.kiyori.android / 45 / 0.1.0`，584,166,290字节，构建时间2026-10-08 14:23:49（Asia/Shanghai）；V2签名、4字节及16 KiB ZIP对齐通过。
+- APK SHA-256：`0b031014d11711fa546ba9756bfdfb6cb8ee1e1594d8bf0c894df511c08f007b`。
+- 候选提交 `2cbb160dd506b1081d3396c736914ef001f8b1c6` 的 Markdown 链接检查为0错误/0警告，新鲜克隆检查为 `Fresh clone: PASS`；`origin/main` 推送后再核对远端ref。真实设备/OEM系统栏、手势导航、TalkBack与用户现场视觉保持 `verification_pending`。
 
 ## 目标与非目标
 

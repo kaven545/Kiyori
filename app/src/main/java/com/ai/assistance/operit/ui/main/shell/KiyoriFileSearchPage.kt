@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.main.shell
 
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
+
 import com.kiyori.design.theme.KiyoriBrowserTheme
 
 import android.content.ClipData
@@ -297,7 +299,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 FileManagerCategoryBarAction("更多", Icons.Outlined.MoreHoriz, WebSessionBrowserMenuTone.TOOLBOX, true) { moreOpen = true },
             ))
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (selecting) 76.dp else 0.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (selecting) KiyoriBottomBarGeometry.contentHeight.dp else 0.dp))
     }
     if (foreground) {
         FileManagerContentHost(manager, onBrowser)

@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.websession.browser.chrome
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+import androidx.compose.foundation.layout.RowScope
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,7 +23,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -198,53 +201,46 @@ internal fun WebSessionBrowserTabOverview(
                         }
                 }
 
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 28.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                KiyoriBottomBarRow {
                     TabOverviewBottomAction(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.web_session_back),
                         enabled = true,
                         onClick = onDismissRequest,
                     )
-                    Surface(
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        color =
-                            if (canUseSelectedProfile) {
-                                selectedProfileColors.container
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
-                            },
-                        contentColor =
-                            if (canUseSelectedProfile) {
-                                selectedProfileColors.icon
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        border =
-                            if (canUseSelectedProfile) {
-                                BorderStroke(1.dp, selectedProfileColors.icon.copy(alpha = 0.56f))
-                            } else {
-                                null
-                            },
-                        tonalElevation = 1.dp,
-                        shadowElevation = if (canUseSelectedProfile) 4.dp else 0.dp,
-                    ) {
-                        IconButton(
-                            enabled = canUseSelectedProfile,
-                            onClick = onNewTab,
+                    KiyoriBottomBarItem(stringResource(R.string.web_session_new_tab), onNewTab,
+                        enabled = canUseSelectedProfile, iconSize = 40.dp) { modifier ->
+                        Surface(
+                            modifier = modifier,
+                            shape = CircleShape,
+                            color =
+                                if (canUseSelectedProfile) {
+                                    selectedProfileColors.container
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                            contentColor =
+                                if (canUseSelectedProfile) {
+                                    selectedProfileColors.icon
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            border =
+                                if (canUseSelectedProfile) {
+                                    BorderStroke(1.dp, selectedProfileColors.icon.copy(alpha = 0.56f))
+                                } else {
+                                    null
+                                },
+                            tonalElevation = 1.dp,
+                            shadowElevation = if (canUseSelectedProfile) 4.dp else 0.dp,
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = stringResource(R.string.web_session_new_tab),
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp),
+                                )
+                            }
                         }
                     }
                     TabOverviewBottomAction(
@@ -554,7 +550,7 @@ private fun tabIdentity(tab: WebSessionBrowserTab): String {
 }
 
 @Composable
-private fun TabOverviewBottomAction(
+private fun RowScope.TabOverviewBottomAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
     enabled: Boolean,
@@ -563,13 +559,14 @@ private fun TabOverviewBottomAction(
 ) {
     val tone = if (isError) KiyoriSemanticTone.RED else KiyoriSemanticTone.BLUE
     val colors = tone.resolveColors()
-    IconButton(
+    KiyoriBottomBarItem(
+        contentDescription = contentDescription,
         enabled = enabled,
         onClick = onClick,
-        modifier = Modifier.size(44.dp),
-    ) {
+        iconSize = 36.dp,
+    ) { modifier ->
         Surface(
-            modifier = Modifier.size(36.dp),
+            modifier = modifier,
             shape = CircleShape,
             color =
                 if (enabled) {
@@ -581,13 +578,13 @@ private fun TabOverviewBottomAction(
                 if (enabled) {
                     colors.icon
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 },
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = contentDescription,
+                    contentDescription = null,
                     modifier = Modifier.size(19.dp),
                 )
             }

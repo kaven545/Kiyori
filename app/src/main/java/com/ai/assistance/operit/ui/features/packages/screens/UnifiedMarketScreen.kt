@@ -1,5 +1,9 @@
 package com.ai.assistance.operit.ui.features.packages.screens
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+import androidx.compose.ui.semantics.Role
+
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
 
 import com.ai.assistance.operit.ui.components.KiyoriFolderIcon
@@ -65,8 +69,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
@@ -244,27 +246,27 @@ fun UnifiedMarketScreen(
             }
         }
 
-        NavigationBar(
-            modifier = Modifier.height(56.dp)
-        ) {
-            MarketHomeTab.entries.forEach { tab ->
-                NavigationBarItem(
-                    selected = selectedTab == tab,
-                    onClick = {
-                        selectedTab = tab
-                    },
-                    icon = {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            KiyoriBottomBarRow {
+                MarketHomeTab.entries.forEach { tab ->
+                    KiyoriBottomBarItem(
+                        contentDescription = stringResource(tab.labelRes),
+                        selected = selectedTab == tab,
+                        role = Role.Tab,
+                        contentColor = if (selectedTab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = { selectedTab = tab },
+                    ) { modifier ->
                         Icon(
                             imageVector = when (tab) {
                                 MarketHomeTab.ALL -> Icons.Default.Store
                                 MarketHomeTab.CATEGORIES -> Icons.AutoMirrored.Filled.List
                                 MarketHomeTab.MINE -> Icons.Default.Person
                             },
-                            contentDescription = stringResource(tab.labelRes)
+                            contentDescription = null,
+                            modifier = modifier,
                         )
-                    },
-                    label = null
-                )
+                    }
+                }
             }
         }
     }

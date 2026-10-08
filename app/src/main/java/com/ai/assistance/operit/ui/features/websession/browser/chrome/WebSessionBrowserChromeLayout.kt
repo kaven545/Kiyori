@@ -1,22 +1,20 @@
 package com.ai.assistance.operit.ui.features.websession.browser.chrome
 
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
 
 import androidx.compose.runtime.Immutable
 import com.ai.assistance.operit.ui.components.resolveKiyoriBottomDrawerPartialFraction
 
 // App Shell and browser bottom bars share one five-slot Kiyori geometry contract.
 internal const val WEB_SESSION_BROWSER_CHROME_SLOT_COUNT = 5
-internal const val WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP = 16
-internal const val WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP = 0
-internal const val WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP = 6
-internal const val WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP = 44
-internal const val WEB_SESSION_BROWSER_BOTTOM_CONTENT_HEIGHT_DP =
-    WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP +
-        WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP +
-        WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP
-internal const val WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP = 26
-internal const val WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP = 25
+internal const val WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP = KiyoriBottomBarGeometry.horizontalPadding
+internal const val WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP = KiyoriBottomBarGeometry.topPadding
+internal const val WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP = KiyoriBottomBarGeometry.bottomPadding
+internal const val WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP = KiyoriBottomBarGeometry.actionHeight
+internal const val WEB_SESSION_BROWSER_BOTTOM_CONTENT_HEIGHT_DP = KiyoriBottomBarGeometry.contentHeight
+internal const val WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP = KiyoriBottomBarGeometry.icon
+internal const val WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP = KiyoriBottomBarGeometry.centerIcon
 // The drawer remains content-sized so changing the fourth-row anchor cannot stretch the first row.
 internal const val WEB_SESSION_BROWSER_MENU_START_PADDING_DP = 14
 internal const val WEB_SESSION_BROWSER_MENU_TOP_PADDING_DP = 18
@@ -31,7 +29,6 @@ internal const val WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP = 6
 internal const val WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP = 11
 internal const val WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP = 28
 internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_HORIZONTAL_PADDING_DP = 6
-internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_ROW_TOP_PADDING_DP = 8
 internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_WIDTH_DP = 46
 internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_ACTION_HEIGHT_DP = 36
 internal const val WEB_SESSION_BROWSER_MENU_BOTTOM_ICON_SIZE_DP = 22

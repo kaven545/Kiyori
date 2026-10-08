@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.ui.features.websession.browser
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
+
 import com.ai.assistance.operit.ui.components.KiyoriSearchField
 
 import androidx.compose.foundation.layout.heightIn
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -869,12 +871,8 @@ private fun PageSourceEditorFooter(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 3.dp,
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+        KiyoriBottomBarRow(
+            horizontalPadding = 8.dp,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PageSourceFooterAction(
@@ -921,7 +919,7 @@ private fun PageSourceFooterAction(
     Surface(
         modifier =
             modifier
-                .height(44.dp)
+                .height(KiyoriBottomBarGeometry.actionHeight.dp)
                 .alpha(if (enabled) 1f else 0.38f)
                 .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(12.dp),

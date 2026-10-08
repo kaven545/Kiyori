@@ -8,16 +8,12 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -37,24 +33,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP
 import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
-import com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP
 import com.ai.assistance.operit.ui.main.shell.KiyoriFileManagementPage
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.viewmodel.FileManagerViewModel
 import com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage
 import com.ai.assistance.operit.ui.features.toolbox.ToolboxPage
 import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec
 import com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
 
 private data class PrimaryDestinationVisual(
     val destination: PrimaryDestination,
@@ -268,58 +259,31 @@ internal fun KiyoriBottomNavigation(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(
-                            start = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-                            top = WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP.dp,
-                            end = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-                            bottom = WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP.dp,
-                        ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            KiyoriBottomBarRow {
                 primaryDestinationVisuals.forEach { item ->
                     val label = stringResource(item.labelResId)
                     val selected = selectedDestination == item.destination
-                    val interactionSource = remember(item.destination) { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.Center,
+                    KiyoriBottomBarItem(
+                        contentDescription = label,
+                        onClick = {
+                            lastActivatedDestination = item.destination
+                            activationSequence += 1
+                            onDestinationSelected(item.destination)
+                        },
+                        selected = selected,
+                        role = Role.Tab,
+                        showIndication = false,
                     ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp)
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null,
-                                        role = Role.Button,
-                                        onClick = {
-                                            lastActivatedDestination = item.destination
-                                            activationSequence += 1
-                                            onDestinationSelected(item.destination)
-                                        },
-                                    )
-                                    .semantics(mergeDescendants = true) {
-                                        contentDescription = label
-                                        role = Role.Button
-                                    },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            KiyoriBottomNavigationIcon(
-                                visual = item,
-                                selected = selected,
-                                activationSequence =
-                                    if (lastActivatedDestination == item.destination) {
-                                        activationSequence
-                                    } else {
-                                        0
-                                    },
-                            )
-                        }
+                        KiyoriBottomNavigationIcon(
+                            visual = item,
+                            selected = selected,
+                            activationSequence =
+                                if (lastActivatedDestination == item.destination) {
+                                    activationSequence
+                                } else {
+                                    0
+                                },
+                        )
                     }
                 }
             }

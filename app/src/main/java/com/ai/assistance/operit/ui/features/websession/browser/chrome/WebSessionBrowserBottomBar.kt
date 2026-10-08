@@ -1,15 +1,10 @@
 package com.ai.assistance.operit.ui.features.websession.browser.chrome
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -19,18 +14,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
 
 @Composable
 internal fun WebSessionBrowserBottomBar(
@@ -51,19 +44,7 @@ internal fun WebSessionBrowserBottomBar(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(
-                        start = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-                        top = WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP.dp,
-                        end = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-                        bottom = WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP.dp,
-                    ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        KiyoriBottomBarRow {
             BrowserBottomBarAction(
                 iconResId = R.drawable.ic_kiyori_browser_bottom_back,
                 contentDescription = stringResource(R.string.web_session_back),
@@ -88,7 +69,7 @@ internal fun WebSessionBrowserBottomBar(
                 onClick = onTabs,
             )
             BrowserBottomBarAction(
-            iconResId = R.drawable.ic_kiyori_tool_toolbox,
+                iconResId = R.drawable.ic_kiyori_tool_toolbox,
                 contentDescription = stringResource(R.string.web_session_browser_menu_button),
                 onClick = onToolbox,
             )
@@ -120,24 +101,8 @@ internal fun RowScope.BrowserBottomBarSlot(
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        modifier = Modifier.weight(1f).alpha(if (enabled) 1f else 0.38f),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                    .semantics(mergeDescendants = true) {
-                        this.contentDescription = contentDescription
-                        role = Role.Button
-                    },
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
-        }
+    KiyoriBottomBarItem(contentDescription, onClick, enabled = enabled) { modifier ->
+        Box(modifier, contentAlignment = Alignment.Center) { content() }
     }
 }
 
@@ -147,23 +112,8 @@ private fun RowScope.BrowserBottomBarTabAction(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier.weight(1f),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP.dp)
-                    .clickable(role = Role.Button, onClick = onClick)
-                    .semantics(mergeDescendants = true) {
-                        this.contentDescription = contentDescription
-                        role = Role.Button
-                    },
-            contentAlignment = Alignment.Center,
-        ) {
-            WebSessionBrowserWindowCountIcon(count = count)
-        }
+    KiyoriBottomBarItem(contentDescription, onClick) { modifier ->
+        Box(modifier, contentAlignment = Alignment.Center) { WebSessionBrowserWindowCountIcon(count = count) }
     }
 }
 

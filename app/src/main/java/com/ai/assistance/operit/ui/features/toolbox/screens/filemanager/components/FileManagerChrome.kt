@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.components
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+
 import com.kiyori.design.theme.KiyoriSearchGeometry
 
 import com.ai.assistance.operit.ui.components.kiyoriIconColor
@@ -135,12 +137,7 @@ fun FileManagerBottomBar(
 ) {
     KiyoriBrowserTheme {
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(
-                start = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-                top = WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP.dp,
-                end = WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP.dp,
-                bottom = WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP.dp,
-            ), verticalAlignment = Alignment.CenterVertically) {
+            KiyoriBottomBarRow {
                 BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_back, "后退", onBack, canGoBack)
                 BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_forward, "前进", onForward, canGoForward)
                 BrowserBottomBarSlot("新建", onNew, canCreate) {

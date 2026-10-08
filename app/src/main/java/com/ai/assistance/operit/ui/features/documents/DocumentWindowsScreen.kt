@@ -1,5 +1,8 @@
 package com.ai.assistance.operit.ui.features.documents
 
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarItem
+import com.ai.assistance.operit.ui.components.KiyoriBottomBarRow
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -95,9 +98,7 @@ internal fun DocumentWindowsScreen(workspace: DocumentWorkspace, onBack: () -> U
                     })
             }
         }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
+        KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
             WindowBottomAction("返回工作台", Icons.AutoMirrored.Outlined.ArrowBack, true, onBack)
             WindowBottomAction("新建文档", Icons.Outlined.Add, !operating && !needsRecovery && !recovery && workspace.settingsReady, onCreate, prominent = true)
             WindowBottomAction(if (closed) "清空最近关闭" else "关闭全部窗口", Icons.Outlined.DeleteSweep,
@@ -192,12 +193,14 @@ internal fun DocumentEmptyState(icon: ImageVector, title: String, description: S
 }
 
 @Composable
-private fun WindowBottomAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit,
+private fun RowScope.WindowBottomAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit,
     prominent: Boolean = false, destructive: Boolean = false) {
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Surface(Modifier.size(48.dp), shape = CircleShape,
-        color = if (prominent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = if (prominent) BorderStroke(1.dp, tint.copy(alpha = .56f)) else null, shadowElevation = if (prominent && enabled) 4.dp else 0.dp) {
-        IconButton(onClick, enabled = enabled) { Icon(icon, label, tint = tint.copy(alpha = if (enabled) 1f else .38f)) }
+    KiyoriBottomBarItem(label, onClick, enabled = enabled, contentColor = tint, iconSize = 40.dp) { modifier ->
+        Surface(modifier, shape = CircleShape, contentColor = tint,
+            color = if (prominent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            border = if (prominent) BorderStroke(1.dp, tint.copy(alpha = .56f)) else null, shadowElevation = if (prominent && enabled) 4.dp else 0.dp) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(26.dp)) }
+        }
     }
 }
