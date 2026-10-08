@@ -29,7 +29,7 @@ class OpenAIHostedWebSearchResponseParserTest {
                                             "queries",
                                             JSONArray()
                                                 .put("Kiyori")
-                                                .put("Kiyori Android"),
+                                                .put("Kiyori documentation"),
                                         )
                                         .put(
                                             "sources",
@@ -110,7 +110,7 @@ class OpenAIHostedWebSearchResponseParserTest {
 
         assertEquals("Alpha\nBeta", result.answer)
         assertEquals("Alpha[S1]\nBeta[S2]", result.answerWithSourceMarkers)
-        assertEquals(listOf("Kiyori", "Kiyori Android"), result.searchActions.map { it.query })
+        assertEquals(listOf("Kiyori", "Kiyori documentation"), result.searchActions.map { it.query })
         assertEquals(listOf("S1", "S2"), result.allSources.map { it.sourceId })
         assertEquals("First source", result.allSources[0].title)
         assertEquals("Second source", result.allSources[1].title)

@@ -281,7 +281,7 @@ internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
         OpenSourceLibrary("Wasm Micro Runtime", "ToolPkg WebAssembly 沙箱运行时", "Apache-2.0", "https://github.com/bytecodealliance/wasm-micro-runtime"),
         OpenSourceLibrary("zlib", "压缩与解压缩基础库", "Zlib", "https://github.com/madler/zlib"),
         OpenSourceLibrary("KiyoriTerminalCore", "Kiyori 终端子模块及其运行时组件", "LGPL-3.0-or-later", "https://github.com/Kiyori-CN/KiyoriTerminalCore"),
-        OpenSourceLibrary("Kiyori", "Kiyori 应用源码与产品层", "GPL-3.0-or-later", "https://github.com/Kiyori-CN/Kiyori-Android"),
+        OpenSourceLibrary("Kiyori", "Kiyori 应用源码与产品层", "GPL-3.0-or-later", "https://github.com/Kiyori-CN/Kiyori"),
         OpenSourceLibrary("Operit", "Kiyori 继续开发所基于的上游应用源码", "LGPL-3.0-only", "https://github.com/AAswordman/Operit"),
         OpenSourceLibrary("hikerView", "浏览器规则解析、插件与播放器参考项目", "未声明许可证", "https://github.com/qiusunshine/hikerView", licenseUrl = "https://github.com/qiusunshine/hikerView"),
         OpenSourceLibrary("OperitTerminal", "Operit 与 Kiyori 集成的 Android Ubuntu 终端项目", "GPL-3.0", "https://github.com/AAswordman/OperitTerminal"),

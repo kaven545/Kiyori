@@ -10590,7 +10590,8 @@ def check_m05e_storage_paths(
         )
 
     required_path_literal_counts = {
-        "Kiyori": 1,
+        # 公共产品目录恢复 Kiyori；私有备份目录继续独立声明同名兼容布局。
+        "Kiyori": 2,
         "Download": 1,
         "Pictures": 1,
         "cleanOnExit": 1,

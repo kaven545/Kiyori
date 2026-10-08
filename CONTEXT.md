@@ -8,11 +8,11 @@
 | --- | --- |
 | Kiyori | 面向 Android 的人机协作应用；当前由产品壳、共享浏览器、文件/媒体及 Operit AI 运行时组成，AGI 是长期研发方向 |
 | Operit AI | 内置 AI 子系统，负责对话、模型、工具、工作流、记忆与扩展运行时 |
-| Android application ID | `com.kiyori.android` |
+| Android application ID | `com.kiyori` |
 | 产品版本 | 由 `apps/android/build.gradle.kts` 声明；与市场兼容版本独立 |
-| 仓库 | `Kiyori-CN/Kiyori-Android`；持续开发分支为 `main` |
+| 仓库 | `Kiyori-CN/Kiyori`；持续开发分支为 `main` |
 | 终端 | `libraries/terminal/` 是 KiyoriTerminalCore 子模块，父仓库锁定 gitlink |
-| 当前发行状态 | 开发阶段，尚未正式发行；内测 Debug APK 由 Kiyori 仓库预发布提供，不接收 Operit 更新、补丁或远程公告 |
+| 当前发行状态 | 开发阶段，尚未正式发行；历史预发布仍为迁移前包名，本轮只本地构建；不接收 Operit 更新、补丁或远程公告 |
 
 协作愿景不表示已经实现通用智能，也不改变下列唯一运行时与兼容边界。
 定位演进见 [设计决策](docs/doc-src/decisions/0001_kiyori_product_positioning.md)。
@@ -73,12 +73,12 @@
 - `src/compatibility/java` 与 `src/compatibility/aidl` 保留系统组件、JNI/AIDL、插件 Java 桥及持久化类型的稳定身份；库中的 native 绑定也保持原协议名称。Gradle namespace 仍为 `com.ai.assistance.operit`。
 - `com.kiyori.capability` 定义跨领域能力，`com.kiyori.integration.ai` 适配 AI 运行时；本批迁移不改变状态所有者与功能，后续深度重构暂停，阶段证据见 [架构专项](docs/TODO/kiyori_architecture_refactor/index.md)。
 - 九个 Android 模块仍由根 settings 声明；`buildSrc` 只持有 Gradle 任务实现，不进入 APK。app 注册任务并提供 Variant 输入；宿主工具统一由 `tools/` 按职责管理，详细边界见 [仓库与源码架构](docs/doc-src/architecture/repository_architecture.md)。
-- Gradle namespace、AIDL/JNI、Manifest 稳定组件、Intent action、`kiyori-android://`、数据库、偏好、备份、工作区、ToolPkg/MCP 和 `.operit/config.json` 均不是可机械替换的品牌文本。
+- Gradle namespace、AIDL/JNI、稳定组件、数据库、偏好、备份、工作区、ToolPkg/MCP 和 `.operit/config.json` 保持兼容；当前自有 action 使用 `com.kiyori.*`，OAuth scheme 使用 `kiyori://`，不同时注册旧 Android 对照版路由。
 - 新内置脚本采用 Kiyori 展示名与约定的 `com.kiyori.*`、`remote_kiyori`、`kiyori-pc-agent` 标识；历史 Operit 输入只按显式兼容契约导入。
 - Windows 工具包保持 `windows_control` / `WINDOWS_AGENT_*` 兼容；手机配置与执行共用现有环境变量所有者，电脑管理与远程执行分端口、共用服务状态。连接与文件限制见扩展契约。
 - `BuildConfig.OPERIT_MARKET_COMPAT_VERSION` 服务市场 `minAppVer/maxAppVer` 判断，不能用 Kiyori 的 `versionName` 替代。
 - Kiyori 是独立 application ID，不能覆盖旧 Operit 安装；迁移通过用户明确选择的备份或文件入口。
-- 新公开文件写入 `Download/Kiyori-Android` 或 `Pictures/Kiyori-Android`；不自动扫描、合并或删除 `Download/Operit`。设备绑定的凭据和派生缓存按各领域备份边界处理。
+- 新公开文件写入 `Download/Kiyori` 或 `Pictures/Kiyori`；不自动扫描、合并或删除 `Download/Operit`。设备绑定的凭据和派生缓存按各领域备份边界处理。
 - 共享文件回收使用源存储卷的 `.kiyori-recycle-bin/<applicationId>`，避免跨入 `Android/data` 的挂载限制；共享回收内容手动清理，内部及旧专属回收内容仍受应用数据清理影响。
 - 上游作者、许可证和来源继续准确标注 Operit 及其他项目，不受产品品牌替换规则影响。
 

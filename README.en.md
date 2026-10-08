@@ -9,7 +9,7 @@
     <a href="#core-capabilities">Capabilities</a> ·
     <a href="#building-from-source">Build from source</a> ·
     <a href="docs/README.md">Documentation</a> ·
-    <a href="https://github.com/Kiyori-CN/Kiyori-Android/issues">Issues</a> ·
+    <a href="https://github.com/Kiyori-CN/Kiyori/issues">Issues</a> ·
     <a href="README.md">简体中文</a>
   </p>
   <p>
@@ -20,7 +20,7 @@
   </p>
 </div>
 
-> Android comparison edition: the application ID is `com.kiyori.android` and the launcher label is **Kiyori Android**. The new cross-platform Kiyori keeps `com.kiyori`. Both apps install independently and use separate default public folders (`Kiyori-Android` and `Kiyori`). Existing installations are not upgraded or migrated automatically; export a backup and explicitly import it. See the [identity and coexistence contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
+> The native Android project is the sole **Kiyori main project**, using `com.kiyori` and the launcher label **Kiyori**. The cross-platform project is now [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter), using `com.kiyori.flutter`; feature development is paused and its implementation is preserved. New default public files use `Kiyori` and `Kiyori-flutter` respectively; explicitly selected folders retain their meaning. An existing `com.kiyori` installation may be historical native Kiyori or Flutter and must be identified before any replacement. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
 
 **Kiyori aims to build the world's most capable Android AGI system, bringing AI chat, a terminal, a browser, a media player, file management, and extensible tools into a comprehensive environment for human-AI collaboration.**
 
@@ -29,7 +29,7 @@ We want you to be able to set a goal on your phone, investigate and plan with AI
 **AGI describes the long-term research direction; "the world's most capable" is an ambition.** Today, Kiyori is an independent Android application evolving from Operit. It already has foundations for AI, browsing, terminal execution, files, and media, while integration across these areas and the device experience continue to develop.
 
 > [!IMPORTANT]
-> **There is no stable release yet.** Download a Debug APK from this repository's [internal pre-release](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal), or build from source. The testing asset may be replaced over time; read the release notes and verify its download date and SHA-256. Internal testing carries no stability guarantee. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for the status of each workstream.
+> **There is no stable release yet.** The [historical internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) retains the pre-migration `com.kiyori.android` APK. This migration does not replace that asset or publish a new package. Build the current `com.kiyori` APK from source and verify its package, signature and SHA-256. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
 
 ## Contents
 
@@ -246,10 +246,10 @@ The toolbox brings together the document workbench, built-in utilities, and tool
 | --- | --- |
 | Android | Android 8.0 / API 26 or later |
 | CPU architecture | The APK currently includes only `arm64-v8a` |
-| Application ID | `com.kiyori.android` |
+| Application ID | `com.kiyori` |
 | Version | See the download notes, [build configuration](apps/android/build.gradle.kts), and actual APK. |
 | Storage | Reserve space for the APK, terminal environment, models, workspaces, and downloads; requirements vary with usage |
-| Acquisition | Download the Debug APK from this repository's [internal pre-release](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal), or build from source as described below |
+| Acquisition | Build the current identity from source; the [historical pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) asset retains the pre-migration package |
 
 The current APK does not target devices or emulators that support only 32-bit ARM or x86/x86_64. Kiyori and Operit have different application IDs and can be installed as independent apps. Data migration requires explicit import.
 
@@ -325,8 +325,8 @@ The [build guide](docs/doc-src/dev-core/BUILDING.md) is the authoritative setup 
 Prepare JDK 21, the pinned Android SDK/NDK and CMake, Rust, Node.js, and the repository Python `.venv`.
 
 ```bash
-git clone https://github.com/Kiyori-CN/Kiyori-Android.git
-cd Kiyori-Android
+git clone https://github.com/Kiyori-CN/Kiyori.git
+cd Kiyori
 git switch main
 git submodule sync -- libraries/terminal
 git submodule update --init --recursive libraries/terminal
@@ -388,7 +388,7 @@ and [layout conventions](docs/doc-src/dev-core/REPOSITORY_LAYOUT.md) for ownersh
 | On-device inference | Uses the configured local engine and model; network tools are evaluated separately |
 | Browsing, search, marketplaces, speech | Connect to their respective sites or services; integration does not make them local operations |
 | Remote tools and HTTP interfaces | Use explicitly enabled targets, access tokens, and network configuration |
-| New public files | Use product directories such as `Download/Kiyori-Android` and `Pictures/Kiyori-Android` |
+| New public files | Use product directories such as `Download/Kiyori` and `Pictures/Kiyori` |
 | Browser restoration | Saves ordinary-window URLs, titles, and necessary navigation information according to enabled settings; no incognito restoration records |
 | Website passwords | Device-bound encrypted private storage for ordinary Profiles; no saving or filling passwords in incognito |
 | Conversation audit and diagnostics | Audit payloads use encrypted app-private storage; exports must be reviewed according to their format and content |
@@ -418,7 +418,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Question | Answer |
 | --- | --- |
 | Has Kiyori achieved AGI or fully autonomous phone operation? | AGI is a research direction. Execution depends on implemented tools, models, permissions, and device conditions. |
-| Is there an official APK? | This repository provides an [internal Debug APK](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal), with no stable release yet. Verify the release notes and SHA-256; third-party APKs are not official distributions. |
+| Is there an official APK? | The [historical internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) uses `com.kiyori.android`. The current `com.kiyori` build is local and has not been published. Verify the actual package, signature and SHA-256. |
 | Are an API key, Root, or Shizuku required? | Ordinary browsing needs none of them. Configure model authentication, local models, and privileges only for the features you use. |
 | Can I work offline or connect to a desktop model? | Configure local inference and remote services separately. `localhost` on the phone refers to the phone; online tools still need a network. |
 | Are Chrome extensions and all Playwright APIs supported? | Kiyori provides its own extension format, userscripts, and an implemented subset of browser APIs. |
@@ -460,7 +460,7 @@ summary and link here.
 
 Contributions can include code, documentation, translations, tool packages, reproducible issues, and device-verification results. Current areas of interest include collaboration across modules, mobile interaction, execution reliability, performance, and model/extension compatibility.
 
-1. Check [Issues](https://github.com/Kiyori-CN/Kiyori-Android/issues) and relevant workstreams. Explain the problem, scenario, and expected result.
+1. Check [Issues](https://github.com/Kiyori-CN/Kiyori/issues) and relevant workstreams. Explain the problem, scenario, and expected result.
 2. Read the [contribution guide](docs/doc-src/dev-core/CONTRIBUTING.md) and organize changes around existing modules and interfaces.
 3. Provide verification appropriate to the change, identifying any device or external-service checks not performed.
 4. Target Pull Requests at `main`, preserving attribution, licenses, and compatibility contracts.

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Kiyori Android</string>
+    <string name="app_name">Kiyori</string>
     <string name="accessibility_service_description">Se utiliza para obtener la jerarquía de la interfaz de usuario, proporcionando al asistente de IA capacidades de análisis de interfaz más rápidas. No recopilará ni almacenará ninguna información personal.</string>
 
     <!-- Navigation -->
@@ -1205,7 +1205,7 @@
     <string name="token_info_cancel">Cancelar</string>
     <string name="token_info_confirm">Ir a obtener</string>
     <string name="plugin_skip">Saltar</string>
-    <string name="plugin_app_name">Kiyori Android</string>
+    <string name="plugin_app_name">Kiyori</string>
     <string name="plugin_status">Iniciados: %1$d / %2$d</string>
     <string name="plugin_loading_status_title">Estado de carga de plugins</string>
     <string name="plugin_loading_success">Carga exitosa</string>
@@ -1246,7 +1246,7 @@
     <string name="overlay_permission">Permiso de superposición</string>
     <string name="battery_optimization">Exención de optimización de batería</string>
     <string name="location_permission">Permiso de ubicación</string>
-    <string name="operit_terminal">Kiyori Android Terminal</string>
+    <string name="operit_terminal">Kiyori Terminal</string>
     <string name="permission_level_standard">Permiso estándar</string>
     <string name="permission_level_accessibility">Permiso de accesibilidad</string>
     <string name="permission_level_admin">Permiso de administrador</string>
@@ -2588,9 +2588,9 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="import_color_qr">Importar código QR de color</string>
     <string name="scan_color_qr">Escanear código QR de color</string>
     <string name="tavern_json">JSON de Tavern</string>
-    <string name="export_tavern_json_desc">Exportar como .json y guardar en Download/Kiyori-Android/exports</string>
+    <string name="export_tavern_json_desc">Exportar como .json y guardar en Download/Kiyori/exports</string>
     <string name="tavern_png">PNG de Tavern</string>
-    <string name="export_tavern_png_desc">Exportar como imagen importable a Tavern y guardar en Download/Kiyori-Android/exports</string>
+    <string name="export_tavern_png_desc">Exportar como imagen importable a Tavern y guardar en Download/Kiyori/exports</string>
     <string name="image_read_error">No se puede leer la imagen</string>
     <string name="image_parse_error">No se puede analizar la imagen</string>
     <string name="color_qr_not_recognized">No se puede reconocer el código QR de color</string>
@@ -3115,7 +3115,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="default_assistant_guide_step1_title">Configurar como asistente predeterminado</string>
     <string name="default_assistant_guide_step1_desc">Configurar Kiyori como la aplicación de asistente digital predeterminada del sistema</string>
     <string name="default_assistant_guide_step1_detail1">• Abre Configuración del sistema → Aplicaciones → Aplicaciones predeterminadas → Aplicación de asistente digital</string>
-    <string name="default_assistant_guide_step1_detail2">• En la lista de aplicaciones de asistente, busca y selecciona "Kiyori Android"</string>
+    <string name="default_assistant_guide_step1_detail2">• En la lista de aplicaciones de asistente, busca y selecciona "Kiyori"</string>
     <string name="default_assistant_guide_step1_detail_android12">Android 12+: Configuración → Aplicaciones → Aplicaciones predeterminadas → Aplicación de asistente digital → Aplicación de asistente digital predeterminada</string>
     <string name="default_assistant_guide_open_settings">Abrir configuración del asistente</string>
     <string name="default_assistant_guide_open_gesture_settings">Abrir configuración de gestos</string>

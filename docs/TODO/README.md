@@ -25,6 +25,7 @@
 
 | 领域 | 专项入口 | 关注点 |
 | --- | --- | --- |
+| 主项目身份 | [原生与 Flutter 身份迁移](main_identity_migration/index.md) | 主次定位、独立安装身份、路径、GitHub 与构建交付 |
 | 双应用并存 | [Android 独立身份](android_coexistence/index.md) | 包名、终端、公共目录、服务与迁移验收 |
 | 工程基线 | [正式开发准备](formal_development_readiness/index.md) | 五份准备清单、构建、设备和发行边界 |
 | 音乐 | [内置音乐播放器移植](music_player_migration/index.md) | 统一播放底座、网易云、多源、本地音乐与同步分阶段实施 |

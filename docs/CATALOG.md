@@ -18,7 +18,7 @@
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../apps/android/src/main/assets/templates/android/README.md) | Kiyori Android 项目 |
+| [README.md](../apps/android/src/main/assets/templates/android/README.md) | Kiyori 项目 |
 
 ## apps/android/src/main/assets/templates/flutter
 
@@ -597,6 +597,12 @@
 | --- | --- |
 | [index.md](TODO/linux_ssh_refinement/index.md) | Linux SSH 工具包与终端完善 |
 
+## docs/TODO/main_identity_migration
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/main_identity_migration/index.md) | 原生主项目与 Flutter 身份迁移 |
+
 ## docs/TODO/markdown_latex_rendering_compatibility
 
 | 文档 | 用途或标题 |
@@ -890,7 +896,7 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [AI_CONVERSATION_AUDIT.md](doc-src/dev-core/AI_CONVERSATION_AUDIT.md) | AI 对话详情与完整审计 |
-| [BUILDING.md](doc-src/dev-core/BUILDING.md) | Kiyori Android 构建指南 |
+| [BUILDING.md](doc-src/dev-core/BUILDING.md) | Kiyori 构建指南 |
 | [CONTRIBUTING.md](doc-src/dev-core/CONTRIBUTING.md) | Kiyori 贡献指南 |
 | [FFMPEG_ARCHITECTURE.md](doc-src/dev-core/FFMPEG_ARCHITECTURE.md) | Kiyori FFmpeg 架构与开发指南 |
 | [JAVA_BRIDGE_INTERFACE.md](doc-src/dev-core/JAVA_BRIDGE_INTERFACE.md) | Java Bridge 接口契约 |

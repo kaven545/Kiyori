@@ -24,7 +24,7 @@ class KiyoriNetworkProxyLogStoreTest {
     fun `redactor removes credentials urls and private paths while keeping failure reason`() {
         val secret = "0123456789abcdef0123456789abcdef0123456789abcdef"
         val raw =
-            "failed to load geosite from /data/user/0/com.kiyori.android/files/private/config.yaml " +
+            "failed to load geosite from /data/user/0/com.kiyori/files/private/config.yaml " +
                 "url=https://user:pass@example.com/private/subscription?token=$secret " +
                 "Bearer $secret password=hunter2 uuid=00000000-0000-4000-8000-000000000000 " +
                 "vless://$secret@example.com:443"

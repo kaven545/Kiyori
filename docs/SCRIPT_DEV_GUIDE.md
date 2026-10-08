@@ -71,7 +71,7 @@ Operit 会核对 Release 资产与本地所选文件是否相同，并由市场�
 
 ```bash
 # 克隆项目仓库
-git clone https://github.com/Kiyori-CN/Kiyori-Android.git
+git clone https://github.com/Kiyori-CN/Kiyori.git
 cd Kiyori
 git submodule update --init --recursive libraries/terminal
 

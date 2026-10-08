@@ -3394,7 +3394,7 @@ private fun StandardBrowserSessionTools.enqueueSystemBrowserDownload(
             }
             setDestinationInExternalPublicDir(
                 Environment.DIRECTORY_DOWNLOADS,
-                "Kiyori-Android/browser/downloads/${request.fileName}",
+                "Kiyori/browser/downloads/${request.fileName}",
             )
         }
     val systemManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager

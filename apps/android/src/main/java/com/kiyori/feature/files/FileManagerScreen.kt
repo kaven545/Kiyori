@@ -287,7 +287,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         }
     }
 
-    val workspacePath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori-Android/workspace").absolutePath
+    val workspacePath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath
     val rawStorageEntries = remember(safBookmarks, fileBookmarks, fileWorkspaces, fileNetworks, workspacePath) {
         defaultFileManagerStorageEntries(workspacePath) + safBookmarks.map { bookmark ->
             FileManagerStorageEntry(

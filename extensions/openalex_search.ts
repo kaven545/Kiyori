@@ -190,7 +190,7 @@ const OpenAlexSearch = (function () {
         }
         const response = await client.get(url, {
             Accept: "application/json",
-            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori-Android)",
+            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori)",
         });
         if (!response.isSuccessful()) {
             return { success: false, message: `OpenAlex request failed: HTTP ${response.statusCode} ${response.statusMessage}`, statusCode: response.statusCode };

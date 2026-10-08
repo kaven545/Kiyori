@@ -44,6 +44,8 @@ export namespace Memory {
         source?: string;
         folderPath?: string;
         tags?: string;
+        credibility?: number;
+        importance?: number;
     }
 
     interface AppendDiaryOptions extends CallerScopedOptions {
@@ -143,10 +145,12 @@ export namespace Memory {
      * @returns Update result as a string
      */
     function update(oldTitle: string, updates?: Omit<UpdateOptions, 'oldTitle'>, callerCardId?: string): Promise<string>;
-    function update(options: UpdateOptions & { oldTitle: string }): Promise<string>;
+    /** The host resolves uuid first; oldTitle is required when uuid is absent. */
+    function update(options: UpdateOptions): Promise<string>;
 
     interface DeleteOptions extends CallerScopedOptions {
-        title: string;
+        /** Required unless uuid is supplied. */
+        title?: string;
     }
 
     /**
@@ -160,6 +164,7 @@ export namespace Memory {
 
     interface MoveOptions extends CallerScopedOptions {
         targetFolderPath: string;
+        uuids?: string[] | string;
         titles?: string[] | string;
         sourceFolderPath?: string;
     }

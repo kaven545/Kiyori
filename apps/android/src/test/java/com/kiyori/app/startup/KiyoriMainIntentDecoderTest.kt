@@ -142,7 +142,7 @@ class KiyoriMainIntentDecoderTest {
     @Test
     fun `OAuth redirect is decoded before view content`() {
         val authUri = mock<Uri>()
-        whenever(authUri.scheme).thenReturn("kiyori-android")
+        whenever(authUri.scheme).thenReturn("kiyori")
         whenever(authUri.host).thenReturn("github-oauth-callback")
         val intent = mock<Intent>()
         whenever(intent.action).thenReturn(Intent.ACTION_VIEW)
@@ -155,6 +155,20 @@ class KiyoriMainIntentDecoderTest {
             decoding.command,
         )
         assertFalse(decoding.processPendingSharedContent)
+    }
+
+    @Test
+    fun `other product OAuth schemes never complete native authentication`() {
+        listOf("kiyori-android", "kiyori-flutter", "operit").forEach { scheme ->
+            val authUri = mock<Uri>()
+            whenever(authUri.scheme).thenReturn(scheme)
+            whenever(authUri.host).thenReturn("github-oauth-callback")
+            val intent = mock<Intent>()
+            whenever(intent.action).thenReturn(Intent.ACTION_VIEW)
+            whenever(intent.data).thenReturn(authUri)
+
+            assertFalse(decodeKiyoriMainIntent(intent).command is KiyoriMainIntentCommand.CompleteGitHubAuth)
+        }
     }
 
     @Test

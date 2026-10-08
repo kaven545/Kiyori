@@ -1,4 +1,4 @@
-# Kiyori Android 构建指南
+# Kiyori 构建指南
 
 本文说明如何从干净源码准备 Kiyori 的本地开发环境、可复现依赖和 Debug APK。它面向
 Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB 发布流程。
@@ -76,8 +76,8 @@ Release 签名、商店发布或用户验收。
 直接克隆 Kiyori 并只初始化公开构建依赖 `libraries/terminal`：
 
 ```bash
-git clone https://github.com/Kiyori-CN/Kiyori-Android.git
-cd Kiyori-Android
+git clone https://github.com/Kiyori-CN/Kiyori.git
+cd Kiyori
 git switch main
 git submodule sync -- libraries/terminal
 git submodule update --init --recursive libraries/terminal
@@ -87,7 +87,7 @@ git submodule update --init --recursive libraries/terminal
 `upstream`：
 
 ```bash
-git remote add upstream https://github.com/Kiyori-CN/Kiyori-Android.git
+git remote add upstream https://github.com/Kiyori-CN/Kiyori.git
 git fetch upstream
 ```
 
@@ -127,7 +127,7 @@ sudo apt install -y git unzip openjdk-21-jdk nodejs npm python3 python3-venv
 
 ```bash
 npm ci --no-audit --no-fund
-npm --prefix web-chat ci --no-audit --no-fund
+npm --prefix apps/web-chat ci --no-audit --no-fund
 npm --prefix extensions/toolpkg_wasm_demo ci --no-audit --no-fund
 ```
 
@@ -217,7 +217,7 @@ cp local.properties.example local.properties
 如需 GitHub 登录或相关集成功能，为自己的 GitHub OAuth App 配置 Client ID。稳定回调协议仍是：
 
 ```text
-kiyori-android://github-oauth-callback
+kiyori://github-oauth-callback
 ```
 
 `local.properties` 已被 Git 忽略，不得把真实 Client ID、Client Secret、签名材料或本机路径提交
@@ -360,7 +360,7 @@ FFmpegKit 编译使用固定的 WSL NDK r29。`--native-readelf` 指定的是另
 先执行 TypeScript 检查并生成 WebChat：
 
 ```bash
-npm --prefix web-chat run typecheck
+npm --prefix apps/web-chat run typecheck
 npm run build:webchat
 ```
 
@@ -471,7 +471,7 @@ APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 
 | Android 许可证错误 | 重新运行 `sdkmanager --licenses` |
 | NDK/CMake 不存在 | 安装本文件锁定版本，并核对 `ANDROID_HOME` |
 | `npm ci` 报 lockfile 不一致 | 不要手工改 `node_modules`；同步更新对应 `package.json` 与 `package-lock.json` |
-| WebChat 产物缺失 | 先执行 `npm --prefix web-chat ci` 和 `npm run build:webchat` |
+| WebChat 产物缺失 | 先执行 `npm --prefix apps/web-chat ci` 和 `npm run build:webchat` |
 | AAR、模型或 subpack 缺失 | 重新下载四个归档并运行依赖准备脚本 |
 | player input hash 或 native owner 失败 | 不要手工替换 AAR；重新运行受控准备脚本 |
 | `libraries/terminal` 类或资源缺失 | 运行 `git submodule update --init --recursive libraries/terminal` |

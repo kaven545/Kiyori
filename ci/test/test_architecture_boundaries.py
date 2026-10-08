@@ -4384,6 +4384,7 @@ import java.io.File
 
 object KiyoriPaths {
     private const val KIYORI_DIR_NAME = "Kiyori"
+    private const val PRIVATE_DIR_NAME = "Kiyori"
     private const val DOWNLOADS_COLLECTION_DIR_NAME = "Download"
     private const val PICTURES_COLLECTION_DIR_NAME = "Pictures"
     private const val CLEAN_ON_EXIT_DIR_NAME = "cleanOnExit"
@@ -4471,7 +4472,7 @@ object KiyoriPaths {
     fun pluginConfigDir(pluginId: String): File =
         ensureDir(File(pluginsDir(), pluginConfigDirectoryName(pluginId)))
     fun cleanOnExitInternalDir(context: Context): File =
-        ensureDir(File(ensureDir(File(context.cacheDir, KIYORI_DIR_NAME)), CLEAN_ON_EXIT_DIR_NAME))
+        ensureDir(File(ensureDir(File(context.cacheDir, PRIVATE_DIR_NAME)), CLEAN_ON_EXIT_DIR_NAME))
     fun mcpPluginsDir(): File = ensureDir(File(kiyoriRootDir(), MCP_PLUGINS_DIR_NAME))
     fun bridgeDir(): File = ensureDir(File(kiyoriRootDir(), BRIDGE_DIR_NAME))
     fun exportsDir(): File = ensureDir(File(kiyoriRootDir(), EXPORTS_DIR_NAME))
@@ -4480,7 +4481,7 @@ object KiyoriPaths {
     fun conversationAuditRootDir(context: Context): File =
         ensureDir(
             File(
-                File(File(context.filesDir, KIYORI_DIR_NAME), INTERNAL_CONVERSATION_AUDIT_DIR_NAME),
+                File(File(context.filesDir, PRIVATE_DIR_NAME), INTERNAL_CONVERSATION_AUDIT_DIR_NAME),
                 INTERNAL_CONVERSATION_AUDIT_VERSION_DIR_NAME,
             ),
         )
@@ -4567,7 +4568,7 @@ object KiyoriPaths {
         return ensureDir(
             File(
                 File(
-                    File(context.noBackupFilesDir, KIYORI_DIR_NAME),
+                    File(context.noBackupFilesDir, PRIVATE_DIR_NAME),
                     INTERNAL_TOOLPKG_DIR_NAME,
                 ),
                 "$INTERNAL_TOOLPKG_VERSION_DIR_NAME${File.separator}$packageKey",
@@ -4638,7 +4639,7 @@ object KiyoriPaths {
         requirePackageKey(packageKey)
         return ensureDir(
             File(
-                File(File(context.cacheDir, KIYORI_DIR_NAME), INTERNAL_TOOLPKG_DIR_NAME),
+                File(File(context.cacheDir, PRIVATE_DIR_NAME), INTERNAL_TOOLPKG_DIR_NAME),
                 "$INTERNAL_TOOLPKG_VERSION_DIR_NAME${File.separator}$packageKey",
             ),
         )
@@ -4647,7 +4648,7 @@ object KiyoriPaths {
         requireSafePathSegment(transactionId, "transactionId")
         return ensureDir(
             File(
-                File(File(context.cacheDir, KIYORI_DIR_NAME), TOOLPKG_BUILD_DIR_NAME),
+                File(File(context.cacheDir, PRIVATE_DIR_NAME), TOOLPKG_BUILD_DIR_NAME),
                 transactionId,
             ),
         )
@@ -4655,7 +4656,7 @@ object KiyoriPaths {
     fun toolPkgRuntimeRootDir(context: Context): File =
         ensureDir(
             File(
-                File(File(context.filesDir, KIYORI_DIR_NAME), TOOLPKG_RUNTIME_DIR_NAME),
+                File(File(context.filesDir, PRIVATE_DIR_NAME), TOOLPKG_RUNTIME_DIR_NAME),
                 TOOLPKG_RUNTIME_VERSION_DIR_NAME,
             ),
         )
@@ -4674,13 +4675,13 @@ object KiyoriPaths {
         )
     }
     fun internalLogsDir(context: Context): File =
-        ensureDir(File(File(context.filesDir, KIYORI_DIR_NAME), INTERNAL_LOGS_DIR_NAME))
+        ensureDir(File(File(context.filesDir, PRIVATE_DIR_NAME), INTERNAL_LOGS_DIR_NAME))
     fun internalErrorsDir(context: Context): File =
-        ensureDir(File(File(context.filesDir, KIYORI_DIR_NAME), INTERNAL_ERROR_DIR_NAME))
+        ensureDir(File(File(context.filesDir, PRIVATE_DIR_NAME), INTERNAL_ERROR_DIR_NAME))
     fun internalBackupStagingDir(context: Context): File =
         ensureDir(
             File(
-                File(context.filesDir, KIYORI_DIR_NAME),
+                File(context.filesDir, PRIVATE_DIR_NAME),
                 INTERNAL_BACKUP_STAGING_DIR_NAME,
             ),
         )

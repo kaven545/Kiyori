@@ -356,14 +356,14 @@ class BrowserDownloadPolicyTest {
         assertEquals(
             "content://downloads/video.mp4",
             resolveBrowserDownloadSavedLocation(
-                destinationPath = "D:/Download/Kiyori-Android/browser/downloads/video.mp4",
+                destinationPath = "D:/Download/Kiyori/browser/downloads/video.mp4",
                 destinationUri = "content://downloads/video.mp4",
             ),
         )
         assertEquals(
-            "D:/Download/Kiyori-Android/browser/downloads/video.mp4",
+            "D:/Download/Kiyori/browser/downloads/video.mp4",
             resolveBrowserDownloadSavedLocation(
-                destinationPath = "D:/Download/Kiyori-Android/browser/downloads/video.mp4",
+                destinationPath = "D:/Download/Kiyori/browser/downloads/video.mp4",
                 destinationUri = null,
             ),
         )

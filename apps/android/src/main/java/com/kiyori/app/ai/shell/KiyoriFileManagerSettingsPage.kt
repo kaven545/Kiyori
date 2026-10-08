@@ -102,7 +102,7 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
             KiyoriCollapsingSettingsPage(title = KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE, onBack = onBack) {
                 item(key = "workspaces") {
                     KiyoriSettingsGroupSection("默认工作区", "两个入口始终保留，不能删除；修改路径不移动文件，也不改变 AI 对话绑定或工具产物设置。") {
-                        FileSettingsRow("Android工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori-Android/workspace").absolutePath }, value = "编辑") { open(FileSettingsPanel.ANDROID_WORKSPACE) }
+                        FileSettingsRow("Android工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, value = "编辑") { open(FileSettingsPanel.ANDROID_WORKSPACE) }
                         KiyoriSettingsDivider()
                         FileSettingsRow("Linux工作区", settings.linuxWorkspacePath, value = "编辑") { open(FileSettingsPanel.LINUX_WORKSPACE) }
                     }

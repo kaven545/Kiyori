@@ -144,7 +144,7 @@ if not "%~3"=="" (
 REM File operations
 echo Creating directory structure...
 REM App-readable external staging must live under Android/data/<package>/files/.
-set "TARGET_DIR=/sdcard/Android/data/com.kiyori.android/files/js_temp"
+set "TARGET_DIR=/sdcard/Android/data/com.kiyori/files/js_temp"
 adb -s "%DEVICE_SERIAL%" shell mkdir -p "%TARGET_DIR%"
 
 for %%F in ("%FILE_PATH%") do set "TARGET_FILE=%TARGET_DIR%/%%~nxF"
@@ -204,9 +204,9 @@ adb -s "%DEVICE_SERIAL%" shell rm -f "%TARGET_RESULT_FILE%"
 REM Execute JS function
 echo Executing [%FUNCTION_NAME%] with params source: %TARGET_PARAMS_FILE%
 if "%HAS_ENV_FILE%"=="true" (
-    adb -s "%DEVICE_SERIAL%" shell "am broadcast -a com.ai.assistance.operit.EXECUTE_JS -n com.kiyori.android/com.ai.assistance.operit.core.tools.javascript.ScriptExecutionReceiver --include-stopped-packages --es file_path '%TARGET_FILE%' --es function_name '%FUNCTION_NAME%' --es params_file_path '%TARGET_PARAMS_FILE%' --es env_file_path '%TARGET_ENV_FILE%' --es result_file_path '%TARGET_RESULT_FILE%' --ez temp_file true --ez temp_params_file true --ez temp_env_file true"
+    adb -s "%DEVICE_SERIAL%" shell "am broadcast -a com.ai.assistance.operit.EXECUTE_JS -n com.kiyori/com.ai.assistance.operit.core.tools.javascript.ScriptExecutionReceiver --include-stopped-packages --es file_path '%TARGET_FILE%' --es function_name '%FUNCTION_NAME%' --es params_file_path '%TARGET_PARAMS_FILE%' --es env_file_path '%TARGET_ENV_FILE%' --es result_file_path '%TARGET_RESULT_FILE%' --ez temp_file true --ez temp_params_file true --ez temp_env_file true"
 ) else (
-    adb -s "%DEVICE_SERIAL%" shell "am broadcast -a com.ai.assistance.operit.EXECUTE_JS -n com.kiyori.android/com.ai.assistance.operit.core.tools.javascript.ScriptExecutionReceiver --include-stopped-packages --es file_path '%TARGET_FILE%' --es function_name '%FUNCTION_NAME%' --es params_file_path '%TARGET_PARAMS_FILE%' --es result_file_path '%TARGET_RESULT_FILE%' --ez temp_file true --ez temp_params_file true"
+    adb -s "%DEVICE_SERIAL%" shell "am broadcast -a com.ai.assistance.operit.EXECUTE_JS -n com.kiyori/com.ai.assistance.operit.core.tools.javascript.ScriptExecutionReceiver --include-stopped-packages --es file_path '%TARGET_FILE%' --es function_name '%FUNCTION_NAME%' --es params_file_path '%TARGET_PARAMS_FILE%' --es result_file_path '%TARGET_RESULT_FILE%' --ez temp_file true --ez temp_params_file true"
 )
 if errorlevel 1 (
     call :cleanup_local_params

@@ -160,7 +160,7 @@ async function runParallelRawAsync(cases) {
   };
 }
 
-const rootDir = '/sdcard/Download/Kiyori-Android/js_test_download_probe_' + Date.now();
+const rootDir = '/sdcard/Download/Kiyori/js_test_download_probe_' + Date.now();
 ensureDir(rootDir);
 
 const successCases = [

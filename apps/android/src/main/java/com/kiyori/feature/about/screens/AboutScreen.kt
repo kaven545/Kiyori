@@ -54,7 +54,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 
-private const val PROJECT_URL = "https://github.com/Kiyori-CN/Kiyori-Android"
+private const val PROJECT_URL = "https://github.com/Kiyori-CN/Kiyori"
 private const val ISSUES_URL = "$PROJECT_URL/issues"
 
 @Composable

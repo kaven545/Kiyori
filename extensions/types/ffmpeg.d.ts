@@ -42,7 +42,7 @@ export type FFmpegVideoBitrate =
  */
 export namespace FFmpeg {
     /**
-     * Execute raw arguments in the Android com.kiyori.android:ffmpeg FFmpegKit runtime.
+     * Execute raw arguments in the Android com.kiyori:ffmpeg FFmpegKit runtime.
      * This is not a shell and never invokes Ubuntu /usr/bin/ffmpeg or the player FFmpeg closure.
      * @param command - FFmpeg arguments only; do not include the leading ffmpeg or shell syntax
      * @returns Promise resolving to FFmpegResultData containing execution details
@@ -57,7 +57,7 @@ export namespace FFmpeg {
     function info(section?: FFmpegInformationSection): Promise<FFmpegResultData>;
 
     /**
-     * Probe an existing non-empty media file with Android FFprobe in com.kiyori.android:ffmpeg.
+     * Probe an existing non-empty media file with Android FFprobe in com.kiyori:ffmpeg.
      * @param inputPath - Absolute path to the media file
      */
     function probe(inputPath: string): Promise<FFmpegResultData>;

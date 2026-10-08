@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Kiyori Android</string>
+    <string name="app_name">Kiyori</string>
     <string name="accessibility_service_description">UI 계층 구조를 가져오는 데 사용되며 AI 보조자에게 더 빠른 인터페이스 분석 기능을 제공하며 개인 정보를 수집하거나 저장하지 않습니다.</string>
     <string name="model">모델</string>
     <string name="nav_ai_chat">AI 채팅</string>
@@ -470,7 +470,7 @@
     <string name="token_info_cancel">취소</string>
     <string name="token_info_confirm">토큰 받기</string>
     <string name="plugin_skip">건너뛰기</string>
-    <string name="plugin_app_name">Kiyori Android</string>
+    <string name="plugin_app_name">Kiyori</string>
     <string name="plugin_status">시작됨: %1$d / %2$d</string>
     <string name="plugin_loading_status_title">플러그인 로딩 상태</string>
     <string name="plugin_loading_success">로드 성공</string>
@@ -740,7 +740,7 @@
     <string name="overlay_permission">오버레이 권한</string>
     <string name="battery_optimization">배터리 최적화 면제</string>
     <string name="location_permission">위치 권한</string>
-    <string name="operit_terminal">Kiyori Android Terminal</string>
+    <string name="operit_terminal">Kiyori Terminal</string>
     <string name="permission_level_standard">표준 권한</string>
     <string name="permission_level_accessibility">접근성 권한</string>
     <string name="permission_level_admin">관리자 권한</string>
@@ -2473,9 +2473,9 @@
     <string name="import_color_qr">색상 QR 가져오기</string>
     <string name="scan_color_qr">컬러 QR 스캔</string>
     <string name="tavern_json">Tavern JSON</string>
-    <string name="export_tavern_json_desc">.json으로 내보내고 Download/Kiyori-Android/exports에 저장합니다.</string>
+    <string name="export_tavern_json_desc">.json으로 내보내고 Download/Kiyori/exports에 저장합니다.</string>
     <string name="tavern_png">Tavern PNG</string>
-    <string name="export_tavern_png_desc">Tavern으로 가져올 수 있는 이미지로 내보내고 Download/Kiyori-Android/exports에 저장합니다.</string>
+    <string name="export_tavern_png_desc">Tavern으로 가져올 수 있는 이미지로 내보내고 Download/Kiyori/exports에 저장합니다.</string>
     <string name="image_read_error">이미지를 읽을 수 없습니다.</string>
     <string name="image_parse_error">이미지를 구문 분석할 수 없습니다.</string>
     <string name="color_qr_not_recognized">컬러 QR 코드를 인식할 수 없습니다.</string>
@@ -2900,7 +2900,7 @@
     <string name="default_assistant_guide_step1_title">시스템 설정 열기</string>
     <string name="default_assistant_guide_step1_desc">먼저 Android 시스템 설정 인터페이스로 들어가야 합니다.</string>
     <string name="default_assistant_guide_step1_detail1">• 시스템 설정 → 앱 → 기본 앱 → 디지털 보조 앱 열기</string>
-    <string name="default_assistant_guide_step1_detail2">• 보조 앱 목록에서 "Kiyori Android"를 찾아 선택하세요.</string>
+    <string name="default_assistant_guide_step1_detail2">• 보조 앱 목록에서 "Kiyori"를 찾아 선택하세요.</string>
     <string name="default_assistant_guide_step1_detail_android12">Android 12+: 설정 → 앱 → 기본 앱 → 디지털 보조 앱 → 기본 디지털 보조 앱</string>
     <string name="default_assistant_guide_open_settings">설정 열기</string>
     <string name="default_assistant_guide_open_gesture_settings">제스처 설정 열기</string>
@@ -3349,7 +3349,7 @@
     <string name="backup_export_result_success">다음으로 성공적으로 내보냈습니다: %1$s</string>
     <string name="backup_character_cards_title">캐릭터 카드</string>
     <string name="backup_character_cards_subtitle">캐릭터 카드 설정 백업 및 복원</string>
-    <string name="backup_character_cards_current_count">현재 %1$d 캐릭터 카드입니다. 내보낸 파일은 "Download/Kiyori-Android" 폴더에 저장됩니다.</string>
+    <string name="backup_character_cards_current_count">현재 %1$d 캐릭터 카드입니다. 내보낸 파일은 "Download/Kiyori" 폴더에 저장됩니다.</string>
     <string name="backup_character_card_count">캐릭터 카드</string>
     <string name="backup_character_card_files">캐릭터 카드</string>
     <string name="backup_character_cards_export_result_success">%1$d개의 캐릭터 카드를 다음 위치로 성공적으로 내보냈습니다:

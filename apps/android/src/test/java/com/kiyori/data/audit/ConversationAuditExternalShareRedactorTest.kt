@@ -15,7 +15,7 @@ class ConversationAuditExternalShareRedactorTest {
                   "deviceId": "phone-123",
                   "email": "alice@example.test",
                   "windows": "C:\\Users\\alice\\secret\\trace.txt",
-                  "android": "/data/user/0/com.kiyori.android/files/private.txt"
+                  "android": "/data/user/0/com.kiyori/files/private.txt"
                 }
                 """.trimIndent(),
                 mediaType = "application/json",

@@ -23,6 +23,8 @@ class BackupCompatibilityAndAtomicityTest {
         assertTrue(isSupportedSnapshotPackageName("com.kiyori.clone"))
         assertFalse(isSupportedSnapshotPackageName("com.kiyori.androidmalicious"))
         assertFalse(isSupportedSnapshotPackageName("com.kiyori.unrelated"))
+        assertFalse(isSupportedSnapshotPackageName("com.kiyori.flutter"))
+        assertFalse(isSupportedSnapshotPackageName("com.kiyori.flutter.clone"))
         assertTrue(isSupportedSnapshotPackageName("com.ai.assistance.operit"))
         assertTrue(isSupportedSnapshotPackageName("com.ai.assistance.operit.debug"))
         assertFalse(isSupportedSnapshotPackageName("com.ai.assistance.operitmalicious"))

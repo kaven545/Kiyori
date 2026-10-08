@@ -7,7 +7,7 @@ Kiyori 是用户可见的产品品牌、仓库名、Gradle 根项目名和 Andro
 允许保留的实现或生态标识包括：
 
 - `com.ai.assistance.operit` 和 `com.ai.assistance.operit.terminal`
-- `kiyori-android://`、既有 Intent action、AIDL 名称和外部调用契约
+- AIDL 名称、外部兼容协议；当前自有 `kiyori://` 和 `com.kiyori.*` 调用须同步生产消费端
 - 数据库、偏好、备份格式、工作区格式、插件、ToolPkg、MCP 和文件格式标识
 - `OperitForge`、Operit 市场协议以及外部导入格式名称
 - `.operit/config.json` 等外部格式；历史 `com.operit.*` ToolPkg ID、`remote_operit`、`operit-pc-agent` 和 `OPERIT_*` 只作为显式导入兼容输入保留
@@ -21,15 +21,15 @@ Kiyori 是用户可见的产品品牌、仓库名、Gradle 根项目名和 Andro
 - Android 系统界面、默认角色、文件选择器根标题、通知和快捷方式的当前宿主引用
 - WebChat、工作区模板展示文字以及 Kiyori 自有 companion 的界面标题
 - 用户可见的终端产品名称和示例命令输出；READY 首帧不注入产品横幅
-- 当前应用沙箱 `/data/data/com.kiyori.android`；源码 namespace、action、provider 与 ToolPkg ID 不随之改名
-- Kiyori 新建公共数据的 `Download/Kiyori-Android` 根目录
+- 当前应用沙箱 `/data/data/com.kiyori`；源码 namespace 与 ToolPkg ID 保持；当前自有 action 使用 com.kiyori，provider 从宿主派生
+- Kiyori 新建公共数据的 `Download/Kiyori` 根目录
 - CI 产物名称、仓库工具包元数据和新建的开发文档
 
 ## 为什么不做全局替换
 
-全局替换会破坏已存在的数据导入、插件发现、OAuth 回调、AIDL、第三方市场和工作区。它也会把上游归属改写成不准确的历史描述。任何协议级改名都必须先提供独立的版本兼容和数据迁移方案。公共数据根目录是产品所有权，不是协议 ID；Kiyori 未发布版本直接使用 `Download/Kiyori-Android`，旧 Operit 数据只允许从显式导入入口读取。
+全局替换会破坏已存在的数据导入、插件发现、OAuth 回调、AIDL、第三方市场和工作区。它也会把上游归属改写成不准确的历史描述。任何协议级改名都必须先提供独立的版本兼容和数据迁移方案。公共数据根目录是产品所有权，不是协议 ID；Kiyori 未发布版本直接使用 `Download/Kiyori`，旧 Operit 数据只允许从显式导入入口读取。
 
-Kiyori `versionName` 标识产品发布，不能代替 Operit 市场协议的兼容级别。当前 `OPERIT_MARKET_COMPAT_VERSION` 为 `1.12.1+6`；该值代表 Market v2 与 ToolPkg 公共运行时合同，包含 API `1.0.0/1.0.1`、依赖排序和配套宿主接口，不改变 Kiyori 的 `com.kiyori.android / 45 / 0.1.0` 产品版本。内置脚本自身使用 Kiyori 标识，历史 Operit 标识只在导入旧数据时解释。
+Kiyori `versionName` 标识产品发布，不能代替 Operit 市场协议的兼容级别。当前 `OPERIT_MARKET_COMPAT_VERSION` 为 `1.12.1+6`；该值代表 Market v2 与 ToolPkg 公共运行时合同，包含 API `1.0.0/1.0.1`、依赖排序和配套宿主接口，不改变 Kiyori 的 `com.kiyori / 45 / 0.1.0` 产品版本。内置脚本自身使用 Kiyori 标识，历史 Operit 标识只在导入旧数据时解释。
 
 ## 门禁规则
 

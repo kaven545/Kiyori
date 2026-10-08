@@ -62,8 +62,8 @@ action	android.intent.action.VIEW
 action	android.intent.action.VOICE_ASSIST
 action	android.service.notification.NotificationListenerService
 action	android.service.voice.VoiceInteractionService
-action	com.kiyori.android.EXTERNAL_CHAT
-action	com.kiyori.android.TRIGGER_WORKFLOW
+action	com.kiyori.EXTERNAL_CHAT
+action	com.kiyori.TRIGGER_WORKFLOW
 action	com.ai.assistance.operit.action.OPEN_DATA_RECOVERY
 action	com.ai.assistance.operit.action.SHOWER_BINDER_READY
 action	com.twofortyfouram.locale.intent.action.EDIT_SETTING
@@ -93,7 +93,7 @@ authority	${applicationId}.shizuku
 data-host	github-oauth-callback
 data-scheme	http
 data-scheme	https
-data-scheme	kiyori-android
+data-scheme	kiyori
 data-scheme	package
 mime-type	*/*
 mime-type	*/*

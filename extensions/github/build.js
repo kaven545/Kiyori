@@ -54,7 +54,7 @@ async function main() {
     }
 
     const repoRoot = resolveRepoRoot();
-    const examplesDir = path.join(repoRoot, 'examples');
+    const examplesDir = path.join(repoRoot, 'extensions');
     const githubDir = path.join(examplesDir, 'github');
 
     const tsconfig = path.join(githubDir, 'tsconfig.json');

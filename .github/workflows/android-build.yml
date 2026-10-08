@@ -274,7 +274,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: kiyori-android-reports-${{ github.run_number }}
+          name: kiyori-reports-${{ github.run_number }}
           path: |
             apps/android/build/reports/**
             build/reports/**
@@ -285,7 +285,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: kiyori-android-${{ github.run_number }}
+          name: kiyori-${{ github.run_number }}
           path: |
             apps/android/build/outputs/apk/**/*.apk
             apps/android/build/outputs/bundle/**/*.aab

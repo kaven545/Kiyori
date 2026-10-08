@@ -82,6 +82,11 @@ Application 该进程的初始化隔离、Shell 音乐会话恢复、共享文�
 仅新增音乐悬浮球的 `KiyoriBrowserTheme` 消费者并同步正反夹具；没有放宽包级规则。
 音乐仍使用 PlayerSession、原文件索引与下载 owner；设备边界见[音乐专项](../../docs/TODO/music_player_migration/index.md)。
 
+2026-10-08 主身份恢复：审阅 Manifest 一个 OAuth scheme、两个对外 action 与 applicationId 的精确变化，
+更新当前 m03 快照；审阅 KiyoriPaths 仅公共根由 Kiyori-Android 恢复 Kiyori 后更新摘要。
+私有兼容目录独立保持 Kiyori，路径字面量精确计数为两处；未放宽包、导入或持久化检查。
+历史备份白名单保持 Android/Clone，设备并存另行验收，见[迁移专项](../../docs/TODO/main_identity_migration/index.md)。
+
 ## 文件职责
 
 2026-09-20 图标功能身份色集中到设计层纯色表，共享 UI 组件按图形名称解析。

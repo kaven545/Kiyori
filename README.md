@@ -9,7 +9,7 @@
     <a href="#核心能力">核心能力</a> ·
     <a href="#从源码构建">源码构建</a> ·
     <a href="docs/README.md">文档中心</a> ·
-    <a href="https://github.com/Kiyori-CN/Kiyori-Android/issues">问题反馈</a> ·
+    <a href="https://github.com/Kiyori-CN/Kiyori/issues">问题反馈</a> ·
     <a href="README.en.md">English</a>
   </p>
   <p>
@@ -20,7 +20,7 @@
   </p>
 </div>
 
-> Android 对照版：安装包为 `com.kiyori.android`，启动器显示 **Kiyori Android**；新跨平台 Kiyori 保留 `com.kiyori`。两个应用独立安装，默认公共文件分别使用 `Kiyori-Android` 与 `Kiyori` 目录。旧安装不会自动升级或迁移数据，请先导出备份再显式导入。详见 [身份与并存契约](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md)。
+> 原生 Android 工程是唯一 **Kiyori 主项目**，安装包为 `com.kiyori`，启动器显示 **Kiyori**。跨平台工程已改为 [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter)，使用 `com.kiyori.flutter`，暂停功能开发并完整保留实现。默认新公共文件分别使用 `Kiyori` 与 `Kiyori-flutter` 目录；用户指定目录保持原义。已有 `com.kiyori` 安装可能来自历史原生或 Flutter，必须核对来源后处理，不能直接覆盖。详见 [身份与数据契约](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md)。
 
 **Kiyori 致力于打造全球最强的 Android AGI 系统，让 AI 对话、终端、浏览器、播放器、文件管理器与扩展工具逐步形成全面的人机协作环境。**
 
@@ -29,7 +29,7 @@
 这里的 **AGI 是长期研发方向，“全球最强”是项目追求的目标**。当前 Kiyori 是基于 Operit 演进的独立 Android 应用，已经具备 AI、浏览器、终端、文件与媒体等能力底座，正在持续完善跨模块协作与设备体验。
 
 > [!IMPORTANT]
-> **项目尚未正式发行。** 可从本仓库的 [内测预发布](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal) 获取 Debug APK，或自行从源码构建。内测附件可能持续替换，请阅读发布说明并核对下载日期与 SHA-256；内测不代表稳定性承诺。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
+> **项目尚未正式发行。** 本仓库的 [历史内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 仍保留迁移前 `com.kiyori.android` APK，本次未替换附件，也未发布新包。当前 `com.kiyori` 请从源码构建并核对包名、签名与 SHA-256。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
 
 ## 目录
 
@@ -240,10 +240,10 @@ Ubuntu 内的执行身份不等于 Android 系统 Root。`super_admin:terminal` 
 | --- | --- |
 | Android | Android 8.0 / API 26 及以上 |
 | CPU 架构 | 当前 APK 仅包含 `arm64-v8a` |
-| 应用标识 | `com.kiyori.android` |
+| 应用标识 | `com.kiyori` |
 | 版本 | 以下载页说明、[构建配置](apps/android/build.gradle.kts) 与实际 APK 为准 |
 | 存储 | 为 APK、终端环境、模型、工作区与下载分别预留空间；需求随使用方式变化 |
-| 获取方式 | 下载本仓库 [内测预发布](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal) 的 Debug APK，或按下文从源码构建 |
+| 获取方式 | 当前身份按下文从源码构建；[历史预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 附件仍为迁移前包名 |
 
 当前 APK 不适用于仅支持 32 位 ARM 或 x86/x86_64 的设备与模拟器。旧 Operit 与 Kiyori 使用不同 application ID，可以作为独立应用安装，数据迁移需显式导入。
 
@@ -322,8 +322,8 @@ AI 首页和 AI 顶层页面显示菜单，深层页面逐级返回。从浏览�
 JDK 21、Android SDK/NDK、CMake、Rust、Node.js 和项目 Python `.venv`；具体版本以仓库配置为准。
 
 ```bash
-git clone https://github.com/Kiyori-CN/Kiyori-Android.git
-cd Kiyori-Android
+git clone https://github.com/Kiyori-CN/Kiyori.git
+cd Kiyori
 git switch main
 git submodule sync -- libraries/terminal
 git submodule update --init --recursive libraries/terminal
@@ -383,7 +383,7 @@ Kiyori 采用 Kotlin、Jetpack Compose 与 Android 原生能力构建产品界�
 | 端侧推理 | 使用配置的设备内引擎与模型；其他联网工具独立判断 |
 | 网页、搜索、市场与语音 | 连接对应网站或服务，不因集成在同一应用中变成本地功能 |
 | 远程工具与 HTTP 接口 | 按用户启用的目标、访问令牌和网络配置执行 |
-| 新公开文件 | 使用 `Download/Kiyori-Android`、`Pictures/Kiyori-Android` 等产品目录 |
+| 新公开文件 | 使用 `Download/Kiyori`、`Pictures/Kiyori` 等产品目录 |
 | 浏览器恢复 | 按开启的设置保留普通窗口 URL、标题和必要导航信息，不保存无痕恢复记录 |
 | 网站密码 | 普通 Profile 使用设备绑定的加密私有存储；无痕不保存或填写网站密码 |
 | 对话审计与诊断 | 审计正文在应用私有加密存储中保存；导出文件需按实际格式与内容审阅 |
@@ -412,7 +412,7 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 | 问题 | 说明与下一步 |
 | --- | --- |
 | 已经实现 AGI 或完全自主操作手机了吗？ | AGI 是长期研发方向。当前执行范围取决于工具实现、模型、权限与设备条件。 |
-| 有官方 APK 吗？ | 本仓库提供 [内测 Debug APK](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal)，尚未正式发行；请核对发布说明和 SHA-256，不把第三方 APK 当作官方发行。 |
+| 有官方 APK 吗？ | [历史内测附件](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 保留 `com.kiyori.android`；本次 `com.kiyori` 仅本地构建，尚未发布。请核对实际包名、签名和 SHA-256。 |
 | 必须有 API Key、Root 或 Shizuku 吗？ | 普通浏览不需要；云模型需认证，端侧推理需模型，特权按功能启用。 |
 | 能离线或连接电脑上的模型吗？ | 端侧推理与远程服务分别配置；手机上的 `localhost` 指手机本身。联网工具仍需网络。 |
 | 支持 Chrome 扩展与完整 Playwright 吗？ | 当前提供 Kiyori 扩展格式、用户脚本与项目实现的浏览器 API 子集。 |
@@ -454,7 +454,7 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 
 欢迎围绕真实使用问题贡献代码、文档、翻译、工具包、可复现问题报告和设备验证结果。当前尤其关注跨模块协作、移动端交互、执行可靠性、性能、模型与扩展兼容性。
 
-1. 先查看 [Issues](https://github.com/Kiyori-CN/Kiyori-Android/issues) 和相关专项，说明问题、场景与预期结果。
+1. 先查看 [Issues](https://github.com/Kiyori-CN/Kiyori/issues) 和相关专项，说明问题、场景与预期结果。
 2. 阅读 [贡献指南](docs/doc-src/dev-core/CONTRIBUTING.md)，按现有模块和接口组织改动。
 3. 为改动提供相称的验证证据，注明尚未进行的设备或外部服务检查。
 4. 将 Pull Request 提交到 `main`，保留上游归属、许可证与兼容契约。

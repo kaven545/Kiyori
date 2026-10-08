@@ -16,8 +16,8 @@ class ExternalChatReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "ExternalChatReceiver"
 
-        const val ACTION_EXTERNAL_CHAT = "com.kiyori.android.EXTERNAL_CHAT"
-        const val ACTION_EXTERNAL_CHAT_RESULT = "com.kiyori.android.EXTERNAL_CHAT_RESULT"
+        const val ACTION_EXTERNAL_CHAT = "com.kiyori.EXTERNAL_CHAT"
+        const val ACTION_EXTERNAL_CHAT_RESULT = "com.kiyori.EXTERNAL_CHAT_RESULT"
 
         const val EXTRA_REQUEST_ID = "request_id"
         const val EXTRA_MESSAGE = "message"

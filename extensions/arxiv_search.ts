@@ -260,7 +260,7 @@ const ArxivSearch = (function () {
     async function request(params: Record<string, string>): Promise<ArxivResult> {
         const response = await client.get(`${BASE_URL}?${encodeQuery(params)}`, {
             Accept: "application/atom+xml",
-            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori-Android)",
+            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori)",
         });
         if (!response.isSuccessful()) {
             return { success: false, message: `arXiv request failed: HTTP ${response.statusCode} ${response.statusMessage}`, statusCode: response.statusCode };

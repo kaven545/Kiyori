@@ -56,6 +56,7 @@
 | [Kiyori 终端与 Ubuntu 身份及首装环境优化](kiyori_terminal_ubuntu_identity_and_setup/index.md) | `kiyori_terminal_ubuntu_identity_and_setup` |
 | [Ubuntu 26.04 内置环境升级](kiyori_ubuntu_26_rootfs_upgrade/index.md) | `kiyori_ubuntu_26_rootfs_upgrade` |
 | [Linux SSH 工具包与终端完善](linux_ssh_refinement/index.md) | `linux_ssh_refinement` |
+| [原生主项目与 Flutter 身份迁移](main_identity_migration/index.md) | `main_identity_migration` |
 | [Markdown/LaTeX 公式兼容性与化学渲染](markdown_latex_rendering_compatibility/index.md) | `markdown_latex_rendering_compatibility` |
 | [市场发布作者验证](market_release_author_verification/index.md) | `market_release_author_verification` |
 | [市场版本范围下载状态](market_version_download_state/index.md) | `market_version_download_state` |

@@ -128,7 +128,7 @@ const SemanticScholarSearch = (function () {
     function headers(): Record<string, string> {
         const result: Record<string, string> = {
             Accept: "application/json",
-            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori-Android)",
+            "User-Agent": "Kiyori/0.1.0 (https://github.com/Kiyori-CN/Kiyori)",
         };
         const apiKey = getEnv("SEMANTIC_SCHOLAR_API_KEY");
         if (apiKey?.trim()) result["x-api-key"] = apiKey.trim();

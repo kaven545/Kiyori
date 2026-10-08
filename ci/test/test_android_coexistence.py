@@ -1,4 +1,4 @@
-"""Cross-package installation and routing regressions for the Android comparison app."""
+"""Installation, routing and sibling isolation regressions for the native Kiyori host."""
 from pathlib import Path
 import re
 import unittest
@@ -12,7 +12,7 @@ ANDROID = '{http://schemas.android.com/apk/res/android}'
 class AndroidCoexistenceTest(unittest.TestCase):
     def test_install_identity_and_provider_authorities_follow_host(self):
         build = (ROOT / 'apps/android/build.gradle.kts').read_text(encoding='utf-8')
-        self.assertIn('applicationId = "com.kiyori.android"', build)
+        self.assertIn('applicationId = "com.kiyori"', build)
         for manifest in ('apps/android/src/main/AndroidManifest.xml', 'libraries/terminal/src/main/AndroidManifest.xml'):
             tree = ET.parse(ROOT / manifest)
             for provider in tree.findall('.//provider'):
@@ -21,16 +21,21 @@ class AndroidCoexistenceTest(unittest.TestCase):
         shortcuts = ET.parse(ROOT / 'apps/android/src/main/res/xml/shortcuts.xml')
         for intent in shortcuts.findall('.//intent'):
             self.assertEqual('@string/host_application_id', intent.get(ANDROID + 'targetPackage'))
-        self.assertIn('resValue("string", "host_application_id", "com.kiyori.android.clone")', build)
+        self.assertIn('resValue("string", "host_application_id", "com.kiyori.clone")', build)
+        self.assertIn('applicationIdSuffix = ".clone"', build)
 
     def test_external_routes_do_not_claim_old_application_callbacks(self):
         tree = ET.parse(ROOT / 'apps/android/src/main/AndroidManifest.xml')
         schemes = {node.get(ANDROID + 'scheme') for node in tree.findall('.//data')}
-        self.assertIn('kiyori-android', schemes)
+        self.assertIn('kiyori', schemes)
+        self.assertNotIn('kiyori-android', schemes)
+        self.assertNotIn('kiyori-flutter', schemes)
         self.assertNotIn('operit', schemes)
         actions = {node.get(ANDROID + 'name') for node in tree.findall('.//action')}
-        self.assertIn('com.kiyori.android.EXTERNAL_CHAT', actions)
-        self.assertIn('com.kiyori.android.TRIGGER_WORKFLOW', actions)
+        self.assertIn('com.kiyori.EXTERNAL_CHAT', actions)
+        self.assertIn('com.kiyori.TRIGGER_WORKFLOW', actions)
+        for action in actions:
+            self.assertFalse(action.startswith(('com.kiyori.android.', 'com.kiyori.flutter.')), action)
         self.assertNotIn('com.ai.assistance.operit.EXTERNAL_CHAT', actions)
 
     def test_shell_service_uses_host_process_and_paths(self):
@@ -42,15 +47,25 @@ class AndroidCoexistenceTest(unittest.TestCase):
         self.assertIn('val remoteJarPath = host.jarPath', manager)
         self.assertIn('val remoteLogPath = host.logPath', manager)
         # Match the actual shell regexp policy: neither the other product nor Clone is a match.
-        target = 'kiyori-shower-com.kiyori.android'
+        target = 'kiyori-shower-com.kiyori'
         pattern = '^' + target.replace('.', '[.]') + '( |$)'
         self.assertIsNotNone(re.search(pattern, target))
-        for sibling in ('kiyori-shower-com.kiyori', target + '.clone', 'sh -c pkill ' + target):
+        for sibling in (target + '.flutter', target + '.android', target + '.clone',
+                        'kiyori-shower-comXkiyori', 'sh -c pkill ' + target):
             self.assertIsNone(re.search(pattern, sibling))
+        for script in ('run_shower_server.bat', 'kill_shower_server.bat'):
+            source = (ROOT / 'tools/shower' / script).read_text(encoding='utf-8')
+            patterns = re.findall(r"pkill -f '([^']+)'", source)
+            self.assertTrue(patterns, script)
+            for command_pattern in patterns:
+                self.assertIsNotNone(re.search(command_pattern, target), script)
+                for sibling in (target + '.flutter', target + '.android', target + '.clone'):
+                    self.assertIsNone(re.search(command_pattern, sibling), script)
 
     def test_default_public_root_is_not_shared(self):
         text = (ROOT / 'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt').read_text(encoding='utf-8')
-        self.assertIn('KIYORI_DIR_NAME = "Kiyori-Android"', text)
+        self.assertIn('KIYORI_DIR_NAME = "Kiyori"', text)
+        self.assertNotIn('KIYORI_DIR_NAME = "Kiyori-flutter"', text)
         terminal = ET.parse(ROOT / 'libraries/terminal/src/main/AndroidManifest.xml')
         service = terminal.find('.//service')
         self.assertEqual('false', service.get(ANDROID + 'exported'))
@@ -70,7 +85,15 @@ class AndroidCoexistenceTest(unittest.TestCase):
         for owner in ('filesDir', 'cacheDir', 'noBackupFilesDir'):
             self.assertNotIn(f'context.{owner}, KIYORI_DIR_NAME', text)
         for source in (ROOT / 'apps/android/src/main/java').rglob('*.kt'):
-            self.assertNotRegex(source.read_text(encoding='utf-8'), r'"Kiyori/(?:browser/downloads|workspace|exports)', str(source))
+            self.assertNotRegex(source.read_text(encoding='utf-8'), r'"(?:Download/|Pictures/)?Kiyori-Android/(?:browser/downloads|workspace|exports)', str(source))
+
+    def test_private_backup_import_does_not_accept_flutter_snapshots(self):
+        source = (ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt').read_text(encoding='utf-8')
+        contract = source.split('internal fun isSupportedSnapshotPackageName', 1)[1].split('object RawSnapshotBackupManager', 1)[0]
+        self.assertIn('packageName == "com.kiyori.android"', contract)
+        self.assertIn('packageName == "com.kiyori.android.clone"', contract)
+        self.assertNotIn('startsWith("com.kiyori', contract)
+        self.assertNotIn('com.kiyori.flutter', contract)
 
 
 if __name__ == '__main__':

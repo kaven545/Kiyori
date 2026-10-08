@@ -3,7 +3,7 @@
 - 云模型由用户自行选择服务商并配置 API Key、模型和端点；聊天请求由设备直接发送到用户选择的服务商。
 - Kiyori 不提供大语言模型推理中转，也不连接 Operit 的应用更新、补丁或远程公告服务。
 - 市场、模型服务、GitHub 登录、网页搜索、语音、图片生成和用户主动配置的远程能力会连接对应第三方服务。
-- 新建公开数据使用 `Download/Kiyori-Android`、`Pictures/Kiyori-Android` 等 Kiyori 路径；应用不会自动扫描、合并或删除 `Download/Operit`。
+- 新建公开数据使用 `Download/Kiyori`、`Pictures/Kiyori` 等 Kiyori 路径；应用不会自动扫描、合并或删除 `Download/Operit`。
 - 浏览器启动恢复仅保存用户开启相应设置后所需的普通窗口 URL、标题、顺序、活动窗口、创建原因和明确搜索来源；不保存无痕窗口、Cookie、请求头、表单、网页正文、截图或密码。
 - AI 对话审计随已保存聊天持久化，正文进入应用私有加密存储；API Key、Authorization、Cookie、密码、私钥、访问令牌和请求签名在加密前脱敏。只有删除整个聊天时才删除该聊天审计并回收无引用 payload。
 - 完整 `.kiyori-audit` 用于本机复现和可信追溯；独立 AI 诊断 Markdown 是不加密的 UTF-8 明文，会假名化账户、设备标识和私有路径。两种导出都不包含真实凭据。
@@ -27,7 +27,7 @@
 
 ## 从旧 Operit 导入
 
-Kiyori 的应用标识为 `com.kiyori.android`，Android 将其视为独立应用。先在旧应用导出备份，再安装 Kiyori 并通过备份导入入口恢复；确认聊天、角色卡、设置和工作区完整前保留原始备份。不会自动扫描、合并或删除旧应用公共目录。
+Kiyori 的应用标识为 `com.kiyori`，Android 将其视为独立应用。先在旧应用导出备份，再安装 Kiyori 并通过备份导入入口恢复；确认聊天、角色卡、设置和工作区完整前保留原始备份。不会自动扫描、合并或删除旧应用公共目录。
 
 ## 导出诊断
 
@@ -39,8 +39,8 @@ Kiyori 的应用标识为 `com.kiyori.android`，Android 将其视为独立应�
 
 | 选项 | 默认行为 | 保存位置 |
 | --- | --- | --- |
-| 自动保存扩展诊断日志 | 关闭；排查扩展问题时开启，最多 5 份、每份 2 MiB | `Download/Kiyori-Android/logs/packages` |
-| 每日自动备份数据库 | 关闭；开启后每天生成一份恢复备份 | `Download/Kiyori-Android/backup/room_db` |
+| 自动保存扩展诊断日志 | 关闭；排查扩展问题时开启，最多 5 份、每份 2 MiB | `Download/Kiyori/logs/packages` |
+| 每日自动备份数据库 | 关闭；开启后每天生成一份恢复备份 | `Download/Kiyori/backup/room_db` |
 
 升级保留你明确保存过的每日备份选择。关闭开关不删除已有文件；旧 `Download/Kiyori/packageLogs`
 保留供你自行处理。路径固定，不随“主动导出”的根目录设置改变。

@@ -5,7 +5,7 @@
 ## 根目录总览
 
 ```text
-Kiyori-Android/
+Kiyori/
 ├── .github/              GitHub Actions、Issue 与 PR 模板
 ├── apps/
 │   ├── android/          Android 主应用
@@ -58,7 +58,7 @@ Kiyori-Android/
 `data`、`ui`、`design`、`capability`、`integration` 和 `platform`。
 `src/compatibility/java/` 与 `src/compatibility/aidl/` 保存仍受 Android 系统组件、
 JNI/AIDL、插件 Java 桥及持久化类型约束的稳定身份；这些源码由主 source set 编译。
-Gradle namespace 和这些稳定类名目前保留原值，applicationId 为 `com.kiyori.android`。
+Gradle namespace 和这些稳定类名目前保留原值，applicationId 为 `com.kiyori`。
 
 `apps/android/build.gradle.kts` 配置第三方制品净化、ToolPkg 生成、native 输入验证、单 launcher 检查和 APK runtime packaging 验证。拆分构建实现时必须保持任务输入、输出和验证合同不变。
 

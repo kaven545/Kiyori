@@ -12,7 +12,7 @@ import java.io.File
  */
 object KiyoriPaths {
 
-    internal const val KIYORI_DIR_NAME = "Kiyori-Android"
+    internal const val KIYORI_DIR_NAME = "Kiyori"
     // 私有目录已由 Android UID 隔离；保留内部布局以兼容显式导入的历史快照。
     private const val PRIVATE_DIR_NAME = "Kiyori"
     private const val DOWNLOADS_COLLECTION_DIR_NAME = "Download"
