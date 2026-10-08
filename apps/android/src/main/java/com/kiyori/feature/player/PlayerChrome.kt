@@ -192,7 +192,7 @@ internal fun BoxScope.PlayerAuxiliaryControls(topBarHeight: Dp, bottomBarHeight:
     onLock: () -> Unit, onDownload: () -> Unit, onInteraction: () -> Unit, modifier: Modifier = Modifier) {
     if (topBarHeight <= 0.dp || bottomBarHeight <= 0.dp) return
     // 锁定按钮以整个画面的中心为锚点，不能跟随不对称的上下栏移动。
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 8.dp)) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 8.dp)) {
         val gap = 52.dp
         Column(Modifier.align(Alignment.CenterEnd).then(modifier).width(48.dp).height(gap * 2 + 48.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {

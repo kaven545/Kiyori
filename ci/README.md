@@ -147,8 +147,8 @@ baseline 维护必须把完整结果写入 `apps/android/build/`，再用结构�
 
 ```powershell
 .\gradlew.bat ":app:updateLintBaseline" "-Pkiyori.lintBaseline=build/lint-baseline-current.xml" --no-daemon --console=plain
-.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --prune-against app\build\lint-baseline-current.xml app\lint-baseline.xml
-.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --check --prune-against app\build\lint-baseline-current.xml
+.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --prune-against apps\android\build\lint-baseline-current.xml apps\android\lint-baseline.xml
+.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --check --prune-against apps\android\build\lint-baseline-current.xml
 ```
 
 交集脚本以问题 ID、message 和 location file 计数匹配，原样保留已审阅 XML 块。当前新问题只计数报告，不会进入 baseline。更新后必须记录生成基准、依赖环境与新校验和，并同步脚本中的 `EXPECTED_SHA256`。

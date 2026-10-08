@@ -11,6 +11,9 @@ Kiyori 内置 Operit AI 的脚本、ToolPkg、Skill 与 MCP 能力。应用页�
 
 本地与远程服务、账户及权限相互独立。Key、Token 和 Cookie 不应复制到聊天或公开问题报告中。
 
+脚本与插件可以结合分类条和搜索筛选；环境变量页面也支持按分类查找。保存环境变量时只写入
+本次改动的字段。冲突或失败会保留输入，按提示重试或重新打开核对；关闭页面不会撤销已成功保存的字段。
+
 普通脚本更新会先验证完整新文件，再替换旧安装。包名、来源或文件名冲突会明确报错；下载或验证失败保留旧版本。更新后如果提示“已安装，但需要配置”，请进入包的环境变量设置补齐必填项，再重新激活；无需重复下载。包标识发生兼容更名时，包专用凭据需要在新标识下重新配置。
 
 ## 工具箱中的 Shell
@@ -51,14 +54,17 @@ Shell 命令按当前权限设置执行，运行期间不能再次发送或重�
 办公与 Bilibili 的默认输出统一使用 [AI 产物保存位置](files_and_workspaces.md#对话工作区与默认输出)。
 Android 初始根为 `Download/Kiyori/workspace`，修改默认值不会搬移旧目录或历史文件。
 
-内置“哔哩哔哩工具包”提供 16 项只读检索、导出与媒体处理工具。在 **扩展 → 插件** 配置 `BILIBILI_COOKIE`，再在 AI 抽屉 Media 分组启用 `bilibili`。Cookie 只由宿主使用，不交给脚本。
+内置“哔哩哔哩工具包”提供 16 项只读检索、导出与媒体处理工具，在 **扩展 → 插件** 启用。
+默认使用 **设置 → 我的账号** 中的哔哩哔哩账号，与工具箱的哔哩哔哩共用登录，无需重复粘贴 Cookie。
+插件环境变量中的账号来源可显式改为“独立 Cookie”或“游客”；只有独立模式读取 `BILIBILI_COOKIE`，
+旧值不会在默认模式中自动启用。Cookie 仅由宿主使用，不交给脚本；切换来源不登出产品账号或浏览器。
 
 - 默认产物位于 Android 产物根下的 `bilibili/library/`，显式 `output_root` 优先；覆盖已有文件需要显式 `overwrite=true`。
 - `bilibili_user full=true` 保留 user 摘要，并按上游实际返回提供 profile。
 - 当前分段弹幕和 XML 均不是完整历史；`capture media=false` 不新建媒体目录，也不删除已有下载。
 - 媒体请求不向 CDN 发送 Cookie；证书错误、风控与 HTTP 拒绝会明确报告。
 
-工具与验收细节见 [Bilibili 专项](../TODO/bilibili_toolkit/index.md)。
+工具箱浏览、播放和下载见 [哔哩哔哩指南](bilibili_library.md)；工具与验收细节见 [Bilibili 专项](../TODO/bilibili_toolkit/index.md)。
 
 ## 办公文档套件
 

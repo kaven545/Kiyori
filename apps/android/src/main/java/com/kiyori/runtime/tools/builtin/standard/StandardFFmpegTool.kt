@@ -8,6 +8,7 @@ import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeRequestExceptio
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeResponse
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeTerminalState
 import com.ai.assistance.operit.core.tools.StringResultData
+import com.ai.assistance.operit.core.tools.defaultTool.standard.NativeNoReplaceCommit
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.model.ToolValidationResult
@@ -314,6 +315,7 @@ class StandardFFmpegConvertToolExecutor(private val context: Context) : ToolExec
                     commitFileAtomicallyWithoutReplacement(
                         stagedFile = stagedOutput,
                         targetFile = request.outputFile,
+                        commitWithoutReplacement = NativeNoReplaceCommit::commit,
                     )
 
                     ToolResult(

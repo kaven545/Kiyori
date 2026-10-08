@@ -1,9 +1,144 @@
 ---
-status: completed
-updated: 2026-09-18
+status: in_progress
+updated: 2026-10-08
 ---
 
 # 文档体系整理与开发入口优化
+
+## 2026-10-08 架构、文档与开发状态深度审查
+
+### 任务契约与基线
+
+- 目标：核对项目架构、文件命名与路径、README 和正式文档、构建检查与 GitHub 现状，修复有证据的问题并恢复可持续开发的清晰入口。
+- 范围：父仓维护内容与关键状态/资源调用链，固定子模块、当前待推送提交，以及暂停的 `D:\10_Project\Kiyori-flutter` 生成物和迁移备份的安全清理。
+- 非目标：没有必要性证据的拆分、批量重命名、依赖升级、稳定协议变化、设备操作、发行、启用 Actions、删除 Flutter 源码或用户数据。
+- 起点：`main@128232a162ed288e10b28158c5af8f2c2652ad5b`，工作区干净；`origin/main` 为 `6a6af6426c4b11a4fb63eb184a178b452aced49b`，本地领先两个身份迁移提交。terminal 固定 `3563bb08d35667b39f7cb04231f91d87f3e97bb7`，工作区干净。
+- 授权：本轮全部经验证的改动提交并正常推送 `main`；Flutter 只清理确认可再生成的缓存和垃圾；备份仅在已证明没有唯一内容或恢复用途时删除。
+- 恢复：源码与文档以起点和精确差异回溯，提交不重写历史；清理前核对绝对路径、Git 所属、reparse point、进程与唯一内容，私有配置、签名和固定输入单独保护。
+
+### 阶段方案与验收
+
+| 阶段 | 工作与影响面 | 验收与失败边界 | 状态 |
+| --- | --- | --- | --- |
+| 01 基线与审计 | 入口规则、九模块、main/compatibility、唯一 owner、构建与 CI、文档结构/引用、GitHub 元数据及凭据 | 源码和命令对照；自动检查不能证明设备交互或零缺陷 | 已完成 |
+| 02 问题修复 | 根据实际失败修复路径、README 双语与指南漂移；必要的源码根因修复与回归 | 不降低断言或扩大 baseline；保持现有接口与功能 | 实现与本地复验完成 |
+| 03 暂停项目清理 | Flutter 生成物、过期恢复输出；核对迁移 bundles 和未跟踪输入 | 路径清单、字节统计、清理前后 tracked blob/状态不变；不能删除唯一恢复材料 | 审核完成，删除受阻 |
+| 04 本地验证 | Python/Node/类型/构建逻辑检查、按风险 JVM/Lint、串行 Debug 与 APK | 实际报告、APK 元数据、签名及 16 KiB；现场边界保持待验证 | 已完成；现场待验证 |
+| 05 Git 与远端交付 | 审计本轮及两个既有提交、fresh clone、普通 push、数字 ID/ref/清洁状态复验 | 精确候选树、子模块可获取、本地/跟踪/远端一致；不强推或更改全局认证 | 元数据完成，候选待形成 |
+
+### README 变更说明
+
+- 目标读者：需要辨认当前主项目、安装和配置方式、已实现能力与限制的新用户及贡献者。
+- 变更理由：用户明确要求深度完善 README；近期音乐、哔哩哔哩和文档实现与旧概览、阶段表需要重新对照，过细操作应归入用户指南，历史发行信息应表达为稳定事实。
+- 权威来源：本轮核对 `CONTEXT.md`、Gradle/Manifest、ToolboxCatalog、音乐/哔哩哔哩/文档 owner、用户指南、构建入口及 GitHub API；仅写已经具备实现依据的能力并保留验收限制。
+- 排版验证：以本轮起点运行结构/链接检查，552 文件、0 问题；中英文 1280 px 与 390 px
+  离线预览四视图无页面横向溢出、无失效本地图片/页内锚点、表格列数一致。中文 24 个、英文
+  21 个不同页内目标分别实际点击验证；审阅头部、新增能力表、安装、源码构建与 FAQ 截图，
+  窄屏表格换行、代码在块内滚动。远程徽章未请求；本地 GFM 内容预览不代替 GitHub 线上视觉验收。
+- 双语核对：逐节核对主项目/暂停项目、能力表、历史附件包名、模型与扩展配置、权限、服务/DRM
+  限制、构建、数据迁移、统计和重看引导入口。两版事实一致；英文链接至中文详细指南的限制已说明。
+
+### 发现、修复与方案选择
+
+| 优先级 | 已确认的问题 | 本轮方案与影响入口 | 验收与保留边界 |
+| --- | --- | --- | --- |
+| P1 | 媒体 helper 的 Java `ATOMIC_MOVE` 不能保证拒绝既有目标，预检查和同进程锁不覆盖外部竞争；`File.exists()` 漏掉悬空链接 | `AtomicFileCommit` 接收必填提交能力，两个 runtime caller 绑定既有 `NativeNoReplaceCommit`；拒绝暂存符号链接和任何已占用目标 | 8 项主机用例覆盖成功、已存在、并发、预检查后的竞争、悬空链接、不支持/输入边界；Android JNI 现场仍待验证 |
+| P1 | `MainActivity` 日志记录完整 GitHub OAuth 回调，可能持久化 code/state | 保留事件诊断，移除 URI 内容，不改变 OAuth 解码与 pending owner | 源码差异审阅和全量 JVM/架构；不以静态检查替代真实 OAuth 账号验收 |
+| P1 | 文件打开的持久化权限参数可能为 0，且现行 Lint 不通过 | 同时要求已授予 PERSISTABLE/READ，只请求已授予的 READ 常量 | Lint/编译；提供方拒绝仍沿用原临时权限，SAF/OEM 现场待验证 |
+| P1 | AndroidTest 实现旧版自然结束回调 | 补 `loadCommandId`，不改稳定 AIDL、生产顺序或断言 | AndroidTest Kotlin/Java 编译；未在设备执行 |
+| P1 | 完整矩阵出现 10 条现行 Lint 错误 | 补六语言哔哩 36 条和五语言备份提示，修条件块、权限参数和未使用约束的播放器容器 | 不改 baseline 内容；翻译占位符/换行核验、最终 Lint，母语审校和设备展示待验证 |
+| P2 | `music` 工具/参数描述未满足现有双语元数据合同 | 仅调整元数据并由既有 tsc/生产同步生成两处分发 JS | 运行逻辑正文相同，分发字节相同；既有 JVM 元数据测试复验 |
+| P2 | Node/TS 测试读取迁移前路径；指南命令留有旧 `app`/`web-chat` 入口 | 修音乐桥、ToolPkg Kotlin 路径、`extensions/types`，同步 CI/开发/ADB 两语命令 | Node 297 项、类型检查；真实 WSL 发行版核对后运行，不用 skip 掩盖环境错误 |
+| P2 | README 缺已接入领域且英文漏统计与重看引导；用户指南对 Bilibili 账号来源说明已过期 | 概览集中新增音乐/文档/哔哩，细节留指南；默认产品账号、显式独立/游客模式按当前 owner 说明 | 双语、链接和离线渲染；能力与格式限制同步 |
+| P2 | 已提交路径迁移改变 baseline 位置，但 checksum 未同步 | 比较迁移前后 2993 条诊断，仅 1477 个文件位置变化后同步校验摘要 | 3 项归一化回归通过；不新增抑制、扩大 baseline 或声称历史债务已消失 |
+| P2 | 原生 GitHub 缺简介/入口，Flutter 简介未表达暂停 | 更新两仓 description/homepage/topics，核对数字 ID 和主项目链接 | 保持 private、main、未 archived；Actions 禁用、历史 Release 不替换 |
+
+原子提交比较过三个实际方案：保留 Java 移动无法满足跨进程不覆盖；在 platform 直接调用 runtime
+JNI 会倒置依赖；新建 native 实现又会复制已有原语。必填能力注入同时满足已有架构与提交语义，
+不提供默认实现、普通移动或复制回退。保证作用于提交点，不承诺阻止发布后其他进程修改文件。
+
+### 架构、路径与后续开发顺序
+
+九个 Android 模块、`buildSrc` 的任务职责、main/compatibility 双 source set、固定 terminal gitlink
+与可选 hotbuild 子模块均有真实消费者。核对 4951 个已跟踪路径，没有大小写碰撞或 Windows
+尾部空格/点等无效名称；现行工具指南中剩余 `app/src` 命中为外部 MNN 源码位置，不能批量替换。
+Browser、Player、Download、DocumentWorkspace、账号、权限和产物路径继续复用原 owner。
+目录整理已落地，不再为视觉整齐移动稳定源码/协议，也不建立第二运行时或空模块。
+
+1. 本轮闭合已复现错误、文档漂移和候选交付；源码恢复点为本轮起点 SHA，后续通过修复或 revert
+   提交回滚，不重写历史。生成 music 分发文件必须随元数据一起恢复。
+2. 现场优先验证文件冲突不覆盖、M3U8/转换、SAF 授权与两应用身份并存，随后覆盖媒体触摸/解码、
+   文档格式、大字体、TalkBack 与真实账号。沿用各领域专项 `verification_pending`，结果写入其 owner。
+3. 历史 Lint/本地化债务按可复现问题独立消除。依赖提示不构成本轮升级理由；API 协议所需 AES/ECB、
+   绝对窗口坐标的 LEFT/RIGHT 与应用级 singleton Context 应先核对语义，不为消除警告改变兼容行为。
+   未使用资源要核对反射/动态消费者后才删除，700 条 strings 缺失统计不能通过占位翻译或降低检查闭合。
+4. 远端 Actions 目前禁用，启用与真实冷缓存 CI、Apple/Linux、发行签名分别需要对应授权和验收。
+   本轮 main 推送与本地测试不把这些事项整理成已完成。
+
+### Flutter 与迁移备份清理
+
+- Flutter 26 个被忽略目标共 `82049105066` bytes（约 76.41 GiB）、130539 个常规文件及
+  36 个 reparse link，无嵌套 `.git`；包括 Dart/Gradle/Rust/平台 ephemeral、build、artifacts 与历史 work。
+  没有 tracked 内容，保留源码、历史、锁文件、`local.properties` 和全局工具缓存；清理前无相关活动工具。
+- 备份共 `28037755186` bytes（约 26.11 GiB）。三 bundle 的 49/9/3 refs 完整对象图在本地可读，
+  Codex checkpoint 是 tree；20 个固定 native 输入全部与当前 SHA-256 相同，本地配置和受管理签名一致。
+  没有发现唯一恢复材料；删除的最后条件是原生成功推送和三仓 ref/候选复验。
+- 批量清理、精确 `.dart_tool` 单目标递归删除，以及不递归的单个 ignored `Generated.xcconfig`
+  删除均被自动审批拒绝，返回 `blocked by policy`，未提供更细原因。更低风险的单文件操作仍被拒绝后
+  停止删除尝试，当前实际删除数为 0，磁盘空间尚未释放。已将精确清单和默认预览的
+  `work/health-audit-20261008/cleanup-reviewed.ps1` 留在本地；脚本检查 HEAD、Git 内容、路径祖先、
+  活动进程、nested Git 和签名/输入，逐节点删除且不跟随链接。该入口仅通过 PowerShell 解析检查，
+  未执行删除、不进入 Git；用户本机执行前仍需复核本轮后是否出现新的文件或活动进程。
+
+### 当前事实与待解决项
+
+已审阅 `MainActivity` 的本轮两项行为修复：不把 OAuth 回调 URI（可能含 code/state）写入日志；
+文件打开只有同时取得可持久化和读取授权才请求持久化读取权限，拒绝提供方保留原临时访问行为。
+主题宿主、路由 owner、组件身份与 import 依赖未改变，`ARCH042` 受保护源码摘要同步到这份已审阅差异，
+完整架构复验 `phase=m03` 通过；没有删除或放松任何规则。
+
+2026-10-08：正式准备与完整架构复验通过；GitHub 原生仓库 private、默认 `main`、Actions 禁用。
+本轮已补简介、文档主页与主题，Flutter 简介明确暂停并指向唯一主项目，数字 ID 保持。
+环境 Token 仅有 `repo`，同账号既有 keyring 包含 `workflow`；本轮推送使用单次进程的既有凭据，保持全局认证配置。
+Flutter `main@825b43c` 干净且同步，保持暂停；迁移备份含 Git bundle、配置和签名，唯一内容核对已完成，
+待原生推送/三仓最终 ref 验收后才满足删除最后条件；执行平台删除拒绝仍未解除。
+此前迁移的设备并存、外部 OAuth 登记和 Apple/Linux 运行验收仍保持原边界。
+
+### 本轮本地验证与制品
+
+2026-10-08（Asia/Shanghai），原始报告保留于 ignored 的 `work/health-audit-20261008/`：
+
+- Python 全量 418 项、3 skipped、0 失败；Office 287 项通过；Node 全量 297 项，296 passed、
+  1 skipped、0 失败。PTY 场景在实际 `Ubuntu-26.04` 中执行，不以跳过替代环境验收。
+- ToolPkg 类型、WebChat 类型/构建/资产同步、music 类型与生产同步通过。music 的 TS/JS 运行正文
+  未改变，两处分发 JS 逐字节相同，SHA-256 为
+  `e0c587a0aac292309db6e7827312952445d7fb86e36a58583fa79aaf1eed5a35`。
+- 首轮全模块 Gradle 暴露 music 元数据、旧 AndroidTest 签名与 10 条现行 Lint 错误并退出 1；
+  已修根因。其余八个 Android 模块的编译/Lint 与 buildSrc/terminal 结果没有被首轮 app 失败覆盖。
+  修复后 app JVM、AndroidTest Kotlin/Java 编译与 Lint 聚合为 `BUILD SUCCESSFUL in 36m 27s`，
+  343 tasks（26 executed、317 up-to-date）。App JVM XML 为 647 suites / 4146 tests，
+  0 failures / 0 errors / 6 skipped；原子提交 8 项全部通过。terminal 为 92 项、2 skipped，
+  buildSrc 为 19 项通过。AndroidTest 只编译，未在设备执行。
+- 最终 App Lint 为 0 未过滤 errors、107 warnings、2 hints；baseline 过滤 905 errors、
+  1962 warnings、123 hints，另有 3 条旧记录不再出现。baseline 内容未扩大或新增；历史债务
+  仍存在。未过滤警告包括 38 条版本建议、31 条 KTX、19 条资源与 19 条平台/Compose 等诊断；
+  需要独立核对协议、动态消费者和生命周期后处理，不以依赖升级或抑制掩盖。
+- 最终标准 Debug 为 `:app:assembleDebug --no-daemon --console=plain`，
+  `BUILD SUCCESSFUL in 1m 21s`，239 tasks（26 executed、213 up-to-date）；唯一 launcher、
+  脚本代理和播放器打包检查通过。Gradle 弃用提示仍可见，不表示 Gradle 10 兼容。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，生成时间
+  `2026-10-08 22:21:51 +08:00`，`587392521` bytes，SHA-256：
+  `f8282061d19a7744c56706c63067e429f4ade2a3d3cd7c3d92b075e465abad34`。
+  `aapt` 确认 Kiyori / `com.kiyori` / 45 / 0.1.0 / minSdk 26 / targetSdk 36；
+  `apksigner` 确认 V2 单 Debug signer，`zipalign -c -P 16 -v 4` 通过。
+  5835 个 ZIP 成员 CRC 正常、无重复；68 个 `.so` 与 shell launcher 均为 AArch64，
+  69 个 ELF 的 `PT_LOAD` 至少 16 KiB；必需 fileops/ripgrep/shell 与 music 分发检查通过。
+  NDK `llvm-readelf` 独立复核全部 69 个 ELF、206 个 LOAD 段，最小对齐 `0x4000`。
+- 正式准备、完整架构、文档 552 文件/0 问题、`git fsck` 与差异格式检查通过。候选提交树、
+  新鲜克隆和最终远端 ref 在形成提交后单独记录，不能以工作区检查替代。
+
+设备、真实账号/服务、OEM/触控/无障碍、Apple/Linux、Release 与远端 Actions 未由本轮执行；
+沿用各专项 `verification_pending`，不宣称未经测量的性能改善或全部历史缺陷已解决。
 
 ## 2026-09-17 优化轮次接续验收
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bilibili_title">Bilibili</string>
+    <string name="bilibili_description">Recomendaciones, vídeos populares, anime, cine y tu biblioteca</string>
+    <string name="bilibili_bangumi_title">Anime de Bilibili</string>
+    <string name="bilibili_bangumi_description">Calendario de estrenos, búsqueda de anime y reproducción integrada</string>
+    <string name="bilibili_library_title">Vídeos de Bilibili</string>
+    <string name="bilibili_library_description">Contenido de la cuenta y descargas de vídeo, audio y subtítulos</string>
+</resources>

@@ -3277,6 +3277,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="backup_room_db_files">Pangkalan data</string>
     <string name="backup_room_db_title">Pangkalan data (sandaran automatik + manual)</string>
     <string name="backup_room_db_subtitle">Sandaran harian pangkalan data Room SQLite, maksimum %1$d salinan (sandaran lama akan dipadam secara automatik jika melebihi)</string>
+    <string name="backup_room_db_storage_policy">Lokasi: %1$s\nTidak mengikut direktori eksport. Mematikan sandaran automatik mengekalkan fail sedia ada dan masih membenarkan sandaran manual. Sandaran mungkin mengandungi perbualan; semak sebelum berkongsi.</string>
     <string name="backup_room_db_enable_daily">Sandaran automatik harian</string>
     <string name="backup_room_db_enable_daily_desc">Hasilkan 1 fail sandaran pangkalan data setiap hari (room_db_backup_YYYY-MM-DD.zip)</string>
     <string name="backup_room_db_backup_now">Sandar sekarang</string>

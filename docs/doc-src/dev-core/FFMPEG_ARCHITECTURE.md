@@ -1059,7 +1059,10 @@ host ASan/UBSan 的 `320x240 / 1280x720 × default/1/2/4 threads` 共 `20/20` �
 12. 每个公开 family 只映射一个 qualified encoder；
 13. 不在执行失败后改变 encoder、执行通道或命令；
 14. 简化转换只提交通过 FFprobe profile、pixel format、container、stream 和分辨率回读的输出；
-15. 简化转换不覆盖最终目标，临时输出与最终目标位于同一目录并以原子移动提交；
+15. 简化转换不覆盖最终目标，临时输出与最终目标位于同一目录，通过既有
+    `NativeNoReplaceCommit` 的 `renameat2(RENAME_NOREPLACE)` 原子提交；platform helper
+    接收必填能力并检查非空常规暂存文件和无跟随目标占用，不引入反向 runtime 依赖；
+    提交期间外部进程创建的目标也必须保留，不支持时明确失败；
 16. Binder payload、单日志和日志目录都必须有显式上限；
 17. source AAR、candidate、product AAR 和 APK 之间可追溯；
 18. Android 两套 FFmpeg major/source upgrade 成对 promotion；FFmpegKit patch-level promotion 必须验证

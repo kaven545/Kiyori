@@ -308,7 +308,7 @@ Linux / macOS：
 
 .\.venv\Scripts\python.exe -B ci\script\build_ffmpegkit_native_closure.py `
   --repository . `
-  --distribution Ubuntu-22.04 `
+  --distribution "<verified-wsl-distribution>" `
   --linux-user <wsl-user> `
   --work-root <wsl-work-root> `
   --android-ndk <wsl-ndk-r29-path> `
@@ -326,6 +326,9 @@ Linux / macOS：
   --expected-mpv-sha256 f52aca6f35c651be7aab55f2efe6b5f40180d1ebaeb1404cc446470bf8deb6a4 `
   --expected-ffmpegkit-sha256 7e6b4c20a93dfb3b90bc7f3c5d724cf657b70e2469ea4f2b1110396a8d345394
 ```
+
+WSL 发行版先通过 `wsl --list --quiet` 实时核对，再替换上述参数；该环境还需按 native closure
+合同准备 Linux 工具链与输入，不能只复制历史机器上的发行版名称。
 
 若 mpv 产品 AAR 保持固定哈希、只晋级经过审计的 FFmpegKit patch-level closure：
 

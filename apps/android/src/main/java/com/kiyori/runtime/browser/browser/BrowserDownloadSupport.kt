@@ -16,6 +16,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.core.application.ActivityLifecycleManager
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeClient
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeTerminalState
+import com.ai.assistance.operit.core.tools.defaultTool.standard.NativeNoReplaceCommit
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadItem
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadPromptState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadRuntimeCoordinator
@@ -1435,6 +1436,7 @@ internal class BrowserDownloadManager private constructor(
                 commitFileAtomicallyWithoutReplacement(
                     stagedFile = completedTemporaryOutput,
                     targetFile = outputFile,
+                    commitWithoutReplacement = NativeNoReplaceCommit::commit,
                 )
                 completedOutput = outputFile
                 // The task-record switch is the commit point. The source package must remain

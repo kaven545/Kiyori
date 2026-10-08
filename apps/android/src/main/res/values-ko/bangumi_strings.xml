@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bilibili_title">빌리빌리</string>
+    <string name="bilibili_description">추천, 인기 영상, 애니메이션, 영화 및 내 콘텐츠</string>
+    <string name="bilibili_bangumi_title">빌리빌리 애니메이션</string>
+    <string name="bilibili_bangumi_description">방영 일정, 애니메이션 검색 및 내장 재생</string>
+    <string name="bilibili_library_title">빌리빌리 동영상</string>
+    <string name="bilibili_library_description">계정 콘텐츠와 동영상, 오디오 및 자막 다운로드</string>
+</resources>

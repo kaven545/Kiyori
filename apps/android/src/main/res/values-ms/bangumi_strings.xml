@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bilibili_title">Bilibili</string>
+    <string name="bilibili_description">Cadangan, video popular, anime, filem dan koleksi anda</string>
+    <string name="bilibili_bangumi_title">Anime Bilibili</string>
+    <string name="bilibili_bangumi_description">Jadual tayangan, carian anime dan main balik terbina dalam</string>
+    <string name="bilibili_library_title">Video Bilibili</string>
+    <string name="bilibili_library_description">Kandungan akaun serta muat turun video, audio dan sari kata</string>
+</resources>

@@ -1,6 +1,6 @@
-import type { ComposeNodeFactory, AlertDialogProps, DialogProps } from "../../examples/types/compose-dsl";
-import type { JavaBridgeApi, JavaBridgePackage, JavaBridgeClass } from "../../examples/types/java-bridge";
-import "../../examples/types/index";
+import type { ComposeNodeFactory, AlertDialogProps, DialogProps } from "../../extensions/types/compose-dsl";
+import type { JavaBridgeApi, JavaBridgePackage, JavaBridgeClass } from "../../extensions/types/java-bridge";
+import "../../extensions/types/index";
 
 declare const alert: ComposeNodeFactory<AlertDialogProps>;
 declare const dialog: ComposeNodeFactory<DialogProps>;

@@ -144,8 +144,8 @@ git submodule update --init --recursive libraries/terminal
 WebChat：
 
 ```bash
-npm --prefix web-chat ci --no-audit --no-fund
-npm --prefix web-chat run typecheck
+npm --prefix apps/web-chat ci --no-audit --no-fund
+npm --prefix apps/web-chat run typecheck
 npm run build:webchat
 ```
 

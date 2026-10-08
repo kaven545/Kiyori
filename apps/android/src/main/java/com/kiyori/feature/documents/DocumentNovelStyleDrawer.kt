@@ -234,8 +234,9 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
         Text(display, style = MaterialTheme.typography.labelMedium)
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!separateLabel)
-        Text(label, Modifier.width(44.dp), fontSize = 14.sp, maxLines = 1)
+        if (!separateLabel) {
+            Text(label, Modifier.width(44.dp), fontSize = 14.sp, maxLines = 1)
+        }
         IconButton({ set(value - 1, false) }, enabled = value > bounds.first, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Outlined.Remove, "减小$label", modifier = Modifier.size(18.dp))
         }

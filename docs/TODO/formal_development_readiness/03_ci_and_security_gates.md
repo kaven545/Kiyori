@@ -16,9 +16,18 @@ app 的 compile SDK 为 37，因此 Android Build 与 PR Check 均显式安装
 
 生产 ToolPkg 不再由 workflow 同步到 `apps/android/src/main/assets/packages/`。Android 构建和完整 Android PR 检查统一由 Gradle 从生产白名单生成资产；测试专用 ToolPkg 仍可由测试同步流程准备，不能混入生产源码 assets。
 
-## 当前远端状态
+## 远端状态与验证边界
 
 2026-07-23 核对 `Kiyori-CN/Kiyori` 时，三个 workflow 文件均为 active，但仓库级 GitHub Actions 权限为 `enabled=false`。`main` 的推送事件已经到达 GitHub，Actions run 与 commit check 仍为 0；这属于远端仓库设置问题，不是 workflow 的 branch 或 path 条件未命中。
+
+2026-10-08 通过 GitHub API 重新核对数字 ID `1307864617`：仓库为 private、默认 `main`，
+三个已提交 workflow 均为 active，仓库 Actions 仍为 `enabled=false`。本地构建不能表述为
+远端 CI 通过。大型办公输入和固定 player AAR 的 runner 供应还需要配置及真实执行，见
+[CI 指南](../../../ci/README.md#android-依赖)。本轮不启用 Actions 或发布制品。
+
+包含 workflow 差异的正常推送需要相应凭据权限。环境 Token 可能优先于同账号的 keyring
+凭据；诊断时只检查权限和来源，不打印 Token。可在单次 Git 进程使用本机已有的相应授权，
+不通过删除工作流差异、强推或全局认证改动掩盖权限不足。
 
 重新启用 Actions 会改变远端仓库状态并消耗 CI 资源，必须由仓库所有者明确授权。启用后应先手动运行 Android Build，再推送一个只含允许范围的候选提交，分别确认 `workflow_dispatch` 与 `push/main` 路径。
 

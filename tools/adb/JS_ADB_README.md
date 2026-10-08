@@ -122,7 +122,7 @@ The single-file executors only push one JS file, so this repo also provides dire
 
 Windows:
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\util\ttscleaner\main.js run "{}"
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\util\ttscleaner\ttscleaner.js run "{}"
 ```
 
 Linux/macOS:
@@ -133,8 +133,8 @@ Linux/macOS:
 More realistic examples:
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\defaultTool\standard\browser\main.js run "{}"
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\defaultTool\standard\browser\main.js run "{}"
 ```
 
 You can still pass inline JSON directly. The scripts now write that JSON into a temporary file and push it to the device, which avoids the old `adb shell am broadcast --es params ...` quoting breakage. On PowerShell, prefer single-quoted JSON like `'{"param1":"value1"}'` or use `@params.json`.
@@ -310,7 +310,7 @@ Use it for:
 Most common usage:
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
 ```
 
 Call format:
@@ -411,7 +411,7 @@ Recommended shape:
 Then call it with:
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js <your_entry_relative_path> run "{}"
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js <your_entry_relative_path> run "{}"
 ```
 
 This is best for:
@@ -542,7 +542,7 @@ Typical use cases:
 Use `execute_js_dir.*` when the entry file depends on sibling modules or you are running material under `apps/android/src/androidTest/js`.
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\script_mode_contract\return_object.js run "{}"
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\script_mode_contract\return_object.js run "{}"
 ```
 
 ### 3. Direct sandbox snippet probe
@@ -564,7 +564,7 @@ tools\adb\execute_js.bat examples\my_script.js main @params.json
 ### 2. Run one `androidTest/js` directory-based test entry
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
 ```
 
 ### 3. Run one top-level script-mode probe

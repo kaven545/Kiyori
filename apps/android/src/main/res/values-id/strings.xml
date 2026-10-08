@@ -3319,6 +3319,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="backup_room_db_files">Basis Data</string>
     <string name="backup_room_db_title">Basis Data (Cadangan Otomatis + Manual)</string>
     <string name="backup_room_db_subtitle">Cadangkan basis data Room SQLite setiap hari, maksimal %1$d cadangan (cadangan lama akan dihapus otomatis jika melebihi)</string>
+    <string name="backup_room_db_storage_policy">Lokasi: %1$s\nTidak mengikuti direktori ekspor. Menonaktifkan pencadangan otomatis tetap menyimpan file yang ada dan memungkinkan pencadangan manual. Cadangan mungkin berisi percakapan; periksa sebelum dibagikan.</string>
     <string name="backup_room_db_enable_daily">Cadangan Otomatis Harian</string>
     <string name="backup_room_db_enable_daily_desc">Buat 1 file cadangan basis data setiap hari (room_db_backup_YYYY-MM-DD.zip)</string>
     <string name="backup_room_db_backup_now">Cadangkan Sekarang</string>

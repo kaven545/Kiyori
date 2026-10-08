@@ -14,33 +14,51 @@
     "tools": [
         {
             "name": "help",
-            "description": "开始使用音乐能力前阅读流程、状态和错误恢复说明。",
+            "description": {
+                "zh": "开始使用音乐能力前阅读流程、状态和错误恢复说明。",
+                "en": "Read the workflow, playback states and error recovery before using music tools."
+            },
             "parameters": []
         },
         {
             "name": "capabilities",
-            "description": "读取已启用音源的平台/音质能力与当前音质；不返回私有音源链接，不修改配置。",
+            "description": {
+                "zh": "读取已启用音源的平台/音质能力与当前音质；不返回私有音源链接，不修改配置。",
+                "en": "Read enabled source platforms, quality capabilities and selected quality without exposing private source URLs or changing settings."
+            },
             "parameters": []
         },
         {
             "name": "search",
-            "description": "按歌名、歌手或专辑搜索歌曲。返回 track_ref；核对歌手/专辑/版本后再播放，不自动选择首项。搜索不会改变用户的搜索页面；遵循原搜索历史偏好。",
+            "description": {
+                "zh": "按歌名、歌手或专辑搜索歌曲。返回 track_ref；核对歌手/专辑/版本后再播放，不自动选择首项。搜索不会改变用户的搜索页面；遵循原搜索历史偏好。",
+                "en": "Search by song, artist or album. Returns track_ref; verify artist, album and version before playback. Does not select the first match or change the search page; follows existing history preferences."
+            },
             "parameters": [
                 {
                     "name": "query",
-                    "description": "1..200 字符关键词",
+                    "description": {
+                        "zh": "1..200 字符关键词",
+                        "en": "Keyword with 1..200 characters."
+                    },
                     "type": "string",
                     "required": true
                 },
                 {
                     "name": "platform",
-                    "description": "wy 网易云(默认)/tx QQ/kg 酷狗/kw 酷我/mg 咪咕",
+                    "description": {
+                        "zh": "wy 网易云(默认)/tx QQ/kg 酷狗/kw 酷我/mg 咪咕",
+                        "en": "wy NetEase (default), tx QQ, kg Kugou, kw Kuwo or mg Migu."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "page",
-                    "description": "1..1000 页，后续页使用 next_page",
+                    "description": {
+                        "zh": "1..1000 页，后续页使用 next_page",
+                        "en": "Page 1..1000; continue using next_page."
+                    },
                     "type": "number",
                     "required": false
                 }
@@ -48,29 +66,44 @@
         },
         {
             "name": "library",
-            "description": "读取收藏、播放历史、自建列表或列表歌曲。不修改曲库；本地歌曲若已在列表/队列中也可取得引用。",
+            "description": {
+                "zh": "读取收藏、播放历史、自建列表或列表歌曲。不修改曲库；本地歌曲若已在列表/队列中也可取得引用。",
+                "en": "Read favorites, playback history, user lists or list tracks without changing the library. Local tracks already in a list or queue can also provide references."
+            },
             "parameters": [
                 {
                     "name": "collection",
-                    "description": "favorites(默认)/history/playlists/playlist",
+                    "description": {
+                        "zh": "favorites(默认)/history/playlists/playlist",
+                        "en": "favorites (default), history, playlists or playlist."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "list_id",
-                    "description": "collection=playlist 时必填，使用 playlists 返回的 ID",
+                    "description": {
+                        "zh": "collection=playlist 时必填，使用 playlists 返回的 ID",
+                        "en": "Required for collection=playlist; use an ID returned by playlists."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "offset",
-                    "description": "从 0 开始，续页使用 next_offset",
+                    "description": {
+                        "zh": "从 0 开始，续页使用 next_offset",
+                        "en": "Zero-based offset; continue using next_offset."
+                    },
                     "type": "number",
                     "required": false
                 },
                 {
                     "name": "limit",
-                    "description": "1..50，默认 20",
+                    "description": {
+                        "zh": "1..50，默认 20",
+                        "en": "1..50 entries, default 20."
+                    },
                     "type": "number",
                     "required": false
                 }
@@ -78,23 +111,35 @@
         },
         {
             "name": "play",
-            "description": "用已返回的 track_ref 替换音乐队列并开始播放；只在用户要求播放时调用。接受不代表出声，随后查询 status，不重试 play 来轮询。不改变音源、音质、模式和音量。",
+            "description": {
+                "zh": "用已返回的 track_ref 替换音乐队列并开始播放；只在用户要求播放时调用。接受不代表出声，随后查询 status，不重试 play 来轮询。不改变音源、音质、模式和音量。",
+                "en": "Replace the music queue with returned track_refs and start only when requested. Acceptance does not mean audible playback; query status instead of repeating play. Keeps source, quality, repeat and volume settings."
+            },
             "parameters": [
                 {
                     "name": "track_refs",
-                    "description": "1..50 个 track_ref 的数组；不可编造歌曲身份",
+                    "description": {
+                        "zh": "1..50 个 track_ref 的数组；不可编造歌曲身份",
+                        "en": "1..50 track_ref values returned by a query; do not invent track identities."
+                    },
                     "type": "array",
                     "required": true
                 },
                 {
                     "name": "start_index",
-                    "description": "起播下标，从 0 开始",
+                    "description": {
+                        "zh": "起播下标，从 0 开始",
+                        "en": "Zero-based index of the first track to play."
+                    },
                     "type": "number",
                     "required": false
                 },
                 {
                     "name": "expected_entry_id",
-                    "description": "可选，要求当前曲目仍为此 entry_id，否则失败",
+                    "description": {
+                        "zh": "可选，要求当前曲目仍为此 entry_id，否则失败",
+                        "en": "Optional current entry identity check; provide for commands based on observed playback state."
+                    },
                     "type": "string",
                     "required": false
                 }
@@ -102,23 +147,35 @@
         },
         {
             "name": "enqueue",
-            "description": "把歌曲引用追加队列；next=true 插到当前曲目之后。仅加入队列，不自动播放；空队列可用 control resume 开始。",
+            "description": {
+                "zh": "把歌曲引用追加队列；next=true 插到当前曲目之后。仅加入队列，不自动播放；空队列可用 control resume 开始。",
+                "en": "Append track references; next=true inserts after the current entry. Does not start playback automatically; use control resume for an empty queue."
+            },
             "parameters": [
                 {
                     "name": "track_refs",
-                    "description": "1..50 个查询返回的 track_ref",
+                    "description": {
+                        "zh": "1..50 个查询返回的 track_ref",
+                        "en": "1..50 track_ref values returned by a query; do not invent track identities."
+                    },
                     "type": "array",
                     "required": true
                 },
                 {
                     "name": "next",
-                    "description": "是否下一首播放，默认 false",
+                    "description": {
+                        "zh": "是否下一首播放，默认 false",
+                        "en": "Insert after the current entry, default false."
+                    },
                     "type": "boolean",
                     "required": false
                 },
                 {
                     "name": "expected_entry_id",
-                    "description": "可选当前条目身份校验",
+                    "description": {
+                        "zh": "可选当前条目身份校验",
+                        "en": "Optional current entry identity check; provide for commands based on observed playback state."
+                    },
                     "type": "string",
                     "required": false
                 }
@@ -126,35 +183,53 @@
         },
         {
             "name": "lyrics",
-            "description": "读取歌曲原文或翻译歌词，不需要先播放。首次用 track_ref 或省略以读取当前歌曲；返回歌词快照 lyric_ref。续页只传 lyric_ref 和 next_offset，可完整取回长歌词，切歌不影响快照。",
+            "description": {
+                "zh": "读取歌曲原文或翻译歌词，不需要先播放。首次用 track_ref 或省略以读取当前歌曲；返回歌词快照 lyric_ref。续页只传 lyric_ref 和 next_offset，可完整取回长歌词，切歌不影响快照。",
+                "en": "Read original or translated lyrics without starting playback. Start with track_ref or the current song; continue using the returned lyric_ref and next_offset. The snapshot remains unchanged when the song changes."
+            },
             "parameters": [
                 {
                     "name": "track_ref",
-                    "description": "首次读取的歌曲引用，与 lyric_ref 互斥",
+                    "description": {
+                        "zh": "首次读取的歌曲引用，与 lyric_ref 互斥",
+                        "en": "Initial track reference; mutually exclusive with lyric_ref."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "lyric_ref",
-                    "description": "已返回的歌词快照，5 分钟内有效；续页必须传",
+                    "description": {
+                        "zh": "已返回的歌词快照，5 分钟内有效；续页必须传",
+                        "en": "Returned lyrics snapshot, valid for 5 minutes; required when continuing."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "kind",
-                    "description": "original(默认)/translation；不生成缺失翻译",
+                    "description": {
+                        "zh": "original(默认)/translation；不生成缺失翻译",
+                        "en": "original (default) or translation; does not create missing translations."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "offset",
-                    "description": "默认 0；续页使用 next_offset",
+                    "description": {
+                        "zh": "默认 0；续页使用 next_offset",
+                        "en": "Default 0; continue using next_offset."
+                    },
                     "type": "number",
                     "required": false
                 },
                 {
                     "name": "limit",
-                    "description": "256..8000 字符，默认 4000",
+                    "description": {
+                        "zh": "256..8000 字符，默认 4000",
+                        "en": "256..8000 characters, default 4000."
+                    },
                     "type": "number",
                     "required": false
                 }
@@ -162,22 +237,34 @@
         },
         {
             "name": "status",
-            "description": "读取唯一播放器当前事实。resolving/buffering 不代表已出声；error 明确失败；suspended 表示运行时未被音乐占用。不要重复 play 轮询。",
+            "description": {
+                "zh": "读取唯一播放器当前事实。resolving/buffering 不代表已出声；error 明确失败；suspended 表示运行时未被音乐占用。不要重复 play 轮询。",
+                "en": "Read facts from the shared player. Resolving/buffering does not prove audible playback; error indicates failure and suspended means music does not own playback. Do not poll by repeating play."
+            },
             "parameters": []
         },
         {
             "name": "queue",
-            "description": "分页读取音乐队列与当前状态。entry_id 区分重复歌曲；select/remove 使用该 ID，不使用易变的数组下标。",
+            "description": {
+                "zh": "分页读取音乐队列与当前状态。entry_id 区分重复歌曲；select/remove 使用该 ID，不使用易变的数组下标。",
+                "en": "Read a page of queue entries and current state. entry_id distinguishes duplicates; use it for select/remove rather than a changing array index."
+            },
             "parameters": [
                 {
                     "name": "offset",
-                    "description": "从 0 开始，续页使用 next_offset",
+                    "description": {
+                        "zh": "从 0 开始，续页使用 next_offset",
+                        "en": "Zero-based offset; continue using next_offset."
+                    },
                     "type": "number",
                     "required": false
                 },
                 {
                     "name": "limit",
-                    "description": "1..50，默认 20",
+                    "description": {
+                        "zh": "1..50，默认 20",
+                        "en": "1..50 entries, default 20."
+                    },
                     "type": "number",
                     "required": false
                 }
@@ -185,41 +272,62 @@
         },
         {
             "name": "control",
-            "description": "控制当前音乐。pause/resume/stop/next/previous/select/remove/seek/volume/repeat；暂停或停止不操作视频。恢复/选曲/切歌可显式抢回音乐运行时。",
+            "description": {
+                "zh": "控制当前音乐。pause/resume/stop/next/previous/select/remove/seek/volume/repeat；暂停或停止不操作视频。恢复/选曲/切歌可显式抢回音乐运行时。",
+                "en": "Control music with pause/resume/stop/next/previous/select/remove/seek/volume/repeat. Pause/stop does not affect video. Resume, select or track changes explicitly reclaim playback for music."
+            },
             "parameters": [
                 {
                     "name": "command",
-                    "description": "控制命令",
+                    "description": {
+                        "zh": "控制命令",
+                        "en": "Music control command."
+                    },
                     "type": "string",
                     "required": true
                 },
                 {
                     "name": "entry_id",
-                    "description": "select/remove 必填，来自 queue",
+                    "description": {
+                        "zh": "select/remove 必填，来自 queue",
+                        "en": "Required for select/remove; use an ID returned by queue."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "expected_entry_id",
-                    "description": "可选；seek/next 等根据旧状态决策时建议提供",
+                    "description": {
+                        "zh": "可选；seek/next 等根据旧状态决策时建议提供",
+                        "en": "Optional current entry identity check; provide for commands based on observed playback state."
+                    },
                     "type": "string",
                     "required": false
                 },
                 {
                     "name": "position_ms",
-                    "description": "seek 必填，非负整数，不能超过时长",
+                    "description": {
+                        "zh": "seek 必填，非负整数，不能超过时长",
+                        "en": "Required for seek; nonnegative integer not exceeding the duration."
+                    },
                     "type": "number",
                     "required": false
                 },
                 {
                     "name": "volume",
-                    "description": "volume 必填，0..1 有限数字",
+                    "description": {
+                        "zh": "volume 必填，0..1 有限数字",
+                        "en": "Required for volume; finite number from 0 to 1."
+                    },
                     "type": "number",
                     "required": false
                 },
                 {
                     "name": "repeat",
-                    "description": "repeat 必填：off 顺序/one 单曲循环/all 列表循环/shuffle 随机/single 单曲一次",
+                    "description": {
+                        "zh": "repeat 必填：off 顺序/one 单曲循环/all 列表循环/shuffle 随机/single 单曲一次",
+                        "en": "Required for repeat: off sequential, one repeat one, all repeat list, shuffle random, single play once."
+                    },
                     "type": "string",
                     "required": false
                 }

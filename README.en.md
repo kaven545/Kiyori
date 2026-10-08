@@ -20,7 +20,7 @@
   </p>
 </div>
 
-> The native Android project is the sole **Kiyori main project**, using `com.kiyori` and the launcher label **Kiyori**. The cross-platform project is now [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter), using `com.kiyori.flutter`; feature development is paused and its implementation is preserved. New default public files use `Kiyori` and `Kiyori-flutter` respectively; explicitly selected folders retain their meaning. An existing `com.kiyori` installation may be historical native Kiyori or Flutter and must be identified before any replacement. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
+> This repository is the sole **Kiyori main project**, targeting Android with application ID `com.kiyori`. [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) is paused, with its source and history preserved. An existing `com.kiyori` installation may be historical native Kiyori or Flutter; identify its origin, signature and data before installing. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
 
 **Kiyori aims to build the world's most capable Android AGI system, bringing AI chat, a terminal, a browser, a media player, file management, and extensible tools into a comprehensive environment for human-AI collaboration.**
 
@@ -29,7 +29,7 @@ We want you to be able to set a goal on your phone, investigate and plan with AI
 **AGI describes the long-term research direction; "the world's most capable" is an ambition.** Today, Kiyori is an independent Android application evolving from Operit. It already has foundations for AI, browsing, terminal execution, files, and media, while integration across these areas and the device experience continue to develop.
 
 > [!IMPORTANT]
-> **There is no stable release yet.** The [historical internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) retains the pre-migration `com.kiyori.android` APK. This migration does not replace that asset or publish a new package. Build the current `com.kiyori` APK from source and verify its package, signature and SHA-256. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
+> **There is no stable release yet.** The [historical internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) asset uses the pre-migration `com.kiyori.android` package. Build the current `com.kiyori` APK from source and verify its package, signature and SHA-256. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
 
 ## Contents
 
@@ -106,6 +106,7 @@ Android storage and the Ubuntu filesystem have different paths and permissions. 
 - **[Terminal and code](#terminal-code-execution-and-remote-development):** Ubuntu/PRoot, visible sessions, multiple languages, and SSH. Use Toolbox, the code runner, and relevant extensions.
 - **[Files and workspaces](#file-management-and-project-workspaces):** Directories, tabs and panes, search, authorized file tools, workspace binding, and project rules. Open Files or a conversation workspace.
 - **[Media and downloads](#player-downloads-and-media-processing):** Discovery, downloads, mpv, subtitles, queues, Anime4K, floating playback, and FFmpeg tools. Browser, Downloads, and the player connect these entry points.
+- **[Music, documents, and Bilibili](#music-documents-and-bilibili):** Music search and lyrics, text/code editing and ebook reading, and video, anime and film browsing. Open them in Toolbox; they reuse the existing player, accounts and downloads.
 - **[Memory and automation](#extensions-tools-and-workflows):** Memory spaces, documents and graphs, retrieval, visual workflows, and background scheduling. Open Memory or Workflows in the AI menu.
 - **[Extensions](#extensions-tools-and-workflows):** JavaScript/TypeScript, ToolPkg, Skill, MCP, marketplaces, environment variables, and tool authorization. Manage them through Extensions and Toolbox.
 - **[Device and connections](#android-capabilities-and-cross-device-connections):** Central permissions, Android automation, Shizuku/Root, app proxy, HTTP, and remote extensions. Use Settings and the relevant enabled tools.
@@ -121,6 +122,7 @@ AI is the entry point for discussing and coordinating a task. Configure models, 
 - **Characters and context:** Character cards, user preferences, prompts, history management, context compaction, and workspace rules supply ongoing task context.
 - **Memory management:** Memory spaces, document import, search, and relationship graphs organize reusable information. Retrieval quality depends on the content and configuration.
 - **Execution records:** Conversation Details exposes locally recorded requests, tools, errors, revisions, and final states, with diagnostic export.
+- **Usage statistics:** Inspect context usage, request speed, tokens, caching and data coverage, distinguishing local estimates from provider reports. See the [conversation statistics guide](docs/user-guide/getting_started.md#查看对话数据统计) for definitions and steps.
 - **Failure and recovery:** Request failures and unknown submission states remain visible. Protocols that support continuation follow their specific execution contracts; unconditional resumption is not promised for every service.
 
 Reasoning quality, tool selection, and execution success depend on the actual model and environment. Kiyori provides the runtime and collaboration environment; model judgments still require review.
@@ -176,7 +178,7 @@ Media capabilities span discovery, saving, playback, and tool-based processing.
 
 - **Resource discovery:** The browser catalogs video, audio, images, scripts, and other page resources, deriving media candidates from actual page and request evidence.
 - **Download management:** An internal engine and an Android system-download entry point, task state, filtering, sorting, concurrency configuration, and batch actions. Removing a record and deleting its file are different operations.
-- **New downloads:** Tap Add in the download drawer, paste a complete link, optionally customize its filename and extension, then choose a download engine. System tasks are managed in Android's download manager.
+- **New downloads:** Create tasks from links and choose naming, destination and download engine. System tasks are managed in Android's download manager.
 - **mpv player:** Local and network media, queues, subtitles, playback speed, gestures, rotation, floating/fullscreen presentation, and Anime4K shader settings.
 - **Cache policies:** Data Saver, Smart Balanced, Smooth Priority, and Full Cache. Full Cache applies only to eligible media and is a session cache.
 - **Media tools:** Use the FFmpeg extension for supported metadata, transcoding, and processing operations, then inspect the result with the player or file manager.
@@ -184,6 +186,16 @@ Media capabilities span discovery, saving, playback, and tool-based processing.
 **Playback caching is not offline downloading.** Playback and processing also depend on source access, encoding, device decoding capabilities, and configuration. Resource discovery does not guarantee access to every site's content. Respect source-site rules and content rights when using media tools.
 
 See the [network and media guide](docs/user-guide/network_and_media.md) and [media/download contracts](docs/doc-src/contracts/media_downloads.md).
+
+### Music, documents, and Bilibili
+
+Toolbox includes these integrated entry points. Their guides describe specific capabilities and device-verification boundaries:
+
+| Entry | Current capabilities and preparation |
+| --- | --- |
+| [Music player](docs/user-guide/music_player.md) | Search, local library, lists, queues, lyrics and downloads; the AI music assistant uses the same workspace. Online playback requires an imported and enabled compatible source; the source determines service availability and quality. |
+| [Document workbench](docs/user-guide/document_workbench.md) | Text/code editing, TXT/EPUB reading, PDF and Office viewing, drafts and AI revisions. Viewing and editing vary by format; advanced office processing requires its runtime. |
+| [Bilibili](docs/user-guide/bilibili_library.md) | Recommendations, trending, anime, films, personal content, comments, media and subtitle downloads. It shares the settings account, player and download manager; membership, region and DRM restrictions come from the platform. |
 
 ### Extensions, tools, and workflows
 
@@ -205,13 +217,7 @@ and its acceptance boundaries.
 
 Bundled tools cover search, academic retrieval, code, files, media, system operations, and remote connections. See the [production package list](tools/example_packages/packages_whitelist.txt) and [extension examples](extensions/README.md). Bundled does not mean enabled by default or that every external service has already been configured.
 
-In Extensions → Scripts, scroll the category strip horizontally to select All or a category, and combine it with search to find tools. The Environment Variables drawer uses the same category strip.
-
-An extension's environment-variable form saves only the fields changed in that edit. On a save conflict or failure
-the input is preserved: retry or reopen the dialog according to the reported error. Fields that already saved
-successfully are not rolled back by closing the dialog.
-
-For example, OpenAI Search, Brave Search, and academic tools use their own configuration. The Bilibili toolkit provides read-only retrieval, content export, and media processing. Configure packages that require environment variables before explicitly enabling them.
+OpenAI Search, Brave Search, and academic tools use their own configuration. The Bilibili toolkit provides read-only retrieval, content export, and media processing, sharing the Bilibili account in Settings by default. See the [extension guide](docs/user-guide/extensions.md) for configuration, category filtering and save-conflict handling.
 
 Workflow scheduling uses Android background execution mechanisms. Battery optimization, background restrictions, and device state affect execution; it should not be relied on for precise real-time timing.
 
@@ -230,9 +236,9 @@ Use this overview to choose how to try the project. The [development plans](docs
 
 | Scope | Current position |
 | --- | --- |
-| **Implemented foundations** | AI chat and tools, shared browser, terminal, file manager, player, downloads, memory, extensions, workflows |
+| **Implemented foundations** | AI chat and tools, shared browser, terminal, file manager, video and music, document workbench, Bilibili, downloads, memory, extensions, workflows |
 | **User preparation required** | Model services and keys, on-device models, terminal toolchains, extension variables, remote services, permissions |
-| **Continuing development** | Broader collaboration across modules, file context-menu action integration, dedicated music and document-reading experiences |
+| **Continuing development** | Task collaboration across modules, file operations and recovery across environments, and format/service compatibility and device experience in integrated domains |
 | **Separate acceptance** | Physical touch interaction, OEM behavior, long-running use, network services, model compatibility, performance |
 | **Not provided yet** | A public production release channel or a completion guarantee across all devices and services |
 
@@ -261,6 +267,8 @@ The current APK does not target devices or emulators that support only 32-bit AR
 4. Open AI Home, configure the provider, protocol, model, endpoint, and API key, then send a short message to verify the setup.
 5. Select a working directory for file or project tasks. Before code execution, prepare the terminal environment and required toolchains.
 6. Configure and enable the packages you need in Extensions, then try one task with a clearly bounded scope.
+
+The introduction can be reviewed again from Settings without resetting existing data or first-run completion. See the [first-use guide](docs/user-guide/getting_started.md#首次进入).
 
 Browsing does not require a model subscription or configuration; AI Home can also be opened without a key. Cloud models, speech, search, and remote tools may have separate charges under their providers' terms.
 
@@ -418,7 +426,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Question | Answer |
 | --- | --- |
 | Has Kiyori achieved AGI or fully autonomous phone operation? | AGI is a research direction. Execution depends on implemented tools, models, permissions, and device conditions. |
-| Is there an official APK? | The [historical internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) uses `com.kiyori.android`. The current `com.kiyori` build is local and has not been published. Verify the actual package, signature and SHA-256. |
+| Is there an official APK? | The [historical internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) uses `com.kiyori.android`; build the current `com.kiyori` from source. Verify package, signature and SHA-256 before installation. |
 | Are an API key, Root, or Shizuku required? | Ordinary browsing needs none of them. Configure model authentication, local models, and privileges only for the features you use. |
 | Can I work offline or connect to a desktop model? | Configure local inference and remote services separately. `localhost` on the phone refers to the phone; online tools still need a network. |
 | Are Chrome extensions and all Playwright APIs supported? | Kiyori provides its own extension format, userscripts, and an implemented subset of browser APIs. |
@@ -435,6 +443,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | First steps after installation | [User guides](docs/user-guide/README.md) · [First use](docs/user-guide/getting_started.md) |
 | Extensions, search, and remote tools | [Extension guide](docs/user-guide/extensions.md) |
 | Network, caching, and device privileges | [Network and media](docs/user-guide/network_and_media.md) |
+| Music, documents, and Bilibili | [Music](docs/user-guide/music_player.md) · [Documents](docs/user-guide/document_workbench.md) · [Bilibili](docs/user-guide/bilibili_library.md) |
 | Privacy, exports, and importing old data | [Data and migration](docs/user-guide/privacy_and_data.md) |
 | Build an APK from source | [Build guide](docs/doc-src/dev-core/BUILDING.md) |
 | Understand the project and runtime | [Project context](CONTEXT.md) · [Repository architecture](docs/doc-src/architecture/repository_architecture.md) · [Domain contracts](docs/doc-src/contracts/README.md) |

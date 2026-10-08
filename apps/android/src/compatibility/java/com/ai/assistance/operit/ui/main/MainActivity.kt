@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
 
                 is KiyoriMainIntentCommand.CompleteGitHubAuth -> {
                     pendingRequests.recordGitHubAuth(command.uri)
-                    AppLogger.d(TAG, "Received GitHub OAuth redirect: ${command.uri}")
+                    AppLogger.d(TAG, "Received GitHub OAuth redirect")
                     true
                 }
 
@@ -318,8 +318,10 @@ class MainActivity : ComponentActivity() {
                 is KiyoriMainIntentCommand.OpenFile -> {
                     // VIEW 是打开文件；只有 SEND 才进入 AI 附件流程。
                     val flags = intent?.flags ?: 0
-                    if (flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0 && command.uri.scheme == "content") {
-                        try { contentResolver.takePersistableUriPermission(command.uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    if (flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0 &&
+                        flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0 && command.uri.scheme == "content") {
+                        // 只持久化实际授予的读取权限；0 不是有效权限，不能据 PERSISTABLE 标志假定可读。
+                        try { contentResolver.takePersistableUriPermission(command.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                         catch (_: SecurityException) { /* 提供方仅授予本次访问；播放期间保留 Activity 的临时授权。 */ }
                     }
                     pendingRequests.recordFileOpen(com.kiyori.feature.files.models.FileManagerOpenRequest(

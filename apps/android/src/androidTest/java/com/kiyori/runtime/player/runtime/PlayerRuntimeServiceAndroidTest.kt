@@ -146,6 +146,7 @@ class PlayerRuntimeServiceAndroidTest {
                 override fun onNaturalEnd(
                     runtimeGeneration: Long,
                     eventSequence: Long,
+                    loadCommandId: Long,
                 ) = Unit
 
                 override fun onRuntimeError(

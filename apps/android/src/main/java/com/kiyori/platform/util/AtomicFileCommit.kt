@@ -2,7 +2,8 @@ package com.kiyori.platform.util
 
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
+import java.nio.file.LinkOption
+import java.nio.file.Path
 
 private const val ATOMIC_FILE_COMMIT_LOCK_STRIPES = 64
 private val atomicFileCommitLocks = Array(ATOMIC_FILE_COMMIT_LOCK_STRIPES) { Any() }
@@ -10,6 +11,7 @@ private val atomicFileCommitLocks = Array(ATOMIC_FILE_COMMIT_LOCK_STRIPES) { Any
 internal fun commitFileAtomicallyWithoutReplacement(
     stagedFile: File,
     targetFile: File,
+    commitWithoutReplacement: (Path, Path) -> Unit,
 ) {
     val stagedParent = requireNotNull(stagedFile.parentFile).canonicalFile
     val targetParent = requireNotNull(targetFile.parentFile).canonicalFile
@@ -26,21 +28,17 @@ internal fun commitFileAtomicallyWithoutReplacement(
         ]
 
     synchronized(commitLock) {
-        require(stagedFile.isFile && stagedFile.length() > 0L) {
+        require(Files.isRegularFile(stagedFile.toPath(), LinkOption.NOFOLLOW_LINKS) && stagedFile.length() > 0L) {
             "Atomic commit source is missing or empty: ${stagedFile.path}"
         }
-        require(!targetFile.exists()) {
+        require(!Files.exists(targetFile.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             "Atomic commit target already exists: ${targetFile.path}"
         }
 
-        // ATOMIC_MOVE is the commit point. The striped lock closes same-process target races;
-        // an unsupported filesystem must fail explicitly because copying or a non-atomic rename
-        // could expose a partial media file as a completed output.
-        Files.move(
-            stagedFile.toPath(),
-            targetFile.toPath(),
-            StandardCopyOption.ATOMIC_MOVE,
-        )
+        // 存在性预检查与进程内锁都不能阻止外部进程抢占目标；Java ATOMIC_MOVE 也可能覆盖。
+        // 调用方必须提供原子不覆盖提交能力，不支持时明确失败，不能退回复制或普通 rename。
+        // 注入能力使 platform 不反向依赖 Android runtime 中已有的唯一 JNI 文件系统原语。
+        commitWithoutReplacement(stagedFile.toPath(), targetFile.toPath())
         check(targetFile.isFile && targetFile.length() > 0L && !stagedFile.exists()) {
             "Atomic commit did not produce the expected target"
         }

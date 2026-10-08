@@ -3239,6 +3239,7 @@
     <string name="backup_room_db_files">데이터베이스</string>
     <string name="backup_room_db_title">데이터베이스(자동 + 수동 백업)</string>
     <string name="backup_room_db_subtitle">Room SQLite 데이터베이스를 매일 백업하고, 최대 %1$d개까지 보관합니다(오래된 백업은 자동으로 삭제됨)</string>
+    <string name="backup_room_db_storage_policy">저장 위치: %1$s\n내보내기 디렉터리와 별개입니다. 자동 백업을 꺼도 기존 파일이 유지되며 수동 백업이 가능합니다. 백업에 대화 내용이 포함될 수 있으므로 공유 전에 확인하세요.</string>
     <string name="backup_room_db_enable_daily">매일 자동 백업</string>
     <string name="backup_room_db_enable_daily_desc">하루에 하나의 백업 생성(room_db_backup_YYYY-MM-DD.zip)</string>
     <string name="backup_room_db_backup_now">지금 백업</string>

@@ -2933,6 +2933,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="backup_room_db_files">banco de dados</string>
     <string name="backup_room_db_title">Banco de dados (backup automático + manual)</string>
     <string name="backup_room_db_subtitle">Backup diário do banco de dados Room SQLite, retendo até %1$d cópias (backups antigos serão excluídos automaticamente se excedidos)</string>
+    <string name="backup_room_db_storage_policy">Local: %1$s\nIndependente do diretório de exportação. Desativar o backup automático mantém os arquivos existentes e permite backups manuais. Os backups podem conter conversas; revise antes de compartilhar.</string>
     <string name="backup_room_db_enable_daily">Backup automático diário</string>
     <string name="backup_room_db_enable_daily_desc">Gere 1 arquivo de backup de banco de dados todos os dias (room_db_backup_YYYY-MM-DD.zip)</string>
     <string name="backup_room_db_backup_now">Faça backup agora</string>

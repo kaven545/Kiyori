@@ -3288,6 +3288,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="backup_room_db_files">Base de datos</string>
     <string name="backup_room_db_title">Base de datos (respaldo automático + manual)</string>
     <string name="backup_room_db_subtitle">Respaldo diario de la base de datos Room SQLite, conservando hasta %1$d copias (las más antiguas se eliminan automáticamente)</string>
+    <string name="backup_room_db_storage_policy">Ubicación: %1$s\nIndependiente del directorio de exportación. Desactivar las copias automáticas conserva los archivos existentes y permite las copias manuales. Las copias pueden contener conversaciones; revísalas antes de compartirlas.</string>
     <string name="backup_room_db_enable_daily">Respaldo automático diario</string>
     <string name="backup_room_db_enable_daily_desc">Genera 1 archivo de respaldo de base de datos por día (room_db_backup_YYYY-MM-DD.zip)</string>
     <string name="backup_room_db_backup_now">Respaldar ahora</string>

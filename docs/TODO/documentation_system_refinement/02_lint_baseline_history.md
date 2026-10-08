@@ -3,6 +3,18 @@
 本文保留已记录的基线演进，2026-09-12 从 CI 入口迁入并补充本轮交集证据。
 版本、数量与摘要只描述各次观察，不是当前报告。现行维护入口见 [CI 指南](../../../ci/README.md#android-lint-基线)。
 
+## 2026-10-08 工程路径迁移后的校验记录
+
+深度检查发现 `cc34e0ecf` 将原 `app/lint-baseline.xml` 移至
+`apps/android/lint-baseline.xml` 并同步源码位置，但校验脚本仍记录迁移前摘要。
+逐项解析迁移前后 XML，2993 条诊断的顺序、ID、消息、代码摘录和位置行列均相同，
+仅 1477 个 `location.file` 随 `main/compatibility` 归位变化；本轮没有新增、删除或放宽诊断。
+
+本轮将已审阅文件的 SHA-256
+`fe7a2605fd1b024bd23188800c9479a2b80b57de3cf69adebbf3f0d03a27b549`
+同步至 `normalize_lint_baseline.py`。这只修复迁移遗漏，不代表历史技术债已经消除。
+最终 Lint 结果记录在本专项的本轮审查证据中。
+
 ## 2026-09-25 可靠性与性能轮次交集
 
 起点 `main@1e214b428f6011cdc9685a061e9615ccee06cc81`，AGP 9.3.1 / Gradle 9.7.1。

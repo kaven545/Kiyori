@@ -119,8 +119,8 @@ tools\adb\execute_js.bat examples\kiyori_editor.js debug_install_toolpkg @params
 Windows：
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\defaultTool\standard\browser\main.js run "{}"
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\defaultTool\standard\browser\main.js run "{}"
 ```
 
 Linux/macOS：
@@ -224,7 +224,7 @@ exports.main = main;
 最常见调用：
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
 ```
 
 调用格式：
@@ -325,7 +325,7 @@ d:\Code\prog\assistance\.venv\Scripts\python.exe d:\Code\prog\assistance\tools\e
 这样你就能直接用：
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js <你的入口相对路径> run "{}"
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js <你的入口相对路径> run "{}"
 ```
 
 这类测试最适合：
@@ -444,7 +444,7 @@ tools\adb\execute_js.bat examples\my_script.js main @params.json
 ### 2. 跑一个 `androidTest/js` 目录测试入口
 
 ```cmd
-tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
 ```
 
 ### 3. 跑一个顶层 script mode 探针

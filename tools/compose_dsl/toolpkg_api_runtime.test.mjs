@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 // Execute the shipped JS implementation, including its per-call version lookup.
-const sourcePath = new URL('../../apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/JsToolPkgApiRuntime.kt', import.meta.url);
+const sourcePath = new URL('../../apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsToolPkgApiRuntime.kt', import.meta.url);
 const kotlin = readFileSync(fileURLToPath(sourcePath), 'utf8');
 const source = kotlin.slice(kotlin.indexOf('return """') + 10, kotlin.lastIndexOf('""".trimIndent()'));
 

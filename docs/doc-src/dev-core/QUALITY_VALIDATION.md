@@ -31,9 +31,9 @@
 `*.live.mjs` 服务测试分别执行。项目 Python 使用 `.venv`，办公测试需要其中已准备的办公库。
 
 ```powershell
-node --test tools/example_packages/*.test.mjs tools/compose_dsl/*.test.mjs
+node --test tools/example_packages/*.test.mjs tools/compose_dsl/*.test.mjs ci/test/music_source_bridge.test.cjs
 npm run test:toolpkg:types
-npm --prefix web-chat run typecheck
+npm --prefix apps/web-chat run typecheck
 npm run build:webchat
 .\.venv\Scripts\python.exe -B -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 ```
@@ -41,6 +41,8 @@ npm run build:webchat
 `browser_extension_runtime.fixture.mjs` 由 JVM `BrowserExtensionBootstrapTest` 注入生产
 Kotlin 生成的源码，不能独立启动。Windows 真实 Bash PTY 测试需要显式设置
 `KIYORI_PTY_WSL_DISTRO`；未配置时的跳过不能报告为通过。
+先用 `wsl --list --quiet` 核对当前实际发行版，再指定该变量，不能复制历史发行版名称。
+音乐 LX 桥与 ToolPkg API 测试直接读取当前生产资产/源码，包含在上面的 Node 入口中。
 
 重建示例后审阅源码与已提交分发文件的一致性：
 
