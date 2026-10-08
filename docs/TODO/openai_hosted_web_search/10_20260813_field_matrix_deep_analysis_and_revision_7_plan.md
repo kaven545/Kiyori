@@ -904,7 +904,7 @@ main-model context projection
 ### 12.3 revision 7 方案
 
 - 删除插件只记录并重新抛出的 catch
-- `setCallError()` 成为 call terminal error owner
+- `setCallError()` 成为 call libraries/terminal error owner
 - `reportErrorForCall()` 只向 call session 附加 detail，不重复写全局 ERROR
 - 按 `callId + stable error code + phase` 保证一次完整 cause
 - 预期 `INVALID_ARGUMENT` 记录为 INFO 或 WARN，不记录完整 stack
@@ -1107,8 +1107,8 @@ citation offsets 在清理后仍正确
 候选文件：
 
 ```text
-examples/openai_web_search/src/packages/openai_web_search.ts
-examples/types/toolpkg.d.ts
+extensions/openai_web_search/src/packages/openai_web_search.ts
+extensions/types/toolpkg.d.ts
 JsToolManager.kt
 ToolPkgOpenAIWebSearchBridge.kt
 OpenAIHostedWebSearchModels.kt
@@ -1150,7 +1150,7 @@ location 只返回非敏感应用状态
 候选文件：
 
 ```text
-examples/openai_web_search/src/packages/openai_web_search.ts
+extensions/openai_web_search/src/packages/openai_web_search.ts
 JsEngine.kt
 ModelApiSettingsSection.kt
 MessageProcessingDelegate.kt

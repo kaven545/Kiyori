@@ -14,7 +14,7 @@
 ## 排除范围
 
 - A2A 外部 HTTP 服务
-- 终端会话恢复与上游 terminal gitlink
+- 终端会话恢复与上游 libraries/terminal gitlink
 - 未建立前置运行时的远端 MCP 架构重写
 
 ## 实施结果

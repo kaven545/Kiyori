@@ -113,7 +113,7 @@
 
 - 四组策略与设置页面定向 JVM `22/22` 通过，零失败、零错误、零跳过。
 - Lint 从本轮开始时的 `91 errors / 28 warnings / 1 hint` 压至零可见问题；清理后的
-  `app/lint-baseline.xml` 保留 `5567` 项，校验为 `stale=0`、`current-only=0`。
+  `apps/android/lint-baseline.xml` 保留 `5567` 项，校验为 `stale=0`、`current-only=0`。
 - 五个缺少同批 key 的非英语语言目录补齐 `77` 个字符串 key，共 `385` 条翻译；AAPT 资源处理通过。
 - 与本轮相关的 CI Python 测试 `115` 项通过；正式开发准备门禁和 `git diff --check` 通过。
 - Media3 从 `1.10.1` 升级到 `1.11.0`，升级后的定向 JVM、Lint、资源处理和 Debug 构建均通过。
@@ -328,7 +328,7 @@ Settings Home 只有一条 AI 设置入口，无法体现 Kiyori 作为浏览器
 - Debug Kotlin、资源合并与本轮新增七组语言资源编译通过；已删除零引用且缺少默认值的旧 `web_session_close_current_tab` 翻译资源
 - `ci/script/check_formal_readiness.py --repository . --require-main` 与 `git diff --check` 通过
 - `:app:assembleDebug` 完成 230 个任务，零失败
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 生成时间：`2026-07-25 01:03:31 +08:00`
 - 大小：`449491326` 字节
 - SHA-256：`1A25388BD8C82207229227CEF1548075B96E296281A7E561112BDF290C8FFCD8`

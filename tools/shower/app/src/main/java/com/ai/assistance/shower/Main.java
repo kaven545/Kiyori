@@ -6,21 +6,18 @@ import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
 import android.media.MediaCodec.BufferInfo;
+import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Looper;
 import android.view.Surface;
-
 import com.ai.assistance.shower.shell.FakeContext;
 import com.ai.assistance.shower.shell.Workarounds;
 import com.ai.assistance.shower.wrappers.ServiceManager;
 import com.ai.assistance.shower.wrappers.WindowManager;
-
-
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileWriter;

@@ -219,6 +219,6 @@ const page = await toolCall({
 
 ## 相关文件
 
-- `examples/types/tool-types.d.ts`
-- `examples/types/core.d.ts`
+- `extensions/types/tool-types.d.ts`
+- `extensions/types/core.d.ts`
 - `docs/doc-src/package-dev/results.md`

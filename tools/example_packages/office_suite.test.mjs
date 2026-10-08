@@ -14,15 +14,15 @@ import vm from 'node:vm';
  */
 
 const SPECS_SOURCE = readFileSync(
-  new URL('../../examples/office_suite/dist/shared/specs.js', import.meta.url),
+  new URL('../../extensions/office_suite/dist/shared/specs.js', import.meta.url),
   'utf8'
 );
 const PROTOCOL_SOURCE = readFileSync(
-  new URL('../../examples/office_suite/dist/shared/protocol.js', import.meta.url),
+  new URL('../../extensions/office_suite/dist/shared/protocol.js', import.meta.url),
   'utf8'
 );
 const RUNTIME_SOURCE = readFileSync(
-  new URL('../../examples/office_suite/dist/shared/runtime.js', import.meta.url),
+  new URL('../../extensions/office_suite/dist/shared/runtime.js', import.meta.url),
   'utf8'
 );
 

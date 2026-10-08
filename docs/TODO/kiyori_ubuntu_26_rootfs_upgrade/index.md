@@ -1,6 +1,6 @@
 ---
 status: in_progress
-owner: Kiyori terminal / rootfs migration
+owner: Kiyori libraries/terminal / rootfs migration
 ---
 
 # Ubuntu 26.04 内置环境升级
@@ -17,7 +17,7 @@ owner: Kiyori terminal / rootfs migration
   `P2_RUNTIME_CONTRACT` 已通过首次 Android 解包/staging/activation 现场门槛但仍在运行时收口；
   `P3_USER_DATA_MIGRATION`、完整 `P5_DEVICE_ACCEPTANCE` 继续为 `verification_pending`。
 - 本轮补充开始前父仓库基线：`main@e4d8f0c2d80a38e03fff9fca1a3a6a28a1319c03`，与
-  `origin/main` 一致；`terminal` 子模块基线：`main@5cb5371081253384552af661653dae34663debb9`，
+  `origin/main` 一致；`libraries/terminal` 子模块基线：`main@5cb5371081253384552af661653dae34663debb9`，
   与 `origin/main` 一致。本轮工具链实现提交为 `ee5ab0001c886f5ca9dc0c3feba16a2f7f5f7767`，其后续
   文档一致性提交也均已推送，并完成 local/tracking/remote 三方 ref 对账。
 - 正式开发准备：`check_formal_readiness.py --repository . --require-main` 通过。
@@ -28,7 +28,7 @@ owner: Kiyori terminal / rootfs migration
   `https://cdimage.ubuntu.com/ubuntu-base/releases/26.04/release/ubuntu-base-26.04.1-base-arm64.tar.gz`，
   官方 SHA-256 `5a1906794ced63a71a8119c3f211ef5f0bbe0a243001b4bbd41fdf80c5b219fd`，
   版本代号 `resolute`。
-- 上一份候选（已拒绝）：`terminal/src/main/assets/ubuntu-resolute-arm64-kiyori-v1.tar.xz`，SHA-256
+- 上一份候选（已拒绝）：`libraries/terminal/src/main/assets/ubuntu-resolute-arm64-kiyori-v1.tar.xz`，SHA-256
   `de7bc812627665138b55578654c1ed79ec275f7f4e42c0ca0c29a325ffb69514`，包含 `116` 个 tar
   hardlink member（其中 `usr/lib/cargo/bin/coreutils/*` 占 `114` 个），在 Android 首次解包时
   于 `usr/bin/perl5.40.1 -> usr/bin/perl` 失败；该候选不能作为设备或 P1 通过证据。
@@ -53,7 +53,7 @@ owner: Kiyori terminal / rootfs migration
   Resolute 资产为单份且与 manifest SHA-256 一致。该候选已在用户设备上完成首次覆盖安装和 rootfs
   activation，但尚未取得完整 Android 运行时矩阵结果，不能据此标记 P2/P5 完成。
 - 当前交付候选于 2026-09-04 07:29:36 由本轮最终源码重新构建：
-  `app/build/outputs/apk/debug/app-debug.apk`，大小 `476,215,605` 字节，SHA-256 为
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `476,215,605` 字节，SHA-256 为
   `308B26E4BCC627EB2ED397DBF8CCC4C8A14322960162C1BA0B683241385AD4D8`。该 APK 通过 V2 签名、
   16 KiB `zipalign`、Resolute 单份/Noble 零份、模板资产与源文件逐字节 hash 对账；它尚未在设备上安装，
   因此无 banner、marker 迁移、完整工具链和长期稳定性仍为 `verification_pending`。
@@ -89,7 +89,7 @@ owner: Kiyori terminal / rootfs migration
 - 运行时 `TerminalManager` 只由 `ubuntu-rootfs-manifest.json` 选择 Resolute 资产，旧 Noble 归档不再是
   新安装或升级的输入；因此先将旧 Noble 从 Android `assets` 打包输入移出，保留在构建/迁移证据目录，
   不删除设备上的旧 rootfs、backup 或用户数据。
-- 验收：APK 中只出现一份 Resolute 资产；安装合同、manifest/hash、terminal JVM、Debug APK 对账通过；
+- 验收：APK 中只出现一份 Resolute 资产；安装合同、manifest/hash、libraries/terminal JVM、Debug APK 对账通过；
   体积变化按 ZIP 成员实测记录，若收益低于预期则停止并审计 Gradle 资产来源，不盲目删其他能力。
 - 本地审计入口：`\.venv\\Scripts\\python.exe -B ci\\script\\check_ubuntu_apk_packaging.py --repository .`
 - 回滚：恢复受控的 legacy 构建输入即可，不触碰设备已激活目录；旧归档只有在另一个明确授权的清理阶段
@@ -161,13 +161,13 @@ owner: Kiyori terminal / rootfs migration
 #### 用户确认后的当前执行切片
 
 `O2 + O3 + O4`：删除 READY 首屏 banner，完成未发布版本 marker 迁移，并把 Node/JDK/Gradle
-一键安装合同收口到可审计的稳定版本；每个小切片先跑 terminal 定向测试，再串行构建 Debug APK。
+一键安装合同收口到可审计的稳定版本；每个小切片先跑 libraries/terminal 定向测试，再串行构建 Debug APK。
 
 当前进度：O1、O2、O3 已在源码层完成，O4 已完成版本合同、精确探针和 Gradle-JDK 依赖闭环；
 最新源码已完成 Debug 构建和本地审计。当前 APK 为 `476,215,605` B，SHA-256 为
 `308B26E4BCC627EB2ED397DBF8CCC4C8A14322960162C1BA0B683241385AD4D8`，较 O1 初始候选
 `549,958,365` B 减少 `73,742,760` B，较 2026-07-31 基线 `494,148,842` B 减少 `17,933,237` B。
-APK 内 Resolute 成员 1 份、Noble 成员 0 份，Resolute 源 hash 与 manifest 一致；版本合同测试、terminal
+APK 内 Resolute 成员 1 份、Noble 成员 0 份，Resolute 源 hash 与 manifest 一致；版本合同测试、libraries/terminal
 定向测试、正式门禁、规定 Debug 构建、V2 签名、16 KiB 对齐和最终模板资产对账均通过。候选尚未安装到设备，
 O2/O3/O4 的真机复测仍待完成。
 
@@ -274,7 +274,7 @@ C/C++、Ruby、OpenJDK 25/Gradle 9.7.1、ffmpeg、SSH。禁止整体复制旧 dp
 
 ### P4_AUTOMATED_VALIDATION — IN_PROGRESS
 
-依次执行 `git diff --check`、terminal 定向 JVM、父仓库定向 JVM、正式开发准备、必要的架构/新鲜克隆
+依次执行 `git diff --check`、libraries/terminal 定向 JVM、父仓库定向 JVM、正式开发准备、必要的架构/新鲜克隆
 检查、串行 `./gradlew :app:assembleDebug --no-daemon --console=plain`，并核验 APK 包名、版本、
 arm64、签名、16 KiB 对齐和新资产是否只出现一份。新增 rootfs manifest/脚本/安装链路测试，覆盖
 旧资产首次安装、已安装旧资产升级、同版本幂等、hash 错误、staging 失败、并发锁、异常退出和

@@ -1,0 +1,12 @@
+com.ai.assistance.operit.R
+com.kiyori.ui.components.KiyoriBottomBarItem
+com.kiyori.ui.components.KiyoriBottomBarRow
+com.kiyori.feature.toolbox.ToolboxPage
+com.kiyori.feature.files.viewmodel.FileManagerViewModel
+com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP
+com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
+com.kiyori.app.ai.navigation.NavigationEntrySpec
+com.kiyori.app.ai.shell.KiyoriFileManagementPage
+com.kiyori.app.ai.shell.KiyoriSettingsHomePage
+com.kiyori.capability.files.FileManagerCategory
+com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor

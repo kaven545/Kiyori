@@ -87,7 +87,7 @@ Debug 构建、文档与架构检查，审计候选树后提交推送并核对�
 - 定向 JVM 回归：64 项、0 失败、0 错误、0 跳过；其中 `ChatHistoryPresentationTest` 12 项覆盖隐藏排序、分组/角色/置顶边界、删除目标、旧快照、键冲突与搜索折叠。另覆盖原排序、元数据、分组、共享抽屉与主题。
 - 完整 `check_architecture_boundaries.py --repository .` PASS；语义色检查器两个定向单元测试 PASS。
 - `check_formal_readiness.py --repository . --require-main` PASS；文档结构与精确差异审阅继续在提交前复核。
-- 最终 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` PASS（1m57s，239 tasks）。2026-09-19 13:14（Asia/Shanghai）产物 `app/build/outputs/apk/debug/app-debug.apk`，583,685,083 bytes，SHA-256 `081a267c14ad269585a443bd084b343f5ac8837f4f57a9def7d2e0b4efd14658`。元数据 `com.kiyori / 45 / 0.1.0 / debug`，APK v2 签名验证通过，ripgrep 与 shell launcher 存在，无 `libsudo.so`。
+- 最终 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` PASS（1m57s，239 tasks）。2026-09-19 13:14（Asia/Shanghai）产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，583,685,083 bytes，SHA-256 `081a267c14ad269585a443bd084b343f5ac8837f4f57a9def7d2e0b4efd14658`。元数据 `com.kiyori / 45 / 0.1.0 / debug`，APK v2 签名验证通过，ripgrep 与 shell launcher 存在，无 `libsudo.so`。
 - `check_documentation.py --base 55879830d058f5858ded05dbeeb67522dda5c72f`：537 文件、0 问题；七种资源 XML 验证通过。候选树、新鲜克隆与远端 ref 在最终交付时单独核验，不以工作区检查代替。
 - 设备层未运行：窄屏/大字体、深浅色、TalkBack、IME、侧滑/拖拽/快滚、详情切换与真实持久化交互保持 `verification_pending`。本轮未运行全量 Lint、Release 或远端 CI；没有修改发布或设备状态。
 
@@ -132,7 +132,7 @@ Debug 构建、文档与架构检查，审计候选树后提交推送并核对�
 ### 自动验证与待验收
 
 - `./gradlew.bat :app:assembleDebug :app:lintDebug --no-daemon --console=plain`：`assembleDebug`
-  与单一 Launcher 校验通过，产物 `app/build/outputs/apk/debug/app-debug.apk`，
+  与单一 Launcher 校验通过，产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   2026-09-15 22:19 生成，487,160,175 bytes，
   SHA-256 `96B6C435D518FB765EBF0FDE2FFAE9EB61AA266FF7E767D1BCE08FCF2CD39E45`。
 - `lintDebug` 报 150 errors、110 warnings、2 hints。本轮改动的四个 Kotlin 文件与全部新增
@@ -148,7 +148,7 @@ Debug 构建、文档与架构检查，审计候选树后提交推送并核对�
 - `python -B ci/script/check_formal_readiness.py --repository . --require-main` PASS；
   `python -B ci/script/check_documentation.py --base bed6fa794` 525 文件 0 问题。
 - `python -B ci/script/check_architecture_boundaries.py --repository .` 仍报 ARCH009/ARCH010
-  （`app/objectbox-models/default.json`）与 ARCH041（`KiyoriToolbarAction.kt` 语义色消费者）两项。
+  （`apps/android/objectbox-models/default.json`）与 ARCH041（`KiyoriToolbarAction.kt` 语义色消费者）两项。
   已用 `HEAD` 的独立 worktree 复跑，同样失败且内容一致，属于本轮之前就存在的快照漂移，
   与本轮差异无关；本轮没有新增语义色消费者，也没有触碰 ObjectBox 模型。
 - `verification_pending`：真机窄屏与大字体下的抽屉排版、深浅色遮罩与选中态对比、读屏朗读顺序、
@@ -264,10 +264,10 @@ Codex 的连接复用、相同会话键和增量输入具有协议及服务端�
 - 缓存键排除首用户锚点在首轮/后续工具请求间的漂移；不改请求正文或伪造缓存命中。实际命中率仍依赖供应商和相同前缀。
 - 工具箱入口改为“应用运行日志”，保留其跨对话诊断用途。已有 Python 非交互/参数引用、Linux grep 路径和删除性能改动纳入此次验证与交付。
 - 2026-09-10 最终定向 JVM：29 套件、125 项，0 失败/错误/跳过；覆盖审计、导出、仓库全文搜索、SSE、Responses 故障注入、缓存键、工具执行、消息收尾、正文分页、终端采集和 grep 路径。最终命令为 `:app:testDebugUnitTest` 配合上述相关 `--tests` 过滤，耗时 4m08s。
-- 同日已有改动验证：SQLite 删除回归 7 项、Rust native 搜索 6 项、真实 Bash/PTY/Python 11 项通过；TypeScript `examples/tsconfig.json --noEmit` 通过，生成 JS 与生产资产逐字节一致。正式准备与文档检查通过。
+- 同日已有改动验证：SQLite 删除回归 7 项、Rust native 搜索 6 项、真实 Bash/PTY/Python 11 项通过；TypeScript `extensions/tsconfig.json --noEmit` 通过，生成 JS 与生产资产逐字节一致。正式准备与文档检查通过。
 - 收尾复核补齐完整包 `chat.json` 与时间线普通聊天投影的凭据脱敏，保留原始签名链；文件名聊天标识改用 SHA-256 前缀。追加导出、归档序列化与脱敏回归 3 套件、10 项全部通过（3m48s），包括标题、基础正文、历史 variant 和快照不被改写。
-- 最终 Debug：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（2m10s，238 tasks），单 launcher、脚本代理和播放器打包检查通过。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，2026-09-10 05:59:44 +08:00，485,731,920 bytes，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；SHA-256 `8752D84BBA8151A19619A6F708D8DE695F24FD71DB36175BE68F5FB4B9F02821`，V2 单 signer 及 16 KiB ZIP 对齐通过。
-- 交付范围：50 个文件；terminal 固定 `3a5f22da2afc3b83f47c05907420b8fbd891e76e` 且无修改。未执行 Lint、Release、安装、设备操作、真实 Provider 请求或远程电脑控制。下一现场验收为长对话三视图/搜索/导出/修订、真实弱网及 SSH/Windows 长输出；不承诺任意网络或程序绝不中断。
+- 最终 Debug：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（2m10s，238 tasks），单 launcher、脚本代理和播放器打包检查通过。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-10 05:59:44 +08:00，485,731,920 bytes，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；SHA-256 `8752D84BBA8151A19619A6F708D8DE695F24FD71DB36175BE68F5FB4B9F02821`，V2 单 signer 及 16 KiB ZIP 对齐通过。
+- 交付范围：50 个文件；libraries/terminal 固定 `3a5f22da2afc3b83f47c05907420b8fbd891e76e` 且无修改。未执行 Lint、Release、安装、设备操作、真实 Provider 请求或远程电脑控制。下一现场验收为长对话三视图/搜索/导出/修订、真实弱网及 SSH/Windows 长输出；不承诺任意网络或程序绝不中断。
 - 官方合同核对（2026-09-10）：[Responses background 与续接](https://developers.openai.com/api/docs/guides/background)、[Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)。官方同 response 续接需要相应后台/序列能力，不能据此给所有兼容中转开启重发。
 
 ## 历史删除性能优化（2026-09-10）
@@ -282,8 +282,8 @@ Codex 的连接复用、相同会话键和增量输入具有协议及服务端�
 - 2026-09-10 本地证据：`ci.test.test_conversation_audit_deletion` 的 7 项测试直接执行源码 DAO SQL 与正式迁移中的七张审计表及索引；SQLite 3.50.4、10,000 个无关 payload，原查询 100,052 VM 指令 / 2.856 ms，定向查询 41 VM 指令 / 0.005 ms，新增候选快照 35 VM 指令。时间为本机五次均值，回归断言使用指令数量，不依赖墙钟阈值。
 - JVM：`ConversationAuditPayloadCleanupTest` 5 项、`ConversationAuditPayloadLifecycleContractTest` 1 项、`ChatDeletionCompletionTest` 6 项、`ChatGroupTargetTest` 12 项全部通过，0 失败/错误/跳过，命令耗时 1m56s。1,000 文件验证 8 批元数据提交；文件/数据库失败与取消不被解释为成功，已删文件的无引用元数据可续清理。
 - 文档检查：512 文件、0 问题；差异空白检查通过。请求取消与当前选择同步保持原有生命周期，不绕过正在执行任务的终止等待。
-- Debug：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（1m35s），启动入口、脚本代理和播放器打包检查通过。`app/build/outputs/apk/debug/app-debug.apk`，2026-09-10 04:46:00 +08:00，482,929,358 bytes，`com.kiyori / 45 / 0.1.0`，SHA-256 `F115DCD5B224426513B491FEAE6A92FCBB4194040E54DA948E0AD6153160D34D`。
-- 交付基线：`main` / `9504b5538d174556631ea9890273992f96dc776a`；保留进入任务时已有 README、code_runner、grep 等未提交改动，APK 由当前完整工作区生成，terminal 未修改。未执行设备、远端、Lint、Release 或新鲜克隆验收。
+- Debug：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（1m35s），启动入口、脚本代理和播放器打包检查通过。`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-10 04:46:00 +08:00，482,929,358 bytes，`com.kiyori / 45 / 0.1.0`，SHA-256 `F115DCD5B224426513B491FEAE6A92FCBB4194040E54DA948E0AD6153160D34D`。
+- 交付基线：`main` / `9504b5538d174556631ea9890273992f96dc776a`；保留进入任务时已有 README、code_runner、grep 等未提交改动，APK 由当前完整工作区生成，libraries/terminal 未修改。未执行设备、远端、Lint、Release 或新鲜克隆验收。
 
 ## 目标与边界
 
@@ -297,7 +297,7 @@ Codex 的连接复用、相同会话键和增量输入具有协议及服务端�
 
 ### 当前续审基线（2026-09-09 13:45 +08:00）
 
-本轮为上一交付的继续审查，整体仍为 `in_progress`。父仓库 `main` / `4b1be98686075019bba32e392bd4e9af4612ca77`，terminal `main` / `53a8ea5b1bb747bb2caa4dcc6c447631aa650480`；两个工作区均清洁，`git ls-remote origin refs/heads/main` 分别与本地 HEAD、跟踪 ref 一致。可选夜间构建子模块未初始化，不属于本轮构建依赖。
+本轮为上一交付的继续审查，整体仍为 `in_progress`。父仓库 `main` / `4b1be98686075019bba32e392bd4e9af4612ca77`，libraries/terminal `main` / `53a8ea5b1bb747bb2caa4dcc6c447631aa650480`；两个工作区均清洁，`git ls-remote origin refs/heads/main` 分别与本地 HEAD、跟踪 ref 一致。可选夜间构建子模块未初始化，不属于本轮构建依赖。
 
 本节及[续审矩阵](01_surface_inventory.md#当前续审矩阵)负责当前状态；下方旧批次中的“待修”“正在构建”“尚未提交”等表述只描述当时观察，不能直接推定当前缺陷或完成。历史 APK 和测试数量不作为本轮源码验证证据。
 
@@ -314,7 +314,7 @@ Codex 的连接复用、相同会话键和增量输入具有协议及服务端�
 | I / P6g | 模型、提示词、角色、语音、备份页面和既有配置 owner 已定位 | 参数与保存边界、每个选择/编辑弹层及持久化失败 |
 | J / P7 | 上轮交付 refs 已核实；本轮尚未形成候选提交 | 全矩阵对账、正式检查、最新 APK、精确双仓审计与 main 推送 |
 
-执行优先级：先 B 收口主链，再依次 C–I；每个增量完成相关测试、`git diff --check`、文档检查、串行 `:app:assembleDebug` 和 APK 元数据核验才进入下一实现增量。最终执行正式准备检查；候选提交形成后检查链接、仓库卫生、本地化及 fresh clone。terminal 有变更时先独立测试、审计、提交并推送，再记录父 gitlink。没有源码变更的领域以实际阅读符号和无变更理由闭合，不制造修改。
+执行优先级：先 B 收口主链，再依次 C–I；每个增量完成相关测试、`git diff --check`、文档检查、串行 `:app:assembleDebug` 和 APK 元数据核验才进入下一实现增量。最终执行正式准备检查；候选提交形成后检查链接、仓库卫生、本地化及 fresh clone。libraries/terminal 有变更时先独立测试、审计、提交并推送，再记录父 gitlink。没有源码变更的领域以实际阅读符号和无变更理由闭合，不制造修改。
 
 已确认高风险点：registry 关联状态丢更新及引擎释放锁顺序；工作流详情迟到发布；记忆搜索与文件夹图谱竞争。工作区文件系统与 SQL、市场文件与元数据无共同事务是设计边界，需验证部分失败反馈，不能承诺原子回滚。回滚点为上述已推送双仓基线及每个增量精确差异；不重置工作区、不覆盖并发用户修改。设备、IME、TalkBack、SAF、真实语音、SSH、OEM 浮窗与市场服务均未操作，继续 `verification_pending`。
 
@@ -338,13 +338,13 @@ Codex 的连接复用、相同会话键和增量输入具有协议及服务端�
 
 阶段 B8 历史移动增量（2026-09-09）：确认筛选/折叠子集被当作完整列表乐观回写，跨角色拖动分开派发绑定和顺序保存，350ms debounce子任务失败不进入外层catch。新增`ChatOrderMove/ChatPositionSnapshot`，原Room事务校验移动项与锚点位置/绑定，完整当前列表内移动单项，只更新顺序及移动项的组/绑定；其他字段、隐藏项和置顶类别保留。移除原生整表投影与debounce，UI等待服务持有结果，拖拽与上下移动共用提交，菜单内进度/错误可见。Web旧列表协议保持，内部改为事务内只写指定列。`testDebugUnitTest --tests com.ai.assistance.operit.data.repository.ChatOrderMoveTest`通过（2m3s），12项执行、0失败/错误/跳过；补充菜单错误与置顶边界禁用后，Debug APK构建通过（2m24s）；launcher与两项runtime packaging通过。产物时间2026-09-09 16:12:05 +08:00，494448863 bytes，SHA-256 `C5D2FCEAC0397391E9F64A8EA55FF814DB25CDFB8753839DF90CD8AF0A8AA51E`，aapt核实`com.kiyori/45/0.1.0/arm64-v8a`；文档501/0及diff通过。Room真实并发、连续拖动手感、TalkBack和大字体仍为`verification_pending`。
 
-阶段 B9 选择提交/观察恢复增量（2026-09-09，本批本地验证通过）：接完历史入口 suspend 等待、原聊天统计快照、选择互斥与 DataStore 原值比较；共享 CurrentChatSelectionObserver 保留最后有效选择，显式 Loading/Ready/Failed，失败身份控制重载且无静默重试。主到浮窗改为 collectLatest 和实际结果等待，来源协程取消撤销本地读取资格；浮窗返回主应用等待持久化并禁重复点击。选择投影等待有5秒失败终态，不把超时当未写入或自动重发。69129集中测试通过（10m5s）：新增6项观察与原窗口14项合计20通过、0失败/错误/跳过；44644曾因R引用缺失编译失败，已修复。另将统计读取明确绑定原窗口chatId，避免统计collector迟到读错聊天。最终APK15997构建通过（6m3s，238任务中27执行），launcher与两项runtime packaging通过；实际产物2026-09-09 17:01:19 +08:00，494450227 bytes，SHA-256 `35B28A8F223FCC00EA4577D05FF8F7061ADCB4720D9A0B53E02CC6A9DF93BDCD`，`com.kiyori/45/0.1.0/arm64-v8a`。文档501/0、diff检查通过；父与terminal未提交推送，terminal仍干净。自动角色切换现已在角色查找及双偏好写入间核对聊天资格；若聊天已切换，后续清理写入会停止。主题/Waifu管理器内部的单次DataStore事务仍可能在资格变化后完成，按部分完成事实保留，不伪造原子跨存储。编辑重发/回滚部分完成和其余B域叶子仍未闭合，不将B9整体标记完成。
+阶段 B9 选择提交/观察恢复增量（2026-09-09，本批本地验证通过）：接完历史入口 suspend 等待、原聊天统计快照、选择互斥与 DataStore 原值比较；共享 CurrentChatSelectionObserver 保留最后有效选择，显式 Loading/Ready/Failed，失败身份控制重载且无静默重试。主到浮窗改为 collectLatest 和实际结果等待，来源协程取消撤销本地读取资格；浮窗返回主应用等待持久化并禁重复点击。选择投影等待有5秒失败终态，不把超时当未写入或自动重发。69129集中测试通过（10m5s）：新增6项观察与原窗口14项合计20通过、0失败/错误/跳过；44644曾因R引用缺失编译失败，已修复。另将统计读取明确绑定原窗口chatId，避免统计collector迟到读错聊天。最终APK15997构建通过（6m3s，238任务中27执行），launcher与两项runtime packaging通过；实际产物2026-09-09 17:01:19 +08:00，494450227 bytes，SHA-256 `35B28A8F223FCC00EA4577D05FF8F7061ADCB4720D9A0B53E02CC6A9DF93BDCD`，`com.kiyori/45/0.1.0/arm64-v8a`。文档501/0、diff检查通过；父与libraries/terminal未提交推送，libraries/terminal仍干净。自动角色切换现已在角色查找及双偏好写入间核对聊天资格；若聊天已切换，后续清理写入会停止。主题/Waifu管理器内部的单次DataStore事务仍可能在资格变化后完成，按部分完成事实保留，不伪造原子跨存储。编辑重发/回滚部分完成和其余B域叶子仍未闭合，不将B9整体标记完成。
 
 B9 编辑重发/回滚增量（2026-09-09，继续实施）：编辑器不再在启动异步回档/重发后立即清除输入草稿；工作区确认上下文暂不因调用协程而提前丢失。当前已新增 workspaceRewindState（Idle/Running/Succeeded/Failed/Unknown）并将执行中状态接入确认弹层禁用重复确认；索引/消息类型前置失败不会误留Running。成功/未知终态的上下文收口与派发观察仍需完成。角色激活协调器已统一请求代次、取消和原偏好写入资格；`:app:compileDebugKotlin` 通过（2m53s）。
 
 ### 上一轮起点（历史）
 
-2026-09-09：`main` / `1ea07fd9193ac56b711eb9c2e8434313b87ff04a`，父仓库干净；terminal 固定 `88681c2d3c7bab2aec093b7b85f0451de85fc64e` 且干净。当前 chat 与 floating UI 目录共 202 个文件。
+2026-09-09：`main` / `1ea07fd9193ac56b711eb9c2e8434313b87ff04a`，父仓库干净；libraries/terminal 固定 `88681c2d3c7bab2aec093b7b85f0451de85fc64e` 且干净。当前 chat 与 floating UI 目录共 202 个文件。
 
 - 视觉优先级：[UI 设计来源](../../doc-src/decisions/0003_ui_design_source_hierarchy.md)、[固定主题](../../doc-src/decisions/0007_professional_browser_theme.md) 与当前 `com.kiyori.design.theme`。
 - 本机 Operit 源码观察 HEAD 为 `f323d6c50fa661837fad06d4618462861779b562`；具体组件对照记录文件与刻意差异。参考不覆盖已接受 Kiyori 产品行为。
@@ -542,7 +542,7 @@ MCP 解析/日志首批已实施并测试中：新增显式完整/单服务格�
 
 MCP 配置与编辑增量已实施，验证中：同目录完整文件原子发布、失败保留原文、配置锁覆盖所有读改写与 reload；加载失败状态进入页面并提供重载。远程新增/编辑等待保存，字段合并保留并发启停和安装信息，同字段冲突保留草稿；校验 HTTP(S) 端点、唯一 Header 名称和单行值，认证字段隐藏。详情配置固定可见插件，正文直接传入保存，校验原配置、未保存关闭确认、固定目标卸载确认。首轮41093因引用不存在的retry字符串编译失败，已改已有mcp_retry；44762正在测试。部署命令、安装导入、市场及其余MCP叶子继续反审，不能标记整个MCP完成。
 
-2026-09-09 MCP 配置增量：44762的11项测试全部通过；补充未部署插件原配置不存在与规范化重试后，52885的12项测试全部执行通过（1m29s），无失败/错误/跳过。文档501文件0问题，父与terminal差异空白检查通过。当前开始生成包含MCP改造的父APK。下一增量审查确认：MCPRepository每个实例创建无归属观察协程，页面手动创建ViewModel无清理；部署缓存未绑定pluginId，环境变量与命令编辑刷新覆盖草稿；底层部署目录/命令结果与取消清理还需核对。
+2026-09-09 MCP 配置增量：44762的11项测试全部通过；补充未部署插件原配置不存在与规范化重试后，52885的12项测试全部执行通过（1m29s），无失败/错误/跳过。文档501文件0问题，父与libraries/terminal差异空白检查通过。当前开始生成包含MCP改造的父APK。下一增量审查确认：MCPRepository每个实例创建无归属观察协程，页面手动创建ViewModel无清理；部署缓存未绑定pluginId，环境变量与命令编辑刷新覆盖草稿；底层部署目录/命令结果与取消清理还需核对。
 
 2026-09-09 MCP 配置父 APK 已通过（1m20s），484001003 bytes，SHA-256 `55C0E956A1CA902F3777987E334F7799FCD1C9F93AD3674D9FF580119F9E2BD2`。部署与生命周期下一增量4503测试中：命令请求绑定目标/代次，默认部署重新分析，失败重试和草稿初始化分开；真正的ViewModelOwner持有页面操作，仓库观察随scope清理。进度滚动/输出上限、环境变量防重复与敏感值隐藏；底层目录检查退出码、同次命令目录条件、取消释放会话、拒绝部署配置歧义。没有执行真实部署；详情确认弹层层级、安装/卸载与其余MCP边界继续反审。
 
@@ -562,7 +562,7 @@ P6c市场安装首批正在53864验证：Skill更新移除下载前删除，锁�
 
 2026-09-09 市场安装/评论/下载父APK35413通过（2m20s），484007083 bytes，SHA-256 `2180957988F8E689BFF99B077E45F302EDC14EF078569CC213BC2802431CACEA`，产物时间09:57:25。下一增量44661测试中：Browse刷新/排序与分页同步占位、请求代次及取消隔离，本地安装投影只发布匹配当前列表的结果；翻页失败保留明确重试入口，搜索说明仅筛选已加载条目且可继续加载；分类真实加载/空/错误终态，分类Tab和排序筛选控件48dp。页面通知/协议/发布/管理与脚本更新继续反审。
 
-2026-09-09 Browse44661的3项测试全部执行通过（1m34s）。补充实际LazyColumn索引的分页触发、排序回顶部和搜索Back后，40812父APK通过（2m13s），484008623 bytes，SHA-256 `B074B41E11A35D208495B8F31F43AC2B4873CE52629018C49D5E4EDF2740C7E4`，产物时间10:05:18。文档501文件0问题，父与terminal差异空白检查通过。
+2026-09-09 Browse44661的3项测试全部执行通过（1m34s）。补充实际LazyColumn索引的分页触发、排序回顶部和搜索Back后，40812父APK通过（2m13s），484008623 bytes，SHA-256 `B074B41E11A35D208495B8F31F43AC2B4873CE52629018C49D5E4EDF2740C7E4`，产物时间10:05:18。文档501文件0问题，父与libraries/terminal差异空白检查通过。
 
 作者/通知增量86548测试中：作者列表与详情打开分离状态，同步防重、失败可重载、离页取消待跳转；通知刷新有终态/错误入口，通知全文滚动与文字选择、固定通知打开条目，原Screen路由闭合；通知类别/相对时间使用本地化资源/平台日期，市场首页协议/发布选择/登录弹层受可见性约束。当前源码尚未生成新APK；账号切换下的市场缓存与请求隔离、管理/发布、脚本registry更新、标记原子持久化及其余叶子继续反审。
 
@@ -576,7 +576,7 @@ P6c市场安装首批正在53864验证：Skill更新移除下载前删除，锁�
 
 2026-09-09 39942的恢复3项/HTTP分类2项全部通过（1m52s）。补旧Forge弹窗关闭不重置活动提交、服务完成进度由ViewModel接收结果后发布、待确认登记时锁定表单后，74238的目录/状态3项全部执行通过（1m31s）。41429父APK构建中；文档501文件0问题，相关差异空白检查通过。下一安装增量已确认：`findPackageFile`仅扫描JS，TS/HJSON来源投影、发布和删除缺失；普通导入仅按包名查重却按文件名覆盖目标，可能覆盖同文件名的另一包；市场更新仍先删除。须在原PackageManager与PackageScanPublicationGate内闭合文件准备、原目标校验、发布与registry状态，不能把ToolPkg引擎销毁放进initLock。工具箱卡片延迟导航可重复排队和固定高度大字体风险已定位，尚未修改。
 
-2026-09-09 发布批次41429父APK通过（6m12s），484014115 bytes，时间11:12:38，SHA-256 `2FC817820786D3B4ECA5CF870D354F2E512A74156001ACB87A233C13FC313E40`。这是该批已核验产物，未安装或执行真实发布。安装下一增量确认`parsePackageCandidate`只接纳JS/ToolPkg，TS/HJSON导入后刷新或重启会从registry消失；应同步修复来源定位、扫描格式、唯一目标、同文件名冲突与原子发布。整体Goal active，P6d–P6g与前序剩余叶子继续，父仓库和terminal均未暂存、提交或推送。
+2026-09-09 发布批次41429父APK通过（6m12s），484014115 bytes，时间11:12:38，SHA-256 `2FC817820786D3B4ECA5CF870D354F2E512A74156001ACB87A233C13FC313E40`。这是该批已核验产物，未安装或执行真实发布。安装下一增量确认`parsePackageCandidate`只接纳JS/ToolPkg，TS/HJSON导入后刷新或重启会从registry消失；应同步修复来源定位、扫描格式、唯一目标、同文件名冲突与原子发布。整体Goal active，P6d–P6g与前序剩余叶子继续，父仓库和libraries/terminal均未暂存、提交或推送。
 
 2026-09-09 普通脚本安装增量已实施：独立完整文件准备、同目录原子替换与失败恢复，在原registry发布锁内核验声明身份、旧SHA和文件名冲突；市场更新移除先删除。扫描/来源定位覆盖既有JS/TS/HJSON，来源索引每次投影只解析一次文件集合；没有新增TS编译器。62165与66021各12项测试通过。随后复用原环境变量校验，已激活脚本更新缺必填配置时保留安装与启用意图、撤去活动工具；类型化已安装结果让市场先记录来源并刷新，再显示需配置原因。环境校验抽取、部分完成反馈和跨扩展名失败恢复补充仍待本轮验证；最新APK仍为41429。普通启停/删除并发、ToolPkg状态发布、市场标记与其余扩展叶子仍需反审。
 

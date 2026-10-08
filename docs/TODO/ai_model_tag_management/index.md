@@ -53,7 +53,7 @@ status: verification_pending
 - `ModelNameListTest` 与 `ModelNameTagEditorContractTest` 共 `10` 项测试通过，失败、错误和跳过均为 `0`。
 - 正式开发准备门禁通过；`git diff --check` 无 whitespace error。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 构建成功，唯一 Launcher 与播放器运行时打包校验通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，仅包含 `arm64-v8a`。
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，仅包含 `arm64-v8a`。
 - APK 大小 `471616082` 字节，SHA-256 为 `EFB9C79C96B59ED3ABB574E2D868F93FE4F68D3693DF75806562EDF6599CF261`。
 - Android Debug V2 单签名与 `zipalign -c -P 16 -v 4` 验证通过。
 
@@ -62,7 +62,7 @@ status: verification_pending
 - `ModelNameListTest` 增加上游选择差异用例后为 `9/9`，`ModelNameTagEditorContractTest` 为 `3/3`，合计 `12/12` 通过。
 - 正式开发准备门禁与 Markdown 解析器 `7/7` 通过；`git diff --check` 无 whitespace error。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 构建成功，唯一 Launcher 与播放器运行时打包校验通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，仅包含 `arm64-v8a`。
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，仅包含 `arm64-v8a`。
 - APK 大小 `471619002` 字节，SHA-256 为 `B343051729C55FCAE71F48A196DA1412788AFACDF4466E3C81BAEC7EC1DBC9E3`。
 - Android Debug V2 单签名与 `zipalign -c -P 16 -v 4` 验证通过。
 
@@ -74,7 +74,7 @@ status: verification_pending
 - 契约测试要求使用 `FlowRowOverflow.expandIndicator` 与两行上限，并明确禁止折叠高度常量、坐标测量、`ModelTagLayout` 和 `clipToBounds`。
 - 正式开发准备门禁、Markdown 检查器 `7/7`、8 份相关 Markdown 的本地链接扫描和 `git diff --check` 通过。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 构建成功，238 个任务中 28 个实际执行，并通过唯一 Launcher 与播放器运行时打包校验。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，仅包含 `arm64-v8a`。
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，仅包含 `arm64-v8a`。
 - APK 大小 `471619002` 字节，SHA-256 为 `4EB315694445FFD53781DCBD3000FB230946C84D5CAE6D2743E3F22D6CA99B3F`。
 - Android Debug V2 单签名与 `zipalign -c -P 16 -v 4` 验证通过。
 
@@ -87,7 +87,7 @@ status: verification_pending
 - 生产组件已清除 `shownItemCount`、`totalItemCount`、`FlowRowOverflow`、`ContextualFlowRow`、高度裁切、坐标测量和旧剩余数量字符串。
 - 正式开发准备门禁、Markdown 检查器 `7/7`、8 份相关 Markdown 的本地链接扫描和 `git diff --check` 通过。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 构建成功，238 个任务中 28 个实际执行，并通过唯一 Launcher 与播放器运行时打包校验。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，compileSdk `37`，targetSdk `34`，仅包含 `arm64-v8a`。
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，compileSdk `37`，targetSdk `34`，仅包含 `arm64-v8a`。
 - APK 大小 `471618990` 字节，SHA-256 为 `A34675DE5E4745ABE6BD45C9C5C60EB547865CBC5A3D1566EDC626AB8A09554A`。
 - Android Debug V2 单签名与 `zipalign -c -P 16 -v 4` 验证通过。
 - APK 文件时间由构建主机记录为 `2026-08-09 02:29:49 +08:00`；当前会话日期为 `2026-08-08`，该文件时间只作为产物元数据，不用于判断当前日期。
@@ -100,7 +100,7 @@ status: verification_pending
 - `ModelNameListTest` 为 `9/9`，`ModelTagFlowPlanTest` 为 `6/6`，`ModelNameTagEditorContractTest` 为 `4/4`，合计 `19/19` 通过。
 - 正式开发准备门禁、Markdown 检查器 `7/7`、8 份相关 Markdown 的本地链接扫描和 `git diff --check` 通过。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 构建成功，238 个任务中 32 个实际执行，并通过唯一 Launcher 与播放器运行时打包校验。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，compileSdk `37`，targetSdk `34`，仅包含 `arm64-v8a`。
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，应用 `com.kiyori`，版本 `0.1.0 (45)`，compileSdk `37`，targetSdk `34`，仅包含 `arm64-v8a`。
 - APK 大小 `471620006` 字节，SHA-256 为 `4642C2CD74B5F7A82729B44D4F004D879B2737807D5D058BD9DC948E7FE5A857`。
 - Android Debug V2 单签名与 `zipalign -c -P 16 -v 4` 验证通过。
 - APK 文件时间由构建主机记录为 `2026-08-09 02:57:45 +08:00`；当前会话日期为 `2026-08-08`，该文件时间只作为产物元数据，不用于判断当前日期。

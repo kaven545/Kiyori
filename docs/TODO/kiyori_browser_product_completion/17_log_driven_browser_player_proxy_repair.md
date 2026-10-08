@@ -232,7 +232,7 @@ Parcelable 初始化必须拒绝空 target、未知 transport 和非法 header�
 - Python 合同：`ci.test.test_application_network_proxy_contract` 与 `ci.test.test_player_assets`，`15/15 OK`。
 - 架构合同：`ci.test.test_architecture_boundaries`，`109/109 OK`；真实 gate `PASS (phase=m03)`。
 - 正式准备：`check_formal_readiness.py --require-main`，`PASS`。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`503669293` bytes，SHA-256
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`503669293` bytes，SHA-256
   `6FCFF11D46CBD0F189EB7B7C2236A14A55007EA496266CF02AD41C42B5E15F2A`；Gradle 已通过
   `verifySingleDebugLauncher`、`verifyDebugPlayerRuntimePackaging`。
 

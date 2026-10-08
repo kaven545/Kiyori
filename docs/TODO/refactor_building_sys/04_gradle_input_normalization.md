@@ -12,11 +12,11 @@ last_reviewed: 2026-07-14
 
 # 步骤 4：Gradle 输入规范化
 
-[上一步：外部制品清单](./03_external_artifact_manifest.md) · [返回总计划](./index.md) · [下一步：工具目录迁移](./05_tooling_directory_migration.md)
+[上一步：外部制品清单](03_external_artifact_manifest.md) · [返回总计划](index.md) · [下一步：工具目录迁移](05_tooling_directory_migration.md)
 
 ## 旧实现情况
 
-- `app/libs` 通过 `implementation(fileTree(...))` 无条件接收全部 AAR 和 JAR
+- `apps/android/libs` 通过 `implementation(fileTree(...))` 无条件接收全部 AAR 和 JAR
 - `packaging.resources` 中存在宽泛的 `pickFirsts += "**/*.so"`
 - 本地二进制与 native 库没有 Gradle 输入校验
 - Gradle Wrapper 使用单一镜像地址；PR 门禁重构已补入 Gradle 8.13 官方 `distributionSha256Sum`
@@ -34,7 +34,7 @@ last_reviewed: 2026-07-14
 
 计划修改：
 
-- `app/build.gradle.kts`
+- `apps/android/build.gradle.kts`
 - `gradle/wrapper/gradle-wrapper.properties`
 - `config/build-system/artifacts/`
 - 与 Gradle 输入校验有关的 build logic

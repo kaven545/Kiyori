@@ -52,7 +52,7 @@ Windows 构建修正规范受控：FFmpeg 大写 .S、GNU Make response file 与
 
 source/thin 审计校验完整成员、Java/JNI、ABI、SONAME/DT_NEEDED、RPATH、LOAD 对齐、版本命名空间、FFmpeg/C++ 符号闭包（含 float/double __from_chars_floating_point）、mpv commit、TLS/RSA-PSS/HTTPS、curl-disabled、libplacebo/shaderc 与 ZIP 偏移。
 
-成对提升只接受 `m9_ffmpeg_major_candidate` 与精确产品哈希，依次审计候选、app/libs 临时文件和最终两个产品。仅 FFmpegKit 补丁提升须前后验证 mpv 字节不变，按其 C++ runtime 审计候选/临时/最终 FFmpegKit。
+成对提升只接受 `m9_ffmpeg_major_candidate` 与精确产品哈希，依次审计候选、apps/android/libs 临时文件和最终两个产品。仅 FFmpegKit 补丁提升须前后验证 mpv 字节不变，按其 C++ runtime 审计候选/临时/最终 FFmpegKit。
 
 旧私有归档可能仍有 ffmpeg-kit-local.aar 或手工 JNI；依赖准备脚本移除已退役所有者并验证两份选定 AAR。默认验证不从旧输入重建产品，缺失时必须从受审计源码候选恢复。
 

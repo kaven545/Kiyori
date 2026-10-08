@@ -22,8 +22,8 @@ native 命名空间：
 - 准备脚本只对固定 mpv 输入中的 ELF 动态字符串做等长改名：`libav*.so` / `libsw*.so` 映射为
   `libmp*.so`，并同步重写 `libmpv.so`、`libplayer.so` 和七个 FFmpeg ELF 的 SONAME /
   `DT_NEEDED`。不得用 `pickFirst`、同名覆盖或运行时代理代替隔离。
-- 旧 `app/libs/ffmpeg-kit-local.aar`、旧 `mpv-android-lib-v0.1.10.aar` 和手工
-  `app/src/main/jniLibs/**/libc++_shared.so` 不再是 owner，依赖准备阶段必须删除。
+- 旧 `apps/android/libs/ffmpeg-kit-local.aar`、旧 `mpv-android-lib-v0.1.10.aar` 和手工
+  `apps/android/src/main/jniLibs/**/libc++_shared.so` 不再是 owner，依赖准备阶段必须删除。
 - 两个生成 AAR 都是固定输入的可复现结构变换，不是 Gradle packaging 选取。
 - 输入、输出、ABI、依赖符号、APK native 清单及每个 arm64 ELF 的 `PT_LOAD >= 0x4000` 证据进入
   `docs/doc-src/dev-core/PLAYER_NATIVE_STACK.md`；编译成功不能代替该审计。

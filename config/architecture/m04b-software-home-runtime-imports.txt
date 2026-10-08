@@ -1,0 +1,9 @@
+com.ai.assistance.operit.R
+com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
+com.kiyori.app.ai.AiHomeQuickAction
+com.kiyori.app.ai.weather.KiyoriWeatherRepository
+com.kiyori.app.ai.weather.KiyoriWeatherState
+com.kiyori.app.ai.weather.KiyoriWeatherVisual
+com.kiyori.design.theme.KiyoriSemanticTone
+com.kiyori.design.theme.kiyoriWeatherSunColor
+com.kiyori.design.theme.resolveColors

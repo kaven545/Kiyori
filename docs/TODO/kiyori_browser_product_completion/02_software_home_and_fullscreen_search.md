@@ -67,7 +67,7 @@ JVM 回归、Kotlin 编译、`git diff --check`、formal readiness、串行 `:ap
 - `python -B ci/script/check_formal_readiness.py --repository . --require-main` 与 `git diff --check` 通过。
 - `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 1m 21s`，`235` 个任务中
   `24` 个执行；唯一 Debug launcher、脚本代理 runtime 和播放器 runtime packaging 检查通过。
-- Debug APK `app/build/outputs/apk/debug/app-debug.apk`：`503705425` bytes，SHA-256
+- Debug APK `apps/android/build/outputs/apk/debug/app-debug.apk`：`503705425` bytes，SHA-256
   `7A12C320D9E050B090867CB20DC151987E6BD20B603482266EB86725382342AD`；包 `com.kiyori`，
   versionCode/versionName `45 / 0.1.0`，min/target SDK `26 / 34`，仅 `arm64-v8a` 的 `53` 个 native 库，
   唯一 launcher `com.ai.assistance.operit.ui.main.MainActivity`，Android Debug V2 单 signer，
@@ -101,7 +101,7 @@ readiness 和串行 Debug APK 构建后，真实设备上的像素、输入法�
 
 - 定向 `:app:testDebugUnitTest` 覆盖全屏搜索几何、切换条 recovery、浏览器边缘手势和网页 Cookie/浏览器设置相关套件，`BUILD SUCCESSFUL`；正式开发门禁 `check_formal_readiness.py --require-main` 通过，`git diff --check` 通过。
 - `./gradlew :app:assembleDebug --no-daemon --console=plain` 通过（235 tasks，23 executed）；Gradle 内置的唯一 Debug launcher、脚本代理 runtime 和播放器 runtime packaging 检查均通过。
-- Debug APK `app/build/outputs/apk/debug/app-debug.apk`：503705425 bytes，SHA-256 `FE7F67FE2606ED58F7487F2A365FAB871352DA9CDE0BC02A9A84747F5C43880B`；包 `com.kiyori`，versionCode/versionName `45 / 0.1.0`，min/target SDK `26 / 34`，仅 `arm64-v8a` 的 53 个 native 库，唯一 launcher `com.ai.assistance.operit.ui.main.MainActivity`，Android Debug V2 单 signer，`zipalign -c -P 16 -v 4` 通过。
+- Debug APK `apps/android/build/outputs/apk/debug/app-debug.apk`：503705425 bytes，SHA-256 `FE7F67FE2606ED58F7487F2A365FAB871352DA9CDE0BC02A9A84747F5C43880B`；包 `com.kiyori`，versionCode/versionName `45 / 0.1.0`，min/target SDK `26 / 34`，仅 `arm64-v8a` 的 53 个 native 库，唯一 launcher `com.ai.assistance.operit.ui.main.MainActivity`，Android Debug V2 单 signer，`zipalign -c -P 16 -v 4` 通过。
 - 提交 `79e14b234` 已推送到 `origin/main`；工作树保持干净。真实设备上的像素、IME、多行滚动、边缘触摸、旋转、Cookie 普通/无痕 Profile 行为仍需现场验收。
 
 ## 2026-09-02 全屏搜索顶栏首行几何修正
@@ -125,7 +125,7 @@ readiness 和串行 Debug APK 构建后，真实设备上的像素、输入法�
 - 定向证据：`WebSessionSearchUiPolicyTest` 与 `WebSessionBrowserChromeLayoutTest`、
   `:app:compileDebugKotlin`、`git diff --check` 与 formal readiness 已通过。
 - `./gradlew :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 47s`，
-  `235` 个任务中 `23` 个执行；APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成于
+  `235` 个任务中 `23` 个执行；APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成于
   `2026-09-02 14:32:45 +08:00`，大小 `503705425` bytes，SHA-256
   `517D041EAEA31EAE9ABEFA1980B03712601E508515F5718287B30C22786F5624`。
   `aapt`、Android Debug V2 单 signer、唯一 launcher、`arm64-v8a` 和
@@ -213,7 +213,7 @@ Multi-Profile owner，不创建第二套搜索页、搜索记录或无痕状态�
 3. 让 Browser Home 传入真实页面标题；Software Home 没有活动网页时不伪造当前网页信息
 4. 更新 `README.md`、`CONTEXT.md`、浏览器架构文档和本计划的完成证据
 5. 执行定向测试、Kotlin 编译、formal readiness、`git diff --check`，最后串行构建并核验
-   `app/build/outputs/apk/debug/app-debug.apk`
+   `apps/android/build/outputs/apk/debug/app-debug.apk`
 
 真机视觉、键盘、旋转、触控反馈和 AndroidX Multi-Profile 现场行为仍由设备验收决定。本轮不安装、
 不使用 ADB 或 MuMu，不创建提交，不推送远端。
@@ -228,7 +228,7 @@ Multi-Profile owner，不创建第二套搜索页、搜索记录或无痕状态�
 - `git diff --check` 通过
 - `:app:assembleDebug --no-daemon --console=plain` 通过，`233` 个任务中 `27` 个执行、
   `206` 个 `UP-TO-DATE`；`verifyDebugPlayerRuntimePackaging` 通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 构建时间：`2026-07-28 21:59:30 +08:00`
 - 大小：`463723827` bytes
 - SHA-256：`72B83A4A80B98D6F5582D0F68913F86FC7C4D172752C2DD84359C54A2F6D45B5`
@@ -256,7 +256,7 @@ Multi-Profile owner，不创建第二套搜索页、搜索记录或无痕状态�
 - `:app:compileDebugKotlin`、formal readiness 与 `git diff --check` 通过
 - `:app:assembleDebug --no-daemon --console=plain` 通过，`233` 个任务中 `27` 个执行、
   `206` 个 `UP-TO-DATE`；`verifyDebugPlayerRuntimePackaging` 通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 构建时间：`2026-07-28 22:33:10 +08:00`
 - 大小：`463723827` bytes
 - SHA-256：`6036895FBDDD0B0DED5D44E4ED92629C4CE0E22AA28456944FED1DFEF99449FF`
@@ -281,7 +281,7 @@ Multi-Profile owner，不创建第二套搜索页、搜索记录或无痕状态�
 - `:app:compileDebugKotlin`、formal readiness 与 `git diff --check` 通过
 - `:app:assembleDebug --no-daemon --console=plain` 通过，`233` 个任务中 `31` 个执行、
   `202` 个 `UP-TO-DATE`；`verifyDebugPlayerRuntimePackaging` 通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 构建时间：`2026-07-28 22:53:51 +08:00`
 - 大小：`463724743` bytes
 - SHA-256：`84F8CF960BC03CEDBE021AF0656DDC528EE210C636B8277FC9C94D321F57B516`
@@ -310,7 +310,7 @@ Multi-Profile owner，不创建第二套搜索页、搜索记录或无痕状态�
 - formal readiness、`git diff --check`、7 份 `strings.xml` 解析和旧刷新/停止引用清理检查通过
 - `:app:assembleDebug --no-daemon --console=plain` 通过，`233` 个任务中 `39` 个执行、
   `194` 个 `UP-TO-DATE`；`verifyDebugPlayerRuntimePackaging` 通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 大小：`463722319` bytes
 - SHA-256：`26BC4B4ED56BD735AE7F89EA3EF6C9FD316E29EEA9F221DA35934475075347BF`
 - 包名与版本：`com.kiyori`，`45 / 0.1.0`，min SDK `26`，target SDK `34`
@@ -346,7 +346,7 @@ Multi-Profile owner，不创建第二套搜索页、搜索记录或无痕状态�
 - 正式开发准备：`python -B ci/script/check_formal_readiness.py --repository . --require-main` 通过
 - 差异检查：`git diff --check` 通过
 - Debug 构建：`assembleDebug` 成功，Gradle 325 个任务零失败
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 构建时间：`2026-07-24 23:23:47 +08:00`
 - 大小：`449466022` bytes
 - SHA-256：`8E1E873DBA921464A2BC5949DB3277783192DCE969917595C0AD594DB31A5497`

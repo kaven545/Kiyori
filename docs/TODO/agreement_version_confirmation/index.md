@@ -19,8 +19,8 @@ last_reviewed: 2026-07-15
 
 ## 步骤
 
-1. [协议版本门禁 [DONE]](./01_agreement_version_gate.md)：保存已确认版本、比较当前版本并在协议页展示版本
-2. [协议文本草案 [DONE]](./02_agreement_text_draft.md)：根据用户审核结果更新人话版和严谨版条款，并同步协议版本
+1. [协议版本门禁 [DONE]](01_agreement_version_gate.md)：保存已确认版本、比较当前版本并在协议页展示版本
+2. [协议文本草案 [DONE]](02_agreement_text_draft.md)：根据用户审核结果更新人话版和严谨版条款，并同步协议版本
 
 ## 完成标记
 
@@ -29,6 +29,6 @@ last_reviewed: 2026-07-15
 ## 完成记录
 
 状态：历史记录已归档。当前协议版本为 `2026-08-09-r3`。现行中文用户协议与隐私政策分别
-位于 `app/src/main/res/values/strings.xml` 的
+位于 `apps/android/src/main/res/values/strings.xml` 的
 `kiyori_onboarding_user_agreement_*` 与 `kiyori_onboarding_privacy_policy_*` 资源。
 其他语言在六个中文首启页面全部定稿后统一同步。

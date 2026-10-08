@@ -52,7 +52,7 @@
 - [PASS] 定向 `:app:testDebugUnitTest`：`33` 个测试，零失败、零错误、零跳过；覆盖 `WebSessionProfilePolicyTest`、`BrowserThumbnailLayoutTest`、`WebSessionBrowserChromeLayoutTest`、`KiyoriSoftwareHomeSearchTest`、`PendingAiHomeActionHandlerTest` 和 `KiyoriWeatherModelsTest`。
 - [PASS] `:app:compileDebugKotlin --no-daemon --console=plain`：`BUILD SUCCESSFUL in 39s`。
 - [PASS] `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 3m 39s`，`230 actionable tasks`。
-- [PASS] `app/build/outputs/apk/debug/app-debug.apk`：`2026-07-25 19:31:48 +08:00`，`449498358` bytes，SHA-256 `A424411508DD06B99A4593A8C323A30EBAF5E8E0C3F722A8B86D46F7A168F44F`。
+- [PASS] `apps/android/build/outputs/apk/debug/app-debug.apk`：`2026-07-25 19:31:48 +08:00`，`449498358` bytes，SHA-256 `A424411508DD06B99A4593A8C323A30EBAF5E8E0C3F722A8B86D46F7A168F44F`。
 - [PASS] APK 元数据：`com.kiyori`，`versionCode=45`，`versionName=0.1.0`，`minSdk=26`，`targetSdk=34`，应用标签 `Kiyori`。
 - [PASS] `apksigner verify --verbose --print-certs`：Android Debug 证书，APK Signature Scheme v2。
 - [PASS] `zipalign -c -P 16 -v 4`：16 KB ZIP 对齐通过。

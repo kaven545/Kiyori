@@ -66,7 +66,7 @@ status: completed
 3. `rg` 检查旧 bottom toolbar、menu sheet 和 tab sheet 不再被引用
 4. 审计 `ToolGetter`、`BrowserPresentationCoordinator`、`WebSessionBrowserHost` 和 `ToolRegistration` 的共享实例路径未改变
 5. 串行运行 Debug APK 构建，不运行 release 或其他变体
-6. 核对 `app/build/outputs/apk/debug/app-debug.apk` 的时间、大小和 SHA-256
+6. 核对 `apps/android/build/outputs/apk/debug/app-debug.apk` 的时间、大小和 SHA-256
 7. 使用 Android build tools 核对包名、版本、minSdk、targetSdk 和 Debug v2 签名
 
 正式准备脚本或构建失败时修复真实原因。不得跳过检查、扩大 allowlist、保留旧 UI 分支或加入运行时降级路径。
@@ -94,7 +94,7 @@ status: completed
 - 旧界面：源码与测试中 `WebSessionBottomToolbar`、`WebSessionMenuSheet`、`WebSessionTabSheet` 零引用，三个定义文件已删除
 - 共享运行时：`ToolGetter.getBrowserSessionTools()` 仍返回 `StandardBrowserSessionTools.getSharedInstance(context)`；`ToolRegistration` 的 `browser_*` executor 仍调用该入口；`core/tools` 与 `core/browser/presentation` 无本轮差异
 - Debug 构建：`gradlew.bat :app:assembleDebug --no-parallel --stacktrace` 最终通过，`230` 个任务中 `29` 个执行、`201` 个为最新状态
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，本地时间 `2026-07-24 14:01:21 +08:00`，大小 `442753228` 字节，SHA-256 `0C90E5EF720F7618EC632BA4DDAE9E11DE522D10F16D1D7C93ABC8AAD3BB4B38`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，本地时间 `2026-07-24 14:01:21 +08:00`，大小 `442753228` 字节，SHA-256 `0C90E5EF720F7618EC632BA4DDAE9E11DE522D10F16D1D7C93ABC8AAD3BB4B38`
 - Manifest：包名 `com.kiyori`，`versionCode 45`，`versionName 0.1.0`，`minSdk 26`，`targetSdk 34`，`compileSdk 36`
 - 签名与对齐：Android Debug 证书，APK Signature Scheme v2 验证通过，v1/v3/v3.1/v4 均未使用；`zipalign -c -P 16 -v 4` 验证成功
 - 未运行 release、单元测试、安装、ADB、MuMu 或设备自动化；用户可见与设备行为继续按下方实测清单验收

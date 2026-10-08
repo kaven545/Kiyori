@@ -229,6 +229,6 @@ await Tools.Net.browserClick({
 
 ## 相关文件
 
-- `examples/types/network.d.ts`
-- `examples/types/results.d.ts`
+- `extensions/types/network.d.ts`
+- `extensions/types/results.d.ts`
 - `docs/doc-src/package-dev/results.md`

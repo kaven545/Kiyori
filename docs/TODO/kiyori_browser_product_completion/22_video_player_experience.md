@@ -21,7 +21,7 @@ baseline: 4df86870cd41b0998128f9715a5c5d4ce163052e
 - 首轮文字段落宽度与实际宽度不一致导致溢出断言，已改为完整宽度居中排版；来源恢复测试修正了一次性文件入口命令不持久化的夹具假设。失败轮次不计通过。
 - 追加架构检查发现前轮音乐入口跨层引用及旧快照。复用 `MainActivity` 已有入口常量；审阅后更新此前白色控件移除的语义色消费、下载委派后的 PlayerActivity、追加听视频 AIDL 与本轮 MainActivity 快照。相关架构接受/拒绝回归 6 项通过，不放宽 owner 规则。
 - 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（2m13s、239 tasks），含播放器 native 打包检查。2026-10-01 02:05:26 +08:00 APK 为 596,569,921 bytes、`com.kiyori / 0.1.0 (45)`，SHA-256 `3222565851db777ad898fdad3e2933787475dbe46250cf988c3296bcb3a9a692`；Debug v2 单 signer 与 16KB ZIP 对齐通过。
-- 文档检查 549 文件、0 问题，formal readiness 通过；精确清单 18 文件，未修改 terminal gitlink，未混入私密配置与构建产物。设备返回手势、旋转重建、来源现场与音视频交接继续保留 `verification_pending`。
+- 文档检查 549 文件、0 问题，formal readiness 通过；精确清单 18 文件，未修改 libraries/terminal gitlink，未混入私密配置与构建产物。设备返回手势、旋转重建、来源现场与音视频交接继续保留 `verification_pending`。
 - 最终 `check_architecture_boundaries.py --repository . --require-main` 全量通过；主题快照记录 `PlayerOverlayTheme` 对设置页的单项语义色依赖，视频画面控件仍全白。候选提交克隆和远端 ref 核验记录于本轮交付日记。
 
 ## 第四轮：轻提示、悬浮窗与听视频
@@ -41,8 +41,8 @@ baseline: 4df86870cd41b0998128f9715a5c5d4ce163052e
 
 - 最终定向 JVM/Compose 为 20 suites / 171 tests，0 failures / errors / skipped；覆盖播放器布局/策略、音乐状态/快照、运行时协议、Surface 租约及新增听视频策略。命令为 `./gradlew.bat :app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.player.*' --tests 'com.ai.assistance.operit.core.player.Music*Test' --tests 'com.ai.assistance.operit.core.player.runtime.PlayerRuntime*' --tests 'com.ai.assistance.operit.core.player.PlayerSurfaceLease*' --tests 'com.ai.assistance.operit.core.player.PlayerListening*' --no-daemon --console=plain`。随后新增的无时长入口 guard 与 mpv 轨道判空由最终编译构建检查；JVM 不验证原生切轨。
 - 中间编译发现跨文件图标可见性和测试夹具多余泛型参数，均已修复，失败轮次不算通过。
-- 已核对 640px 横屏和 320×180/1.5x 小窗实际 Compose 输出。字幕页增加长句/空态渲染，使用音乐 Surface 背景；输出位于 `app/build/outputs/player-layout-qa/`，不提交。
-- 文档检查 549 文件、0 问题，formal readiness 和空白差异检查通过；精确允许清单 34 个文件，无 APK/临时脚本/私密配置，terminal gitlink 不变。
+- 已核对 640px 横屏和 320×180/1.5x 小窗实际 Compose 输出。字幕页增加长句/空态渲染，使用音乐 Surface 背景；输出位于 `apps/android/build/outputs/player-layout-qa/`，不提交。
+- 文档检查 549 文件、0 问题，formal readiness 和空白差异检查通过；精确允许清单 34 个文件，无 APK/临时脚本/私密配置，libraries/terminal gitlink 不变。
 - 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 2m 20s`，239 tasks；播放器 native、唯一启动器和脚本代理打包检查通过。2026-10-01 01:39:15 +08:00 APK 为 `com.kiyori / 0.1.0 (45)`、596,569,921 bytes，SHA-256 `85ff90a4eea684f0edc0b41a424226da728edf0d3d0d3652547e1bd3dd1b6d3c`；Debug v2 单 signer 与 `zipalign -c -P 16 4` 通过。
 - 设备验收仍为 `verification_pending`：长按转滑动/系统取消、真实内嵌/外挂/在线字幕、后台通知焦点、锁屏、重复听视频与返回、悬浮/全屏 Surface、无时长流，以及诊断复制导出/SAF 下载需实际设备验证。未安装 APK 或发布 Release。
 
@@ -54,7 +54,7 @@ baseline: 4df86870cd41b0998128f9715a5c5d4ce163052e
 - 侧键以画面中心为锚点，截图改相机，锁定与解锁共用热区和尺寸；三个侧键及解锁均为纯白无灰色衬底。时间/选集靠近进度条。
 - 按 down 起点排除系统上下边缘，整段不接管；进度条显示蓝色已播放、灰蓝缓存与深色未播放，缓存只消费 mpv 实际观测，不创建网络请求。
 - 风险与验收：小屏/大字体、锁定坐标、拖动草稿、无时长/异常缓存、面板 Back 和导出；执行定向 JVM/Compose 渲染、串行 Debug 构建、文档及候选提交检查。设备系统手势与真实缓存保持待验证。
-- 回滚点为本轮起点提交；按精确文件清单提交推送，不改变 terminal gitlink、依赖和播放器架构。
+- 回滚点为本轮起点提交；按精确文件清单提交推送，不改变 libraries/terminal gitlink、依赖和播放器架构。
 
 ### 第三轮本地验证
 
@@ -151,8 +151,8 @@ Kiyori 原有所有者。本文件记录本轮选择与验收，长期合同见[
 - 修订后的六个定向 JVM 测试类 95/95 通过，`BUILD SUCCESSFUL in 1m 56s`。新增 8 项覆盖弹幕解析/过滤/时间窗/防重叠与偏好/Binder 往返。原过滤条件 `*BangumiPolicyTest` 未命中真实测试类，另用准确类名补测。记录日期 2026-09-30。
 - `BangumiTest` 12/12、`BiliLibraryTest` 21/21 通过，1m18s；补充验证分集 `aid/cid` 保留与缺省语义。两轮共 128 项、0 失败，没有执行真实账号/线上接口测试。
 - 最终 `:app:assembleDebug --no-daemon --console=plain` 通过，2m32s，239 tasks；包含 `verifyDebugPlayerRuntimePackaging`、单 launcher 与脚本代理打包检查。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，596,569,921 bytes，`com.kiyori` `0.1.0 (45)`；SHA-256 `14682d81876c0637b2dd2b8474e71b1bfa0632918bd9fc37d34260b658741524`，观察时间 2026-09-30 20:30 +08:00。
-- 文档检查 549 文件、0 问题，formal readiness 通过；精确交付清单 32 文件，不包含参考仓库、terminal gitlink、私密配置或构建产物。候选提交的新鲜克隆与远端 ref 核验结果记录在交付日记和本次交付报告，设备待验收状态保持不变。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，596,569,921 bytes，`com.kiyori` `0.1.0 (45)`；SHA-256 `14682d81876c0637b2dd2b8474e71b1bfa0632918bd9fc37d34260b658741524`，观察时间 2026-09-30 20:30 +08:00。
+- 文档检查 549 文件、0 问题，formal readiness 通过；精确交付清单 32 文件，不包含参考仓库、libraries/terminal gitlink、私密配置或构建产物。候选提交的新鲜克隆与远端 ref 核验结果记录在交付日记和本次交付报告，设备待验收状态保持不变。
 - 设备验收保持 `verification_pending`：横竖屏/大字体、系统选择器、SRT/ASS/位图字幕、外部音轨、真实网络服务、密集弹幕/seek、前后台/旋转/Surface 交接。
 
 ## 验收方法
@@ -187,7 +187,7 @@ Kiyori 原有所有者。本文件记录本轮选择与验收，长期合同见[
 ### 第二轮验证记录
 
 - 最终定向 JVM 回归 104 项、0 失败、0 跳过，`BUILD SUCCESSFUL in 1m 42s`；覆盖九项底栏、弹层前后坐标、留边与高度、下载身份/MIME/目录/试看/文件名边界、弹幕偏好、设置页、哔哩解析和下载策略。
-- 真实 Compose 渲染并人工查看 800×360、640×280/1.5x、320×640/1.5x 面板，320dp 九项底栏与 320×180/1.5x 小窗；图标全部白色。图片位于构建输出 `app/build/outputs/player-layout-qa/`，不提交运行产物。
+- 真实 Compose 渲染并人工查看 800×360、640×280/1.5x、320×640/1.5x 面板，320dp 九项底栏与 320×180/1.5x 小窗；图标全部白色。图片位于构建输出 `apps/android/build/outputs/player-layout-qa/`，不提交运行产物。
 - 中间一轮小窗渲染因无资源 Robolectric 环境无法读取旧 XML 图标失败；倍速统一为 Material Speed，弹幕投影为与原 drawable 同形状的 Compose 矢量后重新通过。方向夹具已显式同步 Android Configuration，早期错误方向截图不作为横屏证据。
 - 文档检查 549 文件、0 问题，formal readiness 通过；真实设备、实际下载服务器、SAF 和播放器 Surface 交接仍为 `verification_pending`。
 - 最终 `:app:assembleDebug --no-daemon --console=plain` 成功，1m57s、239 tasks，包含原生播放器打包、单 launcher 与脚本代理验证。2026-09-30 23:13 +08:00 APK 为 596,569,921 bytes，`com.kiyori / 0.1.0 (45)`；SHA-256 `6b2c97bba080bcf08bd03fe478e80b338f71682131b6cce663f888e79ef483f9`。`apksigner verify` 与 `zipalign -c -P 16 4` 通过。

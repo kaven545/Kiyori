@@ -27,8 +27,8 @@ observed_date: 2026-09-19
 - 回查 [v1.12.0](https://github.com/AAswordman/Operit/releases/tag/v1.12.0)、
   [v1.12.1](https://github.com/AAswordman/Operit/releases/tag/v1.12.1)、前两轮记录与当前
   源码。按行为、所有权与失败路径核验；Git 拓扑未合并不代表功能缺失。
-- 上游 terminal `e4442bc6a..045868988` 独立 API 比对只有公开 PTY pid 的变化，服务于上游
-  进程监控；Kiyori 子模块远端不含该上游 gitlink，因此没有替换已固定的 Kiyori terminal。
+- 上游 libraries/terminal `e4442bc6a..045868988` 独立 API 比对只有公开 PTY pid 的变化，服务于上游
+  进程监控；Kiyori 子模块远端不含该上游 gitlink，因此没有替换已固定的 Kiyori libraries/terminal。
 - 本轮不是整分支合并，也不声明与 Operit v1.12.2 全功能等价。应用身份及市场兼容版本
   `1.12.1+6` 保持原值，避免把研究版本误当作公共运行时完整兼容承诺。
 
@@ -95,7 +95,7 @@ Lint 审查发现导出目录保存失败后的恢复提交未检查返回值，
   [OpenAI Create response](https://developers.openai.com/api/reference/resources/responses/methods/create)，
   提取内容列出 `input_text/input_image/input_file`，不足以确认 `input_video` 标准合同。
   供应商私有支持应作为明确能力单独实现，不能让不支持的端点静默丢媒体或盲目提交。
-- **APK 逆向 1.1.0**：`examples/apktool` 仍为 1.0.0、JADX 1.5.2；上游隔离运行时涉及独立
+- **APK 逆向 1.1.0**：`extensions/apktool` 仍为 1.0.0、JADX 1.5.2；上游隔离运行时涉及独立
   dex-jar 产物和 Android 进程行为。本轮没有替换依赖，也不声称已完成 1.1.0 适配。
 - **A2A、Codex/OpenCode OAuth/配额、上游预设、DeepSeek 专用 Harness**：不把独立远程
   协议、账号生命周期或专用 runtime 当作通用 bugfix 引入；保留显式 Provider/协议及现有
@@ -126,7 +126,7 @@ Lint 审查发现导出目录保存失败后的恢复提交未检查返回值，
   本地化仍报告既有 700 项缺翻译、577 项与中文相同，不把增量检查通过称为全语言质量验收。
 - 串行 `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m 46s`，
   239 tasks（34 executed / 205 up-to-date），播放器及脚本代理打包检查通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，`2026-09-19 04:22:55 +08:00`，
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`2026-09-19 04:22:55 +08:00`，
   583680523 bytes；SHA-256 为
   `E19E9E1CB83AC246D7A4CCE0BEE6BEC681D0C22D48F683D788E491ACBCF10FAB`。
 - 身份 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 36 / compileSdk 37`；唯一 launcher，
@@ -134,7 +134,7 @@ Lint 审查发现导出目录保存失败后的恢复提交未检查返回值，
   共 69 个 ELF，206 个 `PT_LOAD` 全部至少 16 KiB 对齐；5850 ZIP entries 无重复。
 - APK 内 xAI JS 与本轮生成文件、源码资产逐字节一致。64 个精确交付路径无凭据模式、
   异常大文件、二进制或 reparse point；临时日志/脚本在忽略的 `work/`，未进入提交。
-- `terminal@bc4aeed3e791f0a6157496f3859f70357766f90f` 未修改且工作树干净；未初始化的
+- `libraries/terminal@bc4aeed3e791f0a6157496f3859f70357766f90f` 未修改且工作树干净；未初始化的
   Nightly 固定 gitlink 不改动。交付保持 `main`，候选形成后运行 hygiene/fresh-clone，再核对
   推送后的 local/tracking/remote ref；最终提交身份和远端结果保留在任务交付记录及私有日记。
 

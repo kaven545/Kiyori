@@ -11,7 +11,7 @@
 - 边界与回滚：读取失败或缺少目录配置不伪造 0；不可读取的媒体明确呈现预览失败。只预览有本地路径的文件，不新增网络下载或远程文件缓存；以本轮提交逆向回滚。
 - 实际验证：六套件共 40 项，0 失败/错误/跳过，覆盖 ThumbnailPolicy、ShortcutScope、CategoryIndex、FileKind、SourceContract、BrowserMenuColorPolicy；七个实际工具箱入口浅深图标及容器颜色均不重复。完整架构检查与正式准备检查通过。
 - 最终构建：定向 `:app:testDebugUnitTest` 与 `:app:assembleDebug --no-daemon --console=plain` 成功；修正透明图片透出占位图后，再串行执行 `:app:assembleDebug --no-daemon --console=plain` 成功。文档检查以本轮基线执行，537 文件、0 问题。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 21:53:12（Asia/Shanghai），583,685,083 bytes；SHA-256 `82D738F115F1228B28289BC08198A64256963EDAAE84E539C5EAB89C688C5DF2`。单签名 V2 与 16 KB zipalign 验证通过；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-19 21:53:12（Asia/Shanghai），583,685,083 bytes；SHA-256 `82D738F115F1228B28289BC08198A64256963EDAAE84E539C5EAB89C688C5DF2`。单签名 V2 与 16 KB zipalign 验证通过；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a。
 - 待设备验收：不同编码视频首帧、旋转视频、透明图片、快速滚动/取消、无读取权限媒体、实际目录计数刷新及浅深配色。未安装或操作设备，没有远端 CI 成功声明。
 
 ## 2026-09-19 快捷访问目录与应用文件浏览
@@ -30,7 +30,7 @@
 - 定向验证：六套件共 63 项，0 失败/错误/跳过，覆盖路径逃逸与相似前缀、混合文件操作越界拒绝、目录/应用旧配置、六类分类、选择/滚动隔离、空目录、返回与恢复。首轮两个失败来自夹具默认隐藏策略与无关根顺序假设，按实际偏好契约修正后通过。
 - 最终命令：`./gradlew.bat :app:testDebugUnitTest`（定向 FileManagerShortcutScopeTest、FileManagerCategoryIndexTest、FileManagerCategoryActionsTest、FileManagerCategoriesTest、FileManagerHomeLayoutTest、KiyoriFileHomeNavigationTest）与 `:app:assembleDebug --no-daemon --console=plain` 串行同进程成功，245 tasks。
 - `check_architecture_boundaries.py --repository . --require-main` 与 `check_formal_readiness.py --repository . --require-main` 通过；`check_documentation.py --repository . --base 90eae05b70a343a3f515bd8acda04c4fe488c5bb`：537 文件、0 问题。Shell 状态两处恢复/返回分支经审阅后同步哈希；Manifest 和权限保持不变。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 21:21:58（Asia/Shanghai），583,685,083 bytes；SHA-256 `679C72EB41090DF182A158263860857106E80FBACDB319BB4370BC67535445F9`。单签名 V2 与 16 KB zipalign 验证通过；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-19 21:21:58（Asia/Shanghai），583,685,083 bytes；SHA-256 `679C72EB41090DF182A158263860857106E80FBACDB319BB4370BC67535445F9`。单签名 V2 与 16 KB zipalign 验证通过；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a。
 - 待设备验收：真实系统应用图标、MediaStore 应用归属与系统限制、添加/编辑多目录、全部文件/文件夹切换、长按与实际文件操作、设置/浏览器及实际目录返回。没有设备操作或远端 CI 成功声明。
 
 ## 2026-09-19 文件管理视觉与交互补充修正
@@ -47,7 +47,7 @@
 - 验证计划：精确差异核验底栏绘制与 `14cb3e78` 基线一致，检查统一色值；串行 Debug 构建、APK 核验、文档及候选提交检查，单独提交推送。真实视觉仍由设备验收确认。
 - 实际结果：底栏绘制函数与 `14cb3e78` 逐段一致，已无文件夹颜色分支；文档检查 537 文件、0 问题；菜单专项与构建命令 `:app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuColorPolicyTest' :app:assembleDebug --no-daemon --console=plain` 成功，245 tasks。最新图片内部定位修正后，串行执行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，239 tasks。
 - 菜单颜色专项 5 项测试全部通过；另对完整文件菜单 18 个实际入口核对浅深图标与容器颜色均不重复。没有降低原菜单配色对比度或唯一性断言。
-- 最终修正版 APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 20:40:25（Asia/Shanghai），583,685,083 bytes；SHA-256 `C87A54E02A0D3CAC60A32B3E2BB05992827EDC069680614CE6D5AD8CA74B1312`。
+- 最终修正版 APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-19 20:40:25（Asia/Shanghai），583,685,083 bytes；SHA-256 `C87A54E02A0D3CAC60A32B3E2BB05992827EDC069680614CE6D5AD8CA74B1312`。
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a；单签名 V2 与 16 KB zipalign 验证通过。本次修正保持原文件操作和导航逻辑，不重复已通过的后端功能测试。
 
 ## 2026-09-19 搜索摘要与文件夹图标配色完善
@@ -66,7 +66,7 @@
 - 架构审阅：搜索工具箱新增 AI/浏览器导航的四行 Shell 接线触发 ARCH024；审阅真实差异后仅更新对应规范化源码哈希，不改变检查逻辑。
 - 最终完整 `check_architecture_boundaries.py --repository . --require-main` 与 `check_formal_readiness.py --repository . --require-main`：PASS；`check_documentation.py --repository . --base 14cb3e78ebf1ccbb5720f95b84a67f312e3dd69f`：537 文件、0 问题。
 - 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，239 tasks；单 Launcher、脚本代理和播放器打包验证通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 20:14:09（Asia/Shanghai），583,685,083 bytes；SHA-256 `2794B9A69FDEFE131CE367A053252551AD11448376F213F41BFD09A3B7042ABD`。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-19 20:14:09（Asia/Shanghai），583,685,083 bytes；SHA-256 `2794B9A69FDEFE131CE367A053252551AD11448376F213F41BFD09A3B7042ABD`。
   `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a；单签名 V2 验证和 16 KB zipalign 检查通过。无设备操作、发行发布或远端 CI 成功声明。
 
 ### 本轮设备验收队列
@@ -102,7 +102,7 @@
 - `check_formal_readiness.py --repository . --require-main`：PASS；`check_documentation.py --repository . --base 0b585fa82238f6d025038c14feaff41a1c18b625`：
   537 个文件、0 问题。最终完整 `check_architecture_boundaries.py --repository . --require-main`：PASS。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL；最终源码的单 Launcher、脚本代理与播放器运行时打包检查通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 19:26:04（Asia/Shanghai），586,243,594 bytes；
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-19 19:26:04（Asia/Shanghai），586,243,594 bytes；
   SHA-256 `D154007E50FEC3C39EF3F1080D8E37257ADE67274F4F13FC28C5394EA7F28647`；
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36、compileSdk 37、arm64-v8a，单 Android Debug V2 signer；
   `apksigner verify --verbose --print-certs` 与 `zipalign -c -P 16 4` 通过。
@@ -188,7 +188,7 @@
 - `check_formal_readiness.py --repository . --require-main`：PASS。
   `check_documentation.py --repository . --write-catalogs` 与本轮起点 `--base` 检查：537 个文件、0 问题，目录无额外差异。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：最终 BUILD SUCCESSFUL，单 Launcher、脚本代理和播放器打包检查通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-19 16:44:16（Asia/Shanghai），586,183,606 bytes；
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-19 16:44:16（Asia/Shanghai），586,183,606 bytes；
   SHA-256 `45BA46A512B4B19F305B23EA8AD6F7750816F0B083AF969C501318A6D0DC8586`；
   `com.kiyori / 45 / 0.1.0`，targetSdk 36、compileSdk 37；Android Debug V2 单 signer 验证和 `zipalign -c -P 16 4` 通过。
 - 精确交付清单共 32 个文件；无子模块修改、凭据、私密配置、APK 或 `work/` 日志进入暂存。
@@ -244,7 +244,7 @@
   `git diff --check` 通过。未修改根 README；产品行为维护在文件管理器架构文档。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，
   唯一 Launcher、脚本代理和播放器打包检查通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`；487,173,423 bytes；
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`；487,173,423 bytes；
   SHA-256 `05C25C1122CF0F0F97E31AA011B128C32939E0D8ED473265D2CED9DC71163DF8`；
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 34、compileSdk 37，Android Debug V2 单 signer；
   `apksigner verify --verbose --print-certs` 与 `zipalign -c -P 16 -v 4` 通过。
@@ -252,7 +252,7 @@
   扫描中写入补扫；范围切换不显示旧范围可点击投影；历史任务结果不在重新组合时清空当前选择。
 - 架构：纯分类契约进入既有 `capability/files` owner，Shell 不依赖 Operit UI 实现；精确快照与正反例同步，
   保持原文件操作、偏好、播放器和浏览器所有者。原图片实现提炼为公共分类实现，不保留第二套页面。
-- 提交范围包含任务起点已有的图片选择/抽屉改动与本轮五类扩展；`terminal` 未修改；
+- 提交范围包含任务起点已有的图片选择/抽屉改动与本轮五类扩展；`libraries/terminal` 未修改；
   工作日志、日记、APK、私密配置和运行产物均不进入候选树。当前任务已授权正常提交推送 `main`，不发布 Release。
 
 现场验收队列：六个首页计数与真实文件对应；全部/文件夹、筛选、排序、滚动、长按多选与零选择返回；
@@ -294,9 +294,9 @@
 - `.venv/Scripts/python.exe -B ci/script/check_documentation.py --repository . --base 5270ee046dfe54d43953acae2a8c7792fa8ec3cf`：
   525个文件，0个问题；`git diff --check` 通过。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，三个APK打包校验通过。
-  `app/build/outputs/apk/debug/app-debug.apk`，487,173,423 bytes，生成时间 `2026-09-17 02:13:35 +08:00`，
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，487,173,423 bytes，生成时间 `2026-09-17 02:13:35 +08:00`，
   SHA-256 `AB7EECCC2E376DFAE4559D626A84A0E6B8ECD5EF241729714280489C6270932D`，`com.kiyori / 45 / 0.1.0`。
-- 工作区共保留23个修改/新增文件（含上一轮），未暂存、未提交、未推送；terminal未改动。
+- 工作区共保留23个修改/新增文件（含上一轮），未暂存、未提交、未推送；libraries/terminal未改动。
   未执行设备/模拟器、Lint、Release或远端验收，无候选提交，未执行新鲜克隆检查。
 
 ## 2026-09-17 图片返回与选择菜单统一
@@ -304,7 +304,7 @@
 状态：实现、299 项相关 JVM 回归、文档检查和 Debug APK 已验证；设备 `verification_pending`。
 基线 `main / 5270ee046dfe54d43953acae2a8c7792fa8ec3cf`，工作区起点干净；本轮未提交、未推送。
 目标为图片分类、原目录及弹层逐级返回，选择顶栏不挤动内容，底栏和完整菜单复用文件管理器组件，
-并统一彩色图标、收紧缩略图间距和选择框。范围不含其他分类、设备操作、提交推送或 terminal。
+并统一彩色图标、收紧缩略图间距和选择框。范围不含其他分类、设备操作、提交推送或 libraries/terminal。
 
 1. 核对 Shell、分类页、目录和模态返回所有者，补充行为回归。
 2. 共用完整三行五列菜单及关闭/收起/设置底行，按能力禁用未适配项；打开方式提供原位置入口。
@@ -329,7 +329,7 @@
 - `.venv/Scripts/python.exe -B ci/script/check_documentation.py --repository . --base 5270ee046dfe54d43953acae2a8c7792fa8ec3cf`：
   525 个文件，0 个问题；`git diff --check` 通过。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，三个 APK 打包校验通过。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，487,173,423 bytes，生成时间 `2026-09-17 01:35:00 +08:00`，
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，487,173,423 bytes，生成时间 `2026-09-17 01:35:00 +08:00`，
   SHA-256 `6107532FDE4920F327C71A9303972EE7E06D7952E6616E85FF37B016C28001F0`，`com.kiyori / 45 / 0.1.0`。
 - 未运行设备/模拟器、Lint、Release、远端检查；无候选提交，未做新鲜克隆验证。
 
@@ -337,7 +337,7 @@
 
 状态：实现、全量 JVM 回归和 Debug APK 已验证；设备 `verification_pending`。
 起点 `main / d2feb777d41122202da90f6f3373e51a21b2a470`。本轮只完善已有图片页与首页图片数量，
-其余五类不扩展，不操作设备或 terminal。
+其余五类不扩展，不操作设备或 libraries/terminal。
 
 ### 频繁索引的根因与修复
 
@@ -376,7 +376,7 @@
 
 - `:app:testDebugUnitTest` 全量 `3102` 项通过（含新增的缓存、失效、隐藏策略、中断重扫、选择范围
   与源码合同用例）；`:app:compileDebugKotlin` 与 `:app:assembleDebug` 均为 `BUILD SUCCESSFUL`。
-- 产物 `app/build/outputs/apk/debug/app-debug.apk`，`487,173,423` bytes，
+- 产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，`487,173,423` bytes，
   SHA-256 `7963634AA00FF643C79B39D82BE375A2119F06C94C7E99A374FA4A5F9E2E04EB`。
 - 未连接目标设备：真实手势、字体栅格、缩略图解码与大目录扫描耗时仍为 `verification_pending`。
 
@@ -388,7 +388,7 @@
 状态：实现、定向回归和 Debug APK 已验证；设备 `verification_pending`。
 基线 `main / ca4a15ac6e52f51c6aaed8ba06486d3a17909fd7`，初始工作区干净。
 本轮只实现首页“图片”；其余五类后续逐个开发。复用 Shell 保留的文件会话、内容预览与安全文件操作，
-不改变 Linux、网络、SAF、双栏目录浏览或 terminal，不操作设备、不发布；本轮授权审计后提交推送。
+不改变 Linux、网络、SAF、双栏目录浏览或 libraries/terminal，不操作设备、不发布；本轮授权审计后提交推送。
 
 1. 调研与设计：已核对首页、Shell 会话、预览、复制移动冲突和回收确认链路。
 2. 索引：内部共享存储根下可取消的 IO 扫描，不跟随链接；排除回收站并沿用隐藏偏好。
@@ -416,19 +416,19 @@
 - 完整 `check_architecture_boundaries.py --repository .`、正式开发准备、525 份文档检查与 `git diff --check` 通过。
   Shell 两份哈希只反映已审阅的图片路由和关闭/桌面入口清理，没有扩大 import 或持久化 API 清单。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m 9s），唯一 Launcher、脚本代理和播放器打包检查通过。
-  APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-16 20:24:22 +08:00，487173423 字节，
+  APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-16 20:24:22 +08:00，487173423 字节，
   `com.kiyori / 45 / 0.1.0 / arm64-v8a`；V2 单签名通过，DEX 中已核对本轮图片页面。
   SHA-256：`6853B6F68FE79325A18DF3BC10883BBA4EF269D639B95F7684A543EB31C4011E`。
 - 未执行 Lint、Release、安装或设备操作。真机需验收权限不足/授权返回、大图库耗时、格式预览、
   深浅主题/大字体/长按、跨目录同名复制移动删除及定位返回。其余五类尚未实施。
-- 本轮仅交付父仓库；`terminal` 未修改，gitlink 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`。
+- 本轮仅交付父仓库；`libraries/terminal` 未修改，gitlink 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`。
 
 ## 2026-09-16 同名冲突与操作弹窗完善
 
 状态：实现、定向回归与最终 Debug 构建通过；设备 `verification_pending`。
 基线 `main / 498e1445b967644be6571133375c0072ac1820d2`，初始工作区干净。
 目标为复制/移动的替换、跳过、自动保留两份、后续同类冲突决策，以及文件操作弹窗的文案、布局与状态一致性。
-复用原 ViewModel、工具分流、Linux 映射、校验复制与原子不覆盖提交；不新增文件后端、不操作设备或 terminal。
+复用原 ViewModel、工具分流、Linux 映射、校验复制与原子不覆盖提交；不新增文件后端、不操作设备或 libraries/terminal。
 
 1. 调研与设计：核对状态所有权、确认快照、替换失败恢复、批次取消、别名和父子路径。
 2. 引擎：显式确认来源/目标指纹后，先校验暂存内容、隔离旧目标、再不覆盖发布；移动最后核验删源。
@@ -454,11 +454,11 @@
   30 套、307 项，0 失败、错误或跳过。首次编译的两处字符串插值问题已修正；旧冲突测试夹具已区分只读属性请求与写入请求，
   未通过削弱生产检查解决测试失败。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m 37s），唯一 Launcher、脚本代理和播放器打包检查通过。
-  APK `app/build/outputs/apk/debug/app-debug.apk`，`2026-09-16 17:56:38 +08:00`，487173423 字节；
+  APK `apps/android/build/outputs/apk/debug/app-debug.apk`，`2026-09-16 17:56:38 +08:00`，487173423 字节；
   `com.kiyori / 45 / 0.1.0 / arm64-v8a`，V2 单签名、16 KiB ZIP 对齐通过。
   SHA-256：`ABBB0628DBC006D8837B606F8D322445B2B3B499EB981461EBD889069B7C2F6C`。
 - 文档检查 525 份、0 问题；正式开发准备和 `git diff --check` 通过。
-  `terminal` gitlink 仍为 `bc4aeed3e791f0a6157496f3859f70357766f90f`；未运行 Lint、Release、安装或设备操作。
+  `libraries/terminal` gitlink 仍为 `bc4aeed3e791f0a6157496f3859f70357766f90f`；未运行 Lint、Release、安装或设备操作。
   本地回归不替代真实 Android/Linux 替换、空间不足、权限、大字体/横屏、Back 与触控验收。
 
 ## 2026-09-16 跨系统移动现场回归修复
@@ -494,10 +494,10 @@
 - 第一组移动/删除/回收/任务状态回归 84 项通过；扩展 Local 文件引擎、Linux 桥接和文件管理器
   回归 288 项通过，均为 0 失败、错误或跳过。覆盖 Android FileStore 拒绝、双向文件/嵌套空目录、
   同卷一次提交、同路径和子目录拒绝、竞争目标不覆盖、来源变化与隔离失败，以及 UI 部分完成和剪切板保留。
-- 正式开发准备与文档检查通过；不修改 terminal，不操作设备。沿用本任务提交推送授权，
+- 正式开发准备与文档检查通过；不修改 libraries/terminal，不操作设备。沿用本任务提交推送授权，
   候选树、Debug APK 与远端 ref 在最终交付时核对。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（4m），唯一 Launcher、脚本代理与播放器
-  打包检查通过。APK `app/build/outputs/apk/debug/app-debug.apk`，2026-09-16 16:45:40 +08:00，
+  打包检查通过。APK `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-16 16:45:40 +08:00，
   487173423 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；V2 单签名、16 KiB ZIP 对齐通过。
   SHA-256：`034868AF2D942B3D6C08441F0DC5B73C3E73ED7DA67A6B3E723A856FEDBFBDC2`。
 - 文档 525 份、0 问题；`git diff --check` 通过。未运行 Lint、Release、安装与设备操作；
@@ -540,12 +540,12 @@
 - Windows 嵌套移动测试先暴露 NTFS 目录时间枚举缓存差异，夹具固定建树时间后通过；生产指纹校验未放宽。
   入口移动后的旧回调与旧标题断言均已修正，并由最终完整定向矩阵重新验证。
 - `:app:assembleDebug --no-daemon --console=plain` 串行成功（48s），唯一 Launcher、脚本代理和播放器
-  打包检查通过。最终 APK `app/build/outputs/apk/debug/app-debug.apk`，2026-09-16 15:25:48 +08:00，
+  打包检查通过。最终 APK `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-16 15:25:48 +08:00，
   487173423 字节；`com.kiyori / 45 / 0.1.0 / arm64-v8a`，V2 单签名和 16 KiB ZIP 对齐通过。
   SHA-256：`C7119023E311ECD610324C1BE93101F79029D70074EF3CDC7A70F868FA91473F`。
 - 文档检查 525 份、0 问题；`git diff --check` 通过。未运行 Lint、Release、安装或设备操作；
   必须现场复测真实 Android/Linux 双向复制移动、权限、符号链接拒绝、目录大小、打开分享及设置返回。
-  `terminal` gitlink 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`，子模块未修改。
+  `libraries/terminal` gitlink 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`，子模块未修改。
 
 ## 2026-09-15 首页数量文字回归修复
 
@@ -563,7 +563,7 @@
   27 项通过，0 失败、错误或跳过；最后仅存储字号从 `bodySmall` 恢复 `bodyMedium`，由最终构建验证。
 - 文档检查 522 份、0 问题，`git diff --check` 通过。
 - 最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m 38s），单启动器、脚本代理和播放器打包通过。
-  APK `app/build/outputs/apk/debug/app-debug.apk` 生成于 `2026-09-15 00:17:49 +08:00`，481645788 字节；
+  APK `apps/android/build/outputs/apk/debug/app-debug.apk` 生成于 `2026-09-15 00:17:49 +08:00`，481645788 字节；
   V2 单签名、16 KiB ZIP 对齐通过。SHA-256：`727EBF38356F9F772546F0F74E68E7DA99B49F214888CF9B92A7E955A408ADB9`。
 - `0项` 是恢复原有初始显示，不是已完成真实扫描；现场显示仍需使用本轮 APK 复测。
 
@@ -593,7 +593,7 @@
 - `check_documentation.py --repository . --base c00cf64512dc732310c4c65d71b74f95dde2cd30`：
   522 份文档、0 问题；正式开发准备与 `git diff --check` 通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（3m 30s），单启动器、脚本代理、
-  播放器打包检查通过。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+  播放器打包检查通过。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   生成于 `2026-09-15 00:03:38 +08:00`，481645788 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；
   V2 单签名与 16 KiB ZIP 对齐通过。
   SHA-256：`AC42B5F7AAED3E68E2D0BE137ADC2CF005351664FC1FFCE31B5E591D888BB1A5`。
@@ -603,7 +603,7 @@
 ## 2026-09-14 文件夹回收与永久删除修复
 
 状态：实现、定向回归与 Debug APK 构建完成；设备 `verification_pending`。基线 `main / 0b1bc919a1f4171b0ea61e43eb676cb1379e8d5d`，初始工作区干净。
-本轮授权修复、验证、Debug APK 构建、提交与推送；保留原文件后端、回收记录格式和不覆盖提交，不操作设备或 terminal。
+本轮授权修复、验证、Debug APK 构建、提交与推送；保留原文件后端、回收记录格式和不覆盖提交，不操作设备或 libraries/terminal。
 
 1. 追踪确认快照、回收移动、删除隔离、失败恢复及批量结果链路，核对 Android/F2FS 属性语义。
 2. 先以跨父目录移动更新时间的故障注入复现，再区分移动前完整校验和移动后根目录身份校验。
@@ -638,7 +638,7 @@
   创建时间别名，兼容目录流缓存属性，真实文件 IO 全部保留。生产代码不因测试平台而放宽校验。
 - `check_formal_readiness.py --repository . --require-main`、`git diff --check` 通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（47s）；单启动器、脚本代理与播放器打包检查通过。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-09-14 23:06:02 +08:00`，
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-09-14 23:06:02 +08:00`，
   `481645788` 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；V2 单签名和 16 KiB ZIP 对齐通过，
   `libkiyori_fileops.so` 已打包。
   SHA-256：`8A4DDB6F72778FE1F03A7A0DD0E78401C3CAE136AADB6E675AD6ED2697E59772`。
@@ -655,8 +655,8 @@
 ## 2026-09-13 存储位置页面完善
 
 状态：实现、定向回归、完整架构检查与 Debug APK 构建完成；设备 `verification_pending`。
-基线 `main / b8aa8ef423b052f3935e9424618fb80df3920c0c`，父仓与 terminal 初始干净。
-本轮授权实现、验证、Debug APK 构建、提交与推送；不操作设备、不改文件后端或 terminal。
+基线 `main / b8aa8ef423b052f3935e9424618fb80df3920c0c`，父仓与 libraries/terminal 初始干净。
+本轮授权实现、验证、Debug APK 构建、提交与推送；不操作设备、不改文件后端或 libraries/terminal。
 
 1. 统一首页四个位置的彩色图标，移除失效的单色手机资源。
 2. 完善全屏存储位置页的系统栏、安全区、返回、用途与路径说明、容量和无障碍操作。
@@ -678,7 +678,7 @@
   归一化哈希，将 ARCH049 与对应反向测试改为携带路径和环境的回调契约；完整架构检查 `PASS (phase=m03)`。
 - 正式开发准备、521 份文档检查与 `git diff --check` 通过。
 - `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，唯一 Launcher、脚本代理及播放器打包检查通过。
-  APK `app/build/outputs/apk/debug/app-debug.apk`，488291659 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；
+  APK `apps/android/build/outputs/apk/debug/app-debug.apk`，488291659 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；
   V2 单签名与 16 KiB ZIP 对齐通过。SHA-256：`79ACCD22E153BCBEE63598CE873BFC318409CE7D3A12C2C83E1C5C73F96FE260`。
 - 未运行全量 Lint、Release 或设备操作；真实界面、无障碍读屏、Linux/工作区及回收站现场访问单独验收。
 
@@ -686,7 +686,7 @@
 
 状态：实现、定向回归、架构门禁与 Debug APK 构建完成；设备 `verification_pending`。
 基线 `main / faf97a8f3e9c3923175a0f7c8c774ebe3a120b3b`。本轮授权应用外部补丁、验证、构建、提交并推送 main；
-不安装或操作设备，不修改 terminal，不新增文件后端。
+不安装或操作设备，不修改 libraries/terminal，不新增文件后端。
 
 1. 放开显式“上一级”：`fileManagerCanNavigateUp()` 去掉内部存储初始目录边界参数，列表首行 `..`
    可沿 `/storage/emulated/0 → /storage/emulated → /storage → /` 继续向上；物理返回键到达初始目录
@@ -705,7 +705,7 @@
   做 LF 归一化 SHA-256 比对，8/8 一致。
 - `:app:compileDebugKotlin` 通过；定向 `:app:testDebugUnitTest` 覆盖文件策略、导航策略、存储管理、
   设置页、Shell 状态与文件管理设置导航，共 6 套 132 项，0 失败/错误。
-- `:app:assembleDebug --no-daemon --console=plain` 成功，`app/build/outputs/apk/debug/app-debug.apk`
+- `:app:assembleDebug --no-daemon --console=plain` 成功，`apps/android/build/outputs/apk/debug/app-debug.apk`
   488291759 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`，V2 单签名与 16 KiB ZIP 对齐通过；
   SHA-256：`CBFB3E186C269231C20026EBED19A3342BF2FFCD3C4A856E34C264FBA2D3C3EA`。
 - 审阅 Shell 状态与归一化差异后更新精确哈希，并修复上一提交遗留的语义消费者漂移；
@@ -717,7 +717,7 @@
 ## 2026-09-13 文件管理设置深度优化与统一
 
 状态：进行中。基线 `main / 088d9c840871985739b96c4cb60f061b19231ff7`，初始工作区干净。
-本轮授权实现、验证、构建、提交及推送；不安装或操作设备，不修改 terminal，不新增文件后端。
+本轮授权实现、验证、构建、提交及推送；不安装或操作设备，不修改 libraries/terminal，不新增文件后端。
 
 1. 统一“文件管理器”折叠标题、分组卡片、设置行和选择抽屉，复用下载器与浏览器设置组件。
 2. 按七组整理生效范围、当前值和确认文案；启动路径提供快捷填入且保存前校验。
@@ -734,7 +734,7 @@
 
 状态：实现、定向回归与 Debug APK 构建完成；设备 `verification_pending`。基线 `main / 64e416a500d6970b097a443aeaa046607dab6df4`。
 当前用户授权本轮完整实现、构建、全部提交并推送 main。保留初始 7 个文件的拖柄自动隐藏与目录大小稳定显示改动，纳入本轮回归。
-不安装或操作设备、不更改 terminal、不新增文件后端。
+不安装或操作设备、不更改 libraries/terminal、不新增文件后端。
 
 1. 已核对现有设置、抽屉、ApiPreferences、FileManagerPreferences、Shell 和文件工具所有权。
 2. 重建设置页六组信息架构；提供真实偏好、输入校验、清理确认和状态说明。
@@ -762,11 +762,11 @@
   完整 `check_architecture_boundaries.py --repository . --ownership config/architecture/package-ownership.toml --require-main`
   通过（`phase=m03`）。正式准备检查通过；文档检查 521 文件、0 问题；`git diff --check` 通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m36s），唯一启动器、脚本代理与播放器打包检查通过。
-  `app/build/outputs/apk/debug/app-debug.apk` 生成于 `23:46:29 +08:00`，`488291759` 字节，
+  `apps/android/build/outputs/apk/debug/app-debug.apk` 生成于 `23:46:29 +08:00`，`488291759` 字节，
   `com.kiyori / 45 / 0.1.0 / arm64-v8a`；V2 单签名、16 KiB ZIP 对齐通过。
   SHA-256：`5AC7D1FAC472CB366EC6BAF1B3B002EDB23391ABD515E2267C46C301EA7C55B3`。
 - 交付精确清单 32 文件，包含初始目录大小与拖柄改动；敏感内容、链接/嵌套仓库、异常大文件、
-  临时产物与子模块审计无异常，terminal 固定 gitlink 不变。APK、日志和私有日记不进入提交。
+  临时产物与子模块审计无异常，libraries/terminal 固定 gitlink 不变。APK、日志和私有日记不进入提交。
 - 未运行 Lint、Release、设备安装或真实外部连接；本地成功不代表远端 CI、桌面快捷方式、
   SAF 权限、深浅色/大字体或触摸现场通过。候选树及远端交付结果以本轮 Git 验证为准。
 
@@ -795,12 +795,12 @@
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（3m04s），唯一启动器、脚本代理与播放器打包检查通过。
   APK 生成于 `19:12:45 +08:00`，`490637463` 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`，V2 单签名与 16 KiB ZIP 对齐通过。
   SHA-256：`43A33A20E2A18E1AD7B167810D290134E122DF0095C413851796FF5C00D7CFC8`。
-- 最终仅 7 个本轮文件修改，未暂存、提交或推送；terminal 未变。未运行 Lint、Release、设备或远端验收。
+- 最终仅 7 个本轮文件修改，未暂存、提交或推送；libraries/terminal 未变。未运行 Lint、Release、设备或远端验收。
 
 ## 2026-09-12 文件交互与全局底部抽屉统一
 
 状态：实现与本地验证完成，设备 `verification_pending`。基线 `main / cc09319c349051012f6894eb4d32dcc2e83da74d`，初始工作区干净。
-本轮授权本地实现、验证、提交与推送；不操作设备，不修改 terminal 或新增文件后端。
+本轮授权本地实现、验证、提交与推送；不操作设备，不修改 libraries/terminal 或新增文件后端。
 
 1. 统一 AI 与文件管理四个顶栏按钮几何及中性图标；刷新只保留图形反馈，双栏增加贴边可拖动箭头柄。
 2. 统一底部抽屉的表面、拉柄、标题与可滚动内容，检查键盘、安全区、长内容和关闭行为。
@@ -824,13 +824,13 @@
 - 串行 `:app:assembleDebug --no-daemon --console=plain`（6m02s）成功；唯一 Launcher、脚本代理和播放器打包检查通过。
   APK 生成于 `18:30:39 +08:00`，`488291759` 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`；V2 单签名与 16 KiB zipalign 通过。
   SHA-256：`391635790530a9fe96cf4b42615b0b16f12836ccc4a20bf2a5757b9ed8aba050`。
-- 交付允许清单为 30 个源码、测试、文档与架构记录；terminal 固定 gitlink 不变，APK/日志/私有日记不进入 Git。
+- 交付允许清单为 30 个源码、测试、文档与架构记录；libraries/terminal 固定 gitlink 不变，APK/日志/私有日记不进入 Git。
   本地及提交交付与设备验收分别记录；本轮未安装设备、运行 Release 或宣称远端 CI 通过。
 
 ## 2026-09-12 顶栏、分列浏览与持久历史
 
 状态：实现与本地验证完成，设备 `verification_pending`。基线 `main / ada31d38613cfaad5302119489b635f514cd6356`，初始工作区干净。
-用户已确认方案并授权验证后提交推送；不安装设备、不修改 terminal、不更换文件后端。
+用户已确认方案并授权验证后提交推送；不安装设备、不修改 libraries/terminal、不更换文件后端。
 
 1. 浏览状态：每列独立名称/格式/大小/修改时间过滤、确认应用、独立排序、完整交换与请求代际隔离。
 2. 历史：保存最近 20 次搜索与结果快照、最多 100 条文件任务；应用私有原子存储，终态不明不自动重放。
@@ -853,11 +853,11 @@
   首轮发现点文件扩展名误匹配及过期源码断言，均已修复；最终命令 4m01s 成功。
 - 文档检查 521 文件无问题，正式准备检查与完整架构检查 `phase=m03` 通过。
 - `:app:assembleDebug --no-daemon --console=plain` 1m05s 成功，唯一 Launcher、脚本代理与播放器打包校验通过。
-  Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，生成于 `17:22:04 +08:00`，488291759 字节，
+  Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，生成于 `17:22:04 +08:00`，488291759 字节，
   `com.kiyori / 45 / 0.1.0 / arm64-v8a`；新过滤、刷新、任务抽屉与历史类已核对进入 DEX。
   SHA-256：`c42a7c2e9417134f88a7116c8ff618a26f0ec745a130dcecf47172f898f035da`。
   APK v2 单签名与 16 KiB zipalign 检查通过。
-- 32 个文件进入精确交付清单，未包含 APK、日志、私有日记或 work 检查点；terminal 不变。
+- 32 个文件进入精确交付清单，未包含 APK、日志、私有日记或 work 检查点；libraries/terminal 不变。
   未安装设备、运行 Release 或宣称远端 CI 通过；弹性手感、键盘/大字体、真实存储和进程重启体验仍需现场验收。
 
 ## 2026-09-12 目录执行回归与设置页
@@ -880,15 +880,15 @@
   持久化重建、双栏同步及设置来源返回。首轮唯一失败为“文件管理器必须为空入口”的旧断言，已按新行为更新。
 - 文档检查 521 文件无问题、正式准备与完整架构检查（`phase=m03`）通过；架构记录精确增加偏好存储及设置接线。
 - 最终 `:app:assembleDebug --no-daemon --console=plain` 1m42s 成功，唯一 Launcher、脚本代理与播放器打包校验通过。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成于 `15:23:39 +08:00`，488291759 字节，
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成于 `15:23:39 +08:00`，488291759 字节，
   `com.kiyori / 45 / 0.1.0 / arm64-v8a`；新设置页、偏好存储和错误详情类已实际进入 DEX。
   SHA-256：`e55db28c41fea96a8e9abb26d11d70744eff20a6ccd5d72599b050376cad1382`。
-- 29 个文件进入精确交付清单，APK、日志、日记和 work 检查点不进入 Git，terminal 未修改。
+- 29 个文件进入精确交付清单，APK、日志、日记和 work 检查点不进入 Git，libraries/terminal 未修改。
   未安装设备或运行 Release；手机共享目录读取、Shizuku 受限路径、设置持久化及浅深色/大字体效果仍待复测。
 
 ## 2026-09-12 底部操作与回收站可靠性完善
 
-状态：本轮实现与本地验证完成，设备 `verification_pending`。基线 `main / 8842cab2cb7798205ef477a788f23112d226aaf7`，父仓库与 terminal 初始干净。
+状态：本轮实现与本地验证完成，设备 `verification_pending`。基线 `main / 8842cab2cb7798205ef477a788f23112d226aaf7`，父仓库与 libraries/terminal 初始干净。
 本轮授权实现、验证后提交推送；设备安装与操作不在授权范围内。
 
 1. 删除与回收：检查 Android 文件属性、回收隔离、恢复、永久删除及损坏记录；以数据保留和明确结果为验收标准。
@@ -915,10 +915,10 @@
   初次编译缺少导入、旧测试的字符串成功模拟和过期目标预期已修复；最终定向命令 1m41s 成功。
 - 文档检查 521 文件无问题、正式准备检查、最终完整架构检查（`phase=m03`）和差异检查均通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 4m30s 成功；唯一 Launcher、脚本代理与播放器打包验证通过。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-09-12 14:42:41 +08:00`，488291759 字节，
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-09-12 14:42:41 +08:00`，488291759 字节，
   `com.kiyori / 45 / 0.1.0 / arm64-v8a`；V2 单签名和 16 KiB zipalign 通过，包含 `libkiyori_fileops.so`。
   SHA-256：`bbc393607bc428e6c59e3ed62d0558ba6ac3879279f8bc3de42d2cca7aaedd0e`。
-- 交付允许清单为 29 个源码、测试与文档文件，目标为 `main`；APK、日志与 work 检查点不纳入 Git，terminal 未修改。
+- 交付允许清单为 29 个源码、测试与文档文件，目标为 `main`；APK、日志与 work 检查点不纳入 Git，libraries/terminal 未修改。
   设备安装、Release 和远端 CI 未执行；手机上的删除/恢复/永久删除、Shizuku data 浏览及 UI 现场验收仍待进行。
 
 ## 2026-09-11 菜单、双栏与回收站完善
@@ -1037,7 +1037,7 @@
 - 阶段：基础 UI → 导航与会话 → 抽屉/实际动作 → 定向状态与文件安全测试 → 串行 Debug → 精确暂存审计与推送。
 - 风险与验收：目录选择/滚动不能被设置往返清空；网络环境不能误落到 Android 路径；解压越界、冲突、
   回收恢复与跨卷失败必须保留数据；新增状态需覆盖保存恢复；设备动效与真实协议握手另行验收。
-- 回滚边界：保持现有脏树，回退仅针对本轮差异；不重置、不清理工作区，不修改 terminal 子模块。
+- 回滚边界：保持现有脏树，回退仅针对本轮差异；不重置、不清理工作区，不修改 libraries/terminal 子模块。
 
 #### M3j 本地交付证据
 
@@ -1048,11 +1048,11 @@
 - 完整架构检查、正式准备、513 文件文档检查和最终暂存空白检查通过。
   架构变动与历史快照遗漏核对见[控制面说明](../../../config/architecture/README.md)。
 - 最终 Debug 构建成功，唯一 Launcher、脚本代理与播放器运行时打包检查通过。
-  APK：`app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-09-10T22:56:04.079310+08:00`，`488444931` bytes，
+  APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-09-10T22:56:04.079310+08:00`，`488444931` bytes，
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`；
   SHA-256 `2F80921D8251A0E15BCF12135EA660239FD873B3693459751BD1798FC768C423`。Android Debug V2 单 signer、16 KiB zipalign 和文件 JNI PT_LOAD 对齐通过，
   DEX 含新会话、网络目录、回收和解压实现。
-- 审计允许清单 117 路径，排除 work、构建产物与凭据；terminal gitlink 未修改。
+- 审计允许清单 117 路径，排除 work、构建产物与凭据；libraries/terminal gitlink 未修改。
   本轮按用户授权提交推送 main，具体提交和远端核验结果以 Git 及交付回复为准。
 - 现场边界：网络只支持连接/目录浏览，远程文件打开与写入未实现；文件球仅在应用内显示，
   与浏览器共享图案、几何和手势但不创建系统级窗口；配置变化/进程重建完整文件工作恢复仍待完善。
@@ -1072,7 +1072,7 @@
 - APK：2026-09-10 21:04:46 +08:00，488444931 bytes，`com.kiyori / 45 / 0.1.0`；
   SHA-256 `F0E77CC3CD0957A82FFB53E981BE7BE3830FB18D98C0B251BD9CD6B1943B02CC`。
   V2单签名、16 KiB对齐和DEX菜单入口核验通过。本地交付完成，设备验收 `verification_pending`。
-  main/213be2b，81个累计改动路径，无暂存、未提交推送，terminal干净，未操作设备。
+  main/213be2b，81个累计改动路径，无暂存、未提交推送，libraries/terminal干净，未操作设备。
 
 ### M3h 点击反馈、无加载闪烁与双栏滚动指示（2026-09-10）
 
@@ -1123,11 +1123,11 @@
   Kotlin 编译、正式准备、513 文件文档检查及 `git diff --check` 通过。
   串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m 1s），唯一 Launcher、
   脚本代理和播放器打包检查通过。Debug V2 单签名与 16 KiB ZIP 对齐通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，488444931 bytes，2026-09-10 20:08:55 +08:00；
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，488444931 bytes，2026-09-10 20:08:55 +08:00；
   SHA-256 `35C8D47EC9B9D30A4C7DE8FE5CBB2739A3B6C6DAA2BE07C30EB93E74068F42B3`，
   `com.kiyori / 45 / 0.1.0`。DEX 已核对元数据组件、自动刷新入口、整行回弹及旧布局枚举移除。
 - 状态：实现与本地验证完成，设备显示、手势与文件操作保持 `verification_pending`；
-  尤其需检查窄屏元数据字号和大目录周期刷新成本。main/213be2b，累计73个改动路径，无暂存、无提交推送，terminal 干净。
+  尤其需检查窄屏元数据字号和大目录周期刷新成本。main/213be2b，累计73个改动路径，无暂存、无提交推送，libraries/terminal 干净。
 
 ### M3e 整行滑动与统一高级搜索（2026-09-10）
 
@@ -1146,11 +1146,11 @@
   （后端12、表单5、状态6、布局接线1），最终日志 `work/file_manager_search_tests.log`。
 - 正式开发准备 PASS、文档513文件0问题、差异空白检查通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（7m24s），唯一 Launcher、脚本代理和播放器打包检查通过。
-  `app/build/outputs/apk/debug/app-debug.apk` 为 488444931 bytes，2026-09-10 18:54:54 +08:00，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk` 为 488444931 bytes，2026-09-10 18:54:54 +08:00，SHA-256
   `757BCC64927CC93D0E5C1AB65322AC9E7B8BC758ABFDC68F49D7E6F49B01F0C7`。
   `com.kiyori / 45 / 0.1.0`、Android Debug V2 单签名及 16 KiB ZIP 对齐通过，已在 DEX 核对搜索类、表单与整行回弹标识。
 - 本轮新增6个 Kotlin 文件、修改16个既有源码/文档，基线全部保留；main/213be2b，累计70个改动/未跟踪路径，
-  无暂存内容、terminal 干净，未提交推送或操作设备。本轮实现与本地验证完成，设备体验保持 verification_pending。
+  无暂存内容、libraries/terminal 干净，未提交推送或操作设备。本轮实现与本地验证完成，设备体验保持 verification_pending。
 - 后续优先搜索结果分页/增量进度、大目录真实性能与更多文本编码，以及 Linux/SAF 高级搜索。
   现场重点验证双向整行拖动与取消、两栏边界、键盘/大字体下的高级搜索、各环境权限和取消响应。
 
@@ -1171,11 +1171,11 @@
   本轮新增 22 项行为测试；`work/file_manager_actions_tests_verified.log` 为最终通过日志。
 - 正式开发准备 PASS、文档 513 文件 0 问题、`git diff --check` 通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（4m30s），唯一 Launcher、脚本代理和播放器打包检查通过。
-  `app/build/outputs/apk/debug/app-debug.apk` 为 488444832 bytes，2026-09-10 18:07:46 +08:00，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk` 为 488444832 bytes，2026-09-10 18:07:46 +08:00，SHA-256
   `9FE67FB45AA807253194C229813445E1C3240EB60B6E3F30C95726E647A9E4CF`。
   `com.kiyori / 45 / 0.1.0`、Android Debug V2 单签名及 16 KiB ZIP 对齐通过；DEX 中已核对本轮新增类和书签键。
 - 本轮 6 个新增 Kotlin 文件，基线既有改动保留；`main / 213be2b3663749daf600af85228565669a269f8b`，
-  累计 64 个改动/未跟踪路径，无暂存内容，terminal 干净。未提交、推送或操作设备。
+  累计 64 个改动/未跟踪路径，无暂存内容，libraries/terminal 干净。未提交、推送或操作设备。
 - 设备现场密度、菜单/Back、真实文件系统、分享选择器与书签重启恢复保持 `verification_pending`。
 - 本轮实现与本地验证完成，整体项目仍在进行。后续优先跨文件系统移动的持久恢复、Linux/SAF 能力边界、
   文本原地保存与归档解压；设备验收覆盖双位置目标确认、删除残留提示和取消系统分享后返回。
@@ -1197,11 +1197,11 @@
   新增 16 项行为测试。首轮源码断言与运行中修改的 Back 条件不一致，冻结代码后完整复测通过。
 - 正式开发准备 PASS，文档检查 513 文件 0 问题，`git diff --check` 通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（5m19s）；APK 为
-  `app/build/outputs/apk/debug/app-debug.apk`，488444350 bytes，2026-09-10 17:26:02 +08:00，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，488444350 bytes，2026-09-10 17:26:02 +08:00，SHA-256
   `E536FB72BC23F50BE44524461D61F8508D222EC50B5BF284BBA742DCAA5FDA20`。
   `com.kiyori / 45 / 0.1.0`、唯一 Launcher、脚本代理及播放器打包检查、V2 单签名与 16 KiB ZIP 对齐通过。
 - 本轮实现与本地验证完成；`main / 213be2b3663749daf600af85228565669a269f8b`，累计 57 个改动/未跟踪路径，
-  新增 5 个 Kotlin 文件；已有改动保留，未暂存，terminal 工作区干净。
+  新增 5 个 Kotlin 文件；已有改动保留，未暂存，libraries/terminal 工作区干净。
 - 设备上的密度、抽屉动画/Back、横屏/大字体、真实播放与文本保存仍为 `verification_pending`。
   本轮无提交、推送、安装或设备操作；后续优先补原地编辑保存契约、Linux/SAF 打开以及存储访问恢复。
 
@@ -1219,7 +1219,7 @@
 - `check_formal_readiness.py --repository . --require-main`：PASS；`check_documentation.py --repository . --write-catalogs`：
   513 个文件、0 问题；`git diff --check` 通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功，唯一 Launcher、脚本代理、播放器打包检查通过。
-  `app/build/outputs/apk/debug/app-debug.apk` 为 `485731920` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk` 为 `485731920` bytes，SHA-256
   `2EC9E6AC89291C1A84CB6993BACDA70A1404D9EA36F64B2CDEB7AD99B9B68B1A`；实际 APK manifest 为
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 34、compileSdk 37。
 - 未操作设备；深浅色、字体放大、TalkBack、手势与实际文件权限保持 `verification_pending`。
@@ -1236,10 +1236,10 @@
 - 定向测试首次发现 Windows `canonicalPath` 分隔符与子目录边界比较不一致；修复后重新运行
   文件管理器全部测试及 `LocalDirectoryCopyTest`，最终 **34 项通过、0 失败、0 错误、0 跳过**。
 - 第二次串行 `:app:assembleDebug --no-daemon --console=plain` 成功，唯一 Launcher、脚本代理和播放器
-  运行时检查通过。最终 Debug APK 仍为 `app/build/outputs/apk/debug/app-debug.apk`，`485731920` bytes，
+  运行时检查通过。最终 Debug APK 仍为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`485731920` bytes，
   SHA-256 `38628E3CDB58601B320159560A443CF60291ADEED895A7ED1EA339938E3B8E27`；实际 manifest
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 34、compileSdk 37。
-- 文档检查 513 文件、0 问题，差异空白检查通过。设备验收未执行，`terminal` 无改动；整体 Goal 持续进行，
+- 文档检查 513 文件、0 问题，差异空白检查通过。设备验收未执行，`libraries/terminal` 无改动；整体 Goal 持续进行，
   未形成最终提交或推送。后续先完善同名冲突、不覆盖和未知终态，再接通批量操作界面。
 
 ### M2b 本轮计划（2026-09-10）
@@ -1255,7 +1255,7 @@
   不执行复制后删源。冻结原位置、失败保留名称、结果未知禁止再次提交，成功清除旧名称选择并刷新对应窗格。
 - 风险验证：真实临时目录覆盖竞争、空文件/Unicode、子树与链接、源变化、提交失败和暂存清理；
   协程验证冲突等待、停止、切栏和剪贴板替换。随后串行构建 Debug APK并核验新 native 库。
-- 回滚边界为本轮精确差异；既有 24 个路径增量继续保留，不改变 `terminal`、稳定标识或存储数据。
+- 回滚边界为本轮精确差异；既有 24 个路径增量继续保留，不改变 `libraries/terminal`、稳定标识或存储数据。
 
 ### M2c / M3a 本轮计划（2026-09-10）
 
@@ -1283,13 +1283,13 @@
   拒绝；改为该平台可表示的中文/emoji/前导空格名称后重跑，Android 名称原样保留仍有独立策略测试。
 - 正式开发准备检查 PASS；文档检查 513 文件、0 问题；`git diff --check` 通过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（5m33s），唯一 Launcher、脚本代理和
-  播放器打包检查通过。最终 `app/build/outputs/apk/debug/app-debug.apk` 为 `488444443` bytes，
+  播放器打包检查通过。最终 `apps/android/build/outputs/apk/debug/app-debug.apk` 为 `488444443` bytes，
   SHA-256 `5D034AEC609FA0B0DB4A5518A2722F472A2633850C885C59F18D6C1ED62A17F6`，
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 34、compileSdk 37、arm64-v8a。
   `apksigner verify --verbose` 通过（v2），`zipalign -c -P 16 4` 通过。该检查验证 APK ZIP 对齐，
   不将其扩展为本轮未执行的全部 native ELF 审计。
 - 当前 `main` / `213be2b3663749daf600af85228565669a269f8b`，累计 49 个修改/新增路径（包含前轮）；
-  无暂存、无提交推送、`terminal` 干净。后续优先完成移动/删除的任务恢复和数据安全合同，
+  无暂存、无提交推送、`libraries/terminal` 干净。后续优先完成移动/删除的任务恢复和数据安全合同，
   再推进收藏最近、搜索定位和存储后端能力；最终统一提交推送仍待整体候选交付审计。
 - 未操作设备，Android 独占创建、JNI 调用、触摸/横屏/大字体/TalkBack 和实际权限仍为
   `verification_pending`；没有把 M2/M3 或整个文件管理器标为完成。
@@ -1323,12 +1323,12 @@
 - 正式准备 PASS；文档检查 513 文件、0 问题；`git diff --check` 通过。设备触摸、大字体/横屏、
   弹层实际测量、无障碍与用户视觉接受度继续 `verification_pending`。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m09s）；唯一 Launcher、脚本代理及
-  播放器打包检查通过。最终 APK `app/build/outputs/apk/debug/app-debug.apk` 为 `488444443` bytes，
+  播放器打包检查通过。最终 APK `apps/android/build/outputs/apk/debug/app-debug.apk` 为 `488444443` bytes，
   SHA-256 `C656ED6A9BFBB52F53BC0DDB2D58D523BF302C33EC20C843E4975170246AC88A`；
   实际 manifest 为 `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 34、compileSdk 37、arm64-v8a。
   `apksigner verify --verbose` 通过（v2），`zipalign -c -P 16 4` 通过。
 - 当前 `main` / `213be2b3663749daf600af85228565669a269f8b`，累计 52 个修改/新增路径；无暂存，
-  未提交推送，`terminal` 干净。本轮 UI 增量完成本地验证；下一轮继续完善导航发现与可靠操作，
+  未提交推送，`libraries/terminal` 干净。本轮 UI 增量完成本地验证；下一轮继续完善导航发现与可靠操作，
   设备视觉反馈用于后续调整，不能以当前构建替代真实接受度。
 
 ## 历史：手机存储框架
@@ -1526,7 +1526,7 @@ Toolbox 路由，页面不创建第二个导航 owner。
 - `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain --tests "com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.*"`：`BUILD SUCCESSFUL`；包含目录回退策略和页面源码合同测试。
 - `git diff --check`、`check_formal_readiness.py --require-main`、`check_fresh_clone.py`：均通过。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，并通过 `verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、`verifyDebugPlayerRuntimePackaging`。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，503,694,977 字节，SHA-256
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，503,694,977 字节，SHA-256
   `DDC9E56CD80DC814AC48A653B03F2FD58FD0EFA221876483319C3AFEEE570E43`；`aapt dump badging` 报告
   `com.kiyori / 45 / 0.1.0 / compileSdk 37`，launcher 为
   `com.ai.assistance.operit.ui.main.MainActivity`。
@@ -1547,7 +1547,7 @@ Toolbox 路由，页面不创建第二个导航 owner。
   `.venv/Scripts/python.exe -B ci/script/check_fresh_clone.py --repository .`：均通过。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`；
   `verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、`verifyDebugPlayerRuntimePackaging` 均通过。
-- 本轮 Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，503,694,977 字节，SHA-256
+- 本轮 Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，503,694,977 字节，SHA-256
   `0D345FB6B0CFB7B273788FDF52342CE957C6F807EA8D82642ED12F73F429FA42`；`com.kiyori / 45 / 0.1.0 / compileSdk 37`，
   launcher 为 `com.ai.assistance.operit.ui.main.MainActivity`；Android Debug V2 单 signer、16 KiB zipalign、
   5512 ZIP entries、仅 `arm64-v8a`、53 个 `.so` 且 basename 无重复。
@@ -1579,7 +1579,7 @@ Toolbox 路由，页面不创建第二个导航 owner。
   `:app:compileDebugKotlin` 已通过。正式门禁和新鲜克隆检查均 `PASS`。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` `BUILD SUCCESSFUL`，并通过
   `verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、
-  `verifyDebugPlayerRuntimePackaging`。最终 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+  `verifyDebugPlayerRuntimePackaging`。最终 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   `503,694,977` bytes，SHA-256 `3A39636375F933864B0EE74FB9C8686E44923C5DECFD3FDA084C7F2E50F4BCCC`；
   `com.kiyori / 45 / 0.1.0 / compileSdk 37`，唯一 launcher 为
   `com.ai.assistance.operit.ui.main.MainActivity`；Android Debug V2 单 signer、16 KiB zipalign、
@@ -1607,7 +1607,7 @@ Toolbox 路由，页面不创建第二个导航 owner。
 - `./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain --tests "com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.*" --tests "com.ai.assistance.operit.ui.main.shell.KiyoriSettingsPagesTest"`：通过。
 - `./gradlew.bat :app:compileDebugKotlin --no-daemon --console=plain`：通过。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：通过，并通过单 launcher、脚本代理和播放器运行时打包检查。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`503,694,977` bytes，SHA-256
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`503,694,977` bytes，SHA-256
   `299DA5B29196E1AC7F17B0E20EC5767727A1194DEEC819400A3886824405B67E`；包名 `com.kiyori`，versionCode `45`，
   唯一 launcher `com.ai.assistance.operit.ui.main.MainActivity`；Android Debug V2 单 signer、16 KiB zipalign 通过。
 - 正式开发准备门禁与新鲜克隆检查通过；架构边界检查仍报告提交基线既有的 App Shell/AI Drawer/主题哈希漂移，未涉及本轮文件管理器文件。
@@ -1641,7 +1641,7 @@ Toolbox 路由，页面不创建第二个导航 owner。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，并通过
   `verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、
   `verifyDebugPlayerRuntimePackaging`。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`503,694,977` bytes，SHA-256
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`503,694,977` bytes，SHA-256
   `904C0F23A91D45D9B84F7B8044FC321F96D049682FCF03ECFE2CF0E4D3ABEDA6`；包名 `com.kiyori`，
   versionCode `45`，versionName `0.1.0`；Android Debug V2 单 signer、16 KiB zipalign 通过。
 - `adb devices` 无目标设备；真实设备密度、按压动画、双向拖动边界和系统 Back 仍需现场复测，状态保持
@@ -1674,7 +1674,7 @@ Toolbox 路由，页面不创建第二个导航 owner。
   `3ec7f39fa6431bc5cb85ef44fa318d4423daf077`）。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`；唯一 launcher、脚本代理和
   播放器运行时打包检查通过。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`503,705,425` bytes，SHA-256
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`503,705,425` bytes，SHA-256
   `6B83750E17DB0958CF183CAFA10ADBA33117F62C507802A471F4E86DC9969079`；`com.kiyori / 45 / 0.1.0 / compileSdk 37`，
   launcher 为 `com.ai.assistance.operit.ui.main.MainActivity`；Android Debug V2 单 signer、16 KiB zipalign 通过。
 - `adb devices` 未发现目标设备；弹窗宽度/字体栅格、系统 dim、长按触摸、箭头方向现场效果和真实文件创建仍为
@@ -1711,7 +1711,7 @@ Toolbox 路由，页面不创建第二个导航 owner。
   token 固化到源码合同测试。
 - 文件管理器定向 JVM 测试 `13/13`、Kotlin 编译、正式开发准备门禁和 `git diff --check` 均通过。
 - `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL`；唯一 Launcher、脚本
-  代理和播放器运行时打包检查通过。最终 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+  代理和播放器运行时打包检查通过。最终 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   `487,740,940` bytes，SHA-256 `6DBCF6ACBF7650F511473EEB721C571003A733721598F2633F1DF9E5B8C14663`；
   `com.kiyori / 45 / 0.1.0`、Android Debug V2 单 signer 和 16 KiB zipalign 均通过。
 - 未连接目标 Android 设备；系统 dim、字体栅格、阴影、触摸命中、左右箭头现场效果和真实文件创建继续

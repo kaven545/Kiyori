@@ -6,20 +6,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_PATH = (
-    REPO_ROOT
-    / "app"
-    / "src"
-    / "main"
-    / "java"
-    / "com"
-    / "ai"
-    / "assistance"
-    / "operit"
-    / "ui"
-    / "features"
-    / "packages"
-    / "market"
-    / "GitHubForgePublishService.kt"
+    REPO_ROOT / 'apps/android/src/main/java/com/kiyori/feature/extensions/market/GitHubForgePublishService.kt'
 )
 
 

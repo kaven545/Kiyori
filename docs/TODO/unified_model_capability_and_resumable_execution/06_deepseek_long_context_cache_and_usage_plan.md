@@ -350,7 +350,7 @@ cacheHitRate =
 - usage 字段映射、0 值与缺失字段；
 - DeepSeek `prompt_cache_hit_tokens`、`prompt_tokens_details.cached_tokens`；
 - Claude cache creation/read；
-- 流式 usage + terminal usage 去重；
+- 流式 usage + libraries/terminal usage 去重；
 - 多 tool hop 累计；
 - 重试不重复计费；
 - Room migration、backup round-trip、旧 JSON round-trip。
@@ -490,7 +490,7 @@ execution repository。
 
 - DeepSeek Responses request body 无 OpenAI 专属字段；
 - OpenAI 官方与兼容 endpoint capability matrix；
-- response ID、sequence、resume、terminal snapshot、reasoning replay；
+- response ID、sequence、resume、libraries/terminal snapshot、reasoning replay；
 - function_call/function_call_output 排序和冲突；
 - Anthropic Messages tool_use/tool_result/thinking；
 - protocol factory route matrix。
@@ -609,7 +609,7 @@ M3 阶段验证：
 - `services/ChatServiceCore.kt`
 - `ui/features/chat/viewmodel/ChatViewModel.kt`
 - `ui/features/chat/components/ChatScreenHeader.kt`
-- `app/src/main/res/values*/strings.xml`
+- `apps/android/src/main/res/values*/strings.xml`
 - `ApiPreferences.kt` 的读取 projection
 
 UI 统计范围固定为当前 active chat，菜单至少显示：
@@ -699,7 +699,7 @@ version、唯一 Launcher、Debug 签名、16 KB alignment、ABI/native/runtime 
   ARCH009/ARCH010 已同步 Room 24 字面量和四个受保护 schema/entity owner 的 LF 规范化哈希。
 - `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 2m2s`，232 个任务中
   26 个 executed、206 个 up-to-date；唯一 Launcher 与 player runtime packaging 通过。
-- APK 为 `app/build/outputs/apk/debug/app-debug.apk`，宿主写入时间
+- APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，宿主写入时间
   `2026-08-22 13:07:36 +08:00`，大小 `472737774` bytes，SHA-256
   `2858892B6B60D4DA1B5A154984196751540ACF18478AEB49F7CFAC131412DC9B`。
 - APK 身份为 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`；唯一
@@ -929,7 +929,7 @@ formal readiness、architecture/Markdown、`git diff --check`；规定 Debug 构
   并通过严格 `ProviderToolHistoryState.requireClosed("user_boundary")`；带图片的大结果保留完整 link
 - 规定的 `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 47s`，232 个任务中 22 个 executed、
   210 个 up-to-date。APK 于 `2026-08-22 20:32:57 +08:00` 写入
-  `app/build/outputs/apk/debug/app-debug.apk`，大小 `472737951` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `472737951` bytes，SHA-256
   `5317969BAD123305343D957A337ABC35DC99667841C633001156CF42E02B8E2F`；身份为
   `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 `MainActivity` launcher、Android Debug V2
   单 signer 与 16 KB ZIP alignment 通过。APK 共 `5506` 个 file entry、`44` 个 DEX，仅含
@@ -1005,7 +1005,7 @@ formal readiness、architecture/Markdown、`git diff --check`；规定 Debug 构
 - 最终代码状态下串行执行 `./gradlew :app:testDebugUnitTest --no-daemon --console=plain`，
   `BUILD SUCCESSFUL`；formal readiness 与 fresh-clone 基线检查均通过，`git diff --check` 无空白错误。
 - 串行执行 `./gradlew :app:assembleDebug --no-daemon --console=plain`，`BUILD SUCCESSFUL`。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `503676753` bytes，SHA-256
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `503676753` bytes，SHA-256
   为 `22AFBB5599A9D3D2882FE032F90E825593314CEDB2CB4793821508F004FB74A6`；`com.kiyori`、
   versionCode `45`、单 signer、V2 签名和 zipalign 核验通过。
 - APK 包含 `lib/arm64-v8a/liboperit_ripgrep.so`、`assets/operit_shell_exec` 和生产白名单的
@@ -1086,7 +1086,7 @@ formal readiness、architecture/Markdown、`git diff --check`；规定 Debug 构
 - 规定的 `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 3m 58s`，
   `235` 个任务中 `23` 个 executed、`212` 个 up-to-date；唯一 launcher、脚本代理 runtime 和播放器
   runtime packaging 门禁通过。
-- `app/build/outputs/apk/debug/app-debug.apk` 于 `2026-08-29 02:47:15 +08:00` 写入，大小
+- `apps/android/build/outputs/apk/debug/app-debug.apk` 于 `2026-08-29 02:47:15 +08:00` 写入，大小
   `503676753` bytes，SHA-256 为
   `39DE05018A346F0605D49D17DC21164590D2783621E219289FD8E0587575991D`；身份为
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，Android Debug V2 单 signer
@@ -1113,7 +1113,7 @@ formal readiness、architecture/Markdown、`git diff --check`；规定 Debug 构
 - 规定的 `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 3m 18s`，
   `235` 个任务中 `23` 个 executed、`212` 个 up-to-date；唯一 launcher、脚本代理 runtime 和播放器
   runtime packaging 门禁通过。
-- `app/build/outputs/apk/debug/app-debug.apk` 于 `2026-08-29 13:32:25 +08:00` 写入，大小
+- `apps/android/build/outputs/apk/debug/app-debug.apk` 于 `2026-08-29 13:32:25 +08:00` 写入，大小
   `503676753` bytes，SHA-256 为
   `F624FF1736D1960963C4369307371606A7AA772B3E49A707A480727B4F59047A`；身份为
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，Android Debug V2 单 signer
@@ -1187,7 +1187,7 @@ formal readiness、architecture/Markdown、`git diff --check`；规定 Debug 构
   通过，基线为 `main@8cc4541ae`；`git diff --check` 与 Markdown link 检查通过。
 - 规定的 `:app:assembleDebug --no-daemon --console=plain` 于 2026-08-29 通过，`235` 个任务中
   `23` 个 executed、`212` 个 up-to-date；唯一 Debug launcher、脚本代理和播放器 runtime packaging
-  门禁通过。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`503687293` bytes，SHA-256
+  门禁通过。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`503687293` bytes，SHA-256
   `313DF80C23D9AB5FE6EFF27A982BF310152C9B0447CD618E8A33B051EDEA1513`；包身份为
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34`，Android Debug V2 单 signer、16 KiB
   ZIP alignment、`5512` entries、`44` 个 DEX、`53` 个 `arm64-v8a` native library 且 basename 无重复。
@@ -1312,7 +1312,7 @@ Provider/ToolPkg 兼容标识和现有隐私边界保持不变。
 1. 为 `ConversationAuditEventRequest` 增加 attempt/transport 元数据的稳定编码与脱敏校验，接入
    `LlmRequestTraceState` 的阶段快照和错误分类；不记录凭据、完整 headers、prompt 或响应正文。
 2. 在 OpenAI/DeepSeek 普通流的请求创建、请求体完成、响应头、响应体、retry decision、rollback 和
-   terminal 边界追加审计事件；用户停止与传输失败按发生顺序分别入链。
+   libraries/terminal 边界追加审计事件；用户停止与传输失败按发生顺序分别入链。
 3. 把 Chat Completions 的 retry 判定改为提交状态驱动；未知提交状态不自动重新提交，明确拒绝才按
    Provider 合同处理；Responses 已知 response ID 只走同一 response 的 GET 续接。
 4. 将正文/思考计数、chunk 计数、工具调用 ID 和部分投影绑定到真实 hop/attempt；导出 manifest 增加
@@ -1346,7 +1346,7 @@ Provider/ToolPkg 兼容标识和现有隐私边界保持不变。
 
 本轮自动化收尾证据：完整 JVM `319` 个测试套、`1905` 个测试通过；
 `check_formal_readiness.py --repository . --require-main` 通过；Debug APK
-`app/build/outputs/apk/debug/app-debug.apk` 为 `503694977` bytes，SHA-256
+`apps/android/build/outputs/apk/debug/app-debug.apk` 为 `503694977` bytes，SHA-256
 `547FF56EC26F5F5AA224E0AB3DCC63018A7EA0EA6EE089D94131B4ACFA0611FD`，包名/版本为
 `com.kiyori / 45 / 0.1.0`，单一 Android Debug V2 signer、仅 `arm64-v8a`、
 `zipalign -c -P 16 -v 4` 和消息处理 DEX 门禁均通过；提交候选

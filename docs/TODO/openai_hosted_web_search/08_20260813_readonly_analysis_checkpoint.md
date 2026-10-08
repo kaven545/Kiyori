@@ -893,7 +893,7 @@ fixture、测试源码、生产诊断、Compose UI 测试或 APK 的项目已转
 建议优先阅读：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/
+apps/android/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/
 	OpenAIHostedWebSearchGateway.kt
 	ToolPkgOpenAIWebSearchBridge.kt
 	OpenAIHostedWebSearchBindingResolver.kt
@@ -901,13 +901,13 @@ app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/
 	OpenAIHostedWebSearchRequestCompiler.kt
 	OpenAIHostedWebSearchEvidence.kt
 
-app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/
+apps/android/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/
 	ThinkToolsXmlNodeGrouper.kt
 	CustomXmlRenderer.kt
 	OpenAIWebSearchToolResultDisplay.kt
 	ToolResultDisplay.kt
 
-examples/openai_web_search/
+extensions/openai_web_search/
 	manifest.json
 	src/shared.ts
 	src/ui/index.ui.ts

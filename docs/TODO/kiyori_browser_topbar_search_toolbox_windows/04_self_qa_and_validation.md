@@ -61,7 +61,7 @@
 - `ui/features/websession/browser/chrome/WebSessionBrowserBottomDrawer.kt`
 - `ui/features/websession/browser/chrome/WebSessionBrowserTabOverview.kt`
 - 新增能力说明页/窗口模式状态和对应 Compose contract 测试
-- `app/src/main/res/values/strings.xml` 及现有语言资源
+- `apps/android/src/main/res/values/strings.xml` 及现有语言资源
 
 ## 验证顺序
 

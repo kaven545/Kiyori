@@ -29,8 +29,8 @@ MainActivity 消费一次性音乐入口 action，避免配置重建重放已经
 
 ## AI 音乐脚本与能力桥
 
-`examples/music.ts` 是内置 `music` 脚本的源码，编译后的 `examples/music.js` 与
-`app/src/main/assets/packages/music.js` 保持一致，并进入生产白名单。默认启用，沿用扩展的
+`extensions/music.ts` 是内置 `music` 脚本的源码，编译后的 `extensions/music.js` 与
+`apps/android/src/main/assets/packages/music.js` 保持一致，并进入生产白名单。默认启用，沿用扩展的
 工具授权与停用机制。脚本只有协议说明和转发；`Tools.System.music.request` 调用原生
 `music_library`，由 `StandardMusicLibraryTools` 适配既有 `MusicWorkspace` / `PlayerSession`。
 脚本不请求音源网络、不持有密钥、不创建播放器或持久曲库。
@@ -71,9 +71,9 @@ MainActivity 消费一次性音乐入口 action，避免配置重建重放已经
 脚本构建与专项验证入口：
 
 ```powershell
-node node_modules/typescript/bin/tsc examples/music.ts examples/types/index.d.ts --target es2020 --module commonjs --strict --alwaysStrict false --skipLibCheck --outDir work/music-compiled --pretty false
-Copy-Item work/music-compiled/music.js examples/music.js
-Copy-Item work/music-compiled/music.js app/src/main/assets/packages/music.js
+node node_modules/typescript/bin/tsc extensions/music.ts extensions/types/index.d.ts --target es2020 --module commonjs --strict --alwaysStrict false --skipLibCheck --outDir work/music-compiled --pretty false
+Copy-Item work/music-compiled/music.js extensions/music.js
+Copy-Item work/music-compiled/music.js apps/android/src/main/assets/packages/music.js
 node --test tools/example_packages/music.test.mjs
 .\gradlew.bat :app:testDebugUnitTest --tests 'com.ai.assistance.operit.core.player.Music*Test' --no-daemon --console=plain
 ```
@@ -294,11 +294,11 @@ ID3 USLT、FLAC/Vorbis/Opus comments、MP4 ©lyr。自动匹配只向选定平�
 | 继续下载会删除旧文件并清零进度 | LX `src/core/download.ts` 的 `resumeTask` | UI 不把重新下载称为续传；复用 Kiyori 的 Range/资源身份校验 |
 | 本地播放历史按当前进度判断 120 秒/50%，远端打点另有累计规则 | LX `core/init/player/playHistory.ts`、`core/player/scrobble.ts` | 重建统一实际播放累计器；seek 不累计；本地历史与远端上报分别保存状态 |
 | OneDrive 不只是远程播放，还包括下载后上传 | LX `core/oneDrive/drive.ts`、`core/download.ts` | 云端读与写权限分开；上传是用户显式动作，不随播放启用 |
-| 主项目版本目录已使用 Media3，且有 QuickJS JNI 模块 | Kiyori `app/build.gradle.kts:1233/1296`、`gradle/libs.versions.toml:29`、`quickjs/` | 复用现有依赖版本；补 session 组件不等于采用第二播放内核 |
+| 主项目版本目录已使用 Media3，且有 QuickJS JNI 模块 | Kiyori `apps/android/build.gradle.kts:1233/1296`、`gradle/libs.versions.toml:29`、`libraries/quickjs/` | 复用现有依赖版本；补 session 组件不等于采用第二播放内核 |
 
-路径说明：表中 Kiyori 的 `core/` 均位于 `app/src/main/java/com/ai/assistance/operit/`。LX 路径相对于其仓库根。
+路径说明：表中 Kiyori 的 `core/` 均位于 `apps/android/src/main/java/com/ai/assistance/operit/`。LX 路径相对于其仓库根。
 
-局部文档存在漂移：`quickjs/README.md` 仍写“尚未接入 app”，但当前 `app/build.gradle.kts` 已依赖 `:quickjs`，`JsEngine` 也使用当前运行时。因此不能依据该 README 再引入第二 QuickJS 库。
+局部文档存在漂移：`libraries/quickjs/README.md` 仍写“尚未接入 app”，但当前 `apps/android/build.gradle.kts` 已依赖 `:quickjs`，`JsEngine` 也使用当前运行时。因此不能依据该 README 再引入第二 QuickJS 库。
 
 ## 4. 完整功能覆盖矩阵
 

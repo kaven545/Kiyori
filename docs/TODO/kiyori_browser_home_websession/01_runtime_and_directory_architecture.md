@@ -13,7 +13,7 @@ status: verification_pending
 ## 长期目录
 
 ```text
-app/src/main/java/com/ai/assistance/operit/
+apps/android/src/main/java/com/ai/assistance/operit/
 	core/
 		browser/
 			domain/
@@ -49,7 +49,7 @@ app/src/main/java/com/ai/assistance/operit/
 ## 验证目录
 
 ```text
-app/src/test/java/com/ai/assistance/operit/
+apps/android/src/test/java/com/ai/assistance/operit/
 	core/
 		browser/
 			navigation/
@@ -57,7 +57,7 @@ app/src/test/java/com/ai/assistance/operit/
 			presentation/
 		capability/
 			browser/
-app/src/androidTest/java/com/ai/assistance/operit/
+apps/android/src/androidTest/java/com/ai/assistance/operit/
 	core/
 		browser/
 			engine/

@@ -1,250 +1,49 @@
 schema_version = 1
 
+# Current source ownership; exact inherited cross-layer edges are frozen separately.
+
 [[ownership]]
 id = "bundled-androidx-compose-compat"
-path = "app/src/main/java/androidx/compose/foundation/internal/**"
+path = "apps/android/src/main/java/androidx/compose/foundation/internal/**"
 owner = "vendored-compatibility"
 sync_zone = "D"
 phase = "current"
 allowed_import_roots = [
   "androidx.compose.foundation.internal",
 ]
-
-[[ownership]]
-id = "bundled-sherpa-bindings"
-path = "app/src/main/java/com/k2fsa/sherpa/**"
-owner = "vendored-native-bindings"
-sync_zone = "D"
-phase = "current"
-allowed_import_roots = [
-  "com.k2fsa.sherpa",
+forbidden_import_roots = [
 ]
+forbid_inherited_runtime = true
 
 [[ownership]]
 id = "bundled-kotlin-uuid"
-path = "app/src/main/java/kotlin/uuid/**"
+path = "apps/android/src/main/java/org/jetbrains/kotlinx/mcp/shared/util/uuid/**"
 owner = "vendored-compatibility"
 sync_zone = "D"
 phase = "current"
 allowed_import_roots = [
   "kotlin.uuid",
 ]
-
-[[ownership]]
-id = "operit-api"
-path = "app/src/main/java/com/ai/assistance/operit/api/**"
-owner = "operit-ai"
-sync_zone = "A"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
 forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
 ]
+forbid_inherited_runtime = true
 
 [[ownership]]
-id = "operit-core"
-path = "app/src/main/java/com/ai/assistance/operit/core/**"
-owner = "mixed-current"
-sync_zone = "B"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-data"
-path = "app/src/main/java/com/ai/assistance/operit/data/**"
-owner = "mixed-current"
-sync_zone = "B"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "memory-repository-data"
-path = "app/src/main/java/com/ai/assistance/operit/data/repository/MemoryRepository.kt"
-owner = "kiyori-memory-data"
-sync_zone = "B"
-phase = "c03"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability.ai.memory",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.ai.assistance.operit.ui",
-  "androidx.compose",
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "market-api-data"
-path = "app/src/main/java/com/ai/assistance/operit/data/api/MarketStatsApiService.kt"
-owner = "kiyori-market-data"
-sync_zone = "B"
-phase = "c03"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability.extensions.market",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.ai.assistance.operit.ui",
-  "androidx.compose",
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-integrations"
-path = "app/src/main/java/com/ai/assistance/operit/integrations/**"
-owner = "mixed-current"
-sync_zone = "B"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-plugins"
-path = "app/src/main/java/com/ai/assistance/operit/plugins/**"
-owner = "operit-ai"
-sync_zone = "A"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-provider"
-path = "app/src/main/java/com/ai/assistance/operit/provider/**"
-owner = "compatibility"
+id = "bundled-sherpa-bindings"
+path = "apps/android/src/main/java/com/k2fsa/sherpa/**"
+owner = "vendored-native-bindings"
 sync_zone = "D"
 phase = "current"
 allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
+  "com.k2fsa.sherpa",
 ]
 forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
 ]
-
-[[ownership]]
-id = "operit-services"
-path = "app/src/main/java/com/ai/assistance/operit/services/**"
-owner = "mixed-current"
-sync_zone = "B"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-ui"
-path = "app/src/main/java/com/ai/assistance/operit/ui/**"
-owner = "mixed-current"
-sync_zone = "B"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-main-activity-compatibility"
-path = "app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt"
-owner = "kiyori-app-entry-compatibility"
-sync_zone = "D"
-phase = "m04e"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.app",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-util"
-path = "app/src/main/java/com/ai/assistance/operit/util/**"
-owner = "mixed-current"
-sync_zone = "B"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
-
-[[ownership]]
-id = "operit-widget"
-path = "app/src/main/java/com/ai/assistance/operit/widget/**"
-owner = "compatibility"
-sync_zone = "D"
-phase = "current"
-allowed_import_roots = [
-  "com.ai.assistance.operit",
-  "com.kiyori.capability",
-  "com.kiyori.platform",
-]
-forbidden_import_roots = [
-  "com.kiyori.app",
-  "com.kiyori.feature",
-]
+forbid_inherited_runtime = true
 
 [[ownership]]
 id = "kiyori-app"
-path = "app/src/main/java/com/kiyori/app/**"
+path = "apps/android/src/main/java/com/kiyori/app/**"
 owner = "kiyori-app"
 sync_zone = "C"
 phase = "m03"
@@ -256,193 +55,82 @@ allowed_import_roots = [
   "com.kiyori.integration",
   "com.kiyori.platform",
 ]
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/KiyoriApplication.kt"
-reason = "M-03 is a package-only move; the exact existing Operit startup imports are separately locked by ARCH018 until integration ownership is extracted."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/KiyoriApp.kt"
-reason = "M-04C moved route catalog, PackageManager, ToolPkg listener, and gateway lifecycle into the unique Operit navigation integration owner; ARCH020 locks the remaining exact Operit host, Browser, AI, settings, and platform imports until their M-04D/M-06/M-07 owners migrate."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/startup/KiyoriMainPendingRequests.kt"
-reason = "M-04D1 extracts the unique MainActivity pending-request state owner; ARCH030 locks its exact NavItem bridge until Operit navigation contracts are isolated."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/startup/KiyoriMainIntentDecoder.kt"
-reason = "M-04D2 extracts side-effect-free MainActivity Intent decoding; ARCH031 locks the exact GitHub OAuth and ToolPkg widget contract bridges until Operit integration ownership is isolated."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinator.kt"
-reason = "M-04D4 extracts lifecycle-bound pending share transfer without moving the existing SharedFileHandler state owner; ARCH033 locks the exact resource and handler bridges until files ownership migrates."
-expires_after = "M-06-files-domain-migration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/startup/KiyoriMainTaskVisibilityCoordinator.kt"
-reason = "M-04D5 extracts stateless recent-task visibility restoration without moving the existing AI foreground runtime owner; ARCH034 locks the exact service bridge until Operit integration ownership migrates."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinator.kt"
-reason = "M-04D6 extracts the unique MainActivity orientation state and dialog presentation; ARCH035 locks the exact resource bridge until presentation resources migrate."
-expires_after = "M-05-design-platform-migration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/startup/KiyoriMainStartupGateCoordinator.kt"
-reason = "Kiyori first-run startup projection reads the existing Operit agreement fact and mounts the Kiyori-owned Operit onboarding integration; the active ARCH036/037 first-run gate locks this bridge until agreement persistence migrates."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/startup/KiyoriMainContentHost.kt"
-reason = "M-04D9 extracts the unique MainActivity Kiyori content assembly without moving the existing Operit NavItem or PluginLoadingState contracts; ARCH038 locks the exact projection, provider, KiyoriApp mapping, and Activity boundary until product-domain and Operit integration ownership migrate."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt"
-reason = "M-04B3 is an App Shell package-only move; ARCH024 locks the exact existing Operit page, theme, and navigation imports until their product-domain owners and integration adapters are extracted."
-expires_after = "M-06-product-domain-migrations"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt"
-reason = "M-04B4 is an AI Drawer package-only move; ARCH025 locks the exact existing Operit AI status, navigation, and design imports until the Operit integration boundary is extracted."
-expires_after = "M-07-operit-integration"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt"
-reason = "M-04B5 extracts the primary destination presentation group; ARCH026 locks its exact existing resource, browser-chrome metric, product-page, and theme imports until those owners migrate."
-expires_after = "M-06-product-domain-migrations"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt"
-reason = "M-04B6 extracts the Software Home declaration group; ARCH027 locks its exact existing resource, browser-window metric, AI quick-action, weather, and theme imports until those owners migrate."
-expires_after = "M-06-product-domain-migrations"
-owner = "kiyori-app"
-
-[[exception]]
-rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/shell/KiyoriBrowserSearch.kt"
-reason = "M-04B7 extracts the residual Browser Search declaration group; ARCH028 locks its exact existing Browser runtime, history, profile, search-screen, address-resolution, and resource imports until the Browser domain migration."
-expires_after = "M-06-browser-domain-migration"
-owner = "kiyori-app"
-
-[[ownership]]
-id = "kiyori-capability-browser"
-path = "app/src/main/java/com/kiyori/capability/browser/**"
-owner = "kiyori-browser-contracts"
-sync_zone = "C"
-phase = "m04b"
-allowed_import_roots = [
-  "com.kiyori.capability.browser",
+forbidden_import_roots = [
 ]
+forbid_inherited_runtime = true
 
 [[ownership]]
 id = "kiyori-capability-ai"
-path = "app/src/main/java/com/kiyori/capability/ai/**"
+path = "apps/android/src/main/java/com/kiyori/capability/ai/**"
 owner = "kiyori-ai-contracts"
 sync_zone = "C"
 phase = "c03"
 allowed_import_roots = [
   "com.kiyori.capability.ai",
 ]
-forbidden_import_roots = ["android", "androidx"]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-capability-browser"
+path = "apps/android/src/main/java/com/kiyori/capability/browser/**"
+owner = "kiyori-browser-contracts"
+sync_zone = "C"
+phase = "m04b"
+allowed_import_roots = [
+  "com.kiyori.capability.browser",
+]
+forbidden_import_roots = [
+]
+forbid_inherited_runtime = true
 
 [[ownership]]
 id = "kiyori-capability-extensions"
-path = "app/src/main/java/com/kiyori/capability/extensions/**"
+path = "apps/android/src/main/java/com/kiyori/capability/extensions/**"
 owner = "kiyori-extension-contracts"
 sync_zone = "C"
 phase = "c03"
 allowed_import_roots = [
   "com.kiyori.capability.extensions",
 ]
-forbidden_import_roots = ["android", "androidx"]
-
-[[ownership]]
-id = "kiyori-capability-settings"
-path = "app/src/main/java/com/kiyori/capability/settings/**"
-owner = "kiyori-settings-contracts"
-sync_zone = "C"
-phase = "m06"
-allowed_import_roots = [
-  "com.kiyori.capability.settings",
+forbidden_import_roots = [
+  "android",
+  "androidx",
 ]
-
-[[ownership]]
-id = "kiyori-capability-player"
-path = "app/src/main/java/com/kiyori/capability/player/**"
-owner = "kiyori-player-contracts"
-sync_zone = "C"
-phase = "player"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability.player",
-]
+forbid_inherited_runtime = true
 
 [[ownership]]
 id = "kiyori-capability-files"
-path = "app/src/main/java/com/kiyori/capability/files/**"
+path = "apps/android/src/main/java/com/kiyori/capability/files/**"
 owner = "kiyori-files-contracts"
 sync_zone = "C"
 phase = "files"
 allowed_import_roots = [
   "com.kiyori.capability.files",
 ]
+forbidden_import_roots = [
+]
+forbid_inherited_runtime = true
 
 [[ownership]]
-id = "kiyori-capability-downloads"
-path = "app/src/main/java/com/kiyori/capability/downloads/**"
-owner = "kiyori-download-contracts"
+id = "kiyori-capability-settings"
+path = "apps/android/src/main/java/com/kiyori/capability/settings/**"
+owner = "kiyori-settings-contracts"
 sync_zone = "C"
-phase = "downloads"
-planned = true
+phase = "m06"
 allowed_import_roots = [
-  "com.kiyori.capability.downloads",
+  "com.kiyori.capability.settings",
 ]
-
-[[ownership]]
-id = "kiyori-capability-miniapp"
-path = "app/src/main/java/com/kiyori/capability/miniapp/**"
-owner = "kiyori-miniapp-contracts"
-sync_zone = "C"
-phase = "miniapp"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability.miniapp",
+forbidden_import_roots = [
 ]
+forbid_inherited_runtime = true
 
 [[ownership]]
 id = "kiyori-design"
-path = "app/src/main/java/com/kiyori/design/**"
+path = "apps/android/src/main/java/com/kiyori/design/**"
 owner = "kiyori-design"
 sync_zone = "C"
 phase = "m05a1"
@@ -451,175 +139,39 @@ allowed_import_roots = [
   "com.kiyori.design",
   "com.kiyori.platform",
 ]
-
-[[ownership]]
-id = "kiyori-feature-home"
-path = "app/src/main/java/com/kiyori/feature/home/**"
-owner = "kiyori-home"
-sync_zone = "C"
-phase = "home"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.home",
-  "com.kiyori.platform",
+forbidden_import_roots = [
 ]
-
-[[ownership]]
-id = "kiyori-feature-browser"
-path = "app/src/main/java/com/kiyori/feature/browser/**"
-owner = "kiyori-browser"
-sync_zone = "C"
-phase = "browser"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.browser",
-  "com.kiyori.platform",
-]
-
-[[ownership]]
-id = "kiyori-feature-player"
-path = "app/src/main/java/com/kiyori/feature/player/**"
-owner = "kiyori-player"
-sync_zone = "C"
-phase = "player"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.player",
-  "com.kiyori.platform",
-]
-
-[[ownership]]
-id = "kiyori-feature-files"
-path = "app/src/main/java/com/kiyori/feature/files/**"
-owner = "kiyori-files"
-sync_zone = "C"
-phase = "files"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.files",
-  "com.kiyori.platform",
-]
-
-[[ownership]]
-id = "kiyori-feature-miniapp"
-path = "app/src/main/java/com/kiyori/feature/miniapp/**"
-owner = "kiyori-miniapp"
-sync_zone = "C"
-phase = "miniapp"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.miniapp",
-  "com.kiyori.platform",
-]
-
-[[ownership]]
-id = "kiyori-feature-settings"
-path = "app/src/main/java/com/kiyori/feature/settings/**"
-owner = "kiyori-settings"
-sync_zone = "C"
-phase = "settings"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.settings",
-  "com.kiyori.platform",
-]
-
-[[ownership]]
-id = "kiyori-feature-backup"
-path = "app/src/main/java/com/kiyori/feature/backup/**"
-owner = "kiyori-backup"
-sync_zone = "C"
-phase = "backup"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.backup",
-  "com.kiyori.platform",
-]
-
-[[ownership]]
-id = "kiyori-feature-recovery"
-path = "app/src/main/java/com/kiyori/feature/recovery/**"
-owner = "kiyori-recovery"
-sync_zone = "C"
-phase = "recovery"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.design",
-  "com.kiyori.feature.recovery",
-  "com.kiyori.platform",
-]
+forbid_inherited_runtime = true
 
 [[ownership]]
 id = "kiyori-integration-operit"
-path = "app/src/main/java/com/kiyori/integration/operit/**"
+path = "apps/android/src/main/java/com/kiyori/integration/ai/**"
 owner = "kiyori-operit-integration"
 sync_zone = "C"
 phase = "m04b"
 allowed_import_roots = [
   "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
   "com.kiyori.capability",
+  "com.kiyori.data",
   "com.kiyori.design",
-  "com.kiyori.integration.operit",
+  "com.kiyori.design.theme",
+  "com.kiyori.feature",
+  "com.kiyori.integration",
+  "com.kiyori.integration.ai",
   "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
 ]
-
-[[ownership]]
-id = "kiyori-integration-shower"
-path = "app/src/main/java/com/kiyori/integration/shower/**"
-owner = "kiyori-shower-integration"
-sync_zone = "C"
-phase = "shower"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.integration.shower",
-  "com.kiyori.platform",
+forbidden_import_roots = [
 ]
-
-[[ownership]]
-id = "kiyori-integration-shizuku"
-path = "app/src/main/java/com/kiyori/integration/shizuku/**"
-owner = "kiyori-shizuku-integration"
-sync_zone = "C"
-phase = "shizuku"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.integration.shizuku",
-  "com.kiyori.platform",
-]
-
-[[ownership]]
-id = "kiyori-integration-tasker"
-path = "app/src/main/java/com/kiyori/integration/tasker/**"
-owner = "kiyori-tasker-integration"
-sync_zone = "C"
-phase = "tasker"
-planned = true
-allowed_import_roots = [
-  "com.kiyori.capability",
-  "com.kiyori.integration.tasker",
-  "com.kiyori.platform",
-]
+forbid_inherited_runtime = false
 
 [[ownership]]
 id = "kiyori-platform"
-path = "app/src/main/java/com/kiyori/platform/**"
+path = "apps/android/src/main/java/com/kiyori/platform/**"
 owner = "kiyori-platform"
 sync_zone = "C"
 phase = "m05a3"
@@ -627,52 +179,1751 @@ allowed_import_roots = [
   "com.kiyori.capability",
   "com.kiyori.platform",
 ]
+forbidden_import_roots = [
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "market-api-data"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/data/api/MarketStatsApiService.kt"
+owner = "kiyori-market-data"
+sync_zone = "B"
+phase = "c03"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability.extensions.market",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "androidx.compose",
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "memory-repository-data"
+path = "apps/android/src/main/java/com/kiyori/data/repository/MemoryRepository.kt"
+owner = "kiyori-memory-data"
+sync_zone = "B"
+phase = "c03"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability.ai.memory",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "androidx.compose",
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-api--com-ai-assistance-operit-api"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/api/**"
+owner = "operit-ai"
+sync_zone = "A"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-api--com-kiyori-runtime-api"
+path = "apps/android/src/main/java/com/kiyori/runtime/api/**"
+owner = "operit-ai"
+sync_zone = "A"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-ai-assistance-operit-core"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/core/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-application"
+path = "apps/android/src/main/java/com/kiyori/runtime/application/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-avatar"
+path = "apps/android/src/main/java/com/kiyori/runtime/avatar/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-browser"
+path = "apps/android/src/main/java/com/kiyori/runtime/browser/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-chat"
+path = "apps/android/src/main/java/com/kiyori/runtime/chat/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-config"
+path = "apps/android/src/main/java/com/kiyori/runtime/config/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-extensions"
+path = "apps/android/src/main/java/com/kiyori/runtime/extensions/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-performance"
+path = "apps/android/src/main/java/com/kiyori/runtime/performance/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-player"
+path = "apps/android/src/main/java/com/kiyori/runtime/player/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-subpack"
+path = "apps/android/src/main/java/com/kiyori/runtime/subpack/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-tools"
+path = "apps/android/src/main/java/com/kiyori/runtime/tools/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-workflows"
+path = "apps/android/src/main/java/com/kiyori/runtime/workflows/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-core--com-kiyori-runtime-workspace"
+path = "apps/android/src/main/java/com/kiyori/runtime/workspace/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-data--com-ai-assistance-operit-data"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/data/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-data--com-kiyori-data"
+path = "apps/android/src/main/java/com/kiyori/data/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-integrations--com-ai-assistance-operit-integrations"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/integrations/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-integrations--com-kiyori-integration-externalchat"
+path = "apps/android/src/main/java/com/kiyori/integration/externalchat/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-integrations--com-kiyori-integration-http"
+path = "apps/android/src/main/java/com/kiyori/integration/http/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-main-activity-compatibility"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt"
+owner = "kiyori-app-entry-compatibility"
+sync_zone = "D"
+phase = "m04e"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app",
+  "com.kiyori.app.ai",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-plugins--com-ai-assistance-operit-plugins"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/plugins/**"
+owner = "operit-ai"
+sync_zone = "A"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-plugins--com-kiyori-runtime-extensions-plugins"
+path = "apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/**"
+owner = "operit-ai"
+sync_zone = "A"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-provider"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/provider/**"
+owner = "compatibility"
+sync_zone = "D"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-services--com-ai-assistance-operit-services"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/services/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-services--com-kiyori-platform-services"
+path = "apps/android/src/main/java/com/kiyori/platform/services/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-ai-assistance-operit-ui"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-app-ai"
+path = "apps/android/src/main/java/com/kiyori/app/ai/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-design-theme-AppBackgroundLayer.kt"
+path = "apps/android/src/main/java/com/kiyori/design/theme/AppBackgroundLayer.kt"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-design-theme-LiquidGlass.kt"
+path = "apps/android/src/main/java/com/kiyori/design/theme/LiquidGlass.kt"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-design-theme-TextLayoutSettings.kt"
+path = "apps/android/src/main/java/com/kiyori/design/theme/TextLayoutSettings.kt"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-design-theme-ThemeColorSchemeResolver.kt"
+path = "apps/android/src/main/java/com/kiyori/design/theme/ThemeColorSchemeResolver.kt"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-design-theme-ThemeUtils.kt"
+path = "apps/android/src/main/java/com/kiyori/design/theme/ThemeUtils.kt"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-design-theme-Type.kt"
+path = "apps/android/src/main/java/com/kiyori/design/theme/Type.kt"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-design-theme-WaterGlass.kt"
+path = "apps/android/src/main/java/com/kiyori/design/theme/WaterGlass.kt"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-about"
+path = "apps/android/src/main/java/com/kiyori/feature/about/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-agreement"
+path = "apps/android/src/main/java/com/kiyori/feature/agreement/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-assistant"
+path = "apps/android/src/main/java/com/kiyori/feature/assistant/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-bilibili"
+path = "apps/android/src/main/java/com/kiyori/feature/bilibili/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-browser"
+path = "apps/android/src/main/java/com/kiyori/feature/browser/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-chat"
+path = "apps/android/src/main/java/com/kiyori/feature/chat/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-demo"
+path = "apps/android/src/main/java/com/kiyori/feature/demo/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-documents"
+path = "apps/android/src/main/java/com/kiyori/feature/documents/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-extensions"
+path = "apps/android/src/main/java/com/kiyori/feature/extensions/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-files"
+path = "apps/android/src/main/java/com/kiyori/feature/files/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-floating"
+path = "apps/android/src/main/java/com/kiyori/feature/floating/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-github"
+path = "apps/android/src/main/java/com/kiyori/feature/github/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-help"
+path = "apps/android/src/main/java/com/kiyori/feature/help/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-knowledge"
+path = "apps/android/src/main/java/com/kiyori/feature/knowledge/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-permissions"
+path = "apps/android/src/main/java/com/kiyori/feature/permissions/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-player"
+path = "apps/android/src/main/java/com/kiyori/feature/player/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-recovery"
+path = "apps/android/src/main/java/com/kiyori/feature/recovery/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-settings"
+path = "apps/android/src/main/java/com/kiyori/feature/settings/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-startup"
+path = "apps/android/src/main/java/com/kiyori/feature/startup/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-token"
+path = "apps/android/src/main/java/com/kiyori/feature/token/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-toolbox"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-feature-workflows"
+path = "apps/android/src/main/java/com/kiyori/feature/workflows/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-ui--com-kiyori-ui"
+path = "apps/android/src/main/java/com/kiyori/ui/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-util--com-ai-assistance-operit-util"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/util/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-util--com-kiyori-platform-util"
+path = "apps/android/src/main/java/com/kiyori/platform/util/**"
+owner = "mixed-current"
+sync_zone = "B"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-widget--com-ai-assistance-operit-widget"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/widget/**"
+owner = "compatibility"
+sync_zone = "D"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "operit-widget--com-kiyori-feature-widgets"
+path = "apps/android/src/main/java/com/kiyori/feature/widgets/**"
+owner = "compatibility"
+sync_zone = "D"
+phase = "current"
+allowed_import_roots = [
+  "com.ai.assistance.operit",
+  "com.kiyori.app.ai",
+  "com.kiyori.capability",
+  "com.kiyori.data",
+  "com.kiyori.design.theme",
+  "com.kiyori.integration",
+  "com.kiyori.platform",
+  "com.kiyori.platform.services",
+  "com.kiyori.platform.util",
+  "com.kiyori.runtime",
+  "com.kiyori.ui",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+]
+forbid_inherited_runtime = false
 
 [[exception]]
 rule = "ARCH004"
-path = "app/src/main/java/com/kiyori/app/theme/KiyoriTheme.kt"
+path = "apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt"
+reason = "M-03 is a package-only move; the exact existing Operit startup imports are separately locked by ARCH018 until integration ownership is extracted."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt"
+reason = "M-04C moved route catalog, PackageManager, ToolPkg listener, and gateway lifecycle into the unique Operit navigation integration owner; ARCH020 locks the remaining exact Operit host, Browser, AI, settings, and platform imports until their M-04D/M-06/M-07 owners migrate."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainPendingRequests.kt"
+reason = "M-04D1 extracts the unique MainActivity pending-request state owner; ARCH030 locks its exact NavItem bridge until Operit navigation contracts are isolated."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainIntentDecoder.kt"
+reason = "M-04D2 extracts side-effect-free MainActivity Intent decoding; ARCH031 locks the exact GitHub OAuth and ToolPkg widget contract bridges until Operit integration ownership is isolated."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinator.kt"
+reason = "M-04D4 extracts lifecycle-bound pending share transfer without moving the existing SharedFileHandler state owner; ARCH033 locks the exact resource and handler bridges until files ownership migrates."
+expires_after = "M-06-files-domain-migration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainTaskVisibilityCoordinator.kt"
+reason = "M-04D5 extracts stateless recent-task visibility restoration without moving the existing AI foreground runtime owner; ARCH034 locks the exact service bridge until Operit integration ownership migrates."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinator.kt"
+reason = "M-04D6 extracts the unique MainActivity orientation state and dialog presentation; ARCH035 locks the exact resource bridge until presentation resources migrate."
+expires_after = "M-05-design-platform-migration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainStartupGateCoordinator.kt"
+reason = "Kiyori first-run startup projection reads the existing Operit agreement fact and mounts the Kiyori-owned Operit onboarding integration; the active ARCH036/037 first-run gate locks this bridge until agreement persistence migrates."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainContentHost.kt"
+reason = "M-04D9 extracts the unique MainActivity Kiyori content assembly without moving the existing Operit NavItem or PluginLoadingState contracts; ARCH038 locks the exact projection, provider, KiyoriApp mapping, and Activity boundary until product-domain and Operit integration ownership migrate."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt"
+reason = "M-04B3 is an App Shell package-only move; ARCH024 locks the exact existing Operit page, theme, and navigation imports until their product-domain owners and integration adapters are extracted."
+expires_after = "M-06-product-domain-migrations"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt"
+reason = "M-04B4 is an AI Drawer package-only move; ARCH025 locks the exact existing Operit AI status, navigation, and design imports until the Operit integration boundary is extracted."
+expires_after = "M-07-operit-integration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt"
+reason = "M-04B5 extracts the primary destination presentation group; ARCH026 locks its exact existing resource, browser-chrome metric, product-page, and theme imports until those owners migrate."
+expires_after = "M-06-product-domain-migrations"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt"
+reason = "M-04B6 extracts the Software Home declaration group; ARCH027 locks its exact existing resource, browser-window metric, AI quick-action, weather, and theme imports until those owners migrate."
+expires_after = "M-06-product-domain-migrations"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriBrowserSearch.kt"
+reason = "M-04B7 extracts the residual Browser Search declaration group; ARCH028 locks its exact existing Browser runtime, history, profile, search-screen, address-resolution, and resource imports until the Browser domain migration."
+expires_after = "M-06-browser-domain-migration"
+owner = "kiyori-app"
+
+[[exception]]
+rule = "ARCH004"
+path = "apps/android/src/main/java/com/kiyori/app/theme/KiyoriTheme.kt"
 reason = "M-05A3 isolates the unique Kiyori app theme host while existing UserPreferences, configured typography, and Glass state owners remain in Operit UI; ARCH042 locks the exact bridge until settings and visual effect ownership migrate."
 expires_after = "M-06-settings-design-migration"
 owner = "kiyori-app"
 
 [[exception]]
 rule = "ARCH001"
-path = "app/src/main/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt"
 reason = "M-05A3 keeps the stable Operit widget configuration Activity while it reuses the unique Kiyori app theme host; ARCH042 locks this one app dependency until widget integration ownership migrates."
 expires_after = "M-07-widget-integration"
 owner = "compatibility"
-
-[[exception]]
-rule = "ARCH012"
-path = "app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/graph/GraphVisualizer.kt"
-reason = "Historical package declaration remains at the parent screens package while graph models use the child package."
-expires_after = "M-05-memory"
-owner = "kiyori-memory"
-
-[[exception]]
-rule = "ARCH012"
-path = "app/src/main/java/com/ai/assistance/operit/ui/features/packages/components/MCPInstallProgressDialog.kt"
-reason = "Historical source path does not match the existing screens.mcp package consumed by MCPConfigScreen."
-expires_after = "M-05-operit-packages"
-owner = "operit-packages"
-
-[[exception]]
-rule = "ARCH012"
-path = "app/src/main/java/com/ai/assistance/operit/ui/features/packages/model/MCPCategories.kt"
-reason = "Historical source path does not match the existing screens.mcp package."
-expires_after = "M-05-operit-packages"
-owner = "operit-packages"
-
-[[exception]]
-rule = "ARCH012"
-path = "app/src/main/java/com/ai/assistance/operit/ui/features/packages/viewmodel/MCPViewModel.kt"
-reason = "Historical source path does not match the existing screens.mcp package consumed by MCPConfigScreen."
-expires_after = "M-05-operit-packages"
-owner = "operit-packages"
-
-[[exception]]
-rule = "ARCH012"
-path = "app/src/main/java/kotlin/uuid/Uuid.kt"
-reason = "Vendored MCP UUID compatibility source retains its upstream package in a legacy source location."
-expires_after = "M-05-vendored-compat"
-owner = "vendored-compatibility"

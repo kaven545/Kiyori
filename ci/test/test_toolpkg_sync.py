@@ -30,7 +30,7 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
     def test_copied_bundle_builds_its_source_project_and_invalidates_on_source_changes(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            examples = root / "examples"
+            examples = root / "extensions"
             child = examples / "bundle"
             child.mkdir(parents=True)
             (examples / "tsconfig.json").write_text("{}", encoding="utf-8")
@@ -63,8 +63,8 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         whitelist = _read_whitelist_file(
             REPO_ROOT / "tools" / "example_packages" / "packages_whitelist.txt"
         )
-        source_roots = [REPO_ROOT / "examples", REPO_ROOT]
-        packages_dir = REPO_ROOT / "app" / "src" / "main" / "assets" / "packages"
+        source_roots = [REPO_ROOT / "extensions", REPO_ROOT]
+        packages_dir = REPO_ROOT / "apps/android" / "src" / "main" / "assets" / "packages"
 
         for item in whitelist:
             with self.subTest(item=item):
@@ -85,7 +85,7 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
                 )
 
     def test_code_runner_keeps_persistent_terminal_cwd_valid(self) -> None:
-        source = (REPO_ROOT / "examples" / "code_runner.ts").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "extensions" / "code_runner.ts").read_text(encoding="utf-8")
 
         self.assertIn('return `(cd ${directoryArgument} && ${command})`;', source)
         self.assertIn('executeTerminalCommand(buildSubshellCommand(tempDirPath, `go build ${buildFlags} -o main main.go`))', source)
@@ -93,7 +93,7 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         self.assertNotRegex(source, r'executeTerminalCommand\(`cd \$\{temp(?:DirPath|GoDir|RustDir)\}')
 
     def test_code_runner_python_environment_commands_use_stable_home(self) -> None:
-        source = (REPO_ROOT / "examples" / "code_runner.ts").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "extensions" / "code_runner.ts").read_text(encoding="utf-8")
 
         self.assertGreaterEqual(source.count("executeFromHome("), 8)
         self.assertIn("const exists = await executeFromHome", source)
@@ -105,21 +105,21 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         self.assertNotIn("executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedTempFilePath}'", source)
 
     def test_code_runner_rust_requires_rustc_and_cargo_from_one_explicit_path(self) -> None:
-        source = (REPO_ROOT / "examples" / "code_runner.ts").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "extensions" / "code_runner.ts").read_text(encoding="utf-8")
 
         self.assertIn('const RUST_TOOLCHAIN_ENV = \'export PATH="$HOME/.cargo/bin:$PATH"\';', source)
         self.assertIn("rustc --version && cargo --version", source)
         self.assertGreaterEqual(source.count("${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build"), 3)
 
     def test_code_runner_source_writes_do_not_pass_through_pty(self) -> None:
-        source = (REPO_ROOT / "examples" / "code_runner.ts").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "extensions" / "code_runner.ts").read_text(encoding="utf-8")
 
         self.assertNotIn("buildWriteFileCommand", source)
         self.assertNotIn("__CODE_RUNNER_FILE_", source)
         self.assertIn("if (!result.successful)", source)
 
     def test_code_runner_javascript_files_use_ubuntu_and_capture_completion_values(self) -> None:
-        source = (REPO_ROOT / "examples" / "code_runner.ts").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "extensions" / "code_runner.ts").read_text(encoding="utf-8")
 
         self.assertIn("return eval(${JSON.stringify(script)});", source)
         self.assertIn("const executeFunctionBody = new Function('console'", source)
@@ -127,13 +127,13 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         self.assertNotIn("Tools.Files.read(filePath)", source)
 
     def test_terminal_manager_passes_host_timezone_to_every_isolated_ubuntu_entry(self) -> None:
-        source = (REPO_ROOT / "terminal" / "src" / "main" / "java" / "com" / "ai" / "assistance" / "operit" / "terminal" / "TerminalManager.kt").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "libraries/terminal" / "src" / "main" / "java" / "com" / "ai" / "assistance" / "operit" / "terminal" / "TerminalManager.kt").read_text(encoding="utf-8")
 
         self.assertIn("val hostTimeZone = TimeZone.getDefault().id", source)
         self.assertGreaterEqual(source.count("TZ=$hostTimeZone"), 6)
 
     def test_super_admin_uses_typed_timeouts_and_unique_background_sessions(self) -> None:
-        source = (REPO_ROOT / "examples" / "super_admin.ts").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "extensions" / "super_admin.ts").read_text(encoding="utf-8")
 
         self.assertRegex(source, r'"name": "background"[\s\S]*?"type": "boolean"')
         self.assertRegex(source, r'"name": "timeoutMs"[\s\S]*?"type": "number"')
@@ -156,8 +156,8 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         self.assertIn("params.input.length === 0", source)
 
     def test_sensitive_toolpkg_values_are_not_written_to_internal_console_logs(self) -> None:
-        super_admin = (REPO_ROOT / "examples" / "super_admin.ts").read_text(encoding="utf-8")
-        file_converter = (REPO_ROOT / "examples" / "file_converter.ts").read_text(encoding="utf-8")
+        super_admin = (REPO_ROOT / "extensions" / "super_admin.ts").read_text(encoding="utf-8")
+        file_converter = (REPO_ROOT / "extensions" / "file_converter.ts").read_text(encoding="utf-8")
 
         self.assertIn("describeSensitiveTextForLog(command)", super_admin)
         self.assertNotIn("执行终端命令: ${command}", super_admin)
@@ -184,7 +184,7 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
             package = repository / "example"
             package.mkdir()
             (package / "modules").mkdir()
-            (package / ".gitignore").write_text("main.js\nmodules/\n", encoding="utf-8")
+            (package / '.gitignore').write_text("main.js\nmodules/\n", encoding="utf-8")
             (package / "manifest.json").write_text(
                 json.dumps(
                     {

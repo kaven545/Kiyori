@@ -1,7 +1,7 @@
-app/src/main/java/com/ai/assistance/operit/data/backup/OperitBackupDirs.kt
-app/src/main/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt
-app/src/main/java/com/ai/assistance/operit/data/backup/RoomDatabaseBackupManager.kt
-app/src/main/java/com/ai/assistance/operit/data/backup/RoomDatabaseRestoreManager.kt
-app/src/main/java/com/ai/assistance/operit/data/preferences/CharacterCardManager.kt
-app/src/main/java/com/ai/assistance/operit/data/repository/ChatHistoryManager.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ChatBackupSettingsScreen.kt
+apps/android/src/main/java/com/kiyori/data/backup/LegacyBackupDirectories.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt
+apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseBackupManager.kt
+apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseRestoreManager.kt
+apps/android/src/main/java/com/kiyori/data/preferences/CharacterCardManager.kt
+apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt
+apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt

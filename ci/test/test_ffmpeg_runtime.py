@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-APP_MAIN = REPO_ROOT / "app" / "src" / "main"
+APP_MAIN = REPO_ROOT / "apps/android" / "src" / "main"
 RUNTIME_ROOT = (
     APP_MAIN
     / "java"
@@ -20,26 +20,10 @@ RUNTIME_ROOT = (
     / "runtime"
 )
 MEDIA_POOL_MANAGER = (
-    APP_MAIN
-    / "java"
-    / "com"
-    / "ai"
-    / "assistance"
-    / "operit"
-    / "util"
-    / "MediaPoolManager.kt"
+    REPO_ROOT / 'apps/android/src/main/java/com/kiyori/platform/util/MediaPoolManager.kt'
 )
 MNN_PROVIDER = (
-    APP_MAIN
-    / "java"
-    / "com"
-    / "ai"
-    / "assistance"
-    / "operit"
-    / "api"
-    / "chat"
-    / "llmprovider"
-    / "MNNProvider.kt"
+    REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/MNNProvider.kt'
 )
 
 
@@ -60,7 +44,7 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
         self.assertIn('android:process=":ffmpeg"', body)
 
     def test_ffmpegkit_java_api_is_owned_only_by_runtime_service(self) -> None:
-        kotlin_sources = sorted((APP_MAIN / "java").rglob("*.kt"))
+        kotlin_sources = sorted([*(APP_MAIN / "java").rglob("*.kt"), *(APP_MAIN.parent / "compatibility/java").rglob("*.kt")])
         owners = []
         for source in kotlin_sources:
             text = source.read_text(encoding="utf-8")
@@ -69,37 +53,18 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
         self.assertEqual(
             owners,
             [
-                "app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/"
-                "FFmpegRuntimeService.kt"
+                'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeService.kt'
             ],
         )
 
     def test_runtime_contract_keeps_logs_off_binder_and_handles_death(self) -> None:
         callback = (
-            APP_MAIN
-            / "aidl"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "ffmpeg"
-            / "runtime"
-            / "IFFmpegRuntimeCallback.aidl"
+            REPO_ROOT / 'apps/android/src/compatibility/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/IFFmpegRuntimeCallback.aidl'
         ).read_text(encoding="utf-8")
-        service = (RUNTIME_ROOT / "FFmpegRuntimeService.kt").read_text(encoding="utf-8")
-        client = (RUNTIME_ROOT / "FFmpegRuntimeClient.kt").read_text(encoding="utf-8")
+        service = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeService.kt').read_text(encoding="utf-8")
+        client = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeClient.kt').read_text(encoding="utf-8")
         contract = (
-            APP_MAIN
-            / "aidl"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "ffmpeg"
-            / "runtime"
-            / "IFFmpegRuntime.aidl"
+            REPO_ROOT / 'apps/android/src/compatibility/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/IFFmpegRuntime.aidl'
         ).read_text(encoding="utf-8")
 
         self.assertNotIn("onLog", callback)
@@ -107,7 +72,7 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
         self.assertIn("boolean registerCallback", contract)
         self.assertIn("boolean submit", contract)
         self.assertNotIn("oneway interface IFFmpegRuntime", contract)
-        self.assertIn("outputLogPath", (RUNTIME_ROOT / "FFmpegRuntimeModels.kt").read_text(encoding="utf-8"))
+        self.assertIn("outputLogPath", (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeModels.kt').read_text(encoding="utf-8"))
         self.assertIn("ConcurrentHashMap", service)
         self.assertIn("newSingleThreadExecutor", service)
         self.assertIn("executor.execute", service)
@@ -148,44 +113,13 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
 
     def test_toolbox_and_ai_tool_executor_leave_main_dispatcher(self) -> None:
         toolbox = (
-            APP_MAIN
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "ui"
-            / "features"
-            / "toolbox"
-            / "screens"
-            / "ffmpegtoolbox"
-            / "FFmpegToolboxScreen.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/FFmpegToolboxScreen.kt'
         ).read_text(encoding="utf-8")
         standard = (
-            APP_MAIN
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "tools"
-            / "defaultTool"
-            / "standard"
-            / "StandardFFmpegTool.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegTool.kt'
         ).read_text(encoding="utf-8")
         probe = (
-            APP_MAIN
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "tools"
-            / "defaultTool"
-            / "standard"
-            / "StandardFFmpegProbeTool.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegProbeTool.kt'
         ).read_text(encoding="utf-8")
 
         self.assertGreaterEqual(toolbox.count("withContext(Dispatchers.IO)"), 2)
@@ -196,15 +130,7 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
 
     def test_ffmpeg_execute_prompt_is_not_described_as_a_shell(self) -> None:
         prompts = (
-            APP_MAIN
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "config"
-            / "SystemToolPromptsInternal.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/config/SystemToolPromptsInternal.kt'
         ).read_text(encoding="utf-8")
         package = (
             APP_MAIN / "assets" / "packages" / "ffmpeg.js"
@@ -246,52 +172,24 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
 
     def test_conversion_contract_is_deterministic_across_host_and_toolpkg(self) -> None:
         standard = (
-            APP_MAIN
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "tools"
-            / "defaultTool"
-            / "standard"
-            / "StandardFFmpegTool.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegTool.kt'
         ).read_text(encoding="utf-8")
         contract = (
-            APP_MAIN
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "tools"
-            / "defaultTool"
-            / "standard"
-            / "FFmpegConversionContract.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/FFmpegConversionContract.kt'
         ).read_text(encoding="utf-8")
         prompts = (
-            APP_MAIN
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "config"
-            / "SystemToolPromptsInternal.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/config/SystemToolPromptsInternal.kt'
         ).read_text(encoding="utf-8")
-        source_package = (REPO_ROOT / "examples" / "ffmpeg.ts").read_text(encoding="utf-8")
-        generated_package = (REPO_ROOT / "examples" / "ffmpeg.js").read_text(encoding="utf-8")
+        source_package = (REPO_ROOT / "extensions" / "ffmpeg.ts").read_text(encoding="utf-8")
+        generated_package = (REPO_ROOT / "extensions" / "ffmpeg.js").read_text(encoding="utf-8")
         asset_package = (APP_MAIN / "assets" / "packages" / "ffmpeg.js").read_text(
             encoding="utf-8"
         )
         definitions = (
-            REPO_ROOT / "examples" / "types" / "ffmpeg.d.ts"
+            REPO_ROOT / "extensions" / "types" / "ffmpeg.d.ts"
         ).read_text(encoding="utf-8")
         result_definitions = (
-            REPO_ROOT / "examples" / "types" / "results.d.ts"
+            REPO_ROOT / "extensions" / "types" / "results.d.ts"
         ).read_text(encoding="utf-8")
 
         self.assertIn("executeArgumentsBlocking(arguments)", standard)
@@ -371,10 +269,10 @@ class FFmpegRuntimeContractTest(unittest.TestCase):
                 )
 
     def test_runtime_bounds_logs_and_cancels_queued_work_without_retry(self) -> None:
-        service = (RUNTIME_ROOT / "FFmpegRuntimeService.kt").read_text(encoding="utf-8")
-        client = (RUNTIME_ROOT / "FFmpegRuntimeClient.kt").read_text(encoding="utf-8")
-        models = (RUNTIME_ROOT / "FFmpegRuntimeModels.kt").read_text(encoding="utf-8")
-        protocol = (RUNTIME_ROOT / "FFmpegRuntimeProtocol.kt").read_text(encoding="utf-8")
+        service = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeService.kt').read_text(encoding="utf-8")
+        client = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeClient.kt').read_text(encoding="utf-8")
+        models = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeModels.kt').read_text(encoding="utf-8")
+        protocol = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeProtocol.kt').read_text(encoding="utf-8")
 
         self.assertIn("FFMPEG_RUNTIME_MAX_COMMAND_CHARS", models)
         self.assertIn("FFMPEG_RUNTIME_MAX_ARGUMENT_TOTAL_CHARS", models)

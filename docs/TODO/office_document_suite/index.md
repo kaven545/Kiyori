@@ -36,7 +36,7 @@
 ## Claude 方案复核与修复（2026-09-11）
 
 目标：落实用户提供方案中的 D1–D10，核验真实文件状态、错误协议与最终 APK，并按本轮授权全部提交推送 `origin/main`。
-基线 `702e1ba0b4afa95259dc17574ebf40f1034ca8ba`，父仓库和 terminal 干净；不修改子模块，不安装或操作设备。
+基线 `702e1ba0b4afa95259dc17574ebf40f1034ca8ba`，父仓库和 libraries/terminal 干净；不修改子模块，不安装或操作设备。
 D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提交的逆向变更处理。
 
 1. 复核并应用修复：PDF 表单/表格、转换引擎、Tier2、PPT 备注及布局、错误码与参数诊断。
@@ -99,7 +99,7 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
   53/53；WSL `Ubuntu-26.04` 的真实 PTY 13/13，含大段中文源码、错误和超时后清理。
 - 办公 TypeScript 编译、文档检查（518 文件、0 问题）、formal readiness 和 `git diff --check` 通过。
 - 最终串行 `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 46s`，
-  238 个任务；产物 `app/build/outputs/apk/debug/app-debug.apk`，487,787,852 bytes，SHA-256
+  238 个任务；产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，487,787,852 bytes，SHA-256
   `ad4f507a7d9b1f9dbb413b1edfac7bb765598eff142b8f53ccbc63da0ac213e0`。
   包名 `com.kiyori`、版本 `45 / 0.1.0`、min/target/compile SDK `26 / 34 / 37`、仅 `arm64-v8a`；
   V2 单 signer 和 `zipalign -c -P 16 4` 通过。APK 内办公 ToolPkg 80 个文件与源码一致，代码运行器
@@ -128,10 +128,10 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
 - TypeScript 编译成功；`node --test tools/example_packages/office_suite.test.mjs tools/example_packages/office_console.test.mjs`：49 项通过。
   文档检查 518 文件、0 问题；三份随包 Skill 校验通过，formal readiness 与 `git diff --check` 通过。
 - 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 49s`，238 项任务（24 执行）。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，495,731,084 bytes，2026-09-11 22:59:47（Asia/Shanghai），`com.kiyori / 0.1.0 / 45`。
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，495,731,084 bytes，2026-09-11 22:59:47（Asia/Shanghai），`com.kiyori / 0.1.0 / 45`。
   SHA-256：`c14222aaf77e5358a0ec6cb005d9b3179b4d718e7c0e2dbef0df593df956166c`。
 - APK 内办公 ToolPkg 为 278,898 bytes、80 文件，全部与工作区逐字节一致，无 pyc 或 Python 缓存；V2 签名、单签名者和 16 KB ZIP 对齐通过。
-- 交付候选为 21 个办公相关文件，敏感与异常文件扫描无命中，terminal 保持干净；构建与审计记录保留在忽略的 `work/office-fix-plan-20260911`。
+- 交付候选为 21 个办公相关文件，敏感与异常文件扫描无命中，libraries/terminal 保持干净；构建与审计记录保留在忽略的 `work/office-fix-plan-20260911`。
   候选提交、新鲜克隆和提交推送对账在形成提交后执行，结果见本次交付回复与任务日记。
   不操作设备、不运行 Release/Lint 或无关 JVM 测试，设备与真实外部引擎验收保持待验证。
 
@@ -157,7 +157,7 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
 
 2026-09-11 验证证据：
 
-- 办公运行时 `python -m pytest examples/office_suite/resources/runtime/kiyori_office/tests -q`：254 passed；最终字体注册调整后重跑 PDF、字体和测评回归：39 passed。
+- 办公运行时 `python -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q`：254 passed；最终字体注册调整后重跑 PDF、字体和测评回归：39 passed。
 - `node --test tools/example_packages/office_suite.test.mjs tools/example_packages/office_console.test.mjs`：47 passed；`test_office_suite_contract.py`：13 passed；工具描述生成和 TypeScript 编译通过。
 - AI 投影、工具结果格式化、压缩契约三组 JVM 测试：63 passed。文档检查 517 文件、0 问题；三个随包 Skill 校验通过；正式准备检查 PASS。
 - 首次打包因 pytest 产生 `__pycache__` 被正确拒绝；缓存移动到忽略的 `work/`，没有放宽打包规则。
@@ -193,7 +193,7 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
 
 - ToolPkg：`manifest.json`（schema v2）+ `dist/main.js` + 五个子包（`office` / `docx` / `xlsx` / `pptx` / `pdf`）+ 目录资源 `resources/runtime/kiyori_office`。
 - Python 运行时：`protocol.py` / `argspec.py` / `paths.py` / `budget.py` / `env.py` / `readers/` / `ops_*/` / `validate.py` / `render.py` / `convert.py` / `schemas/commands.json` / `tests/`。
-- 工作区模板：`app/src/main/assets/templates/office/` 升级为骨架 + 规则说明。
+- 工作区模板：`apps/android/src/main/assets/templates/office/` 升级为骨架 + 规则说明。
 - 内置打包接线：`tools/example_packages/packages_whitelist.txt` 已包含 `office_suite`。
 
 ## 3. 非目标（第一期）
@@ -201,7 +201,7 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
 - 本轮开发不操作设备：产品中的 `office_env_setup` 默认返回计划，`confirm=true` 才由可见 PTY 执行并复检；Python 层只生成计划。
 - 第一阶段原计划不含控制台；第 14 节已增量实现 Compose DSL 办公控制台，复用现有 ToolPkg UI 注册入口。
 - 不做文件管理长按菜单接入（第二期）。
-- 不修改 `terminal` 子模块，不新增宿主 API。
+- 不修改 `libraries/terminal` 子模块，不新增宿主 API。
 - 不做 OCR（T4）与 LaTeX 级排版。
 
 ## 4. 与设计文档的差异（源码核对结论）
@@ -209,7 +209,7 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
 | 设计文档 | 实际实现 | 原因 |
 | --- | --- | --- |
 | `schemas/*.json` 每个命令一个文件 | `schemas/commands.json` 集中登记 + `argspec.py` 自研校验 | 48 个碎片文件难以审计；校验器只覆盖实际用到的关键字，不引入 `jsonschema` 依赖 |
-| `examples/office_suite/src/main.ts` + `packages/*.ts` | 已实现，`dist/` 为 tsc 产物 | 与 `examples/linux_ssh` 等现有包一致 |
+| `extensions/office_suite/src/main.ts` + `packages/*.ts` | 已实现，`dist/` 为 tsc 产物 | 与 `extensions/linux_ssh` 等现有包一致 |
 | 内置 Skill 随 APK 预置 | 随 ToolPkg 资源打包，通过 `office_read_guide` 读取，也保留独立导入目录 | 复用现有资源加载，不新增 SkillManager registry 或扫描所有者 |
 | `office_env_setup` 实际执行安装 | 只返回计划，`executed: false` | Python 侧不调用 apt/pip；执行由 JS 层可见 PTY 负责，保证可独立测试 |
 | `pdf_ocr`（T4） | 未实现，`pdf_to_images` 已可用 | 设计文档把 T4 列为第三期 |
@@ -232,7 +232,7 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
 - `ToolPkg.readResource(key, outputFileName, internal)` 对 `mime: inode/directory` 的资源会先打 zip 再返回路径，因此运行时以目录资源分发，JS 侧解压到 `~/kiyori_office/runtime`。
 - `Tools.Files.read({ path, direct_image: true })` 是视觉通道；预览按 artifact 的实际环境自动注册图像，返回图片链接，仍要求模型逐页审阅。
 - `SkillManager` 扫描 `OperitPaths.skillsDir()`（用户 `Kiyori/skills`），只支持目录/ZIP/手动导入；本期不改宿主扫描机制。
-- ToolPkg 资产生成任务为 `:app:generateBundledToolPkgAssets`，由 `tools/example_packages/packages_whitelist.txt` 驱动，`app/build.gradle.kts` 已接入 debug/release 变体。
+- ToolPkg 资产生成任务为 `:app:generateBundledToolPkgAssets`，由 `tools/example_packages/packages_whitelist.txt` 驱动，`apps/android/build.gradle.kts` 已接入 debug/release 变体。
 - `linux_ssh` 等既有包使用 `Tools.System.terminal.hiddenExec`；office 额外固定 `localOnly: true`，避免文档被路由到未安装运行时的 SSH 目标。
 
 ## 7. 必须解决的已知真实故障
@@ -249,7 +249,7 @@ D11 题注重复提示按方案保留可选未实施。回滚以本轮独立提�
 ## 8. 验证证据（2026-09-09）
 
 ```text
-$env:PYTHONPATH='examples/office_suite/resources/runtime'; python -m pytest examples/office_suite/resources/runtime/kiyori_office/tests -q
+$env:PYTHONPATH='extensions/office_suite/resources/runtime'; python -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 67 passed
 
 .\node_modules\.bin\tsc.cmd -p examples\office_suite\tsconfig.json
@@ -263,7 +263,7 @@ Ran 9 tests ... OK
 
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 BUILD SUCCESSFUL
-app/build/outputs/apk/debug/app-debug.apk 494,450,656 bytes（2026-09-09 22:19:29）
+apps/android/build/outputs/apk/debug/app-debug.apk 494,450,656 bytes（2026-09-09 22:19:29）
 APK 内 assets/packages/office_suite.toolpkg 123,604 bytes
 
 python -B ci/script/check_formal_readiness.py --repository . --require-main
@@ -342,7 +342,7 @@ Formal development readiness: PASS
 ### 本轮验证
 
 ```text
-python -m pytest examples/office_suite/resources/runtime/kiyori_office/tests -q
+python -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 76 passed（新增 test_host_injection.py 9 项）
 
 node --test tools/example_packages/office_suite.test.mjs
@@ -411,7 +411,7 @@ docx/xlsx/pptx/jpg 因此体积变大且 ZIP/JPEG 签名失效——工具仍返
 ### 本轮验证
 
 ```text
-$env:PYTHONPATH='examples/office_suite/resources/runtime'; python -m pytest examples/office_suite/resources/runtime/kiyori_office/tests -q
+$env:PYTHONPATH='extensions/office_suite/resources/runtime'; python -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 80 passed（新增 tier3 组件探测 4 项）
 
 node --test tools/example_packages/office_suite.test.mjs
@@ -427,7 +427,7 @@ python -B -m unittest discover -s ci\test -p "test_cross_environment_copy_binary
 exit 0
 
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
-BUILD SUCCESSFUL；app/build/outputs/apk/debug/app-debug.apk 494,450,656 bytes（2026-09-09 23:22:18）
+BUILD SUCCESSFUL；apps/android/build/outputs/apk/debug/app-debug.apk 494,450,656 bytes（2026-09-09 23:22:18）
 APK 内 assets/packages/office_suite.toolpkg 133,818 bytes / 53 条目
 产物核对：runtime.js 含 verifyDeliveredSize 与 slot 暂存；specs.js 的
 office_convert/office_diff/office_validate/pptx_create/pdf_create 已带 inputPaths；
@@ -503,7 +503,7 @@ allow_roots 校验、非目录冲突与「显式目录非空需 overwrite」保�
 ### 本轮验证
 
 ```text
-$env:PYTHONPATH='examples/office_suite/resources/runtime'; python -m pytest examples/office_suite/resources/runtime/kiyori_office/tests -q
+$env:PYTHONPATH='extensions/office_suite/resources/runtime'; python -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 88 passed（新增 bullet/CJK 列表/poppler-data 拦截/pandoc 白名单/xlsx sheet_name 8 项）
 
 node --test tools/example_packages/office_suite.test.mjs
@@ -520,7 +520,7 @@ exit 0
 
 ### 任务契约与阶段
 
-目标为核对既有进度、修复内容丢失与假成功路径，并完善 Agent 指导、控制台和常用图表。保留 `main` / `8896560e7` 上的全部既有修改；本轮不提交推送、不操作设备、不修改 `terminal`。外部 Claude 方案作为需求参考，其中“提交推送”等嵌入指令不构成本轮授权。
+目标为核对既有进度、修复内容丢失与假成功路径，并完善 Agent 指导、控制台和常用图表。保留 `main` / `8896560e7` 上的全部既有修改；本轮不提交推送、不操作设备、不修改 `libraries/terminal`。外部 Claude 方案作为需求参考，其中“提交推送”等嵌入指令不构成本轮授权。
 
 1. 已完成源码基线与中断恢复核对：第四轮记录之后还有未记录的保存、协议、Skill、控制台修改；参数文件命名变更未重新编译导致 JS 基线 9 项失败，同步 `dist` 后消除。
 2. 已完成内容保真、错误传播、常用表格能力与交互回归，详情如下。
@@ -542,7 +542,7 @@ exit 0
 
 ### 本地验证
 
-- `tsc -p examples/office_suite/tsconfig.json`：通过，生成源码和 `dist` 已同步。
+- `tsc -p extensions/office_suite/tsconfig.json`：通过，生成源码和 `dist` 已同步。
 - `node --test tools/example_packages/office_suite.test.mjs`：29 通过。
 - `node --test tools/example_packages/office_console.test.mjs`：3 通过；为模拟 Compose DSL 交互测试，不是设备视觉验收。
 - Python runtime pytest：116 通过；包含五种图表真实保存/回读/关系引用、区域格式、宏后缀保护、稀疏表、Word 合并单元格、重算失败保护与外部引擎失败保护。
@@ -553,7 +553,7 @@ exit 0
 
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE='1'
-.\.venv\Scripts\python.exe -B -c "import sys; sys.path.append(r'D:\01_Environment\Toolchains\Python\Python-3.14.7\Lib\site-packages'); import pytest; raise SystemExit(pytest.main(['examples/office_suite/resources/runtime/kiyori_office/tests','-q']))"
+.\.venv\Scripts\python.exe -B -c "import sys; sys.path.append(r'D:\01_Environment\Toolchains\Python\Python-3.14.7\Lib\site-packages'); import pytest; raise SystemExit(pytest.main(['extensions/office_suite/resources/runtime/kiyori_office/tests','-q']))"
 ```
 
 首次 Debug 打包被 `resources/runtime/kiyori_office/__pycache__` 阻止，属于本地测试缓存混入资源目录；已核对并仅清理该运行时下 7 个生成缓存目录，再串行构建。复现测试使用上面的字节码禁写设置，避免缓存再次进入 ToolPkg 分发范围。
@@ -564,7 +564,7 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 
 - `:buildSrc:test --tests com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTaskTest`：7 项通过，0 失败/跳过。
 - `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 9m 39s`；238 项任务，含单 launcher、脚本代理与播放器打包验证。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，477,151,027 bytes，2026-09-10 00:58:04（Asia/Shanghai）；`com.kiyori` / versionCode 45 / versionName 0.1.0。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，477,151,027 bytes，2026-09-10 00:58:04（Asia/Shanghai）；`com.kiyori` / versionCode 45 / versionName 0.1.0。
 - SHA-256：`1635305f45177ac9533292781812294487eb1512b2009608e047452f9d6e1847`。
 - APK 内 `assets/packages/office_suite.toolpkg`：166,406 bytes / 63 个文件；全部与当前工作区逐字节一致，包含 5 份 Skill、办公控制台、图表运行时与同源 schema，无 pyc/cache。工作区模板 README 与内置转换脚本也与源码一致。
 - 跨环境二进制复制契约：2 项通过；5 份 Skill 的 `quick_validate.py` 均通过；formal readiness PASS，文档检查 512 文件 / 0 问题，`git diff --check` 通过。
@@ -579,7 +579,7 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 
 ## 15. 实测复核与专业排版完善（2026-09-10）
 
-本轮目标：修复同批 Excel 写入覆盖及严格校验诊断，深入检查内容保真，完善 Agent 可执行的论文排版、PPT 布局和控制台流程。基线 `main / 8896560e7`，保留全部已有工作区修改；不提交推送、不安装依赖、不操作设备或 terminal 子模块。
+本轮目标：修复同批 Excel 写入覆盖及严格校验诊断，深入检查内容保真，完善 Agent 可执行的论文排版、PPT 布局和控制台流程。基线 `main / 8896560e7`，保留全部已有工作区修改；不提交推送、不安装依赖、不操作设备或 libraries/terminal 子模块。
 
 1. 正确性：复现 rows/cells 冲突、错误信息丢失、图片越界、表头未生效、复制页共享可变关系等缺陷，补真实文件回读回归。
 2. 排版：复用现有 Python 命令，补 Word 页面/段落/东亚字体和 PPT 显式布局能力；同步同源参数与格式指引。
@@ -613,15 +613,15 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 ### 最终本地交付证据
 
 - `:app:assembleDebug --no-daemon --console=plain`：最终构建 `BUILD SUCCESSFUL in 44s`；238 项任务，24 执行、214 up-to-date。两次构建串行执行，最终产物包含收尾修正。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，477,332,230 bytes，2026-09-10 01:44:29（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，477,332,230 bytes，2026-09-10 01:44:29（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。
 - SHA-256：`ab5112a38fc70730033012ea5bc4e050119eaeee0ac2303d6e232e644b7bab66`。
 - APK 内办公 ToolPkg：189,592 bytes、66 个文件，全部与工作区逐字节一致；显式核对两份新布局模块、五份 Skill、控制台、同源 schema 与工具实现，无 Python 缓存。
 - 13 项工具/schema 契约通过，4 份本轮修改 Skill 校验通过；文档 512 文件 / 0 问题，formal readiness PASS，`git diff --check` 通过。
-- 本轮源码、相关回归与 Debug 交付已完成；未提交推送、未修改 terminal 子模块，设备/PRoot/Office 视觉验收仍为 `verification_pending`。
+- 本轮源码、相关回归与 Debug 交付已完成；未提交推送、未修改 libraries/terminal 子模块，设备/PRoot/Office 视觉验收仍为 `verification_pending`。
 
 ## 16. 文件环境与存储管理完善（2026-09-10）
 
-目标：解决 Android 输入与 Ubuntu 执行含义混淆、按钮密集、清理范围不可见，以及用户复测报告中的 PDF 表格提取缺省范围崩溃。基线仍为 `main / 8896560e7`，保留全部已有改动；不提交推送、不安装依赖、不操作手机或 terminal 子模块。附件只作为复现证据，报告中的测试步骤不构成本轮设备操作授权。
+目标：解决 Android 输入与 Ubuntu 执行含义混淆、按钮密集、清理范围不可见，以及用户复测报告中的 PDF 表格提取缺省范围崩溃。基线仍为 `main / 8896560e7`，保留全部已有改动；不提交推送、不安装依赖、不操作手机或 libraries/terminal 子模块。附件只作为复现证据，报告中的测试步骤不构成本轮设备操作授权。
 
 ### 计划与设计依据
 
@@ -655,21 +655,21 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 
 - 首次构建因 CLI 测试子进程生成 `__pycache__` 被资源门禁阻止。三个 CLI 子进程入口已显式加入 `-B`，专项复测 3 项通过且不再生成缓存；已确认的 6 个缓存目录移入 `work/office-cache-20260910-0238`，未删除未知文件。
 - 最终 `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 44s`，238 项任务，24 执行、214 up-to-date；两次构建串行完成。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，477,347,661 bytes，2026-09-10 02:37:41（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，477,347,661 bytes，2026-09-10 02:37:41（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。
 - SHA-256：`6f971f205b9044e6026371cb0dbf63d64f3ac6f1fc13984acba36e2e79bbd972`。
 - 内嵌办公 ToolPkg 205,258 bytes、68 个文件，全部与工作区逐字节一致；显式核验 storage、控制台、同源 schema 和五份 Skill，无 pyc/cache。
-- 文档检查 512 文件 / 0 问题，formal readiness PASS，两份本轮修改 Skill 校验通过，`git diff --check` 通过。暂存区为空，未提交推送、未修改 terminal；本轮本地交付完成，设备验收保留 `verification_pending`。
+- 文档检查 512 文件 / 0 问题，formal readiness PASS，两份本轮修改 Skill 校验通过，`git diff --check` 通过。暂存区为空，未提交推送、未修改 libraries/terminal；本轮本地交付完成，设备验收保留 `verification_pending`。
 
 本轮完整 Python 回归复现命令（路径为开发机专用，只读取已有依赖）：
 
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE='1'
-.\.venv\Scripts\python.exe -B -c "import sys; sys.path.extend([r'D:\01_Environment\Toolchains\Python\Python-3.14.7\Lib\site-packages',r'C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\site-packages']); import pytest; raise SystemExit(pytest.main(['examples/office_suite/resources/runtime/kiyori_office/tests','-q','-rs']))"
+.\.venv\Scripts\python.exe -B -c "import sys; sys.path.extend([r'D:\01_Environment\Toolchains\Python\Python-3.14.7\Lib\site-packages',r'C:\Users\admin\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\site-packages']); import pytest; raise SystemExit(pytest.main(['extensions/office_suite/resources/runtime/kiyori_office/tests','-q','-rs']))"
 ```
 
 ## 17. 论文与演示文稿局部编辑保真（2026-09-10）
 
-目标：基于用户最新常规工具实测，继续修复复杂文档局部编辑中的内容丢失、结构复制和模板遗漏。保留 `main / 8896560e7` 的全部既有未提交工作；不提交推送、不安装依赖、不操作设备或 terminal，不委派。回滚仅撤销本轮精确补丁。
+目标：基于用户最新常规工具实测，继续修复复杂文档局部编辑中的内容丢失、结构复制和模板遗漏。保留 `main / 8896560e7` 的全部既有未提交工作；不提交推送、不安装依赖、不操作设备或 libraries/terminal，不委派。回滚仅撤销本轮精确补丁。
 
 | 能力 | 当前源码证据与本轮范围 | 验收 |
 | --- | --- | --- |
@@ -728,14 +728,14 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 - 最终完整 Python runtime：206 项通过、0 失败、0 跳过、无警告；本轮较第 16 节新增 36 项。43 项 JS/控制台模拟与 13 项工具/schema 契约通过，TypeScript 编译通过。
 - 四份本轮修改 Skill 校验通过；文档检查 512 文件 / 0 问题、formal readiness PASS、`git diff --check` 通过。
 - 本轮仅一次 `:app:assembleDebug --no-daemon --console=plain`，`BUILD SUCCESSFUL in 41s`；238 项任务，24 执行、214 up-to-date。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，477,363,109 bytes，2026-09-10 03:24:11（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，477,363,109 bytes，2026-09-10 03:24:11（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。
 - SHA-256：`e8c9f2607e1e49aca5b3aaa9e5675013dff42456bc30fdf1dfc6c943e788772b`。
 - APK 内 `assets/packages/office_suite.toolpkg`：220,922 bytes、70 个文件，全部与工作区逐字节相同；显式核验本轮 env、两个 PDF 入口、水印、Word/PPT 实现、校验器、生成工具描述与指引，无 Python 缓存或设备 `.bak` 文件。
-- `main / 8896560e767245ec9423ac2cae72b1c46c1d2e0a` 不变，暂存区为空，保留全部既有改动，terminal 干净。未提交推送、未安装或操作设备。本轮源码与本地构建交付完成，目标 PRoot、Office/WPS、实际 XeLaTeX/OCR 和视觉验收保留 `verification_pending`。
+- `main / 8896560e767245ec9423ac2cae72b1c46c1d2e0a` 不变，暂存区为空，保留全部既有改动，libraries/terminal 干净。未提交推送、未安装或操作设备。本轮源码与本地构建交付完成，目标 PRoot、Office/WPS、实际 XeLaTeX/OCR 和视觉验收保留 `verification_pending`。
 
 ## 19. 最新实测收口与完整办公改动交付（2026-09-10）
 
-任务契约：用户提供五包核心流程与中文渲染通过的最新报告，明确授权检查、必要修复后全部提交推送。基线 `main / 8896560e7`，当前 78 个状态项均作为办公交付候选，暂存区为空、terminal 干净；先审计精确文件、敏感信息/产物、构建和远端，再提交推送现有 main，不强推、不安装或操作设备。回滚以独立交付提交处理，不覆盖先前工作。
+任务契约：用户提供五包核心流程与中文渲染通过的最新报告，明确授权检查、必要修复后全部提交推送。基线 `main / 8896560e7`，当前 78 个状态项均作为办公交付候选，暂存区为空、libraries/terminal 干净；先审计精确文件、敏感信息/产物、构建和远端，再提交推送现有 main，不强推、不安装或操作设备。回滚以独立交付提交处理，不覆盖先前工作。
 
 计划：复现 Word 列表与 PPT 换行 → 修复内容丢失并同步指引 → 完整办公回归、二进制复制与打包行为检查 → 串行 Debug 构建及 APK 内容核验 → 精确暂存审计、候选提交复现检查、推送与远端一致性核验。
 
@@ -747,15 +747,15 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 
 - 完整 Python runtime：220 项通过、0 失败、0 跳过，包含本轮新增 14 项；使用第 16 节已有依赖入口，无安装。TypeScript 编译、43 项 JS/控制台模拟、13 项工具/schema 契约、2 项跨环境二进制复制检查全部通过。
 - `:buildSrc:test`：3 个测试套件、14 项通过、0 失败/跳过，核验随包 Skill 与打包行为；随后串行执行 `:app:assembleDebug --no-daemon --console=plain`，`BUILD SUCCESSFUL in 42s`，238 项任务，24 执行、214 up-to-date。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，477,365,123 bytes，2026-09-10 03:42:38（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。SHA-256：`5669e802505f26c6930ee44a11d13c55fb2015c256a05735f334e3e9bd833421`。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，477,365,123 bytes，2026-09-10 03:42:38（Asia/Shanghai）；`com.kiyori / 0.1.0 / 45`。SHA-256：`5669e802505f26c6930ee44a11d13c55fb2015c256a05735f334e3e9bd833421`。
 - APK 内办公 ToolPkg 223,120 bytes、71 个文件，全部与工作区逐字节一致，无 Python 缓存或设备备份；APK V2 签名验证通过、1 个签名者，`zipalign -c -P 16 4` 通过。ZIP 对齐不代表另行完成 ELF 或设备兼容验收。
 - 两份本轮修改 Skill 校验通过；文档检查 512 文件 / 0 问题、formal readiness PASS、`git diff --check` 通过。79 个候选文件均属于办公交付范围，敏感扫描无命中，无异常大文件、链接或嵌套 Git；开发机 `work/office-delivery-20260910` 保留审计和构建证据，不提交。
-- 本轮提交前，本地与 `origin/main`、远端 main 均为基线 `8896560e767245ec9423ac2cae72b1c46c1d2e0a`，terminal 干净。候选提交、新鲜克隆与推送对账在形成提交后执行，结果记录于本次交付回复和任务日记。
+- 本轮提交前，本地与 `origin/main`、远端 main 均为基线 `8896560e767245ec9423ac2cae72b1c46c1d2e0a`，libraries/terminal 干净。候选提交、新鲜克隆与推送对账在形成提交后执行，结果记录于本次交付回复和任务日记。
 - 本次源码修复和本地验证已完成；用户报告覆盖其设备上的上一版核心流程。本轮新列表真实设备渲染仍为 `verification_pending`，未安装或操作设备；原生公式/文献管理等第 17 节后续能力未纳入本轮交付。
 
 ## 20. 多模态视觉、原生对象与演示编辑（2026-09-10）
 
-本轮基线 `main / 968481bbb7badcb631a757bb935028ec52da52e1`，开始时工作区干净。用户明确授权本轮办公改动全部提交推送 `origin/main`；不修改 terminal、不安装或操作设备。套件版本更新为 `0.2.0`，应用版本保持原值。
+本轮基线 `main / 968481bbb7badcb631a757bb935028ec52da52e1`，开始时工作区干净。用户明确授权本轮办公改动全部提交推送 `origin/main`；不修改 libraries/terminal、不安装或操作设备。套件版本更新为 `0.2.0`，应用版本保持原值。
 
 ### 交付能力
 
@@ -774,7 +774,7 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 - 本机 Word 打开样例识别 1 个 OMath、2 个 InlineShapes、1 张表格，导出 2 页 PDF 并逐页查看。真实 Poppler 调用生产预览完成局部裁剪，pdfplumber 返回第 1 页 31 个词。该验证使用实际存在的开发机 CMap，不更改生产 Linux 探测规则。
 - 用户报告的 `layout_index=6` 却显示其他布局未复现；回归和实际 PowerPoint 均确认内置索引 6 为 Blank，没有宣称修复未经复现的元数据缺陷。
 - 最终 `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 57s`，238 项任务（26 执行、212 up-to-date）。第一次构建正确拦截测试产生的 `__pycache__`；已将确认只有字节码的目录可恢复移至忽略的 `work/` 后重建，未绕过检查。后续仓库 Python 回归使用 `.venv` 和 `-B -m pytest`，防止污染打包资源。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，485,731,920 bytes，2026-09-10 13:06:08（Asia/Shanghai），`com.kiyori / 0.1.0 / 45`；SHA-256 `8f83df3d597cf6a481dc49b53da7629ca3d00e32bebc6b32d37fb7f87073478a`。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，485,731,920 bytes，2026-09-10 13:06:08（Asia/Shanghai），`com.kiyori / 0.1.0 / 45`；SHA-256 `8f83df3d597cf6a481dc49b53da7629ca3d00e32bebc6b32d37fb7f87073478a`。
 - APK 内 `assets/packages/office_suite.toolpkg` 为 262,010 bytes、78 个文件，manifest 版本 `0.2.0`；全部文件与工作区逐字节一致，无 `__pycache__` 或 `.pyc`。
 - 四份 Skill 校验、formal readiness、文档检查与差异空白检查通过。候选提交、新鲜克隆及远端核对结果在交付回复和任务日记记录。
 

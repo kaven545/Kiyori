@@ -234,6 +234,6 @@ complete(link);
 
 ## 相关文件
 
-- `examples/types/memory.d.ts`
-- `examples/types/results.d.ts`
+- `extensions/types/memory.d.ts`
+- `extensions/types/results.d.ts`
 - `docs/doc-src/package-dev/results.md`

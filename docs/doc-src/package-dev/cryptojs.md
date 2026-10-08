@@ -90,10 +90,10 @@ const plaintext = result.toString(CryptoJS.enc.Utf8);
 ## 注意事项
 
 - 该定义文件描述的是“当前桥接层实际暴露的 API”，不是完整版 CryptoJS。
-- 如果某个上游 CryptoJS 方法没有出现在 `examples/types/cryptojs.d.ts`，就不要在脚本里假设它存在。
+- 如果某个上游 CryptoJS 方法没有出现在 `extensions/types/cryptojs.d.ts`，就不要在脚本里假设它存在。
 - `toString()` 的编码参数在桥接层里更像提示值，真正处理逻辑由原生侧决定。
 
 ## 相关文件
 
-- `examples/types/cryptojs.d.ts`
-- `examples/types/index.d.ts`
+- `extensions/types/cryptojs.d.ts`
+- `extensions/types/index.d.ts`

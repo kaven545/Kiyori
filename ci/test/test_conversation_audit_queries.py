@@ -7,7 +7,7 @@ from pathlib import Path
 
 def test_export_queries_preserve_cutoff_order_and_unique_payloads():
     source = (Path(__file__).resolve().parents[2] /
-              "app/src/main/java/com/ai/assistance/operit/data/dao/ConversationAuditDao.kt").read_text(encoding="utf-8")
+              "apps/android/src/compatibility/java/com/ai/assistance/operit/data/dao/ConversationAuditDao.kt").read_text(encoding="utf-8")
     queries = dict((name, sql) for sql, name in re.findall(
         r'@Query\("""((?:(?!""").)*)"""\)\s*suspend fun (get\w+ThroughSequence)\(', source, re.S))
     with sqlite3.connect(":memory:") as connection:

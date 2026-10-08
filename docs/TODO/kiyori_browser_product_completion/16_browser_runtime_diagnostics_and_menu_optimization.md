@@ -167,7 +167,7 @@ Debug APK 审计通过，提交和 `origin/main` ref 对账完成。真实 provi
   `e4bb10b1ab3087771c468fb9801fc4a7c8d7170b`，候选提交形成后仍需重新执行。
 - 规定的 `:app:assembleDebug --no-daemon --console=plain` 最终通过：`235` 个任务中 `27` 个执行、
   `208` 个为最新状态；唯一 launcher、脚本代理 runtime 与播放器 runtime packaging 门禁通过。
-- 最终本地 Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`503669293` 字节，
+- 最终本地 Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`503669293` 字节，
   SHA-256 `45DA19C00E7AE46099D0A59EEC0F195400097D29CB2B1C7FDF4713279CE309EF`；包名/版本/SDK 为
   `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，Android Debug V2 单 signer 与
   `zipalign -c -P 16 -v 4` 通过。

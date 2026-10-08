@@ -41,7 +41,7 @@ status: completed
 ## 目标目录
 
 ```text
-app/src/main/java/com/ai/assistance/operit/
+apps/android/src/main/java/com/ai/assistance/operit/
 	core/
 		browser/
 			navigation/

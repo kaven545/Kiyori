@@ -688,13 +688,13 @@ invalidReason
 
 ### Runtime
 
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserAdBlockStore.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserAdBlockPolicy.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserAdBlockCompiledCache.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserAdBlockStore.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserAdBlockPolicy.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserAdBlockCompiledCache.kt`
 
 ### UI
 
-- `app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriAdBlockSettingsPage.kt`
+- `apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAdBlockSettingsPage.kt`
 
 ### Tests
 

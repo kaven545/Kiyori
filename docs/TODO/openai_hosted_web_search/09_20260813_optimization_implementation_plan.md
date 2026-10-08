@@ -194,8 +194,8 @@ RESPONSE_STARTED
 4. worker 最终调用 `settle(outcome)`
 5. `ACTIVE` 状态下，worker 的真实完成结果成为终态
 6. `CANCEL_REQUESTED` 状态下，worker 只能产生取消终态
-7. 已进入 terminal 后，新的 cancel 返回 `cancelled=false`
-8. callback 只由成功领取 terminal 的路径投递一次
+7. 已进入 libraries/terminal 后，新的 cancel 返回 `cancelled=false`
+8. callback 只由成功领取 libraries/terminal 的路径投递一次
 9. execution owner 已不存在时，仍清理 request record，但不向失效 JS session 投递 callback
 10. 所有路径都必须从 active map 移除，不能留下只能等待 bridge close 的 entry
 
@@ -570,7 +570,7 @@ relay capability probe
 核心执行：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/
+apps/android/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/
 	OpenAIHostedWebSearchModels.kt
 	OpenAIHostedWebSearchBindingResolver.kt
 	OpenAIHostedWebSearchPolicy.kt
@@ -586,7 +586,7 @@ app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/
 ToolPkg：
 
 ```text
-examples/openai_web_search/
+extensions/openai_web_search/
 	manifest.json
 	src/shared.ts
 	src/ui/index.ui.ts
@@ -596,12 +596,12 @@ examples/openai_web_search/
 UI：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/
+apps/android/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/
 	ThinkToolsXmlNodeGrouper.kt
 	CustomXmlRenderer.kt
 	OpenAIWebSearchToolResultDisplay.kt
 
-app/src/main/java/com/ai/assistance/operit/ui/features/settings/sections/
+apps/android/src/main/java/com/ai/assistance/operit/ui/features/settings/sections/
 	ModelApiSettingsSection.kt
 ```
 

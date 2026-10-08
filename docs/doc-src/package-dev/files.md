@@ -287,6 +287,6 @@ await Tools.Files.apply(
 
 ## 相关文件
 
-- `examples/types/files.d.ts`
-- `examples/types/results.d.ts`
+- `extensions/types/files.d.ts`
+- `extensions/types/results.d.ts`
 - `docs/doc-src/package-dev/results.md`

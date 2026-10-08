@@ -17,7 +17,7 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 - 非目标与风险：不修改路由、点击行为、图标、三列快捷入口、底部动作栏和其他页面；保留大字体自适应增高。主要验收风险为设备实际观感。
 - 基线与回滚：`main@72c5c0bbd402be710ecd3be1ad8b4f5c8582c152`，开始时工作区干净；可按本轮精确差异撤销，无数据迁移。未授权提交、推送或设备操作。
 - 计划与验收：已核对共享组件仅由 AI 与音乐抽屉调用，完成两处文案、行距修改及契约同步。`git diff --check` 与 `.venv/Scripts/python.exe -B ci/script/check_documentation.py --repository . --base 72c5c0bbd402be710ecd3be1ad8b4f5c8582c152` 通过（542 文件，0 问题）。
-- 构建证据（2026-09-28，Asia/Shanghai）：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（4m40s，239 项任务）；Debug 单启动器、脚本代理及播放器打包检查通过。`app/build/outputs/apk/debug/app-debug.apk` 为 588,977,898 字节，生成时间 17:48:23，SHA-256 `7ADA5B513969FAAC01DDD9ED8C4C00191C0F2C2DA6AFE26D274F4C3E2433038F`；元数据为 `com.kiyori / 45 / 0.1.0 / debug`。
+- 构建证据（2026-09-28，Asia/Shanghai）：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（4m40s，239 项任务）；Debug 单启动器、脚本代理及播放器打包检查通过。`apps/android/build/outputs/apk/debug/app-debug.apk` 为 588,977,898 字节，生成时间 17:48:23，SHA-256 `7ADA5B513969FAAC01DDD9ED8C4C00191C0F2C2DA6AFE26D274F4C3E2433038F`；元数据为 `com.kiyori / 45 / 0.1.0 / debug`。
 - 交付状态：本地修改与构建完成，未提交、未推送；未安装或操作设备，设备视觉、大字体及触控验收保持 `verification_pending`。
 
 ### 2026-09-19 工具箱显示偏好与插件分类实施
@@ -31,7 +31,7 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 - 阶段验证：S1 的 16 项工具箱测试与 Debug 构建通过（3m1s）；S2 的 22 项事务/目录测试与构建通过（2m59s）；S3 可选 manifest 用途字段、插件筛选与工具箱默认归属的 32 项测试及构建通过（3m24s）。三个阶段均为 245 个 Gradle tasks。
 - 最终验证（2026-09-19，Asia/Shanghai）：补充并发重名创建、损坏配置保护、用途搜索、失效弹层清理及大字体按钮换行后，5 个 suite、34 项测试全通过，0 失败/错误/跳过；串行 Debug 构建通过（2m12s，245 tasks）。完整架构检查通过，M-04C 正反夹具 2 项通过；正式准备及 537 份文档检查通过。导航目录仅投影可选 category，审阅后同步源码指纹，不扩大 import 或所有者范围。
 - Debug APK：`2026-09-19 14:19:15 +08:00`，583,685,083 bytes，SHA-256 `81c74d92431c52831eb517b7e2b50109bc770311004d9516f148f70244a8e746`；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36，V2 签名和 16KiB ZIP 对齐通过。未运行完整 Lint、Release、设备或远端 CI；现场交互继续保持 `verification_pending`。
-- 交付：本轮 29 个文件组成独立提交，包含显示偏好、管理抽屉、分类投影、测试、架构指纹与文档；`terminal` 未修改。沿用用户提交推送授权，候选提交进行新鲜克隆与 Markdown 链接检查，推送后核对远端 ref。
+- 交付：本轮 29 个文件组成独立提交，包含显示偏好、管理抽屉、分类投影、测试、架构指纹与文档；`libraries/terminal` 未修改。沿用用户提交推送授权，候选提交进行新鲜克隆与 Markdown 链接检查，推送后核对远端 ref。
 
 ### 2026-09-19 底部抽屉返回与工具箱布局统一
 
@@ -137,7 +137,7 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 - 阶段：实现与本地验证完成，设备体验保持 `verification_pending`。基线 `5b5910a3`；本轮作为独立提交交付 main。
 - 验证：最终 8 个 JVM suite、138 项测试全部通过，覆盖目录去重、搜索、常用排序、动态入口参数、AI 来源、设置与工具子栈返回；四项主题边界测试通过；完整架构检查 `phase=m03` 与正式准备检查通过。
 - 构建：`testDebugUnitTest` 定向测试与 `assembleDebug --no-daemon --console=plain` 串行成功；APK 生成于 2026-09-18 23:18:30（Asia/Shanghai），583,670,379 bytes，SHA-256 `0f632e22ebf59f4b038331e1c4ff34a62fb598111482a2a8f68b55ff0367a130`。V2 签名与 16 KiB ZIP 对齐通过，保留 14 个办公原生库和 177 项资源。
-- 交付检查：候选文件卫生、Markdown 链接与新鲜克隆按本轮提交核验；不包含 APK、运行日志、私密配置或 terminal 改动。
+- 交付检查：候选文件卫生、Markdown 链接与新鲜克隆按本轮提交核验；不包含 APK、运行日志、私密配置或 libraries/terminal 改动。
 - 回滚：以本轮独立提交为单位恢复；既有路由 ID 与持久化标识保持兼容。设备视觉、触摸与横屏保持 `verification_pending`。
 
 #### README 变更说明
@@ -167,7 +167,7 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 - 2026-07-23 累积自动验证通过：Debug Kotlin 编译、定向 Shell 测试 `23/23`、完整 Debug JVM 测试 `394/394`、47 项 CI Python 测试、正式开发准备门禁、Android lint、`git diff --check` 和 `assembleDebug`
 - 2026-07-24 浏览器首页首期通过正式准备门禁、源码审计、`git diff --check` 与 Debug APK 构建；本轮未运行 JVM、UI、设备或联网测试
 - 当前告警复采完成：Kotlin 告警从 453 降至 436，lint 从 59 warning 降至 52 warning；本轮新增和高风险候选已消失，CMake 仅保留第三方 OpenFST 与本机工具链告警
-- 最新 Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-07-26 03:39:17 +08:00`，大小 `449485670` 字节，包名 `com.kiyori`，版本 `45 / 0.1.0`，SHA-256 `F33D327D840F4D45BDE5167A1A2FCCC8E4F393A3CCE643D004C5AA1DFF3C6B9E`
+- 最新 Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-07-26 03:39:17 +08:00`，大小 `449485670` 字节，包名 `com.kiyori`，版本 `45 / 0.1.0`，SHA-256 `F33D327D840F4D45BDE5167A1A2FCCC8E4F393A3CCE643D004C5AA1DFF3C6B9E`
 - 2026-08-18 首页手势/全屏搜索维护的当前 Debug APK 为 `467107608` bytes，SHA-256
   `67F8F4D73367981591A2C0C73C25CB4F3B698C658238C682DA040E8E4533B16D`；完整 App JVM
   `239 suites / 1404 tests`、AndroidTest Kotlin/Java 编译、architecture `phase=m03`、formal

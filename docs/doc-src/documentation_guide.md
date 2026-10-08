@@ -86,7 +86,7 @@ CI 复用 PR 的 base SHA 执行此检查。检查器不判断说明是否真实
 | 专项分步文档 | `NN_snake_case` | 专项目录内表达阅读顺序的分步文档，两位数字前缀 | `01_toolchain_alignment.md` |
 | 设计决策 | `NNNN_snake_case` | `doc-src/decisions/` 的 ADR，四位序号只增不复用 | `0003_ui_design_source_hierarchy.md` |
 | 历史证据 | `YYYY-MM-DD_NN.md` | `docs/TODO/history/YYYY-MM/` 下按日期归档的阶段证据 | `2026-09-06_01.md` |
-| 源码镜像文档 | 与被记录文件同名 | 专门记录某个源码文件的 API 文档，名称跟随源码拼写 | `tool-types.md` 对应 `examples/types/tool-types.d.ts` |
+| 源码镜像文档 | 与被记录文件同名 | 专门记录某个源码文件的 API 文档，名称跟随源码拼写 | `tool-types.md` 对应 `extensions/types/tool-types.d.ts` |
 
 判定顺序：先看是不是约定入口或源码镜像文档，这两类的名称由外部决定；否则按所在目录选择
 主题、分步、决策或历史类别。不因为某个目录里同时出现多种类别就重命名整棵目录。

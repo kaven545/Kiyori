@@ -5,26 +5,29 @@
 ## 根目录总览
 
 ```text
-Kiyori/
-├── .github/          GitHub Actions、Issue 与 PR 模板
-├── app/              Android 主应用
-├── buildSrc/         Gradle 自定义任务实现与行为测试，不进入 APK
-├── ci/               可复现检查、门禁脚本与测试
-├── cmake/            跨模块 CMake 支持
-├── config/           机器可读架构与工程合同
-├── docs/             正式文档、任务计划、资源与许可证
-├── dragonbones/      DragonBones Android/JNI 模块
-├── examples/         脚本、ToolPkg 与工具示例
-├── fbx/              FBX Android/JNI 模块
-├── gradle/           Gradle Wrapper 与版本目录
-├── llama/            llama.cpp Android/JNI 模块
-├── mmd/              MMD Android/JNI 模块
-├── mnn/              MNN Android/JNI 模块
-├── quickjs/          QuickJS Android/JNI 模块
-├── showerclient/     Shower 虚拟显示客户端模块
-├── terminal/         KiyoriTerminalCore Git 子模块
-├── tools/            仓库开发、构建和诊断工具
-└── web-chat/         React、Vite 与 TypeScript WebChat
+Kiyori-Android/
+├── .github/              GitHub Actions、Issue 与 PR 模板
+├── apps/
+│   ├── android/          Android 主应用
+│   └── web-chat/         React、Vite 与 TypeScript WebChat
+├── buildSrc/             Gradle 自定义任务实现与行为测试，不进入 APK
+├── ci/                   可复现检查、脚本与测试
+├── config/               机器可读架构与工程合同
+├── docs/                 正式文档、任务计划、资源与许可证
+├── extensions/           内置扩展、脚本与 ToolPkg 示例
+├── gradle/               Gradle Wrapper 与版本目录
+├── libraries/
+│   ├── dragonbones/      DragonBones Android/JNI 模块
+│   ├── fbx/              FBX Android/JNI 模块
+│   ├── llama/            llama.cpp Android/JNI 模块
+│   ├── mmd/              MMD Android/JNI 模块
+│   ├── mnn/              MNN Android/JNI 模块
+│   ├── quickjs/          QuickJS Android/JNI 模块
+│   ├── shower/           Shower 虚拟显示客户端模块
+│   └── terminal/         KiyoriTerminalCore Git 子模块
+└── tools/
+    ├── cmake/            跨模块 CMake 支持
+    └── …                 开发、构建与诊断工具
 ```
 
 根 `settings.gradle.kts` 当前声明九个 Android 模块：
@@ -43,11 +46,21 @@ Kiyori/
 
 ## 主要目录
 
-### `app/`
+### `apps/android/`
 
-主 Android application 模块。它负责应用壳、浏览器、Operit AI 集成、设置、下载、播放器宿主、工具系统、Android 资源和最终 APK 组装。
+主 Android application 模块。它负责应用壳、浏览器、AI 集成、设置、下载、播放器宿主、工具系统、Android 资源和最终 APK 组装。
 
-`app/build.gradle.kts` 配置第三方制品净化、ToolPkg 生成、native 输入验证、单 launcher 检查和 APK runtime packaging 验证。拆分构建实现时必须保持任务输入、输出和验证合同不变。
+模块逻辑名称由根 settings 显式映射到物理目录，`:app` 对应 `apps/android/`，
+`:showerclient` 对应 `libraries/shower/`；其他库的逻辑名称与目录末级名称一致。
+移动目录不会改变既有 Gradle 任务名称。
+
+主源码位于 `src/main/java/com/kiyori/`，按已有职责归入 `app`、`feature`、`runtime`、
+`data`、`ui`、`design`、`capability`、`integration` 和 `platform`。
+`src/compatibility/java/` 与 `src/compatibility/aidl/` 保存仍受 Android 系统组件、
+JNI/AIDL、插件 Java 桥及持久化类型约束的稳定身份；这些源码由主 source set 编译。
+Gradle namespace 和这些稳定类名目前保留原值，applicationId 为 `com.kiyori.android`。
+
+`apps/android/build.gradle.kts` 配置第三方制品净化、ToolPkg 生成、native 输入验证、单 launcher 检查和 APK runtime packaging 验证。拆分构建实现时必须保持任务输入、输出和验证合同不变。
 
 其中五个自定义任务类型已移入 [`buildSrc/`](../../../buildSrc/README.md)；应用脚本只注册这些
 任务、供应固定输入并连接 Android Variant Sources。播放器输入/包体断言和依赖净化配置仍由
@@ -72,11 +85,11 @@ Gradle 自动编译的辅助工程，源码采用 `com.kiyori.buildlogic.tasks` 
 
 文档总入口见 [`docs/README.md`](../../README.md)。`doc-src/` 是长期正式文档源，`TODO/` 保存专项计划和待验收状态，`assets/` 保存文档资源。
 
-### `examples/`
+### `extensions/`
 
 脚本、ToolPkg、WASM、桌面代理和集成示例。部分目录同时提交 TypeScript 源码和确定性生成的 JavaScript/分发文件；修改时必须使用对应构建入口验证生成结果一致。
 
-### `terminal/`
+### `libraries/terminal/`
 
 [KiyoriTerminalCore](https://github.com/Kiyori-CN/KiyoriTerminalCore) Git 子模块，也是 `:terminal` Gradle 模块。父仓库只记录固定 gitlink；修改和交付时必须先完成子模块审计、提交和推送，再更新父仓库 gitlink。
 
@@ -89,19 +102,19 @@ Gradle 自动编译的辅助工程，源码采用 `com.kiyori.buildlogic.tasks` 
 `ci/`；CI 编排仍调用其唯一入口。既有 [工具重整记录](../../TODO/tools_directory_reorganization/index.md)
 维护迁移证据，[构建系统草稿](../../TODO/refactor_building_sys/index.md) 描述尚未实施的额外变更。
 
-### `web-chat/`
+### `apps/web-chat/`
 
-React、Vite 和 TypeScript 前端。源码位于 `web-chat/`，生成的 `web-chat/dist/` 与同步到 Android assets 的内容均为构建输出，不提交到 Git。
+React、Vite 和 TypeScript 前端。源码位于 `apps/web-chat/`，生成的 `apps/web-chat/dist/` 与同步到 Android assets 的内容均为构建输出，不提交到 Git。
 
 ## Native 与功能模块
 
-- `dragonbones/`：DragonBones 骨骼动画与 JNI 渲染。
-- `fbx/`：基于 ufbx 的 FBX 解析与渲染集成。
-- `llama/`：llama.cpp 本地大语言模型运行时。
-- `mmd/`：MMD 模型、Bullet 物理与渲染集成。
-- `mnn/`：MNN 本地推理与语音相关 native 能力。
-- `quickjs/`：QuickJS JNI runtime 与宿主桥。
-- `showerclient/`：Shower 虚拟显示、输入、截图和视频客户端。
+- `libraries/dragonbones/`：DragonBones 骨骼动画与 JNI 渲染。
+- `libraries/fbx/`：基于 ufbx 的 FBX 解析与渲染集成。
+- `libraries/llama/`：llama.cpp 本地大语言模型运行时。
+- `libraries/mmd/`：MMD 模型、Bullet 物理与渲染集成。
+- `libraries/mnn/`：MNN 本地推理与语音相关 native 能力。
+- `libraries/quickjs/`：QuickJS JNI runtime 与宿主桥。
+- `libraries/shower/`：Shower 虚拟显示、输入、截图和视频客户端。
 
 这些模块的 `build/` 与 `.cxx/` 是可再生成输出，但模块源码、固定第三方源码、CMake 配置和打包输入不是缓存。
 
@@ -109,8 +122,8 @@ React、Vite 和 TypeScript 前端。源码位于 `web-chat/`，生成的 `web-c
 
 根 `.gitmodules` 当前声明：
 
-- `terminal/`：常规 Android 构建所需的 KiyoriTerminalCore。
-- `tools/hotbuild/OperitNightlyRelease/`：独立夜间构建工具子模块；未初始化状态不代表垃圾，也不属于常规 Debug 构建。
+- `libraries/terminal/`：常规 Android 构建所需的 KiyoriTerminalCore。
+- `tools/hotbuild/upstream-release/`：独立夜间构建工具子模块；未初始化状态不代表垃圾，也不属于常规 Debug 构建。
 
 不得直接删除 gitlink 路径或把未初始化子模块误判为无用空目录。
 
@@ -121,7 +134,7 @@ React、Vite 和 TypeScript 前端。源码位于 `web-chat/`，生成的 `web-c
 - `.gradle/`、`.gradle-user-home-*/`、`.kotlin/`
 - 根与各模块的 `build/`
 - 各 native 模块的 `.cxx/`
-- `node_modules/`、`web-chat/node_modules/`、`web-chat/dist/`
+- `node_modules/`、`apps/web-chat/node_modules/`、`apps/web-chat/dist/`
 - Python `__pycache__/` 与 `*.pyc`
 - `tools/native_ripgrep/target/`
 - `work/` 中经确认无恢复价值的临时审计产物
@@ -132,10 +145,10 @@ React、Vite 和 TypeScript 前端。源码位于 `web-chat/`，生成的 `web-c
 
 以下路径虽然通常被 Git 忽略，但可能是构建所需的本机输入，不能通过通用清理命令删除：
 
-- `app/libs/`：固定 AAR/JAR 输入。
-- `app/src/main/assets/models/`：本地语音或推理模型。
-- `app/src/main/assets/subpack/`：Android/Windows 子包。
-- `app/src/main/jniLibs/`：由依赖准备流程物化的 native 库。
+- `apps/android/libs/`：固定 AAR/JAR 输入。
+- `apps/android/src/main/assets/models/`：本地语音或推理模型。
+- `apps/android/src/main/assets/subpack/`：Android/Windows 子包。
+- `apps/android/src/main/jniLibs/`：由依赖准备流程物化的 native 库。
 - `.venv/`：仓库自有 Python 检查入口使用的本地环境。
 
 这些输入应由正式依赖准备脚本、固定来源、哈希和许可证合同管理。`git clean -X` 会同时列出缓存与这些输入，因此不适合作为本仓库的一键清理方式。

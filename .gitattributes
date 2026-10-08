@@ -1,5 +1,8 @@
 * text=auto eol=lf
 
+# Vendored FFmpegKit overlay bytes are covered by the native source lock.
+tools/ffmpegkit_native_build/overlay/** -text !eol
+
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
@@ -23,4 +26,4 @@
 
 # Anime4K assets are hash-locked third-party source files. Preserve their
 # upstream whitespace exactly instead of rewriting bytes that MPV consumes.
-app/src/main/assets/shaders/*.glsl -text !eol -whitespace
+apps/android/src/main/assets/shaders/*.glsl -text !eol -whitespace

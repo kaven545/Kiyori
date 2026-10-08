@@ -84,7 +84,7 @@ G-00 当前命令：
 ```
 
 需要定位门禁耗时时，在同一命令末尾追加 `--timings`。该诊断模式只增加各检查的
-逐项计时输出，不改变检查结果；源码扫描必须忽略 `app/src/main` 下的 `.cxx` 和 `build`
+逐项计时输出，不改变检查结果；源码扫描必须忽略 `apps/android/src/main` 下的 `.cxx` 和 `build`
 生成目录，并复用同一源码快照的掩码结果，防止 Debug native 缓存参与架构所有权扫描。
 
 对应单元测试：
@@ -95,7 +95,7 @@ G-00 当前命令：
 ```
 
 G-00 当前基线必须通过；超范围文件、Manifest 多重集合、稳定合同计数、
-AIDL/Room/ObjectBox 规范化文件哈希、terminal 变化和 M-01 非纯改名样例必须稳定失败。
+AIDL/Room/ObjectBox 规范化文件哈希、libraries/terminal 变化和 M-01 非纯改名样例必须稳定失败。
 
 ## Application 与 App Shell
 
@@ -173,7 +173,7 @@ rg -n "\bOperitApp\b" app\src\main\java --glob "*.kt"
 .\gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain
 ```
 
-ARCH020 还必须核对 `m04-root-sha256.txt`、`m04-root-operit-imports.txt`、唯一
+ARCH020 还必须核对 `m04-root-sha256.txt`、`m04-root-runtime-imports.txt`、唯一
 `KiyoriApp` 声明、唯一 `MainActivity` import/call、旧根路径缺失和旧运行时符号为 0。
 
 M-04B1 Operit navigation policy：
@@ -635,7 +635,7 @@ record 的 allowed/forbidden roots 检查依赖；负向 fixture 必须证明两
 
 M-04E lint 切片只能修改 M-04 owner 中有明确 API/Compose 等价依据的问题，并同步受影响
 源码 SHA snapshot。验收以临时 current lint 结构化交集为准；不得通过扩大
-`app/lint-baseline.xml` 让结果变绿，不得顺带处理其余领域债务。
+`apps/android/lint-baseline.xml` 让结果变绿，不得顺带处理其余领域债务。
 
 M-05A1 pure ColorScheme/Browser/Settings design：
 
@@ -700,7 +700,7 @@ rg -n "KiyoriSemanticTone|kiyoriSemanticToneForStableId|KiyoriSemanticColors|res
 ```
 
 ARCH041 必须先在真实仓库只报告缺少
-`app/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt`。实现后锁定两个 design
+`apps/android/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt`。实现后锁定两个 design
 source、旧路径清零、唯一声明、固定色值/顺序/映射、两个 Compose adapter、55 个显式
 import 消费文件、98 条 import、新旧测试分工和 Operit UI-only 依赖方向。ARCH025/026/027 的定向正反向
 测试必须与 ARCH041 一起通过；随后执行完整 architecture、Python/JVM、formal readiness、
@@ -740,7 +740,7 @@ rg -n "OperitTheme|Theme\.Operit|KiyoriTheme|Theme\.Kiyori|enableEdgeToEdge|appl
 ```
 
 ARCH042 必须先在真实仓库只报告缺少
-`app/src/main/java/com/kiyori/design/theme/KiyoriTheme.kt`。实现后锁定 design/app/platform
+`apps/android/src/main/java/com/kiyori/design/theme/KiyoriTheme.kt`。实现后锁定 design/app/platform
 四个 owner、旧 Theme 路径与旧 symbol 清零、八个偏好 Flow、原 Glass 组合顺序、Typography
 测试迁移、七条外部消费者 import、两个生产 host、6 个 `Theme.Kiyori` 声明、Manifest 6 个
 引用、m03 semantic hash、ARCH039 import snapshot 和 PlayerActivity 原 hash。正反向
@@ -781,7 +781,7 @@ rg -n "KiyoriLogger|AppLogger|KiyoriLogTextFormatter|ThrowableTextFormatter|Oper
 ```
 
 ARCH043 必须先在真实仓库只报告缺少
-`app/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt`。实现后锁定 platform
+`apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt`。实现后锁定 platform
 logger/formatter、旧 facade、CrashReportStore 四个源码 hash，platform 的两个精确项目
 import、priority/文件/目录/线程名/时间格式/上限/正则、唯一
 executor/提前解析的内部 filesDir/file/switch state、logger 静态 Context 清零、旧 facade
@@ -839,7 +839,7 @@ rg -l "com\.ai\.assistance\.operit\.core\.application\.ActivityLifecycleManager"
 ```
 
 ARCH044 必须先在真实仓库只报告缺少
-`app/src/main/java/com/kiyori/platform/lifecycle/KiyoriActivityLifecycle.kt`。实现后锁定 platform
+`apps/android/src/main/java/com/kiyori/platform/lifecycle/KiyoriActivityLifecycle.kt`。实现后锁定 platform
 facts、Operit integration 与旧 facade 三个 source hash，唯一 callback 注册/current Activity/
 activity count/started count/foreground state，platform 零项目依赖和零 integration token，
 以及旧 facade 的完整 `ActivityLifecycleCallbacks` ABI 与逐项委派。
@@ -893,7 +893,7 @@ rg -n "KiyoriMainNotificationPermissionAction|resolveKiyoriMainNotificationPermi
 ```
 
 ARCH045 必须先在真实工作树只报告缺少
-`app/src/main/java/com/kiyori/platform/permission/KiyoriNotificationPermissionCapability.kt`。
+`apps/android/src/main/java/com/kiyori/platform/permission/KiyoriNotificationPermissionCapability.kt`。
 实现后锁定 platform capability、Operit resource bridge、app coordinator 与未改
 `AndroidPermissionPreferences` 的 hash；旧 coordinator 的一参数构造与
 `checkAndRequest()` javap 必须逐项保持。三条直接 `POST_NOTIFICATIONS` Kotlin consumer、
@@ -943,7 +943,7 @@ rg -l "KiyoriPaths|KiyoriBackupPaths|OperitPaths|OperitBackupDirs" `
 ```
 
 ARCH046 必须先在真实工作树只报告缺少
-`app/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt`。实现后锁定四个 source hash、
+`apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt`。实现后锁定四个 source hash、
 唯一目录/Environment/ensureDir/plugin ID/raw snapshot owner、两个旧 facade 的完整 public
 JVM ABI 与纯委派、`9 / 7 / 37 / 0` consumer 集合、五条 JVM 路径合同、M-03/M-05B 与
 critical backup snapshot。
@@ -1064,7 +1064,7 @@ native 与 instrumentation 编译：
 产物：
 
 ```text
-app/build/outputs/apk/debug/app-debug.apk
+apps/android/build/outputs/apk/debug/app-debug.apk
 ```
 
 先解析 Android Build Tools 的绝对路径。自动化中不依赖当前 shell 是否恰好把工具加入 PATH：
@@ -1108,10 +1108,10 @@ Get-FileHash -Algorithm SHA256 app\build\outputs\apk\debug\app-debug.apk
 
 ```powershell
 rg -n "OperitApplication|KiyoriApplication" app
-rg -n "com\.ai\.assistance\.operit" app/src/main examples tools ci
+rg -n "com\.ai\.assistance\.operit" apps/android/src/main examples tools ci
 rg -n "classDiscriminator|Class\.forName|Java\.type|Java\.com\.ai\.assistance\.operit" app examples
-rg -n "preferencesDataStore|getSharedPreferences|databaseBuilder|enqueueUnique" app/src/main/java
-rg -n "Java_com_ai_assistance_operit|System\.loadLibrary" app/src/main
+rg -n "preferencesDataStore|getSharedPreferences|databaseBuilder|enqueueUnique" apps/android/src/main/java
+rg -n "Java_com_ai_assistance_operit|System\.loadLibrary" apps/android/src/main
 ```
 
 搜索结果必须按兼容合同清单分类，不能把零匹配当作唯一目标。

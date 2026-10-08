@@ -28,7 +28,7 @@ MPV_LEGACY_OUTPUT_SHA256 = (
     "fc983b7ed0c8b8be1938283fe94108dfdc593aa31608d55dd1ce119ae201c32c"
 )
 MPV_OUTPUT_SHA256 = "f52aca6f35c651be7aab55f2efe6b5f40180d1ebaeb1404cc446470bf8deb6a4"
-MPV_OUTPUT_RELATIVE_PATH = Path("app/libs/mpv-player-arm64.aar")
+MPV_OUTPUT_RELATIVE_PATH = Path("apps/android/libs/mpv-player-arm64.aar")
 MPV_LEGACY_CANDIDATE_RELATIVE_PATH = Path(
     "work/player-native-outputs/legacy_2026_06_25/mpv-player-thin-candidate.aar"
 )
@@ -43,7 +43,7 @@ PLAYER_CLOSURE_PROFILES = (
     "m8_security_refresh",
     "m9_ffmpeg_major_candidate",
 )
-FFMPEG_OUTPUT_RELATIVE_PATH = Path("app/libs/ffmpeg-kit-player-arm64.aar")
+FFMPEG_OUTPUT_RELATIVE_PATH = Path("apps/android/libs/ffmpeg-kit-player-arm64.aar")
 FFMPEGKIT_CLOSURE_MANIFEST_RELATIVE_PATH = Path(
     "tools/ffmpegkit_native_build/closure_manifest.json"
 )
@@ -141,7 +141,7 @@ FFMPEG_REQUIRED_MEMBERS = {
     "res/raw/source.txt",
     "META-INF/com/android/build/gradle/aar-metadata.properties",
 }
-RETIRED_PLAYER_NATIVE_PATH = Path("app/libs/ffmpeg-kit-local.aar")
+RETIRED_PLAYER_NATIVE_PATH = Path("apps/android/libs/ffmpeg-kit-local.aar")
 NATIVE_ZIP_ALIGNMENT = 16 * 1024
 NATIVE_ALIGNMENT_EXTRA_FIELD_ID = 0xA11E
 
@@ -150,7 +150,7 @@ def remove_retired_player_native_owners(repository: Path) -> set[Path]:
     repository = repository.resolve()
     candidates = {repository / RETIRED_PLAYER_NATIVE_PATH}
     candidates.update(
-        (repository / "app" / "src" / "main" / "jniLibs").glob(
+        (repository / "apps/android" / "src" / "main" / "jniLibs").glob(
             "*/libc++_shared.so"
         )
     )

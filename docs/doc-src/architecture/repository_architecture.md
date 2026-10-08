@@ -10,39 +10,40 @@
 | --- | --- | --- |
 | Android 组装 | 根 settings 中九个模块，`:app` 直接消费八个 Android library | app 配置产品、资源、依赖、Variant 和最终 APK |
 | 构建逻辑 | `buildSrc` 独立编译任务类型；app 注册并供应输入 | 构建代码不进入运行时，不依赖应用源码 |
-| AI 与产品 | app 内的 `com.ai.assistance.operit` 与 `com.kiyori` 双包根 | 分界由实际领域与兼容消费者决定，不按品牌机械替换 |
+| AI 与产品 | 内部实现进入 `com.kiyori`，稳定入口集中到 compatibility source set | 分界由组件、JNI/AIDL、插件及持久化契约决定 |
 | Native 与 IPC | 各 Android library 的 JNI/CMake，以及稳定 AIDL、组件和动态加载名称 | 各模块持有绑定和实现，APK 只接收经过验证的固定输入 |
-| WebChat 与扩展 | `web-chat`、`examples`、`tools/mcp_bridge` 等独立 JS 工程 | npm lockfile 管依赖；明确生成或分发入口 |
+| WebChat 与扩展 | `apps/web-chat`、`extensions`、`tools/mcp_bridge` 等独立 JS 工程 | npm lockfile 管依赖；明确生成或分发入口 |
 | 仓库检查 | `ci/script`、`ci/test`、`config/architecture` | 可复现检查、对应回归与机器契约分开 |
 | 宿主工具 | `tools/<职责>` | 构建、诊断、设备和服务操作入口不与应用源码混放 |
 | 文档 | 根入口、正式领域文档、TODO、派生目录 | 定义、流程、当前计划和历史证据各有主要载体 |
 
-`terminal` 是独立 Git 子模块；其他 Android library 是父仓库源码。`tools/shower` 是自有
+`libraries/terminal` 是独立 Git 子模块；其他 Android library 是父仓库源码。`tools/shower` 是自有
 Wrapper 的辅助工程，不能与 `:showerclient` 混同。`buildSrc` 不是第十个 Android 模块。
 
 ## app 包结构
 
 ```text
-app/src/main/java/
-├── com/kiyori/
-│   ├── app/                 Application、根组合、壳、首启门控与窗口编排
-│   ├── capability/          browser、settings、AI memory、扩展市场等能力契约
-│   ├── design/              共享语义颜色与主题基础
-│   ├── integration/operit/  Operit UI/运行时适配、导航与首启集成
-│   └── platform/            Android、日志、权限、存储、网络、生命周期与窗口基础
-├── com/ai/assistance/operit/
-│   ├── api/                 模型供应商与协议接入
-│   ├── core/                AI、工具、浏览器、媒体、工作区等现有运行时
-│   ├── data/                模型、偏好、仓库与持久化
-│   ├── services/            Android 服务与长期执行
-│   ├── ui/                  AI 与尚在原包根的产品领域展示
-│   └── ...                  集成、插件、稳定 provider 与其他已有领域
-└── ...                      明确隔离的第三方绑定与兼容源码
+apps/android/src/
+├── main/java/com/kiyori/
+│   ├── app/            Application、根组合、壳与启动编排
+│   ├── feature/        文件、浏览器、对话、媒体、文档与其他领域展示
+│   ├── runtime/        AI、工具、浏览器、媒体与扩展执行
+│   ├── data/           偏好、仓库、备份与数据投影
+│   ├── ui/             共享展示组件
+│   ├── design/         语义颜色、主题及现有主题适配
+│   ├── capability/     跨领域能力契约
+│   ├── integration/    AI 导航、首启与其他实现适配
+│   └── platform/       系统服务、权限、存储、网络与生命周期
+├── main/java/...       第三方绑定与兼容源码
+├── compatibility/java/com/ai/assistance/operit/  稳定类身份
+└── compatibility/aidl/                         稳定 IPC 身份
 ```
 
-当前 `com.kiyori.feature` 是后续领域迁移的目标，不是已经存在的完整功能模块树。
-Operit 根中仍有产品实现，也不能把整个根称作纯上游或永不修改的兼容区。
-`package-ownership.toml` 对源码归属、允许与禁止的项目 import 进行实际约束。
+本批迁移只调整文件归属、包名和工程引用，原实现与状态所有者保持不变。目录归位不表示
+历史耦合已经解除，也不能把 compatibility 称作纯上游或永不修改的区域。
+`package-ownership.toml` 同时覆盖 main 与 compatibility。迁移前依赖通过精确边清单固定，
+数量或符号漂移会失败；产品层对原运行时的限制不会因共享 `com.kiyori` 前缀而消失。
+进一步拆分与命名清理按用户要求暂停，当前批次的验收见架构专项。
 
 ## 依赖与状态方向
 

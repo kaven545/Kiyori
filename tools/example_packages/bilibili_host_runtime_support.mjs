@@ -4,7 +4,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { repository, memoryTools, readMetadata } from "./bilibili_test_support.mjs";
 
-const hostDirectory = "app/src/main/java/com/ai/assistance/operit/core/tools/javascript";
+const hostDirectory = "apps/android/src/main/java/com/kiyori/runtime/tools/javascript";
 
 async function kotlinScript(file, functionName) {
   const source = await fs.readFile(path.join(repository, file), "utf8");
@@ -76,7 +76,7 @@ export async function hostRuntime(service, tools = memoryTools().tools, modules 
     }
   };
   const run = (source, filename) => vm.runInContext(source, context, { filename });
-  run(await kotlinScript("quickjs/src/main/java/com/ai/assistance/operit/core/tools/javascript/QuickJsNativeCompatScriptBuilder.kt", "buildQuickJsCompatScript"), "compat.js");
+  run(await kotlinScript("libraries/quickjs/src/main/java/com/ai/assistance/operit/core/tools/javascript/QuickJsNativeCompatScriptBuilder.kt", "buildQuickJsCompatScript"), "compat.js");
   // 与 buildInitRuntimeModules 的装配顺序一致：ToolPkg API runtime 必须在 registration 与
   // JsTools 之前加载，否则 __operitToolPkgApi 缺失会让整组 host 测试无法启动。
   for (const name of ["buildRuntimeExposeScript", "buildRuntimeCallRegistryScript"]) {
@@ -94,7 +94,7 @@ export async function hostRuntime(service, tools = memoryTools().tools, modules 
   run(await kotlinScript(hostDirectory + "/JsToolPkgRegistration.kt", "buildToolPkgRegistrationBridgeScript"), "toolpkg.js");
   run(await kotlinScript(hostDirectory + "/JsTools.kt", "getJsToolsDefinition"), "tools.js");
   run(await kotlinScript(hostDirectory + "/JsLibraries.kt", "getJsThirdPartyLibraries"), "third-party-libs.js");
-  const bundle = await fs.readFile(path.join(repository, "examples/bilibili_toolkit/dist/packages/bilibili.js"), "utf8");
+  const bundle = await fs.readFile(path.join(repository, "extensions/bilibili_toolkit/dist/packages/bilibili.js"), "utf8");
   return {
     calls, logs,
     execute(name, params, script = bundle) {

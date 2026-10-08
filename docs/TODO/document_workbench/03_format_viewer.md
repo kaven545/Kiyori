@@ -120,7 +120,7 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 - 验证：`:app:testDebugUnitTest --tests 'com.ai.assistance.operit.ui.features.documents.*' --no-daemon --console=plain`，35 类 421 项，420 通过、0 失败/错误、1 项既有真实办公 APK 输入条件跳过。覆盖跨 part 可见瓦片、累计高度溢出、纸框锁定、严格流解码、取消、跨章进度与有界正文布局。首次测试编译因遗留页条枚举断言失败，更新断言后通过。
 - 桌面 JVM 样本：9,150,000 字节 TXT 分成 263 段，108 ms；30,000 个 EPUB 段落投影为 588,890 字符，44 ms。数字仅描述本次合成样本，不代表手机打开耗时、帧率或原书闪退验收。
 - 本地检查：文档检查 539 文件/0 问题，正式准备与 `git diff --check` 通过；首页底栏与 `312fed170` 加文字之前的源码逐字一致。未运行 Lint、Release 或设备操作。
-- 最终构建：`:app:assembleDebug --no-daemon --console=plain` 成功（2m 11s）。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，589,005,044 字节，生成于 `2026-09-22 03:57:45 Asia/Shanghai`，包身份 `com.kiyori / 45 / 0.1.0`，V2 签名与 `zipalign -c -P 16 4` 通过。包内 DEX 已确认包含本轮新增的连续演示坐标、有界文字块和流读取类型。
+- 最终构建：`:app:assembleDebug --no-daemon --console=plain` 成功（2m 11s）。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，589,005,044 字节，生成于 `2026-09-22 03:57:45 Asia/Shanghai`，包身份 `com.kiyori / 45 / 0.1.0`，V2 签名与 `zipalign -c -P 16 4` 通过。包内 DEX 已确认包含本轮新增的连续演示坐标、有界文字块和流读取类型。
 - APK SHA-256：`7D5CD98FEE8DF6656AA8AD9882D5FC5B64C789A0BDE11E11CBCD2369A924BFFA`。
 - 未验证：用户设备的具体 EPUB 闪退栈与原书尚未提供；手机触控、峰值内存和截图对照保持 verification_pending。本轮不操作设备。
 
@@ -134,14 +134,14 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 - 验证计划：documents 与 filemanager 定向 JVM 测试、文档及正式准备检查、串行 Debug 构建、APK 身份/签名/对齐/摘要、候选提交链接和新鲜克隆检查；不运行设备操作，状态保持 `verification_pending`。
 - 实际回归：documents、filemanager、editor 共 59 个测试类、677 项，676 通过，0 失败/错误，1 项真实办公 APK 输入未指定而按既有 Assume 跳过。三个范围分别为 406、258、13 项。新增回归覆盖顶端单击后的空布局回报、编辑七图标与历史能力、编辑/阅读返回预览；安全区源码契约同步更新。
 - 文档检查：539 个文件、0 问题；正式准备与 `git diff --check` 通过。首次编译缺少 Insets 实验 API 注解、旧安全区断言与新合同不符，均已修正后重新验证通过。
-- 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 33s）。最终 `app/build/outputs/apk/debug/app-debug.apk` 为 589,005,044 bytes，时间 `2026-09-22 01:21:33 +08:00`，SHA-256 `daf90cd20883c5d4b10d1a8543e07e800658bf29a6dbeec4120e5522381dbd93`。
+- 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 33s）。最终 `apps/android/build/outputs/apk/debug/app-debug.apk` 为 589,005,044 bytes，时间 `2026-09-22 01:21:33 +08:00`，SHA-256 `daf90cd20883c5d4b10d1a8543e07e800658bf29a6dbeec4120e5522381dbd93`。
 - APK：`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 签名与 `zipalign -c -P 16 -v 4` 通过。
-- 未验证：未安装或操作设备，状态栏/系统导航、窄屏与大字体、SurfaceView 模式切换残影、键盘与查找竞争、正文长按选区、Word 全屏回弹和共享拖柄触感均待现场复测；未运行 Lint、Release 或远端 CI。native、架构快照和 terminal 均未变更，本轮未重跑原生或架构专项检查。
+- 未验证：未安装或操作设备，状态栏/系统导航、窄屏与大字体、SurfaceView 模式切换残影、键盘与查找竞争、正文长按选区、Word 全屏回弹和共享拖柄触感均待现场复测；未运行 Lint、Release 或远端 CI。native、架构快照和 libraries/terminal 均未变更，本轮未重跑原生或架构专项检查。
 
 ### S0 与 S1（2026-09-21）
 
 - 目标：修复办公私有记录配额缺陷；把查看页换成统一 Shell，顶栏底栏与抽屉按格式和状态取自纯数据表。
-- 基线与回滚点：干净 `main`，`7da070f7d`。本轮差异可独立回退，terminal 子模块不变。
+- 基线与回滚点：干净 `main`，`7da070f7d`。本轮差异可独立回退，libraries/terminal 子模块不变。
 - 范围：`ui/features/documents` 内的呈现层与 `DocumentOfficeFiles` 配额；不改包名、协议、持久化格式，
   不改 AI、文件管理、Terminal 与办公引擎的状态 owner，不新增依赖。
 - 新增：`DocumentViewerMode`、`DocumentViewerChrome`、`DocumentChromeVisibility`、`DocumentFileActionPolicy`
@@ -153,7 +153,7 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
   其中新增 `DocumentViewerModeTest` 5 项、`DocumentViewerChromeTest` 12 项、`DocumentChromeVisibilityTest` 7 项、
   `DocumentFileActionPolicyTest` 8 项，`DocumentOfficeFilesTest` 由 18 项增至 23 项。
 - 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 15s）。
-- 实际 APK：`app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 22:53 +08:00；
+- 实际 APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 22:53 +08:00；
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 签名与 16 KB zipalign 通过。
 - APK SHA-256：`e891cbd1883e3b6730b2fc198d358024e64b47f7335dfc59b202ffa468d84a72`。
 - 未验证边界：未运行 Lint、Release 构建与设备操作；朗读、章内进度、纸色主题、办公与 PDF 的
@@ -162,7 +162,7 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 ### S2 小说阅读模式完整版（2026-09-21）
 
 - 目标：把阅读态底部的进度条从「章序号定位」改成「章内定位」，并补齐纸色、页边距与屏幕常亮。
-- 基线与回滚点：干净 `main`，`d14a8acdc`。本轮差异可独立回退，terminal 子模块不变。
+- 基线与回滚点：干净 `main`，`d14a8acdc`。本轮差异可独立回退，libraries/terminal 子模块不变。
 - 范围：`ui/features/documents` 的阅读呈现与 `DocumentEditorPreferences` 三个新字段；
   不改包名、协议与持久化格式（`state.json` 只新增键，旧记录原样加载），不新增依赖，
   不替换 AI、文件管理、Terminal 与办公引擎的状态 owner。
@@ -186,7 +186,7 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 - 文档与准备检查：`check_documentation.py --write-catalogs --base d14a8acdc`、
   `check_formal_readiness.py --repository . --require-main`、`git diff --check` 均通过。
 - 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 17s）。
-- 实际 APK：`app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 23:30 +08:00；
+- 实际 APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 23:30 +08:00；
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 签名通过（v1/v3 均为 false），
   `zipalign -c -P 16 -v 4` 校验通过。
 - APK SHA-256：`284a11c2b01ec8ada46369ccfdeb3d58c6117394480166c203818bbe57e0562b`。
@@ -199,7 +199,7 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 
 - 目标：接上阅读态的「朗读」格与 `DocumentChromeLocks.narrating`，逐句推进、正文高亮跟随、
   本章读完自动续读下一章，并给出暂停、语速与停止。
-- 基线与回滚点：S2 提交之后的 `main`。本轮差异可独立回退，terminal 子模块不变。
+- 基线与回滚点：S2 提交之后的 `main`。本轮差异可独立回退，libraries/terminal 子模块不变。
 - 范围：`ui/features/documents` 的朗读呈现与一条语音设置导航；不新建 TTS 栈，不新增依赖，
   不改包名、协议与持久化格式（朗读状态是会话内呈现状态，不写入 `state.json`）。
 - 引擎所有权：复用 `VoiceServiceFactory.getInstance(context)` 的唯一语音服务，不调用
@@ -226,7 +226,7 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 - 文档与准备检查：`check_documentation.py --write-catalogs --base d14a8acdc`、
   `check_formal_readiness.py --repository . --require-main`、`git diff --check` 均通过。
 - 构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 15s）。
-- 实际 APK：`app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 23:34 +08:00；
+- 实际 APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，2026-09-21 23:34 +08:00；
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 签名通过（v1/v3 均为 false），
   `zipalign -c -P 16 -v 4` 校验通过。
 - APK SHA-256：`75e02cf4f1d3ec1cccdda6ae7d0d865c9faf5891f1c5d6d28337f582d9b05039`。
@@ -239,21 +239,21 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 ### S4 DOCX 与办公/PDF chrome 归位（2026-09-21）
 
 - 目标/范围：将缩放、页与 part 导航迁入 Shell 唯一情境行，接入同一沉浸状态机；DOCX 最小比例取最宽真实页框，增加阻尼回弹、派生页条及非阅读态右侧拉链。
-- 基线/回滚点：干净 `main`，`ff79997c0`。不改引擎所有权、原文件、持久化格式、依赖或 terminal。
+- 基线/回滚点：干净 `main`，`ff79997c0`。不改引擎所有权、原文件、持久化格式、依赖或 libraries/terminal。
 - 坐标契约：页间隙归前页，首尾留白归首末页；页条定位到真实页框。拉链按可滚动总长换算；原始手势位移与阻尼输出分离，松手插值回到 bounded 边界。页码不独立存储。
 - 控件契约：画布保留选区输入 chips，其高度在画布内部测量；导航位于 Shell 情境行独立避让，不叠画。删除 Writer 旧页选择对话框。所有新增导航启用位及原因来自纯表。
 - 生命周期：视口、缓存、回弹与手势状态保留在临时 `view == null` 分支之外；失效时撤销 Shell 导航投影，不调用旧修订控件。PDF 页码继续归 Workspace。
 - 验证计划：定向 documents JVM 测试；`check_documentation.py --write-catalogs --base ff79997c0`；`check_formal_readiness.py --repository . --require-main`；`git diff --check`；串行 `:app:assembleDebug --no-daemon --console=plain`，核验 APK 身份、V2 签名、16 KB 对齐和 SHA-256。
 - 实际验证（2026-09-22）：31 个测试类、391 项测试，390 通过、0 失败/错误、1 项既有 Assume 跳过。新增导航策略测试覆盖真实页宽、页间隙、页条、阻尼/回弹端点、拉链单页缩放和 PDF 上沿。
 - 文档检查 539 文件/0 问题、正式准备及差异检查通过；最终 Debug 构建成功（52s）。未改 native 或架构快照，本刀不运行架构检查。
-- 实际 APK：`app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，`2026-09-22T00:06:36+08:00`；`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36，V2 签名及 16 KB zipalign 通过。
+- 实际 APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，`2026-09-22T00:06:36+08:00`；`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36，V2 签名及 16 KB zipalign 通过。
 - APK SHA-256：`44debf7025822e74c0ed53a5b06749d090364c67e7d437bed0f36d6a6f20ad97`。
 - 未验证边界：实际连续页观感、阻尼手感、窄屏控件高度、选区/单击与双指手势竞争、PDF 双击和沉浸显隐均保持 `verification_pending`；没有设备操作，S3 所有现场风险仍未验收。
 
 ### S5 XLSX 工作表与定位（2026-09-22）
 
 - 目标/范围：顶栏 `secondRow` 挂接真实工作表名称；情境行保留缩放、单元格定位与已用范围，行列标题按 D12 置灰。PPTX part 暂留情境行，S6 不在本刀范围内。
-- 基线/回滚点：S4 已验证并推送的 `main`，`1d8894aab`。本刀独立提交，不改变原始文档、持久格式、依赖、terminal 或既有状态 owner。
+- 基线/回滚点：S4 已验证并推送的 `main`，`1d8894aab`。本刀独立提交，不改变原始文档、持久格式、依赖、libraries/terminal 或既有状态 owner。
 - JNI 增量：`sheetGeometryNative` 同时声明于 NativePort/Bridge、原生导出白名单和 JVM JNI 探针。Session 先验证 `nSize` 覆盖完整 `getDataArea` 字段，再显式检查 `getDataArea`/`getCommandValues` 指针；不完整运行时明确失败。
 - 几何来源：`getDataArea` 取当前 part 已用末列/末行，`.uno:SheetGeometryData` 只读查询提供真实行高/列宽和隐藏/筛除压缩段。固定上游依据是 `doc_getDataArea`、`ScModelObj::getDataArea`、`ScTabView::getSheetGeometryData` 与 `ScTable::dumpSheetGeomData`，未新增 UNO 派发命令或扩大 Writer 六条白名单。
 - 坐标契约：纯函数解析 A1 至 XFD1048576；行列累计使用宽整数和压缩段索引，不把百万行展开，不用默认单元格尺寸估算。已用范围外加一个当前视口，并受表边界/Int 瓦片坐标上限约束；右侧拉链使用同一边界。已用范围外但边界内的空白目标明确提示，超界或隐藏目标明确拒绝。
@@ -262,7 +262,7 @@ TXT/EPUB 使用磁盘按需正文，小说滑条改为全书定位，真实目�
 - 验证计划：documents 定向 JVM 测试；原生 C++ 函数表边界与 JNI 探针；文档、正式准备、架构 `--phase m03`、`git diff --check`；串行 Debug 构建及 APK 身份、V2 签名、16 KB 对齐、SHA-256；候选新鲜克隆后推送 main。
 - 实际验证：32 个类、404 项定向 JVM 测试，403 通过、0 失败/错误、1 项既有 Assume 跳过；原生验证 2 项通过，包括 C++ ABI 故障注入、绑定正式导出白名单的 JNI 探针和固定头文件/许可证校验。
 - 文档检查 539 文件/0 问题，正式准备与差异检查通过。架构检查仍且仅有既有 5 条 ARCH041：颜色源摘要与四个颜色 literal count；没有新增第 6 条，未修改颜色文件或快照。`native-ipc-identifiers.txt` 经复核保持不变。
-- 最终 Debug 构建成功（1m 32s）。实际 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，`2026-09-22T00:26:44+08:00`；`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36，V2 签名与 16 KB zipalign 通过。
+- 最终 Debug 构建成功（1m 32s）。实际 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，589,005,044 bytes，`2026-09-22T00:26:44+08:00`；`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36，V2 签名与 16 KB zipalign 通过。
 - APK SHA-256：`e61973bd96ff3f700f734c5d9a4fb3985978e8d36bf3e1f46a3e4ac3dee6519e`。从 APK 实际提取的办公桥包含全局导出 `sheetGeometryNative`，全部 `LOAD` 对齐为 `0x4000`；Debug 的办公桥确实由本轮源码重新生成。
 - 未验证边界：未操作设备；真实 Calc 可视网格、变行高列宽、隐藏/筛选、RTL、冻结窗格、边界拖动、拉链、工作表显隐及窄屏布局仍为 `verification_pending`。行列标题明确未实现；S3 朗读与三画布触摸竞争的现场风险均保留。
 

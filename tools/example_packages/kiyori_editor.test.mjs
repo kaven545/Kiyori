@@ -32,7 +32,7 @@ async function loadEditor({ bindingError, updateError, configId = "custom-config
             },
         } },
     });
-    vm.runInContext(await readFile(new URL("../../app/src/main/assets/packages/kiyori_editor.js", import.meta.url), "utf8"), context);
+    vm.runInContext(await readFile(new URL("../../apps/android/src/main/assets/packages/kiyori_editor.js", import.meta.url), "utf8"), context);
     return { tools: context.exports, calls, completions, logs };
 }
 

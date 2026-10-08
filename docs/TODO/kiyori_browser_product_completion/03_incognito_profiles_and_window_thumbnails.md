@@ -88,7 +88,7 @@
 - `WebSessionProfilePolicyTest`、`BrowserTabDiscoveryFormatterTest`、`KiyoriSoftwareHomeSearchTest` 与 `WebSessionBrowserChromeLayoutTest` 共 16 项 JVM 测试通过，零失败、零错误
 - `ci/script/check_formal_readiness.py --repository . --require-main` 与 `git diff --check` 通过
 - `:app:assembleDebug` 完成 230 个任务，零失败
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 生成时间：`2026-07-25 00:31:06 +08:00`
 - 大小：`449473202` 字节
 - SHA-256：`36D887E28AD05F92EBF3F6F951B89974F626B0DEFABF58FF3D88D8AAFA615AB0`

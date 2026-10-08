@@ -1,0 +1,334 @@
+package com.kiyori.feature.player
+
+import android.content.Context
+import android.net.TrafficStats
+import android.os.BatteryManager
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.kiyori.runtime.player.PlayerSession
+import com.kiyori.runtime.player.PlayerSettingsStore
+import com.kiyori.runtime.player.PlayerSurfaceRole
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun PlayerScreen(
+    session: PlayerSession,
+    onBack: () -> Unit,
+    onFinishRequested: (Long) -> Unit,
+    onRotate: () -> Unit,
+    onScreenshot: () -> Unit,
+    onDownload: () -> Unit,
+    onFloating: () -> Unit,
+) {
+    val state by session.state.collectAsState()
+    val context = LocalContext.current
+    val settingsStore = remember(context) { PlayerSettingsStore.getInstance(context) }
+    val settings by settingsStore.state.collectAsState()
+    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsLocked by remember { mutableStateOf(false) }
+    var unlockButtonsVisible by remember { mutableStateOf(false) }
+    var seekInteractionActive by remember { mutableStateOf(false) }
+    var gestureInteractionActive by remember { mutableStateOf(false) }
+    var controlsInteractionRevision by remember { mutableLongStateOf(0L) }
+    var showPlaybackLog by remember { mutableStateOf(false) }
+    var activePanel by remember { mutableStateOf<PlayerPanel?>(null) }
+    val companions by session.companions.state.collectAsState()
+    LaunchedEffect(state.companionError) {
+        state.companionError?.takeIf { activePanel == null }?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    var preparationVisible by remember(state.request?.requestId) { mutableStateOf(false) }
+    var batteryAndTime by remember { mutableStateOf(readBatteryAndTime(context)) }
+    var networkSpeedBytesPerSecond by remember { mutableLongStateOf(0L) }
+
+    fun registerControlsInteraction() {
+        controlsInteractionRevision += 1L
+    }
+
+    BackHandler(onBack = onBack)
+    LaunchedEffect(state.hasMedia) {
+        if (!state.hasMedia) onBack()
+    }
+    val fullscreenFinishRequestId = state.surfaceLease.fullscreenFinishRequestId
+    LaunchedEffect(fullscreenFinishRequestId) {
+        fullscreenFinishRequestId?.let(onFinishRequested)
+    }
+    LaunchedEffect(state.request?.requestId, state.loading) {
+        if (state.loading) {
+            delay(PLAYER_PREPARATION_INDICATOR_DELAY_MILLIS)
+            preparationVisible = true
+        } else {
+            preparationVisible = false
+        }
+    }
+    LaunchedEffect(
+        controlsVisible,
+        controlsLocked,
+        state.paused,
+        state.loading,
+        activePanel,
+        showPlaybackLog,
+        seekInteractionActive,
+        gestureInteractionActive,
+        controlsInteractionRevision,
+        settings.controls.autoHideSeconds,
+    ) {
+        val inputs =
+            PlayerControlsAutoHideInputs(
+                controlsVisible = controlsVisible,
+                controlsLocked = controlsLocked,
+                paused = state.paused,
+                loading = state.loading,
+                popupVisible = activePanel != null,
+                logVisible = showPlaybackLog,
+                seekActive = seekInteractionActive,
+                gestureActive = gestureInteractionActive,
+            )
+        if (shouldAutoHidePlayerControls(inputs)) {
+            delay(settings.controls.autoHideSeconds * 1000L)
+            controlsVisible = false
+        }
+    }
+    LaunchedEffect(
+        controlsLocked,
+        unlockButtonsVisible,
+        controlsInteractionRevision,
+    ) {
+        if (controlsLocked && unlockButtonsVisible) {
+            delay(PLAYER_UNLOCK_BUTTONS_AUTO_HIDE_MILLIS)
+            unlockButtonsVisible = false
+        }
+    }
+    LaunchedEffect(context) {
+        var previousBytes = readTotalTrafficBytes()
+        var previousTimestamp = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(1_000)
+            val currentBytes = readTotalTrafficBytes()
+            val currentTimestamp = SystemClock.elapsedRealtime()
+            val elapsedMillis = (currentTimestamp - previousTimestamp).coerceAtLeast(1L)
+            networkSpeedBytesPerSecond =
+                ((currentBytes - previousBytes).coerceAtLeast(0L) * 1_000L) / elapsedMillis
+            batteryAndTime = readBatteryAndTime(context)
+            previousBytes = currentBytes
+            previousTimestamp = currentTimestamp
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            factory = { viewContext ->
+                createPlayerSurfaceView(
+                    context = viewContext,
+                    session = session,
+                    role = PlayerSurfaceRole.FULLSCREEN,
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        PlayerGestureLayer(
+            session = session,
+            state = state,
+            doubleTapAction = settings.doubleTapAction,
+            doubleTapSeekSeconds = settings.doubleTapSeekSeconds,
+            longPressSpeedBoostEnabled = settings.longPressSpeedBoostEnabled,
+            gesturesEnabled = !controlsLocked && activePanel == null,
+            onSingleTap = {
+                when (
+                    resolvePlayerControlsTapAction(
+                        controlsVisible = controlsVisible,
+                        controlsLocked = controlsLocked,
+                    )
+                ) {
+                    PlayerControlsTapAction.SHOW_CONTROLS -> {
+                        controlsVisible = true
+                        registerControlsInteraction()
+                    }
+                    PlayerControlsTapAction.HIDE_CONTROLS -> controlsVisible = false
+                    PlayerControlsTapAction.SHOW_UNLOCK_BUTTONS -> {
+                        unlockButtonsVisible = true
+                        registerControlsInteraction()
+                    }
+                }
+            },
+            onInteraction = ::registerControlsInteraction,
+            onGestureActiveChanged = { active ->
+                gestureInteractionActive = active
+                if (!active) registerControlsInteraction()
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        PlayerDanmakuLayer(state, companions, settings.danmaku)
+        if (settings.controls.persistentProgress && !controlsVisible && state.durationSeconds > 0) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (state.positionSeconds / state.durationSeconds).toFloat().coerceIn(0f, 1f) },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
+            )
+        }
+        if (preparationVisible) {
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xD91A1D25))
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.14f),
+                            RoundedCornerShape(22.dp),
+                        )
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(34.dp),
+                    color = Color(0xFF7792FF),
+                    strokeWidth = 3.dp,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "正在准备视频",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        state.error?.let { message ->
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = 360.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xEB1A1D25))
+                        .border(
+                            1.dp,
+                            Color(0xFFFF8A8A).copy(alpha = 0.30f),
+                            RoundedCornerShape(22.dp),
+                        )
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "播放失败",
+                    color = Color(0xFFFFB4B4),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    message,
+                    color = Color.White.copy(alpha = 0.76f),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible =
+                if (controlsLocked) {
+                    unlockButtonsVisible
+                } else {
+                    controlsVisible
+                },
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            PlayerControls(
+                state = state,
+                settings = settings,
+                session = session,
+                controlsLocked = controlsLocked,
+                networkSpeedBytesPerSecond = networkSpeedBytesPerSecond,
+                batteryText = batteryAndTime.first,
+                clockText = batteryAndTime.second,
+                onBack = onBack,
+                onPanel = { activePanel = it; registerControlsInteraction() },
+                onRotate = onRotate,
+                onScreenshot = onScreenshot,
+                onFloating = onFloating,
+                onDownload = { activePanel = PlayerPanel.DOWNLOAD; registerControlsInteraction() },
+                onLockChanged = { locked ->
+                    controlsLocked = locked
+                    controlsVisible = !locked
+                    unlockButtonsVisible = locked
+                    seekInteractionActive = false
+                    gestureInteractionActive = false
+                    registerControlsInteraction()
+                },
+                onInteraction = ::registerControlsInteraction,
+                onSeekInteractionChanged = { active ->
+                    seekInteractionActive = active
+                    if (!active) registerControlsInteraction()
+                },
+            )
+        }
+        if (showPlaybackLog) {
+            PlayerLogDialog(
+                state = state,
+                onBack = { showPlaybackLog = false; activePanel = PlayerPanel.MORE; registerControlsInteraction() },
+                onDismiss = {
+                    showPlaybackLog = false
+                    registerControlsInteraction()
+                },
+            )
+        }
+        activePanel?.let { panel ->
+            PlayerPanelHost(panel, session, state, settings, settingsStore,
+                onDismiss = { activePanel = null; registerControlsInteraction() },
+                onLog = { showPlaybackLog = true }, onDownload = onDownload)
+        }
+    }
+}
+
+private fun readBatteryAndTime(context: Context): Pair<String, String> {
+    val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+    val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    return "$battery%" to time
+}
+
+private fun readTotalTrafficBytes(): Long =
+    (TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes()).coerceAtLeast(0L)
+
+private const val PLAYER_PREPARATION_INDICATOR_DELAY_MILLIS = 160L

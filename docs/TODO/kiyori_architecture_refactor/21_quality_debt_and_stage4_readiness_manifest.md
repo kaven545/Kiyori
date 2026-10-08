@@ -64,9 +64,9 @@ full lint 报告只包含 `1` 条 XML 记录：
 
 Gradle 控制台不把 `LintBaseline` 状态提示计入 actionable hint，因此同一次执行摘要为
 `Lint found no new issues`。本清单的结构化数量以
-`app/build/reports/lint-results-debug.xml` 为准。
+`apps/android/build/reports/lint-results-debug.xml` 为准。
 
-当前 `app/lint-baseline.xml` 另有 `5567` 条历史记录，完整 lint 汇总为
+当前 `apps/android/lint-baseline.xml` 另有 `5567` 条历史记录，完整 lint 汇总为
 `1208 errors / 4210 warnings / 149 hints`。baseline SHA-256 为
 `DDA9A10B3C899698271AECA2B3BE9812674D3041ADF20AF4EA6D15D80C552405`。
 2026-08-09 的结构化交集只删除 `39` 条已失效记录，`current-only=0`，未把本轮问题
@@ -105,7 +105,7 @@ baseline 是历史债务清单，不是永久豁免。清理时只允许删除�
   `WebSessionUserscriptManagementTest` 通过
 - fresh `:app:lintDebug` 成功；`MissingTranslation=0`、
   `LocalContextGetResourceValueCall=0`、current-only `Error=0`
-- 未修改 `app/lint-baseline.xml`，未新增 suppress 或 lint disable
+- 未修改 `apps/android/lint-baseline.xml`，未新增 suppress 或 lint disable
 
 ### QD-02：行为保持型 Kotlin 与 Compose 现代化
 
@@ -264,26 +264,26 @@ override、第三方 ABI 或发布兼容合同的条目，必须记录精确 own
 逐条审计记录，且编译、JVM、Lint 和 Debug APK 通过。
 
 2026-08-03 使用 Kotlin `2.4.10`、compile SDK `37` 和 `--rerun-tasks` 建立了首份完整
-机器清单：共 `552` 条，按模块为 `app=515 / terminal=27 / quickjs=6 /
+机器清单：共 `552` 条，按模块为 `app=515 / libraries/terminal=27 / quickjs=6 /
 dragonbones=2 / mnn=2`。按诊断族为：弃用 API `296`、非空值上的安全调用 `48`、
 Java boxed 类型 `30`、恒定条件 `28`、冗余非空断言 `28`、冗余 Elvis `27`、
 unchecked cast `25`、无效 cast `16`、其他精确诊断 `16`、when 完整性 `16`、
 冗余转换 `10`、无效表达式 `7`、opt-in/delicate API `5`。日志位于
-`app/build/reports/qd07-compile-debug.log`；它是工作区验证产物，不进入 Git。
+`apps/android/build/reports/qd07-compile-debug.log`；它是工作区验证产物，不进入 Git。
 
 实现批次已完成：
 
-- 按模块清理 app、terminal、quickjs、dragonbones 与 mnn 的 552 条项目编译器警报，
+- 按模块清理 app、libraries/terminal、quickjs、dragonbones 与 mnn 的 552 条项目编译器警报，
   未启用全局 suppress、降低 warning 级别或关闭检查
 - Android/Compose/Media3/WebKit 弃用 API 已迁到当前稳定合同；非空、cast、when、
   boxed type、opt-in、RTL 图标与无效表达式按实际类型和调用边界修复
-- `app/libs/arsc.jar` 已从直接输入改为精确 JAR 依赖，旧 stack-map D8 警报不再出现
-- terminal 的伪 `libsudo.so` 已删除；运行时由唯一 `TerminalManager` 生成
+- `apps/android/libs/arsc.jar` 已从直接输入改为精确 JAR 依赖，旧 stack-map D8 警报不再出现
+- libraries/terminal 的伪 `libsudo.so` 已删除；运行时由唯一 `TerminalManager` 生成
   `/system/bin/sh` 命令 shim，native strip 假警报不再出现
 - 增量 `:app:compileDebugKotlin`、`:terminal:testDebugUnitTest` 与相关模块编译通过
 - 最终 `:app:compileDebugKotlin --rerun-tasks` 在 4 分 41 秒内执行 `83/83` tasks；
   stdout 中项目 warning 为 0，stderr 为 0 bytes
-- 完整 JVM 为 terminal `2 suites / 8 tests`、app `138 suites / 823 tests`，合计
+- 完整 JVM 为 libraries/terminal `2 suites / 8 tests`、app `138 suites / 823 tests`，合计
   `140 suites / 831 tests / 0 failures / 0 errors / 0 skipped`
 - 正式 `:app:lintDebug` 在 7 分 39 秒内通过，报告仅有 1 条 `LintBaseline` 状态 hint；
   current-only 为 `0 errors / 0 warnings`
@@ -327,13 +327,13 @@ QD-05B/QD-05C 已完成：
 - POI `5.2.3 -> 5.5.1`、BouncyCastle `1.78 -> 1.85`、MINA
   `2.1.6 -> 2.2.9`、Commons IO `2.13.0 -> 2.22.0`；两个 Commons Compress
   坐标统一为 `1.28.0`
-- 根工程、8 个 Android library module、terminal 与 Android project template 的
+- 根工程、8 个 Android library module、libraries/terminal 与 Android project template 的
   compile SDK 统一为 `37`；根工程和模板 Kotlin 统一为 `2.4.10`，target SDK 保持 `34`
 - Room `2.8.4` 的处理器传递解析到 `kotlin-metadata-jvm:2.2.0`，无法读取 Kotlin
   metadata `2.4.0`；KAPT classpath 显式对齐到 `2.4.10` 后，Room 与 ObjectBox 代码生成、
   `:app:kaptDebugKotlin` 和 `:app:compileDebugKotlin` 通过，未改变 Room runtime、schema
   或数据库行为
-- app 的 `sanitizePoiOoxml` 与 `sanitizeBcpkix`、terminal 的 `sanitizeMinaCore`
+- app 的 `sanitizePoiOoxml` 与 `sanitizeBcpkix`、libraries/terminal 的 `sanitizeMinaCore`
   均使用固定非传递输入，要求预期不安全入口存在，扫描保留 class 的字节码引用闭包，
   删除封闭且无消费者的 trust-all 能力、JPMS descriptor 和失效 JAR 签名，并在输出端
   再断言残留为 0；任务使用可复现顺序与固定时间戳且保留许可证/NOTICE
@@ -344,7 +344,7 @@ QD-05B/QD-05C 已完成：
   `mina-core-safe-2.2.9.jar` `697778` bytes、SHA-256
   `3134009683AD1B71B6B98091B31FDC0F9A6426DD1899B3CC2CAC4DA3111B2585`
 - MINA sanitizer 的唯一 owner 已移入直接使用 FTPServer 的 KiyoriTerminalCore；
-  terminal AAR 只包含 `libs/mina-core-safe-2.2.9.jar`，不再解析原始
+  libraries/terminal AAR 只包含 `libs/mina-core-safe-2.2.9.jar`，不再解析原始
   `mina-core:2.1.6`。子模块 `main@f75a10783b29ca158674b48486321ae26a4d264c`
   已推送并与远端一致
 - final `:app:lintDebug` 用时 46 秒并通过，输出 `Lint found no new issues`；
@@ -366,7 +366,7 @@ QD-05B/QD-05C 已完成：
   三个输入的逐字节 SHA-256
   `0E01F1549C9022F406392AC2947D32223B7C2E977D21EA2F8C182FDEB4DAE5FD`
   一致；四个被删除的不安全类/包字节串在 APK DEX/JAR entry 中均为 0
-- 首次全量 DEX desugar 仍报告 `app/libs/arsc.jar` 缺少非线性控制流 stack-map，
+- 首次全量 DEX desugar 仍报告 `apps/android/libs/arsc.jar` 缺少非线性控制流 stack-map，
   native strip 仍报告 `libsudo.so` 不是有效 object file；两者不属于 QD-05 依赖
   current-only Lint，但已进入下一警报批次，不能作为无警报构建封板
 

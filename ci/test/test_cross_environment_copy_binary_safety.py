@@ -14,20 +14,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STANDARD_FILE_SYSTEM_TOOLS = (
-    REPO_ROOT
-    / "app"
-    / "src"
-    / "main"
-    / "java"
-    / "com"
-    / "ai"
-    / "assistance"
-    / "operit"
-    / "core"
-    / "tools"
-    / "defaultTool"
-    / "standard"
-    / "StandardFileSystemTools.kt"
+    REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFileSystemTools.kt'
 )
 
 

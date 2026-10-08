@@ -26,6 +26,11 @@ def git(repository: Path, *args: str) -> str:
 
 
 class ScopeClassificationTest(unittest.TestCase):
+    def test_relocated_terminal_gitlink_and_sources_use_full_android_lane(self) -> None:
+        for path in ("libraries/terminal", "libraries/terminal/src/main/java/Entry.kt"):
+            with self.subTest(path=path):
+                self.assertTrue(classify_paths([path]).android_full)
+
     def test_localization_tool_change_selects_localization_checks(self) -> None:
         plan = classify_paths(["tools/localization/check_strings.py"])
 
@@ -41,8 +46,8 @@ class ScopeClassificationTest(unittest.TestCase):
     def test_translation_only_uses_resource_lane(self) -> None:
         plan = classify_paths(
             [
-                "app/src/main/res/values-ro/strings.xml",
-                "app/src/main/res/xml/locales_config.xml",
+                "apps/android/src/main/res/values-ro/strings.xml",
+                'apps/android/src/main/res/xml/locales_config.xml',
             ]
         )
 
@@ -67,7 +72,7 @@ class ScopeClassificationTest(unittest.TestCase):
                 self.assertFalse(plan.android_jvm)
 
     def test_default_strings_use_jvm_lane(self) -> None:
-        plan = classify_paths(["app/src/main/res/values/strings.xml"])
+        plan = classify_paths(['apps/android/src/main/res/values/strings.xml'])
 
         self.assertTrue(plan.localization)
         self.assertFalse(plan.android_resources)
@@ -75,7 +80,7 @@ class ScopeClassificationTest(unittest.TestCase):
         self.assertFalse(plan.android_full)
 
     def test_native_change_uses_full_lane(self) -> None:
-        plan = classify_paths(["cmake/operit_git_source.cmake"])
+        plan = classify_paths(["tools/cmake/kiyori-git-source.cmake"])
 
         self.assertFalse(plan.android_resources)
         self.assertFalse(plan.android_jvm)
@@ -89,15 +94,15 @@ class ScopeClassificationTest(unittest.TestCase):
         self.assertFalse(plan.android_jvm)
 
     def test_upstream_only_docs_are_not_part_of_candidate_paths(self) -> None:
-        plan = classify_paths(["app/src/main/res/values-ro/strings.xml"])
+        plan = classify_paths(["apps/android/src/main/res/values-ro/strings.xml"])
 
         self.assertFalse(plan.docs)
 
     def test_rename_source_and_destination_cover_both_scopes(self) -> None:
         plan = classify_paths(
             [
-                "web-chat/src/legacy.tsx",
-                "app/src/main/java/com/example/Current.kt",
+                "apps/web-chat/src/legacy.tsx",
+                "apps/android/src/main/java/com/example/Current.kt",
             ]
         )
 
@@ -105,7 +110,7 @@ class ScopeClassificationTest(unittest.TestCase):
         self.assertTrue(plan.android_jvm)
 
     def test_type_change_path_is_classified_normally(self) -> None:
-        plan = classify_paths(["app/src/main/java/com/example/Current.kt"])
+        plan = classify_paths(["apps/android/src/main/java/com/example/Current.kt"])
 
         self.assertTrue(plan.android_jvm)
 
@@ -122,7 +127,7 @@ class ScopeClassificationTest(unittest.TestCase):
         self.assertTrue(plan.toolpkg)
 
     def test_android_test_source_uses_instrumentation_compile(self) -> None:
-        plan = classify_paths(["app/src/androidTest/java/com/example/ExampleTest.kt"])
+        plan = classify_paths(["apps/android/src/androidTest/java/com/example/ExampleTest.kt"])
 
         self.assertTrue(plan.android_jvm)
         self.assertTrue(plan.android_instrumentation)
@@ -155,7 +160,7 @@ class CandidateContractTest(unittest.TestCase):
             git(repository, "commit", "-m", "base")
 
             git(repository, "switch", "-c", "feature")
-            translation = repository / "app/src/main/res/values-ro/strings.xml"
+            translation = repository / "apps/android/src/main/res/values-ro/strings.xml"
             translation.parent.mkdir(parents=True)
             translation.write_text("<resources/>\n", encoding="utf-8")
             git(repository, "add", str(translation.relative_to(repository)))
@@ -185,7 +190,7 @@ class CandidateContractTest(unittest.TestCase):
             finally:
                 os.chdir(previous_directory)
 
-            self.assertEqual(paths, ["app/src/main/res/values-ro/strings.xml"])
+            self.assertEqual(paths, ["apps/android/src/main/res/values-ro/strings.xml"])
 
     def test_non_merge_candidate_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

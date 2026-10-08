@@ -200,7 +200,7 @@ const Java = {
 };
 
 async function loadPackage(packageId) {
-  const source = await fs.readFile(path.join(REPOSITORY_ROOT, "examples", `${packageId}.js`), "utf8");
+  const source = await fs.readFile(path.join(REPOSITORY_ROOT, "extensions", `${packageId}.js`), "utf8");
   const logs = [];
   const sandbox = {
     exports: {},

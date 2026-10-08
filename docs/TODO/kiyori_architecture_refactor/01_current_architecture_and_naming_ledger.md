@@ -40,7 +40,7 @@ Kiyori 已经不是 Operit 的简单换皮：
 | 数据与备份 | 很高 | Room、ObjectBox、DataStore、SharedPreferences、外部目录和 raw snapshot |
 | Operit AI 核心 | 高但不应整体迁移 | 上游持续演进，存在插件 Java bridge、序列化类型和协议依赖 |
 | Gradle namespace | 很高 | 会改变 R/BuildConfig 包、Manifest 相对类名和大量上游 import |
-| terminal | 不评估 | 用户明确暂不纳入 |
+| libraries/terminal | 不评估 | 用户明确暂不纳入 |
 
 ## 命名分类规则
 
@@ -67,7 +67,7 @@ Kiyori 已经不是 Operit 的简单换皮：
 | `OperitPaths` | M-05E 前混合 AI、浏览器、备份和工具调用；公开 JVM API 需要兼容 | 唯一 owner 已迁为 `KiyoriPaths`；旧对象保留纯委派，路径字符串不变 |
 | `OperitBackupDirs` | 实际根目录是 `Download/Kiyori/backup`，名称与所有权不符 | `KiyoriBackupPaths` 已成为无状态领域投影；旧对象保留纯委派，备份布局不变 |
 | `MainActivity` | 名称无品牌问题，但职责过多且 FQCN 被系统资源引用 | 保留稳定入口或抽出 `KiyoriActivityHost` |
-| `ui/main/` | 混合 Kiyori Shell 与 Operit AI 路由 | 按文件所有权拆到 `app/` 与 `integration/operit/` |
+| `ui/main/` | 混合 Kiyori Shell 与 Operit AI 路由 | 按文件所有权拆到 `apps/android/` 与 `integration/operit/` |
 | `core/tools/defaultTool/websession/` | Browser Runtime 被目录表达为 AI 默认工具 | Browser owner 迁入 `feature/browser`，旧工具只留适配入口 |
 
 这类迁移先建立特征测试和唯一 owner，再进行符号移动。

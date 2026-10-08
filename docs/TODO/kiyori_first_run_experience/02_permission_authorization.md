@@ -32,7 +32,7 @@
 - “全选可授权项”只选择当前设备上可处理且尚未授权的项目
 - 无障碍、Shizuku 和 Root 是普通独立条目，不是分组或全局执行模式
 
-无障碍条目首次执行时安装 `app/src/main/assets/accessibility.apk`。该独立应用的用户可见名称是
+无障碍条目首次执行时安装 `apps/android/src/main/assets/accessibility.apk`。该独立应用的用户可见名称是
 `Kiyori 无障碍支持`，系统无障碍服务名称是 `Kiyori UI 自动化服务`，并使用 Kiyori 品牌图标。
 `com.ai.assistance.operit.provider`、服务类、authority 和
 `com.ai.assistance.operit.provider.IAccessibilityProvider` 是当前 AIDL/绑定兼容标识，不参与

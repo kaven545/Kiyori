@@ -54,7 +54,7 @@ export async function loadRailway(responses = [], options = {}) {
         console: Object.fromEntries(['log', 'warn', 'error'].map(key => [key, (...args) => logs.push(args)])),
         ...(options.now === undefined ? {} : { Date: class extends Date { static now() { return options.now; } } }),
     });
-    const source = await readFile(new URL('../../examples/12306.ts', import.meta.url), 'utf8');
+    const source = await readFile(new URL('../../extensions/12306.ts', import.meta.url), 'utf8');
     vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText, context, { timeout: 1000 });
     return { calls, clients, logs, completions,
         async invoke(name, params = {}) {

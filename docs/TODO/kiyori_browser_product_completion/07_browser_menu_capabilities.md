@@ -102,7 +102,7 @@ Activity、LitePal 或 native ABP 架构。
   Kotlin 编译、跨分区例外/优先级语义、注入 JavaScript 语法、正式准备、
   architecture `phase=m03`、七份资源 XML、差异检查和提交后的官方 Markdown 候选树检查通过，
   Markdown 检查结果为 `errors=0 / warnings=0`；Debug APK 为
-  `app/build/outputs/apk/debug/app-debug.apk`，`471058927` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，`471058927` bytes，SHA-256
   `64FE05CB67BBCC040923C476AE7E7825407BA60D49EC55DE5282C3F7E8C4E5B7`，
   `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37 / arm64-v8a`，Android Debug V2 单 signer、
   16 KB ZIP 对齐及 `52/52` 个 ELF64/AArch64 的 `PT_LOAD >= 0x4000` 审计通过
@@ -293,7 +293,7 @@ resourceKind / selector / client point`。Host 只接受活动 session、当前�
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 2m 46s`，`232` 个任务中 `80 executed / 152 up-to-date`；
   唯一 Debug Launcher 与 Player Runtime packaging 门禁通过
-- 最终 Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`；宿主文件时间观测为
+- 最终 Debug APK 位于 `apps/android/build/outputs/apk/debug/app-debug.apk`；宿主文件时间观测为
   `2026-08-20 01:44:18 +08:00`，大小 `464647701` bytes，SHA-256
   `C11B566D56912C327F26F7A32F3ECF95918AAF46E0FE60A934229B216366CB12`
 - APK 为 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37 /
@@ -327,7 +327,7 @@ resourceKind / selector / client point`。Host 只接受活动 session、当前�
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 1m 35s`，`232` 个任务中 `23 executed / 209 up-to-date`；
   唯一 Debug Launcher 与 Player Runtime packaging 门禁通过
-- 最终 Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，写入于
+- 最终 Debug APK 位于 `apps/android/build/outputs/apk/debug/app-debug.apk`，写入于
   `2026-08-20 00:47:25 +08:00`，`472553854` bytes，SHA-256
   `75384DABE734B26DCF5E22AA55DBF1A2D7D7A290AB8E3A650444837134332206`
 - APK 为 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37 /
@@ -447,7 +447,7 @@ resourceKind / selector / client point`。Host 只接受活动 session、当前�
 完整 Debug JVM `853/853`、Kotlin 编译、formal readiness、七语种资源与 `git diff --check` 均通过。
 ARCH041 语义色快照和对应两项架构测试已同步；完整架构门禁只剩当前 HEAD 已有的 ARCH046
 `UserscriptSourceExportHelper.kt` 消费者快照漂移。Debug APK 为
-`app/build/outputs/apk/debug/app-debug.apk`，宿主文件时间 `2026-08-04 03:43:10 +08:00`，
+`apps/android/build/outputs/apk/debug/app-debug.apk`，宿主文件时间 `2026-08-04 03:43:10 +08:00`，
 大小 `471581414` 字节，SHA-256
 `F2D7683FE6EE114B7171F635B58A0FB24EECF32DB1B0E445C6C2D4B5547FA97E`。
 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37 / arm64-v8a`，Android Debug
@@ -486,7 +486,7 @@ V2 签名和 16 KB ZIP 对齐通过。未安装 APK、未操作设备。
 - `WebSessionBrowserSettingsStore` 已成为 UA 模式、自定义全局 UA 和规范化域名规则的唯一 owner；旧 `desktop_mode` DataStore 字段、全局布尔状态、UA 信息页和切换文案已删除
 - 新建、显式导航、站内跳转、重定向、后退、前进和历史跳转都会在现有 WebView 上应用最终 UA；后台窗口只更新设置，只有活动窗口在偏好变化后重载
 - `WebSessionUserAgentPolicyTest` 6 项与 `WebSessionBrowserUserAgentRoutingTest` 1 项通过；正式开发准备门禁、7 份 `strings.xml` 解析、`git diff --check` 和 `:app:assembleDebug` 通过
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`2026-07-27 22:19:59 +08:00`，`449501741` 字节，`com.kiyori`，`45 / 0.1.0`，SHA-256 `95327BFCACC4598DC44AA921D687E7F90119A2C451730C263AAF1D042506EF63`，V2 Debug 签名且 `zipalign -P 16` 通过
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`2026-07-27 22:19:59 +08:00`，`449501741` 字节，`com.kiyori`，`45 / 0.1.0`，SHA-256 `95327BFCACC4598DC44AA921D687E7F90119A2C451730C263AAF1D042506EF63`，V2 Debug 签名且 `zipalign -P 16` 通过
 - 真机上的弹窗尺寸、输入法、系统 Back、实际请求 UA、域名跳转和普通/无痕窗口组合仍待用户验收，不由 JVM 测试或 APK 构建替代
 
 ## 2026-07-27 网络日志小步 [DONE]
@@ -495,7 +495,7 @@ V2 签名和 16 KB ZIP 对齐通过。未安装 APK、未操作设备。
 - `BrowserNetworkLogPolicy` 根据主框架、URL、扩展名和 `Accept` 请求头生成 `视频 / 音乐 / 图片 / 网页 / 其他` 分类，并提供倒序过滤、搜索、跨 host 判定和紧凑 URL；现有每 session 500 条内存队列继续是唯一日志 owner
 - 新抽屉与书签、下载统一使用 `52dp` 标题栏、中性表面、紧凑筛选和居中模态弹窗，提供当前 session 清空、复制链接、按当前默认 engine 下载、外部打开和请求详情；列表不加载资源缩略图，也不显示无法确认的响应状态、广告拦截或播放动作
 - `BrowserNetworkLogPolicyTest`、`WebSessionBrowserUserAgentRoutingTest`、`WebSessionBrowserChromeLayoutTest`、`WebSessionBookmarkPolicyTest` 和 `BrowserDownloadDrawerPolicyTest` 合计 `27/27`，零失败、零错误、零跳过；正式开发准备门禁、7 份 `strings.xml` 解析与 `git diff --check` 通过
-- `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL`。Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`2026-07-27 23:43:42 +08:00`，`449513873` 字节，`com.kiyori`，`45 / 0.1.0`，SHA-256 `2A32681AC44E53E1C898C5C1E8C1F24F49257EB8EC01216DCE49DA01F3C82577`，V2 Debug 签名且 `zipalign -P 16` 通过
+- `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL`。Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`2026-07-27 23:43:42 +08:00`，`449513873` 字节，`com.kiyori`，`45 / 0.1.0`，SHA-256 `2A32681AC44E53E1C898C5C1E8C1F24F49257EB8EC01216DCE49DA01F3C82577`，V2 Debug 签名且 `zipalign -P 16` 通过
 - 真机上的菜单到抽屉转场、半展开/全展开拖动、500 条实时请求滚动、系统 Back、复制/下载/外部打开、普通/无痕窗口隔离和真实网页请求分类仍待用户验收，不由 JVM 测试或 APK 构建替代
 
 ## 2026-07-28 外部应用提示与菜单第 4 行修正
@@ -510,7 +510,7 @@ V2 签名和 16 KB ZIP 对齐通过。未安装 APK、未操作设备。
 - 四组定向 JVM 合计 `15/15`，零失败、零错误、零跳过；formal readiness、7 份 `strings.xml` 解析、
   一次性外部提示零引用和 `git diff --check` 均通过
 - `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL`，233 个任务零失败。Debug APK：
-  `app/build/outputs/apk/debug/app-debug.apk`，`2026-07-28 23:32:13 +08:00`，`463722827` 字节，
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，`2026-07-28 23:32:13 +08:00`，`463722827` 字节，
   `com.kiyori`，`45 / 0.1.0`，SHA-256
   `EC13E49350D5A3DB84571082F892A77D24A847B993DA6A3CE6A50E82A6B12678`，V2 Debug 签名且
   `zipalign -c -P 16 -v 4` 通过

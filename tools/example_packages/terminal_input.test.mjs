@@ -23,7 +23,7 @@ async function loadPackage(name, options = {}) {
             input: async (...args) => { calls.push(args); return true; },
         } } },
     });
-    vm.runInContext(await readFile(new URL(`../../app/src/main/assets/packages/${name}.js`, import.meta.url), "utf8"), context);
+    vm.runInContext(await readFile(new URL(`../../apps/android/src/main/assets/packages/${name}.js`, import.meta.url), "utf8"), context);
     return { tools: context.exports, calls, writes, completions };
 }
 

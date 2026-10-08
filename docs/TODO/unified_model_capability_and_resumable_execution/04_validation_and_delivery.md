@@ -17,7 +17,7 @@
 - created -> disconnected -> resumed -> completed
 - duplicate sequence
 - sequence gap
-- EOF without terminal
+- EOF without libraries/terminal
 - failed/incomplete/cancelled
 - user cancel
 - submission unknown
@@ -110,7 +110,7 @@
 - `verifySingleDebugLauncher`：唯一 launcher 为
   `com.ai.assistance.operit.ui.main.MainActivity`
 - `verifyDebugPlayerRuntimePackaging`：通过
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`485889789` bytes，
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`485889789` bytes，
   SHA-256 `E43FB70208FD9F59B87D009D537C46A6524437A3480834A9B5508ED98BFDBE3F`
 - APK 元数据：`com.kiyori`、`0.1.0 (45)`、min/target/compile SDK `26/34/37`、唯一
   `arm64-v8a`

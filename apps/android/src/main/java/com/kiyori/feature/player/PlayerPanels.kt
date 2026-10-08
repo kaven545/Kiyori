@@ -1,0 +1,386 @@
+package com.kiyori.feature.player
+
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.core.player.*
+import com.kiyori.runtime.player.*
+import com.kiyori.runtime.player.Anime4KMode
+import com.kiyori.runtime.player.PlayerDecoderBackend
+import com.kiyori.runtime.player.PlayerOnlineSubtitle
+import com.kiyori.runtime.player.PlayerSession
+import com.kiyori.runtime.player.PlayerSessionState
+import com.kiyori.runtime.player.PlayerSettings
+import com.kiyori.runtime.player.PlayerSettingsStore
+import com.kiyori.runtime.player.PlayerVideoFitMode
+import com.kiyori.runtime.player.playerDownloadUnavailableReason
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+
+internal enum class PlayerPanel(val title: String) {
+    SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"),
+    QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
+    ANIME4K("Anime4K 超分"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速")
+}
+
+/** 一次只有一个面板；子页复用同一容器，Back 先回面板首页。 */
+@Composable
+internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state: PlayerSessionState,
+    settings: PlayerSettings, store: PlayerSettingsStore, onDismiss: () -> Unit, onLog: () -> Unit, onDownload: () -> Unit = {}) {
+    var page by remember(initial, state.request?.requestId) { mutableStateOf(initial) }
+    var pickerRequest by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickerKind by rememberSaveable { mutableStateOf("") }
+    var importError by remember(state.request?.requestId) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = pickerRequest
+        if (uri != null && id != null) {
+            if (session.state.value.request?.requestId != id) importError = "视频已切换，请为当前视频重新选择文件"
+            else try {
+                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                } ?: "外部文件"
+                if (pickerKind == "danmaku") session.companions.importFile(id, uri, name)
+                else session.addExternalTrack(id, uri.toString(), name, pickerKind == "subtitle")
+            } catch (_: Exception) { importError = "文件读取失败，请重新选择可访问的文件" }
+        }
+        pickerRequest = null
+    }
+    fun choose(kind: String) {
+        pickerRequest = state.request?.requestId
+        pickerKind = kind
+        importError = null
+        picker.launch(if (kind == "audio") arrayOf("audio/*", "video/*", "application/octet-stream") else arrayOf("*/*"))
+    }
+    PlayerPanelFrame(page.title, onBack = if (page != initial) ({ page = initial }) else null, onDismiss = onDismiss) {
+        if (page == PlayerPanel.QUEUE || page == PlayerPanel.CHAPTERS) {
+            PlayerQueuePanel(session, state, page == PlayerPanel.CHAPTERS, onDismiss)
+        } else Column(Modifier.fillMaxSize().verticalScroll(key(page) { rememberScrollState() }).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (importError ?: state.companionError)?.let { PlayerPanelNotice(it, true) }
+            if (state.companionLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            when (page) {
+                PlayerPanel.ANIME4K -> Anime4KMode.entries.forEach { mode ->
+                    val description = formatAnime4KMode(mode)
+                    PlayerPanelAction(description.first, description.second, Icons.Outlined.AutoAwesome, selected = mode == state.anime4KMode) {
+                        session.setAnime4KMode(mode); onDismiss()
+                    }
+                }
+                PlayerPanel.SPEED -> PlayerSpeedChoices(state.speed, { session.setSpeed(it); onDismiss() }, { page = PlayerPanel.CUSTOM_SPEED })
+                PlayerPanel.CUSTOM_SPEED -> PlayerCustomSpeedContent(state.speed) { speed ->
+                    if (speed == 0.0) session.setPaused(true) else session.setSpeed(speed)
+                    onDismiss()
+                }
+                PlayerPanel.DOWNLOAD -> {
+                    PlayerSectionLabel("当前视频", state.request?.title.orEmpty())
+                    val unavailable = playerDownloadUnavailableReason(state.request)
+                    if (unavailable != null) PlayerPanelNotice(unavailable)
+                    else {
+                        PlayerPanelNotice(if (settings.videoDownloadDirectoryName.isBlank()) "保存位置跟随文件下载器设置" else "保存到：${settings.videoDownloadDirectoryName}")
+                        if (state.request?.externalAudioUri != null) PlayerPanelNotice("下载当前画质的视频和音轨，由内置下载器合并为 MP4。")
+                        Button(onClick = { onDownload(); onDismiss() }, modifier = Modifier.fillMaxWidth(), enabled = !state.loading) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Color.White); Spacer(Modifier.width(6.dp)); Text("开始下载")
+                        }
+                    }
+                }
+                PlayerPanel.SUBTITLE, PlayerPanel.AUDIO -> {
+                    val subtitle = page == PlayerPanel.SUBTITLE
+                    val tracks = if (subtitle) state.subtitleTracks else state.audioTracks
+                    val selected = if (subtitle) state.selectedSubtitleTrackId else state.selectedAudioTrackId
+                    PlayerSectionLabel(if (subtitle) "当前字幕" else "当前音轨", "${tracks.size} 条可用轨道")
+                    if (tracks.isEmpty()) PlayerPanelNotice(if (subtitle) "视频没有内嵌字幕，可导入 SRT、ASS、SSA、VTT 等字幕文件。" else "视频没有可用音轨，可导入外部音频。")
+                    tracks.forEach { track ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PlayerPanelAction(track.title, listOfNotNull(track.language, track.codec, if (track.external) "外挂" else null).joinToString(" · "),
+                                if (subtitle) Icons.Outlined.Subtitles else Icons.Outlined.Audiotrack,
+                                selected = track.id == selected, modifier = Modifier.weight(1f)) {
+                                if (subtitle) session.setSubtitleTrack(track.id) else session.setAudioTrack(track.id)
+                            }
+                            if (track.external) IconButton(onClick = { session.removeExternalTrack(track, subtitle) }) {
+                                Icon(Icons.Outlined.DeleteOutline, "移除 ${track.title}")
+                            }
+                        }
+                    }
+                    OutlinedButton({ if (subtitle) session.setSubtitleTrack(null) else session.setAudioTrack(-1) }, Modifier.fillMaxWidth(), enabled = selected != null && selected != -1) {
+                        Text(if (subtitle) "关闭字幕" else "关闭音轨")
+                    }
+                    OutlinedButton(onClick = { choose(if (subtitle) "subtitle" else "audio") }, Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        Text(if (subtitle) "导入外部字幕" else "导入外部音轨")
+                    }
+                    HorizontalDivider()
+                    PlayerDelayControl(if (subtitle) state.subtitleDelaySeconds else state.audioDelaySeconds, if (subtitle) 600.0 else 30.0) { session.setTrackDelay(it, subtitle) }
+                    if (subtitle) {
+                        PlayerOnlineSubtitles(session, state)
+                        var subtitleUrl by remember(state.request?.requestId) { mutableStateOf("") }
+                        OutlinedTextField(subtitleUrl, { subtitleUrl = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS 字幕链接") })
+                        OutlinedButton({
+                            val url = subtitleUrl.trim()
+                            state.request?.requestId?.let { id -> session.loadOnlineSubtitle(id,
+                                PlayerOnlineSubtitle("网络字幕", "") { session.companions.subtitleText(url) }) }
+                        }, Modifier.fillMaxWidth(), enabled = subtitleUrl.trim().startsWith("https://") && !state.companionLoading) { Text("加载网络字幕") }
+                        PlayerPanelAction("字幕样式", "大小、位置、颜色与内嵌样式", Icons.Outlined.TextFields) { page = PlayerPanel.SUBTITLE_STYLE }
+                        PlayerPanelToggle("优先中文字幕", "下一个视频优先选择中文轨道", settings.subtitleStyle.preferChinese) { store.setSubtitleStyle(settings.subtitleStyle.copy(preferChinese = it)) }
+                    } else PlayerAudioSettings(settings, store)
+                }
+                PlayerPanel.DANMAKU -> {
+                    val companion by session.companions.state.collectAsState()
+                    PlayerPanelToggle("显示弹幕", "与视频进度同步，暂停和拖动即时跟随", settings.danmaku.enabled) { store.setDanmaku(settings.danmaku.copy(enabled = it)) }
+                    PlayerPanelNotice(if (companion.source.isBlank()) "尚未加载弹幕" else "${companion.source}\n${companion.entries.size} 条弹幕")
+                    if (companion.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    companion.error?.let { PlayerPanelNotice(it, true) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({ choose("danmaku") }, Modifier.weight(1f)) { Text("导入文件") }
+                        OutlinedButton({ session.companions.clear() }, Modifier.weight(1f), enabled = companion.entries.isNotEmpty()) { Text("清除弹幕") }
+                    }
+                    if (state.request?.bilibiliCid != null) PlayerPanelAction("加载原声弹幕", "当前哔哩哔哩分集", Icons.Outlined.CloudDownload) { session.companions.loadBilibili() }
+                    PlayerPanelAction("弹幕样式与过滤", "字号、透明度、区域、类型与屏蔽词", Icons.Outlined.Tune) { page = PlayerPanel.DANMAKU_STYLE }
+                    PlayerDelayControl(companion.delaySeconds) { session.companions.setDelay(it) }
+                    HorizontalDivider()
+                    PlayerDanmakuNetwork(session, settings, store)
+                }
+                PlayerPanel.SUBTITLE_STYLE -> PlayerSubtitleSettings(settings, store)
+                PlayerPanel.DANMAKU_STYLE -> PlayerDanmakuSettingsContent(settings, store)
+                PlayerPanel.CONTROLS -> PlayerControlSettingsContent(settings, store)
+                PlayerPanel.MORE -> {
+                    PlayerSectionLabel("播放导航", state.request?.title.orEmpty())
+                    PlayerPanelAction("选集", "${state.queueSize} 项 · 当前第 ${state.queueIndex + 1} 项", Icons.AutoMirrored.Outlined.PlaylistPlay) { page = PlayerPanel.QUEUE }
+                    PlayerPanelAction("章节", if (state.chapters.isEmpty()) "当前视频没有章节" else "${state.chapters.size} 个章节", Icons.Outlined.Bookmarks) { page = PlayerPanel.CHAPTERS }
+                    PlayerSectionLabel("画面", "当前解码：${state.activeHardwareDecoder ?: "软件"}")
+                    PlayerChoiceRow(PlayerVideoFitMode.entries.map { when (it) { PlayerVideoFitMode.FIT -> "适应"; PlayerVideoFitMode.CROP -> "填充"; PlayerVideoFitMode.STRETCH -> "拉伸" } to it }, state.videoFitMode, session::setVideoFitMode)
+                    PlayerSectionLabel("解码方式", "选择后应用于当前播放")
+                    PlayerChoiceRow(PlayerDecoderBackend.entries.map { (when (it) { PlayerDecoderBackend.SOFTWARE -> "软解"; PlayerDecoderBackend.MEDIACODEC -> "硬解"; else -> "硬解复制" }) to it }, settings.decoderBackend, store::setDecoderBackend)
+                    PlayerSectionLabel("Anime4K", "根据设备性能和片源选择")
+                    PlayerChoiceRow(Anime4KMode.entries.map { it.name.replace("_PLUS", "+") to it }, state.anime4KMode, session::setAnime4KMode)
+                    PlayerPanelToggle("自动连播", "自然结束后播放下一集", settings.autoPlayNext, store::setAutoPlayNext)
+                    PlayerPanelToggle("重力旋转", "根据设备方向切换横竖屏", settings.followGravityRotation, store::setFollowGravityRotation)
+                    PlayerPanelAction("界面与播放", "控制栏、隐藏时间、片头片尾", Icons.Outlined.Tune) { page = PlayerPanel.CONTROLS }
+                    val deadline by session.sleepDeadline.collectAsState()
+                    val remaining by produceState(0L, deadline) {
+                        val target = deadline ?: return@produceState
+                        while (true) {
+                            value = ((target - android.os.SystemClock.elapsedRealtime() + 59_999) / 60_000).coerceAtLeast(0)
+                            kotlinx.coroutines.delay(1_000)
+                        }
+                    }
+                    PlayerSectionLabel("定时暂停", if (deadline == null) "未设置" else "约 $remaining 分钟后暂停")
+                    PlayerChoiceRow(listOf("关闭" to 0, "15 分" to 15, "30 分" to 30, "60 分" to 60), if (deadline == null) 0 else -1) {
+                        session.setSleepTimer(it.takeIf { minutes -> minutes > 0 })
+                    }
+                    PlayerPanelAction("播放诊断", "解码、网络、缓存与运行日志", Icons.Outlined.Info) { onDismiss(); onLog() }
+                }
+                else -> Unit
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlayerOnlineSubtitles(session: PlayerSession, state: PlayerSessionState) {
+    val request = state.request ?: return
+    val loader = request.onlineSubtitles ?: return
+    var tracks by remember(request.requestId) { mutableStateOf<List<PlayerOnlineSubtitle>>(emptyList()) }
+    var loading by remember(request.requestId) { mutableStateOf(false) }
+    var error by remember(request.requestId) { mutableStateOf<String?>(null) }
+    var revision by remember(request.requestId) { mutableIntStateOf(0) }
+    LaunchedEffect(request.requestId, revision) {
+        loading = true
+        try { tracks = loader(); error = null }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { error = "在线字幕列表读取失败" }
+        finally { loading = false }
+    }
+    PlayerSectionLabel("在线字幕", "来自当前视频提供方")
+    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    error?.let { PlayerPanelNotice(it, true); TextButton({ revision++ }) { Text("重试") } }
+    if (!loading && error == null && tracks.isEmpty()) PlayerPanelNotice("当前分集没有在线字幕")
+    tracks.forEach { subtitle ->
+        PlayerPanelAction(subtitle.title, subtitle.language, Icons.Outlined.CloudDownload) {
+            session.loadOnlineSubtitle(request.requestId, subtitle)
+        }
+    }
+}
+
+@Composable
+internal fun PlayerPanelFrame(title: String, onBack: (() -> Unit)? = null, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    BackHandler { if (onBack != null) onBack() else onDismiss() }
+    // 同窗口覆盖避免 Dialog 焦点切换改变沉浸式安全区，底层控制栏无需重新定位。
+    PlayerCompactTheme(overlay = true) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.24f)).clickable(onClick = onDismiss)
+            .windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(8.dp)) {
+            Surface(modifier = Modifier.align(if (landscape) Alignment.CenterEnd else Alignment.Center)
+                .then(if (landscape) Modifier.width(maxWidth.times(0.42f).coerceIn(minOf(280.dp, maxWidth), minOf(360.dp, maxWidth))).fillMaxHeight()
+                    else Modifier.width((maxWidth * 0.94f).coerceAtMost(360.dp)).height((maxHeight * 0.60f).coerceAtMost(520.dp)))
+                .then(modifier)
+                .semantics { paneTitle = title }
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
+                shape = RoundedCornerShape(16.dp),
+                color = PlayerPopupBackground, tonalElevation = 0.dp) {
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级", tint = Color.White) }
+                        Text(title, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭面板", tint = Color.White) }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.weight(1f)) { content() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerSectionLabel(title: String, detail: String = "") {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun PlayerPanelNotice(text: String, error: Boolean = false) {
+    Surface(shape = RoundedCornerShape(10.dp), color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Text(text, Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodyMedium,
+            color = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun PlayerPanelAction(title: String, description: String, icon: ImageVector, selected: Boolean = false,
+    modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (selected) Icon(Icons.Outlined.Check, "已选择", Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+internal fun PlayerPanelToggle(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, onCheckedChange = null, modifier = Modifier.scale(0.8f))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> PlayerChoiceRow(options: List<Pair<String, T>>, value: T, onSelect: (T) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEach { (label, option) -> FilterChip(selected = value == option, onClick = { onSelect(option) }, label = { Text(label) }) }
+    }
+}
+
+@Composable
+internal fun PlayerValueSlider(title: String, value: Int, range: IntRange, unit: String = "", onChange: (Int) -> Unit) {
+    var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text("${draft.toInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        }
+        Slider(draft, { draft = it }, valueRange = range.first.toFloat()..range.last.toFloat(), onValueChangeFinished = { onChange(draft.toInt()) })
+    }
+}
+
+@Composable
+private fun PlayerDelayControl(value: Double, limit: Double = 600.0, onChange: (Double) -> Unit) {
+    PlayerSectionLabel("同步调整", "正值延后，负值提前；仅作用于当前视频")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton({ onChange((value - 0.5).coerceAtLeast(-limit)) }, enabled = value > -limit) { Text("−0.5 秒") }
+        Text(String.format(Locale.ROOT, "%+.1f 秒", value), style = MaterialTheme.typography.titleMedium)
+        OutlinedButton({ onChange((value + 0.5).coerceAtMost(limit)) }, enabled = value < limit) { Text("+0.5 秒") }
+    }
+    TextButton({ onChange(0.0) }, Modifier.fillMaxWidth(), enabled = value != 0.0) { Text("重置同步") }
+}
+
+@Composable
+private fun PlayerQueuePanel(session: PlayerSession, state: PlayerSessionState, chapters: Boolean, onDismiss: () -> Unit) {
+    val queue = session.queueItems()
+    var filter by remember(state.request?.requestId, chapters) { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val items = if (chapters) state.chapters.mapIndexed { i, chapter -> i to chapter.title } else queue.mapIndexed { i, request -> i to request.title }
+    val current = if (chapters) state.chapters.indexOf(state.currentChapter) else state.queueIndex
+    val filtered = remember(items, filter) { items.filter { it.second.contains(filter, true) || (it.first + 1).toString() == filter } }
+    LaunchedEffect(filter, current) { val index = filtered.indexOfFirst { it.first == current }; if (index >= 0) listState.scrollToItem(index) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+        OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true, label = { Text(if (chapters) "搜索章节" else "搜索集数或标题") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
+        if (filtered.isEmpty()) PlayerPanelNotice(if (items.isEmpty()) "当前视频没有${if (chapters) "章节" else "选集"}信息" else "没有匹配结果")
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            itemsIndexed(filtered, key = { _, item -> item.first }) { _, (index, title) ->
+                PlayerPanelAction("${index + 1} · $title", if (chapters) formatPlayerTime(state.chapters[index].startSeconds) else if (index == current) "正在播放" else "点击播放", Icons.Outlined.PlayArrow, index == current) {
+                    if (chapters) session.seekTo(state.chapters[index].startSeconds) else session.playQueueItem(index)
+                    onDismiss()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerDanmakuNetwork(session: PlayerSession, settings: PlayerSettings, store: PlayerSettingsStore) {
+    val companion by session.companions.state.collectAsState()
+    var server by remember(settings.danmaku.server) { mutableStateOf(settings.danmaku.server) }
+    var query by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var resultsPage by remember(companion.episodes) { mutableIntStateOf(0) }
+    PlayerSectionLabel("网络来源", "支持 HTTPS XML / 弹弹Play JSON 链接；搜索使用你配置的兼容服务。")
+    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("弹幕文件链接") }, singleLine = true)
+    OutlinedButton({ try { session.companions.loadUrl(url); error = null } catch (_: Exception) { error = "请输入有效 HTTPS 地址" } }, Modifier.fillMaxWidth(), enabled = url.isNotBlank() && !companion.loading) { Text("加载链接") }
+    OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("弹弹Play 兼容服务器") }, singleLine = true)
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("番剧名称") }, singleLine = true)
+    Button({ try { session.companions.search(server, query); store.setDanmaku(settings.danmaku.copy(server = server.trim())); error = null } catch (_: Exception) { error = "请输入有效 HTTPS 服务地址与番剧名称" } }, Modifier.fillMaxWidth(), enabled = server.isNotBlank() && query.isNotBlank() && !companion.loading) { Text("搜索剧集") }
+    error?.let { PlayerPanelNotice(it, true) }
+    val pageCount = (companion.episodes.size + 29) / 30
+    if (pageCount > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        TextButton({ resultsPage-- }, enabled = resultsPage > 0) { Text("上一页") }
+        Text("${resultsPage + 1} / $pageCount")
+        TextButton({ resultsPage++ }, enabled = resultsPage + 1 < pageCount) { Text("下一页") }
+    }
+    companion.episodes.drop(resultsPage * 30).take(30).forEach { episode ->
+        PlayerPanelAction(episode.title, "加载此集弹幕", Icons.Outlined.ChatBubbleOutline) {
+            try { session.companions.loadEpisode(server, episode); error = null } catch (_: Exception) { error = "服务地址无效" }
+        }
+    }
+}

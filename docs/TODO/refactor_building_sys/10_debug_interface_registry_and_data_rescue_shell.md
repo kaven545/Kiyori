@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 10：调试接口注册与数据救援 Shell
 
-[上一步：变体、调试边界、签名与版本身份](./09_variants_signing_and_versioning.md) · [返回总计划](./index.md) · [下一步：APK 审计与补丁链](./11_apk_audit_and_patch.md)
+[上一步：变体、调试边界、签名与版本身份](09_variants_signing_and_versioning.md) · [返回总计划](index.md) · [下一步：APK 审计与补丁链](11_apk_audit_and_patch.md)
 
 ## 旧实现情况
 
@@ -39,14 +39,14 @@ last_reviewed: 2026-07-14
 
 计划修改：
 
-- `app/src/main/java/com/ai/assistance/operit/core/debug/`
-- `app/src/debug/`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/system/shell/`
-- `app/src/main/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt`
-- `app/src/main/java/com/ai/assistance/operit/data/backup/OperitBackupDirs.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/recovery/`
-- `app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/`
+- `apps/android/src/main/java/com/ai/assistance/operit/core/debug/`
+- `apps/android/src/debug/`
+- `apps/android/src/main/java/com/ai/assistance/operit/core/tools/system/shell/`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt`
+- `apps/android/src/main/java/com/kiyori/data/backup/LegacyBackupDirectories.kt`
+- `apps/android/src/main/java/com/ai/assistance/operit/ui/recovery/`
+- `apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt`
+- `apps/android/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/`
 - `tools/adb/execute_js.*`、`tools/adb/run_sandbox_script.*` 及迁移后的对应脚本
 - 调试接口 schema、注册清单和接口测试
 

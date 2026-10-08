@@ -19,7 +19,7 @@ export function hostError(code, message, endpoint, apiCode = null) {
 }
 export async function loadToolkit(services, tools, logger = { error() {} }, artifactPaths = () => ({ android: '/storage/emulated/0/Download/Kiyori/workspace', linux: '/workspace' })) {
   const output = await build({
-    stdin: { contents: 'export * from "./examples/bilibili_toolkit/src/packages/bilibili"; export * from "./examples/bilibili_toolkit/src/lib/danmaku"; export * from "./examples/bilibili_toolkit/src/lib/content"; export * from "./examples/bilibili_toolkit/src/lib/crypto";', resolveDir: repository },
+    stdin: { contents: 'export * from "./extensions/bilibili_toolkit/src/packages/bilibili"; export * from "./extensions/bilibili_toolkit/src/lib/danmaku"; export * from "./extensions/bilibili_toolkit/src/lib/content"; export * from "./extensions/bilibili_toolkit/src/lib/crypto";', resolveDir: repository },
     bundle: true, format: "cjs", platform: "node", target: "es2020", write: false
   });
   const module = { exports: {} };
@@ -79,6 +79,6 @@ export function fixtureService(overrides = {}) {
   };
 }
 export async function readMetadata() {
-  const text = await fs.readFile(path.join(repository, "examples/bilibili_toolkit/src/packages/bilibili.ts"), "utf8");
+  const text = await fs.readFile(path.join(repository, "extensions/bilibili_toolkit/src/packages/bilibili.ts"), "utf8");
   return JSON.parse(text.match(/\/\* METADATA\s*([\s\S]*?)\*\//)[1]);
 }

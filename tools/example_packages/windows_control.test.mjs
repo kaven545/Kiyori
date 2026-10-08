@@ -12,12 +12,12 @@ import { startAgentFixture } from "./windows_agent_fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const agent = path.join(root, "examples/windows_control/resources/pc_agent/kiyori-pc-agent");
+const agent = path.join(root, "extensions/windows_control/resources/pc_agent/kiyori-pc-agent");
 const { createFileService } = require(path.join(agent, "src/services/file-service.js"));
 const { createProcessService } = require(path.join(agent, "src/services/process-service.js"));
 const { createApiHandler } = require(path.join(agent, "src/handlers/api-handler.js"));
 const { allowManagementRequest } = require(path.join(agent, "src/lib/request-policy.js"));
-const { normalizeAgentUrl, validateConnectionConfig } = require(path.join(root, "examples/windows_control/dist/connection.js"));
+const { normalizeAgentUrl, validateConnectionConfig } = require(path.join(root, "extensions/windows_control/dist/connection.js"));
 const { createConfigStore } = require(path.join(agent, "src/stores/config-store.js"));
 const { DEFAULT_CONFIG, PRESET_COMMANDS } = require(path.join(agent, "src/config/constants.js"));
 const { getNetworkSnapshot, validateBindAddress } = require(path.join(agent, "src/services/network-service.js"));
@@ -33,16 +33,16 @@ function temporary(t) {
   return directory;
 }
 function loadTools(httpCall, env = {}) {
-  const context = vm.createContext({ exports: {}, require: createRequire(path.join(root, "examples/windows_control/dist/packages/windows_control.js")), console: logger,
+  const context = vm.createContext({ exports: {}, require: createRequire(path.join(root, "extensions/windows_control/dist/packages/windows_control.js")), console: logger,
     getEnv: key => ({ WINDOWS_AGENT_BASE_URL: "https://pc.example.com/bridge", WINDOWS_AGENT_TOKEN: "test-credential", ...env })[key],
     Tools: { Net: { http: httpCall } } });
-  vm.runInContext(fs.readFileSync(path.join(root, "examples/windows_control/dist/packages/windows_control.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(root, "extensions/windows_control/dist/packages/windows_control.js"), "utf8"), context);
   return context.exports;
 }
 const ok = data => ({ statusCode: 200, content: JSON.stringify(data), url: "https://pc.example.com/bridge" });
 const agentVersion = JSON.parse(fs.readFileSync(path.join(agent, "package.json"), "utf8")).version;
 const { AGENT_PROTOCOL_VERSION: protocolVersion } = require(path.join(agent, "src/config/version.js"));
-const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "examples/windows_control/manifest.json"), "utf8")).version;
+const packageVersion = JSON.parse(fs.readFileSync(path.join(root, "extensions/windows_control/manifest.json"), "utf8")).version;
 const authenticated = () => ok({ ok: true, mode: "http-agent", version: agentVersion, protocolVersion });
 
 async function terminalHarness(t, overrides = {}) {
@@ -165,8 +165,8 @@ test("PTY synchronous exit removes session and termination failure never reports
 });
 
 function setupScreen(callTool, options = {}) {
-  const context = vm.createContext({ exports: {}, require: createRequire(path.join(root, "examples/windows_control/dist/ui/windows_setup/index.ui.js")), console: logger, getLang: () => "zh" });
-  vm.runInContext(fs.readFileSync(path.join(root, "examples/windows_control/dist/ui/windows_setup/index.ui.js"), "utf8"), context);
+  const context = vm.createContext({ exports: {}, require: createRequire(path.join(root, "extensions/windows_control/dist/ui/windows_setup/index.ui.js")), console: logger, getLang: () => "zh" });
+  vm.runInContext(fs.readFileSync(path.join(root, "extensions/windows_control/dist/ui/windows_setup/index.ui.js"), "utf8"), context);
   const states = new Map(), refs = new Map();
   const env = { WINDOWS_AGENT_BASE_URL: "https://pc.example.com", WINDOWS_AGENT_TOKEN: "fixture-token" };
   const ctx = { UI: new Proxy({}, { get: (_, type) => (props, children = []) => ({ type, props, children }) }),
@@ -214,7 +214,7 @@ test("HTTP status diagnostics survive non-JSON proxy pages", async () => {
 });
 
 test("phone renders actual host bridge errors, string errors and cross-realm Errors with redaction", async () => {
-  const source = fs.readFileSync(path.join(root, "app/src/main/java/com/ai/assistance/operit/core/tools/javascript/JsInitRuntimeScriptBuilder.kt"), "utf8");
+  const source = fs.readFileSync(path.join(root, "apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsInitRuntimeScriptBuilder.kt"), "utf8");
   const parser = vm.runInNewContext(source.slice(source.indexOf("function createUserFacingError("), source.indexOf("function nextToolCallbackId(")) + ";parseToolResult", { asString: value => String(value ?? "") });
   for (const error of ["CONNECTION_FAILED fixture-token", new Error("UNAUTHORIZED fixture-token"), { message: "PROTOCOL_INCOMPATIBLE fixture-token" }, { data: { error: "details fixture-token" } }]) {
     const screen = setupScreen(async () => { throw error; });
@@ -491,8 +491,8 @@ test("persistence failure restores listener and concurrent configuration updates
 });
 
 test("mobile malformed connection is failed; edits invalidate status and saves are batched", async () => {
-  const context = vm.createContext({ exports:{}, require:createRequire(path.join(root,"examples/windows_control/dist/ui/windows_setup/index.ui.js")), console:logger, getLang:()=>"zh" });
-  vm.runInContext(fs.readFileSync(path.join(root,"examples/windows_control/dist/ui/windows_setup/index.ui.js"),"utf8"),context);
+  const context = vm.createContext({ exports:{}, require:createRequire(path.join(root,"extensions/windows_control/dist/ui/windows_setup/index.ui.js")), console:logger, getLang:()=>"zh" });
+  vm.runInContext(fs.readFileSync(path.join(root,"extensions/windows_control/dist/ui/windows_setup/index.ui.js"),"utf8"),context);
   const states=new Map(), refs=new Map(), writes=[];
   const env={WINDOWS_AGENT_BASE_URL:"https://pc.example.com",WINDOWS_AGENT_TOKEN:"fixture-token"};
   let result={};
@@ -547,7 +547,7 @@ test("desktop LAN/FRP selection preserves target URL and masks configuration pre
 });
 
 test("every declared Windows tool has an exported implementation", () => {
-  const source=fs.readFileSync(path.join(root,"examples/windows_control/src/packages/windows_control.ts"),"utf8");
+  const source=fs.readFileSync(path.join(root,"extensions/windows_control/src/packages/windows_control.ts"),"utf8");
   const metadata=JSON.parse(source.match(/\/\* METADATA\s*([\s\S]*?)\*\//)[1]);
   const tools=loadTools(authenticated);
   for (const tool of metadata.tools.filter(t=>!t.advice)) assert.equal(typeof tools[tool.name],"function",tool.name);

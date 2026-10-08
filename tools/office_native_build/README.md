@@ -129,13 +129,13 @@ bootstrap 必需导出包含 `libreofficekit_set_javavm`：宿主使用 `dlopen`
 ```powershell
 .\.venv\Scripts\python.exe -B tools/office_native_build/native.py `
   --wsl-distribution Ubuntu-26.04 --source /absolute/path/to/libreoffice-source `
-  --resources work/office-resources-candidate --player-aar app/libs/mpv-player-arm64.aar `
+  --resources work/office-resources-candidate --player-aar apps/android/libs/mpv-player-arm64.aar `
   --readelf D:/path/to/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe `
   --api-libraries D:/path/to/ndk/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/26 `
   --output work/office-runtime-candidate
 .\gradlew.bat :app:assembleDebug '-Pkiyori.office.runtimeDirectory=work/office-runtime-candidate' --no-daemon --console=plain
 .\.venv\Scripts\python.exe -B tools/office_native_build/audit_apk.py `
-  --apk app/build/outputs/apk/debug/app-debug.apk --runtime work/office-runtime-candidate
+  --apk apps/android/build/outputs/apk/debug/app-debug.apk --runtime work/office-runtime-candidate
 ```
 
 输出含 `assets` 与 13 个 `jniLibs/arm64-v8a/*.so`；第 14 个 C++ 库仅消费播放器 AAR，
@@ -147,7 +147,7 @@ Gradle `PrepareOfficeRuntimeTask` 核对清单、文件摘要、额外输入与�
 生成目录；app 只配置任务和 Variant source 接线。办公库保留已验证字节，直接读取资源配置为 STORE。
 最终 `audit_apk.py` 再核对 APK 的实际内容、两个清单、14 库、全部资源与压缩方式。
 每个 Variant 必须包含办公运行时；输入优先级为 `-Pkiyori.office.runtimeDirectory`、
-本机 `local.properties` 中同名键、最后 `app/libs/office-runtime-arm64`。本机可设置
+本机 `local.properties` 中同名键、最后 `apps/android/libs/office-runtime-arm64`。本机可设置
 `kiyori.office.runtimeDirectory=work/office-runtime-candidate` 后直接运行标准 `assembleDebug`。
 路径相对仓库根目录，也可使用绝对路径；本机配置与生成产物不提交。缺少产物时 Gradle 输入校验失败，
 不得恢复过去“无办公核心也成功生成 APK”的行为。CI 同样需要预先准备固定源码产物，

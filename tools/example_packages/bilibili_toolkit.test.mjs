@@ -5,7 +5,7 @@ import path from "node:path";
 import { fixtureService, hostError, loadToolkit, memoryTools, readMetadata, repository, target, video } from "./bilibili_test_support.mjs";
 
 test("account source defaults to host settings and remains inaccessible to JavaScript", async () => {
-  const manifest = JSON.parse(await fs.readFile(path.join(repository, "examples/bilibili_toolkit/manifest.json"), "utf8"));
+  const manifest = JSON.parse(await fs.readFile(path.join(repository, "extensions/bilibili_toolkit/manifest.json"), "utf8"));
   const source = manifest.environment.find(e => e.name === "BILIBILI_ACCOUNT_SOURCE");
   assert.equal(source.default_value, "settings");
   assert.deepEqual(source.allowed_values, ["settings", "cookie", "guest"]);
@@ -56,7 +56,7 @@ test("all 16 tool schemas expose implemented optional arguments", async () => {
     assert.equal(capture.parameters.find(parameter => parameter.name === name)?.required, false, name);
   }
   assert.equal(meta.tools.find(tool => tool.name === "bilibili_download").parameters.find(p => p.name === "quality").required, false);
-  const source = await fs.readFile(path.join(repository, "examples/bilibili_toolkit/src/lib/operations.ts"), "utf8");
+  const source = await fs.readFile(path.join(repository, "extensions/bilibili_toolkit/src/lib/operations.ts"), "utf8");
   for (const tool of meta.tools) {
     const name = tool.name.replace("bilibili_", "");
     const signature = source.match(new RegExp("export async function " + name + "\\(params: (\\w+)"));

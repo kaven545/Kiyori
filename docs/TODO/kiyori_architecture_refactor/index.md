@@ -1,7 +1,7 @@
 ---
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
-status: in_progress
+status: paused
 document_type: architecture-refactor-plan
 plan_version: 4
 baseline: 65d12a65dd7cb350b7589a7dbf99ede4e450280d
@@ -9,15 +9,99 @@ local_upstream_snapshot: f323d6c50fa661837fad06d4618462861779b562
 backup_scope: repository_only
 device_scope: excluded
 approved_at: 2026-07-31
-last_reviewed: 2026-09-05
+last_reviewed: 2026-10-08
 ---
 
 # Kiyori 项目架构与 Operit 命名重构
+
+## 2026-10-08 Android 自有架构迁移
+
+本轮以 `main@9f19e5e3a23082d3c52c99d2e69261f62813b2a5` 的干净工作区为起点。
+当前用户要求覆盖整个 `Kiyori-Android` 的文件夹、模块归属和命名，参考
+`D:\10_Project\Kiyori` 当前的架构与命名设计。参考仓库已有用户改动，保持只读。
+以下计划取代历史方案中永久保留旧内部包根、禁止根目录迁移等与本轮范围冲突的取舍；
+历史提交推送授权不适用于本轮。用户随后明确要求暂时中止重构，并授权在合适阶段
+完成构建及全部提交推送；本轮仍不操作设备。
+
+**收尾状态（2026-10-08）**：停止扩大目录、包名和模块迁移范围，当前只交付已经实施的
+迁移及其引用、测试和文档修复。用户已再次明确授权全部提交推送到 `origin/main`。
+架构、正式准备、Python、Node、WebChat 和文档检查已通过；最终 Debug APK 已构建并核验。
+完整 JVM 仍有下述基线音乐元数据问题，迁移相关设置页断言已修复并通过定向复验。
+本批交付范围至此冻结，候选与远端交付证据见对应 Git 提交及任务日记；
+后续深度重构仍暂停，设备验收保持 `verification_pending`。
+
+### 目标与边界
+
+- 根目录按工程角色管理：`apps/` 承载 Android 与 WebChat 应用，`libraries/` 承载实际
+  Android 库，`extensions/` 承载内置扩展与示例，`tools/` 承载开发与 CMake 工具。
+- Android 继续使用模块化单体，保留九个 Gradle 模块的逻辑身份和依赖，不新增运行时或
+  状态所有者。Kotlin 源码按 app、feature、runtime、data、ui、design、capability、
+  integration、platform 分类；领域子目录只承载已有实现。
+- 可迁移内部源码进入 `com.kiyori`。系统组件、JNI/AIDL、插件 Java 桥、持久化与
+  序列化类型保留稳定类名，集中到有明确理由的 compatibility source set。
+- UI、功能、资源正文、布局、applicationId `com.kiyori.android`、用户数据和外部协议
+  不变；保留许可证、上游署名、外部市场和历史导入格式的准确名称。
+- 不升级依赖、不重写业务、不修改参考项目、不修改终端子模块内部源码。
+
+### 实施阶段
+
+| 阶段 | 交付与验收 | 状态 |
+| --- | --- | --- |
+| K-01 盘点与基线 | 跟踪文件、真实模块、源码包、反射/native/组件/持久化身份及构建基线 | 基线检查与 Debug 通过；4950 个跟踪路径，九个 Android 模块 |
+| K-02 工程目录 | 移动应用、库、扩展与 CMake 支持；闭合 Gradle、CI、工具和相对路径 | 本批完成；应用、八个库、扩展与工具路径归位，九个逻辑模块保持 |
+| K-03 源码所有权 | 内部包与文件迁移、稳定兼容岛、完整模块目录、无行为变更对账 | 本批完成；1861 个生产正文与 503 个随包输入对账，兼容身份保持 |
+| K-04 文档与检查 | 更新布局、架构、命名、兼容说明、机器快照及迁移回归 | 本批完成；架构、416 项 Python、551 份文档与 WebChat 类型检查通过 |
+| K-05 验证与收尾 | 引用/兼容/行为审计、相关检查、串行 Debug、产物与 Git 状态核验 | 本地迁移收尾及 Debug 核验完成；Git 交付证据见提交与任务日记，基线音乐测试问题及设备验收保留 |
+
+回滚基准为上述 HEAD。纯文件迁移保留来源映射，私有 `work/` 保存本轮操作清单与
+验证记录；不使用 reset、clean 或覆盖不明文件。终端目录移动保持原 gitlink 和内部文件，
+不将其当作源码重构。构建产生的绝对路径缓存按真实输入与派生物分别处理。
+
+### README 变更说明
+
+- 目标读者：从根入口定位源码、构建 Android 和 WebChat 的用户及贡献者。
+- 变更理由：本轮改变实际源码、构建产物和工程导航路径，根入口中的旧路径需要闭合。
+- 权威来源：根 settings、实际迁移清单、仓库布局和源码模块目录；不改变产品能力说明。
+- 排版验证：以起点 SHA 检查 551 份文档，结构与链接零问题；中英文分别预览 1280px、390px，未发现横向溢出，导航表格可读。
+- 双语核对：中英文构建入口、产物、模块与子模块路径已同步；能力、安装渠道及限制保持，修复路径替换误入英文普通名词的问题。
+
+### 当前证据与未知项
+
+参考架构采用“工程角色根目录 + 语言生态命名 + 单一状态所有者”，不要求把 Android
+业务改写成 Flutter/Rust。本轮采用这些原则，保留 Kotlin/Compose、Gradle 和实际 native
+模块。现有历史双包根方案在本轮仅保护真实兼容标识，不再为全部内部实现保留旧品牌路径。
+迁移后架构与正式准备检查已通过；CI 初始化子模块、WebChat、Ubuntu 资产检查、
+Node 与 JVM 源码合同测试已接入实际目录。修复机械替换误入 URL、协议名及扩展提示正文
+的问题；扩展运行源码与起点一致，工程生成说明和测试路径按新目录更新。
+`libraries/terminal` 内容与 gitlink 保持
+`f260df669cda10d3ae09e60148dd128ebf808db3`，仅父仓库路径移动。
+
+### 收尾验证与保留问题（2026-10-08）
+
+- `.venv/Scripts/python.exe -B -m unittest discover -s ci/test`：416 项，0 失败，3 跳过。
+- `node --test tools/example_packages/*.test.mjs`：283 项，267 通过，16 跳过，0 失败；没有执行 `.live.mjs` 外部服务测试。
+- `npm --prefix apps/web-chat run typecheck` 与 `npm run build:webchat`：通过，构建资产同步到 Android。
+- `:app:testDebugUnitTest` 完整回归：4140 项，2 失败、6 跳过、0 错误；其中设置页过时断言已修复，
+  随后 `--tests com.kiyori.app.ai.shell.KiyoriSettingsPagesTest` 定向复验 27 项全部通过。
+  另一失败为下述未修改的基线音乐元数据问题；没有将定向复验表述为重新通过全量测试。
+- `:app:assembleDebug --no-daemon --console=plain`：最终串行构建通过，239 项任务；单一启动入口、
+  脚本代理与播放器运行库打包检查通过。APK 签名 v2 与 `zipalign -c -P 16 4` 核验通过。
+  产物为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`com.kiyori.android`、`0.1.0 (45)`、
+  arm64-v8a、minSdk 26，579804811 字节；2026-10-08 17:56:32（Asia/Shanghai）生成，
+  SHA-256 `def8c62322c56b1ce6ca4b79e03e4dd425ad2d93a3d7aa3975095f2608e8c8db`。
+- 架构、正式准备与文档检查通过；既有生产源码只变化包、导入、类型引用和四行尾随空白，资源、Manifest、随包资产保持。
+- 平台测试恢复它安装的 Application、Json 与启动时间，避免 mock 泄漏影响下载测试；测试路径及已过时的控件断言跟随实际 owner，生产 UI 不变。
+- 已确认基线问题：`BuiltInPackageMetadataContractTest` 要求所有工具描述为双语对象，
+  但 `music/help` 等既有描述是字符串。`extensions/music.js` 与随包副本相对起点逐字节不变，
+  两者 SHA-256 为 `b6350a7acadc271664bd0ba7f6e4e3b9728543e45b0e786efb47978762238afe`。
+  本轮不改变音乐文案或放宽断言；完整 JVM 不能宣称全绿，后续由音乐元数据专项补齐双语并验收。
+- 设备视觉、系统服务、插件/JNI 实际调用与数据恢复未执行，保持 `verification_pending`；不由本地检查替代。
 
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-08 Android 自有架构迁移](#2026-10-08-android-自有架构迁移)
 - [2026-09-06 仓库结构与开发规范整理](#2026-09-06-仓库结构与开发规范整理)
 - [v4 全项目重构当前计划](#v4-全项目重构当前计划)
 - [v3 历史设计与实施记录](#v3-历史设计与实施记录)
@@ -38,7 +122,7 @@ last_reviewed: 2026-09-05
 
 ## 2026-09-06 仓库结构与开发规范整理
 
-本轮起点为 `main@3bf5015b11bc7603f8ecd543cad1d05f888debc1`，父仓库与 terminal
+本轮起点为 `main@3bf5015b11bc7603f8ecd543cad1d05f888debc1`，父仓库与 libraries/terminal
 工作区均干净。范围是根目录、构建职责、工具入口、命名规范、架构检查和开发文档。
 本轮完成本地实施、验证、提交和推送；不操作设备，设备验收仍按各领域状态单独记录。
 详细盘点、取舍与验收见 [仓库规范化实施记录](23_repository_structure_and_build_logic.md)。
@@ -58,8 +142,8 @@ last_reviewed: 2026-09-05
 工作项追踪见 [v4 全域设计与实施契约](22_full_project_design_and_execution.md)。旧 M-00 至
 QD 系列记录保留为历史证据，不能把旧测试数量、APK、终端 gitlink 或阶段状态当作当前结果。
 
-本次覆盖 Kiyori 全部功能及 `terminal`，在 `main` 上执行经验证的阶段提交，最终交付到
-Kiyori 自有父子仓库 `origin/main`。旧版“不推送”“terminal 暂不纳入”“安全分支”和
+本次覆盖 Kiyori 全部功能及 `libraries/terminal`，在 `main` 上执行经验证的阶段提交，最终交付到
+Kiyori 自有父子仓库 `origin/main`。旧版“不推送”“libraries/terminal 暂不纳入”“安全分支”和
 “迁移前后必须同步上游”不再适用。保留选择性上游维护，功能同步不与本次重构混合。
 应用未发布，但 `com.kiyori` 身份、签名、当前数据、备份、外部协议和离线功能保持不变。
 
@@ -80,7 +164,7 @@ Kiyori 自有父子仓库 `origin/main`。旧版“不推送”“terminal 暂�
 | E-01 | 构建输入/生成出口唯一，可复现；必要模块隔离有收益依据 | 已有输入与包体盘点；任务实现及各工具链待治理 |
 | F-01 | 资源/并发/缓存缺陷闭环，性能与包体同口径对比 | 基线 APK 483709823 bytes；运行性能待设备，不以构建时间代替 |
 | G-01 | 文档权威收束、兼容/依赖对账、全项目检查及最终 APK | 子模块 Markdown 误报已修复，本地全仓断链 1→0、299 Python、Debug/APK 通过；最终权威整理和全域总回归继续实施 |
-| G-02 | 精确交付审计、父子 main 推送、local/tracking/remote ref 一致 | 待 G-01；terminal 有修改先交付子仓库 |
+| G-02 | 精确交付审计、父子 main 推送、local/tracking/remote ref 一致 | 待 G-01；libraries/terminal 有修改先交付子仓库 |
 | G-03 | 设备/性能/数据恢复验收 | verification_pending；无设备操作授权 |
 
 当前执行顺序：完成 A/B 设计记录，解决 C-01/C-02 代表链，然后依赖拓扑推进 C-03 与全部 D
@@ -88,7 +172,7 @@ Kiyori 自有父子仓库 `origin/main`。旧版“不推送”“terminal 暂�
 测试依据；范围内已确认缺陷不能移到“以后优化”以关闭工作项。
 
 当前观察（2026-09-05 续接批次）：父 `main@21ab6afa38a18053f50b669f6e071622363caea9`
-与本地 `origin/main` 分歧为 0/0，terminal 工作树干净。续接时父仓已有 PackageManager
+与本地 `origin/main` 分歧为 0/0，libraries/terminal 工作树干净。续接时父仓已有 PackageManager
 代际、稳定标识快照和三份文档共五个跟踪文件修改及一个未跟踪测试，均保留并复核；本轮
 继续本地修改与验证；当前用户已授权本轮提交推送。上轮仅检查源码的刷新测试已补为行为与接线测试，
 外部缓存/registry 发布纳入同一锁，入队前登记请求，主动缓存失效推进代际。相关 JVM 12/12、
@@ -133,7 +217,7 @@ Operit 标识用于准确表达 AI 子系统来源、外部生态或运行时兼
 - 必须保留当前开发数据
 - 后续继续同步 Operit AI
 - 首阶段不修改 Gradle `namespace`
-- terminal 暂不纳入
+- libraries/terminal 暂不纳入
 - 正式实施时允许本地安全分支、里程碑提交和 Git bundle
 - 不推送远端
 - 备份范围是 `D:\10_Project\Kiyori` 当前仓库、本地未提交文件、必要私有开发配置和基线 APK
@@ -149,7 +233,7 @@ Operit 标识用于准确表达 AI 子系统来源、外部生态或运行时兼
 实施前源码基线为 `main@62464b05`，与 `origin/main` 一致；当前 `main` 已通过已审计的本地
 里程碑提交向前推进，`origin/main` 仍未改变且没有执行推送。M-01 只在原包内完成
 `OperitApplication -> KiyoriApplication` 纯改名，G-00 与后续加固门禁、测试和恢复证据已落地。
-`terminal` gitlink 始终为 `8d5c2c22`，`tools/hotbuild/OperitNightlyRelease` 始终保持未初始化状态。
+`libraries/terminal` gitlink 始终为 `8d5c2c22`，`tools/hotbuild/upstream-release` 始终保持未初始化状态。
 
 主应用在 `com.ai.assistance.operit` 下约有 1146 个 Kotlin/Java 文件，一级分布为：
 
@@ -202,9 +286,9 @@ Android 组件名、ToolPkg Java bridge、脚本示例和上游补丁路径。�
 ## 目标结构概览
 
 ```text
-app/src/main/java/
+apps/android/src/main/java/
 ├── com/kiyori/
-│   ├── app/
+│   ├── apps/android/
 │   ├── capability/
 │   ├── design/
 │   ├── feature/
@@ -345,7 +429,7 @@ Activity 持有的状态 owner，并保持 request ID 不匹配时不消费、�
 ARCH030、Python `131/131` 与 3 条新 JVM 合同测试通过；完整 JVM、formal readiness 和
 Debug APK 封板均通过。完整 JVM 为 `778/778`，APK SHA-256 为
 `3C0FA7301EF846C90D24CCCB0A4A0492D3A2E7374F9B24182640B17A89423F96`。当前进入
-M-04D2，仅提取纯 Intent decoder；namespace、数据、协议、UI 行为、功能、terminal 和
+M-04D2，仅提取纯 Intent decoder；namespace、数据、协议、UI 行为、功能、libraries/terminal 和
 设备均未改变或操作。
 M-04D2 已把所有 long/string/parcelable/data payload 读取、action 优先级、OAuth/route/
 Browser/share 分类移动到 `com.kiyori.app.startup.KiyoriMainIntentDecoder`，并让

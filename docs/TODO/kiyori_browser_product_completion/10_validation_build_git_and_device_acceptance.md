@@ -7,7 +7,7 @@
 3. `git diff --check`
 4. 必要的 Kotlin 编译或 Android 单元测试
 5. `\.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`
-6. 核对 `app/build/outputs/apk/debug/app-debug.apk`
+6. 核对 `apps/android/build/outputs/apk/debug/app-debug.apk`
 
 阶段 8 与阶段 9 必须分别完成以上六项。阶段 8 的 APK、native 清单和日记事件稳定后才允许开始阶段 9；
 最终构建不得用阶段 8 制品冒充。

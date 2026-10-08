@@ -1,0 +1,125 @@
+package com.kiyori.feature.chat.components
+
+import com.ai.assistance.operit.data.model.ChatHistory
+import com.kiyori.data.repository.ChatOrderChangedException
+import com.kiyori.data.repository.applyChatOrderMove
+import com.kiyori.feature.chat.viewmodel.ChatHistoryDisplayMode
+import org.junit.Assert.*
+import org.junit.Test
+
+class ChatHistoryPresentationTest {
+    private fun chat(id: String, group: String? = "work", card: String? = null, pinned: Boolean = false) =
+        ChatHistory(id = id, title = id, messages = emptyList(), group = group,
+            characterCardName = card, pinned = pinned)
+
+    private val a = chat("a")
+    private val other = chat("other", "other")
+    private val hidden = chat("hidden")
+    private val b = chat("b")
+    private val all = listOf(a, other, hidden, b)
+
+    @Test fun movingUpUsesSameFolderAndPreservesOtherRows() {
+        val move = historyMenuMove(b, listOf(a, other, b), all,
+            ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.UP)!!
+        assertEquals("a", move.anchor!!.id)
+        val result = applyChatOrderMove(all, move)
+        assertEquals(listOf("b", "a", "other", "hidden"), result.map { it.id })
+        assertEquals("work", result.first().group)
+    }
+
+    @Test fun bottomUsesFullBucketIncludingSearchHiddenTail() {
+        val move = historyMenuMove(a, listOf(a, hidden), all,
+            ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.BOTTOM)!!
+        assertEquals("b", move.anchor!!.id)
+        assertEquals(listOf("other", "hidden", "b", "a"), applyChatOrderMove(all, move).map { it.id })
+    }
+
+    @Test fun firstAndLastRowsDisableOnlyRelevantDirections() {
+        assertNull(historyMenuMove(a, all, all, ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.UP))
+        assertNull(historyMenuMove(b, all, all, ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.DOWN))
+        assertNull(historyMenuMove(b, all, all, ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.BOTTOM))
+        assertNotNull(historyMenuMove(a, all, all, ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.DOWN))
+    }
+
+    @Test fun pinBucketsNeverCrossOrImplicitlyUnpin() {
+        val pinned = a.copy(pinned = true)
+        val values = listOf(pinned, hidden, b)
+        HistoryMenuMove.entries.forEach {
+            assertNull(historyMenuMove(pinned, values, values, ChatHistoryDisplayMode.BY_FOLDER, it))
+        }
+        val anotherPin = b.copy(pinned = true)
+        val move = historyMenuMove(pinned, listOf(pinned, anotherPin), listOf(pinned, anotherPin, hidden),
+            ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.BOTTOM)!!
+        assertTrue(applyChatOrderMove(listOf(pinned, anotherPin, hidden), move).first { it.id == a.id }.pinned)
+    }
+
+    @Test fun characterBucketsRespectGroupIdOverLegacyCardName() {
+        val target = a.copy(characterGroupId = "team", characterCardName = "legacy")
+        val same = b.copy(characterGroupId = "team")
+        val different = hidden.copy(characterCardName = "legacy")
+        val values = listOf(target, same, different)
+        val move = historyMenuMove(target, values, values,
+            ChatHistoryDisplayMode.BY_CHARACTER_CARD, HistoryMenuMove.BOTTOM)!!
+        assertEquals(same.id, move.anchor!!.id)
+        assertEquals("team", move.targetCharacterGroupId)
+        assertEquals("legacy", move.targetCardName)
+    }
+
+    @Test fun folderModeDoesNotChangeCharacterBinding() {
+        val target = a.copy(characterCardName = "one")
+        val anchor = b.copy(characterCardName = "two")
+        val values = listOf(target, anchor)
+        val move = historyMenuMove(target, values, values,
+            ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.DOWN)!!
+        assertEquals("one", applyChatOrderMove(values, move).last().characterCardName)
+        assertNull(historyMenuMove(target, values, values,
+            ChatHistoryDisplayMode.BY_CHARACTER_CARD, HistoryMenuMove.DOWN))
+    }
+
+    @Test fun stalePinSnapshotCannotOverwriteConcurrentMutation() {
+        val move = historyMenuMove(a, all, all, ChatHistoryDisplayMode.BY_FOLDER, HistoryMenuMove.BOTTOM)!!
+        assertThrows(ChatOrderChangedException::class.java) {
+            applyChatOrderMove(listOf(a.copy(pinned = true)) + all.drop(1), move)
+        }
+    }
+
+    @Test fun deletedTargetHasNoMove() {
+        HistoryMenuMove.entries.forEach {
+            assertNull(historyMenuMove(a, all.drop(1), all.drop(1), ChatHistoryDisplayMode.BY_FOLDER, it))
+        }
+    }
+
+    @Test fun dragRejectsCrossingPinnedBoundaryButAllowsOtherFolder() {
+        val pinned = a.copy(pinned = true)
+        assertFalse(isHistoryDragPositionValid(listOf(b, pinned), a.id, ChatHistoryDisplayMode.BY_FOLDER))
+        assertFalse(isHistoryDragPositionValid(listOf(b, pinned), b.id, ChatHistoryDisplayMode.BY_FOLDER))
+        assertTrue(isHistoryDragPositionValid(listOf(pinned, b), a.id, ChatHistoryDisplayMode.BY_FOLDER))
+        assertTrue(isHistoryDragPositionValid(listOf(other, pinned, b), a.id, ChatHistoryDisplayMode.BY_FOLDER))
+    }
+
+    @Test fun dragBoundaryRespectsCharacterDisplayMode() {
+        val values = listOf(a.copy(characterCardName = "one"), b.copy(characterCardName = "two", pinned = true))
+        assertTrue(isHistoryDragPositionValid(values, b.id, ChatHistoryDisplayMode.BY_CHARACTER_CARD))
+        assertFalse(isHistoryDragPositionValid(values, b.id, ChatHistoryDisplayMode.BY_FOLDER))
+        assertFalse(isHistoryDragPositionValid(values, "missing", ChatHistoryDisplayMode.BY_FOLDER))
+    }
+
+    @Test fun userGroupNamesCannotCollideWithSentinelsOrSeparators() {
+        val keys = listOf(
+            historyGroupKey(null, null), historyGroupKey(null, "ungrouped"),
+            historyGroupKey("all", null), historyGroupKey("a::b", "c"),
+            historyGroupKey("a", "b::c"), historyGroupKey(null, ""),
+            historyGroupKey("", null),
+        )
+        assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test fun searchExpandsWithoutChangingSavedCollapsePreference() {
+        val collapsed = setOf("folder")
+        assertFalse(isHistorySectionExpanded("folder", collapsed, ""))
+        assertTrue(isHistorySectionExpanded("folder", collapsed, "needle"))
+        assertFalse(isHistorySectionExpanded("folder", collapsed, "  "))
+        assertTrue(isHistorySectionExpanded("other", collapsed, ""))
+        assertEquals(setOf("folder"), collapsed)
+    }
+}

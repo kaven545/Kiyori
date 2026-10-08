@@ -9,7 +9,7 @@
 5. `KiyoriShellStateTest`
 6. `WebSessionBrowserChromeLayoutTest`
 7. `./gradlew :app:assembleDebug --no-daemon --console=plain`
-8. 核验 `app/build/outputs/apk/debug/app-debug.apk` 的时间、大小、SHA-256、package、version 和 zip alignment
+8. 核验 `apps/android/build/outputs/apk/debug/app-debug.apk` 的时间、大小、SHA-256、package、version 和 zip alignment
 
 ## 静态审计
 
@@ -68,7 +68,7 @@
 - 主题切换实现阶段的 `KiyoriThemeTest`、`KiyoriSoftwareHomeSearchTest`、`KiyoriShellStateTest`、`WebSessionBrowserChromeLayoutTest`：`45/45` 通过
 - 图标与四行菜单迭代的 `KiyoriSoftwareHomeSearchTest`、`WebSessionBrowserChromeLayoutTest`：`14/14` 通过
 - `:app:assembleDebug`：`BUILD SUCCESSFUL in 35s`
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 元数据：`com.kiyori`，`45 / 0.1.0`，`minSdk 26`，`targetSdk 34`，`arm64-v8a`
 - 大小、时间与 SHA-256：`449500501` 字节，`2026-07-26 01:15:15 +08:00`，`88779DDF0C88C2D55C1B94EACC407334D5438531B7A289BBB753412A9B4158C3`
 - 签名：Android Debug V2 签名通过

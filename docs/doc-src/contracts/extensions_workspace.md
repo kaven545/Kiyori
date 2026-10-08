@@ -74,9 +74,9 @@ XLSX 通过 `xlsx_format.print_setup` 显式设置打印区、纸张、方向与
 ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式系统字体先解析文件，
 未知或无法嵌入时给出输入/格式错误，不静默换字体。
 
-参数与制作流程见随包 [PPT 指引](../../../examples/office_suite/skills/kiyori-pptx/SKILL.md)、
-[Word 指引](../../../examples/office_suite/skills/kiyori-docx/SKILL.md)、
-[通用指引](../../../examples/office_suite/skills/kiyori-office-core/SKILL.md)；
+参数与制作流程见随包 [PPT 指引](../../../extensions/office_suite/skills/kiyori-pptx/SKILL.md)、
+[Word 指引](../../../extensions/office_suite/skills/kiyori-docx/SKILL.md)、
+[通用指引](../../../extensions/office_suite/skills/kiyori-office-core/SKILL.md)；
 验收证据与设备边界见 [办公套件专项](../../TODO/office_document_suite/index.md)。
 
 ## Registry 与执行上下文
@@ -228,7 +228,7 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - 手机只有收到专用认证探测的明确成功才显示已连接；HTTPS 使用协议默认端口，支持反向代理路径前缀。
 - Windows 请求禁用重定向、共享 Cookie 和连接恢复重试。传输丢失报告未知提交状态，不自动重做文件或命令操作。
 - 文件移动/复制拒绝覆盖；写入先完成临时文件再发布，Windows 已有文件使用保留 ACL 的系统替换。
-- 具体接口、安装、局域网/FRP 配置、限制与升级见 [PC Agent 指南](../../../examples/windows_control/resources/pc_agent/kiyori-pc-agent/README.md)。
+- 具体接口、安装、局域网/FRP 配置、限制与升级见 [PC Agent 指南](../../../extensions/windows_control/resources/pc_agent/kiyori-pc-agent/README.md)。
 
 ## OpenAI 搜索
 

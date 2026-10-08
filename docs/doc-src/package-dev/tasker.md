@@ -77,6 +77,6 @@ await Tools.Tasker.triggerEvent({
 
 ## 相关文件
 
-- `examples/types/tasker.d.ts`
-- `examples/types/index.d.ts`
+- `extensions/types/tasker.d.ts`
+- `extensions/types/index.d.ts`
 - `docs/doc-src/package-dev/index.md`

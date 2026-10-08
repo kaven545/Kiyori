@@ -54,5 +54,5 @@ For_Agent: ToolPkg AssemblyScript WASM 企业核心模块接入记录
    - 提供 `src/main.ts`
    - 提供 `asconfig.json`
    - 提供 manifest 示例和打包脚本
-   - 示例位置：`examples/toolpkg_wasm_demo`
+   - 示例位置：`extensions/toolpkg_wasm_demo`
    - [DONE]

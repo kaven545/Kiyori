@@ -20,7 +20,7 @@ M-02 只收口以下四类全局访问，不移动 `KiyoriApplication`：
 3. 进程启动时间
 4. 主进程初始化请求
 
-当前 `KiyoriApplication` 在 `app/src/main/java` 中共有 42 次符号出现，分布在
+当前 `KiyoriApplication` 在 `apps/android/src/main/java` 中共有 42 次符号出现，分布在
 Application 自身和 13 个直接消费者。外部消费者中：
 
 - 10 个文件读取 Application context 或字符串资源
@@ -71,13 +71,13 @@ Open questions: 无实质歧义
 - origin/main 本地与远端：`62464b054f6de00b70c5596295bc216eb8edf63d`
 - ahead/behind：`14/0`
 - 工作树与索引：clean
-- terminal gitlink：`8d5c2c224317c0176c14520facbb202a8be5993f`
-- `tools/hotbuild/OperitNightlyRelease`：仍未初始化
+- libraries/terminal gitlink：`8d5c2c224317c0176c14520facbb202a8be5993f`
+- `tools/hotbuild/upstream-release`：仍未初始化
 - bundle：`Kiyori-final-176f803e.bundle`（M-02 当时的仓库外回滚点，已于 2026-09-17 随备份根一并删除）
 - bundle：58 refs、complete history、`git bundle verify` 通过（2026-08-01 观察）
 - 该 bundle 的 `refs/heads/main` `176f803e` 已确认是当前 `origin/main` 的祖先，历史由仓库本身持有
 - 基线 APK：
-  `app/build/outputs/apk/debug/app-debug.apk`
+  `apps/android/build/outputs/apk/debug/app-debug.apk`
 - 基线 APK：467750448 bytes，SHA-256
   `B90852255517C003CAFBDC32E28E624D379D88397CBE6D2B7DAAB8BD2BB51D4A`
 
@@ -114,16 +114,16 @@ M-02 必须保持这一相对顺序。新的 context、Json 和启动时间合�
 
 | 当前路径 | 当前职责 | M-02 处理 |
 | --- | --- | --- |
-| `app/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt` | 唯一 Android Application；持有 `instance`、`json`、`appStartupTimeMs`、初始化锁与实现 | 保留路径；移除三个 companion 全局值与无消费者的 `globalImageLoader`；在原时序安装三个窄平台值；实现主初始化接口；初始化方法体、锁、flags、线程和异常路径不改 |
+| `apps/android/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt` | 唯一 Android Application；持有 `instance`、`json`、`appStartupTimeMs`、初始化锁与实现 | 保留路径；移除三个 companion 全局值与无消费者的 `globalImageLoader`；在原时序安装三个窄平台值；实现主初始化接口；初始化方法体、锁、flags、线程和异常路径不改 |
 
 新增四个窄职责文件：
 
 | 目标路径 | 唯一职责 | 生命周期与可见性 |
 | --- | --- | --- |
-| `app/src/main/java/com/kiyori/platform/android/ApplicationContextAccess.kt` | 暴露当前进程的 `applicationContext` | `Application.onCreate()` 早期安装；每个进程独立；安装前访问继续以未初始化错误失败 |
-| `app/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt` | 暴露当前进程唯一全局 `Json` | 仍由 Application 使用相同配置创建并安装；不创建第二 Json owner |
-| `app/src/main/java/com/kiyori/platform/lifecycle/ApplicationStartupTime.kt` | 暴露当前进程启动 epoch milliseconds | 初始值仍为 `0L`；`onCreate()` 使用当前同一时间点记录 |
-| `app/src/main/java/com/kiyori/platform/lifecycle/MainApplicationInitialization.kt` | 定义首屏必需初始化与完整主进程初始化请求 | `KiyoriApplication` 是真实实现；Activity/Service 只依赖接口；不持有第二 Application 引用 |
+| `apps/android/src/main/java/com/kiyori/platform/android/ApplicationContextAccess.kt` | 暴露当前进程的 `applicationContext` | `Application.onCreate()` 早期安装；每个进程独立；安装前访问继续以未初始化错误失败 |
+| `apps/android/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt` | 暴露当前进程唯一全局 `Json` | 仍由 Application 使用相同配置创建并安装；不创建第二 Json owner |
+| `apps/android/src/main/java/com/kiyori/platform/lifecycle/ApplicationStartupTime.kt` | 暴露当前进程启动 epoch milliseconds | 初始值仍为 `0L`；`onCreate()` 使用当前同一时间点记录 |
+| `apps/android/src/main/java/com/kiyori/platform/lifecycle/MainApplicationInitialization.kt` | 定义首屏必需初始化与完整主进程初始化请求 | `KiyoriApplication` 是真实实现；Activity/Service 只依赖接口；不持有第二 Application 引用 |
 
 禁止创建统一的 `KiyoriPlatform`、`ApplicationServices`、类型到实例的 Map、按 key/class
 解析的注册表或其他 Service Locator。
@@ -189,14 +189,14 @@ Application companion 全局状态，并保证未来 Operit AI 只能依赖稳�
 
 M-02 不修改：
 
-- `app/src/main/AndroidManifest.xml`
-- `app/lint-baseline.xml`
+- `apps/android/src/main/AndroidManifest.xml`
+- `apps/android/lint-baseline.xml`
 - Gradle namespace、application ID、version、依赖与模块
 - AIDL、JNI、native、ProGuard/R8、Room、ObjectBox、WorkManager worker/scheduler
 - DataStore、SharedPreferences、数据库、备份格式与公共目录
 - `OperitApp`、主题、Pager、Back、抽屉、Browser、Player、设置 UI
-- `terminal` 内容与 gitlink
-- `tools/hotbuild/OperitNightlyRelease`
+- `libraries/terminal` 内容与 gitlink
+- `tools/hotbuild/upstream-release`
 
 现有 snapshot 必须保持逐项不变：
 
@@ -285,7 +285,7 @@ M-02 进入 active 状态，直到四个文件与全部消费者闭合前明确�
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 大小：469854720 bytes
   - SHA-256：`F63AEFAADA4C712AFBD3FDE4D851490058D0A8E0E799C8104ACD13516F209DC9`
   - package：`com.kiyori`
@@ -298,7 +298,7 @@ M-02 进入 active 状态，直到四个文件与全部消费者闭合前明确�
   - arm64 native entries：53
   - Android Debug V2 签名：通过
   - 16 KB zipalign：`Verification successful`
-- Manifest、Gradle、stable/persistence/native/IPC snapshot、terminal 和远端均未修改。
+- Manifest、Gradle、stable/persistence/native/IPC snapshot、libraries/terminal 和远端均未修改。
 - 未提交、未推送、未操作手机、模拟器或 ADB。
 
 ## 停止条件
@@ -313,7 +313,7 @@ M-02 进入 active 状态，直到四个文件与全部消费者闭合前明确�
 - 独立进程开始执行主进程初始化
 - 13 个消费者之外出现无法解释的 concrete Application 依赖
 - stable/persistence/native/IPC/critical snapshot 漂移
-- terminal gitlink 或内容变化
+- libraries/terminal gitlink 或内容变化
 - architecture、formal、测试、构建或 APK 审计失败且不能在 M-02 根因范围内修复
 
 ## 反向审查
@@ -328,5 +328,5 @@ M-02 封板前逐项回答：
 6. `com.ai.assistance.operit` 是否只导入 `com.kiyori.platform` 合同，不导入 app 实现？
 7. 当前没有消费者的全局 Json 是否保持相同配置和进程初始化时机？
 8. 是否出现第二 Context、第二 Json、第二初始化 coordinator 或通用 locator？
-9. Manifest、数据、协议、WorkManager、AIDL、JNI、native 和 terminal 是否零变化？
+9. Manifest、数据、协议、WorkManager、AIDL、JNI、native 和 libraries/terminal 是否零变化？
 10. 最近恢复点是否仍能还原 `main@176f803e`？

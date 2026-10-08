@@ -81,10 +81,10 @@ await canvas.release();
 
 - `JimpWrapper` 背后是桥接对象，使用完后尽量调用 `release()`。
 - 输入是 Base64，不是文件路径；如果你手头是文件，可以先配合 `Tools.Files.readBinary()` 获取内容。
-- 文档只覆盖 `examples/types/jimp.d.ts` 里明确声明的方法，不应假设存在完整版 Jimp 的所有 API。
+- 文档只覆盖 `extensions/types/jimp.d.ts` 里明确声明的方法，不应假设存在完整版 Jimp 的所有 API。
 
 ## 相关文件
 
-- `examples/types/jimp.d.ts`
-- `examples/types/files.d.ts`
-- `examples/types/index.d.ts`
+- `extensions/types/jimp.d.ts`
+- `extensions/types/files.d.ts`
+- `extensions/types/index.d.ts`

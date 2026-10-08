@@ -9,7 +9,7 @@ last_reviewed: 2026-07-15
 
 # 步骤 1：协议版本门禁 [DONE]
 
-[返回总计划](./index.md)
+[返回总计划](index.md)
 
 ## 旧实现情况
 
@@ -27,10 +27,10 @@ last_reviewed: 2026-07-15
 
 ## 修改作用域
 
-- `app/src/main/java/com/ai/assistance/operit/data/preferences/AgreementPreferences.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/AgreementScreen.kt`
-- `app/src/main/res/values*/strings.xml`
+- `apps/android/src/main/java/com/kiyori/data/preferences/AgreementPreferences.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt`
+- `apps/android/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/AgreementScreen.kt`
+- `apps/android/src/main/res/values*/strings.xml`
 
 ## 验收
 

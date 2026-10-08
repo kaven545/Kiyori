@@ -19,7 +19,7 @@ date: 2026-07-29
 - 本地验证（2026-09-11）：`git diff --check` 通过，文档检查 516 文件、0 问题；
   `:app:assembleDebug --no-daemon --console=plain` 成功（1m49s，238 tasks）。单 launcher、
   脚本代理及播放器打包、APK V2 单签名与 16 KB ZIP 对齐通过。未额外运行单元测试、Lint 或 Release。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，时间 2026-09-11 03:54:50（Asia/Shanghai），
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，时间 2026-09-11 03:54:50（Asia/Shanghai），
   488231589 字节，`com.kiyori / 45 / 0.1.0 / arm64-v8a`，SHA-256
   `56FB34AACC91A102CFD1AAADE95560A6A16A4CEB8C412A7D6DFE37F85EE6819A`。
 
@@ -122,7 +122,7 @@ date: 2026-07-29
 - [DONE] 定向测试 `58/58`、资源/Kotlin 编译、formal readiness、差异检查和 Debug APK 核验通过
 - [PENDING] 目标设备浅深色、窄屏徽标间距、五入口最终尺寸和弹性动效验收
 
-本轮 Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `482617522` 字节，
+本轮 Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `482617522` 字节，
 SHA-256 `22C6A2D7A20D28038DB8B549826F56CA7871F18E79D6748F7D4310FC358AC15A`；包名
 `com.kiyori`、版本 `45 / 0.1.0`，Android Debug V2 签名和 16 KB ZIP 对齐通过。
 
@@ -136,7 +136,7 @@ SHA-256 `22C6A2D7A20D28038DB8B549826F56CA7871F18E79D6748F7D4310FC358AC15A`；包
   `:app:compileDebugKotlin`
 - [DONE] architecture `PASS (phase=m03)`、architecture 单元测试 `109/109`、
   formal readiness、`git diff --check` 和规定 Debug APK 构建通过
-- [DONE] 最终 Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+- [DONE] 最终 Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   `472553854` bytes，SHA-256
   `8C08C8D7150BBDB56EE1018BFE1C24FDB07C70F453A3F0AB9ABA74DF267A87E1`；
   `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 launcher、arm64-only、Android
@@ -163,7 +163,7 @@ SHA-256 `22C6A2D7A20D28038DB8B549826F56CA7871F18E79D6748F7D4310FC358AC15A`；包
 - [DONE] `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 1m 31s`，233 个任务零失败，`:app:verifyDebugPlayerRuntimePackaging`
   通过
-- [DONE] Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小
+- [DONE] Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小
   `474822245` 字节，SHA-256
   `10D24B77EAA2D4776E130DBB603D7352221F56BC667605C2537A6B648D49BB71`
 - [DONE] APK 为 `com.kiyori`、`45 / 0.1.0`、min 26、target 34、compile 36、

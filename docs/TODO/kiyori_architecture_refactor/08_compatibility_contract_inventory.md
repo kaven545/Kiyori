@@ -47,8 +47,8 @@ last_reviewed: 2026-07-31
 | Gradle namespace | `com.ai.assistance.operit` | `FROZEN` in phase 1 | 首阶段不改；未来单独 RFC |
 | versionCode | `45` | `FROZEN` per milestone | 重构里程碑不调整 |
 | versionName | `0.1.0` | `FROZEN` per milestone | 不把架构提交伪装成产品发布 |
-| terminal gitlink | `8d5c2c224317c0176c14520facbb202a8be5993f` | `FROZEN` | 本轮不初始化、不修改、不进入提交 |
-| `com.ai.assistance.operit.terminal` | terminal compatibility package | `FROZEN` | 本轮不纳入 |
+| libraries/terminal gitlink | `8d5c2c224317c0176c14520facbb202a8be5993f` | `FROZEN` | 本轮不初始化、不修改、不进入提交 |
+| `com.ai.assistance.operit.terminal` | libraries/terminal compatibility package | `FROZEN` | 本轮不纳入 |
 
 ## Room、ObjectBox 与备份
 
@@ -65,7 +65,7 @@ last_reviewed: 2026-07-31
 | backup directories | `Download/Kiyori/backup/*` | `FROZEN` | directory inventory |
 
 raw snapshot 当前覆盖 `files`、`external_files`、`shared_prefs`、`datastore` 和 `databases`，
-但默认排除部分缓存、模型索引和 terminal 数据。若未来单独执行应用数据迁移，
+但默认排除部分缓存、模型索引和 libraries/terminal 数据。若未来单独执行应用数据迁移，
 `Download/Kiyori` 必须作为独立范围处理，不能把 raw snapshot 误称为完整应用数据备份。
 方案 v3 当前只保护仓库和本机开发状态，不执行该迁移。
 
@@ -210,7 +210,7 @@ M-05E 已建立 `com.kiyori.platform.storage.KiyoriPaths` 作为唯一真实路�
 可以改名的纯内部类必须先证明没有：
 
 - `@SerialName` 或 class discriminator 依赖
-- examples/assets Java bridge 依赖
+- extensions/assets Java bridge 依赖
 - JSON fixture FQCN
 - ProGuard/R8 keep 依赖
 - WorkManager/Android reflection 依赖

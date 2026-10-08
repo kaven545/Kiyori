@@ -1,1 +1,1 @@
-31E5BF4F3B5A5A4AD3237C4A9ABCCA07D7A562C48CA29FE31648E0566D02090A	app/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt
+31E5BF4F3B5A5A4AD3237C4A9ABCCA07D7A562C48CA29FE31648E0566D02090A	apps/android/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt

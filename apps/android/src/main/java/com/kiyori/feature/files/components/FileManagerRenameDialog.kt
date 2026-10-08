@@ -1,0 +1,53 @@
+package com.kiyori.feature.files.components
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.kiyori.feature.files.models.FileManagerRenameState
+import com.kiyori.feature.files.models.fileManagerNameError
+
+@Composable
+fun FileManagerRenameDialog(state: FileManagerRenameState, onChange: (String) -> Unit,
+    onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val request = state.request ?: return
+    val validation = fileManagerNameError(state.newName)
+    AlertDialog(
+        onDismissRequest = { if (!state.running) onDismiss() },
+        properties = DialogProperties(dismissOnBackPress = !state.running, dismissOnClickOutside = false),
+        title = { Text("重命名项目") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FileManagerLocationCard("所在目录", request.location)
+                SelectionContainer { Text("原名称：${request.name}") }
+                OutlinedTextField(value = state.newName, onValueChange = onChange,
+                    label = { Text("新名称（保留需要的扩展名）") }, singleLine = true,
+                    enabled = !state.running && !state.unknown,
+                    isError = state.error != null || validation != null,
+                    supportingText = { Text(state.error ?: validation ?: "已有同名项目不会被替换") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        if (!state.running && !state.unknown && validation == null && state.newName != request.name) onConfirm()
+                    }),
+                    modifier = Modifier.fillMaxWidth())
+                if (state.running) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm, enabled = !state.running && !state.unknown && validation == null && state.newName != request.name) {
+                Text(if (state.running) "正在重命名…" else "重命名")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !state.running) { Text(if (state.unknown) "关闭并检查目录" else "取消") }
+        },
+    )
+}

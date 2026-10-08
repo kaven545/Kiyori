@@ -1,5 +1,7 @@
 package com.ai.assistance.shower.device;
 
+
+
 public final class DisplayInfo {
     private final int displayId;
     private final Size size;

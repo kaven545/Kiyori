@@ -44,14 +44,14 @@ def main() -> int:
         "--apk",
         type=Path,
         default=None,
-        help="APK to inspect (defaults to app/build/outputs/apk/debug/app-debug.apk)",
+        help="APK to inspect (defaults to apps/android/build/outputs/apk/debug/app-debug.apk)",
     )
     args = parser.parse_args()
 
     repository = args.repository.resolve()
-    apk = (args.apk or repository / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk").resolve()
-    source_asset = repository / "terminal" / "src" / "main" / "assets" / CURRENT_NAME
-    manifest = repository / "terminal" / "src" / "main" / "assets" / MANIFEST_NAME
+    apk = (args.apk or repository / "apps/android" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk").resolve()
+    source_asset = repository / "libraries/terminal" / "src" / "main" / "assets" / CURRENT_NAME
+    manifest = repository / "libraries/terminal" / "src" / "main" / "assets" / MANIFEST_NAME
 
     if not apk.is_file():
         raise SystemExit(f"Debug APK is missing: {apk}")

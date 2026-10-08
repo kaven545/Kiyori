@@ -54,7 +54,7 @@ async function invokePackage(packageId, toolName, params, plannedResponses = [],
             warn: () => {},
         },
     });
-    const source = await readFile(path.join(REPOSITORY_ROOT, "examples", `${packageId}.js`), "utf8");
+    const source = await readFile(path.join(REPOSITORY_ROOT, "extensions", `${packageId}.js`), "utf8");
     new vm.Script(source, { filename: `${packageId}.js` }).runInContext(context);
 
     const exportedTool = context.exports[toolName];

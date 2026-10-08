@@ -61,7 +61,7 @@ Responses 状态机和同一条消息错误链推进。不得创建第二套执�
 - [x] 消息最终 owner 在写 `Completed` 前重建并验证最终正文；共享流零 chunk 或空白正文以
   `AI_STREAM_EMPTY_TERMINATION` 失败，普通异常在 cleanup 后继续保持 Error
 - [x] 普通发送退出时必须命中完成、失败或取消终态；缺失终态以
-  `AI_TURN_TERMINAL_MISSING` 显示错误，并记录结构化 `turn terminal`
+  `AI_TURN_TERMINAL_MISSING` 显示错误，并记录结构化 `turn libraries/terminal`
 - [x] 目标设备首包前 502 已证明异常到达 `provider_failure` 终态；`ChatServiceCore` 的消息
   错误回调现写入主界面共享 `UiStateDelegate.errorMessage`，并由 `ErrorDialog` 展示，不再
   只记录日志

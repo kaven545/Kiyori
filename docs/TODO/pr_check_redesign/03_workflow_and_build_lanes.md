@@ -30,7 +30,7 @@ PR 只产生一个 `Candidate checks` job，并按作用域顺序执行：
 - ToolPkg 使用 `tools/example_packages/sync_example_packages.py`
 - WASM ToolPkg 按独立 lockfile 执行 AssemblyScript、TypeScript 和归档构建
 - ToolPkg manifest 声明的入口和 WASM 文件必须存在、非空并实际写入归档
-- GitHub TypeScript 示例必须重建且与提交的 `examples/github.js` 一致
+- GitHub TypeScript 示例必须重建且与提交的 `extensions/github.js` 一致
 - YAML 使用 AST 语法解析和 actionlint，合法标量不会触发对象反序列化误报
 - 可信 Android 构建按事件隔离并发，并在 Gradle 前强制校验 OAuth 输入
 - Gradle Wrapper 下载内容必须匹配 Gradle 8.13 官方 SHA-256

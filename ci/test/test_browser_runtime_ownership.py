@@ -12,8 +12,7 @@ from check_architecture_boundaries import check_browser_runtime_owner  # noqa: E
 
 
 RUNTIME_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/"
-    "StandardBrowserSessionTools.kt"
+    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardBrowserSessionTools.kt'
 )
 SHARED_RUNTIME = """
 class StandardBrowserSessionTools private constructor(context: Application) {
@@ -36,7 +35,7 @@ class BrowserRuntimeOwnershipTest(unittest.TestCase):
             path = root / RUNTIME_PATH
             path.parent.mkdir(parents=True)
             path.write_text(runtime, encoding="utf-8")
-            (root / "app/src/main/java/DownloadDrawer.kt").write_text(
+            (root / "apps/android/src/main/java/DownloadDrawer.kt").write_text(
                 consumer, encoding="utf-8",
             )
             errors: list[str] = []

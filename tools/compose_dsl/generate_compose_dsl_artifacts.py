@@ -2077,10 +2077,10 @@ def main() -> None:
     all_params.update(base_params)
     all_params.update(extra_params)
 
-    ts_output = ROOT / "examples" / "types" / "compose-dsl.material3.generated.d.ts"
+    ts_output = ROOT / "extensions" / "types" / "compose-dsl.material3.generated.d.ts"
     kt_output = (
         ROOT
-        / "app"
+        / "apps/android"
         / "src"
         / "main"
         / "java"
@@ -2095,7 +2095,7 @@ def main() -> None:
     )
     kt_renderers_output = (
         ROOT
-        / "app"
+        / "apps/android"
         / "src"
         / "main"
         / "java"

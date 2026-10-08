@@ -455,7 +455,7 @@ settingsSession = {
   `errors=0 / warnings=0` 和 `git diff --check` 通过；
 - `:app:assembleDebug --no-daemon --console=plain` 为
   `232 actionable tasks: 23 executed, 209 up-to-date`，零失败；
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`494168730` bytes，
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`494168730` bytes，
   SHA-256 `A8EE926FCD4C68B6B4B50DB689112936376ADFA53ED5577D8BD21174A0C155ED`；
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`、唯一
   `com.ai.assistance.operit.ui.main.MainActivity` launcher、arm64-only、Android Debug V2
@@ -525,7 +525,7 @@ surface 四象限。目标设备仍需覆盖三类入口、系统 Back、标题�
   architecture `phase=m03`、formal readiness 与 `git diff --check` 通过；
 - `:app:assembleDebug --no-daemon --console=plain` 为
   `232 actionable tasks: 22 executed, 210 up-to-date`，零失败；
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`467107608` bytes，
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`467107608` bytes，
   SHA-256 `BFA17A75523E74EF7C0A44651443D52D660D9EDB15EB458314A3317E76DBB0F6`；
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`、唯一
   `com.ai.assistance.operit.ui.main.MainActivity` launcher、arm64-only、51 个 `.so` 无重复
@@ -1214,7 +1214,7 @@ writer，将并发变化合并到最新 revision，不为每个网络请求写�
 - `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 1m 16s`，
   `232 actionable tasks: 23 executed, 209 up-to-date`；唯一 launcher 与
   `verifyDebugPlayerRuntimePackaging` 通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，宿主生成时间
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，宿主生成时间
   `2026-08-18 07:01:32 +08:00`，大小 `494168730` bytes，SHA-256
   `1A03F576811C482F4F1CB366532564B340553DCA2267CAB394B86F5067630E2F`。
 - APK 为 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，
@@ -1241,7 +1241,7 @@ writer，将并发变化合并到最新 revision，不为每个网络请求写�
   记录的旧值、新值和维护原因更新，检查器规则与 import 许可未改变；
 - `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 1m 50s`，
   `232 actionable tasks: 22 executed, 210 up-to-date`；
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成时间
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成时间
   `2026-08-18 15:35:38 +08:00`，大小 `494168730` bytes，SHA-256
   `98B59B9BA408ABC3373AAD17BDE3141671B9314EDA778E07D26C6F92EC0D12D0`；
 - APK 为 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，唯一
@@ -1251,13 +1251,13 @@ writer，将并发变化合并到最新 revision，不为每个网络请求写�
 
 ### Shell 与设置
 
-- `app/src/main/java/com/kiyori/app/shell/KiyoriShellState.kt`
-- `app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt`
-- `app/src/main/java/com/kiyori/app/KiyoriApp.kt`
-- `app/src/main/java/com/kiyori/app/startup/KiyoriMainIntentDecoder.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriBrowserSettingsPage.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriAdBlockSettingsPage.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriApplicationSettingsPages.kt`
+- `apps/android/src/main/java/com/kiyori/app/shell/KiyoriShellState.kt`
+- `apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt`
+- `apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt`
+- `apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainIntentDecoder.kt`
+- `apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserSettingsPage.kt`
+- `apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAdBlockSettingsPage.kt`
+- `apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriApplicationSettingsPages.kt`
 - `KiyoriSettingsNavigationState.kt`
 - `com/kiyori/capability/settings/navigation/KiyoriSettingsRoute.kt`
 
@@ -1283,7 +1283,7 @@ writer，将并发变化合并到最新 revision，不为每个网络请求写�
 
 ### 资源、测试与文档
 
-- `app/src/main/res/values*/strings.xml`
+- `apps/android/src/main/res/values*/strings.xml`
 - `KiyoriShellStateTest.kt`
 - `KiyoriSettingsPagesTest.kt`
 - `WebSessionProfilePolicyTest.kt`

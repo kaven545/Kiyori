@@ -1,1 +1,1 @@
-6C8ABD0FE7D3D0A773248447668266E2A46A3A9BFAA862DADAC4E972B53F5920	app/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt
+6C8ABD0FE7D3D0A773248447668266E2A46A3A9BFAA862DADAC4E972B53F5920	apps/android/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt

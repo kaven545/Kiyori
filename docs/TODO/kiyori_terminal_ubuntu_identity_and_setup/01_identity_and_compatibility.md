@@ -2,7 +2,7 @@
 
 ## 调查结果
 
-- 用户看到的 Operit 图形由 `terminal/.../OutputProcessor.kt` 在会话进入 READY 后绘制，不来自 Ubuntu rootfs
+- 用户看到的 Operit 图形由 `libraries/terminal/.../OutputProcessor.kt` 在会话进入 READY 后绘制，不来自 Ubuntu rootfs
 - rootfs 共检查 12684 个成员；文件名没有 Kiyori 或 Operit 项目品牌，命中二进制本地化词条的子串不属于产品标识
 - `/etc/os-release` 与 `/etc/issue.net` 正确声明 Ubuntu 24.04.1 LTS，`root/.bashrc` 和 `root/.profile` 是标准 Ubuntu 配置
 - `root@localhost` 是中性的容器主机提示，不需要改造成产品品牌

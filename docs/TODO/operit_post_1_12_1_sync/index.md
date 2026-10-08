@@ -171,7 +171,7 @@ schema 或第二偏好源。
   declarations、formal readiness、architecture boundaries、fresh-clone 与 `git diff --check` 通过，
   architecture failure-first 测试为 `110/110`。
 - `:app:assembleDebug`：`BUILD SUCCESSFUL in 50s`。APK 为
-  `app/build/outputs/apk/debug/app-debug.apk`，生成时间 `2026-08-29 21:16:48 +08:00`，大小
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，生成时间 `2026-08-29 21:16:48 +08:00`，大小
   `503686789` bytes，SHA-256
   `FBCD24F29EF7E051AA0F74F1ACA19B2AAFEE2198CE00DD51F463A60A92D2C4E7`。
 - APK 身份为 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，只有

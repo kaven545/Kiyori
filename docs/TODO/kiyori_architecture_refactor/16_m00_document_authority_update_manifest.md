@@ -28,7 +28,7 @@ M-00 只更新“当前和未来应该怎样组织”的权威文档，不能把
 - 当前代码尚未完成迁移，文档不得把目标路径写成已实现事实
 - Browser Runtime、PlayerSession、下载、userscript 和设置继续保持单一 owner
 - namespace 首阶段不变
-- terminal 排除
+- libraries/terminal 排除
 
 不得重写现有 Browser、Player、Shell、数据和 UI 行为合同。
 
@@ -128,7 +128,7 @@ docs/doc-src/decisions/*.md
 - 改写历史测试、APK、设备或问题证据
 - 改变 Browser、Player、Shell、数据或 UI 行为合同
 - 批量替换 `Operit*`
-- 修改 terminal 或未初始化 hotbuild gitlink
+- 修改 libraries/terminal 或未初始化 hotbuild gitlink
 
 ## M-00 验证
 
@@ -153,7 +153,7 @@ docs(architecture): accept Kiyori refactor plan v3
 
 - staged allowlist 只有本清单 A/B 类文档
 - 没有 APK、bundle、备份、私有配置或任务日记
-- 没有源码、terminal 或 submodule 变化
+- 没有源码、libraries/terminal 或 submodule 变化
 - v3 已获得用户精确批准
 
 M-00 提交完成后才能创建包含 accepted design 的最终 Git bundle，并进入 G-00。

@@ -114,14 +114,14 @@ AI、语音、连接、文件、终端、工具箱、小程序和日志等工作
 ## 作用域
 
 ```text
-app/src/main/java/com/kiyori/integration/operit/onboarding/
-app/src/main/java/com/kiyori/app/startup/
-app/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/
-app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt
-app/src/main/java/com/ai/assistance/operit/ui/main/screens/OperitScreens.kt
-app/src/main/assets/accessibility.apk
-app/src/main/assets/accessibility_version.txt
-app/src/main/res/values*/
+apps/android/src/main/java/com/kiyori/integration/operit/onboarding/
+apps/android/src/main/java/com/kiyori/app/startup/
+apps/android/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt
+apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt
+apps/android/src/main/assets/accessibility.apk
+apps/android/src/main/assets/accessibility_version.txt
+apps/android/src/main/res/values*/
 config/architecture/
 ci/script/check_architecture_boundaries.py
 ci/test/test_architecture_boundaries.py
@@ -204,7 +204,7 @@ docs/TODO/
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 1m 47s`；
   `235` 个任务中 `23` 个执行、`212` 个为最新状态，唯一 launcher、脚本代理 runtime 和播放器
   runtime packaging 门禁通过
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `503676817` bytes，SHA-256
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `503676817` bytes，SHA-256
   `660135CD28282B5C6317862C58BD6EF7371DDB17ABF0D079A48E546F605755C7`
 - APK 为 `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，Android Debug V2 单 signer、16 KiB ZIP
   对齐和唯一 `MainActivity` launcher 通过；`53` 个 `.so` 仅含 `arm64-v8a` 且 basename 零重复，

@@ -122,7 +122,7 @@ BUILD SUCCESSFUL
 APK 核验：
 
 ```text
-路径：app/build/outputs/apk/debug/app-debug.apk
+路径：apps/android/build/outputs/apk/debug/app-debug.apk
 大小：482,615,791 bytes
 SHA-256：69CB31B66209DB45DD4C7273E96653208AF9F6C227F0A41F7C6960BCBB670EFC
 applicationId：com.kiyori

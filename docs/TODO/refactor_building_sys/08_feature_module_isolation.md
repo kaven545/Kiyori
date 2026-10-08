@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 8：Feature 模块隔离
 
-[上一步：Android 能力契约](./07_android_capability_contracts.md) · [返回总计划](./index.md) · [下一步：变体、签名与版本身份](./09_variants_signing_and_versioning.md)
+[上一步：Android 能力契约](07_android_capability_contracts.md) · [返回总计划](index.md) · [下一步：变体、签名与版本身份](09_variants_signing_and_versioning.md)
 
 ## 旧实现情况
 
@@ -40,8 +40,8 @@ last_reviewed: 2026-07-14
 - `feature/media/`
 - `feature/speech/`
 - `feature/export/`
-- `app/build.gradle.kts`
-- `app/src/main/`
+- `apps/android/build.gradle.kts`
+- `apps/android/src/main/`
 
 本步骤不修改：
 

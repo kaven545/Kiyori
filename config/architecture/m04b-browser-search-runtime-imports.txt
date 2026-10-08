@@ -1,0 +1,9 @@
+com.ai.assistance.operit.R
+com.kiyori.runtime.browser.navigation.BrowserAddressResolver
+com.kiyori.runtime.browser.presentation.BrowserPresentationCoordinator
+com.kiyori.runtime.browser.browser.WebSessionHistoryStore
+com.kiyori.runtime.browser.browser.WebSessionProfile
+com.kiyori.runtime.browser.browser.WebSessionSearchEngine
+com.kiyori.runtime.browser.browser.opposite
+com.kiyori.feature.browser.WebSessionBrowserSearchScreen
+com.kiyori.capability.browser.presentation.KiyoriBrowserSearchSource

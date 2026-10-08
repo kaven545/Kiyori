@@ -17,8 +17,8 @@ def _repo_root() -> str:
 
 def _default_files(repo_root: str) -> dict:
     return {
-        "zh": os.path.join(repo_root, "app", "src", "main", "res", "values", "strings.xml"),
-        "en": os.path.join(repo_root, "app", "src", "main", "res", "values-en", "strings.xml"),
+        "zh": os.path.join(repo_root, "apps/android", "src", "main", "res", "values", "strings.xml"),
+        "en": os.path.join(repo_root, "apps/android", "src", "main", "res", "values-en", "strings.xml"),
     }
 
 

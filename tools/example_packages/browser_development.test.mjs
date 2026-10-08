@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../../examples/browser_development.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../extensions/browser_development.js', import.meta.url), 'utf8');
 function load(net) {
     const context = {Tools: {Net: net}, exports: {}};
     vm.runInNewContext(source, context);
@@ -38,6 +38,6 @@ test('apply preserves false and expected revision, and never swallows host failu
 });
 
 test('APK bundled package equals compiled source and is production-whitelisted', () => {
-    assert.equal(readFileSync(new URL('../../app/src/main/assets/packages/browser_development.js', import.meta.url), 'utf8'), source);
+    assert.equal(readFileSync(new URL('../../apps/android/src/main/assets/packages/browser_development.js', import.meta.url), 'utf8'), source);
     assert.match(readFileSync(new URL('packages_whitelist.txt', import.meta.url), 'utf8'), /^browser_development\.js$/m);
 });

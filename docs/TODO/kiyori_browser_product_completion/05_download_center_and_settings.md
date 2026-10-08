@@ -38,7 +38,7 @@ WorkManager 下载数据库、第二下载队列、平行状态投影或失败�
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 1m 10s`，233 个任务零失败，末尾
   `:app:verifyDebugPlayerRuntimePackaging` 通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，生成时间
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，生成时间
   `2026-07-29 22:26:17 +08:00`，大小 `482597303` 字节，SHA-256
   `A1ECBF2DCE6301445ECD544885BDA9F467FD28E8503AED84DD9E6C930B651B18`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、min 26、target 34、compile 36；Android Debug v2

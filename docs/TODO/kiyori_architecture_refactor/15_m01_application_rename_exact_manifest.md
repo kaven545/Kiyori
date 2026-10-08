@@ -42,13 +42,13 @@ G-00 不修改 Android 运行时代码。它先固定允许文件、Manifest 入
 ### 类定义
 
 ```text
-app/src/main/java/com/ai/assistance/operit/core/application/OperitApplication.kt
+apps/android/src/main/java/com/ai/assistance/operit/core/application/OperitApplication.kt
 ```
 
 目标文件：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt
+apps/android/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt
 ```
 
 package 必须继续为：
@@ -60,7 +60,7 @@ com.ai.assistance.operit.core.application
 ### Android 入口
 
 ```text
-app/src/main/AndroidManifest.xml
+apps/android/src/main/AndroidManifest.xml
 ```
 
 只允许：
@@ -73,25 +73,25 @@ app/src/main/AndroidManifest.xml
 ### 13 个 Kotlin 消费者
 
 ```text
-app/src/main/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt
-app/src/main/java/com/ai/assistance/operit/core/config/SystemPromptConfig.kt
-app/src/main/java/com/ai/assistance/operit/data/api/MarketStatsApiService.kt
-app/src/main/java/com/ai/assistance/operit/data/converter/GenericJsonConverter.kt
-app/src/main/java/com/ai/assistance/operit/data/preferences/WakeWordPreferences.kt
-app/src/main/java/com/ai/assistance/operit/plugins/toolbox/ToolboxPlugin.kt
-app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgHookBridgeSupport.kt
-app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgToolLifecycleBridge.kt
-app/src/main/java/com/ai/assistance/operit/services/FloatingChatService.kt
-app/src/main/java/com/ai/assistance/operit/ui/common/markdown/MarkdownCodeTypeface.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/token/model/UrlConfig.kt
-app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt
-app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/core/config/SystemPromptConfig.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/data/api/MarketStatsApiService.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/data/converter/GenericJsonConverter.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/data/preferences/WakeWordPreferences.kt
+apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/toolbox/ToolboxPlugin.kt
+apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/toolpkg/ToolPkgHookBridgeSupport.kt
+apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/toolpkg/ToolPkgToolLifecycleBridge.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/services/FloatingChatService.kt
+apps/android/src/main/java/com/kiyori/ui/common/markdown/MarkdownCodeTypeface.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/token/model/UrlConfig.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt
+apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt
 ```
 
 ### Lint baseline
 
 ```text
-app/lint-baseline.xml
+apps/android/lint-baseline.xml
 ```
 
 只允许把 6 个旧文件路径改为新文件路径。问题 ID、message、line、column 和 baseline 条目数量
@@ -134,12 +134,12 @@ M-01 前后必须保持：
 5. Kotlin 中旧符号归零，新符号出现次数与基线一致。
 6. package declaration 未变。
 7. 数据、协议、Intent、WorkManager、AIDL、JNI 和 native snapshot 零变化。
-8. terminal gitlink、未初始化 hotbuild gitlink 和私密配置零变化。
+8. libraries/terminal gitlink、未初始化 hotbuild gitlink 和私密配置零变化。
 
 ## 派生控制面元数据
 
 16 个实现文件仍是完整且不可扩大的 Android 差异范围。由于
-`app/lint-baseline.xml` 的 6 个受审计 location 路径发生纯文件名变化，
+`apps/android/lint-baseline.xml` 的 6 个受审计 location 路径发生纯文件名变化，
 `ci/script/normalize_lint_baseline.py` 中的 `EXPECTED_SHA256` 和
 `ci/README.md` 中记录的当前归一化 SHA-256 必须同步更新。它们是由已批准
 lint baseline 路径改名机械派生的 CI 元数据，不属于 Android 实现文件，不改变 lint issue

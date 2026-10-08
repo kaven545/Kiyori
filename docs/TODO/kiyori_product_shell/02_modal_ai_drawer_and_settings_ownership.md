@@ -133,10 +133,10 @@ AI Home 保持单一稳定宿主。打开或关闭抽屉、切换 AI 一级页�
 
 - 2026-07-23 当前工作树的 `git diff --check`、正式开发准备门禁和 CI Python 测试 `47/47` 通过
 - 定向 `KiyoriShellStateTest` 为 `23/23`，完整 Debug JVM 测试为 `394/394`；Debug Kotlin 编译通过
-- 本轮强制 Kotlin 复采通过，告警从 453 降至 436；`app` 从 428 降至 411，`terminal` 保持 25，本轮点名的空值、生命周期、注解 target、系统栏和 Compose 废弃 API 告警均已消失
+- 本轮强制 Kotlin 复采通过，告警从 453 降至 436；`app` 从 428 降至 411，`libraries/terminal` 保持 25，本轮点名的空值、生命周期、注解 target、系统栏和 Compose 废弃 API 告警均已消失
 - `:app:lintDebug --rerun-tasks` 在 `13m 05s` 后通过，报告从 59 条 warning 降至 52 条，2 条 hint 不变；项目资源与 Compose 私有资源同名产生的 7 条 `PrivateResource` 已归零，lint baseline 未修改
 - CMake arm64-v8a 重新配置通过；仓库源码没有新增 CMake 告警，保留的 3 条 `CMP0063` 来自 FetchContent OpenFST，2 次 `CXX5304` 来自本机 SDK XML 与旧解析器不匹配
-- 当前工作树的 `assembleDebug` 通过；`app/build/outputs/apk/debug/app-debug.apk` 生成于 `2026-07-23 03:31:37 +08:00`，大小 `416308263` 字节，包名 `com.kiyori`，版本 `45 / 0.1.0`，SHA-256 `38F1F9A37CD55902428E1E6D42989DCCCE0C232C0D88E72764B3603AFED1C494`
+- 当前工作树的 `assembleDebug` 通过；`apps/android/build/outputs/apk/debug/app-debug.apk` 生成于 `2026-07-23 03:31:37 +08:00`，大小 `416308263` 字节，包名 `com.kiyori`，版本 `45 / 0.1.0`，SHA-256 `38F1F9A37CD55902428E1E6D42989DCCCE0C232C0D88E72764B3603AFED1C494`
 
 ## 2026-08-19 本轮快捷入口、更多功能与角色选择维护证据
 
@@ -149,7 +149,7 @@ AI Home 保持单一稳定宿主。打开或关闭抽屉、切换 AI 一级页�
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过；`232` 个任务中
   `23 executed / 209 up-to-date`，`verifySingleDebugLauncher` 与
   `verifyDebugPlayerRuntimePackaging` 通过
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，写入时间
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，写入时间
   `2026-08-19 16:00:14 +08:00`，`472553854` bytes，SHA-256
   `8C08C8D7150BBDB56EE1018BFE1C24FDB07C70F453A3F0AB9ABA74DF267A87E1`；
   `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 launcher、arm64-only、Android
@@ -171,7 +171,7 @@ AI Home 保持单一稳定宿主。打开或关闭抽屉、切换 AI 一级页�
 - 最终 `assembleDebug` 在 `1m 48s` 内通过，`232` 个任务中
   `22 executed / 210 up-to-date`；`verifySingleDebugLauncher` 与
   `verifyDebugPlayerRuntimePackaging` 通过
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，写入时间
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，写入时间
   `2026-08-21 01:20:27 +08:00`，`472649202` bytes，SHA-256
   `CCBBE04F74981189BF47BFEEBA158E4411BC983972D1E072BC088487D604E237`；
   `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 launcher、仅 `arm64-v8a`、

@@ -8,7 +8,7 @@
 - 目标：基于统一主题搜索和同篇论文详情交叉核验，主动审查并修复 arXiv、Crossref、PubMed、
   Semantic Scholar、OpenAlex 五个生成脚本在相关性、参数、解析、分页、输出体积、错误诊断和
   数据口径上的真实缺陷。
-- 范围：五个 `examples/*.ts` 唯一源码、对应生成 JS 和 APK assets、Academic 合同测试、现有
+- 范围：五个 `extensions/*.ts` 唯一源码、对应生成 JS 和 APK assets、Academic 合同测试、现有
   ToolPkg CI 步骤、本文与总 TODO 索引；语义合同变化时同步检查根 `CONTEXT.md` 和 README。
 - 非目标：不新增代理、备用域名、自动重试、跨库自动匹配或引用数换算；不把 OpenAlex
   污染样本写成通用自动判假规则；不安装或操作设备，不执行 Release 或启用远端 Actions。
@@ -20,13 +20,13 @@
   Scholar 按官方初始 `1 RPS` 限制串行执行必要的搜索与详情调用。
 
 完成条件：生成 JS 的模拟运行时测试覆盖请求 URL、参数组合、200 业务错误、输出塑形和错误日志；
-五包 TypeScript 编译与 examples/assets 同步无漂移；低频官方搜索/详情矩阵取得可解释结果；相关 JVM、
+五包 TypeScript 编译与 extensions/assets 同步无漂移；低频官方搜索/详情矩阵取得可解释结果；相关 JVM、
 Node、formal readiness、Markdown、fresh clone 和 Debug APK 检查通过；候选树敏感内容与产物审计
 通过；提交后 local/tracking/远端 `main` 一致。
 
 ### 0.2 已验证事实与根因
 
-1. 当前 `AcademicPackageContractTest` 只检查 metadata、导出名、官方字符串和 examples/assets 字节
+1. 当前 `AcademicPackageContractTest` 只检查 metadata、导出名、官方字符串和 extensions/assets 字节
    一致性，没有执行生成 JS；因此 URL 构造、参数组合、二段请求、响应解析和输出体积回归均可漏过。
 2. 五包的页码/数量函数直接对输入执行 `Math.floor` 与夹取；`NaN` 或无穷值会生成非法官方参数，
    而不是在请求前形成明确错误。
@@ -66,11 +66,11 @@ Node、formal readiness、Markdown、fresh clone 和 Debug APK 检查通过；�
 | 领域 | 采用方案 | 主要文件 |
 | --- | --- | --- |
 | 可执行合同 | 新增 Node `vm` 模拟宿主，直接执行提交的 CommonJS JS，记录请求并注入官方响应；接入现有 ToolPkg CI 步骤 | `tools/example_packages/academic_packages.test.mjs`、`package.json`、`.github/workflows/{pr-check,android-build}.yml` |
-| arXiv | 把普通查询拆成明确的 `all:` term AND 表达式；兼容带属性 entry；识别 200 error feed；公开 arXiv ID、版本、主分类和作者提供 DOI 的语义 | `examples/arxiv_search.ts` |
-| Crossref | 默认把 raw work 映射为紧凑出版记录、清洗并限制 abstract；只在显式请求时返回受数量限制的规范化 references；搜索结果不返回 references | `examples/crossref_search.ts` |
-| PubMed | 识别 ESearch 200 业务错误；严格验证有限整数；PMID 稳定去重；保留 ESearch/ESummary 与 query translation | `examples/pubmed_search.ts` |
-| Semantic Scholar | 搜索默认省略 abstract，详情默认包含；自定义 fields 只接受轻量白名单并稳定去重；返回来源内指标提示 | `examples/semantic_scholar_search.ts` |
-| OpenAlex | 显式 `sort` 必须同时有非空 `filter`；搜索与详情都使用紧凑 `select`；默认包含 relevance score，修正文案并返回来源/质量提示 | `examples/openalex_search.ts` |
+| arXiv | 把普通查询拆成明确的 `all:` term AND 表达式；兼容带属性 entry；识别 200 error feed；公开 arXiv ID、版本、主分类和作者提供 DOI 的语义 | `extensions/arxiv_search.ts` |
+| Crossref | 默认把 raw work 映射为紧凑出版记录、清洗并限制 abstract；只在显式请求时返回受数量限制的规范化 references；搜索结果不返回 references | `extensions/crossref_search.ts` |
+| PubMed | 识别 ESearch 200 业务错误；严格验证有限整数；PMID 稳定去重；保留 ESearch/ESummary 与 query translation | `extensions/pubmed_search.ts` |
+| Semantic Scholar | 搜索默认省略 abstract，详情默认包含；自定义 fields 只接受轻量白名单并稳定去重；返回来源内指标提示 | `extensions/semantic_scholar_search.ts` |
+| OpenAlex | 显式 `sort` 必须同时有非空 `filter`；搜索与详情都使用紧凑 `select`；默认包含 relevance score，修正文案并返回来源/质量提示 | `extensions/openalex_search.ts` |
 | 生成与交付 | `tsc` 生成 JS，白名单同步到 APK assets；扩展 JVM 静态合同；更新语义文档和最终证据 | 五个生成 JS、五个 assets、`AcademicPackageContractTest.kt`、本文、`CONTEXT.md` |
 
 不抽取五包共享运行时代码：普通脚本必须保持单文件可安装，跨包复制的少量参数/错误函数由可执行合同
@@ -110,13 +110,13 @@ Node、formal readiness、Markdown、fresh clone 和 Debug APK 检查通过；�
   feed、Crossref compact/reference limit、PubMed 200 业务错误与 ID 去重、Semantic Scholar 字段白名单、
   OpenAlex sort/filter/select 和五包非有限分页。
 - TypeScript：`npm run build:examples:academic` 通过；五个生成 JS `node --check` 通过；同步脚本
-  `--no-hot-reload` 报告 `whitelist=49, resolved=49, missing=0`，五个 Academic examples/assets
+  `--no-hot-reload` 报告 `whitelist=49, resolved=49, missing=0`，五个 Academic extensions/assets
   逐字节同步。
 - JVM：`:app:testDebugUnitTest --tests com.ai.assistance.operit.core.tools.packTool.AcademicPackageContractTest`
   通过；静态合同锁定 metadata、官方端点、紧凑投影、来源指标提示和新错误路径。
 - JVM：`:app:testDebugUnitTest --no-daemon --console=plain` 通过，未报告失败、错误或跳过测试。
 - 正式准备：`check_formal_readiness.py --repository . --require-main` 通过；同步脚本报告
-  `whitelist=49, resolved=49, missing=0`，五个 Academic examples/assets 已逐字节一致。
+  `whitelist=49, resolved=49, missing=0`，五个 Academic extensions/assets 已逐字节一致。
 - 真实官方第二阶段：PubMed PMID `38866050` / DOI `10.1038/s41586-024-07618-3` 的搜索与详情、
   arXiv `chain of thought` 搜索（5 条）与 `2201.11903` v6 详情、OpenAlex 搜索与同 DOI 详情、
   Crossref 关键词与同 DOI 详情均成功；OpenAlex 无 sort 默认返回 CoT 结果，Crossref 详情未返回完整
@@ -152,9 +152,9 @@ Academic 分类有唯一 `MenuBook` 图标和固定的明暗 palette；Brave 只
 
 ## 2. 已验证的仓库事实
 
-1. 根级 `examples/*.ts` 是脚本源码，`npm exec -- tsc -p examples/tsconfig.json` 生成同目录 JS；
+1. 根级 `extensions/*.ts` 是脚本源码，`npm exec -- tsc -p extensions/tsconfig.json` 生成同目录 JS；
    `tools/example_packages/sync_example_packages.py` 按白名单同步到
-   `app/src/main/assets/packages/`。提交的 JS 与 assets 必须逐字节相同。
+   `apps/android/src/main/assets/packages/`。提交的 JS 与 assets 必须逐字节相同。
 2. `/* METADATA */` 中的 `category` 是脚本分组唯一来源。`PackageCategoryUiPolicy.kt` 对预设分类提供
    唯一语义图标与 light/dark palette，未知分类才使用 hash 动态色；Academic 必须成为正式预设。
 3. `JsToolManager` 将元数据工具名转为 `packageName:toolName`，参数的 `string/number/boolean/object/array`
@@ -207,9 +207,9 @@ Key 仅提升请求额度的官方契约。以上日志只记录状态和结构�
 
 ## 6. 本轮验证结果
 
-- `npm exec -- tsc -p examples/tsconfig.json --pretty false` 与 6 个生成 JS 的 `node --check` 通过。
+- `npm exec -- tsc -p extensions/tsconfig.json --pretty false` 与 6 个生成 JS 的 `node --check` 通过。
 - `sync_example_packages.py --no-hot-reload` 只复制 Brave 与五个 Academic 普通脚本；未重打包、删除或
-  热更新设备内容，6 个 examples/assets 文件逐字节一致。
+  热更新设备内容，6 个 extensions/assets 文件逐字节一致。
 - `AcademicPackageContractTest`、`SearchPackageContractTest`、`PackageCategoryUiPolicyTest` 合计
   15/15 通过；分类清单、metadata/exports/env、固定视觉与 assets 契约均受测试覆盖。
 - `check_formal_readiness.py --repository . --require-main` 与 `git diff --check` 通过。
@@ -230,7 +230,7 @@ Key 仅提升请求额度的官方契约。以上日志只记录状态和结构�
 | 证据 | 本轮目标 | 限制 |
 | --- | --- | --- |
 | 静态 metadata/exports/端点合同 | 五包可发现、格式一致、分类正确 | 不等同于模型现场调用 |
-| TypeScript 编译与同步 | examples/assets 无漂移 | 不等同于设备安装 |
+| TypeScript 编译与同步 | extensions/assets 无漂移 | 不等同于设备安装 |
 | 官方 HTTP | 五源搜索和详情按脚本实际参数解析最小成功结构；三项凭据均取得成功响应 | 凭据额度、出口和外部限流随时间变化；Semantic Scholar 连续调用可能返回 429 |
 | Debug APK | 构建成功且 assets 打包 | 不等同于真机视觉/交互验收 |
 | 真机 PubMed | 失效 Key 的 HTTP 400 可定位为明确配置错误；更新或清空 Key 后搜索与详情均成功 | 新 APK 与设备配置组合仍待用户复测 |

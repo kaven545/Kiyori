@@ -1,4 +1,4 @@
-com.ai.assistance.operit.data.preferences.AgreementPreferences
-com.ai.assistance.operit.ui.features.agreement.screens.KiyoriAgreementConfirmationScreen
-com.kiyori.integration.operit.onboarding.KiyoriOnboardingPreferences
-com.kiyori.integration.operit.onboarding.KiyoriOnboardingScreen
+com.kiyori.data.preferences.AgreementPreferences
+com.kiyori.feature.agreement.screens.KiyoriAgreementConfirmationScreen
+com.kiyori.integration.ai.onboarding.KiyoriOnboardingPreferences
+com.kiyori.integration.ai.onboarding.KiyoriOnboardingScreen

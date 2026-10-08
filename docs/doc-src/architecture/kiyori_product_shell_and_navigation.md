@@ -607,11 +607,11 @@ AI 操作采用四级风险模型：R0 只读、R1 低影响、R2 高影响、R3
 
 旧项目 `kiyori-android@24a2dfa9`（已退役，取用方式见 [UI 设计来源层级](../decisions/0003_ui_design_source_hierarchy.md#参考来源存档)）仅作页面设计与行为参考：
 
-- `app/src/main/java/com/android/kiyori/app/ui/HomeScreen.kt`
-- `app/src/main/java/com/android/kiyori/app/ui/HomeMainPager.kt`
-- `app/src/main/java/com/android/kiyori/app/ui/HomeNavigation.kt`
-- `app/src/main/java/com/android/kiyori/app/ui/HomeLandingPage.kt`
-- `app/src/main/java/com/android/kiyori/app/ui/HomeLandingSearch.kt`
+- `apps/android/src/main/java/com/android/kiyori/app/ui/HomeScreen.kt`
+- `apps/android/src/main/java/com/android/kiyori/app/ui/HomeMainPager.kt`
+- `apps/android/src/main/java/com/android/kiyori/app/ui/HomeNavigation.kt`
+- `apps/android/src/main/java/com/android/kiyori/app/ui/HomeLandingPage.kt`
+- `apps/android/src/main/java/com/android/kiyori/app/ui/HomeLandingSearch.kt`
 
 可复用的是三页空间关系、AI 根页面稳定挂载、底栏随 Pager 隐藏、搜索与 AI 双按钮、浏览器状态语义，以及负一屏、文件管理和设置首页的固定视觉布局。包名、Activity 组织和 Operit replica 宿主不是本仓库的目标架构。
 

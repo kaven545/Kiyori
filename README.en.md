@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="app/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori logo">
+  <img src="apps/android/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori logo">
   <h1>Kiyori</h1>
   <p><strong>A collaborative AGI system for Android</strong></p>
   <p>People and AI working in the same environment to understand information, use tools, and complete tasks.</p>
@@ -201,9 +201,9 @@ and its acceptance boundaries.
 | **ToolPkg** | Organize tools, resources, configuration, and supported host UI extensions in structured packages. See [ToolPkg format](docs/TOOLPKG_FORMAT_GUIDE.md). |
 | **Skill** | Import and manage reusable skill instructions and resources. See the [extension guide](docs/user-guide/extensions.md). |
 | **MCP** | Connect configured MCP services and use their tools. See the [extension runtime contract](docs/doc-src/contracts/extensions_workspace.md). |
-| **Workflows** | Organize triggers and processing steps as nodes, with manual execution and existing scheduling entry points. See the [workflow implementation](app/src/main/java/com/ai/assistance/operit/core/workflow). |
+| **Workflows** | Organize triggers and processing steps as nodes, with manual execution and existing scheduling entry points. See the [workflow implementation](apps/android/src/main/java/com/kiyori/runtime/workflows). |
 
-Bundled tools cover search, academic retrieval, code, files, media, system operations, and remote connections. See the [production package list](tools/example_packages/packages_whitelist.txt) and [extension examples](examples/README.md). Bundled does not mean enabled by default or that every external service has already been configured.
+Bundled tools cover search, academic retrieval, code, files, media, system operations, and remote connections. See the [production package list](tools/example_packages/packages_whitelist.txt) and [extension examples](extensions/README.md). Bundled does not mean enabled by default or that every external service has already been configured.
 
 In Extensions → Scripts, scroll the category strip horizontally to select All or a category, and combine it with search to find tools. The Environment Variables drawer uses the same category strip.
 
@@ -247,7 +247,7 @@ The toolbox brings together the document workbench, built-in utilities, and tool
 | Android | Android 8.0 / API 26 or later |
 | CPU architecture | The APK currently includes only `arm64-v8a` |
 | Application ID | `com.kiyori.android` |
-| Version | See the download notes, [build configuration](app/build.gradle.kts), and actual APK. |
+| Version | See the download notes, [build configuration](apps/android/build.gradle.kts), and actual APK. |
 | Storage | Reserve space for the APK, terminal environment, models, workspaces, and downloads; requirements vary with usage |
 | Acquisition | Download the Debug APK from this repository's [internal pre-release](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal), or build from source as described below |
 
@@ -312,7 +312,7 @@ On-device inference does not make the whole application offline. Browsing, web s
 - **Speech:** Recognition and synthesis use their own service profiles. A working chat model does not prove that speech is configured.
 - **Search:** Standalone tools such as OpenAI Search read their own package configuration rather than inheriting the chat model's endpoint and key.
 - **Extensions:** Review declared environment variables, permissions, and startup requirements before enabling scripts, ToolPkg, or MCP.
-- **Windows PC:** Export the desktop agent and import a connection profile from the Windows toolkit's "Connect Windows" page, so the AI can read, write, edit, copy, or move desktop files and run tasks. LAN and FRP are both supported; see the [PC Agent guide](examples/windows_control/resources/pc_agent/kiyori-pc-agent/README.md).
+- **Windows PC:** Export the desktop agent and import a connection profile from the Windows toolkit's "Connect Windows" page, so the AI can read, write, edit, copy, or move desktop files and run tasks. LAN and FRP are both supported; see the [PC Agent guide](extensions/windows_control/resources/pc_agent/kiyori-pc-agent/README.md).
 - **Network:** Manage application routing under **Settings → More Features → Network Proxy**. Direct bypasses the embedded proxy; a system VPN can still affect traffic.
 
 After configuration, run a small query or operation and inspect the actual output. Diagnose authentication, rate-limit, protocol, and network problems from their reported errors. Repeated submissions may incur additional charges or execute state-changing actions again.
@@ -328,11 +328,11 @@ Prepare JDK 21, the pinned Android SDK/NDK and CMake, Rust, Node.js, and the rep
 git clone https://github.com/Kiyori-CN/Kiyori-Android.git
 cd Kiyori-Android
 git switch main
-git submodule sync -- terminal
-git submodule update --init --recursive terminal
+git submodule sync -- libraries/terminal
+git submodule update --init --recursive libraries/terminal
 ```
 
-Initialize only `terminal` for ordinary builds; the optional private nightly-build submodule is separate.
+Initialize only `libraries/terminal` for ordinary builds; the optional private nightly-build submodule is separate.
 Follow the guide to prepare local configuration, npm dependencies, WebChat, examples, and the large Android
 inputs. The `libs.zip`, `models.zip`, `subpack.zip`, and `jniLibs.zip` inputs are not all stored in Git.
 
@@ -342,7 +342,7 @@ Build from the repository root after setup:
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
-Use `./gradlew` on Linux/macOS. The output is `app/build/outputs/apk/debug/app-debug.apk`.
+Use `./gradlew` on Linux/macOS. The output is `apps/android/build/outputs/apk/debug/app-debug.apk`.
 Verify package identity, ABI, signature, and packaging before installing; see
 [APK verification](docs/doc-src/dev-core/BUILDING.md#9-独立核验-apk).
 Back up data before resolving a signing conflict. A Debug build does not establish device or release acceptance.
@@ -366,11 +366,11 @@ Kiyori uses Kotlin, Jetpack Compose, and native Android capabilities for the pro
 
 | Directory | Responsibility |
 | --- | --- |
-| `app/` | Product shell, AI, browser, files, and media integration |
-| `terminal/` | KiyoriTerminalCore pinned by a Git submodule commit |
-| `llama/`, `mnn/`, `quickjs/` | On-device inference and scripting |
-| `dragonbones/`, `mmd/`, `fbx/`, `showerclient/` | Animation, model, and virtual-display modules |
-| `web-chat/`, `examples/` | WebChat, scripts, ToolPkg, and companion tools |
+| `apps/android/` | Product shell, AI, browser, files, and media integration |
+| `libraries/terminal/` | KiyoriTerminalCore pinned by a Git submodule commit |
+| `libraries/llama/`, `libraries/mnn/`, `libraries/quickjs/` | On-device inference and scripting |
+| `libraries/dragonbones/`, `libraries/mmd/`, `libraries/fbx/`, `libraries/shower/` | Animation, model, and virtual-display modules |
+| `apps/web-chat/`, `extensions/` | WebChat, scripts, ToolPkg, and companion tools |
 | `buildSrc/`, `tools/`, `ci/`, `config/` | Build tasks, host tools, validation, and architecture controls |
 | `docs/` | User guides, technical contracts, plans, and historical evidence |
 
@@ -438,7 +438,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Privacy, exports, and importing old data | [Data and migration](docs/user-guide/privacy_and_data.md) |
 | Build an APK from source | [Build guide](docs/doc-src/dev-core/BUILDING.md) |
 | Understand the project and runtime | [Project context](CONTEXT.md) · [Repository architecture](docs/doc-src/architecture/repository_architecture.md) · [Domain contracts](docs/doc-src/contracts/README.md) |
-| Develop scripts or ToolPkg | [Script guide](docs/SCRIPT_DEV_GUIDE.md) · [ToolPkg format](docs/TOOLPKG_FORMAT_GUIDE.md) · [Examples](examples/README.md) |
+| Develop scripts or ToolPkg | [Script guide](docs/SCRIPT_DEV_GUIDE.md) · [ToolPkg format](docs/TOOLPKG_FORMAT_GUIDE.md) · [Examples](extensions/README.md) |
 | Follow plans and pending acceptance | [Development task index](docs/TODO/README.md) |
 | Locate all documentation and tools | [Documentation center](docs/README.md) · [Catalog](docs/CATALOG.md) · [Tool index](tools/README.md) |
 
@@ -449,7 +449,7 @@ Chinese is the primary documentation language. This English README provides the 
 This README keeps only the stable entry points for users and new contributors. Terminology, state owners, and
 invariants are authoritative in [`CONTEXT.md`](CONTEXT.md); maintenance process, verification, and delivery rules
 are authoritative in [`AGENTS.md`](AGENTS.md); detailed architecture, protocols, and phase evidence live in
-[`docs/doc-src/`](docs/doc-src/), [`docs/user-guide/`](docs/user-guide/), and [`docs/TODO/`](docs/TODO/).
+[`docs/doc-src/`](docs/doc-src), [`docs/user-guide/`](docs/user-guide), and [`docs/TODO/`](docs/TODO).
 
 Read the [documentation guide](docs/doc-src/documentation_guide.md) before changing documentation. In particular,
 do not record one-off troubleshooting notes, transient build numbers, or unaccepted features as current facts in

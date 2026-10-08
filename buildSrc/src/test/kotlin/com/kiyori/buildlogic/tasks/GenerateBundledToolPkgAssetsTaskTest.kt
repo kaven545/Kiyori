@@ -18,7 +18,7 @@ class GenerateBundledToolPkgAssetsTaskTest {
 
     private fun task(whitelist: String): GenerateBundledToolPkgAssetsTask {
         val project = ProjectBuilder.builder().withProjectDir(temporary.root).build()
-        val examples = File(temporary.root, "examples").apply { mkdirs() }
+        val examples = File(temporary.root, "extensions").apply { mkdirs() }
         val manifest = File(temporary.root, "packages.txt").apply { writeText(whitelist) }
         return project.tasks.register("bundle", GenerateBundledToolPkgAssetsTask::class.java).get().apply {
             whitelistFile.set(manifest)
@@ -28,7 +28,7 @@ class GenerateBundledToolPkgAssetsTaskTest {
     }
 
     private fun packageSource(name: String) {
-        val directory = File(temporary.root, "examples/$name").apply { mkdirs() }
+        val directory = File(temporary.root, "extensions/$name").apply { mkdirs() }
         File(directory, "manifest.json").writeText("{\"name\":\"fixture\"}")
         File(directory, "main.js").writeText("export const value = 1;")
     }
@@ -53,7 +53,7 @@ class GenerateBundledToolPkgAssetsTaskTest {
     fun rejectsWhitelistTraversal() {
         val task = task("../outside\n")
         val error = assertThrows(IllegalStateException::class.java) { task.generate() }
-        assertTrue(error.message.orEmpty().contains("escapes examples/"))
+        assertTrue(error.message.orEmpty().contains("escapes extensions/"))
     }
 
     @Test
@@ -69,7 +69,7 @@ class GenerateBundledToolPkgAssetsTaskTest {
     fun rejectsMissingRuntime() {
         val task = task("fixture\n")
         packageSource("fixture")
-        File(temporary.root, "examples/fixture/main.js").delete()
+        File(temporary.root, "extensions/fixture/main.js").delete()
         val error = assertThrows(IllegalStateException::class.java) { task.generate() }
         assertTrue(error.message.orEmpty().contains("no built main runtime"))
     }
@@ -78,7 +78,7 @@ class GenerateBundledToolPkgAssetsTaskTest {
     fun rejectsPrivateConfigurationInsideRuntimeAssets() {
         val task = task("fixture\n")
         packageSource("fixture")
-        val assets = File(temporary.root, "examples/fixture/assets").apply { mkdirs() }
+        val assets = File(temporary.root, "extensions/fixture/assets").apply { mkdirs() }
         File(assets, ".env").writeText("fixture=true")
         val error = assertThrows(IllegalStateException::class.java) { task.generate() }
         assertTrue(error.message.orEmpty().contains("blocked file"))
@@ -89,7 +89,7 @@ class GenerateBundledToolPkgAssetsTaskTest {
         val task = task("fixture\n")
         packageSource("fixture")
         val relative = "skills/office-core/SKILL.md"
-        val skill = File(temporary.root, "examples/fixture/$relative")
+        val skill = File(temporary.root, "extensions/fixture/$relative")
         skill.parentFile.mkdirs()
         skill.writeText("---\nname: office-core\ndescription: Office guide\n---\n中文指导\n")
         task.generate()
@@ -106,7 +106,7 @@ class GenerateBundledToolPkgAssetsTaskTest {
     fun rejectsPrivateMaterialInsideSkillMarkdown() {
         val task = task("fixture\n")
         packageSource("fixture")
-        val skill = File(temporary.root, "examples/fixture/skills/office/SKILL.md")
+        val skill = File(temporary.root, "extensions/fixture/skills/office/SKILL.md")
         skill.parentFile.mkdirs()
         skill.writeText("-----BEGIN " + "PRIVATE KEY-----\nfixture")
         val error = assertThrows(IllegalStateException::class.java) { task.generate() }

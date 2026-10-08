@@ -20,7 +20,7 @@ from typing import Sequence
 
 
 APKANALYZER_METHOD = "invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;"
-DELEGATE_CLASS = "com.ai.assistance.operit.services.core.MessageProcessingDelegate"
+DELEGATE_CLASS = "com.kiyori.platform.services.core.MessageProcessingDelegate"
 
 
 def _command_for_executable(executable: Path, arguments: Sequence[str]) -> list[str]:

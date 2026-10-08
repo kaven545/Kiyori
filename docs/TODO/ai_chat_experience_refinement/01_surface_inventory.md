@@ -42,7 +42,7 @@ status: in_progress
 
 ## 当前续审矩阵
 
-观察日期：2026-09-09，源码基线为父 `4b1be9868`、terminal `53a8ea5b`。下表是本轮活动矩阵，后续按实际回调继续拆到叶子；尚未展开的分组明确作为调查队列，不能计为完成。下方原文件表是定位索引，旧增量表是历史证据，均不覆盖本表的当前验收状态。
+观察日期：2026-09-09，源码基线为父 `4b1be9868`、libraries/terminal `53a8ea5b`。下表是本轮活动矩阵，后续按实际回调继续拆到叶子；尚未展开的分组明确作为调查队列，不能计为完成。下方原文件表是定位索引，旧增量表是历史证据，均不覆盖本表的当前验收状态。
 
 为保持可读性，关联字段合并为单元格：入口/退出分别给出来源和返回；边界包含读写、异步与生命周期；场景分别写用户与 Agent；验证分列测试、构建、现场。每行回滚点 `R0` 指本节双仓基线上的精确文件差异，禁止全树重置。`A0` 表示本轮只有源码定位或阅读，尚未测试、尚未构建；`V0` 表示现场 `verification_pending`，原因是本轮未授权设备或真实服务操作。它们是各行完整字段的共同取值，不是通过标记。
 
@@ -98,207 +98,207 @@ status: in_progress
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [AttachmentViewerDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/attachments/AttachmentViewerDialog.kt) | `AttachmentViewerDialog` | 1 | 待查 |
-| [AttachmentSelector.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/AttachmentSelector.kt) | `AttachmentSelectorPanel`、`AttachmentSelectorPopupPanel`、`PackageSelectorDialog` | 2 | 待查 |
-| [CharacterSelectorPanel.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/CharacterSelectorPanel.kt) | `CharacterSelectorPanel` | 1 | 待查 |
-| [ChatArea.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatArea.kt) | `MessageCopyPreviewBottomSheet` | 3 | 待查 |
-| [ChatHistorySelector.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt) | 行内弹层 | 9 | 待查 |
-| [ChatScreenContent.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenContent.kt) | `ChatScreenContent`、`ChatHistorySelectorPanel` | 1 | 待查 |
-| [ChatScrollNavigator.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScrollNavigator.kt) | `ChatMessageLocatorDialog`、`visibleLocatorContent` | 1 | 待查 |
-| [ChatStatisticsSheet.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatStatisticsSheet.kt) | `ChatStatisticsSheet` | 0 | 待查 |
-| [TokenInfoDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/config/TokenInfoDialog.kt) | `TokenInfoDialog` | 1 | 待查 |
-| [ExportDialogs.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ExportDialogs.kt) | `ExportPlatformDialog`、`AndroidExportDialog`、`WindowsExportDialog`、`ExportProgressDialog`、`ExportCompleteDialog` | 5 | 待查 |
-| [FullscreenInputDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/FullscreenInputDialog.kt) | `FullscreenInputDialog` | 1 | 待查 |
-| [LazyLayoutItemContentFactory.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/lazy/LazyLayoutItemContentFactory.kt) | `getContent` | 0 | 待查 |
-| [LinkPreviewDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/LinkPreviewDialog.kt) | `LinkPreviewDialog` | 1 | 待查 |
-| [MemoryFolderSelectionDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/MemoryFolderSelectionDialog.kt) | `MemoryFolderSelectionDialog` | 1 | 待查 |
-| [MessageEditor.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/MessageEditor.kt) | `parseMessageContentForEditor`、`MessageEditor`、`TagEditorDialog` | 3 | 待查 |
-| [MessageInfoDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/MessageInfoDialog.kt) | `MessageInfoDialog` | 1 | 待查 |
-| [CustomXmlRenderer.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/CustomXmlRenderer.kt) | `RenderXmlContent`、`renderSearchContent`、`renderThinkContent`、`renderHtmlContent` | 0 | 待查 |
-| [DialogComponents.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/DialogComponents.kt) | `ContentDetailDialog` | 1 | 待查 |
-| [ToolResultDisplay.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/ToolResultDisplay.kt) | `ToolResultDetailDialog` | 1 | 待查 |
-| [ScrollToBottomButton.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ScrollToBottomButton.kt) | `ScrollToBottomButtonContent` | 0 | 待查 |
-| [SharedFileTargetDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/SharedFileTargetDialog.kt) | `SharedFileTargetDialog` | 1 | 待查 |
-| [ShareImagePreviewDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ShareImagePreviewDialog.kt) | `ShareImagePreviewDialog` | 1 | 待查 |
-| [BubbleUserMessageComposable.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/bubble/BubbleUserMessageComposable.kt) | `parseMessageContent` | 1 | 待查 |
-| [HiddenUserMessagePlaceholderContent.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/common/HiddenUserMessagePlaceholderContent.kt) | `HiddenUserMessagePlaceholderContent` | 0 | 待查 |
-| [SummaryMessageComposable.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/cursor/SummaryMessageComposable.kt) | 行内弹层 | 2 | 待查 |
-| [UserMessageComposable.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/cursor/UserMessageComposable.kt) | `parseMessageContent` | 1 | 待查 |
-| [AgentChatInputSection.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/agent/AgentChatInputSection.kt) | `AgentModelSelectorPopup`、`AgentExtraSettingsPopup`、`AgentInfoPopup` | 4 | 待查 |
-| [ClassicChatInputSection.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/classic/ClassicChatInputSection.kt) | 行内弹层 | 1 | 待查 |
-| [ClassicChatSettingsBar.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/classic/ClassicChatSettingsBar.kt) | 行内弹层 | 2 | 待查 |
-| [CharacterCardMemoryBindingSwitchConfirmDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/common/CharacterCardMemoryBindingSwitchConfirmDialog.kt) | `CharacterCardMemoryBindingSwitchConfirmDialog` | 1 | 待查 |
-| [CharacterCardModelBindingSwitchConfirmDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/common/CharacterCardModelBindingSwitchConfirmDialog.kt) | `CharacterCardModelBindingSwitchConfirmDialog` | 1 | 待查 |
-| [PendingMessageQueuePanel.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/common/PendingMessageQueuePanel.kt) | `PendingMessageQueuePanel` | 0 | 待查 |
-| [ToolPromptManagerDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/style/input/common/ToolPromptManagerDialog.kt) | `ToolPromptManagerDialog` | 1 | 待查 |
-| [WorkspaceChangeConfirmDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/WorkspaceChangeConfirmDialog.kt) | `WorkspaceChangeConfirmDialog` | 1 | 待查 |
-| [ConversationDetailsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/ConversationDetailsScreen.kt) | `ConversationDetailsScreen`、`ExportConversationDialog` | 3 | 待查 |
-| [AIChatScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/screens/AIChatScreen.kt) | `AIChatScreen` | 2 | 待查 |
-| [ComputerScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/computer/ComputerScreen.kt) | `ComputerScreen` | 0 | 待查 |
-| [CodeEditor.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/editor/CodeEditor.kt) | `CodeEditor` | 0 | 待查 |
-| [CompletionPopup.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/editor/completion/CompletionPopup.kt) | `CompletionPopup` | 1 | 待查 |
-| [FileManager.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/FileManager.kt) | 行内弹层 | 5 | 待查 |
-| [WorkspaceManager.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/WorkspaceManager.kt) | `WorkspaceCommandExecutionDialog`、`ExpandableFabMenu` | 4 | 待查 |
-| [WorkspaceReadOnlyDocumentPreview.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/WorkspaceReadOnlyDocumentPreview.kt) | `WorkspacePdfPage`、`renderPdfPage` | 0 | 待查 |
-| [WorkspaceScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/WorkspaceScreen.kt) | `WorkspaceScreen` | 0 | 待查 |
-| [WorkspaceSetup.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/WorkspaceSetup.kt) | 行内弹层 | 2 | 待查 |
-| [WorkspaceFileSelector.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/WorkspaceFileSelector.kt) | `MentionSuggestionPanel` | 0 | 待查 |
+| [AttachmentViewerDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/attachments/AttachmentViewerDialog.kt) | `AttachmentViewerDialog` | 1 | 待查 |
+| [AttachmentSelector.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/AttachmentSelector.kt) | `AttachmentSelectorPanel`、`AttachmentSelectorPopupPanel`、`PackageSelectorDialog` | 2 | 待查 |
+| [CharacterSelectorPanel.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/CharacterSelectorPanel.kt) | `CharacterSelectorPanel` | 1 | 待查 |
+| [ChatArea.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt) | `MessageCopyPreviewBottomSheet` | 3 | 待查 |
+| [ChatHistorySelector.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistorySelector.kt) | 行内弹层 | 9 | 待查 |
+| [ChatScreenContent.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenContent.kt) | `ChatScreenContent`、`ChatHistorySelectorPanel` | 1 | 待查 |
+| [ChatScrollNavigator.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScrollNavigator.kt) | `ChatMessageLocatorDialog`、`visibleLocatorContent` | 1 | 待查 |
+| [ChatStatisticsSheet.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ChatStatisticsSheet.kt) | `ChatStatisticsSheet` | 0 | 待查 |
+| [TokenInfoDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/config/TokenInfoDialog.kt) | `TokenInfoDialog` | 1 | 待查 |
+| [ExportDialogs.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ExportDialogs.kt) | `ExportPlatformDialog`、`AndroidExportDialog`、`WindowsExportDialog`、`ExportProgressDialog`、`ExportCompleteDialog` | 5 | 待查 |
+| [FullscreenInputDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/FullscreenInputDialog.kt) | `FullscreenInputDialog` | 1 | 待查 |
+| [LazyLayoutItemContentFactory.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/lazy/LazyLayoutItemContentFactory.kt) | `getContent` | 0 | 待查 |
+| [LinkPreviewDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/LinkPreviewDialog.kt) | `LinkPreviewDialog` | 1 | 待查 |
+| [MemoryFolderSelectionDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/MemoryFolderSelectionDialog.kt) | `MemoryFolderSelectionDialog` | 1 | 待查 |
+| [MessageEditor.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/MessageEditor.kt) | `parseMessageContentForEditor`、`MessageEditor`、`TagEditorDialog` | 3 | 待查 |
+| [MessageInfoDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/MessageInfoDialog.kt) | `MessageInfoDialog` | 1 | 待查 |
+| [CustomXmlRenderer.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/part/CustomXmlRenderer.kt) | `RenderXmlContent`、`renderSearchContent`、`renderThinkContent`、`renderHtmlContent` | 0 | 待查 |
+| [DialogComponents.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/part/DialogComponents.kt) | `ContentDetailDialog` | 1 | 待查 |
+| [ToolResultDisplay.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/part/ToolResultDisplay.kt) | `ToolResultDetailDialog` | 1 | 待查 |
+| [ScrollToBottomButton.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ScrollToBottomButton.kt) | `ScrollToBottomButtonContent` | 0 | 待查 |
+| [SharedFileTargetDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/SharedFileTargetDialog.kt) | `SharedFileTargetDialog` | 1 | 待查 |
+| [ShareImagePreviewDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/ShareImagePreviewDialog.kt) | `ShareImagePreviewDialog` | 1 | 待查 |
+| [BubbleUserMessageComposable.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleUserMessageComposable.kt) | `parseMessageContent` | 1 | 待查 |
+| [HiddenUserMessagePlaceholderContent.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/common/HiddenUserMessagePlaceholderContent.kt) | `HiddenUserMessagePlaceholderContent` | 0 | 待查 |
+| [SummaryMessageComposable.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/SummaryMessageComposable.kt) | 行内弹层 | 2 | 待查 |
+| [UserMessageComposable.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/UserMessageComposable.kt) | `parseMessageContent` | 1 | 待查 |
+| [AgentChatInputSection.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt) | `AgentModelSelectorPopup`、`AgentExtraSettingsPopup`、`AgentInfoPopup` | 4 | 待查 |
+| [ClassicChatInputSection.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt) | 行内弹层 | 1 | 待查 |
+| [ClassicChatSettingsBar.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatSettingsBar.kt) | 行内弹层 | 2 | 待查 |
+| [CharacterCardMemoryBindingSwitchConfirmDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/CharacterCardMemoryBindingSwitchConfirmDialog.kt) | `CharacterCardMemoryBindingSwitchConfirmDialog` | 1 | 待查 |
+| [CharacterCardModelBindingSwitchConfirmDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/CharacterCardModelBindingSwitchConfirmDialog.kt) | `CharacterCardModelBindingSwitchConfirmDialog` | 1 | 待查 |
+| [PendingMessageQueuePanel.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/PendingMessageQueuePanel.kt) | `PendingMessageQueuePanel` | 0 | 待查 |
+| [ToolPromptManagerDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/common/ToolPromptManagerDialog.kt) | `ToolPromptManagerDialog` | 1 | 待查 |
+| [WorkspaceChangeConfirmDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/components/WorkspaceChangeConfirmDialog.kt) | `WorkspaceChangeConfirmDialog` | 1 | 待查 |
+| [ConversationDetailsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt) | `ConversationDetailsScreen`、`ExportConversationDialog` | 3 | 待查 |
+| [AIChatScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt) | `AIChatScreen` | 2 | 待查 |
+| [ComputerScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/webview/computer/ComputerScreen.kt) | `ComputerScreen` | 0 | 待查 |
+| [CodeEditor.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/editor/CodeEditor.kt) | `CodeEditor` | 0 | 待查 |
+| [CompletionPopup.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/editor/completion/CompletionPopup.kt) | `CompletionPopup` | 1 | 待查 |
+| [FileManager.kt](../../../apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/FileManager.kt) | 行内弹层 | 5 | 待查 |
+| [WorkspaceManager.kt](../../../apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/WorkspaceManager.kt) | `WorkspaceCommandExecutionDialog`、`ExpandableFabMenu` | 4 | 待查 |
+| [WorkspaceReadOnlyDocumentPreview.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceReadOnlyDocumentPreview.kt) | `WorkspacePdfPage`、`renderPdfPage` | 0 | 待查 |
+| [WorkspaceScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceScreen.kt) | `WorkspaceScreen` | 0 | 待查 |
+| [WorkspaceSetup.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceSetup.kt) | 行内弹层 | 2 | 待查 |
+| [WorkspaceFileSelector.kt](../../../apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceFileSelector.kt) | `MentionSuggestionPanel` | 0 | 待查 |
 
 ## 悬浮小窗与全屏语音
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [EditPanel.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/floating/ui/fullscreen/components/EditPanel.kt) | `EditPanel` | 0 | 待查 |
-| [FloatingScreenOcrScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/floating/ui/screenocr/screen/FloatingScreenOcrScreen.kt) | `FloatingScreenOcrScreen` | 0 | 待查 |
-| [AttachmentPanel.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/floating/ui/window/components/AttachmentPanel.kt) | `FloatingAttachmentPanel` | 0 | 待查 |
-| [FloatingChatWindowScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/floating/ui/window/screen/FloatingChatWindowScreen.kt) | `FloatingChatWindowContent` | 0 | 待查 |
-| [FloatingChatWindowViewModel.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/floating/ui/window/viewmodel/FloatingChatWindowViewModel.kt) | `toggleAttachmentPanel`、`showInputDialog`、`hideInputDialog` | 0 | 待查 |
+| [EditPanel.kt](../../../apps/android/src/main/java/com/kiyori/feature/floating/ui/fullscreen/components/EditPanel.kt) | `EditPanel` | 0 | 待查 |
+| [FloatingScreenOcrScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/floating/ui/screenocr/screen/FloatingScreenOcrScreen.kt) | `FloatingScreenOcrScreen` | 0 | 待查 |
+| [AttachmentPanel.kt](../../../apps/android/src/main/java/com/kiyori/feature/floating/ui/window/components/AttachmentPanel.kt) | `FloatingAttachmentPanel` | 0 | 待查 |
+| [FloatingChatWindowScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/floating/ui/window/screen/FloatingChatWindowScreen.kt) | `FloatingChatWindowContent` | 0 | 待查 |
+| [FloatingChatWindowViewModel.kt](../../../apps/android/src/main/java/com/kiyori/feature/floating/ui/window/viewmodel/FloatingChatWindowViewModel.kt) | `toggleAttachmentPanel`、`showInputDialog`、`hideInputDialog` | 0 | 待查 |
 
 ## 扩展与市场
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [MCPServerConfigContent.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/components/dialogs/content/MCPServerConfigContent.kt) | `MCPServerConfigContent` | 0 | 首轮已审，见P6c反审项 |
-| [MCPServerDetailsContent.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/components/dialogs/content/MCPServerDetailsContent.kt) | `MCPServerDetailsContent` | 0 | 首轮已审，见P6c反审项 |
-| [MCPServerDetailsDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/components/dialogs/MCPServerDetailsDialog.kt) | `MCPServerDetailsDialog` | 1 | 首轮已审，见P6c反审项 |
-| [MarketManageComponents.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/components/MarketManageComponents.kt) | `MarketManageDeleteDialog` | 1 | 待查 |
-| [MCPInstallProgressDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/components/MCPInstallProgressDialog.kt) | `MCPInstallProgressDialog` | 1 | 首轮已审，见P6c反审项 |
-| [AutomationFunctionExecutionDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/AutomationFunctionExecutionDialog.kt) | `AutomationFunctionExecutionDialog` | 1 | 已查：只有定义，无生产调用入口 |
-| [AutomationPackageDetailsDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/AutomationPackageDetailsDialog.kt) | `AutomationPackageDetailsDialog` | 1 | 已查：只有定义，无生产调用入口 |
-| [CreateScriptDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/CreateScriptDialog.kt) | `CreateScriptDialog` | 1 | 待查 |
-| [MCPPackageDetailsDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/MCPPackageDetailsDialog.kt) | `MCPPackageDetailsDialog`、`MCPToolExecutionDialog` | 2 | 首轮已审，见P6c反审项 |
-| [PackageDetailsDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/PackageDetailsDialog.kt) | `PackageDetailsDialog` | 3 | 待查 |
-| [ScriptExecutionDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/dialogs/ScriptExecutionDialog.kt) | `ScriptExecutionDialog` | 1 | 待查 |
-| [UnifiedMarketDetailScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/market/UnifiedMarketDetailScreen.kt) | `UnifiedMarketDetailScreen`、`UnifiedMarketDetailCommentDialog` | 2 | 待查 |
-| [ArtifactPublishScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/ArtifactPublishScreen.kt) | `ArtifactPublishScreen` | 6 | 待查 |
-| [MarketAgreementDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/MarketAgreementDialog.kt) | `MarketAgreementDialog` | 1 | 待查 |
-| [MCPCommandsEditDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/mcp/components/MCPCommandsEditDialog.kt) | `MCPCommandsEditDialog` | 1 | 首轮已审，见P6c反审项 |
-| [MCPDeployConfirmDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/mcp/components/MCPDeployConfirmDialog.kt) | `MCPDeployConfirmDialog` | 1 | 待查 |
-| [MCPDeployProgressDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/mcp/components/MCPDeployProgressDialog.kt) | `MCPDeployProgressDialog` | 1 | 首轮已审，见P6c反审项 |
-| [MCPEnvironmentVariablesDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/mcp/components/MCPEnvironmentVariablesDialog.kt) | `MCPEnvironmentVariablesDialog` | 1 | 首轮已审，见P6c反审项 |
-| [MCPConfigScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/MCPConfigScreen.kt) | `MCPConfigScreen`、`refreshMcpScreen`、`RemoteServerEditDialog`、`RemoteHeadersEditor` | 3 | 首轮已审，见P6c反审项 |
-| [PackageEnvironmentVariablesSheet.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageEnvironmentVariablesSheet.kt) | `PackageEnvironmentVariablesSheet`、`PackageEnvironmentVariablesSheetContent`、`PackageEnvironmentVariableEditor` | 1 | 待查 |
-| [PackageManagerDialogs.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerDialogs.kt) | `PackageLoadErrorsDialog` | 1 | 待查 |
-| [PackageManagerHeader.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerHeader.kt) | 行内弹层 | 1 | 待查 |
-| [PackageManagerScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerScreen.kt) | `PackageManagerScreen` | 0 | 待查 |
-| [PackageTabContent.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageTabContent.kt) | `PackageTabContent` | 0 | 待查 |
-| [PluginTabContent.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PluginTabContent.kt) | `PluginTabContent` | 0 | 待查 |
-| [RepoMarketPublishScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/RepoMarketPublishScreen.kt) | `RepoMarketPublishScreen`、`RepoPublishConfirmDialog` | 3 | 待查 |
-| [SkillConfigScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/SkillConfigScreen.kt) | `SkillConfigScreen`、`SkillDetailDialog`、`SkillLoadErrorsDialog` | 3 | 待查 |
-| [UnifiedMarketAuthorScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/UnifiedMarketAuthorScreen.kt) | `UnifiedMarketAuthorScreen` | 0 | 待查 |
-| [UnifiedMarketDetailEntryScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/UnifiedMarketDetailEntryScreen.kt) | `UnifiedMarketDetailEntryScreen`、`MarketVersionHistoryDialog` | 2 | 待查 |
-| [UnifiedMarketManageScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/UnifiedMarketManageScreen.kt) | `UnifiedMarketManageScreen`、`MarketManageRequestLoadingDialog`、`MarketManageReviewDialog`、`MarketManageReviewDialogContent`、`ManagePublishChooserDialog` | 3 | 待查 |
-| [UnifiedMarketScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/UnifiedMarketScreen.kt) | `UnifiedMarketScreen`、`UnifiedMarketNotificationsScreen`、`UnifiedMarketCategoryScreen`、`MarketActionChooserDialog` | 1 | 待查 |
+| [MCPServerConfigContent.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/components/dialogs/content/MCPServerConfigContent.kt) | `MCPServerConfigContent` | 0 | 首轮已审，见P6c反审项 |
+| [MCPServerDetailsContent.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/components/dialogs/content/MCPServerDetailsContent.kt) | `MCPServerDetailsContent` | 0 | 首轮已审，见P6c反审项 |
+| [MCPServerDetailsDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/components/dialogs/MCPServerDetailsDialog.kt) | `MCPServerDetailsDialog` | 1 | 首轮已审，见P6c反审项 |
+| [MarketManageComponents.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/components/MarketManageComponents.kt) | `MarketManageDeleteDialog` | 1 | 待查 |
+| [MCPInstallProgressDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/mcp/components/MCPInstallProgressDialog.kt) | `MCPInstallProgressDialog` | 1 | 首轮已审，见P6c反审项 |
+| [AutomationFunctionExecutionDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/AutomationFunctionExecutionDialog.kt) | `AutomationFunctionExecutionDialog` | 1 | 已查：只有定义，无生产调用入口 |
+| [AutomationPackageDetailsDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/AutomationPackageDetailsDialog.kt) | `AutomationPackageDetailsDialog` | 1 | 已查：只有定义，无生产调用入口 |
+| [CreateScriptDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/CreateScriptDialog.kt) | `CreateScriptDialog` | 1 | 待查 |
+| [MCPPackageDetailsDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/MCPPackageDetailsDialog.kt) | `MCPPackageDetailsDialog`、`MCPToolExecutionDialog` | 2 | 首轮已审，见P6c反审项 |
+| [PackageDetailsDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/PackageDetailsDialog.kt) | `PackageDetailsDialog` | 3 | 待查 |
+| [ScriptExecutionDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/dialogs/ScriptExecutionDialog.kt) | `ScriptExecutionDialog` | 1 | 待查 |
+| [UnifiedMarketDetailScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/market/UnifiedMarketDetailScreen.kt) | `UnifiedMarketDetailScreen`、`UnifiedMarketDetailCommentDialog` | 2 | 待查 |
+| [ArtifactPublishScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/ArtifactPublishScreen.kt) | `ArtifactPublishScreen` | 6 | 待查 |
+| [MarketAgreementDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/MarketAgreementDialog.kt) | `MarketAgreementDialog` | 1 | 待查 |
+| [MCPCommandsEditDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/mcp/components/MCPCommandsEditDialog.kt) | `MCPCommandsEditDialog` | 1 | 首轮已审，见P6c反审项 |
+| [MCPDeployConfirmDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/mcp/components/MCPDeployConfirmDialog.kt) | `MCPDeployConfirmDialog` | 1 | 待查 |
+| [MCPDeployProgressDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/mcp/components/MCPDeployProgressDialog.kt) | `MCPDeployProgressDialog` | 1 | 首轮已审，见P6c反审项 |
+| [MCPEnvironmentVariablesDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/mcp/components/MCPEnvironmentVariablesDialog.kt) | `MCPEnvironmentVariablesDialog` | 1 | 首轮已审，见P6c反审项 |
+| [MCPConfigScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/MCPConfigScreen.kt) | `MCPConfigScreen`、`refreshMcpScreen`、`RemoteServerEditDialog`、`RemoteHeadersEditor` | 3 | 首轮已审，见P6c反审项 |
+| [PackageEnvironmentVariablesSheet.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageEnvironmentVariablesSheet.kt) | `PackageEnvironmentVariablesSheet`、`PackageEnvironmentVariablesSheetContent`、`PackageEnvironmentVariableEditor` | 1 | 待查 |
+| [PackageManagerDialogs.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerDialogs.kt) | `PackageLoadErrorsDialog` | 1 | 待查 |
+| [PackageManagerHeader.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt) | 行内弹层 | 1 | 待查 |
+| [PackageManagerScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerScreen.kt) | `PackageManagerScreen` | 0 | 待查 |
+| [PackageTabContent.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageTabContent.kt) | `PackageTabContent` | 0 | 待查 |
+| [PluginTabContent.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/PluginTabContent.kt) | `PluginTabContent` | 0 | 待查 |
+| [RepoMarketPublishScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/RepoMarketPublishScreen.kt) | `RepoMarketPublishScreen`、`RepoPublishConfirmDialog` | 3 | 待查 |
+| [SkillConfigScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/SkillConfigScreen.kt) | `SkillConfigScreen`、`SkillDetailDialog`、`SkillLoadErrorsDialog` | 3 | 待查 |
+| [UnifiedMarketAuthorScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketAuthorScreen.kt) | `UnifiedMarketAuthorScreen` | 0 | 待查 |
+| [UnifiedMarketDetailEntryScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketDetailEntryScreen.kt) | `UnifiedMarketDetailEntryScreen`、`MarketVersionHistoryDialog` | 2 | 待查 |
+| [UnifiedMarketManageScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketManageScreen.kt) | `UnifiedMarketManageScreen`、`MarketManageRequestLoadingDialog`、`MarketManageReviewDialog`、`MarketManageReviewDialogContent`、`ManagePublishChooserDialog` | 3 | 待查 |
+| [UnifiedMarketScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/extensions/screens/UnifiedMarketScreen.kt) | `UnifiedMarketScreen`、`UnifiedMarketNotificationsScreen`、`UnifiedMarketCategoryScreen`、`MarketActionChooserDialog` | 1 | 待查 |
 
 ## 工具箱
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [AppPermissionsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/apppermissions/AppPermissionsScreen.kt) | `AppPermissionsScreen`、`extractSectionContent` | 1 | 待查 |
-| [AutoGlmOneClickToolScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/autoglm/AutoGlmOneClickToolScreen.kt) | `AutoGlmOneClickToolScreen`、`AutoGlmOneClickScreen` | 0 | 待查 |
-| [AutoGlmToolScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/autoglm/AutoGlmToolScreen.kt) | `AutoGlmToolScreen`、`AutoGlmToolContent` | 0 | 待查 |
-| [DefaultAssistantGuideScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/defaultassistant/DefaultAssistantGuideScreen.kt) | `DefaultAssistantGuideScreen`、`DefaultAssistantGuideContent` | 0 | 待查 |
-| [FFmpegToolboxScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/ffmpegtoolbox/FFmpegToolboxScreen.kt) | `FFmpegToolboxScreen` | 0 | 待查 |
-| [FileContextMenu.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt) | `FileContextMenu` | 1 | 待查 |
-| [FileManagerDualPane.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerDualPane.kt) | `FileManagerDualPane`（原 `FileListContent` 已移除） | 0 | 待查 |
-| [FileManagerChrome.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt) | 行内弹层 | 1 | 待查 |
-| [NewFolderDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/NewFolderDialog.kt) | `FileManagerNewEntryDialog` | 1 | 待查 |
-| [SearchDialogs.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/SearchDialogs.kt) | `SearchDialog`、`SearchResultsDialog` | 2 | 待查 |
-| [FileManagerScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt) | `FileManagerScreen` | 2 | 待查 |
-| [HtmlPackagerScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/htmlpackager/HtmlPackagerScreen.kt) | `HtmlPackagerScreen` | 0 | 待查 |
-| [LogcatScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatScreen.kt) | `LogcatScreen` | 0 | 待查 |
-| [ProcessLimitRemoverScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/processlimit/ProcessLimitRemoverScreen.kt) | `ProcessLimitRemoverScreen` | 2 | 待查 |
-| [ProcessLimitRemoverToolScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/ProcessLimitRemoverToolScreen.kt) | `ProcessLimitRemoverToolScreen` | 0 | 待查 |
-| [ShellExecutorScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/shellexecutor/ShellExecutorScreen.kt) | `ShellExecutorScreen` | 2 | 状态/历史/输出首轮本地通过；其余布局反审 |
-| [SpeechToTextScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/speechtotext/SpeechToTextScreen.kt) | `SpeechToTextScreen` | 0 | 待查 |
-| [SpeechToTextToolScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/speechtotext/SpeechToTextToolScreen.kt) | `SpeechToTextToolScreen` | 0 | 待查 |
-| [SqlViewerScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/sqlviewer/SqlViewerScreen.kt) | `SqlViewerScreen` | 0 | 分页/状态首轮本地通过；表格无障碍等剩余反审 |
-| [SqlViewerToolScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/sqlviewer/SqlViewerToolScreen.kt) | `SqlViewerToolScreen` | 0 | 待查 |
-| [StreamMarkdownDemo.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/StreamMarkdownDemo.kt) | `StreamMarkdownDemoScreen`、`ControlPanel` | 0 | 待查 |
-| [TextToSpeechScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/texttospeech/TextToSpeechScreen.kt) | `TextToSpeechScreen` | 1 | 待查 |
-| [TextToSpeechToolScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/texttospeech/TextToSpeechToolScreen.kt) | `TextToSpeechToolScreen` | 0 | 待查 |
-| [ToolboxScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/ToolboxScreen.kt) | `ToolboxScreen`、`FileManagerToolScreen`、`TerminalToolScreen`、`TerminalAutoConfigToolScreen`、`AppPermissionsToolScreen`、`UIDebuggerToolScreen`、`FFmpegToolboxToolScreen`、`ShellExecutorToolScreen`、`LogcatToolScreen`、`ToolTesterToolScreen`、`DefaultAssistantGuideToolScreen` | 0 | 入口卡片已审并构建；包装子页继续 |
-| [ToolTesterScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/tooltester/ToolTesterScreen.kt) | `ToolTesterScreen`、`ToolDetailsSheet` | 0 | 待查 |
-| [ActivityMonitorPanel.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/uidebugger/components/ActivityMonitorPanel.kt) | `ActivityMonitorPanel` | 0 | 待查 |
-| [UIDebuggerComponents.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/uidebugger/UIDebuggerComponents.kt) | `ElementInfoPanel`、`CreatePackageDialog` | 1 | 待查 |
-| [UIDebuggerScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/uidebugger/UIDebuggerScreen.kt) | `UIDebuggerScreen` | 0 | 待查 |
+| [AppPermissionsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt) | `AppPermissionsScreen`、`extractSectionContent` | 1 | 待查 |
+| [AutoGlmOneClickToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/autoglm/AutoGlmOneClickToolScreen.kt) | `AutoGlmOneClickToolScreen`、`AutoGlmOneClickScreen` | 0 | 待查 |
+| [AutoGlmToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/autoglm/AutoGlmToolScreen.kt) | `AutoGlmToolScreen`、`AutoGlmToolContent` | 0 | 待查 |
+| [DefaultAssistantGuideScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/defaultassistant/DefaultAssistantGuideScreen.kt) | `DefaultAssistantGuideScreen`、`DefaultAssistantGuideContent` | 0 | 待查 |
+| [FFmpegToolboxScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/FFmpegToolboxScreen.kt) | `FFmpegToolboxScreen` | 0 | 待查 |
+| [FileContextMenu.kt](../../../apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt) | `FileContextMenu` | 1 | 待查 |
+| [FileManagerDualPane.kt](../../../apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerDualPane.kt) | `FileManagerDualPane`（原 `FileListContent` 已移除） | 0 | 待查 |
+| [FileManagerChrome.kt](../../../apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt) | 行内弹层 | 1 | 待查 |
+| [NewFolderDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/files/components/NewFolderDialog.kt) | `FileManagerNewEntryDialog` | 1 | 待查 |
+| [SearchDialogs.kt](../../../apps/android/src/main/java/com/kiyori/feature/files/components/SearchDialogs.kt) | `SearchDialog`、`SearchResultsDialog` | 2 | 待查 |
+| [FileManagerScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/files/FileManagerScreen.kt) | `FileManagerScreen` | 2 | 待查 |
+| [HtmlPackagerScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/htmlpackager/HtmlPackagerScreen.kt) | `HtmlPackagerScreen` | 0 | 待查 |
+| [LogcatScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatScreen.kt) | `LogcatScreen` | 0 | 待查 |
+| [ProcessLimitRemoverScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/processlimit/ProcessLimitRemoverScreen.kt) | `ProcessLimitRemoverScreen` | 2 | 待查 |
+| [ProcessLimitRemoverToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ProcessLimitRemoverToolScreen.kt) | `ProcessLimitRemoverToolScreen` | 0 | 待查 |
+| [ShellExecutorScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt) | `ShellExecutorScreen` | 2 | 状态/历史/输出首轮本地通过；其余布局反审 |
+| [SpeechToTextScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/speechtotext/SpeechToTextScreen.kt) | `SpeechToTextScreen` | 0 | 待查 |
+| [SpeechToTextToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/speechtotext/SpeechToTextToolScreen.kt) | `SpeechToTextToolScreen` | 0 | 待查 |
+| [SqlViewerScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/sqlviewer/SqlViewerScreen.kt) | `SqlViewerScreen` | 0 | 分页/状态首轮本地通过；表格无障碍等剩余反审 |
+| [SqlViewerToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/sqlviewer/SqlViewerToolScreen.kt) | `SqlViewerToolScreen` | 0 | 待查 |
+| [StreamMarkdownDemo.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/StreamMarkdownDemo.kt) | `StreamMarkdownDemoScreen`、`ControlPanel` | 0 | 待查 |
+| [TextToSpeechScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/texttospeech/TextToSpeechScreen.kt) | `TextToSpeechScreen` | 1 | 待查 |
+| [TextToSpeechToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/texttospeech/TextToSpeechToolScreen.kt) | `TextToSpeechToolScreen` | 0 | 待查 |
+| [ToolboxScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ToolboxScreen.kt) | `ToolboxScreen`、`FileManagerToolScreen`、`TerminalToolScreen`、`TerminalAutoConfigToolScreen`、`AppPermissionsToolScreen`、`UIDebuggerToolScreen`、`FFmpegToolboxToolScreen`、`ShellExecutorToolScreen`、`LogcatToolScreen`、`ToolTesterToolScreen`、`DefaultAssistantGuideToolScreen` | 0 | 入口卡片已审并构建；包装子页继续 |
+| [ToolTesterScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt) | `ToolTesterScreen`、`ToolDetailsSheet` | 0 | 待查 |
+| [ActivityMonitorPanel.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/components/ActivityMonitorPanel.kt) | `ActivityMonitorPanel` | 0 | 待查 |
+| [UIDebuggerComponents.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerComponents.kt) | `ElementInfoPanel`、`CreatePackageDialog` | 1 | 待查 |
+| [UIDebuggerScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/uidebugger/UIDebuggerScreen.kt) | `UIDebuggerScreen` | 0 | 待查 |
 
 ## 工作流
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [ConnectionMenu.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/workflow/components/ConnectionMenu.kt) | `ConnectionMenuDialog`、`ConnectionConditionDialog` | 2 | 待查 |
-| [NodeActionMenu.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/workflow/components/NodeActionMenu.kt) | `NodeActionMenuDialog` | 1 | 待查 |
-| [ScheduleConfigDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/workflow/components/ScheduleConfigDialog.kt) | `ScheduleConfigDialog` | 1 | 待查 |
-| [WorkflowDetailScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/workflow/screens/WorkflowDetailScreen.kt) | `WorkflowDetailScreen`、`WorkflowExecutionLogDialog`、`NodeDialog`、`EditWorkflowDialog` | 12 | 待查 |
-| [WorkflowListScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/workflow/screens/WorkflowListScreen.kt) | `WorkflowListScreen`、`TemplateTypeDialog`、`CreateWorkflowDialog` | 3 | 待查 |
+| [ConnectionMenu.kt](../../../apps/android/src/main/java/com/kiyori/feature/workflows/components/ConnectionMenu.kt) | `ConnectionMenuDialog`、`ConnectionConditionDialog` | 2 | 待查 |
+| [NodeActionMenu.kt](../../../apps/android/src/main/java/com/kiyori/feature/workflows/components/NodeActionMenu.kt) | `NodeActionMenuDialog` | 1 | 待查 |
+| [ScheduleConfigDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/workflows/components/ScheduleConfigDialog.kt) | `ScheduleConfigDialog` | 1 | 待查 |
+| [WorkflowDetailScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/workflows/screens/WorkflowDetailScreen.kt) | `WorkflowDetailScreen`、`WorkflowExecutionLogDialog`、`NodeDialog`、`EditWorkflowDialog` | 12 | 待查 |
+| [WorkflowListScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/workflows/screens/WorkflowListScreen.kt) | `WorkflowListScreen`、`TemplateTypeDialog`、`CreateWorkflowDialog` | 3 | 待查 |
 
 ## 记忆库
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [DocumentViewDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/dialogs/DocumentViewDialog.kt) | `DocumentViewDialog` | 1 | 待查 |
-| [EditMemoryDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/dialogs/EditMemoryDialog.kt) | `EditMemoryDialog`、`TagsEditor` | 1 | 待查 |
-| [MemoryDialogs.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/dialogs/MemoryDialogs.kt) | `MemoryInfoDialog`、`EdgeInfoDialog`、`EditEdgeDialog`、`LinkMemoryDialog`、`BatchDeleteConfirmDialog` | 5 | 待查 |
-| [MemoryLibrarySettingsSheet.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/dialogs/MemoryLibrarySettingsSheet.kt) | `MemoryLibrarySettingsSheet` | 1 | 2026-09-15 已改为共享底部抽屉，旧 `MemorySearchSettingsDialog` 不再存在 |
-| [MemorySearchSimulationDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/dialogs/MemorySearchSimulationDialog.kt) | `MemorySearchSimulationDialog` | 1 | 待查 |
-| [ToolTestDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/dialogs/ToolTestDialog.kt) | `ToolTestDialog` | 1 | 待查 |
-| [FolderNavigator.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/FolderNavigator.kt) | `FolderContextMenu`、`FolderCreateDialog`、`FolderRenameDialog`、`FolderDeleteDialog` | 7 | 待查 |
-| [MemoryLibraryContent.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/MemoryLibraryContent.kt) | 记忆库添加菜单 | 1 | 2026-09-15 页面动作移入壳顶栏，位置与筛选复用浏览器抽屉；现场验收见记忆库专项 |
-| [MemoryScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/memory/screens/MemoryScreen.kt) | `MemoryScreen` | 0 | 待查 |
+| [DocumentViewDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/dialogs/DocumentViewDialog.kt) | `DocumentViewDialog` | 1 | 待查 |
+| [EditMemoryDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/dialogs/EditMemoryDialog.kt) | `EditMemoryDialog`、`TagsEditor` | 1 | 待查 |
+| [MemoryDialogs.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/dialogs/MemoryDialogs.kt) | `MemoryInfoDialog`、`EdgeInfoDialog`、`EditEdgeDialog`、`LinkMemoryDialog`、`BatchDeleteConfirmDialog` | 5 | 待查 |
+| [MemoryLibrarySettingsSheet.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/dialogs/MemoryLibrarySettingsSheet.kt) | `MemoryLibrarySettingsSheet` | 1 | 2026-09-15 已改为共享底部抽屉，旧 `MemorySearchSettingsDialog` 不再存在 |
+| [MemorySearchSimulationDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/dialogs/MemorySearchSimulationDialog.kt) | `MemorySearchSimulationDialog` | 1 | 待查 |
+| [ToolTestDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/dialogs/ToolTestDialog.kt) | `ToolTestDialog` | 1 | 待查 |
+| [FolderNavigator.kt](../../../apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/memory/screens/FolderNavigator.kt) | `FolderContextMenu`、`FolderCreateDialog`、`FolderRenameDialog`、`FolderDeleteDialog` | 7 | 待查 |
+| [MemoryLibraryContent.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryLibraryContent.kt) | 记忆库添加菜单 | 1 | 2026-09-15 页面动作移入壳顶栏，位置与筛选复用浏览器抽屉；现场验收见记忆库专项 |
+| [MemoryScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryScreen.kt) | `MemoryScreen` | 0 | 待查 |
 
 ## 助手与设置
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [AvatarConfigSection.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/assistant/components/AvatarConfigSection.kt) | `MoodTypeEditorDialog` | 4 | 待查 |
-| [VoiceAutoAttachComponents.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/assistant/components/VoiceAutoAttachComponents.kt) | `VoiceAutoAttachItemDialog`、`VoiceAutoAttachCreateDialog` | 3 | 待查 |
-| [BackupDialogs.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/BackupDialogs.kt) | `DeleteConfirmationDialog`、`MemoryImportStrategyDialog`、`ProfileSelectionDialog`、`ChatHistoryExportSelectionDialog`、`ExportFormatDialog`、`ImportFormatDialog`、`ModelConfigExportWarningDialog` | 7 | 待查 |
-| [CharacterCardAssignDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/CharacterCardAssignDialog.kt) | `CharacterCardAssignDialog` | 1 | 待查 |
-| [CharacterCardDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/CharacterCardDialog.kt) | `CharacterCardDialog`、`CharacterCardToolAccessDialog`、`CharacterCardFixedModelPickerDialog`、`CharacterCardFixedMemoryProfilePickerDialog`、`FullScreenEditDialog` | 5 | 待查 |
-| [CharacterGroupAssignDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/CharacterGroupAssignDialog.kt) | `CharacterGroupAssignDialog` | 1 | 待查 |
-| [ColorPickerDialog.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/ColorPickerDialog.kt) | `ColorPickerDialog` | 1 | 待查 |
-| [ModelNameTagEditor.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/ModelNameTagEditor.kt) | `ModelNameTagEditor`、`ModelManualAddDialog`、`ModelSortSheet` | 2 | 待查 |
-| [UpstreamModelPickerSheet.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/components/UpstreamModelPickerSheet.kt) | `UpstreamModelPickerSheet` | 0 | 待查 |
-| [ChatBackupSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ChatBackupSettingsScreen.kt) | `ChatBackupSettingsScreen` | 4 | 待查 |
-| [ChatHistorySettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ChatHistorySettingsScreen.kt) | `ChatHistorySettingsScreen` | 6 | 待查 |
-| [ContextSummarySettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ContextSummarySettingsScreen.kt) | `ContextSummarySettingsScreen` | 1 | 待查 |
-| [CustomEmojiManagementScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/CustomEmojiManagementScreen.kt) | `CustomEmojiManagementScreen`、`CreateCategoryDialog` | 5 | 待查 |
-| [ExternalHttpChatSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ExternalHttpChatSettingsScreen.kt) | `ExternalHttpChatSettingsScreen` | 1 | 待查 |
-| [FunctionalConfigScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/FunctionalConfigScreen.kt) | `FunctionalConfigScreen` | 1 | 待查 |
-| [GitHubAccountScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/GitHubAccountScreen.kt) | `GitHubAccountScreen` | 0 | 待查 |
-| [GlobalDisplaySettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/GlobalDisplaySettingsScreen.kt) | `GlobalDisplaySettingsScreen` | 0 | 待查 |
-| [LanguageSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/LanguageSettingsScreen.kt) | `LanguageSettingsScreen` | 0 | 待查 |
-| [LayoutAdjustmentSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/LayoutAdjustmentSettingsScreen.kt) | `LayoutAdjustmentSettingsScreen` | 0 | 待查 |
-| [MnnModelDownloadScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/MnnModelDownloadScreen.kt) | `MnnModelDownloadScreen` | 1 | 待查 |
-| [ModelConfigScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ModelConfigScreen.kt) | `ModelConfigScreen` | 5 | 待查 |
-| [ModelPromptsSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ModelPromptsSettingsScreen.kt) | `ModelPromptsSettingsScreen`、`GroupCardDialog`、`TagDialog`、`importPromptTagsFromJsonContent` | 16 | 待查 |
-| [PersonaCardGenerationScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/PersonaCardGenerationScreen.kt) | `PersonaCardGenerationScreen` | 5 | 待查 |
-| [SpeechServicesSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/SpeechServicesSettingsScreen.kt) | `SpeechServicesSettingsScreen` | 9 | 待查 |
-| [TagMarketScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/TagMarketScreen.kt) | `TagMarketScreen` | 1 | 待查 |
-| [ThemeSettingsContentEditor.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/ThemeSettingsContentEditor.kt) | `ThemeSettingsContent`、`ThemeSettingsContentEditor` | 0 | 待查 |
-| [ThemeSettingsTabs.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/ThemeSettingsTabs.kt) | `ThemeSettingsTabbedContent` | 0 | 待查 |
-| [ThemeSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ThemeSettingsScreen.kt) | `ThemeSettingsScreen` | 0 | 待查 |
-| [TokenUsageStatisticsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/TokenUsageStatisticsScreen.kt) | `TokenUsageStatisticsScreen` | 3 | 待查 |
-| [ToolPermissionSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ToolPermissionSettingsScreen.kt) | `ToolPermissionSettingsScreen`、`ToolSelectorDialog` | 1 | 待查 |
-| [UserPreferencesSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/UserPreferencesSettingsScreen.kt) | `UserPreferencesSettingsScreen` | 3 | 待查 |
-| [WaifuModeSettingsScreen.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/WaifuModeSettingsScreen.kt) | `WaifuModeSettingsScreen` | 0 | 待查 |
-| [AdvancedSettingsSection.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/sections/AdvancedSettingsSection.kt) | `ApiKeyEditDialog` | 2 | 待查 |
-| [ModelApiSettingsSection.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/sections/ModelApiSettingsSection.kt) | `ApiProtocolSelectionSheet`、`ApiProviderSelectionSheet` | 5 | 待查 |
-| [ModelParametersSection.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/sections/ModelParametersSection.kt) | `AddCustomParameterDialog` | 2 | 待查 |
-| [ThemeSettingsCoreSections.kt](../../../app/src/main/java/com/ai/assistance/operit/ui/features/settings/sections/ThemeSettingsCoreSections.kt) | `BubbleFontStyleEditor`、`BubbleImageStyleEditor` | 0 | 待查 |
+| [AvatarConfigSection.kt](../../../apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarConfigSection.kt) | `MoodTypeEditorDialog` | 4 | 待查 |
+| [VoiceAutoAttachComponents.kt](../../../apps/android/src/main/java/com/kiyori/feature/assistant/components/VoiceAutoAttachComponents.kt) | `VoiceAutoAttachItemDialog`、`VoiceAutoAttachCreateDialog` | 3 | 待查 |
+| [BackupDialogs.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/components/BackupDialogs.kt) | `DeleteConfirmationDialog`、`MemoryImportStrategyDialog`、`ProfileSelectionDialog`、`ChatHistoryExportSelectionDialog`、`ExportFormatDialog`、`ImportFormatDialog`、`ModelConfigExportWarningDialog` | 7 | 待查 |
+| [CharacterCardAssignDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/components/CharacterCardAssignDialog.kt) | `CharacterCardAssignDialog` | 1 | 待查 |
+| [CharacterCardDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/components/CharacterCardDialog.kt) | `CharacterCardDialog`、`CharacterCardToolAccessDialog`、`CharacterCardFixedModelPickerDialog`、`CharacterCardFixedMemoryProfilePickerDialog`、`FullScreenEditDialog` | 5 | 待查 |
+| [CharacterGroupAssignDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/components/CharacterGroupAssignDialog.kt) | `CharacterGroupAssignDialog` | 1 | 待查 |
+| [ColorPickerDialog.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/components/ColorPickerDialog.kt) | `ColorPickerDialog` | 1 | 待查 |
+| [ModelNameTagEditor.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/components/ModelNameTagEditor.kt) | `ModelNameTagEditor`、`ModelManualAddDialog`、`ModelSortSheet` | 2 | 待查 |
+| [UpstreamModelPickerSheet.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/components/UpstreamModelPickerSheet.kt) | `UpstreamModelPickerSheet` | 0 | 待查 |
+| [ChatBackupSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt) | `ChatBackupSettingsScreen` | 4 | 待查 |
+| [ChatHistorySettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt) | `ChatHistorySettingsScreen` | 6 | 待查 |
+| [ContextSummarySettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt) | `ContextSummarySettingsScreen` | 1 | 待查 |
+| [CustomEmojiManagementScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt) | `CustomEmojiManagementScreen`、`CreateCategoryDialog` | 5 | 待查 |
+| [ExternalHttpChatSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt) | `ExternalHttpChatSettingsScreen` | 1 | 待查 |
+| [FunctionalConfigScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/FunctionalConfigScreen.kt) | `FunctionalConfigScreen` | 1 | 待查 |
+| [GitHubAccountScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/GitHubAccountScreen.kt) | `GitHubAccountScreen` | 0 | 待查 |
+| [GlobalDisplaySettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt) | `GlobalDisplaySettingsScreen` | 0 | 待查 |
+| [LanguageSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/LanguageSettingsScreen.kt) | `LanguageSettingsScreen` | 0 | 待查 |
+| [LayoutAdjustmentSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/LayoutAdjustmentSettingsScreen.kt) | `LayoutAdjustmentSettingsScreen` | 0 | 待查 |
+| [MnnModelDownloadScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt) | `MnnModelDownloadScreen` | 1 | 待查 |
+| [ModelConfigScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt) | `ModelConfigScreen` | 5 | 待查 |
+| [ModelPromptsSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelPromptsSettingsScreen.kt) | `ModelPromptsSettingsScreen`、`GroupCardDialog`、`TagDialog`、`importPromptTagsFromJsonContent` | 16 | 待查 |
+| [PersonaCardGenerationScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/PersonaCardGenerationScreen.kt) | `PersonaCardGenerationScreen` | 5 | 待查 |
+| [SpeechServicesSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/SpeechServicesSettingsScreen.kt) | `SpeechServicesSettingsScreen` | 9 | 待查 |
+| [TagMarketScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt) | `TagMarketScreen` | 1 | 待查 |
+| [ThemeSettingsContentEditor.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt) | `ThemeSettingsContent`、`ThemeSettingsContentEditor` | 0 | 待查 |
+| [ThemeSettingsTabs.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt) | `ThemeSettingsTabbedContent` | 0 | 待查 |
+| [ThemeSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ThemeSettingsScreen.kt) | `ThemeSettingsScreen` | 0 | 待查 |
+| [TokenUsageStatisticsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt) | `TokenUsageStatisticsScreen` | 3 | 待查 |
+| [ToolPermissionSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt) | `ToolPermissionSettingsScreen`、`ToolSelectorDialog` | 1 | 待查 |
+| [UserPreferencesSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt) | `UserPreferencesSettingsScreen` | 3 | 待查 |
+| [WaifuModeSettingsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt) | `WaifuModeSettingsScreen` | 0 | 待查 |
+| [AdvancedSettingsSection.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/sections/AdvancedSettingsSection.kt) | `ApiKeyEditDialog` | 2 | 待查 |
+| [ModelApiSettingsSection.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelApiSettingsSection.kt) | `ApiProtocolSelectionSheet`、`ApiProviderSelectionSheet` | 5 | 待查 |
+| [ModelParametersSection.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/sections/ModelParametersSection.kt) | `AddCustomParameterDialog` | 2 | 待查 |
+| [ThemeSettingsCoreSections.kt](../../../apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt) | `BubbleFontStyleEditor`、`BubbleImageStyleEditor` | 0 | 待查 |
 
 ## 终端子模块
 
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
-| [TerminalScreen.kt](../../../terminal/src/main/java/com/ai/assistance/operit/terminal/main/TerminalScreen.kt) | `TerminalScreen` | 0 | 待查 |
-| [SettingsScreen.kt](../../../terminal/src/main/java/com/ai/assistance/operit/terminal/ui/SettingsScreen.kt) | `SettingsScreen`、`SourceSelectionDialog`、`AddCustomSourceDialog` | 9 | 待查 |
-| [SetupScreen.kt](../../../terminal/src/main/java/com/ai/assistance/operit/terminal/ui/SetupScreen.kt) | `SetupScreen` | 1 | 待查 |
-| [SSHConfigScreen.kt](../../../terminal/src/main/java/com/ai/assistance/operit/terminal/ui/SSHConfigScreen.kt) | `SSHConfigScreen`、`SSHConfigEditDialog` | 2 | 待查 |
-| [TerminalHome.kt](../../../terminal/src/main/java/com/ai/assistance/operit/terminal/ui/TerminalHome.kt) | 行内弹层 | 1 | 待查 |
-| [VirtualKeyboardCustomizationDialog.kt](../../../terminal/src/main/java/com/ai/assistance/operit/terminal/ui/VirtualKeyboardCustomizationDialog.kt) | `VirtualKeyboardCustomizationDialog`、`VirtualKeyboardKeyEditor` | 1 | 待查 |
-| [CanvasTerminalCompose.kt](../../../terminal/src/main/java/com/ai/assistance/operit/terminal/view/canvas/CanvasTerminalCompose.kt) | `CanvasTerminalScreen` | 0 | 待查 |
+| [TerminalScreen.kt](../../../libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/main/TerminalScreen.kt) | `TerminalScreen` | 0 | 待查 |
+| [SettingsScreen.kt](../../../libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/ui/SettingsScreen.kt) | `SettingsScreen`、`SourceSelectionDialog`、`AddCustomSourceDialog` | 9 | 待查 |
+| [SetupScreen.kt](../../../libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/ui/SetupScreen.kt) | `SetupScreen` | 1 | 待查 |
+| [SSHConfigScreen.kt](../../../libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/ui/SSHConfigScreen.kt) | `SSHConfigScreen`、`SSHConfigEditDialog` | 2 | 待查 |
+| [TerminalHome.kt](../../../libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/ui/TerminalHome.kt) | 行内弹层 | 1 | 待查 |
+| [VirtualKeyboardCustomizationDialog.kt](../../../libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/ui/VirtualKeyboardCustomizationDialog.kt) | `VirtualKeyboardCustomizationDialog`、`VirtualKeyboardKeyEditor` | 1 | 待查 |
+| [CanvasTerminalCompose.kt](../../../libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/view/canvas/CanvasTerminalCompose.kt) | `CanvasTerminalScreen` | 0 | 待查 |
 
 ## 继续覆盖的控制面
 

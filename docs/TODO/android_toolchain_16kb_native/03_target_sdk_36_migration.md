@@ -39,8 +39,8 @@ Android 16（API 36）对本仓库生效的行为变更，并只改动这些行�
 
 ## 本轮代码改动
 
-- `app/build.gradle.kts`：`targetSdk` `34` → `36`。
-- `app/src/main/AndroidManifest.xml`：删除早已失效的 `android:requestLegacyExternalStorage="true"`。
+- `apps/android/build.gradle.kts`：`targetSdk` `34` → `36`。
+- `apps/android/src/main/AndroidManifest.xml`：删除早已失效的 `android:requestLegacyExternalStorage="true"`。
 - `FloatingChatService.onTimeout(startId, fgsType)`：写入系统超时日志，退出前台状态后复用
   `onClose()` 这个唯一的窗口拆除与停服路径。
 - `AIForegroundService.onTimeout(startId, fgsType)`：写入系统超时日志后无条件退出前台并停服。
@@ -51,7 +51,7 @@ Android 16（API 36）对本仓库生效的行为变更，并只改动这些行�
 
 ## 验证
 
-- `assembleDebug` 通过，产物 `app/build/outputs/apk/debug/app-debug.apk`。
+- `assembleDebug` 通过，产物 `apps/android/build/outputs/apk/debug/app-debug.apk`。
 - `:app:lintDebug` 结果见本轮 lint 记录。
 
 ## 未验收边界

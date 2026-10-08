@@ -49,7 +49,7 @@
 
 - 浏览器候选与播放器定向 JVM 测试通过；新增覆盖文档消费 token、加载门禁、DOM observer token 绑定和伪装 `.mp3` 视频证据。
 - 完整 App JVM、Python 合同测试 `124/124`、formal readiness、fresh-clone 检查和 `git diff --check` 均通过。
-- 最终串行 `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 47s`，共 `235` tasks；唯一 launcher、代理和 Player runtime packaging 门禁通过。Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，写入时间 `2026-08-27 21:15:43 +08:00`，`503669293` 字节，SHA-256 `83A76359CBB903EB7CDBD845AB13E9D0DE0238E2F827F146595F65B755EF97DE`；`com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`、Android Debug V2 单 signer、16 KiB ZIP 对齐、`5512` 个 ZIP entry 零重复、仅 arm64 和播放器/代理 native/runtime 清单均通过。
+- 最终串行 `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 47s`，共 `235` tasks；唯一 launcher、代理和 Player runtime packaging 门禁通过。Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，写入时间 `2026-08-27 21:15:43 +08:00`，`503669293` 字节，SHA-256 `83A76359CBB903EB7CDBD845AB13E9D0DE0238E2F827F146595F65B755EF97DE`；`com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`、Android Debug V2 单 signer、16 KiB ZIP 对齐、`5512` 个 ZIP entry 零重复、仅 arm64 和播放器/代理 native/runtime 清单均通过。
 - 未安装 APK、未执行 ADB/MuMu 或真实网页操作；vivo Android 16 上的关闭按钮、切换网页、旧媒体不重弹、新文档自动悬浮和 Surface/runtime 时序仍为 `verification_pending`。
 
 ## 2026-08-03 画质排序、最高画质自动小窗与快速触发
@@ -183,7 +183,7 @@ Cookie 和 headers 只在内存中交给 player/download owner，不进入普通
 - `BrowserMediaCandidatePolicyTest` 与 `KiyoriSettingsPagesTest` 共 `24/24` 通过
 - formal readiness 与 `git diff --check` 通过；最终 `assembleDebug` 包含
   `verifyDebugPlayerRuntimePackaging`
-- APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `463722319` 字节，SHA-256
+- APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `463722319` 字节，SHA-256
   `5BA9E3AC56B7133DB44D8C08AC4257CEA221F393C7164DB4B6640A30B706ED21`
 - `com.kiyori / 45 / 0.1.0 / min 26 / target 34`、Android Debug V2 与 16 KB ZIP 对齐通过
 - 构建环境文件时间显示未来的 `2026-07-29 02:40:30 +08:00`；本任务权威日期仍为

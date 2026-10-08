@@ -29,8 +29,8 @@ last_reviewed: 2026-09-05
 
 ## 证据范围与基线
 
-基线为 2026-09-05 `main@65d12a65`，terminal 为 `7ec4cfb1`。9 个 Gradle 模块是
-app、terminal、dragonbones、mnn、llama、mmd、fbx、showerclient、quickjs。
+基线为 2026-09-05 `main@65d12a65`，libraries/terminal 为 `7ec4cfb1`。9 个 Gradle 模块是
+app、libraries/terminal、dragonbones、mnn、llama、mmd、fbx、showerclient、quickjs。
 跟踪的 main Kotlin/Java 共 1521 文件，app 旧包根 1323、Kiyori 包根 64。
 定向导入盘点仍有旧 `core -> ui` 35、`data -> core` 49、Kiyori app -> 旧 UI 68 条。
 这些是方向定位线索，不把所有跨目录引用等同于缺陷。
@@ -108,14 +108,14 @@ Terminal 桥通过 AIDL 连接 TerminalService/TerminalManager，PTY 的完成�
 
 ## 全域源码地图
 
-下表路径相对于 `app/src/main/java`；旧根记为 `O=com/ai/assistance/operit`，新根记为
+下表路径相对于 `apps/android/src/main/java`；旧根记为 `O=com/ai/assistance/operit`，新根记为
 `K=com/kiyori`。表中“待审”是已定位的未知项，不能被解释成已完成深度审查。
 
 | 领域 / 工作项 | 入口与事实 owner | 调用、数据、资源及待审边界 | 目标与验证 |
 | --- | --- | --- | --- |
-| 壳/首启/导航 D-01 | K/app/KiyoriApplication、app/shell；稳定 MainActivity | 首启协议、Intent/分享、保留页面 BackHandler、启动协程/系统栏；已有 owner 有效，旧快照漂移 | 保持单一路由/权限 owner；启动、Back、进程重建合同 |
+| 壳/首启/导航 D-01 | K/app/KiyoriApplication、apps/android/shell；稳定 MainActivity | 首启协议、Intent/分享、保留页面 BackHandler、启动协程/系统栏；已有 owner 有效，旧快照漂移 | 保持单一路由/权限 owner；启动、Back、进程重建合同 |
 | 设计/设置/权限 D-01 | K/design、platform；O/ui/main/shell 设置；O/ui/permissions | UI 偏好投影与工具权限混在 UI；DataStore 不复制 | 平台权限结果与 UI 引导分离；拒绝/重入/隐藏页测试 |
-| AI 会话/供应商 D-03 | O/api/chat/llmprovider、core/chat、services | OpenAIResponses* 提交/恢复边界、流式 parser、会话历史、用户配置；不得真实调用模型 | 保留至多一次与 terminal snapshot；离线协议夹具/并发测试 |
+| AI 会话/供应商 D-03 | O/api/chat/llmprovider、core/chat、services | OpenAIResponses* 提交/恢复边界、流式 parser、会话历史、用户配置；不得真实调用模型 | 保留至多一次与 libraries/terminal snapshot；离线协议夹具/并发测试 |
 | 工具执行 D-03 | AIToolHandler、ToolExecutionManager、O/core/tools | 调用 UI MessageContentParser/权限；工具取消、结果落盘、脱敏 | 共享能力/解析归属；工具终态和取消传播测试 |
 | 记忆/角色/工作流 D-03 | MemoryRepository、角色偏好、WorkflowExecutor/Repository/Scheduler | ObjectBox/Room、图数据、Worker FQCN；MemoryRepository 导入 UI Graph/Color | 数据模型脱离展示，保持 ID/schema/Worker；图/调度特征测试 |
 | 浏览器 D-02 | StandardBrowserSessionTools、WebSession、WebSessionBrowserHost | AI/UI 共用静态会话，但下载抽屉另建实例；WebView 主线程、profile、adblock IO 订阅 | 唯一构造与能力投影；会话/关闭/恢复/UA/多窗口 |
@@ -128,10 +128,10 @@ Terminal 桥通过 AIDL 连接 TerminalService/TerminalManager，PTY 的完成�
 | WebChat/Mini App D-04 | WebChatHttpBridge、O/ui/features/chat/webview/workspace | serviceScope、HTTP 流/工作空间、模板/本地服务器/文件；配置由启动和工具跨层消费 | workspace 业务从 WebView UI 提取；流关闭/路径隔离/配置合同 |
 | 文件/SAF/备份 D-05 | FileManagerViewModel、SafFileSystemTools、RawSnapshotBackupManager、RoomDatabaseBackupManager | AI 工具执行文件命令、URI 持久授权、临时归档/rename、备份互斥 | 共享文件能力、事务与取消；目录过期结果/磁盘不足/旧数据 |
 | 终端/Ubuntu D-05 | O/core/tools/system/Terminal；:terminal TerminalManager/Service | Binder、PRoot/PTY、rootfs/安装 marker、隐藏/可见命令 FIFO/终态 | 已有命令协议保留；EOF/取消/安装中断/回传测试；设备待验证 |
-| 代理/网络 D-05 | browser 网络路由与代理核心、terminal network bridge | loopback/IPv4/HLS/DNS、证书、进程就绪和规则模式 | 一个核心；就绪/取消/域名/证书策略；禁止静默直连 |
-| 语音/本地推理 D-06 | SpeechServiceFactory、VoiceServiceFactory、LlamaProvider；:mnn/:llama | 同步 runBlocking 配置读取、本地 lease、sessionLock、音频/native shutdown | 工厂生命周期与取消明确；离线假引擎/lease 并发测试 |
-| 虚拟角色 D-06 | O/core/avatar 工厂/controller/renderer；:dragonbones/:mmd/:fbx | GL/Surface、ExoPlayer、model/controller ownership；MP4 release 异常被吞需审 | 控制器/渲染器资源释放；native ABI 不改，设备画面待验证 |
-| 构建/资产 E-01 | app/build.gradle.kts、模块 CMake、ci/script、examples、WebChat JS | Gradle 任务混在约 2400 行脚本；现有 npm locks/version catalog；Python .venv | 唯一输入/生成出口、校验/许可；fresh clone 与离线构建合同 |
+| 代理/网络 D-05 | browser 网络路由与代理核心、libraries/terminal network bridge | loopback/IPv4/HLS/DNS、证书、进程就绪和规则模式 | 一个核心；就绪/取消/域名/证书策略；禁止静默直连 |
+| 语音/本地推理 D-06 | SpeechServiceFactory、VoiceServiceFactory、LlamaProvider；:libraries/mnn/:llama | 同步 runBlocking 配置读取、本地 lease、sessionLock、音频/native shutdown | 工厂生命周期与取消明确；离线假引擎/lease 并发测试 |
+| 虚拟角色 D-06 | O/core/avatar 工厂/controller/renderer；:libraries/dragonbones/:libraries/mmd/:fbx | GL/Surface、ExoPlayer、model/controller ownership；MP4 release 异常被吞需审 | 控制器/渲染器资源释放；native ABI 不改，设备画面待验证 |
+| 构建/资产 E-01 | apps/android/build.gradle.kts、模块 CMake、ci/script、examples、WebChat JS | Gradle 任务混在约 2400 行脚本；现有 npm locks/version catalog；Python .venv | 唯一输入/生成出口、校验/许可；fresh clone 与离线构建合同 |
 | 文档/CI G-01 | README、CONTEXT、docs/doc-src、docs/TODO、ci | 巨型历史状态与旧哈希门禁漂移；当前 M05/QD 不能代表全项目 | 唯一权威、语义负例、链接及完整回归 |
 
 showerclient 的远程屏幕协议、quickjs 的 JS ABI 及各 native 模块也纳入 E/D 相应领域，不能
@@ -283,7 +283,7 @@ APK 字节数不变；只证明主线程文件映射/滚动重组触发/生命�
 配置 Activity 使用，因此全局值不应跨根窗口共享。
 
 本批新增 `platform/window/KiyoriStatusBarAppearance` 声明状态和 composition scope，
-由各自 `app/theme/KiyoriTheme` 根创建；页面以稳定身份更新/移除自己的声明，已有声明
+由各自 `apps/android/theme/KiyoriTheme` 根创建；页面以稳定身份更新/移除自己的声明，已有声明
 更新不改变层级顺序，后进入的声明有效。`null` 沿用根主题图标策略。窗口副作用仍仅由
 `KiyoriApplicationSystemBars` 执行，并在 composition 读取有效值。旧全局 Boolean 删除。
 不改变导航、状态栏隐藏、导航栏颜色、Player fullscreen 或持久化偏好。
@@ -594,9 +594,9 @@ tasks，23 executed，59s）。APK 为 483708439 bytes，SHA-256
 
 ### G-01 文档子模块链接检查事实
 
-当前 Markdown 比较器报告的唯一既有失效链接为 `README.md:189 -> terminal/README.md`。
-父候选的 terminal gitlink 是 `7ec4cfb10c94992adb79e6e281ba61878d7bcd8c`，该提交的
-README blob 已由 `git -C terminal cat-file -e <gitlink>:README.md` 证实存在。根因是
+当前 Markdown 比较器报告的唯一既有失效链接为 `README.md:189 -> libraries/terminal/README.md`。
+父候选的 libraries/terminal gitlink 是 `7ec4cfb10c94992adb79e6e281ba61878d7bcd8c`，该提交的
+README blob 已由 `git -C libraries/terminal cat-file -e <gitlink>:README.md` 证实存在。根因是
 `check_markdown_links.tree_paths` 只展开父树，没有解析 gitlink。保留有效的相对链接；
 G-01 应按候选绑定的子提交验证目标存在，而非按终端当前 HEAD 或目录前缀放行。
 
@@ -608,14 +608,14 @@ G-01 应按候选绑定的子提交验证目标存在，而非按终端当前 HE
 候选/工作树 HEAD 不同、子 gitlink 更新、目录链接、嵌套子模块及不可用子对象。先验证
 隔离反例和实际 README 目标，再执行全 Python、最终候选 Markdown 和规定 Debug/APK。
 
-CI 调用链复核发现 PR workflow 原来在 Markdown 之后才按 Android lane 初始化 terminal。
-本批同步在 Markdown step 准备 terminal 并获取 base/candidate 的两个精确 gitlink 对象，
-使浅克隆及 terminal 更新也可比较。只改现有 workflow 定义，不启用或触发远端 Actions；
+CI 调用链复核发现 PR workflow 原来在 Markdown 之后才按 Android lane 初始化 libraries/terminal。
+本批同步在 Markdown step 准备 libraries/terminal 并获取 base/candidate 的两个精确 gitlink 对象，
+使浅克隆及 libraries/terminal 更新也可比较。只改现有 workflow 定义，不启用或触发远端 Actions；
 可选子模块继续不在默认准备范围内。
 
 2026-09-05 隔离 Markdown 测试 16 项通过，其中 9 项验证真实 Git 子树及 gitlink 代际；
 完整 CI Python 299 项通过，96.855s。实际 `HEAD` 的两次全仓快照比较为 errors=0 /
-warnings=0 / inherited broken links=0，原 `terminal/README.md` 误报消除。CI 修改经过
+warnings=0 / inherited broken links=0，原 `libraries/terminal/README.md` 误报消除。CI 修改经过
 差异审阅和 Git Bash `bash -n` 语法检查；本机未提供 actionlint/专用 YAML parser，未运行
 远端 Actions，不能声明 CI 现场通过。规定 Debug 1m46s，235 tasks / 20 executed，
 `packageDebug` up-to-date，APK SHA-256 仍为

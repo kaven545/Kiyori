@@ -22,8 +22,8 @@ status: verification_pending
 - 协议证据（2026-10-01）：[官方评论组件](https://s1.hdslb.com/bfs/seed/jinkela/commentpc/comment-pc-vue.next.js) 原样传递 `next_offset`；不对游标做数值递增。独立 Python 探测与生产 Kotlin 客户端交叉核对，不记录评论正文、用户身份或会话游标原值。首次诊断把相同游标误判成同页，后续以去重后的实际新增条数纠正。
 - 最终定向验证：`:app:testDebugUnitTest` 选取 `BiliComments*`、`BiliLibraryTest`、`Bangumi*`、`BiliModule*`，49 项全部通过，0 失败/错误/跳过。生产客户端使用用户授权账号读取 UGC/PGC、热门/最新各三页共12页，均有新评论；PGC 热门第二、三页保持相同游标且各新增20条，根因回归通过。只读 GET，无账号写入或媒体下载。
 - 凭据与现场边界：仓库外临时凭据已删除并确认不存在。未安装/操作设备；深浅主题、大字体、触摸、实际播放下载和设备生命周期继续保持 `verification_pending`。
-- 最终 Debug：`:app:assembleDebug --no-daemon --console=plain` 成功（1m21s，239 tasks）；APK 为 `app/build/outputs/apk/debug/app-debug.apk`，2026-10-01 04:14:53（Asia/Shanghai），591,427,881 bytes，`com.kiyori / 45 / 0.1.0`，SHA-256 `2748ce2dda568a025039c8e3002d3405ee15682c22cc9f70425a7064221cbcc9`；v2 单 signer 与 16 KiB zipalign 通过。APK 不进入 Git。
-- 静态与交付清单：文档549文件零问题、formal readiness、架构边界（m03）、差异空白检查通过。精确21文件允许清单通过普通文件/体积/凭据/运行产物审计，terminal 无改动；候选提交的新鲜克隆与最终远端 ref 结果写入交付日记，设备边界不因提交推送关闭。
+- 最终 Debug：`:app:assembleDebug --no-daemon --console=plain` 成功（1m21s，239 tasks）；APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-10-01 04:14:53（Asia/Shanghai），591,427,881 bytes，`com.kiyori / 45 / 0.1.0`，SHA-256 `2748ce2dda568a025039c8e3002d3405ee15682c22cc9f70425a7064221cbcc9`；v2 单 signer 与 16 KiB zipalign 通过。APK 不进入 Git。
+- 静态与交付清单：文档549文件零问题、formal readiness、架构边界（m03）、差异空白检查通过。精确21文件允许清单通过普通文件/体积/凭据/运行产物审计，libraries/terminal 无改动；候选提交的新鲜克隆与最终远端 ref 结果写入交付日记，设备边界不因提交推送关闭。
 
 ## 2026-10-01 哔哩哔哩五栏统一模块
 
@@ -67,8 +67,8 @@ status: verification_pending
 - 真实账号生产 API（2026-10-01）：用户主动提供 Cookie 并授权测试；账号有效，推荐/热门各两页每页 20，四类影视各 21 条且筛选组为 5/5/5/3；电影详情与 `media_ft` 搜索通过；番剧列表与八类个人内容均成功；UGC 样本实际解析 15 条视频和 3 条音轨。测试只读 GET、不下载媒体、不写账号，不记录身份/原始响应/签名地址；私有凭据位于仓库外并在交付前清理。
 - 最终导航及控制器回归：17/17，零失败/错误/跳过，覆盖五栏次序、唯一可见入口、旧路由解析、Shell 导航与分页生命周期。
 - 静态证据：formal readiness、架构边界通过；文档目录/页内导航生成后 549 文件零问题，`git diff --check` 通过。
-- 最终 Debug：`:app:assembleDebug --no-daemon --console=plain` 成功（2m55s，239 tasks）。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，2026-10-01 03:13:56（Asia/Shanghai），591,427,881 bytes；`com.kiyori / 45 / 0.1.0`，SHA-256 `f92189e5f68e1b330dc1f03dc51eb27be8a26c0f5ebb69fcc53a6725caff2cc0`；v2 单 signer、16 KiB zipalign 通过。产物不提交 Git。
-- 交付审计：精确清单 36 文件，无异常体积、符号链接、私密配置、运行产物或凭据；terminal 无改动；仅推送 `origin/main`，不发布、不部署。新鲜克隆必须针对形成后的候选提交执行，其结果与最终远端 SHA 记录在本轮交付日记中。
+- 最终 Debug：`:app:assembleDebug --no-daemon --console=plain` 成功（2m55s，239 tasks）。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-10-01 03:13:56（Asia/Shanghai），591,427,881 bytes；`com.kiyori / 45 / 0.1.0`，SHA-256 `f92189e5f68e1b330dc1f03dc51eb27be8a26c0f5ebb69fcc53a6725caff2cc0`；v2 单 signer、16 KiB zipalign 通过。产物不提交 Git。
+- 交付审计：精确清单 36 文件，无异常体积、符号链接、私密配置、运行产物或凭据；libraries/terminal 无改动；仅推送 `origin/main`，不发布、不部署。新鲜克隆必须针对形成后的候选提交执行，其结果与最终远端 SHA 记录在本轮交付日记中。
 - 凭据清理：本轮账号测试临时文件已从仓库外私有目录删除并确认不存在；凭据未写入源码、文档或 Git。
 - 真实账号接口通过不代表个性化质量、付费影视播放覆盖或设备交互通过；上述现场边界继续保持待验收。
 
@@ -87,7 +87,7 @@ status: verification_pending
 - 最终本地证据（2026-09-30，Asia/Shanghai）：143 项定向 JVM 全部通过、零失败/错误/跳过，覆盖搜索、分页/刷新重试/代际、评论不透明游标与图片边界、50 集分组、Shell 和共享抽屉合同；547 文件文档检查、formal readiness、架构边界与 `git diff --check` 通过。
 - `:app:assembleDebug --no-daemon --console=plain` 通过（2m30s，239 tasks）；最终 APK `com.kiyori / 45 / 0.1.0`，596,569,921 bytes，SHA-256 `cfd119706e1457ef32e070977fe580f3328e03c8d81d6dde1ece9d8c30fcd880`。v2 单 signer、16 KiB zipalign 与包内 ToolPkg manifest 一致性核验通过。
 - 评论在线核对：Bilibili skill 对 `BV1SgaY64EG5` 有界读取一页、两条热门评论成功；首次输出路径不符合 canonical library 约束，修正路径后成功。此为 CLI 协议联通证据，不是 Android 评论页面验收。未发布评论、点赞或其他账号写操作。
-- 精确清单 43 文件审计通过，terminal 干净；未提交 Cookie、私有响应、临时日志或 APK。未安装或操作设备，未执行 Release、完整 Lint、远端 CI；搜索高度、抽屉 Back、分页触发、分组切换、详情及评论大字体/深浅主题需现场复测。
+- 精确清单 43 文件审计通过，libraries/terminal 干净；未提交 Cookie、私有响应、临时日志或 APK。未安装或操作设备，未执行 Release、完整 Lint、远端 CI；搜索高度、抽屉 Back、分页触发、分组切换、详情及评论大字体/深浅主题需现场复测。
 
 ## 2026-09-29 哔哩资源与媒体下载
 
@@ -105,7 +105,7 @@ status: verification_pending
 - 失败与保留边界：整套 live 测试在上述步骤成功后，于新增弹幕 XML 验证失败；诊断请求返回 HTTP 412，停止本轮所有 B 站联网。参考已有工具补充 deflate raw/zlib 解码与解压大小上限，采用离线夹具验证；不得将此轮 live suite 记为全绿，弹幕修正后的在线验证仍待后续。未操作 Android 设备，FFmpeg runtime、UI/触摸、SAF、长下载与进程恢复仍待验收。
 - 构建过程：一次误并发启动造成编译目录锁冲突，已停止 daemon 后改为串行；新增封面调用缺少必填 `mimeType` 的编译错误已修正。最终验证结果另见本节后续记录，不使用中间构建作为最终证据。
 - 最终本地验收（2026-09-29）：65 项定向 JVM 全部通过，覆盖资源/番剧解析、GET 探测、下载恢复字段、播放器外部音轨、工具箱、Cookie 去重、分集定位和 deflate 大小约束；`:app:assembleDebug` 成功，245 tasks，2m21s。架构、formal readiness、547 文件文档、差异空白和精确 18 文件审计通过。
-- 最终 Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，596,569,921 bytes；SHA-256 `8F536D982E52F766414011257887A17DAD8A013D92B953776A8CE7E7041B8611`。`com.kiyori / 45 / 0.1.0`，V2 签名和 16 KiB zipalign 通过；不代表设备验收。临时账号凭据、签名响应与 live 配置已清理，未进入 Git。
+- 最终 Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，596,569,921 bytes；SHA-256 `8F536D982E52F766414011257887A17DAD8A013D92B953776A8CE7E7041B8611`。`com.kiyori / 45 / 0.1.0`，V2 签名和 16 KiB zipalign 通过；不代表设备验收。临时账号凭据、签名响应与 live 配置已清理，未进入 Git。
 
 - 目标：参考 `bilibilias@c8881c1bfc9a4368047a4c4e4000fb2ca8da8cac` 的登录后用户页、列表、解析与下载选择，新增原生工具箱入口；本轮明确授权提交推送。
 - 基线：`main@2b79e932430db9f2bf49053de075d8e094804dc1`；已有同线程番剧未提交改动保留，作为本轮共享账号/播放器依赖一并审计交付。
@@ -118,7 +118,7 @@ status: verification_pending
 - 本地证据（2026-09-29，Asia/Shanghai）：最终定向 JVM 316 项、零失败/错误/跳过；覆盖账号、番剧/资源 API、列表并发、字幕、下载/播放器回归和工具箱目录。`:app:testDebugUnitTest` 定向上述 suite 与 `:app:assembleDebug --no-daemon --console=plain` 串行执行成功，2m33s、245 tasks。架构、formal readiness、547 文件文档和 `git diff --check` 通过。
 - 在线证据：匿名 UGC WBI view/playurl/player v2 字幕列表 HTTP 200、业务码 0，返回六条视频和三条音轨，实际质量 64；视频与音频 CDN 无 Cookie 各读 16 bytes，均为 HTTP 206。样本字幕数为 0，字幕转换用离线夹具验证；没有读取真实账号凭据或完成登录后列表实测。
 - 收尾修正：详情加载等待账号初始化，避免恢复页面时账号 effect 清空已完成的详情；只调整 Compose effect 时序，补跑 `:app:assembleDebug` 成功（1m41s，239 tasks）。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-29 21:45:18 +08:00，596,569,921 bytes，SHA-256 `F468FA7D5AA5F63AFA4D1FA08A3FA8D63F74CD831C5AF08798057BC774613B8F`。aapt 确认 `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36；V2 单 signer、16 KiB zipalign 通过，DEX 存在资源页/API/下载合并和番剧类，Apache-2.0 许可证已入包。
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-29 21:45:18 +08:00，596,569,921 bytes，SHA-256 `F468FA7D5AA5F63AFA4D1FA08A3FA8D63F74CD831C5AF08798057BC774613B8F`。aapt 确认 `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36；V2 单 signer、16 KiB zipalign 通过，DEX 存在资源页/API/下载合并和番剧类，Apache-2.0 许可证已入包。
 - 未运行：设备安装、真实账号内容、会员/地区资源、长下载、Android FFmpeg 合并/音画同步、SAF、进程恢复、深浅主题、大字体、完整 Lint、Release 和远端 CI；不将本地成功描述为现场验收。
 
 ## 2026-09-29 工具箱哔哩番剧
@@ -131,7 +131,7 @@ status: verification_pending
 - 验收：本地测试、构建及 APK 核验；真实账号、设备画面声音、返回、深浅主题及大字体保持 `verification_pending`，不操作设备。
 - 实现：新增 `com.kiyori.platform.bilibili` 的模型、WBI/PGC API 与分页状态；工具箱 `toolbox.bilibili_bangumi` 原生 Compose 页面；`PlayerSession` 可选分离音轨与按需切集解析；账号 owner 提供内部只读凭据入口。
 - 证据（2026-09-29）：`BangumiTest`、账号测试、播放器测试与工具箱目录测试合计 224 项通过；`check_architecture_boundaries.py`、`check_documentation.py --base 2b79e932430db9f2bf49053de075d8e094804dc1`、`git diff --check` 通过；匿名官方接口条件/推荐/时间表/详情/WBI 搜索/PGC playurl 均 HTTP 200，视频与音频 Range 均 HTTP 206。
-- Debug 产物：`app/build/outputs/apk/debug/app-debug.apk`，`com.kiyori` `versionCode 45`，596,568,929 bytes，SHA-256 `92DF43EF9CF9DDBC3487013626FD178F48206A282E9FF811F8770CEC468EAA51`；aapt、apksigner V2、zipalign 与 DEX 类名检查通过。
+- Debug 产物：`apps/android/build/outputs/apk/debug/app-debug.apk`，`com.kiyori` `versionCode 45`，596,568,929 bytes，SHA-256 `92DF43EF9CF9DDBC3487013626FD178F48206A282E9FF811F8770CEC468EAA51`；aapt、apksigner V2、zipalign 与 DEX 类名检查通过。
 - 未完成验收：未安装或操作 Android 设备，未使用真实账号确认登录后会员/地区内容，音画同步、拖动、切集、代理、深浅主题、大字体与返回链仍为 `verification_pending`。
 
 ## 2026-09-29 产品账号登录
@@ -147,7 +147,7 @@ status: verification_pending
 - 长期契约与用户说明见 [哔哩哔哩产品账号](../../doc-src/contracts/bilibili_account.md)。下文关于“只配置环境变量”的说明仅适用于已有 AI ToolPkg。
 - 本地验证（2026-09-29，Asia/Shanghai）：`:app:testDebugUnitTest --tests 'com.kiyori.platform.accounts.bilibili.*' :app:assembleDebug --no-daemon --console=plain` 成功（1m43s，245 tasks）；三个 suite 共 18 项，零失败/错误/跳过。主题消费者正反夹具两项通过；完整架构检查、正式准备检查、543 文件文档检查与 `git diff --check` 通过。错误命令参数及首次缺失消费登记已纠正，未禁用检查。
 - 在线协议证据：不带账号 Cookie 的 TV `auth_code` 请求返回 HTTP 200、业务码 0、存在 auth_code，二维码域名为 `passport.bilibili.com`。未扫描、登录或操作真实账号；该证据不能替代确认后 Cookie 下发及 `nav` 实测。
-- 最终 APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-29 20:14:18 +08:00，588,968,074 bytes；SHA-256 `0a5a425b83b9d34e1e51ad9ca38a299d8eb594a9b1973f0e8018712ad8a2d417`。`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36，V2 签名与 16 KiB ZIP 对齐通过；DEX 包含新增账号 owner、UI 与控制器，ripgrep/shell launcher 存在，无 `libsudo.so`。
+- 最终 APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-29 20:14:18 +08:00，588,968,074 bytes；SHA-256 `0a5a425b83b9d34e1e51ad9ca38a299d8eb594a9b1973f0e8018712ad8a2d417`。`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36，V2 签名与 16 KiB ZIP 对齐通过；DEX 包含新增账号 owner、UI 与控制器，ripgrep/shell launcher 存在，无 `libsudo.so`。
 - 现场验收队列：普通浏览器已有登录一键导入、失效 Cookie 不覆盖原账号、扫码等待/确认/过期、同机确认后返回、关闭面板取消、横竖屏/大字体/深浅色、进程重启读取加密账号、移除后重启不恢复。未运行设备、完整 Lint、Release 或远端 CI。
 
 <!-- doc-toc:start -->
@@ -203,7 +203,7 @@ status: verification_pending
 ## 产品状态与非目标
 
 Kiyori 当前版本尚未正式发布。本轮保持既有 16 个工具名称与参数兼容，新增参数均可选。
-`examples/bilibili_tools.ts/js` 是未打包的历史示例，不参与本 ToolPkg 执行；本轮不改变其接口。
+`extensions/bilibili_tools.ts/js` 是未打包的历史示例，不参与本 ToolPkg 执行；本轮不改变其接口。
 
 以下能力明确不属于本轮：
 
@@ -218,7 +218,7 @@ Kiyori 当前版本尚未正式发布。本轮保持既有 16 个工具名称与
 ## 已核对事实
 
 - 生产 ToolPkg 由 Gradle 按
-  `tools/example_packages/packages_whitelist.txt` 从 `examples/` 确定性生成，不把 TypeScript
+  `tools/example_packages/packages_whitelist.txt` 从 `extensions/` 确定性生成，不把 TypeScript
   源码、测试或构建脚本装入 APK。
 - `ToolPkgHostEnvironmentRepository` 已提供按容器身份隔离、JavaScript 不可读的宿主配置。
 - `JsEngine` 已有“绑定容器身份 + 活动执行 call + Promise 回调 + owner 结束取消”的宿主服务
@@ -380,7 +380,7 @@ Cookie 缺失或未登录则明确失败。
 
 ## 脚本实现与产物
 
-源目录为 `examples/bilibili_toolkit/`：
+源目录为 `extensions/bilibili_toolkit/`：
 
 ```text
 manifest.json
@@ -487,8 +487,8 @@ dist/packages/bilibili.js
 
 ```text
 node --test tools/example_packages/bilibili_toolkit.test.mjs
-node node_modules/typescript/bin/tsc --noEmit -p examples/bilibili_toolkit/tsconfig.json --pretty false
-node examples/bilibili_toolkit/build.mjs
+node node_modules/typescript/bin/tsc --noEmit -p extensions/bilibili_toolkit/tsconfig.json --pretty false
+node extensions/bilibili_toolkit/build.mjs
 ./gradlew :app:testDebugUnitTest --tests '*ToolPkgBilibiliBridgeTest' --no-daemon --console=plain
 ./gradlew :app:assembleDebug --no-daemon --console=plain
 ```
@@ -619,9 +619,9 @@ FFmpeg 适配器运行。使用用户明确指定的私密配置，仅执行只�
 - 验证计划：配置编译/manifest 与番剧模型回归、文档与正式准备检查、Debug APK、候选提交新鲜克隆；视觉和触摸保留 `verification_pending`。
 - 实现结果：枚举与布尔选项 40dp 最小高度、13sp 文字垂直居中；推荐/索引固定三列，筛选改为 30dp 最小高度与 4dp 水平间隔；搜索复用公共顶栏，移除账号按钮及重复提示；多季单击 owner、两行标题与当前季标记，简介溢出才提供展开，全部选集保持独立滚动。
 - 评分根因：公开索引实测返回顶层 `score`，原来仅读取搜索的 `media_score.score`。新增统一解析覆盖顶层、数值/对象 media_score 与详情 rating，只展示 0–10 范围内的正数，封面右下角使用一位小数；多季标题读取 season_title/title 并去重。
-- JVM 最终 **126/126**、18 suites 通过：`OpenAIHostedWebSearch*`、`OpenAIWebSearchToolPkgContractTest`、`BangumiTest`、`PackageEnvironmentVariablesPolicyTest`。首轮一项旧状态断言失败，改为无网址时待配置后重跑全组通过。`npx tsc -p examples/openai_web_search/tsconfig.json --pretty false` 通过，dist 无差异；文档 547 文件 0 问题、正式准备检查通过。
+- JVM 最终 **126/126**、18 suites 通过：`OpenAIHostedWebSearch*`、`OpenAIWebSearchToolPkgContractTest`、`BangumiTest`、`PackageEnvironmentVariablesPolicyTest`。首轮一项旧状态断言失败，改为无网址时待配置后重跑全组通过。`npx tsc -p extensions/openai_web_search/tsconfig.json --pretty false` 通过，dist 无差异；文档 547 文件 0 问题、正式准备检查通过。
 - `:app:assembleDebug --no-daemon --console=plain` **BUILD SUCCESSFUL in 1m 23s**，239 tasks。APK `com.kiyori / 45 / 0.1.0`，596,569,921 bytes；SHA-256 `52e53776d62d28bd2e3b0912473675fbb6baa856d6428a34cdf12f13ea14aeff`。v2 单 signer、16 KiB ZIP 对齐通过；包内 OpenAI 搜索 ToolPkg 9,881 bytes，manifest/dist 与源码逐字节一致，19 个环境变量不含旧供应商选择。
-- 精确清单 18 文件，敏感值/符号链接/异常体积审计通过；terminal 干净。未操作 Android 设备、未调用真实 OpenAI/中转服务。字体、主题、键盘、触摸和真实搜索兼容性仍为 `verification_pending`。
+- 精确清单 18 文件，敏感值/符号链接/异常体积审计通过；libraries/terminal 干净。未操作 Android 设备、未调用真实 OpenAI/中转服务。字体、主题、键盘、触摸和真实搜索兼容性仍为 `verification_pending`。
 - 架构边界检查 `check_architecture_boundaries.py --repository . --phase auto --require-main` 通过（m03，39 项检查）；未修改任何架构快照或允许清单。
 
 ## 尚需现场验收

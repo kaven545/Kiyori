@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { PlanSubmissionCoordinator } = require('../../examples/plan_mode/dist/shared/plan_mode_submission.js');
+const { PlanSubmissionCoordinator } = require('../../extensions/plan_mode/dist/shared/plan_mode_submission.js');
 const binding = { chatId: 'one', runtime: 'main', workspacePath: '/workspace', workspaceEnv: 'linux' };
 const dependencies = overrides => ({ read: async () => null, write: async () => {}, disable: async () => {}, send: async () => {}, ...overrides });
 

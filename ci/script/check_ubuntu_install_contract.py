@@ -20,8 +20,8 @@ from pathlib import Path
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-SOURCE = REPOSITORY / "terminal" / "src" / "main" / "java" / "com" / "ai" / "assistance" / "operit" / "terminal" / "TerminalManager.kt"
-MANIFEST = REPOSITORY / "terminal" / "src" / "main" / "assets" / "ubuntu-rootfs-manifest.json"
+SOURCE = REPOSITORY / "libraries/terminal" / "src" / "main" / "java" / "com" / "ai" / "assistance" / "operit" / "terminal" / "TerminalManager.kt"
+MANIFEST = REPOSITORY / "libraries/terminal" / "src" / "main" / "assets" / "ubuntu-rootfs-manifest.json"
 
 
 def read_asset_sha256(repository: Path) -> str:

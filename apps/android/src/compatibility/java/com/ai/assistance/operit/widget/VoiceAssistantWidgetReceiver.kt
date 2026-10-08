@@ -1,0 +1,17 @@
+package com.ai.assistance.operit.widget
+
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import com.kiyori.feature.widgets.VoiceAssistantGlanceWidget
+
+/**
+ * Widget Receiver for Voice Assistant Widget
+ * 
+ * This receiver handles widget lifecycle events and binds to the Glance widget.
+ */
+class VoiceAssistantWidgetReceiver : GlanceAppWidgetReceiver() {
+    
+    override val glanceAppWidget: GlanceAppWidget
+        get() = VoiceAssistantGlanceWidget()
+}
+

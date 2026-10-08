@@ -54,7 +54,7 @@ status: verification_pending
   525 文件、0 问题；`check_formal_readiness.py --repository . --require-main` 通过。
 - 七种语言新增的工具模式与探测结果资源通过 XML、唯一 key、非空检查。
 - 全量架构检查存在基线漂移，不能记为通过：`ARCH009/ARCH010` 的 ObjectBox 模型快照期望
-  `96106B7C...`，而起点与当前 `app/objectbox-models/default.json` 均为 `664D8FE7...`；
+  `96106B7C...`，而起点与当前 `apps/android/objectbox-models/default.json` 均为 `664D8FE7...`；
   `ARCH041` 少记录 `KiyoriToolbarAction.kt` 对 `KiyoriSemanticTone` / `resolveColors` 的两项
   既有 import。两个实际文件逐字节与起点一致，本轮不改无关模型或主题快照。新增测试的旧
   AppLogger 静态模拟已改用 Android Log 模拟，不扩大 `ARCH043` 兼容清单。
@@ -66,7 +66,7 @@ status: verification_pending
   `C0824EB3C35849CFA35F141A897467534701ED2BBF854A2F123BC784EE25F4E6`。
   `com.kiyori / 45 / 0.1.0`、唯一 Launcher、arm64-v8a、V2 单签名及 16 KiB ZIP 对齐通过。
 - 精确交付允许清单为 39 个文件；凭据、临时探测脚本、日志、APK 与运行产物均不进入提交，
-  `terminal` gitlink 与子模块工作区保持原状。
+  `libraries/terminal` gitlink 与子模块工作区保持原状。
 - 设备需复测四开关、取消测试、媒体读取失败后继续
   发送、切换模型后旧历史与长对话；不安装、不操作设备，本项 `verification_pending`。
 
@@ -156,14 +156,14 @@ OpenRouter HTML 抓取超时后通过其官方 Markdown 页面读取；未用第
   `check_documentation.py --repository . --base d08797b71cd5ae862be7997727c1a6c0da844141`
   检查 521 个文档、零问题。
 - 独立串行执行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`，
-  `BUILD SUCCESSFUL in 1m 31s`；实际 `app/build/outputs/apk/debug/app-debug.apk`
+  `BUILD SUCCESSFUL in 1m 31s`；实际 `apps/android/build/outputs/apk/debug/app-debug.apk`
   生成于 2026-09-14 12:03:35（Asia/Shanghai），485554651 字节，SHA-256：
   `3FC0E2E59121FFD0009CB37CE5C917F262FC8D4B08038C33FC34BBA6F520B483`。
 - `aapt dump badging` 确认 `com.kiyori / 45 / 0.1.0`、min SDK 26、target SDK 34、
   `arm64-v8a` 和 Debug 标志；`apksigner verify --verbose` 确认 V2 单签名，
   `zipalign -c -P 16 4` 通过。APK 不进入 Git。
 - 交付清单为 10 个运行时源码、4 个测试和 3 个文档，未发现凭据形态、符号链接或异常大文件；
-  `terminal` 仍为 `bc4aeed3e791f0a6157496f3859f70357766f90f` 且工作区干净。
+  `libraries/terminal` 仍为 `bc4aeed3e791f0a6157496f3859f70357766f90f` 且工作区干净。
   候选提交卫生、文档链接、新鲜克隆和推送 ref 在形成候选提交后核对，结果见交付记录。
 - 文件内容、工具调用身份、思考签名和缓存稳定前缀沿用已有重放链，并纳入上述回归。
   未新增缓存来源，未测量服务端命中率、首 token 延迟或吞吐，不报告提升百分比。
@@ -216,12 +216,12 @@ OpenRouter HTML 抓取超时后通过其官方 Markdown 页面读取；未用第
   代码而造成一项测试与生产类版本不一致，已停止编辑并冻结全部 27 个源码文件，最终回归和独立
   APK 构建后核对 SHA-256 一致。上述中间结果不作为最终通过证据。
 - 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过，实际产物为
-  `app/build/outputs/apk/debug/app-debug.apk`，2026-09-14 09:59:45（Asia/Shanghai），
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-14 09:59:45（Asia/Shanghai），
   485554371 字节。SHA-256：`F9DCC72FFCF2447E810C9FF3EAA57EEFC15DFDAC05E6F27066226E4C98DCFD32`。
 - `aapt dump badging` 核对 `com.kiyori / 45 / 0.1.0`、min SDK 26、target SDK 34、
   `arm64-v8a` 与 Debug 标志；`apksigner verify --verbose` 和 `zipalign -c -P 16 4` 通过。
 - 交付允许清单为 27 个源码/类型/测试/资源文件与 4 个文档，未含私密配置、产物、工作检查点、
-  符号链接或异常大文件；`terminal` 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f` 且工作树干净。
+  符号链接或异常大文件；`libraries/terminal` 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f` 且工作树干净。
   候选提交、新鲜克隆与远端 ref 属于随后交付步骤，以提交记录及本次交付报告为准。
 - 待现场验收：普通及高权限 Android 图片（含无文字图、旋转图片）、SAF/SSH 实际读取、音频
   语义、视频时序、模型开关/协议切换及重启后历史媒体行为；记录模型、协议、设备、APK 哈希和
@@ -329,7 +329,7 @@ OpenRouter HTML 抓取超时后通过其官方 Markdown 页面读取；未用第
   `*FileMediaReadPolicyTest`、`*ToolMediaInputPipelineTest`、`*ModelMediaInputCapabilitiesTest`，
   使用 `--no-daemon --console=plain`。
 - 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，耗时 2 分 52 秒；
-  实际产物 `app/build/outputs/apk/debug/app-debug.apk`，2026-09-14 11:22:03（Asia/Shanghai），
+  实际产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-14 11:22:03（Asia/Shanghai），
   485554651 字节，SHA-256 为
   `A78A36E6B04E9649D94A19D6C12232FDFD39D5BC3A593B02AC53305123830527`。
   `aapt dump badging` 核对 `com.kiyori / 45 / 0.1.0`、min SDK 26、target SDK 34、
@@ -351,7 +351,7 @@ OpenRouter HTML 抓取超时后通过其官方 Markdown 页面读取；未用第
   `check_formal_readiness.py --repository . --require-main` 通过；文档检查 521 个文件、零问题。
   使用项目 `.venv`，不运行无关 Lint、Release 或设备操作。
 - 本轮允许清单为 21 个文本文件；检查未发现高置信度凭据、二进制新增、链接、嵌套 `.git`、
-  缓存或产物混入。`terminal` gitlink 及子模块工作区未修改，远端 fetch 后基线无分歧。
+  缓存或产物混入。`libraries/terminal` gitlink 及子模块工作区未修改，远端 fetch 后基线无分歧。
 
 ## 目标
 

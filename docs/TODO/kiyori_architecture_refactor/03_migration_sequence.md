@@ -33,7 +33,7 @@ last_reviewed: 2026-07-31
 - 每个里程碑完成 Debug APK 构建和核验
 - 上一个里程碑验证通过后才能开始下一个
 - 任何行为变化都从纯移动提交中拆出
-- 不把 namespace、数据迁移、依赖升级、UI 改版或 terminal 混入
+- 不把 namespace、数据迁移、依赖升级、UI 改版或 libraries/terminal 混入
 
 ## 阶段 0：方案确认
 

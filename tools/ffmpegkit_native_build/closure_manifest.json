@@ -56,7 +56,7 @@
     "elf_pt_load_minimum": "0x4000",
     "native_zip_alignment": "0x4000",
     "ffmpegkit_native_count": 9,
-    "libcxx_owner": "app/libs/mpv-player-arm64.aar",
+    "libcxx_owner": "apps/android/libs/mpv-player-arm64.aar",
     "normal_and_namespaced_basename_overlap": 0,
     "build_arguments": [
       "--api-level=24",
@@ -271,7 +271,7 @@
     }
   },
   "selected_product": {
-    "path": "app/libs/ffmpeg-kit-player-arm64.aar",
+    "path": "apps/android/libs/ffmpeg-kit-player-arm64.aar",
     "sha256": "7e6b4c20a93dfb3b90bc7f3c5d724cf657b70e2469ea4f2b1110396a8d345394",
     "size": 30486441,
     "native_count": 9,

@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 12：QA ADB 离线模拟
 
-[上一步：APK 审计与补丁链](./11_apk_audit_and_patch.md) · [返回总计划](./index.md) · [下一步：构建流水线契约与平台适配](./13_build_pipeline_contract_and_adapters.md)
+[上一步：APK 审计与补丁链](11_apk_audit_and_patch.md) · [返回总计划](index.md) · [下一步：构建流水线契约与平台适配](13_build_pipeline_contract_and_adapters.md)
 
 ## 旧实现情况
 
@@ -41,8 +41,8 @@ last_reviewed: 2026-07-14
 
 - `ci/script/qa/`
 - `ci/tools/qa_fixture/`
-- `app/src/debug/`
-- `app/src/qa/`
+- `apps/android/src/debug/`
+- `apps/android/src/qa/`
 - 插件市场 endpoint 配置与 `MarketStatsApiService`
 - 更新 endpoint 配置、`UpdateManager` 与 `PatchUpdateInstaller`
 - 公告 endpoint 配置、`RemoteAnnouncementRepository`、`RemoteAnnouncementPreferences` 与 `RemoteAnnouncementDialog`

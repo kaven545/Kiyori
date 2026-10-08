@@ -58,8 +58,8 @@ Kiyori 支持 `1.0.0` 和 `1.0.1`；只有缺少 `api_version` 时默认 `1.0.0`
 子包短名存在歧义时会拒绝加载，不按发现顺序猜测。依赖先于消费者加载，用户拖动顺序不能
 绕过依赖关系；缺失、版本不符、自依赖和循环均明确报错。
 
-完整接口签名见 [ToolPkg 类型](../examples/types/toolpkg.d.ts)、
-[聊天类型](../examples/types/chat.d.ts) 和 [Compose 类型](../examples/types/compose-dsl.d.ts)。
+完整接口签名见 [ToolPkg 类型](../extensions/types/toolpkg.d.ts)、
+[聊天类型](../extensions/types/chat.d.ts) 和 [Compose 类型](../extensions/types/compose-dsl.d.ts)。
 运行时所有权、取消与失败边界见 [扩展契约](doc-src/contracts/extensions_workspace.md)。
 
 ## 2. ToolPkg 文件结构
@@ -317,7 +317,7 @@ include 不是安全绕过项。即使被声明，符号链接、越界路径、
 **子包脚本格式**：
 
 - 子包脚本必须是标准的 JavaScript 文件
-- 必须包含 `METADATA` 注释块（参考 [SCRIPT_DEV_GUIDE.md](./SCRIPT_DEV_GUIDE.md)）
+- 必须包含 `METADATA` 注释块（参考 [SCRIPT_DEV_GUIDE.md](SCRIPT_DEV_GUIDE.md)）
 - 脚本中定义的工具会被注册为 `<subpackage_id>:<tool_name>` 格式
 
 #### 3.2.4 WASM 模块
@@ -911,7 +911,7 @@ resources/
 
 最小可参考示例：
 
-- `examples/template_try/`
+- `extensions/template_try/`
 - 里面同时演示了 `workflow_templates`、`workspace_templates`、目录资源和最小 `main.ts`
 
 ## 4. 创建 ToolPkg
@@ -938,7 +938,7 @@ my_toolpkg/
 
 **步骤 3：编写子包脚本**
 
-子包脚本必须包含 `METADATA` 块，参考 [SCRIPT_DEV_GUIDE.md](./SCRIPT_DEV_GUIDE.md)。
+子包脚本必须包含 `METADATA` 块，参考 [SCRIPT_DEV_GUIDE.md](SCRIPT_DEV_GUIDE.md)。
 
 **步骤 4：构建已验证制品**
 
@@ -956,7 +956,7 @@ const artifact = await ToolPkg.buildArtifact({
 
 ### 4.2 使用 Python 脚本自动打包
 
-项目提供了 `tools/example_packages/sync_example_packages.py` 脚本，可以自动将 `examples/` 目录下的包打包成 `.toolpkg` 文件。
+项目提供了 `tools/example_packages/sync_example_packages.py` 脚本，可以自动将 `extensions/` 目录下的包打包成 `.toolpkg` 文件。
 
 **使用方法**：
 
@@ -979,10 +979,10 @@ python tools/example_packages/sync_example_packages.py --delete-extra
 
 **工作原理**：
 
-1. 扫描 `examples/` 目录
+1. 扫描 `extensions/` 目录
 2. 查找包含 `manifest.json` 或 `manifest.hjson` 的文件夹
 3. 生成示例 `.toolpkg` ZIP 文件
-4. 输出到 `app/src/main/assets/packages/` 目录
+4. 输出到 `apps/android/src/main/assets/packages/` 目录
 
 该脚本用于维护历史示例资产，不替代当前 Android 构建中的
 `generateBundledToolPkgAssets` scanner/builder 门禁。正式预置包以 Gradle 生成结果为准。
@@ -1136,7 +1136,7 @@ items[0];     // 对
 
 详细规则见：
 
-- [README.md](../app/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md)
+- [README.md](../apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md)
 
 ## 6. UI 模块开发
 
@@ -1383,7 +1383,7 @@ const iconPath = await ToolPkg.readResource('icon');
 
 ### 8.1 内置包
 
-将 `.toolpkg` 文件放入 `app/src/main/assets/packages/` 目录，会被打包到 APK 中。
+将 `.toolpkg` 文件放入 `apps/android/src/main/assets/packages/` 目录，会被打包到 APK 中。
 
 ### 8.2 外部包
 
@@ -1619,13 +1619,13 @@ my_toolpkg/
 直接传 ToolPkg 目录：
 
 ```bash
-python tools/toolpkg/debug_toolpkg.py examples/windows_control
+python tools/toolpkg/debug_toolpkg.py extensions/windows_control
 ```
 
 也可以传 `manifest.json`：
 
 ```bash
-python tools/toolpkg/debug_toolpkg.py examples/windows_control/manifest.json
+python tools/toolpkg/debug_toolpkg.py extensions/windows_control/manifest.json
 ```
 
 或者传现成 `.toolpkg`：
@@ -1645,8 +1645,8 @@ tools\toolpkg\debug_toolpkg.bat D:\tmp\windows_control.toolpkg --device emulator
 Linux/macOS 下可直接使用：
 
 ```bash
-bash tools/toolpkg/debug_toolpkg.sh examples/windows_control
-bash tools/toolpkg/debug_toolpkg.sh examples/windows_control/manifest.json
+bash tools/toolpkg/debug_toolpkg.sh extensions/windows_control
+bash tools/toolpkg/debug_toolpkg.sh extensions/windows_control/manifest.json
 ```
 
 #### 10.3.2 常用参数
@@ -1679,7 +1679,7 @@ adb logcat -d -s JsEngine:* ToolPkg:* PackageManager:*
 
 ### 11.1 Windows Control Bundle
 
-完整示例位于 `examples/windows_control/`：
+完整示例位于 `extensions/windows_control/`：
 
 ```text
 windows_control/
@@ -1711,15 +1711,15 @@ windows_control/
 python tools/example_packages/sync_example_packages.py --include windows_control
 
 # 查看打包结果
-ls -lh app/src/main/assets/packages/windows_control.toolpkg
+ls -lh apps/android/src/main/assets/packages/windows_control.toolpkg
 ```
 
 ## 12. 参考资料
 
-- [脚本开发指南](./SCRIPT_DEV_GUIDE.md)：了解如何编写子包脚本
-- [PackageManager.kt](../app/src/main/java/com/ai/assistance/operit/core/tools/packTool/PackageManager.kt)：包管理器源码
-- [ToolPkgParser.kt](../app/src/main/java/com/ai/assistance/operit/core/tools/packTool/ToolPkgParser.kt)：解析器源码
-- [JsComposeDslBridge.kt](../app/src/main/java/com/ai/assistance/operit/core/tools/javascript/JsComposeDslBridge.kt)：Compose DSL 桥接
+- [脚本开发指南](SCRIPT_DEV_GUIDE.md)：了解如何编写子包脚本
+- [PackageManager.kt](../apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt)：包管理器源码
+- [ToolPkgParser.kt](../apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/packTool/ToolPkgParser.kt)：解析器源码
+- [JsComposeDslBridge.kt](../apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsComposeDslBridge.kt)：Compose DSL 桥接
 
 ## 13. 更新日志
 

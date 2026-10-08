@@ -24,7 +24,7 @@ def main() -> int:
     args = parser.parse_args()
 
     repository = args.repository.resolve()
-    manifest_path = repository / "terminal" / "src" / "main" / "assets" / "ubuntu-rootfs-manifest.json"
+    manifest_path = repository / "libraries/terminal" / "src" / "main" / "assets" / "ubuntu-rootfs-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest["schema"] != "kiyori.rootfs.manifest.v1":
         raise SystemExit(f"unexpected rootfs manifest schema: {manifest['schema']}")
@@ -76,10 +76,10 @@ def main() -> int:
         raise SystemExit(
             "rootfs manifest must not duplicate the historical marker outside markers.legacyInstalled"
         )
-    if migration.get("legacyAsset") != "terminal/tools/rootfs/legacy/ubuntu-noble-aarch64-pd-v4.18.0.tar.xz":
+    if migration.get("legacyAsset") != "libraries/terminal/tools/rootfs/legacy/ubuntu-noble-aarch64-pd-v4.18.0.tar.xz":
         raise SystemExit("rootfs manifest legacy asset path is incorrect")
 
-    package_lock = repository / "terminal" / "tools" / "rootfs" / "ubuntu-26.04.1" / manifest["packageLock"]["filename"]
+    package_lock = repository / "libraries/terminal" / "tools" / "rootfs" / "ubuntu-26.04.1" / manifest["packageLock"]["filename"]
     if package_lock.stat().st_size <= 0:
         raise SystemExit("rootfs package lock is empty")
     lock_hash = sha256(package_lock)

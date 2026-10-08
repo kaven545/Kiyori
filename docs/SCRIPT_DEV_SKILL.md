@@ -28,7 +28,7 @@ description: 用于 Operit Sandbox Package 开发。
 ```text
 /sdcard/Download/Kiyori/skills/SandboxPackage_DEV/
   SKILL.md
-  examples/
+  extensions/
     packages/
       12306.js
       kiyori_editor.js
@@ -59,12 +59,12 @@ description: 用于 Operit Sandbox Package 开发。
 
 - 创建 `SandboxPackage_DEV` 目录
 - 下载并更新 `SKILL.md`
-- 同步并更新 `examples/packages/` 下的示范文件
+- 同步并更新 `extensions/packages/` 下的示范文件
 - 下载并更新 `references/SCRIPT_DEV_GUIDE.md`
 - 下载并更新 `references/TOOLPKG_FORMAT_GUIDE.md`
 - 下载并更新 `types/` 下全部类型文件
 
-其中 `examples/packages/` 里的内容是 Kiyori 当前内置的包和脚本示范文件。
+其中 `extensions/packages/` 里的内容是 Kiyori 当前内置的包和脚本示范文件。
 
 - 它们主要用于参考写法，不是让你直接在这里改线上生效
 - 当你要自定义自己的 Sandbox Package 时，可以把这些文件当作示例来对照结构、元数据、工具实现方式和返回格式
@@ -99,10 +99,10 @@ description: 用于 Operit Sandbox Package 开发。
 1. 每次正式开始新的开发任务前，先按第一部分重新拉取并执行一次安装/更新脚本。
 2. 实际开发目录只能是 `/sdcard/Download/Kiyori/dev_package/{packageId}/`；不要去别的目录零散拉文件、改文件或做安装测试。
 3. 开发前把 `/sdcard/Download/Kiyori/skills/SandboxPackage_DEV/types/` 复制到 `/sdcard/Download/Kiyori/dev_package/types/`；这个 `types` 目录是各个包项目的兄弟目录，不要放进 `/sdcard/Download/Kiyori/dev_package/{packageId}/` 内部。
-4. 具体包项目目录仍然是 `/sdcard/Download/Kiyori/dev_package/{packageId}/`；`tsconfig` 参考 `examples/{packageId}/tsconfig.json` 这类结构，让 `typeRoots` 和 `include` 指向 `../types`。
+4. 具体包项目目录仍然是 `/sdcard/Download/Kiyori/dev_package/{packageId}/`；`tsconfig` 参考 `extensions/{packageId}/tsconfig.json` 这类结构，让 `typeRoots` 和 `include` 指向 `../types`。
 5. 尽可能使用终端进行开发，优先撰写 `ts + js`，再通过 `ts` 编译得到最终 `js`。
-6. TypeScript 源码里的模块引用按 `examples/` 的实际项目写法使用 `import` / `export`；不要使用 `/// <reference path="...">` 或 `require(...)` 组织项目模块。
-7. `tsconfig` 可以参考 `examples/` 里的现成示例，不要自己凭空乱写一套。
+6. TypeScript 源码里的模块引用按 `extensions/` 的实际项目写法使用 `import` / `export`；不要使用 `/// <reference path="...">` 或 `require(...)` 组织项目模块。
+7. `tsconfig` 可以参考 `extensions/` 里的现成示例，不要自己凭空乱写一套。
 8. 如果是基于已有包继续开发或合并开发，必须沿用原来的 `packageId` 和插件名字，不要改成别的 id，也不要改插件命名。
 9. 如果是基于已有包继续开发，必须先把当前版本的包内容解压或复制到 `/sdcard/Download/Kiyori/dev_package/{packageId}/`，在原有文件结构上继续修改；不要凭空重新写一份新包。
 
@@ -141,12 +141,12 @@ description: 用于 Operit Sandbox Package 开发。
 6. 需要普通脚本格式、元数据、示例写法时，再查 `references/SCRIPT_DEV_GUIDE.md`
 7. 需要 `ToolPkg` 的 `manifest`、目录结构、资源、UI 模块、注册函数与调试安装流程时，再查 `references/TOOLPKG_FORMAT_GUIDE.md`
 
-另外，`examples/packages/` 也应该被当作第一手示范材料来看。
+另外，`extensions/packages/` 也应该被当作第一手示范材料来看。
 
 - 这里放的是 Operit 内置的包和脚本副本
 - 当你准备自己写一个普通 `.js` 包或想参考已有工具设计时，优先翻这些示范文件
 - 它们特别适合拿来参考：`METADATA` 写法、工具命名、参数结构、结果结构、Java bridge 用法，以及一些实际项目里的组织方式
-- 如果要写新的 ToolPkg 模板能力，可以优先参考 `examples/template_try/`
+- 如果要写新的 ToolPkg 模板能力，可以优先参考 `extensions/template_try/`
   - 这个示例专门演示了 `workflow_templates`、`workspace_templates`、目录资源、`.operit/config.json` 以及最小 `main.ts`
 
 推荐的撰写流程：
@@ -156,7 +156,7 @@ description: 用于 Operit Sandbox Package 开发。
 3. 如果能力不足、接口缺失，或者无法安全满足需求，不要硬做；先明确解释原因，再询问用户是否更换方案
 4. 如果需求明确涉及配置界面或软件 hook，再切换到 `ToolPkg` 方案
 5. 如果是普通 JS Sandbox Package，先用 `grep_code` 在 `SCRIPT_DEV_GUIDE.md` 里搜索 `METADATA`、`tool`、`execute`、`package` 等关键字
-6. 可以优先参考 `examples/` 或 `examples/packages/` 里已经存在的包，借鉴相近能力的结构、元数据、参数设计和返回格式
+6. 可以优先参考 `extensions/` 或 `extensions/packages/` 里已经存在的包，借鉴相近能力的结构、元数据、参数设计和返回格式
 7. 如果是 `ToolPkg`，用 `grep_code` 在 `TOOLPKG_FORMAT_GUIDE.md` 里搜索 `manifest`、`subpackage`、`registerToolPkg`、`resource`、`ui`、`debug_toolpkg`、`hook` 等关键字
    - 设计分发内容时，额外搜索 `distribution`、`include`、`artifact`、`scanner`
    - 保存包状态时，额外搜索 `storage`、`privateData`、`cache`

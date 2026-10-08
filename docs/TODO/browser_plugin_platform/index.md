@@ -98,16 +98,16 @@ last_updated: 2026-09-07
   包含生产 Kotlin bootstrap 生成后在 Node 中执行的生命周期模拟；不属于 WebView 真机测试。
 - `:app:lintDebug`：`BUILD SUCCESSFUL in 15m 13s`，0 errors、47 warnings、1 hint；既有 baseline
   过滤 939 errors、4070 warnings、131 hints。最终 SARIF 50 项，`RequiresFeature=0`，本轮扩展
-  新增文件命中 0，`app/lint-baseline.xml` 未修改。
+  新增文件命中 0，`apps/android/lint-baseline.xml` 未修改。
 - `node --test tools/example_packages/browser_development.test.mjs`：4/4 通过，覆盖 metadata、参数传递、
-  失败传播和预置包一致性；TypeScript `tsc -p examples/tsconfig.json --noEmit --pretty false` 通过。
+  失败传播和预置包一致性；TypeScript `tsc -p extensions/tsconfig.json --noEmit --pretty false` 通过。
 - 正式准备、架构边界和 496 篇工作区文档检查通过。
 - 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：
   `BUILD SUCCESSFUL in 2m 2s`，238 tasks，23 executed / 215 up-to-date；附带单启动入口、脚本代理
   和播放器 runtime packaging 校验通过。
 - 最终源码审阅后串行复跑同一构建：`BUILD SUCCESSFUL in 3m 28s`，238 tasks，23 executed /
   215 up-to-date；`packageDebug` 与 `assembleDebug` 均为 up-to-date，APK 元数据和哈希未变化。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-07 17:52:52 +08:00，483825387 bytes，
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-07 17:52:52 +08:00，483825387 bytes，
   SHA-256 `FA3FD277B649625F05CDB6C63967B8922CDD948E21DA0DB8AB3D3C68AEF44992`。
   `com.kiyori / 45 / 0.1.0`，minSdk 26 / targetSdk 34，仅 arm64-v8a；APK V2 单签名验证通过。
 - APK 内 `assets/packages/browser_development.js` 与审阅的源码资产逐字节一致，6942 bytes，
@@ -243,7 +243,7 @@ Android Debug V2 签名与 16 KiB page-size 对齐检查均通过。
   Profile 和设备触摸验收仍需在目标 Android 设备执行。
 - Debug 构建命令 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 于 2026-09-02
   通过（`BUILD SUCCESSFUL in 1m 32s`，`235 actionable tasks: 23 executed, 212 up-to-date`）。产物为
-  `app/build/outputs/apk/debug/app-debug.apk`，大小 `503705425` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `503705425` bytes，SHA-256
   `1F97F140DA18C51C7873EAC564C72D363FD25D7547E2D801D22B4EFE425FED90`；包名/版本为
   `com.kiyori / 45 / 0.1.0`，`minSdk 26`、`targetSdk 34`、仅包含 `arm64-v8a`，Android Debug
   V2 单 signer 与 16 KiB zipalign 核验通过。

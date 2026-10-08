@@ -47,9 +47,9 @@
 
 ## 影响文件
 
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDisplaySettingsSupport.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserWebViewSupport.kt`
-- `app/src/test/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDisplaySettingsPolicyTest.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDisplaySettingsSupport.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupport.kt`
+- `apps/android/src/test/java/com/kiyori/runtime/browser/browser/BrowserDisplaySettingsPolicyTest.kt`
 - 必要时同步 `CONTEXT.md` 中浏览器 viewport/UA 合同；不修改无关设置或翻译资源。
 
 ## 风险与回滚点

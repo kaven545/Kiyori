@@ -365,7 +365,7 @@ AArch64 ELF64 的 153 个 `PT_LOAD` 为 `0x4000 × 151` 与 `0x10000 × 2`，无
 - 当前全部 Kiyori ARCH004 exception 仍绑定 M-05/M-06/M-07 的真实过渡 import，不能在
   M-04E 提前删除。
 - 唯一到期的 M-04 exception 是
-  `app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt` 的 ARCH001；
+  `apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt` 的 ARCH001；
   到期里程碑为 `M-04D-main-activity-host`。
 - M-04D9 已提取唯一 `KiyoriMainContentHost`，但 MainActivity 仍是 Manifest
   MAIN/LAUNCHER、lifecycle 与 Android/runtime side-effect 的稳定兼容入口。移动或复制
@@ -381,7 +381,7 @@ AArch64 ELF64 的 153 个 `PT_LOAD` 为 `0x4000 × 151` 与 `0x10000 × 2`，无
 ```toml
 [[ownership]]
 id = "operit-main-activity-compatibility"
-path = "app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt"
+path = "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt"
 owner = "kiyori-app-entry-compatibility"
 sync_zone = "D"
 phase = "m04e"
@@ -431,7 +431,7 @@ current result 与既有 baseline 的结构化交集，不修改 baseline 来吸
 ### 唯一宿主合同文件
 
 ```text
-app/src/main/java/com/ai/assistance/operit/ui/main/navigation/
+apps/android/src/main/java/com/ai/assistance/operit/ui/main/navigation/
     OperitHostCompositionLocals.kt
 ```
 
@@ -475,8 +475,8 @@ com.ai.assistance.operit.ui.main.LocalAppNavigationModel
 目标：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/ui/main/OperitApp.kt
-    -> app/src/main/java/com/kiyori/app/KiyoriApp.kt
+apps/android/src/main/java/com/ai/assistance/operit/ui/main/OperitApp.kt
+    -> apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt
 OperitApp
     -> KiyoriApp
 ```
@@ -580,7 +580,7 @@ setContent -> one KiyoriApp host
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainPendingRequests.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainPendingRequests.kt
 ```
 
 `MainActivity` 只持有：
@@ -605,7 +605,7 @@ owner 明确不依赖 Intent，不生成时间戳，不调用下载、OAuth、�
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainIntentDecoder.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainIntentDecoder.kt
 ```
 
 该文件唯一拥有：
@@ -627,7 +627,7 @@ Toast、日志或 lifecycle；这些动作继续由 Activity 在原分支和原�
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainDisplayCoordinator.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainDisplayCoordinator.kt
 ```
 
 该对象不保存 Activity 或显示状态，每次只操作传入 Activity 的当前 Window/Display：
@@ -645,7 +645,7 @@ MainActivity 只保留一次 `KiyoriMainDisplayCoordinator.configure(this)`。
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinator.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinator.kt
 ```
 
 该 coordinator 持有当前 Activity 与唯一 `KiyoriMainPendingRequests` 引用，只负责把尚未
@@ -664,7 +664,7 @@ app/src/main/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinator.kt
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainTaskVisibilityCoordinator.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainTaskVisibilityCoordinator.kt
 ```
 
 该 coordinator 不保存 Activity、task 或服务状态，只执行原有最近任务可见性恢复：
@@ -683,7 +683,7 @@ MainActivity 不再直接依赖 `ActivityManager`、`AIForegroundService` 或
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinator.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinator.kt
 ```
 
 该文件包含四层合同：
@@ -712,7 +712,7 @@ PlayerActivity；二者不在本切片迁移。
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainNotificationPermissionCoordinator.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainNotificationPermissionCoordinator.kt
 ```
 
 该文件包含：
@@ -735,7 +735,7 @@ Browser download、Userscript 与其他 feature 自己的权限请求不在本�
 唯一实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainStartupGateCoordinator.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainStartupGateCoordinator.kt
 ```
 
 该文件只负责：
@@ -769,7 +769,7 @@ permission-level 持久化均不在本切片修改。
 目标实现：
 
 ```text
-app/src/main/java/com/kiyori/app/startup/KiyoriMainContentHost.kt
+apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainContentHost.kt
 ```
 
 该文件只负责三层无持久状态装配：
@@ -805,7 +805,7 @@ MainActivity 只把 startup gate 的 content lambda 替换为一次
 side effect；`onNewIntent` 中 shared-files/text 的原转交调用各保留一次。
 
 M-04D9 不修改 `KiyoriApp` 内部导航、Pager、Browser/Player owner、request ID 生成/匹配、
-Intent、OAuth、下载、持久化、Manifest、namespace、native、terminal 或用户可见行为。
+Intent、OAuth、下载、持久化、Manifest、namespace、native、libraries/terminal 或用户可见行为。
 
 当前实现与定向验证证据：
 
@@ -895,7 +895,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，24 executed、209 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 大小：469777645 bytes
   - SHA-256：`66908B74DBA4537F137CC7C69FA71B3AB5682CCF31E502DE0D22EEFD708C333C`
   - package/version/label：`com.kiyori` / `45` / `0.1.0` / `Kiyori`
@@ -904,11 +904,11 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - ABI/native：`arm64-v8a` / 53 entries
   - APK Signature Scheme v2：true
   - 16 KB zipalign：Verification successful
-- Git：未提交、未推送；terminal 未改变；device/ADB 仍为 `verification_pending`。
+- Git：未提交、未推送；libraries/terminal 未改变；device/ADB 仍为 `verification_pending`。
 
 ## M-04A2 验收
 
-- [DONE] 唯一根组合移动到 `app/src/main/java/com/kiyori/app/KiyoriApp.kt`。
+- [DONE] 唯一根组合移动到 `apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt`。
 - [DONE] `OperitApp -> KiyoriApp`，旧运行时符号计数为 0。
 - [DONE] 只补充 `AiHomeQuickAction` 与 `PendingAiHomeActionHandler` 两个原同包显式 import。
 - [DONE] M-04A2 完成时 `MainActivity` 只 import 并调用一个 `KiyoriApp`；M-04D9 已把该
@@ -938,7 +938,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 14:24:02 +08:00`
   - 大小：469777645 bytes
   - SHA-256：`CCB49D00F314FDCDFAB1CF1DBF65462A9DF676588C743244E6A0FE4A480BCAE0`
@@ -992,7 +992,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - ABI：`arm64-v8a`
   - APK Signature Scheme v2：true
   - 16 KB zipalign：Verification successful
-- Git：未提交、未推送；terminal 与 device/ADB 未改变。
+- Git：未提交、未推送；libraries/terminal 与 device/ADB 未改变。
 
 ## M-04B2 Browser presentation contract 与纯 Shell state 验收
 
@@ -1035,7 +1035,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 大小：469118205 bytes
   - SHA-256：`04C7BEE47A784B8A3C142BD0B614AB76A2EAE013CCEDE78E89D8FC6EDDA4C055`
   - package/version/label：`com.kiyori` / `45` / `0.1.0` / `Kiyori`
@@ -1082,7 +1082,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 16:37:43 +08:00`
   - 大小：470447784 bytes
   - SHA-256：`F7FAE589513E46A4EF4D955293D3DE2279C810DC61B117D2B2CFB61FED36B7D7`
@@ -1132,7 +1132,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 17:02:37 +08:00`
   - 大小：470447780 bytes
   - SHA-256：`00E0DCDF8FEB80BA1382DBF4ADA509CAC24F17105A738F60F677BB9AD9F0FCD5`
@@ -1183,7 +1183,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 17:33:35 +08:00`
   - 大小：470449373 bytes
   - SHA-256：`75C53A4031FE0DFBA3A0A81008A66945B69B55E5B1BB439BBFC327324DF23E37`
@@ -1236,7 +1236,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，24 executed、209 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 18:09:43 +08:00`
   - 大小：470446833 bytes
   - SHA-256：`E4DDCF661685E0A49A0010E2BF27110312403C477503E647FBFE08391288A040`
@@ -1286,7 +1286,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - KiyoriApp 当前 LF-normalized SHA-256：
   `39F16369B49DC43BB83181101DBF3965C4FDF292CEF34E90C10EF00756987071`；
   Operit imports：32。
-- 旧 `app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellPages.kt`：
+- 旧 `apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellPages.kt`：
   absent。
 - 定向 JVM：`KiyoriSoftwareHomeSearchTest`、`KiyoriShellStateTest` 与
   `MainActivityBrowserActionTest` 通过。
@@ -1295,7 +1295,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，24 executed、209 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 19:20:05 +08:00`
   - 大小：470447848 bytes
   - SHA-256：`F104A5778C17FA518350FA22420E1073DF1A5FDC0540BF0119C7D3CDD8BBD0BF`
@@ -1345,7 +1345,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - KiyoriApp LF-normalized SHA-256：
   `845C1EF2FDCC271F6E0DC7513ACE00593640BA7455446D6495742201FC1ACA8B`；
   733 行，Operit imports：25。
-- 旧 `app/src/main/java/com/ai/assistance/operit/ui/main/navigation/AppRouteCatalog.kt`：
+- 旧 `apps/android/src/main/java/com/ai/assistance/operit/ui/main/navigation/AppRouteCatalog.kt`：
   absent。
 - 定向 JVM：`OperitNavigationIntegrationTest`、`KiyoriSettingsPagesTest`、
   `KiyoriShellStateTest` 与 `MainActivityBrowserActionTest` 通过。
@@ -1354,7 +1354,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，24 executed、209 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 20:12:17 +08:00`
   - 大小：468991581 bytes
   - SHA-256：`71A860FF9957FCAAB290669449159F8269F145C6C904FB94E8E2E3E0942FC402`
@@ -1400,7 +1400,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 20:46:30 +08:00`
   - 大小：470030285 bytes
   - SHA-256：`3C0FA7301EF846C90D24CCCB0A4A0492D3A2E7374F9B24182640B17A89423F96`
@@ -1414,7 +1414,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1453,7 +1453,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 21:13:44 +08:00`
   - 大小：470037414 bytes
   - SHA-256：`E4F53F4646191A935453252D8B0ACF0093F46F1F609648B437462771018B411F`
@@ -1467,7 +1467,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1500,7 +1500,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 21:34:40 +08:00`
   - 大小：470041779 bytes
   - SHA-256：`53038237D9B31087CBE6BB1172B7943E988F62809366AA3C2798C716EE848E16`
@@ -1514,7 +1514,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1550,7 +1550,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，24 executed、209 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 22:01:12 +08:00`
   - 大小：470045143 bytes
   - SHA-256：`AE11A63373B55A7B7A65F59C07C00886ECFEF1D23083CED92CC8D96C498DFC45`
@@ -1564,7 +1564,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1597,7 +1597,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 22:31:29 +08:00`
   - 大小：470045623 bytes
   - SHA-256：`F246315DBCCF89522C7AB2C14EA96E67234A79D8F76B84A05F5352409AE743BB`
@@ -1611,7 +1611,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1646,7 +1646,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 23:02:46 +08:00`
   - 大小：470049571 bytes
   - SHA-256：`8E8BA68316543E9685743C3C0D893CC74484E3C2243B0DA71F103195C4209149`
@@ -1660,7 +1660,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1702,7 +1702,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 时间：`2026-08-01 23:37:04 +08:00`
   - 大小：470051071 bytes
   - SHA-256：`555D0222EC1DDF9B58C69E1A6EF4CE931CADD4BDCC32C1BC157B9A47625E0D0B`
@@ -1716,7 +1716,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1740,7 +1740,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 权威里程碑日期：`2026-08-01`
   - 文件系统 mtime：`2026-08-02 00:53:05 +08:00`；该值晚于当前日期，只记录为
     本机时钟异常，不作为完成日期
@@ -1756,7 +1756,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1785,7 +1785,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 权威里程碑日期：`2026-08-01`
   - 大小：470058476 bytes
   - SHA-256：`A568EBDF498CD531E3E799BBD6A763E36269E6C1008A524F45B8E5B510ABE26F`
@@ -1799,7 +1799,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
@@ -1854,7 +1854,7 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
 - `:app:assembleDebug`：PASS，233 tasks，27 executed、206 up-to-date；
   `verifyDebugPlayerRuntimePackaging` PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 权威里程碑日期：`2026-08-01`
   - 大小：468983182 bytes
   - SHA-256：`81F6BA9436031AB20CBFB30C23F111A927FF0913D422A4BC602BBDD1CDEC38D5`
@@ -1868,14 +1868,14 @@ host 不得复制 pending/plugin 状态或吸收 Activity/runtime side effect。
   - 16 KB zipalign：Verification successful
 - Git：未提交、未推送；HEAD
   `176f803e683307aa8e182fb357f35f84755c5f8b`、origin/main
-  `62464b054f6de00b70c5596295bc216eb8edf63d`、terminal gitlink
+  `62464b054f6de00b70c5596295bc216eb8edf63d`、libraries/terminal gitlink
   `8d5c2c224317c0176c14520facbb202a8be5993f` 未改变；device/ADB 仍为
   `verification_pending`。
 
 M-04 已完成。下一里程碑为 M-05 design/theme/platform：先建立精确 owner/路径矩阵、视觉与
 系统行为特征测试、ARCH040 失败优先门禁和回滚点，再分别处理主题命名与 platform owner；
 不得整体移动 `util`，不得复制主题偏好、权限、生命周期或路径事实，也不得在该阶段改变
-Player system-bar、namespace、数据、协议、Manifest 稳定组件或 terminal。
+Player system-bar、namespace、数据、协议、Manifest 稳定组件或 libraries/terminal。
 
 ## 停止条件
 
@@ -1884,7 +1884,7 @@ Player system-bar、namespace、数据、协议、Manifest 稳定组件或 termi
 - Pager 页序、Back 优先级、drawer inset、AI Home 挂载、route ID、ToolPkg order 或
   keepAlive 语义变化；
 - 需要第二 router、第二 PackageManager listener、第二 Browser/Player/download owner；
-- 需要 namespace、Manifest 组件、Intent/URI、AIDL/JNI/native、数据或 terminal 变化；
+- 需要 namespace、Manifest 组件、Intent/URI、AIDL/JNI/native、数据或 libraries/terminal 变化；
 - compile、定向测试、architecture 或 Debug APK 失败。
 
 ## 2026-08-20 启动分段、AI 加载提示与动态导航合同增量

@@ -25,7 +25,7 @@ tools/github/.env
 .cxx/
 .externalNativeBuild/
 build/
-/app/release/
+/apps/android/release/
 /captures/
 tools/native_ripgrep/target/
 .uv-caches/
@@ -37,8 +37,8 @@ __pycache__/
 node_modules/
 .npm-cache/
 .wrangler/
-web-chat/dist/
-app/src/main/assets/web-chat/
+apps/web-chat/dist/
+apps/android/src/main/assets/web-chat/
 
 # npm package-lock.json is the current repository lock contract.
 # The future pnpm workspace migration is tracked separately and its lockfile is not authoritative yet.
@@ -46,12 +46,12 @@ app/src/main/assets/web-chat/
 
 # Machine-prepared Android inputs.
 # These paths are ignored but may be required for local builds; do not remove them with a generic cleanup.
-/app/src/main/jniLibs/
-/app/src/main/assets/models/
-/app/src/main/assets/subpack/
-/app/libs/*
-!/app/libs/.keep
-/app/src/main/assets/pets/
+/apps/android/src/main/jniLibs/
+/apps/android/src/main/assets/models/
+/apps/android/src/main/assets/subpack/
+/apps/android/libs/*
+!/apps/android/libs/.keep
+/apps/android/src/main/assets/pets/
 
 # Generated ToolPkg and example-package state
 *.toolpkg
@@ -62,7 +62,7 @@ tools/github/issues_*.md
 tools/localization/chinese_strings_detailed.txt
 
 # Local scratch and task checkpoints
-/app/libs/office-runtime-arm64/
+/apps/android/libs/office-runtime-arm64/
 /work/
 /classes.jar
 tmp/

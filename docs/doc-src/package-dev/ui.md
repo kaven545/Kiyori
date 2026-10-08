@@ -197,6 +197,6 @@ complete(result);
 
 ## 相关文件
 
-- `examples/types/ui.d.ts`
-- `examples/types/results.d.ts`
+- `extensions/types/ui.d.ts`
+- `extensions/types/results.d.ts`
 - `docs/doc-src/package-dev/results.md`

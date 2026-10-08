@@ -26,7 +26,7 @@ last_reviewed: 2026-07-31
 | 开发数据 | 必须保留 | 用户确认；backup runbook |
 | 上游同步 | 继续同步 Operit AI | upstream sync strategy |
 | namespace | 首阶段不改 | 用户确认；contract inventory |
-| terminal | 暂不纳入 | 用户确认；EXCLUDE 规则 |
+| libraries/terminal | 暂不纳入 | 用户确认；EXCLUDE 规则 |
 | Git | 允许本地安全分支、里程碑提交、bundle，不推送 | 用户确认 |
 | 工作区 | 只使用当前仓库，不创建长期副本或 worktree | 用户最新确认；workspace runbook |
 | 备份范围 | 当前仓库、未提交文件、私有开发配置和基线 APK | 用户最新确认；不涉及设备 |
@@ -68,7 +68,7 @@ last_reviewed: 2026-07-31
 - [x] G-00 不修改 Android 运行时代码
 - [x] 只改 `OperitApplication` 类名和文件名
 - [x] 保留原包路径
-- [x] 不改 `MainActivity`、`OperitApp`、主题、数据、协议、namespace 和 terminal
+- [x] 不改 `MainActivity`、`OperitApp`、主题、数据、协议、namespace 和 libraries/terminal
 - [x] M-01 只触及精确影响清单允许的 16 个实现文件和相称文档
 
 ## 实施前最终门禁
@@ -114,7 +114,7 @@ last_reviewed: 2026-07-31
 先完成 G-00 架构所有权与稳定合同门禁，不修改 Android 运行时代码。
 第一应用源码里程碑按精确影响清单，只在原包内将
 OperitApplication 改名为 KiyoriApplication，
-不移动包路径，不改 namespace、数据、协议、UI、功能或 terminal。
+不移动包路径，不改 namespace、数据、协议、UI、功能或 libraries/terminal。
 正式实施前允许创建本地安全分支、Git bundle、里程碑提交和基线 APK；
 不推送。只保护 D:\10_Project\Kiyori 当前文件夹的开发状态，
 不使用手机、模拟器或 ADB。

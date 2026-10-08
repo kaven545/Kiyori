@@ -65,7 +65,7 @@ package_environment_variables_drawer/
 - `:app:compileDebugKotlin`、正式开发准备检查、7 个 `strings.xml`、7 个工作树 Markdown 链接
   和 `git diff --check` 通过
 - 默认展开策略确认同时展开所有缺失必填项的包，填写完成或只有可选变量时默认全收起
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，大小 `475317754` 字节，
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `475317754` 字节，
   SHA-256 `263252033D05E2E5FBCAECF882CAE1688F2032D329D1248070472CF7AE439776`
 - APK 为 `com.kiyori / versionCode 45 / versionName 0.1.0 / arm64-v8a`，Android Debug
   V2 签名和 `zipalign -c -P 16 4` 均通过

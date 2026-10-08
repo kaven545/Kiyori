@@ -4,8 +4,8 @@
 
 现有 `pr-check.yml` 保留候选提交、仓库卫生、lint baseline、Markdown、翻译和 YAML 检查，并新增：
 
-- `check_formal_readiness.py`：身份、子模块、品牌 allowlist、敏感/运行产物、生成式 shell launcher 与 terminal shim 源码合同检查
-- `check_fresh_clone.py`：从当前候选提交重新克隆并初始化 `terminal`，验证 gitlink 可获取
+- `check_formal_readiness.py`：身份、子模块、品牌 allowlist、敏感/运行产物、生成式 shell launcher 与 libraries/terminal shim 源码合同检查
+- `check_fresh_clone.py`：从当前候选提交重新克隆并初始化 `libraries/terminal`，验证 gitlink 可获取
 - `ci/test` 中的 Python 门禁单元测试
 
 `android-build.yml` 在构建前执行同一正式开发门禁。Debug 构建用于持续验证；release bundle、签名和商店上传仍需单独授权。
@@ -14,7 +14,7 @@ app 的 compile SDK 为 37，因此 Android Build 与 PR Check 均显式安装
 `platforms;android-37`。target SDK 为 36，Build Tools 仍固定为 36.0.0；这三者是不同
 合同，不能因版本号不同而把 CI 平台回退到 36。
 
-生产 ToolPkg 不再由 workflow 同步到 `app/src/main/assets/packages/`。Android 构建和完整 Android PR 检查统一由 Gradle 从生产白名单生成资产；测试专用 ToolPkg 仍可由测试同步流程准备，不能混入生产源码 assets。
+生产 ToolPkg 不再由 workflow 同步到 `apps/android/src/main/assets/packages/`。Android 构建和完整 Android PR 检查统一由 Gradle 从生产白名单生成资产；测试专用 ToolPkg 仍可由测试同步流程准备，不能混入生产源码 assets。
 
 ## 当前远端状态
 
@@ -30,7 +30,7 @@ app 的 compile SDK 为 37，因此 Android Build 与 PR Check 均显式安装
 
 ## 运行产物边界
 
-`build/`、`app/build/`、`.gradle/`、`node_modules/`、`.venv/`、`local.properties`、生成的 `.toolpkg`、APK/AAB 和工作区 checkpoint 不得被提交。已审阅并随应用分发的 bundled APK 资源属于运行时输入，不是构建输出。检查脚本针对 Git 索引，不会删除本地文件。
+`build/`、`apps/android/build/`、`.gradle/`、`node_modules/`、`.venv/`、`local.properties`、生成的 `.toolpkg`、APK/AAB 和工作区 checkpoint 不得被提交。已审阅并随应用分发的 bundled APK 资源属于运行时输入，不是构建输出。检查脚本针对 Git 索引，不会删除本地文件。
 
 ## 失败处理
 

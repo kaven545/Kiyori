@@ -100,11 +100,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git submodule sync -- terminal
-          git submodule update --init --depth 1 terminal
-          git -C terminal fetch --no-tags --depth 1 origin \
-            "$(git rev-parse "$BASE_SHA:terminal")" \
-            "$(git rev-parse "$CANDIDATE_SHA:terminal")"
+          git submodule sync -- libraries/terminal
+          git submodule update --init --depth 1 libraries/terminal
+          git -C libraries/terminal fetch --no-tags --depth 1 origin \
+            "$(git ls-tree -r "$BASE_SHA" -- terminal libraries/terminal | awk '$1 == "160000" {print $3}')" \
+            "$(git rev-parse "$CANDIDATE_SHA:libraries/terminal")"
           python3 ci/script/check_markdown_links.py \
             --base "$BASE_SHA" \
             --candidate "$CANDIDATE_SHA"
@@ -246,10 +246,10 @@ jobs:
           set -euo pipefail
           if [[ "$TOOLPKG_REQUIRED" == "true" || "$FULL_ANDROID_REQUIRED" == "true" ]]; then
             npm ci --no-audit --no-fund
-            npm --prefix examples/toolpkg_wasm_demo ci --no-audit --no-fund
+            npm --prefix extensions/toolpkg_wasm_demo ci --no-audit --no-fund
           fi
           if [[ "$WEB_REQUIRED" == "true" || "$FULL_ANDROID_REQUIRED" == "true" ]]; then
-            npm --prefix web-chat ci --no-audit --no-fund
+            npm --prefix apps/web-chat ci --no-audit --no-fund
           fi
 
       - name: Check WebChat
@@ -257,7 +257,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm --prefix web-chat run typecheck
+          npm --prefix apps/web-chat run typecheck
           npm run build:webchat
 
       - name: Check bundled ToolPkg packages
@@ -269,31 +269,31 @@ jobs:
           set -euo pipefail
           npm run build:examples:academic
           git diff --exit-code -- \
-            examples/arxiv_search.js \
-            examples/crossref_search.js \
-            examples/openalex_search.js \
-            examples/pubmed_search.js \
-            examples/semantic_scholar_search.js
+            extensions/arxiv_search.js \
+            extensions/crossref_search.js \
+            extensions/openalex_search.js \
+            extensions/pubmed_search.js \
+            extensions/semantic_scholar_search.js
           npm run test:examples:academic
-          node node_modules/typescript/bin/tsc --noEmit -p examples/bilibili_toolkit/tsconfig.json --pretty false
-          node examples/bilibili_toolkit/build.mjs
-          git diff --exit-code -- examples/bilibili_toolkit/dist
+          node node_modules/typescript/bin/tsc --noEmit -p extensions/bilibili_toolkit/tsconfig.json --pretty false
+          node extensions/bilibili_toolkit/build.mjs
+          git diff --exit-code -- extensions/bilibili_toolkit/dist
           node --test tools/example_packages/bilibili_toolkit.test.mjs tools/example_packages/bilibili_host_runtime.test.mjs
           npm run build:examples:github
-          git diff --exit-code -- examples/github.js
-          node node_modules/typescript/bin/tsc -p examples/tsconfig.json --pretty false
-          node node_modules/typescript/bin/tsc -p examples/remote_kiyori/tsconfig.json --pretty false
-          git diff --exit-code -- examples/kiyori_editor.js examples/remote_kiyori/dist
+          git diff --exit-code -- extensions/github.js
+          node node_modules/typescript/bin/tsc -p extensions/tsconfig.json --pretty false
+          node node_modules/typescript/bin/tsc -p extensions/remote_kiyori/tsconfig.json --pretty false
+          git diff --exit-code -- extensions/kiyori_editor.js extensions/remote_kiyori/dist
           node --test tools/example_packages/kiyori_editor.test.mjs tools/example_packages/remote_kiyori.test.mjs
-          node node_modules/typescript/bin/tsc examples/music.ts examples/types/index.d.ts --target es2020 --module commonjs --strict --skipLibCheck --noEmit --pretty false
+          node node_modules/typescript/bin/tsc extensions/music.ts extensions/types/index.d.ts --target es2020 --module commonjs --strict --skipLibCheck --noEmit --pretty false
           node --test tools/example_packages/music.test.mjs
-          node node_modules/typescript/bin/tsc -p examples/windows_control/tsconfig.json --pretty false
-          git diff --exit-code -- examples/windows_control/dist
+          node node_modules/typescript/bin/tsc -p extensions/windows_control/tsconfig.json --pretty false
+          git diff --exit-code -- extensions/windows_control/dist
           node --test tools/example_packages/windows_control.test.mjs
-          npm --prefix examples/toolpkg_wasm_demo run pack:toolpkg
-          test -s examples/toolpkg_wasm_demo/main.js
-          test -s examples/toolpkg_wasm_demo/modules/core.wasm
-          test -s examples/toolpkg_wasm_demo/dist/toolpkg_wasm_demo.toolpkg
+          npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
+          test -s extensions/toolpkg_wasm_demo/main.js
+          test -s extensions/toolpkg_wasm_demo/modules/core.wasm
+          test -s extensions/toolpkg_wasm_demo/dist/toolpkg_wasm_demo.toolpkg
           if [[ "$TOOLPKG_REQUIRED" == "true" ]]; then
             python3 tools/example_packages/sync_example_packages.py --mode test --no-hot-reload
           fi
@@ -348,7 +348,7 @@ jobs:
           set -euo pipefail
           output="$RUNNER_TEMP/compiled-app-resources.zip"
           "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/aapt2" compile \
-            --dir app/src/main/res \
+            --dir apps/android/src/main/res \
             -o "$output"
           test -s "$output"
 
@@ -357,9 +357,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git submodule sync -- terminal
-          git submodule update --init --recursive --depth 1 terminal
-          git submodule status -- terminal
+          git submodule sync -- libraries/terminal
+          git submodule update --init --recursive --depth 1 libraries/terminal
+          git submodule status -- libraries/terminal
 
       - name: Configure secret-free Android build
         if: steps.plan.outputs.android_jvm == 'true' || steps.plan.outputs.android_full == 'true'
@@ -420,7 +420,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            app/build/native-ripgrep/cargo-target
+            apps/android/build/native-ripgrep/cargo-target
           key: native-ripgrep-arm64-${{ runner.os }}-${{ hashFiles('tools/native_ripgrep/Cargo.lock') }}
 
       - name: Prepare native ripgrep toolchain

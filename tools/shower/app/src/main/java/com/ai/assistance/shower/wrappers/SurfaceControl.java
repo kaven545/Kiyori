@@ -1,13 +1,11 @@
 package com.ai.assistance.shower.wrappers;
 
-import com.ai.assistance.shower.AndroidVersions;
-
 import android.annotation.SuppressLint;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.IBinder;
 import android.view.Surface;
-
+import com.ai.assistance.shower.AndroidVersions;
 import java.lang.reflect.Method;
 
 @SuppressLint("PrivateApi")

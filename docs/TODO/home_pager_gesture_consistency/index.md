@@ -95,7 +95,7 @@ device_acceptance: verification_pending
 - 第二次设备边界修正后的规定 `:app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 37s`，`232` 个任务中 `22 executed / 210 up-to-date`，唯一 launcher
   与 player runtime packaging 门禁通过；
-- `app/build/outputs/apk/debug/app-debug.apk` 写入于 `2026-08-19 14:01:12 +08:00`，
+- `apps/android/build/outputs/apk/debug/app-debug.apk` 写入于 `2026-08-19 14:01:12 +08:00`，
   `467107608` bytes，SHA-256
   `12EF31588AA26E0B2CD0863958A9FAB97EE6FD6B74642A5813F180543F8E43C1`；
   包/版本/SDK 为 `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 launcher、arm64-only、
@@ -488,7 +488,7 @@ CANCELLED
 建议新增：
 
 ```text
-app/src/main/java/com/kiyori/app/shell/KiyoriHomePagerGesture.kt
+apps/android/src/main/java/com/kiyori/app/shell/KiyoriHomePagerGesture.kt
 ```
 
 该文件集中拥有：
@@ -586,22 +586,22 @@ SYSTEM_RIGHT_EDGE
 
 ### 必须修改
 
-- `app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt`
+- `apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt`
   - 移除 AI 覆盖层直接复用 `pagerFlingBehavior` 的接线；
   - 移除独立匿名 `aiHostPagerGestureState`；
   - 接入新的 AI Pager 手势桥；
   - 保持 `HorizontalPager`、页面投影、z-index、Back 和 settled 同步不变。
-- `app/src/main/java/com/kiyori/app/shell/KiyoriHomePagerGesture.kt`
+- `apps/android/src/main/java/com/kiyori/app/shell/KiyoriHomePagerGesture.kt`
   - 新增手势会话、纯吸附策略、方向映射和 AI bridge。
-- `app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellStateTest.kt`
+- `apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt`
   - 保留已有方向约定测试；
   - 增加 bridge 启用条件和 Shell 非回归合同。
 - 新增纯策略测试：
   - 建议路径：
-    `app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriHomePagerGesturePolicyTest.kt`
+    `apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriHomePagerGesturePolicyTest.kt`
 - 新增 Compose Android 手势测试：
   - 建议路径：
-    `app/src/androidTest/java/com/ai/assistance/operit/ui/main/shell/KiyoriHomePagerGestureAndroidTest.kt`
+    `apps/android/src/androidTest/java/com/kiyori/app/ai/shell/KiyoriHomePagerGestureAndroidTest.kt`
 
 ### 按引用审计决定
 
@@ -758,7 +758,7 @@ Compose Android smoke test 已加入“无 Browser provider 的 Full-Screen Sear
   未在设备执行；
 - `:app:assembleDebug`：在全部源码、文档和架构快照修改后通过；唯一 launcher 与 player
   runtime packaging gate 均通过；
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，`467107608` bytes，SHA-256
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`467107608` bytes，SHA-256
   `67F8F4D73367981591A2C0C73C25CB4F3B698C658238C682DA040E8E4533B16D`；
 - package/version/SDK：`com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`；
 - launcher/ABI：唯一 `com.ai.assistance.operit.ui.main.MainActivity`，`arm64-v8a`；

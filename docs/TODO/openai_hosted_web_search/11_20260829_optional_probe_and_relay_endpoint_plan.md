@@ -39,14 +39,14 @@ Responses Web Search 请求。兼容探测继续提供真实中转合同诊断�
 
 ## 影响文件
 
-- `app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/ToolPkgOpenAIWebSearchBridge.kt`
-- `app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIHostedWebSearchPolicy.kt`
-- `app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIHostedWebSearchBindingResolver.kt`
-- `app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIHostedWebSearchModels.kt`
-- `app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIHostedWebSearchPolicyTest.kt`
-- `app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/ToolPkgOpenAIWebSearchBridgePolicyTest.kt`
-- `examples/openai_web_search/src/shared.ts`、`src/ui/index.ui.ts` 及生成 `dist/`
-- `app/src/main/assets/packages/openai_web_search.toolpkg`
+- `apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/ToolPkgOpenAIWebSearchBridge.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIHostedWebSearchPolicy.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIHostedWebSearchBindingResolver.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIHostedWebSearchModels.kt`
+- `apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIHostedWebSearchPolicyTest.kt`
+- `apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/ToolPkgOpenAIWebSearchBridgePolicyTest.kt`
+- `extensions/openai_web_search/src/shared.ts`、`src/ui/index.ui.ts` 及生成 `dist/`
+- `apps/android/src/main/assets/packages/openai_web_search.toolpkg`
 - `docs/TODO/README.md`、本文件和正式架构文档（如状态/合同发生变化）
 
 ## 验收矩阵
@@ -71,7 +71,7 @@ Responses Web Search 请求。兼容探测继续提供真实中转合同诊断�
 
 - Hosted Web Search 定向与全量 `:app:testDebugUnitTest` 通过；TypeScript strict、正式开发准备、新鲜克隆、
   `git diff --check`、Debug 构建、V2 签名和 16 KiB 对齐通过。
-- 生成 APK 内 `openai_web_search.toolpkg` 与 `app/build/generated/bundledToolPkgAssets/packages/`
+- 生成 APK 内 `openai_web_search.toolpkg` 与 `apps/android/build/generated/bundledToolPkgAssets/packages/`
   中同名制品 SHA-256 一致；manifest 保留 `com.kiyori.openai_web_search`/`1.0.0`，工具导出为
   `openai_search`，旧强制 probe 文案不再存在。
 - 用户授权的真实请求发送至 `https://speed.ai-pixel.online/v1/responses`，模型为 `gpt-5.6-terra`，

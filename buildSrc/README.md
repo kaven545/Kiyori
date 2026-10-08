@@ -2,7 +2,7 @@
 
 本目录是 Gradle 自动编译的构建辅助工程，不是 Android 模块，也不进入 APK。
 它只持有任务实现；应用配置、依赖版本、任务注册与 Android Variant 接线仍在
-[`app/build.gradle.kts`](../app/build.gradle.kts)。
+[`apps/android/build.gradle.kts`](../apps/android/build.gradle.kts)。
 
 ## 任务职责
 

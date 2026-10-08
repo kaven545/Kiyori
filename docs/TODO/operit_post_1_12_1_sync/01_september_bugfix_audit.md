@@ -85,7 +85,7 @@ observed_date: 2026-09-11
 - `git diff --check`：通过。未运行全量 JVM、Lint、Release 或 fresh-clone；本轮没有候选提交。
 - 串行 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：
   `BUILD SUCCESSFUL in 1m 26s`，238 tasks / 23 executed / 215 up-to-date。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-11 01:58:37 +08:00，
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-11 01:58:37 +08:00，
   `488231589` bytes，SHA-256
   `E1BE84C86DC688B84CEF2048515319977EA2BC72E3B6DD935F811E96B2240987`。
 - `aapt dump badging`：`com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`；
@@ -93,7 +93,7 @@ observed_date: 2026-09-11
 - 本轮 26 文件增量（17 个已有文件、9 个新文件）；基线 198 项既有改动中，只有自动
   `docs/CATALOG.md` 与本轮交叠，其他既有源码逐文件哈希保持。
 - `main@934ee7978e05bce1094bae16843d20193edd944a` 未变；没有暂存、提交或推送。
-  terminal 工作树干净且 gitlink 未变；结束前实时 `ls-remote upstream refs/heads/main`
+  libraries/terminal 工作树干净且 gitlink 未变；结束前实时 `ls-remote upstream refs/heads/main`
   仍为 `b2c76100e5960a82ec154b62f201d89db099fadc`。
 
 ## 设备验收与恢复

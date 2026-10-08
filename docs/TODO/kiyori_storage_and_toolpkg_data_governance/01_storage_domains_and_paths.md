@@ -2,7 +2,7 @@
 
 ## 唯一目录 owner
 
-`app/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt` 是目录名称、层级和物理根的唯一 owner。
+`apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt` 是目录名称、层级和物理根的唯一 owner。
 消费者只能调用路径函数或更高层服务，不得重新拼接 `Download/Kiyori`、`Pictures/Kiyori`、
 `Android/data/com.kiyori` 或内部 `Kiyori/toolpkg-runtime`。
 

@@ -27,7 +27,7 @@
 - `git diff --check`：PASS
 - `:app:assembleDebug --no-daemon --console=plain`：PASS，233 个任务，零失败；
   `verifyDebugPlayerRuntimePackaging` 通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，`2026-07-28 17:27:04 +08:00`，
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`2026-07-28 17:27:04 +08:00`，
   `468746121` 字节，SHA-256
   `84D7067F361FB9A582DE649DC787B50849AC5D122B6813D2264CF6704F3C7739`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、min 26/target 34、Android Debug v2；
@@ -44,7 +44,7 @@
 - 叉号直接调用既有 `callbacks.onExitBrowser()`，与浏览器菜单第 4 行第 1 个按钮共用展示层关闭逻辑
 - indicator 状态、外围窗口 flags / 几何、background anchor 与 presentation release JVM 测试 `16/16`，Kotlin 编译、
   formal readiness、`git diff --check` 与 `:app:assembleDebug` 通过
-- APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`463722319` 字节，SHA-256
+- APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`463722319` 字节，SHA-256
   `689A7EA123EC0107C7A29E8A82138BE6B383374EBC1365325A3F1816D6BFD463`；包名/版本、
   Android Debug V2 签名与 16 KB ZIP 对齐通过
 - 未安装 APK；目标设备上的外围视觉、长按不中断、松手后三秒与可点击性、屏幕边缘、
@@ -150,7 +150,7 @@ overlay 展开时不应该。它的第一退出语义是收缩为悬浮球，网
 - `.venv\Scripts\python.exe -B ci\script\check_formal_readiness.py --repository . --require-main`：PASS
 - `git diff --check`：PASS
 - `:app:assembleDebug --no-daemon --console=plain`：PASS，230 个任务，零失败
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-07-24 22:53:33 +08:00，449465146 bytes，SHA-256 `D9FAC64CDB3B446B4018131E96D1B6B4C463B0E929F3D82158FAE2D78B0EE7DE`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-07-24 22:53:33 +08:00，449465146 bytes，SHA-256 `D9FAC64CDB3B446B4018131E96D1B6B4C463B0E929F3D82158FAE2D78B0EE7DE`
 - APK 元数据：`com.kiyori`，versionCode `45`，versionName `0.1.0`，minSdk `26`，targetSdk `34`
 - Android Debug v2 签名：通过；ZIP 16 KB 对齐：通过
 - 未运行 Release、安装、ADB、MuMu 或设备自动化；状态栏、挖孔、系统 Back 与人工窗口 AI 接管保持真机 `verification_pending`
@@ -170,7 +170,7 @@ presentation。旧 coordinator 在确认 presentation owner 前先创建 backgro
 本轮保持现有 `StandardBrowserSessionTools`、session registry、活动 WebView 和网页状态为唯一事实源：
 
 - `BrowserAppPresentationLease` 通过一次性 release gate 保证显式退出和 Compose dispose 只有首个
-  terminal action 生效
+  libraries/terminal action 生效
 - `WebSessionBrowserHost` 先核对 presentation identity，再根据纯策略决定 no-op、detach、立即 attach
   或跨帧 attach；重复请求当前 owner 时不再转挂
 - `APP_SHELL` 与 `BACKGROUND_ANCHOR` 跨 ViewRoot 转移严格执行 detach、确认 `parent == null`、

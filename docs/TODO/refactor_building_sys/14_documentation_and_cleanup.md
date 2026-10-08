@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 14：文档同步与旧路径清理
 
-[上一步：构建流水线契约与平台适配](./13_build_pipeline_contract_and_adapters.md) · [返回总计划](./index.md)
+[上一步：构建流水线契约与平台适配](13_build_pipeline_contract_and_adapters.md) · [返回总计划](index.md)
 
 ## 旧实现情况
 

@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 6：pixi 与资产准备入口
 
-[上一步：工具目录迁移](./05_tooling_directory_migration.md) · [返回总计划](./index.md) · [下一步：Android 能力契约](./07_android_capability_contracts.md)
+[上一步：工具目录迁移](05_tooling_directory_migration.md) · [返回总计划](index.md) · [下一步：Android 能力契约](07_android_capability_contracts.md)
 
 ## 旧实现情况
 
@@ -39,7 +39,7 @@ last_reviewed: 2026-07-14
 - `ci/script/`
 - `ci/README.md`
 - `package.json`
-- `web-chat/scripts/`
+- `apps/web-chat/scripts/`
 - `tools/example_packages/sync_example_packages.py`
 - `tools_built-in/mcp_bridge/`
 

@@ -20,7 +20,7 @@ class DataCapabilityOwnershipTest(unittest.TestCase):
         )
         record = next(item for item in config["ownership"] if item["id"] == owner_id)
         relative_path = record["path"].replace("**", "Contract.kt")
-        package = ".".join(Path(relative_path).relative_to("app/src/main/java").parent.parts)
+        package = ".".join(Path(relative_path).relative_to("apps/android/src/compatibility/java" if "/src/compatibility/" in relative_path else "apps/android/src/main/java").parent.parts)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / relative_path
@@ -47,7 +47,7 @@ class DataCapabilityOwnershipTest(unittest.TestCase):
     def test_data_owners_reject_ui_and_compose_dependencies(self) -> None:
         for owner in ("memory-repository-data", "market-api-data"):
             for dependency in (
-                "com.ai.assistance.operit.ui.features.memory.screens.graph.model.Graph",
+                "com.kiyori.feature.knowledge.screens.graph.model.Graph",
                 "androidx.compose.ui.graphics.Color",
             ):
                 with self.subTest(owner=owner, dependency=dependency):

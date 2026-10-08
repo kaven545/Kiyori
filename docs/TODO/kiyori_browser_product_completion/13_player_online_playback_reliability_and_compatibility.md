@@ -270,7 +270,7 @@ G/H 都在 HTTP 响应、TLS 握手、demux 和 decoder 之前失败；I 证明 
 
 当前源码与本地二进制审计确认：
 
-- `app/libs/mpv-player-arm64.aar` SHA-256：
+- `apps/android/libs/mpv-player-arm64.aar` SHA-256：
   `FC983B7ED0C8B8BE1938283FE94108DFDC593AA31608D55DD1CE119AE201C32C`
 - AAR 内 `libmpv.so` 报告：
   `mpv v0.41.0-dev-g2339eb727`
@@ -1714,8 +1714,8 @@ profile/level、是否能稳定输出、是否能拖动仍由样本矩阵决定�
 
 - `ci/script/prepare_mpv_player_dependency.py`
 - `ci/test/test_android_dependencies.py`
-- `app/build.gradle.kts`
-- `app/libs/mpv-player-arm64.aar`
+- `apps/android/build.gradle.kts`
+- `apps/android/libs/mpv-player-arm64.aar`
 - `NOTICE`
 - `docs/legal/`
 - `docs/doc-src/dev-core/PLAYER_NATIVE_STACK.md`
@@ -2077,7 +2077,7 @@ Surface resize -> new aspect property applied
   唯一 Debug launcher 与构建内 player runtime packaging 通过
 - 独立 `:app:verifyDebugPlayerRuntimePackaging`：
   `BUILD SUCCESSFUL in 47s`
-- 当前 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成于
+- 当前 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成于
   `2026-08-16 18:13:41 +08:00`，大小 `471063551` bytes，SHA-256
   `9A02093155A717EF5018CD6A41DE192A2497F810618F51D4F38DA8C14882CF2A`
 - APK 为 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，唯一 launcher 为
@@ -2089,7 +2089,7 @@ Surface resize -> new aspect property applied
   `assets/operit_shell_exec`，不包含 `libsudo.so`
 - `51` 个 `.so` 加 shell launcher 共 `52` 个文件全部为 ELF64/AArch64；`160` 个 `PT_LOAD`
   的全局最小 alignment 为 `0x4000`，低于 `0x4000` 的数量为 `0`
-- `app/libs/mpv-player-arm64.aar` 与 `app/libs/ffmpeg-kit-player-arm64.aar` 的 SHA-256 分别为
+- `apps/android/libs/mpv-player-arm64.aar` 与 `apps/android/libs/ffmpeg-kit-player-arm64.aar` 的 SHA-256 分别为
   `FC983B7ED0C8B8BE1938283FE94108DFDC593AA31608D55DD1CE119AE201C32C` 和
   `1A30A94226BF2157927EC6EDBB20154F9A1C1C53580F59CF55EFE46DB87A5AB3`；
   AAR 到 APK 的 `10 + 9` 个播放器 native payload 字节差异为 `0`

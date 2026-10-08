@@ -327,7 +327,7 @@ console.log(detail.connections.length);
 
 ## 相关文件
 
-- `examples/types/results.d.ts`
+- `extensions/types/results.d.ts`
 - `docs/doc-src/package-dev/files.md`
 - `docs/doc-src/package-dev/network.md`
 - `docs/doc-src/package-dev/system.md`

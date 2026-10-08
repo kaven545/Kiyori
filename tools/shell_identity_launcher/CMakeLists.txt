@@ -12,16 +12,16 @@ cmake_minimum_required(VERSION 3.22.1)
 project("launcher")
 
 # 使用 native-lib.cpp 构建一个可执行文件，用于以 shell 身份执行命令
-add_executable(operit_shell_exec
+add_executable(kiyori_shell_exec
         native-lib.cpp)
 
-target_compile_options(operit_shell_exec PRIVATE
+target_compile_options(kiyori_shell_exec PRIVATE
         -O2
         -DNDEBUG
         -fno-exceptions
         -fno-rtti)
 
-target_link_options(operit_shell_exec PRIVATE
+target_link_options(kiyori_shell_exec PRIVATE
         -nostdlib++
         -Wl,-z,max-page-size=16384
         -Wl,--strip-all)
@@ -29,7 +29,7 @@ target_link_options(operit_shell_exec PRIVATE
 # Specifies libraries CMake should link to your target library. You
 # can link libraries from various origins, such as libraries defined in this
 # build script, prebuilt third-party libraries, or Android system libraries.
-target_link_libraries(operit_shell_exec
+target_link_libraries(kiyori_shell_exec
         # List libraries link to the target library
         android
         log)

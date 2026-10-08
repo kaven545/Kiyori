@@ -53,7 +53,7 @@ async function fixture(t) {
             },
         } } },
     });
-    vm.runInContext(await readFile(new URL("../../app/src/main/assets/packages/code_runner.js", import.meta.url), "utf8"), context);
+    vm.runInContext(await readFile(new URL("../../apps/android/src/main/assets/packages/code_runner.js", import.meta.url), "utf8"), context);
     return {
         exec, calls, writes, artifactRoot,
         async run(params, tool = "run_python") {

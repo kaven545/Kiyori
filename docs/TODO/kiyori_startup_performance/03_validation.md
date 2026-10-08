@@ -5,7 +5,7 @@
 - `python -B ci/script/check_formal_readiness.py --repository . --require-main`
 - `git diff --check`
 - `./gradlew :app:assembleDebug --no-daemon --console=plain`
-- 核验 `app/build/outputs/apk/debug/app-debug.apk`
+- 核验 `apps/android/build/outputs/apk/debug/app-debug.apk`
 - 检查合并资源中的 Splash 透明图标与零动画时长
 
 ### 2026-07-27 结果
@@ -14,7 +14,7 @@
 - `git diff --check`：通过，仅有工作树既有 CRLF 转换提示
 - `KiyoriShellStateTest`：38 项通过，0 失败，0 错误，0 跳过
 - `:app:assembleDebug`：`BUILD SUCCESSFUL in 2m 12s`
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - APK 大小：`449493405` bytes
 - APK SHA-256：`8D0653184B35C80AE7B5F9AF93D5BC442D2D3F3A3E2FE6CBC2287B0731DFFA7F`
 - 包名与版本：`com.kiyori`，versionCode `45`，versionName `0.1.0`

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 /** 真正启动隔离的 PC Agent，只在明确创建的临时目录写入运行配置和日志。 */
 export async function startAgentFixture(options = {}) {
-  const source = fileURLToPath(new URL("../../examples/windows_control/resources/pc_agent/kiyori-pc-agent", import.meta.url));
+  const source = fileURLToPath(new URL("../../extensions/windows_control/resources/pc_agent/kiyori-pc-agent", import.meta.url));
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "kiyori-windows-fixture-"));
   fs.cpSync(source, directory, { recursive: true, filter: entry => !["node_modules", "logs", "data"].includes(path.basename(entry)) });
   const reservation = net.createServer();

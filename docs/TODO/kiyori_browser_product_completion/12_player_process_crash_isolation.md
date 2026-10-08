@@ -158,7 +158,7 @@ com.kiyori:crash
 新增 AIDL：
 
 ```text
-app/src/main/aidl/com/ai/assistance/operit/core/player/runtime/
+apps/android/src/main/aidl/com/ai/assistance/operit/core/player/runtime/
 	IPlayerRuntime.aidl
 	IPlayerRuntimeCallback.aidl
 	PlayerRuntimeConfig.aidl
@@ -395,7 +395,7 @@ Activity resume 在展示其他播放器 UI 前打开该报告。后台态不强
 - `CrashReportModelsTest`、`compileDebugAndroidTestKotlin`、formal readiness 和
   `git diff --check` 通过
 - `:app:assembleDebug` 与 `verifyDebugPlayerRuntimePackaging` 通过；APK 位于
-  `app/build/outputs/apk/debug/app-debug.apk`，大小 `463724939` 字节，SHA-256 为
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `463724939` 字节，SHA-256 为
   `8261A8CFBD5180A5C4A7DE7DA133E3C4F85D72901AD6D7D5A051A060B2B1961D`
 
 本里程碑没有安装 APK、操作设备或注入真实崩溃，设备状态保持 `verification_pending`。
@@ -424,7 +424,7 @@ Activity resume 在展示其他播放器 UI 前打开该报告。后台态不强
 - 全量 `testDebugUnitTest`、`compileDebugAndroidTestKotlin`、formal readiness、
   `git diff --check` 和 `ci.test.test_player_assets` 六项静态测试通过
 - `:app:assembleDebug` 与更新后的 `verifyDebugPlayerRuntimePackaging` 通过；APK 位于
-  `app/build/outputs/apk/debug/app-debug.apk`，大小 `463724939` 字节，SHA-256 为
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `463724939` 字节，SHA-256 为
   `D418E31199550108870A613824F9A22CE4C384499CBD2A69207A16EAE8341969`
 
 本里程碑没有安装 APK 或运行 instrumentation；跨进程 PID、Surface parcel 和真实播放仍为
@@ -471,13 +471,13 @@ Activity resume 在展示其他播放器 UI 前打开该报告。后台态不强
 新增：
 
 ```text
-app/src/main/aidl/com/ai/assistance/operit/core/player/runtime/
-app/src/main/java/com/ai/assistance/operit/core/player/runtime/
+apps/android/src/main/aidl/com/ai/assistance/operit/core/player/runtime/
+apps/android/src/main/java/com/ai/assistance/operit/core/player/runtime/
 	PlayerRuntimeService.kt
 	PlayerRuntimeConnection.kt
 	PlayerRuntimeModels.kt
 	PlayerRuntimeProcessState.kt
-app/src/main/java/com/ai/assistance/operit/util/crash/
+apps/android/src/main/java/com/ai/assistance/operit/util/crash/
 	CrashReportModels.kt
 	CrashReportStore.kt
 	PlayerCrashJournal.kt
@@ -488,24 +488,24 @@ app/src/main/java/com/ai/assistance/operit/util/crash/
 主要修改：
 
 ```text
-app/src/main/AndroidManifest.xml
-app/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt
-app/src/main/java/com/ai/assistance/operit/core/player/PlayerSession.kt
-app/src/main/java/com/ai/assistance/operit/core/player/PlayerModels.kt
-app/src/main/java/com/ai/assistance/operit/core/player/PlayerSurfaceLeasePolicy.kt
-app/src/main/java/com/ai/assistance/operit/core/player/MpvPlayerEngine.kt
-app/src/main/java/com/ai/assistance/operit/core/player/PlayerMediaResolver.kt
-app/src/main/java/com/ai/assistance/operit/ui/error/CrashReportActivity.kt
-app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt
-app/src/main/java/com/ai/assistance/operit/util/GlobalExceptionHandler.kt
+apps/android/src/main/AndroidManifest.xml
+apps/android/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt
+apps/android/src/main/java/com/kiyori/runtime/player/PlayerSession.kt
+apps/android/src/main/java/com/kiyori/runtime/player/PlayerModels.kt
+apps/android/src/main/java/com/kiyori/runtime/player/PlayerSurfaceLeasePolicy.kt
+apps/android/src/main/java/com/ai/assistance/operit/core/player/MpvPlayerEngine.kt
+apps/android/src/main/java/com/ai/assistance/operit/core/player/PlayerMediaResolver.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/error/CrashReportActivity.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
+apps/android/src/main/java/com/kiyori/feature/player/PlayerScreen.kt
+apps/android/src/main/java/com/kiyori/platform/util/GlobalExceptionHandler.kt
 ```
 
 删除：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/util/CrashRecoveryState.kt
+apps/android/src/main/java/com/ai/assistance/operit/util/CrashRecoveryState.kt
 旧 CrashRecoveryState instrumentation tests
 旧 PlayerSession 直接 engine、resolver 与同步 progress poll 路径
 ```

@@ -832,7 +832,7 @@ ToolPkg.registerSummaryGenerateHook({
 
 ## 关于 `registerToolPkg()` 入口
 
-从 `examples/linux_ssh/src/main.ts` 与 `examples/deepsearching/src/plugin/deep-search-plugin.ts` 可以看出，工具包通常会在入口文件中导出一个 `registerToolPkg()` 函数，并在里面集中调用上述注册方法。
+从 `extensions/linux_ssh/src/main.ts` 与 `extensions/deepsearching/src/plugin/deep-search-plugin.ts` 可以看出，工具包通常会在入口文件中导出一个 `registerToolPkg()` 函数，并在里面集中调用上述注册方法。
 
 这是一种**从仓库示例总结出的约定**；它不是 `toolpkg.d.ts` 本身直接声明的函数签名。
 
@@ -852,7 +852,7 @@ ToolPkg.registerSummaryGenerateHook({
 
 ## 相关文件
 
-- `examples/types/toolpkg.d.ts`
-- `examples/types/compose-dsl.d.ts`
+- `extensions/types/toolpkg.d.ts`
+- `extensions/types/compose-dsl.d.ts`
 - `docs/doc-src/package-dev/core.md`
 - `docs/TOOLPKG_FORMAT_GUIDE.md`

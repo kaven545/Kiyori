@@ -7,9 +7,9 @@
 3. 使用 NDK r28 的 `llvm-readelf -lW` 检查每个 ELF 的 `LOAD` segment 对齐
 4. 将源码构建产物、仓库内预置二进制、Maven/AAR 预编译库分别记录
 
-## 2026-08-03 生成式 shell launcher 与 terminal shim（当前方案）
+## 2026-08-03 生成式 shell launcher 与 libraries/terminal shim（当前方案）
 
-`app/src/main/assets/operit_shell_exec` 的旧预编译 AArch64 文件已删除。唯一生产 owner
+`apps/android/src/main/assets/operit_shell_exec` 的旧预编译 AArch64 文件已删除。唯一生产 owner
 现在是 `BuildShellIdentityLauncherTask`：它从
 `tools/shell_identity_launcher/native-lib.cpp` 使用固定 NDK
 `28.2.13676358`、Android API 26、`-nostdlib++` 和
@@ -17,7 +17,7 @@
 `/system/bin/linker64`、全部 `PT_LOAD >= 0x4000`、无源码调试路径且无
 `libc++_shared.so` 动态依赖。
 
-terminal 原 2 字节 `libsudo.so` 不是 ELF，也不应进入 `jniLibs`。该文件已删除；唯一
+libraries/terminal 原 2 字节 `libsudo.so` 不是 ELF，也不应进入 `jniLibs`。该文件已删除；唯一
 `TerminalManager` 在应用私有 bin 目录写入 `#!/system/bin/sh` 的 `sudo` 命令 shim，并
 验证可执行位。这样保留原命令入口，同时消除 native strip 假警报和伪 native 资产。
 
@@ -103,14 +103,14 @@ FFmpeg 符号去重后由 `libmp*.so` 全部提供，缺失 0；99 个唯一 C++
 
 ## 2026-07-28 统一播放器 native 栈（历史证据）
 
-最终 Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 10:59:29 +08:00`，大小
+最终 Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 10:59:29 +08:00`，大小
 `468740360` 字节，SHA-256
 `44642BF9A4EE713D2566B6FEF2E77865067E7CB2D030F705D139075003B1ED03`。
 
 - `zipalign -c -P 16 -v 4`：`Verification successful`
 - 仅 `arm64-v8a`；46 个 native 文件名无重复
 - 45 个 AArch64 ELF64 的所有 `PT_LOAD` 最小对齐均至少 `0x4000`
-- 唯一非 ELF 仍是 terminal 的 2 字节 `libsudo.so` 占位脚本
+- 唯一非 ELF 仍是 libraries/terminal 的 2 字节 `libsudo.so` 占位脚本
 - `libmpv.so`/`libplayer.so` 的版本化 FFmpeg 动态符号去重并集为 256 个，由 APK 内唯一 FFmpeg
   `n8.1.2` 集合全部提供，缺失 0
 - 依赖 `libc++_shared.so` 的九个 ELF 共需 121 个唯一 C++ 符号，缺失 0；`libmpv.so` 现场缺失的
@@ -122,12 +122,12 @@ FFmpeg 符号去重后由 `libmp*.so` 全部提供，缺失 0；99 个唯一 C++
 
 ## 2026-07-24 旧 APK 证据（已被替代）
 
-最终 Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-24 03:29:29 +08:00`，大小 `440002648` 字节，SHA-256 `8208D0284364CDD70AF8CB1B0D6A2CA75056217339AB47645ED41D4A67BD51B0`。
+最终 Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-24 03:29:29 +08:00`，大小 `440002648` 字节，SHA-256 `8208D0284364CDD70AF8CB1B0D6A2CA75056217339AB47645ED41D4A67BD51B0`。
 
 - `zipalign -c -P 16 -v 4`：通过
 - arm64 `.so`：43 个文件，其中 42 个可识别 AArch64 ELF、33 个 `PT_LOAD >= 0x4000`、9 个最小 `PT_LOAD=0x1000` 的未对齐 ELF、1 个非 ELF
 - 未对齐 ELF：ffmpeg-kit 的 `libavcodec.so`、`libavdevice.so`、`libavfilter.so`、`libavformat.so`、`libavutil.so`、`libffmpegkit_abidetect.so`、`libffmpegkit.so`、`libswresample.so`、`libswscale.so`
-- 非 ELF：terminal 的 `libsudo.so`，文件内容为 2 字节 `$@` 占位脚本；strip 失败是预置文件类型问题，不是 CMake 产物
+- 非 ELF：libraries/terminal 的 `libsudo.so`，文件内容为 2 字节 `$@` 占位脚本；strip 失败是预置文件类型问题，不是 CMake 产物
 
 当前 `ffmpeg-kit-local.aar` 的 SHA-256 为 `562944A2EE83BA86A09CC40C9E1EE4B0D83FF6944522F1C1AFCB7D437E47834D`。native 字符串确认它包含 FFmpeg `n6.0`，原构建路径为 `/home/aaswordsman/build/ffmpeg-kit`，使用 NDK `22.1.7171670`。官方 `v6.0` 与 `v6.0.LTS` tag 均指向 `d6be56d7aec286eb3c292d6b23ff07a6b70d8693`；重建脚本现已强制校验该 commit 与干净 tracked source。
 
@@ -157,7 +157,7 @@ Lint 最终报告为 0 errors、29 warnings 和 1 个 baseline 已应用提示�
 
 - 旧 ffmpeg-kit local AAR 的 9 个 `LOAD=0x1000` ELF 已随统一播放器 native 栈被移除；当前 FFmpegKit
   `8.1.7` 的九个对应 ELF 均达到至少 `0x4000`
-- terminal 旧 2 字节 `libsudo.so` 已删除；运行时命令入口由私有目录中的 shell shim 唯一持有
+- libraries/terminal 旧 2 字节 `libsudo.so` 已删除；运行时命令入口由私有目录中的 shell shim 唯一持有
 
 ### 工具链待升级项
 

@@ -72,7 +72,7 @@ deadline: 2026-07-30 10:00 Asia/Shanghai
 - 正式开发准备检查：通过
 - `git diff --check`：通过，仅有 Git 的 CRLF 转换提示
 - `:app:assembleDebug` 与 `verifyDebugPlayerRuntimePackaging`：通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，482,615,791 bytes
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，482,615,791 bytes
 - SHA-256：`69CB31B66209DB45DD4C7273E96653208AF9F6C227F0A41F7C6960BCBB670EFC`
 - 包信息：`com.kiyori`，`0.1.0 (45)`，minSdk 26，targetSdk 34，ABI `arm64-v8a`
 - 签名：Android Debug，APK Signature Scheme v2 验证通过

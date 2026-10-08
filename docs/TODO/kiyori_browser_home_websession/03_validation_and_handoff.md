@@ -15,7 +15,7 @@ status: verification_pending
 
 ## Debug APK 证据
 
-- 路径：`app/build/outputs/apk/debug/app-debug.apk`
+- 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 生成时间：`2026-07-24 05:09:59 +08:00`
 - 大小：`442753282` 字节
 - SHA-256：`D824529560D448DB695823277946ED207616C5172454D29BC750CD2B028E435C`

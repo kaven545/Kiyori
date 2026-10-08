@@ -212,7 +212,7 @@ sendIntermediateResult({ state, chatId });
 
 ## 尚未单独展开的类型文件
 
-`examples/types` 中还有一些高级或扩展定义目前未在本目录单独成文，例如：
+`extensions/types` 中还有一些高级或扩展定义目前未在本目录单独成文，例如：
 
 - `compose-dsl.d.ts`
 - `compose-dsl.material3.generated.d.ts`
@@ -223,7 +223,7 @@ sendIntermediateResult({ state, chatId });
 
 ## 相关文件
 
-- `examples/types/index.d.ts`
+- `extensions/types/index.d.ts`
 - `docs/doc-src/package-dev/core.md`
 - `docs/doc-src/package-dev/results.md`
 - `docs/doc-src/package-dev/toolpkg.md`

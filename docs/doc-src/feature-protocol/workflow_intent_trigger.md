@@ -9,7 +9,7 @@
 
 对应代码：
 
-- 接收入口：`app/src/main/java/com/ai/assistance/operit/integrations/tasker/WorkflowTaskerReceiver.kt`
+- 接收入口：`apps/android/src/compatibility/java/com/ai/assistance/operit/integrations/tasker/WorkflowTaskerReceiver.kt`
 - 匹配与触发：`WorkflowRepository.triggerWorkflowsByIntentEvent(intent)`
 
 ---

@@ -31,7 +31,7 @@ last_reviewed: 2026-07-31
 | R-12 | `util` 或 `core` 重新成为垃圾目录 | P2 | 新文件无 owner | ownership manifest review | 新增未分类大类 |
 | R-13 | 文档与源码边界漂移 | P2 | matrix 路径不存在或漏项 | docs and CI gate | docs 不能映射源码 |
 | R-14 | 构建产物或私密配置进入提交 | P0 | Git hygiene 检查失败 | staged-content audit | APK、bundle、key、local config 入索引 |
-| R-15 | terminal 被间接修改 | P0 | gitlink/submodule diff 变化 | explicit EXCLUDE | terminal gitlink 或内容变化 |
+| R-15 | libraries/terminal 被间接修改 | P0 | gitlink/submodule diff 变化 | explicit EXCLUDE | libraries/terminal gitlink 或内容变化 |
 | R-16 | 上游新提交覆盖 Kiyori owner | P1 | overlap path 未分类 | sync ownership zones | C 区被直接覆盖 |
 | R-17 | 兼容入口演变成第二实现 | P1 | old/new 均持有状态 | adapter-only review | 两份事实源或并行生命周期 |
 | R-18 | 只验证编译未验证用户数据 | P1 | APK 通过但旧数据未启动 | device data acceptance | 数据/系统入口未实测却宣称完成 |

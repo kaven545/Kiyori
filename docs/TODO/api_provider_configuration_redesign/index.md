@@ -22,7 +22,7 @@
 
 风险与回滚：原生工具仅延迟到 Provider 成功终态交付，上层原本也在流结束后执行工具；
 正文与思考保持实时输出。严格闭合检查、工具身份、协议选择及执行账本不变。回滚以本轮独立
-提交为单位，不修改已保存的用户历史、不触碰 `terminal`。
+提交为单位，不修改已保存的用户历史、不触碰 `libraries/terminal`。
 
 已完成的根因验证：使用本地 MockWebServer 驱动真实 Provider。在旧 `OpenAIProvider`
 上，`responsesReasoningThenToolIsExecutableAndReplayClosed` 断言失败，输出确为
@@ -46,14 +46,14 @@
   0 失败、0 错误；1 项既有 `BilibiliMediaLiveTest` 跳过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功；唯一 Launcher、Script Proxy
   与 Player Runtime 打包校验通过，`apksigner verify --verbose` 通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，`com.kiyori / 45 / 0.1.0`，
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`com.kiyori / 45 / 0.1.0`，
   487177631 bytes，生成于 15:02:19（Asia/Shanghai），SHA-256
   `DBA32C3D547C1F966F73D9240B142F60CB0F9DAE4AAE1F6049F85CA019B60470`。
 - 正式准备 `check_formal_readiness.py --repository . --require-main` 与架构
   `check_architecture_boundaries.py --repository . --require-main`（m03）通过；
   七语言 XML 可解析，差异空白检查通过。文档使用本轮起点 SHA 检查。
 - 本轮交付允许清单仅含 16 个源码、测试、资源与正式文档文件；APK、原始诊断、凭据、
-  任务日记及 `work/` 过程文件不进入提交，`terminal` 没有改动。提交后核对候选卫生检查、
+  任务日记及 `work/` 过程文件不进入提交，`libraries/terminal` 没有改动。提交后核对候选卫生检查、
   新鲜克隆和远端 main；现场复测与远端 CI 不由本地结果代替。
 
 ## 2026-09-17 中转模型工具协议修复
@@ -144,10 +144,10 @@ Responses system/developer/instructions 均未遵循，Chat user 对照通过。
 - 最终 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：
   `BUILD SUCCESSFUL in 1m 40s`，238 tasks，23 executed、215 up-to-date；唯一 launcher、
   script proxy 与 player runtime packaging 校验通过。
-- `app/build/outputs/apk/debug/app-debug.apk`：2026-09-17 14:20:14 +08:00，487177519 bytes，
+- `apps/android/build/outputs/apk/debug/app-debug.apk`：2026-09-17 14:20:14 +08:00，487177519 bytes，
   SHA-256 `6EA0DD8C36EAF2A6B6F6720FD78EE720BCEFFEBE2F0CD32380B36CA25BDB38D0`。
   `aapt dump badging`：`com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37 / arm64-v8a`。
-- terminal 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`，无子模块修改。
+- libraries/terminal 保持 `bc4aeed3e791f0a6157496f3859f70357766f90f`，无子模块修改。
   交付只包含本轮客户端、测试、七种语言资源和权威文档；测试凭据、探针日志与 APK 不入 Git。
 - 本轮未安装 APK、未操作设备；首页与浏览器两个窗口入口的实际视觉，以及 Android 上的
   长会话、多包调用、网络代理与供应商现场验收仍为 `verification_pending`。
@@ -277,7 +277,7 @@ Anthropic 应位于国际供应商顶部，DeepSeek 应位于国内供应商顶�
   `m03`、formal readiness、fresh clone 和 `git diff --check` 均通过。
 - Debug 构建：`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`，
   `BUILD SUCCESSFUL in 1m 15s`；`232` 个任务中 `23` 个 executed、`209` 个 up-to-date。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，
   `2026-08-21T20:56:19.5383320+08:00`，`472745050` bytes，SHA-256
   `ECE56F04F306553E0EB42551FBF37C54068AB2E6898D4A68D1F938114097897E`。
 - APK 身份：`com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，debuggable，
@@ -307,7 +307,7 @@ Anthropic 应位于国际供应商顶部，DeepSeek 应位于国内供应商顶�
   `BUILD SUCCESSFUL`，`232` 个任务中 `19` 个 executed、`213` 个 up-to-date；
   唯一 launcher 为 `com.ai.assistance.operit.ui.main.MainActivity`，player runtime packaging
   门禁通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，mtime
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，mtime
   `2026-08-21T17:11:48.3777744+08:00`，`472731986` bytes，SHA-256
   `D2561E7F0550F59E5CC22AC1C5AEEAB73F1ADBDE559FAD5737C17020466A1FC0`。
 - APK 身份为 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，debuggable；
@@ -341,7 +341,7 @@ Anthropic 应位于国际供应商顶部，DeepSeek 应位于国内供应商顶�
   `BUILD SUCCESSFUL`，`232` 个任务中 `22` 个 executed、`210` 个 up-to-date；唯一 launcher
   和 player runtime packaging 门禁通过。
 - Debug APK：
-  `app/build/outputs/apk/debug/app-debug.apk`，`472730146` bytes，
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，`472730146` bytes，
   SHA-256 `5EA95FF7FD9D1EDEDADE6A7832F0DA691ADDF06242847851F0089A6A7ED1E071`；
   `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，debuggable。
 - APK 使用 Android Debug V2 单 signer；`zipalign -c -P 16 -v 4` 为

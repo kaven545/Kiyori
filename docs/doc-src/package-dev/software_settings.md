@@ -142,6 +142,6 @@ complete(result);
 
 ## 相关文件
 
-- `examples/types/software_settings.d.ts`
-- `examples/types/results.d.ts`
-- `examples/types/index.d.ts`
+- `extensions/types/software_settings.d.ts`
+- `extensions/types/results.d.ts`
+- `extensions/types/index.d.ts`

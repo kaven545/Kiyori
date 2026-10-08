@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from pathlib import Path
 
 
-DEFAULT_BASELINE = Path("app/lint-baseline.xml")
+DEFAULT_BASELINE = Path('apps/android/lint-baseline.xml')
 HOME_VERSION_CATALOG_PATH = re.compile(
     r'file="\$HOME/[^\"]*/gradle/libs\.versions\.toml"'
 )

@@ -818,14 +818,14 @@ def _delete_unplanned_outputs(
 def main() -> int:
     tools_dir = Path(__file__).resolve().parent
     repo_root = tools_dir.parent.parent
-    examples_dir = repo_root / "examples"
-    packages_dir = repo_root / "app" / "src" / "main" / "assets" / "packages"
+    examples_dir = repo_root / "extensions"
+    packages_dir = repo_root / "apps/android" / "src" / "main" / "assets" / "packages"
     default_whitelist_file = tools_dir / "packages_whitelist.txt"
     source_roots = [examples_dir, repo_root]
 
     parser = argparse.ArgumentParser(
         description=(
-            "Sync packages from examples/ into app/src/main/assets/packages/. "
+            "Sync packages from extensions/ into apps/android/src/main/assets/packages/. "
             "If an item maps to a folder that has manifest.hjson/manifest.json, it is packed as .toolpkg; "
             "otherwise .js/.toolpkg files are copied directly."
         )
@@ -837,7 +837,7 @@ def main() -> int:
         help=(
             "Sync mode. "
             "'normal' syncs by whitelist. "
-            "'test' syncs every syncable example from examples/. "
+            "'test' syncs every syncable example from extensions/. "
             "In both modes, only outputs not planned for this run are deleted."
         ),
     )
@@ -847,7 +847,7 @@ def main() -> int:
         default=None,
         help=(
             "Path to whitelist file (.txt or .json). If omitted, will use tools/example_packages/packages_whitelist.txt; "
-            "otherwise uses current files in app/src/main/assets/packages/ as the whitelist."
+            "otherwise uses current files in apps/android/src/main/assets/packages/ as the whitelist."
         ),
     )
     parser.add_argument(

@@ -5,7 +5,7 @@
 
 ## 准备与执行顺序
 
-1. 记录分支、HEAD、父仓及 `terminal` 改动，按 [构建指南](BUILDING.md) 准备输入。
+1. 记录分支、HEAD、父仓及 `libraries/terminal` 改动，按 [构建指南](BUILDING.md) 准备输入。
 2. 静态检查与离线测试可独立运行；示例重建和资产同步必须在 Gradle 打包前完成。
 3. Gradle 命令串行执行，超时后先等待原进程，不能用第二次构建覆盖报告。
 4. 修复失败并复跑相关测试，生成最终 APK，形成候选提交后验证该树与远端 ref。
@@ -35,7 +35,7 @@ node --test tools/example_packages/*.test.mjs tools/compose_dsl/*.test.mjs
 npm run test:toolpkg:types
 npm --prefix web-chat run typecheck
 npm run build:webchat
-.\.venv\Scripts\python.exe -B -m pytest examples/office_suite/resources/runtime/kiyori_office/tests -q
+.\.venv\Scripts\python.exe -B -m pytest extensions/office_suite/resources/runtime/kiyori_office/tests -q
 ```
 
 `browser_extension_runtime.fixture.mjs` 由 JVM `BrowserExtensionBootstrapTest` 注入生产
@@ -47,11 +47,11 @@ Kotlin 生成的源码，不能独立启动。Windows 真实 Bash PTY 测试需�
 ```powershell
 npm run build:examples:academic
 npm run build:examples:github
-node node_modules/typescript/bin/tsc -p examples/bilibili_toolkit/tsconfig.json --noEmit --pretty false
-node examples/bilibili_toolkit/build.mjs
-node node_modules/typescript/bin/tsc -p examples/remote_kiyori/tsconfig.json --pretty false
-node node_modules/typescript/bin/tsc -p examples/windows_control/tsconfig.json --pretty false
-npm --prefix examples/toolpkg_wasm_demo run pack:toolpkg
+node node_modules/typescript/bin/tsc -p extensions/bilibili_toolkit/tsconfig.json --noEmit --pretty false
+node extensions/bilibili_toolkit/build.mjs
+node node_modules/typescript/bin/tsc -p extensions/remote_kiyori/tsconfig.json --pretty false
+node node_modules/typescript/bin/tsc -p extensions/windows_control/tsconfig.json --pretty false
+npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
 .\.venv\Scripts\python.exe -B tools/example_packages/sync_example_packages.py --mode test --no-hot-reload
 .\.venv\Scripts\python.exe -B tools/example_packages/sync_example_packages.py --mode normal --no-hot-reload
 ```

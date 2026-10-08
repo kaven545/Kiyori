@@ -21,10 +21,10 @@ PROFILE_ARCHIVES = {
     "full": ("libs.zip", "models.zip", "subpack.zip", "jniLibs.zip"),
 }
 ARCHIVE_ROOTS = {
-    "libs.zip": "app/libs",
-    "models.zip": "app/src/main/assets/models",
-    "subpack.zip": "app/src/main/assets/subpack",
-    "jniLibs.zip": "app/src/main/jniLibs",
+    "libs.zip": "apps/android/libs",
+    "models.zip": "apps/android/src/main/assets/models",
+    "subpack.zip": "apps/android/src/main/assets/subpack",
+    "jniLibs.zip": "apps/android/src/main/jniLibs",
 }
 MAX_ARCHIVE_MEMBERS = 100_000
 MAX_MEMBER_BYTES = 4 * 1024**3
@@ -158,7 +158,7 @@ def extract_archive(archive: Path, repository: Path) -> set[Path]:
 
 
 def verify_outputs(profile: str, repository: Path, extracted_files: set[Path]) -> None:
-    library_root = repository / "app" / "libs"
+    library_root = repository / "apps/android" / "libs"
     libraries = [
         path
         for path in extracted_files
@@ -168,12 +168,12 @@ def verify_outputs(profile: str, repository: Path, extracted_files: set[Path]) -
         and not path.is_symlink()
     ]
     if not libraries:
-        raise ValueError("libs.zip did not provide an AAR or JAR in app/libs")
+        raise ValueError("libs.zip did not provide an AAR or JAR in apps/android/libs")
     if profile == "full":
         for relative_path in (
-            "app/src/main/assets/models",
-            "app/src/main/assets/subpack",
-            "app/src/main/jniLibs",
+            "apps/android/src/main/assets/models",
+            "apps/android/src/main/assets/subpack",
+            "apps/android/src/main/jniLibs",
         ):
             output_root = repository / relative_path
             if not output_root.is_dir():
@@ -200,7 +200,7 @@ def synchronize_native_runtime(
     if not android_ndk.is_dir():
         raise FileNotFoundError(f"Android NDK is missing: {android_ndk}")
 
-    jni_root = repository / "app" / "src" / "main" / "jniLibs"
+    jni_root = repository / "apps/android" / "src" / "main" / "jniLibs"
     for path in tuple(extracted_files):
         if path.is_relative_to(jni_root) and (
             path.name in STALE_JNILIB_NAMES or path.name == "libc++_shared.so"

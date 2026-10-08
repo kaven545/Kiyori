@@ -9,7 +9,7 @@
 - 在不走完整导入流程时调试普通 `.js` sandbox / package
 - 验证导出函数的参数传递、返回值、`complete(...)`、结构化结果
 - 复现只能在设备侧出现的运行时问题
-- 运行 `app/src/androidTest/js` 下的 JS bridge / script mode / smoke test 资产
+- 运行 `apps/android/src/androidTest/js` 下的 JS bridge / script mode / smoke test 资产
 
 如果你要直接执行“顶层脚本模式”，而不是调用导出函数，请使用 `run_sandbox_script.sh` / `run_sandbox_script.bat`。
 
@@ -45,7 +45,7 @@
 适合：
 
 - 入口依赖多个本地模块
-- 运行 `app/src/androidTest/js` 里的测试入口
+- 运行 `apps/android/src/androidTest/js` 里的测试入口
 - 跑 browser / bridge / harness 一类目录化测试
 
 ### `tools/adb/run_sandbox_script.bat` / `tools/adb/run_sandbox_script.sh`
@@ -66,7 +66,7 @@
 
 ## 真实测试资产
 
-仓库里的 [app/src/androidTest/js](../../app/src/androidTest/js) 不是普通示例目录，而是这套工具的重要使用场景之一。
+仓库里的 [apps/android/src/androidTest/js](../../apps/android/src/androidTest/js) 不是普通示例目录，而是这套工具的重要使用场景之一。
 
 其中包括：
 
@@ -78,21 +78,21 @@
 
 典型目录：
 
-- [bridge_contract](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_contract)
-- [bridge_edges](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_edges)
-- [script_mode_contract](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/script_mode_contract)
-- [browser main.js](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/defaultTool/standard/browser/main.js)
-- [ttscleaner.js](../../app/src/androidTest/js/com/ai/assistance/operit/util/ttscleaner/ttscleaner.js)
+- [bridge_contract](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_contract)
+- [bridge_edges](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_edges)
+- [script_mode_contract](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/script_mode_contract)
+- [browser main.js](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/defaultTool/standard/browser/main.js)
+- [ttscleaner.js](../../apps/android/src/androidTest/js/com/ai/assistance/operit/util/ttscleaner/ttscleaner.js)
 
 ## 先记结论
 
 如果你只是想快速判断“我现在该用哪个”：
 
 - 调一个普通 `.js` 文件里导出的函数，用 `execute_js.*`
-- 入口文件依赖同目录其他模块，或者你在跑 `app/src/androidTest/js` 里的目录化测试，用 `execute_js_dir.*`
+- 入口文件依赖同目录其他模块，或者你在跑 `apps/android/src/androidTest/js` 里的目录化测试，用 `execute_js_dir.*`
 - 想验证顶层 script mode 行为，不想写导出函数，用 `run_sandbox_script.*`
-- 你改的是 `examples/` 里的 package / toolpkg，想热更新到设备里的包系统，再去 UI 或包管理里验证，用 `tools/example_packages/sync_example_packages.py`
-- 你改的是 `examples/` 里的 toolpkg 调试工具，例如 `kiyori_editor` 的 `debug_install_toolpkg`，通常是先 `tools/example_packages/sync_example_packages.py`，再用 `execute_js.bat` 去调这个工具
+- 你改的是 `extensions/` 里的 package / toolpkg，想热更新到设备里的包系统，再去 UI 或包管理里验证，用 `tools/example_packages/sync_example_packages.py`
+- 你改的是 `extensions/` 里的 toolpkg 调试工具，例如 `kiyori_editor` 的 `debug_install_toolpkg`，通常是先 `tools/example_packages/sync_example_packages.py`，再用 `execute_js.bat` 去调这个工具
 
 ## 快速开始
 
@@ -126,7 +126,7 @@ tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\cor
 Linux/macOS：
 
 ```bash
-./tools/adb/execute_js_dir.sh app/src/androidTest/js com/ai/assistance/operit/core/tools/javascript/bridge_contract/bridge_contract_runner.js run @params.json
+./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js com/ai/assistance/operit/core/tools/javascript/bridge_contract/bridge_contract_runner.js run @params.json
 ```
 
 ### 执行顶层 sandbox script
@@ -217,7 +217,7 @@ exports.main = main;
 
 适合：
 
-- `app/src/androidTest/js` 下的测试入口
+- `apps/android/src/androidTest/js` 下的测试入口
 - bridge contract / browser smoke / harness 这种目录化测试
 - 你自己新加了一套多文件测试目录
 
@@ -260,18 +260,18 @@ tools\adb\run_sandbox_script.bat temp\probe.js @params.json
 
 ### 4. `tools/example_packages/sync_example_packages.py` 是干什么的
 
-它不是单纯的“复制文件脚本”，而是 `examples/` 包开发时的同步入口。
+它不是单纯的“复制文件脚本”，而是 `extensions/` 包开发时的同步入口。
 
 它最重要的作用是：
 
-- 先把 `examples/` 里相关 TS 预编译成 JS
+- 先把 `extensions/` 里相关 TS 预编译成 JS
 - 把带 `manifest.json` / `manifest.hjson` 的目录打成 `.toolpkg`
-- 把普通 `.js` 或 `.toolpkg` 同步到 `app/src/main/assets/packages`
+- 把普通 `.js` 或 `.toolpkg` 同步到 `apps/android/src/main/assets/packages`
 - 如果连着设备，还会把变化的包热更新到设备
 
 所以它适合：
 
-- 你改的是 `examples/` 里的正式包
+- 你改的是 `extensions/` 里的正式包
 - 你想让包管理 / 沙箱包列表 / 内置加载逻辑看到最新结果
 - 你要验证 folder -> `.toolpkg` -> debug install 这条链路
 
@@ -314,7 +314,7 @@ d:\Code\prog\assistance\.venv\Scripts\python.exe d:\Code\prog\assistance\tools\e
 
 ### 2. 加目录化运行时测试
 
-如果你的测试会引用多个本地模块，建议直接放到 [app/src/androidTest/js](../../app/src/androidTest/js) 下面，按一个小目录来组织。
+如果你的测试会引用多个本地模块，建议直接放到 [apps/android/src/androidTest/js](../../apps/android/src/androidTest/js) 下面，按一个小目录来组织。
 
 推荐组织方式：
 
@@ -346,13 +346,13 @@ tools\adb\execute_js_dir.bat app\src\androidTest\js <你的入口相对路径> r
 
 那就不要强行塞进导出函数测试，直接写成 script mode 文件，再用 `run_sandbox_script.*` 跑。
 
-### 4. 给 `examples/` 里的 package / toolpkg 加验证
+### 4. 给 `extensions/` 里的 package / toolpkg 加验证
 
 如果你加的是一个真正要被包系统加载的例子，重点不只是“JS 能跑”，还要验证“包能不能被同步、刷新、安装、识别”。
 
 这时推荐这样加：
 
-- 在 `examples/` 下新增或修改你的 `.ts` / `.js` / manifest 目录
+- 在 `extensions/` 下新增或修改你的 `.ts` / `.js` / manifest 目录
 - 如果是目录化 package，保证它有 `manifest.json` 或 `manifest.hjson`
 - 用 `tools/example_packages/sync_example_packages.py` 同步
 - 再用 `execute_js.bat` 去调用相关调试工具，或者直接在应用里验证加载结果
@@ -376,13 +376,13 @@ tools\adb\execute_js.bat path\to\script.js main @params.json
 
 因为你只是在验证脚本逻辑，不是在验证包加载。
 
-### 场景 2：你改的是 `examples/` 里的 package
+### 场景 2：你改的是 `extensions/` 里的 package
 
 推荐顺序：
 
-1. 改 `examples/...`
+1. 改 `extensions/...`
 2. 运行 `tools/example_packages/sync_example_packages.py`
-3. 看它是否把输出同步到 `app/src/main/assets/packages`
+3. 看它是否把输出同步到 `apps/android/src/main/assets/packages`
 4. 如果连着设备，顺便验证热更新是否成功
 5. 再在应用里或用调试工具验证功能
 
@@ -398,7 +398,7 @@ tools\adb\execute_js.bat path\to\script.js main @params.json
 
 推荐顺序：
 
-1. 改 `examples/<toolpkg目录>`
+1. 改 `extensions/<toolpkg目录>`
 2. 运行 `tools/example_packages/sync_example_packages.py --include <目录名>`
 3. 让它把目录打成 `.toolpkg`
 4. 让它把生成物同步到 assets 和设备
@@ -453,7 +453,7 @@ tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\cor
 tools\adb\run_sandbox_script.bat temp\probe.js @params.json
 ```
 
-### 4. 同步一个 `examples/` 包到 assets 和设备
+### 4. 同步一个 `extensions/` 包到 assets 和设备
 
 ```cmd
 d:\Code\prog\assistance\.venv\Scripts\python.exe d:\Code\prog\assistance\tools\example_packages\sync_example_packages.py --include sidebar_bing_action
@@ -536,8 +536,8 @@ exports.myFunction = myFunction;
 
 相关接收器：
 
-- [ScriptExecutionReceiver.kt](../../app/src/main/java/com/ai/assistance/operit/core/tools/javascript/ScriptExecutionReceiver.kt)
-- [ToolPkgDebugInstallReceiver.kt](../../app/src/main/java/com/ai/assistance/operit/core/tools/packTool/ToolPkgDebugInstallReceiver.kt)
+- [ScriptExecutionReceiver.kt](../../apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/javascript/ScriptExecutionReceiver.kt)
+- [ToolPkgDebugInstallReceiver.kt](../../apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/packTool/ToolPkgDebugInstallReceiver.kt)
 
 ## 故障排查
 

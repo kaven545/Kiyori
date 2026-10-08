@@ -66,7 +66,7 @@
 
 ### 源码、合同与文档
 
-- `pnpm.cmd exec tsc -p examples/tsconfig.json --pretty false` 通过
+- `pnpm.cmd exec tsc -p extensions/tsconfig.json --pretty false` 通过
 - `:app:generateBundledToolPkgAssets` 通过
 - `ToolPkgArtifactScannerTest`、`ToolPkgArtifactBuilderTest`、`ToolPkgArtifactStoreTest`、
   `ToolPkgStorageContractTest`、`ToolPkgLegacyMigrationEngineTest` 和 `KiyoriPathsTest`
@@ -74,8 +74,8 @@
 - ARCH046 两项正反向合同测试 `2/2` 通过；完整 architecture `m03` 的 `35/35` 项检查
   通过，JSON 输出为 `errors: []`
 - formal readiness 为 `PASS`；工作树 Markdown 链接检查覆盖 `12` 份相关文件，问题数为 `0`
-- `node --check examples/kiyori_editor.js` 与
-  `node --check app/src/main/assets/packages/kiyori_editor.js` 通过
+- `node --check extensions/kiyori_editor.js` 与
+  `node --check apps/android/src/main/assets/packages/kiyori_editor.js` 通过
 - `git diff --check` 无 whitespace error；仅报告工作树既有换行转换提示
 - `:app:compileDebugKotlin` 为 `BUILD SUCCESSFUL`，`83` 个任务中 `4` 个执行、`79` 个为最新状态
 
@@ -86,7 +86,7 @@
 - `verifySingleDebugLauncher` 确认唯一 launcher 为
   `com.ai.assistance.operit.ui.main.MainActivity`；
   `verifyDebugPlayerRuntimePackaging` 通过
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 生成时间：`2026-08-11 21:56:09.376 +08:00`
 - 大小：`485889789` 字节
 - SHA-256：`7446903F31154187668B0A3DC556EFC6BE0947987B0A03A2F76A67E47894CAC5`

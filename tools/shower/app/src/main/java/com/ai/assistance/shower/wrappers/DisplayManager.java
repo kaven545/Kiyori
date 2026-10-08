@@ -1,14 +1,12 @@
 package com.ai.assistance.shower.wrappers;
 
-import com.ai.assistance.shower.device.DisplayInfo;
-import com.ai.assistance.shower.device.Size;
-
 import android.annotation.SuppressLint;
 import android.hardware.display.VirtualDisplay;
 import android.os.IBinder;
 import android.view.Display;
 import android.view.Surface;
-
+import com.ai.assistance.shower.device.DisplayInfo;
+import com.ai.assistance.shower.device.Size;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;

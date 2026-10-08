@@ -32,8 +32,8 @@ Android 后端/流式结构测试源码已经写入；定向 JVM、AndroidTest �
 
 ## 范围
 
-- `app/src/main/java/com/ai/assistance/operit/ui/common/displays/`
-- `app/src/main/java/com/ai/assistance/operit/ui/common/markdown/`
+- `apps/android/src/main/java/com/ai/assistance/operit/ui/common/displays/`
+- `apps/android/src/main/java/com/ai/assistance/operit/ui/common/markdown/`
 - 公式相关 JVM/Android 测试
 - 公式错误提示所需的现有 `common_render_failed` 资源复用
 - `CONTEXT.md`、`README.md`、`docs/doc-src/architecture/RENDERER_ARCH.md`

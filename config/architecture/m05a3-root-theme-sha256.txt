@@ -1,7 +1,7 @@
-617AC6645725FBBFD5ACB3C99CDE74F8CE7E3D76856264F2B4ADD8E186820A35	app/src/main/java/com/kiyori/design/theme/KiyoriTypography.kt
-B46FDF3DF4BEC9B5622BFA714D666936AAC8DEB433431989227D54EAB9AA6D39	app/src/main/java/com/ai/assistance/operit/ui/theme/Type.kt
-4F20979042E3B5C4B2AE178C63027511075F97F12D0C007D429333EED440AA6C	app/src/main/java/com/ai/assistance/operit/ui/theme/LiquidGlass.kt
-8D3A7913CBC2E4D9C40323A1BD61A78A3A5AC88E2ADEF527C8F4746C00E31A94	app/src/main/java/com/ai/assistance/operit/ui/theme/WaterGlass.kt
-10854A82F5197414DAAF60E582EE9AB4B2254424BB783A00F1766337F29AE9F5	app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
-6CC88D554C3D345DBE271E80D431DC0249C98D01008FFE7633EA4E8B83DA302A	app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt
-C9F4B93DAE6BAC4FD984D9ECD16F47B98910E541186D6F1C084CB539C1186AFA	app/src/main/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt
+617AC6645725FBBFD5ACB3C99CDE74F8CE7E3D76856264F2B4ADD8E186820A35	apps/android/src/main/java/com/kiyori/design/theme/KiyoriTypography.kt
+DFBA9FE3DAA81CED07C0A07BF02AC828683993A7589C967502C51B1DDE624B21	apps/android/src/main/java/com/kiyori/design/theme/Type.kt
+4040A123904C3752E40E46D0938C137829DE5598684C7ADBE94ED302A63375D7	apps/android/src/main/java/com/kiyori/design/theme/LiquidGlass.kt
+B11194A3FD92D5257384EC90DA306A188B9195B816024AFB3F1E792387AE8F43	apps/android/src/main/java/com/kiyori/design/theme/WaterGlass.kt
+24464268A9FF049CF4EF87DB1A8FEB5283DEF0C530AD6B615FAD0D787138833D	apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
+6E60FA429B425774C282CC2A67263A1B77DCD3585E5BE3A32CBA6D81AE19B878	apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt
+B77E83E153297D879AEB25D4390B73D1FE928629CD31DA8E7B1DA3F62D64FAB8	apps/android/src/compatibility/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt

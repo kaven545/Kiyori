@@ -1,0 +1,209 @@
+package com.kiyori.feature.documents
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Segment
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
+import com.kiyori.ui.components.KiyoriBottomBarItem
+import com.kiyori.ui.components.KiyoriBottomBarRow
+
+/** chrome 收起动画时长；正文不参与这段动画，只有栏自身平移。 */
+private const val DOCUMENT_CHROME_ANIMATION_MILLIS = 240
+
+/**
+ * 沉浸式查看页骨架。
+ *
+ * 栏包含系统安全区并在窗口边界裁剪。正文在显隐切换时只改变一次可用区域，
+ * 不跟随动画逐帧测量；隐藏后不能继续保留展开时的占位。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DocumentViewerScaffold(
+    chromeVisible: Boolean,
+    topBar: @Composable () -> Unit,
+    bottomBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    readingPaper: DocumentPaperColors? = null,
+    hideStatusBar: Boolean = false,
+    hideNavigationBar: Boolean = false,
+    content: @Composable (PaddingValues, PaddingValues) -> Unit,
+) {
+    var topHeight by remember { mutableIntStateOf(0) }
+    var bottomHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val hiddenFraction by animateFloatAsState(if (chromeVisible) 0f else 1f,
+        tween(DOCUMENT_CHROME_ANIMATION_MILLIS), label = "documentChromeTop")
+    DocumentViewerSystemBars(chromeVisible, readingPaper, hideStatusBar, hideNavigationBar)
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clipToBounds()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        val expanded = PaddingValues(top = with(density) { topHeight.toDp() }, bottom = with(density) { bottomHeight.toDp() })
+        // 连续文本从开始就占满窗口；只在内容首尾留白，不改变章内坐标或因尾部 clamp 反向唤起栏。
+        content(if (chromeVisible) expanded else PaddingValues(0.dp), expanded)
+        val semantics = if (chromeVisible) Modifier else Modifier.clearAndSetSemantics { }
+        Box(Modifier.align(Alignment.TopCenter).onSizeChanged { topHeight = it.height }
+            .graphicsLayer { translationY = -topHeight * hiddenFraction }.then(semantics)) {
+            KiyoriBrowserTheme {
+                DocumentReaderTheme(readingPaper) {
+                    Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                        .windowInsetsPadding(if (hideStatusBar) WindowInsets(0, 0, 0, 0)
+                            else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top))) { topBar() }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomHeight = it.height }
+            .graphicsLayer { translationY = bottomHeight * hiddenFraction }.then(semantics)) {
+            KiyoriBrowserTheme {
+                DocumentReaderTheme(readingPaper) {
+                    Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                        .windowInsetsPadding(if (hideNavigationBar) WindowInsets(0, 0, 0, 0)
+                            else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
+                }
+            }
+        }
+    }
+}
+
+/** 只操作工作台 Dialog 的窗口；离开查看页即还原，不改变后面的工具箱 Activity。 */
+@Composable
+private fun DocumentViewerSystemBars(visible: Boolean, paper: DocumentPaperColors?, hideStatusBar: Boolean,
+    hideNavigationBar: Boolean) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
+    DisposableEffect(controller) {
+        val previousBehavior = controller.systemBarsBehavior
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        onDispose {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = previousBehavior
+        }
+    }
+    DocumentReaderWindowAppearance(paper)
+    LaunchedEffect(controller, visible, hideStatusBar, hideNavigationBar) {
+        if (visible && !hideStatusBar) controller.show(WindowInsetsCompat.Type.statusBars())
+        else controller.hide(WindowInsetsCompat.Type.statusBars())
+        if (visible && !hideNavigationBar) controller.show(WindowInsetsCompat.Type.navigationBars())
+        else controller.hide(WindowInsetsCompat.Type.navigationBars())
+    }
+}
+
+/** 顶部整块：标题行 + 可选第二行 + 可选查找栏。三者一起平移，不各自独立显隐。 */
+@Composable
+internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: () -> Unit, backEnabled: Boolean,
+    actions: List<DocumentViewerBarItem>, onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit,
+    openedCount: Int, iconOnly: Boolean = false, secondRow: (@Composable () -> Unit)? = null, findBar: (@Composable () -> Unit)? = null) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth()) {
+            if (iconOnly) Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回原文") }
+                }
+                actions.forEach { item -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.fillMaxWidth())
+                } }
+            } else DocumentTopBar(title = title, onBack = onBack, backEnabled = backEnabled, subtitle = subtitle, inheritTheme = true, actions = {
+                actions.forEach { item -> DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.width(48.dp)) }
+            })
+            secondRow?.invoke()
+            findBar?.invoke()
+        }
+    }
+}
+
+/** 底部整块：可选情境行 + 固定五格。 */
+@Composable
+internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAction: (DocumentViewerAction) -> Unit,
+    onBlocked: (String) -> Unit, contextRow: (@Composable () -> Unit)? = null) {
+    require(items.size == 5) { "底部必须恒为五格，格式之间不能让图标位置跳动" }
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth()) {
+            contextRow?.let { it(); HorizontalDivider() }
+            // Scaffold 已消费系统栏；这里只测量同软件/浏览器一致的50dp内容。
+            KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                items.forEach { item ->
+                    KiyoriBottomBarItem(
+                        contentDescription = item.blockedReason?.let { "${item.label}，$it" } ?: item.label,
+                        onClick = { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
+                        label = item.label,
+                        selected = item.selected,
+                        // 格式受限仍可点击说明原因，不能把视觉置灰误作真正禁用。
+                        visualEnabled = item.enabled,
+                        contentColor = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ) { modifier ->
+                        Icon(documentViewerIcon(item.action), null, modifier)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 置灰项不是不可点：点击会直接说明原因。
+ * 真正禁用会让用户只看到一个灰图标，无从判断是格式限制、文档过大还是正在写入。
+ */
+@Composable
+private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount: Int,
+    onAction: (DocumentViewerAction) -> Unit, onBlocked: (String) -> Unit, modifier: Modifier = Modifier) {
+    val description = item.blockedReason?.let { "${item.label}，${it}" } ?: item.label
+    val tint = when {
+        !item.enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        item.selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Box(modifier.height(48.dp).semantics { contentDescription = description }
+        .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
+        contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount)
+            else Icon(documentViewerIcon(item.action), null, Modifier.alpha(if (item.enabled) 1f else .38f), tint = tint)
+        }
+    }
+}
+
+internal fun documentViewerIcon(action: DocumentViewerAction): ImageVector = when (action) {
+    DocumentViewerAction.SAVE_COPY -> Icons.Outlined.SaveAs
+    DocumentViewerAction.OPENED_DOCUMENTS -> Icons.Outlined.Layers
+    DocumentViewerAction.SHARE -> Icons.Outlined.Share
+    DocumentViewerAction.FILE_DRAWER -> Icons.Outlined.Menu
+    DocumentViewerAction.MODE_EDIT -> Icons.Outlined.Edit
+    DocumentViewerAction.MODE_READ -> Icons.AutoMirrored.Outlined.MenuBook
+    DocumentViewerAction.AI -> Icons.Outlined.AutoAwesome
+    DocumentViewerAction.FIND -> Icons.Outlined.Search
+    DocumentViewerAction.TOOLS -> Icons.Outlined.Handyman
+    DocumentViewerAction.OUTLINE -> Icons.AutoMirrored.Outlined.Segment
+    DocumentViewerAction.NARRATE -> Icons.Outlined.RecordVoiceOver
+    DocumentViewerAction.PAGE_LAYOUT -> Icons.Outlined.FormatSize
+    DocumentViewerAction.SETTINGS -> Icons.Outlined.Settings
+    DocumentViewerAction.UNDO -> Icons.AutoMirrored.Outlined.Undo
+    DocumentViewerAction.REDO -> Icons.AutoMirrored.Outlined.Redo
+    DocumentViewerAction.GO_TO_LINE -> Icons.Outlined.MyLocation
+}

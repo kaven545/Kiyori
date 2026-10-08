@@ -26,9 +26,15 @@ from check_formal_readiness import (  # noqa: E402
 class FormalReadinessTest(unittest.TestCase):
     def test_tracked_python_bytecode_is_rejected_at_any_depth(self) -> None:
         paths = "tools/github/__pycache__/helper.pyc\0examples/deep/helper.pyo\0tools/helper.py\0"
-        with patch("check_formal_readiness.git", return_value=paths):
+        with tempfile.TemporaryDirectory() as directory, patch("check_formal_readiness.git", return_value=paths):
+            repository = Path(directory)
+            for relative in paths.split("\0"):
+                if relative:
+                    source = repository / relative
+                    source.parent.mkdir(parents=True, exist_ok=True)
+                    source.write_bytes(b"fixture")
             errors: list[str] = []
-            check_tracked_artifacts(Path("."), errors)
+            check_tracked_artifacts(repository, errors)
         self.assertEqual(len(errors), 2)
         self.assertTrue(all("tracked Python bytecode" in error for error in errors))
 
@@ -60,7 +66,7 @@ class FormalReadinessTest(unittest.TestCase):
             original = root / relative_path
             original.parent.mkdir(parents=True)
             original.write_text('val update = ' + statement, encoding="utf-8")
-            copy = root / "app/src/main/java/Unrelated.kt"
+            copy = root / "apps/android/src/main/java/Unrelated.kt"
             copy.write_text(statement, encoding="utf-8")
             errors: list[str] = []
             check_visible_branding(root, errors)
@@ -71,7 +77,7 @@ class FormalReadinessTest(unittest.TestCase):
     def test_unquoted_legacy_name_does_not_hide_later_visible_brand(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "app/src/main/java/Example.kt"
+            path = root / "apps/android/src/main/java/Example.kt"
             path.parent.mkdir(parents=True)
             path.write_text('import example.OperitTerminal\nval title = "OperitTerminal"\n', encoding="utf-8")
             errors: list[str] = []
@@ -81,7 +87,7 @@ class FormalReadinessTest(unittest.TestCase):
 
     def write_generated_native_fixture(self, root: Path) -> None:
         files = {
-            "app/build.gradle.kts": """
+            'apps/android/build.gradle.kts': """
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 outputDirectory.set(layout.buildDirectory.dir("generated/shellIdentityLauncherAssets"))
 assets.addGeneratedSourceDirectory(buildShellIdentityLauncher)
@@ -110,7 +116,7 @@ set "NDK_PROPERTY=kiyori.android.ndkVersion"
 -DANDROID_ABI=arm64-v8a
 -DANDROID_PLATFORM=android-26
 """,
-            "terminal/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt": """
+            "libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt": """
 private fun installSudoShim() {
     Files.deleteIfExists(sudoFile.toPath())
     val script = "#!/system/bin/sh"
@@ -140,7 +146,7 @@ private fun installSudoShim() {
     def test_visible_legacy_terminal_brand_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            strings = root / "app/src/main/res/values/strings.xml"
+            strings = root / 'apps/android/src/main/res/values/strings.xml'
             strings.parent.mkdir(parents=True)
             strings.write_text(
                 '<resources><string name="terminal">Operit Terminal</string></resources>\n',
@@ -158,7 +164,7 @@ private fun installSudoShim() {
             root = Path(directory)
             source = (
                 root
-                / "terminal/src/main/java/com/ai/assistance/operit/terminal/view/domain/OutputProcessor.kt"
+                / "libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/view/domain/OutputProcessor.kt"
             )
             source.parent.mkdir(parents=True)
             source.write_text(
@@ -178,7 +184,7 @@ private fun installSudoShim() {
             root = Path(directory)
             source = (
                 root
-                / "terminal/src/main/java/com/ai/assistance/operit/terminal/view/domain/OutputProcessor.kt"
+                / "libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/view/domain/OutputProcessor.kt"
             )
             source.parent.mkdir(parents=True)
             source.write_text(
@@ -194,7 +200,7 @@ private fun installSudoShim() {
     def test_upstream_runtime_url_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/Example.kt"
+            source = root / "apps/android/src/main/java/Example.kt"
             source.parent.mkdir(parents=True)
             source.write_text(
                 'const val source = "https://github.com/AAswordman/Operit"\n', encoding="utf-8"
@@ -220,7 +226,7 @@ private fun installSudoShim() {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.write_generated_native_fixture(root)
-            prebuilt = root / "app/src/main/assets/operit_shell_exec"
+            prebuilt = root / "apps/android/src/main/assets/operit_shell_exec"
             prebuilt.parent.mkdir(parents=True, exist_ok=True)
             prebuilt.write_bytes(b"\x7fELF")
             errors: list[str] = []
@@ -238,7 +244,7 @@ private fun installSudoShim() {
         mnn_ref: str = "ea44a3ebd5dd6348eea501047b17c43aa3ecccb6",
     ) -> None:
         files = {
-            "llama/CMakeLists.txt": f'''
+            "libraries/llama/CMakeLists.txt": f'''
 operit_prepare_git_source(
     LLAMA_SOURCE_DIR
     LLAMA_BINARY_DIR
@@ -247,7 +253,7 @@ operit_prepare_git_source(
     "{llama_ref}"
 )
 ''',
-            "mnn/CMakeLists.txt": f'''
+            "libraries/mnn/CMakeLists.txt": f'''
 operit_prepare_git_source(
     MNN_SOURCE_DIR
     MNN_BINARY_DIR
@@ -286,7 +292,7 @@ operit_prepare_git_source(
     def write_ssh_secret_transport_fixture(self, root: Path, *, use_server_env: bool) -> None:
         path = (
             root
-            / "terminal/src/main/java/com/ai/assistance/operit/terminal/utils/SSHFileConnectionManager.kt"
+            / "libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/utils/SSHFileConnectionManager.kt"
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         server_env = 'channel.setEnv("SSHPASS", config.localSshPassword)\n' if use_server_env else ""
@@ -326,7 +332,7 @@ operit_prepare_git_source(
     def test_ci_android_platform_matching_compile_sdk_is_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            app_build = root / "app/build.gradle.kts"
+            app_build = root / 'apps/android/build.gradle.kts'
             app_build.parent.mkdir(parents=True)
             app_build.write_text("android { compileSdk = 37 }\n", encoding="utf-8")
             for relative_path in (
@@ -345,7 +351,7 @@ operit_prepare_git_source(
     def test_stale_ci_android_platform_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            app_build = root / "app/build.gradle.kts"
+            app_build = root / 'apps/android/build.gradle.kts'
             app_build.parent.mkdir(parents=True)
             app_build.write_text("android { compileSdk = 37 }\n", encoding="utf-8")
             for relative_path in (

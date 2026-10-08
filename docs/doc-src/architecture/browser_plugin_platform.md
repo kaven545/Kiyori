@@ -249,7 +249,7 @@ iframe origin 和沉浸式翻译行为仍需单独验收。
 - `:app:compileDebugKotlin`、formal readiness、`git diff --check` 和
   `:app:assembleDebug --no-daemon --console=plain` 均通过；构建共 233 个任务，32 个执行、
   201 个缓存命中
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `494139942` 字节，
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `494139942` 字节，
   SHA-256 为 `B70F85F46C579419604E3C3870F8296D8E84466F81C2BC13488FE00930BE5324`；
   `com.kiyori`、`45 / 0.1.0`、min 26、target 34、arm64-v8a，Android Debug V2 签名和
   16 KiB zip alignment 核验通过

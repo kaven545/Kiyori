@@ -88,7 +88,7 @@ status: verification_pending
 - `:app:testDebugUnitTest --tests com.ai.assistance.operit.ui.main.shell.KiyoriShellStateTest`：PASS
 - `:app:compileDebugKotlin`：PASS
 - `:app:assembleDebug --no-daemon --console=plain`：PASS
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，449465146 bytes，SHA-256 `F72E6C8A6D61FE9575F3DAB71AE0856727C59E0DD3E6FBF817A14C1AC1968B04`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，449465146 bytes，SHA-256 `F72E6C8A6D61FE9575F3DAB71AE0856727C59E0DD3E6FBF817A14C1AC1968B04`
 - APK 元数据：`com.kiyori`，versionCode `45`，versionName `0.1.0`，minSdk `26`，targetSdk `34`
 - Android Debug v2 签名：通过；ZIP `16KB` 对齐：通过
 - 未运行 Release、安装、ADB、MuMu 或设备自动化；工作树保留未提交状态等待真机实测

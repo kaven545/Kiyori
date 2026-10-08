@@ -1,0 +1,179 @@
+package com.kiyori.runtime.api.chat.llmprovider
+
+import android.content.Context
+import com.ai.assistance.operit.api.chat.llmprovider.OpenAIProvider
+import com.ai.assistance.operit.core.chat.hooks.PromptTurn
+import com.ai.assistance.operit.data.model.ApiProviderType
+import com.ai.assistance.operit.data.model.ModelParameter
+import com.ai.assistance.operit.data.model.ToolPrompt
+import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.util.stream.Stream
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import org.json.JSONObject
+
+/**
+ * 针对阿里巴巴Qwen（通义千问）模型的特定API Provider。
+ * 继承自OpenAIProvider，以重用大部分兼容逻辑，但特别处理了`enable_thinking`参数。
+ */
+class QwenAIProvider(
+    apiEndpoint: String,
+    apiKeyProvider: ApiKeyProvider,
+    modelName: String,
+    client: OkHttpClient,
+    customHeaders: Map<String, String> = emptyMap(),
+    private val qwenProviderType: ApiProviderType = ApiProviderType.ALIYUN,
+    supportsVision: Boolean = false,
+    supportsAudio: Boolean = false,
+    supportsVideo: Boolean = false,
+    enableToolCall: Boolean = false
+) : OpenAIProvider(
+        apiEndpoint = apiEndpoint,
+        apiKeyProvider = apiKeyProvider,
+        modelName = modelName,
+        client = client,
+        customHeaders = customHeaders,
+        providerType = qwenProviderType,
+        supportsVision = supportsVision,
+        supportsAudio = supportsAudio,
+        supportsVideo = supportsVideo,
+        enableToolCall = enableToolCall
+    ) {
+
+    override fun buildInputAudioPayload(link: MediaLink): JSONObject {
+        val payload = super.buildInputAudioPayload(link)
+        if (qwenProviderType == ApiProviderType.ALIYUN) {
+            payload.put("data", "data:${link.mimeType};base64,${link.base64Data}")
+        }
+        return payload
+    }
+
+    /**
+     * 重写创建请求体的方法，以支持Qwen的`enable_thinking`参数。
+     */
+    override fun createRequestBody(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>?,
+        preserveThinkInHistory: Boolean
+    ): RequestBody {
+        // 首先，调用父类的实现来获取一个标准的OpenAI格式的请求体JSON对象
+        val baseRequestBodyJson = super.createRequestBodyInternal(context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory)
+        val jsonObject = JSONObject(baseRequestBodyJson)
+
+        applyQwenReasoningSettings(
+            context = context,
+            requestJson = jsonObject,
+            modelParameters = modelParameters,
+            enableThinking = enableThinking
+        )
+
+        // 使用更新后的JSONObject创建新的RequestBody
+        return createJsonRequestBody(jsonObject.toString())
+    }
+
+    private fun applyQwenReasoningSettings(
+        context: Context,
+        requestJson: JSONObject,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean
+    ) {
+        if (qwenProviderType != ApiProviderType.SILICONFLOW) {
+            if (!requestJson.has("enable_thinking")) {
+                // Qwen 的服务端可能默认开启思考，省略参数无法表达关闭。
+                requestJson.put("enable_thinking", enableThinking)
+            }
+            return
+        }
+
+        if (requestJson.has("enable_thinking")) {
+            AppLogger.d(
+                "QwenAIProvider",
+                "Preserving caller-supplied SiliconFlow enable_thinking=${requestJson.opt("enable_thinking")}"
+            )
+        } else {
+            requestJson.put("enable_thinking", enableThinking)
+            AppLogger.d(
+                "QwenAIProvider",
+                "SiliconFlow thinking toggle applied via enable_thinking=$enableThinking"
+            )
+        }
+
+        if (!enableThinking) {
+            return
+        }
+
+        if (requestJson.has("thinking_budget")) {
+            AppLogger.d(
+                "QwenAIProvider",
+                "Preserving caller-supplied SiliconFlow thinking_budget=${requestJson.opt("thinking_budget")}"
+            )
+            return
+        }
+
+        val thinkingBudget = resolveSiliconFlowThinkingBudget(context, requestJson, modelParameters) ?: return
+        requestJson.put("thinking_budget", thinkingBudget)
+        AppLogger.d(
+            "QwenAIProvider",
+            "SiliconFlow thinking budget applied via thinking_budget=$thinkingBudget"
+        )
+    }
+
+    private fun resolveSiliconFlowThinkingBudget(
+        context: Context,
+        requestJson: JSONObject,
+        modelParameters: List<ModelParameter<*>>
+    ): Int? {
+        // 偏好读取失败必须到达请求错误边界，不能静默使用供应商默认档位。
+        val qualityLevel = runBlocking {
+            ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
+        }
+
+        val thinkingBudgets = listOf(null, 4_096, 8_192, 16_384, 32_768)
+        val qualityIndex = qualityLevel.coerceIn(
+            ApiPreferences.MIN_THINKING_QUALITY_LEVEL,
+            ApiPreferences.MAX_THINKING_QUALITY_LEVEL
+        ) - 1
+        val requestedBudget = thinkingBudgets[qualityIndex]
+
+        if (requestedBudget == null) {
+            return null
+        }
+
+        val modelMaxTokens =
+            (modelParameters.firstOrNull { it.apiName == "max_tokens" && it.isEnabled }?.currentValue as? Number)
+                ?.toInt()
+                ?.takeIf { it > 1 }
+                ?: requestJson.optInt("max_tokens", 0).takeIf { it > 1 }
+
+        if (modelMaxTokens == null) {
+            return requestedBudget
+        }
+
+        val cappedBudget = minOf(requestedBudget, modelMaxTokens - 1)
+        return if (cappedBudget > 0) cappedBudget else null
+    }
+
+    override suspend fun sendMessage(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>?,
+        preserveThinkInHistory: Boolean,
+        providerRequestContext: ProviderRequestContext?,
+        onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
+        onNonFatalError: suspend (error: String) -> Unit,
+        enableRetry: Boolean
+    ): Stream<String> {
+        // 直接调用父类的sendMessage实现，它已经包含了续写逻辑和stream参数处理
+        return super.sendMessage(context, chatHistory, modelParameters, enableThinking, stream, availableTools, preserveThinkInHistory, providerRequestContext, onTokensUpdated, onNonFatalError, enableRetry)
+    }
+}

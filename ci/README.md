@@ -58,7 +58,7 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 
 架构门禁默认只输出最终结论。诊断本地运行时间异常时可追加 `--timings`，逐项输出
 全部已注册检查的开始、结束与耗时；该选项不改变断言、扫描范围或退出码。源码枚举会跳过
-`app/src/main` 下的 `.cxx`/`build` 生成目录，同一次进程内还会复用相同源码快照的
+`apps/android/src/main` 下的 `.cxx`/`build` 生成目录，同一次进程内还会复用相同源码快照的
 注释与字符串掩码，避免 native 构建缓存和重复符号搜索把门禁放大为非源码工作量。
 
 本地分支不是 GitHub merge candidate，因此本地结果用于提交前检查；PR 页面上的 `Candidate checks` 才验证与当前 `main` 合并后的实际树。
@@ -77,11 +77,11 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 - 所有改动：空白、冲突标记、JSON/XML 语法和门禁单元测试；变更 YAML 时使用 Psych AST 与 actionlint 1.7.12 检查
 - 所有改动：按 `config/architecture/` 的机器可读清单检查源码 owner、Kiyori/Operit
   import 与完全限定项目引用的依赖方向、Manifest 组件/Intent/authority/process 合同、
-  持久化与 native/IPC 稳定标识、AIDL/Room/ObjectBox 关键文件哈希及 terminal/制品边界；
+  持久化与 native/IPC 稳定标识、AIDL/Room/ObjectBox 关键文件哈希及 libraries/terminal/制品边界；
   M-01 额外核对精确文件集、49 次符号映射和规范化纯改名
 - 所有改动：比较 base/candidate 两棵 Git tree，只阻断 candidate 新增的本地断链；删除被文档引用的非 Markdown 文件也会检查
 - 跨子模块的本地链接按对应父树记录的 gitlink 提交验证，可递归读取嵌套 gitlink；子模块当前 HEAD 不参与判断。只检查父仓库自身的 Markdown，且仅在链接实际跨入子模块时要求其对象可读。缺少所需子模块或提交会明确报出 `markdown-submodule`，不会按目录前缀放行，也不会由检查器联网初始化。
-- PR 的 Markdown 步骤会先准备 terminal，并获取 base/candidate 各自记录的 terminal 提交；即使 shallow checkout 或本次更新了 gitlink，也能验证两棵确定的树。其他可选子模块不在该准备步骤内。
+- PR 的 Markdown 步骤会先准备 libraries/terminal，并获取 base/candidate 各自记录的 libraries/terminal 提交；即使 shallow checkout 或本次更新了 gitlink，也能验证两棵确定的树。其他可选子模块不在该准备步骤内。
 - 本地化：按 locale、资源类型和 key 比较，只阻断 candidate 引入或实际触碰的错误
 - 翻译资源：运行 AAPT2 resource compile 检查资源语法，不执行 resource link 或完整 Android 构建
 - Kotlin/Java 和普通 Android 资源：运行 JVM unit tests 与 Android lint
@@ -89,7 +89,7 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 - `buildSrc/**`：进入完整 Android lane；任务行为测试由 `:buildSrc:test` 执行，应用注册和 Variant 接线由 APK 构建验证
 - `tools/office_native_build/**`：进入完整 Android lane，源码锁影响办公桥 CMake 输入；Python 测试验证
   构建入口和资源事务。所有 Variant 都要求预先准备经清单核验的办公产物，使用
-  `kiyori.office.runtimeDirectory` 或约定的 `app/libs/office-runtime-arm64` 目录；具体生成入口见
+  `kiyori.office.runtimeDirectory` 或约定的 `apps/android/libs/office-runtime-arm64` 目录；具体生成入口见
   [办公原生构建](../tools/office_native_build/README.md)。缺少输入必须阻断 APK 构建，不能发布缺组件的包。
   远端 runner 的大型办公产物供应尚待配置和实跑；本地构建不等于远端 CI 或真实 LOK 设备验收。
 - `tools/localization/**`：进入本地化检查；环境软链接检查在 `tools/environment`，不自动修复 checkout
@@ -98,7 +98,7 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 - WebChat：运行 TypeScript typecheck 与 Vite build
 - ToolPkg：重建并核对 GitHub 示例，按独立锁文件编译 WASM 示例，再构建测试集合和生产白名单集合；JSON manifest 声明的入口与 WASM 文件必须存在且进入归档
 
-根项目、`web-chat` 和独立的 `examples/toolpkg_wasm_demo` 分别提交 `package-lock.json`，CI 使用 `npm ci` 安装确定的依赖树。
+根项目、`web-chat` 和独立的 `extensions/toolpkg_wasm_demo` 分别提交 `package-lock.json`，CI 使用 `npm ci` 安装确定的依赖树。
 
 `tools/example_packages/sync_example_packages.py` 复用根 `package-lock.json` 对应的 npm 安装树。
 Windows 从 Python 子进程调用 `npm.cmd`，其他平台调用 `npm`；TypeScript 预构建使用
@@ -121,7 +121,7 @@ JVM lane 只下载 `libs.zip`，完整 Android lane 下载四个固定归档。`
 
 ## 第三方 JAR 净化
 
-`app: sanitizePoiOoxml`、`app:sanitizeBcpkix` 和 `terminal:sanitizeMinaCore` 从固定的
+`app: sanitizePoiOoxml`、`app:sanitizeBcpkix` 和 `libraries/terminal:sanitizeMinaCore` 从固定的
 非传递 Maven 输入生成 `build/generated/sanitized-dependencies/` 下的本地 JAR。每个任务
 都必须：
 
@@ -132,18 +132,18 @@ JVM lane 只下载 `libs.zip`，完整 Android lane 下载四个固定归档。`
 - 使用可复现成员顺序和固定时间戳，并在输出端再次断言目标入口为 0
 - 保留上游许可证与 NOTICE；生成 JAR 只存在于忽略的 `build/`，不得提交
 
-POI 与 BouncyCastle 由 app 直接持有；MINA 由直接使用 FTPServer 的 terminal 持有，
-父 app 只通过 `project(":terminal")` 消费 terminal AAR。不得重新引入原始 MINA
+POI 与 BouncyCastle 由 app 直接持有；MINA 由直接使用 FTPServer 的 libraries/terminal 持有，
+父 app 只通过 `project(":terminal")` 消费 libraries/terminal AAR。不得重新引入原始 MINA
 传递依赖、复制第二个 sanitizer owner、关闭 dependency lint 或以 suppress 代替任务断言。
 
 ## Android Lint 基线
 
-Android lint 使用 `app/lint-baseline.xml` 记录启用 PR 检查前已有的问题。新增 error 仍会使 `:app:lintDebug` 失败；新增 warning 按 Android lint 默认策略报告。
+Android lint 使用 `apps/android/lint-baseline.xml` 记录启用 PR 检查前已有的问题。新增 error 仍会使 `:app:lintDebug` 失败；新增 warning 按 Android lint 默认策略报告。
 
 历史生成基准、条目数和摘要见 [基线历史](../docs/TODO/documentation_system_refinement/02_lint_baseline_history.md)。
 当前 baseline 与归一化脚本中的摘要共同定义已审阅输入；实际新增诊断以本轮 Lint 报告为准。
 
-baseline 维护必须把完整结果写入 `app/build/`，再用结构化 XML 交集脚本只删除失效记录：
+baseline 维护必须把完整结果写入 `apps/android/build/`，再用结构化 XML 交集脚本只删除失效记录：
 
 ```powershell
 .\gradlew.bat ":app:updateLintBaseline" "-Pkiyori.lintBaseline=build/lint-baseline-current.xml" --no-daemon --console=plain

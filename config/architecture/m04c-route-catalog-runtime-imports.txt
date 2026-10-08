@@ -1,0 +1,16 @@
+com.kiyori.runtime.extensions.toolpkg.PackageManager
+com.kiyori.runtime.extensions.toolpkg.TOOLPKG_NAV_SURFACE_MAIN_SIDEBAR_PLUGINS
+com.kiyori.runtime.extensions.toolpkg.TOOLPKG_NAV_SURFACE_TOOLBOX
+com.kiyori.ui.common.NavItem
+com.kiyori.ui.common.icons.MaterialIconNameResolver
+com.kiyori.app.ai.navigation.AppNavigationModel
+com.kiyori.app.ai.navigation.NavigationEntryActionSpec
+com.kiyori.app.ai.navigation.NavigationEntryKind
+com.kiyori.app.ai.navigation.NavigationEntrySpec
+com.kiyori.app.ai.navigation.NavigationSurface
+com.kiyori.app.ai.navigation.RouteEntry
+com.kiyori.app.ai.navigation.RouteEntrySource
+com.kiyori.app.ai.navigation.RouteRuntime
+com.kiyori.app.ai.navigation.RouteSpec
+com.kiyori.app.ai.screens.Screen
+com.kiyori.app.ai.screens.ScreenRouteRegistry

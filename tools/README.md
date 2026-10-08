@@ -2,7 +2,7 @@
 
 本目录保存按职责归档的宿主工具、Android 辅助工程和构建输入。仓库检查入口位于
 [`ci/script/`](../ci/README.md)，Gradle 任务实现在 [`buildSrc/`](../buildSrc/README.md)，
-可分发脚本与 ToolPkg 示例位于 [`examples/`](../examples)。三个位置不重复持有同一入口。
+可分发脚本与 ToolPkg 示例位于 [`extensions/`](../extensions)。三个位置不重复持有同一入口。
 
 ## 目录与边界
 
@@ -17,7 +17,7 @@
 | `hotbuild/` | 补丁生成、应用、安装与夜间工具 | 可选私有子模块独立管理；不属于常规 Debug 准备 |
 | `localization/` | 字符串查询、统计、补齐与翻译 | 查询只读；写入和翻译入口会修改资源或调用外部模型 |
 | `mcp_bridge/` | [终端 MCP 桥](mcp_bridge/README.md) | Node.js 子工程；运行时连接按配置建立 |
-| `mihomo_parent_launcher/` | parent-death launcher C++ 源码 | 由 Gradle 编译，输出进入 app/build |
+| `mihomo_parent_launcher/` | parent-death launcher C++ 源码 | 由 Gradle 编译，输出进入 apps/android/build |
 | `mihomo_runtime/` | [固定核心源码、splice 修复与回归](mihomo_runtime/README.md) | Gradle 获取校验过的模块并构建；回归只连接本机测试服务 |
 | `native_ripgrep/` | 固定 Cargo lock 与 Rust JNI 源码 | 由 Gradle 构建 arm64 运行库 |
 | `office_native_build/` | [LibreOffice 源码与工具链预检](office_native_build/README.md) | 默认只读；显式 `--configure` 在独立源码目录配置，不安装依赖或打包 |

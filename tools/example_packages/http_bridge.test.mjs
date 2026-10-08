@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../../app/src/main/assets/js/OkHttp3.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../apps/android/src/main/assets/js/OkHttp3.js', import.meta.url), 'utf8');
 function bridge(handler = async () => ({ statusCode: 200, content: 'ok', headers: {} })) {
     const calls = [];
     const context = vm.createContext({ toolCall: async request => { calls.push(request); return handler(request); } });

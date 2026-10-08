@@ -32,9 +32,9 @@ def main() -> int:
         if run(clone, "git", "cat-file", "-e", f"{head}^{{commit}}", check=False).returncode != 0:
             run(clone, "git", "fetch", "--depth", "1", str(source), head)
         run(clone, "git", "checkout", "--detach", head)
-        run(clone, "git", "submodule", "sync", "--", "terminal")
-        run(clone, "git", "submodule", "update", "--init", "--recursive", "--depth", "1", "terminal")
-        status = run(clone, "git", "submodule", "status", "--", "terminal").stdout.strip()
+        run(clone, "git", "submodule", "sync", "--", "libraries/terminal")
+        run(clone, "git", "submodule", "update", "--init", "--recursive", "--depth", "1", "libraries/terminal")
+        status = run(clone, "git", "submodule", "status", "--", "libraries/terminal").stdout.strip()
         if not status or status[0] in "-+U":
             raise RuntimeError(f"terminal submodule is not initialized at the pinned commit: {status or 'missing'}")
         if run(clone, "git", "status", "--short", "--ignore-submodules=none").stdout.strip():

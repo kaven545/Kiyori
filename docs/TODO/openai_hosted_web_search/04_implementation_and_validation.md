@@ -445,7 +445,7 @@ BUILD SUCCESSFUL in 17s
 Formal development readiness: PASS
 ```
 
-通过身份与版本、子模块、品牌、tracked secret/runtime hygiene、生成式 shell launcher 与 terminal
+通过身份与版本、子模块、品牌、tracked secret/runtime hygiene、生成式 shell launcher 与 libraries/terminal
 shim、SSH 密码传输和 CI compileSdk 对齐检查。
 
 ### 构建前仓库审计
@@ -456,7 +456,7 @@ shim、SSH 密码传输和 CI compileSdk 对齐检查。
 - `HEAD...origin/main = 0/0`
 - staged changes 为零
 - `git diff --check` 无 whitespace error，仅有既有 CRLF 转换提示
-- `terminal` 子模块干净并对齐 gitlink
+- `libraries/terminal` 子模块干净并对齐 gitlink
 - 历史 hotbuild gitlink 未初始化，本轮未修改
 - 十个变更 Markdown 文件相对链接全部有效，未新增 Mermaid
 - 高置信 OpenAI/GitHub/AWS token、Bearer credential 和私钥命中为零
@@ -485,7 +485,7 @@ verifyDebugPlayerRuntimePackaging = PASS
 路径：
 
 ```text
-app/build/outputs/apk/debug/app-debug.apk
+apps/android/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## 4.5 Revision 7 当前 APK 审计
@@ -528,7 +528,7 @@ app/build/outputs/apk/debug/app-debug.apk
 生成制品：
 
 ```text
-app/build/generated/bundledToolPkgAssets/packages/openai_web_search.toolpkg
+apps/android/build/generated/bundledToolPkgAssets/packages/openai_web_search.toolpkg
 ```
 
 APK 条目：

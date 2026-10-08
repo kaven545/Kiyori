@@ -1,0 +1,158 @@
+package com.kiyori.feature.toolbox
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.core.player.*
+import com.kiyori.app.ai.shell.*
+import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
+import com.kiyori.app.ai.shell.KiyoriSettingsDivider
+import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
+import com.kiyori.app.ai.shell.KiyoriSettingsRow
+import com.kiyori.app.ai.shell.KiyoriSettingsRowKind
+import com.kiyori.app.ai.shell.KiyoriSettingsSelection
+import com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption
+import com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet
+import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.runtime.player.*
+import com.kiyori.runtime.player.MUSIC_PLATFORMS
+import com.kiyori.runtime.player.MusicRepeatMode
+import com.kiyori.runtime.player.MusicWorkspace
+import com.kiyori.runtime.player.PlayerPresentation
+import com.kiyori.runtime.player.PlayerSession
+import kotlinx.coroutines.*
+
+@Composable
+internal fun MusicSettingsPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val workspace = remember(context) { MusicWorkspace.getInstance(context) }
+    MusicSettingsContent(workspace, onBack)
+}
+
+/** 两种入口都绘制完整的不透明表面，标题、安全区及弹层由同一个设置组件负责。 */
+@Composable
+internal fun MusicSettingsContent(workspace: MusicWorkspace, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    KiyoriSettingsTheme {
+        Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            MusicSettingsBody(workspace, onBack)
+        }
+    }
+}
+
+@Composable
+private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val session = remember(context) { PlayerSession.getInstance(context) }
+    val music by session.music.collectAsState()
+    val state by session.state.collectAsState()
+    var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
+    var confirmation by remember { mutableStateOf<String?>(null) }
+    val editable = workspace.canEdit && !workspace.importing
+    fun choose(title: String, current: String, values: List<Pair<String, String>>, action: (String) -> Unit) {
+        selection = KiyoriSettingsSelection(title, values.firstOrNull { it.first == current }?.second ?: current,
+            values.map { (id, label) -> KiyoriSettingsSelectionOption(label, selected = current == id, onSelect = { action(id) }) })
+    }
+    val qualities = listOf("128k" to "标准 · 128k", "320k" to "高品质 · 320k", "flac" to "无损 · FLAC",
+        "flac24bit" to "24 bit · FLAC", "hires" to "Hi-Res", "atmos" to "杜比全景声",
+        "atmos_plus" to "臻品全景声", "master" to "母带 · Master")
+    BackHandler(onBack = onBack)
+    KiyoriCollapsingSettingsPage(title = "音乐播放器", onBack = onBack) {
+        if (!workspace.loaded) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        workspace.error?.let { message -> item {
+            Text(message, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error)
+        } }
+        item { MusicSourceSettings(workspace) }
+        item { MusicDownloadSettings(workspace) }
+        item { KiyoriSettingsGroupSection("本地音乐资料", "播放本地文件，在线资料只补全缺失的封面与歌词。") {
+            KiyoriSettingsRow("自动匹配在线歌曲", "按歌名、歌手和时长核对；有歧义时手动选择", KiyoriSettingsRowKind.TOGGLE,
+                checked = workspace.flag("local.autoMatch"), enabled = editable) { workspace.setting("local.autoMatch", !workspace.flag("local.autoMatch")) }
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow("资料匹配平台", "不改变音频文件或播放音源", KiyoriSettingsRowKind.NAVIGATION,
+                value = MUSIC_PLATFORMS[workspace.text("local.platform", "wy")], enabled = editable) {
+                choose("资料匹配平台", workspace.text("local.platform", "wy"), MUSIC_PLATFORMS.toList()) { workspace.setting("local.platform", it) }
+            }
+        } }
+        item { KiyoriSettingsGroupSection("播放", "音质需要平台和音源共同支持；不自动切换音质") {
+            KiyoriSettingsRow("播放音质", "用于下一次获取播放地址", KiyoriSettingsRowKind.NAVIGATION, value = workspace.text("player.quality", "320k"), enabled = editable) {
+                choose("播放音质", workspace.text("player.quality", "320k"), qualities) { workspace.setting("player.quality", it) }
+            }
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow("播放模式", "控制队列结束和下一首的行为", KiyoriSettingsRowKind.NAVIGATION, value = music.repeat.label()) {
+                choose("播放模式", music.repeat.name, MusicRepeatMode.entries.map { it.name to it.label() }) { session.setMusicRepeat(MusicRepeatMode.valueOf(it)) }
+            }
+            KiyoriSettingsDivider()
+            MusicSettingsSlider("音量", music.volume.toFloat(), 0f..1f, label = { "${(it * 100).toInt()}%" }) { session.setMusicVolume(it.toDouble()) }
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow("播放速度", "仅调整当前正在播放的音乐", KiyoriSettingsRowKind.NAVIGATION,
+                value = if (state.presentation == PlayerPresentation.AUDIO_ONLY) "${state.speed}×" else "未在播放音乐",
+                enabled = state.presentation == PlayerPresentation.AUDIO_ONLY && state.hasMedia && !music.resolving) {
+                choose("播放速度", state.speed.toString(), listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).map { it.toString() to "${it}×" }) { session.setSpeed(it.toDouble()) }
+            }
+        } }
+        item { KiyoriSettingsGroupSection("歌曲详情与歌词", "左右滑动切换封面和歌词；点击带时间的歌词可跳转播放") {
+            MusicSettingsToggle("封面旋转", "播放时旋转专辑封面", workspace, "detail.spin")
+            MusicSettingsToggle("显示歌词翻译", "歌曲提供翻译时显示在原文下方", workspace, "lyric.translation")
+            KiyoriSettingsRow("歌词对齐方式", "歌曲页与播放器设置使用同一偏好", KiyoriSettingsRowKind.NAVIGATION,
+                value = when (workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left")) { "right" -> "居右"; "center" -> "居中"; else -> "居左" }, enabled = editable) {
+                choose("歌词对齐方式", workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left"), listOf("left" to "居左", "center" to "居中", "right" to "居右")) { workspace.setting("lyric.align", it) }
+            }
+            MusicSettingsToggle("允许通过拖拽歌词调整播放进度", "拖动后使用定位线按钮跳转", workspace, "lyric.seek")
+            MusicSettingsToggle("保持屏幕常亮", "仅在前台查看歌词时生效", workspace, "lyric.keepAwake")
+            MusicSettingsSlider("歌词字号", workspace.number("lyric.size", 18.0).toFloat(), 10f..36f,
+                enabled = editable, label = { "${it.toInt()} sp" }) { workspace.setting("lyric.size", it.toInt()) }
+            KiyoriSettingsDivider()
+            MusicSettingsSlider("歌词时间偏移", workspace.number("lyric.offset", 0.0).toFloat(), -10f..10f,
+                enabled = editable, label = { "%.1f 秒".format(it) }) { workspace.setting("lyric.offset", (it * 10).toInt() / 10.0) }
+        } }
+        item { MusicDesktopLyricSettings(workspace) }
+        item { KiyoriSettingsGroupSection("歌曲列表", "调整歌曲点击行为和列表中显示的信息") {
+            MusicSettingsToggle("点击歌曲播放整个列表", "关闭后只播放选中的歌曲；队列最多 2000 首", workspace, "list.clickPlayList", false)
+            MusicSettingsToggle("显示歌曲封面", "在列表左侧显示专辑图片", workspace, "list.cover")
+            MusicSettingsToggle("显示歌曲来源", "显示歌曲所属平台", workspace, "list.source")
+            MusicSettingsToggle("显示专辑名称", "在歌手旁显示专辑", workspace, "list.album")
+            MusicSettingsToggle("显示歌曲时长", "歌曲提供时长时显示", workspace, "list.duration", divider = false)
+        } }
+        item { KiyoriSettingsGroupSection("搜索与历史", "记录仅保存在本机；清除记录不删除文件或收藏") {
+            MusicSettingsToggle("显示搜索历史", "开启后保存最近的搜索词", workspace, "search.history")
+            KiyoriSettingsRow("清空搜索历史", "移除 ${workspace.searches.size} 条搜索记录", KiyoriSettingsRowKind.NAVIGATION,
+                enabled = editable && workspace.searches.isNotEmpty()) { confirmation = "清空搜索历史" }
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow("清空播放历史", "移除 ${workspace.history.size} 条播放记录", KiyoriSettingsRowKind.NAVIGATION,
+                enabled = editable && workspace.history.isNotEmpty()) { confirmation = "清空播放历史" }
+        } }
+        item { MusicBackupSettings(workspace) }
+        item { Spacer(Modifier.navigationBarsPadding().height(12.dp)) }
+    }
+    selection?.let { value -> KiyoriSettingsSelectionSheet(value, onDismiss = { selection = null }, onSelect = { it.onSelect() }) }
+    confirmation?.let { action -> AlertDialog(onDismissRequest = { confirmation = null }, title = { Text("$action？") },
+        text = { Text("清除后无法撤销，音乐文件和收藏会保留。") },
+        confirmButton = { TextButton(enabled = editable, onClick = {
+            if (action == "清空搜索历史") workspace.clearSearches() else workspace.clearHistory()
+            confirmation = null
+        }) { Text("清除") } }, dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }) }
+
+}
+
+@Composable
+private fun MusicSettingsToggle(title: String, description: String, workspace: MusicWorkspace, key: String,
+    default: Boolean = true, divider: Boolean = true) {
+    KiyoriSettingsRow(title, description, KiyoriSettingsRowKind.TOGGLE, checked = workspace.flag(key, default), enabled = workspace.canEdit) {
+        workspace.setting(key, !workspace.flag(key, default))
+    }
+    if (divider) KiyoriSettingsDivider()
+}
+
+@Composable
+internal fun MusicSettingsSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>,
+    enabled: Boolean = true, label: (Float) -> String, onValue: (Float) -> Unit) {
+    var draft by remember(value) { mutableStateOf<Float?>(null) }
+    val shown = draft ?: value.coerceIn(range)
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Text("$title · ${label(shown)}", style = MaterialTheme.typography.titleSmall)
+        MusicThinSlider(shown, { draft = it }, range, enabled) { draft?.let(onValue); draft = null }
+    }
+}

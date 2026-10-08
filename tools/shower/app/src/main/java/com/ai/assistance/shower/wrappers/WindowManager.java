@@ -3,7 +3,6 @@ package com.ai.assistance.shower.wrappers;
 import android.os.Build;
 import android.os.IInterface;
 import android.util.Log;
-
 import java.lang.reflect.Method;
 
 public final class WindowManager {

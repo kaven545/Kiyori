@@ -63,7 +63,7 @@ status: verification_pending
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 1m 9s`，`238` 个任务中 `25` 个执行、`213` 个已是最新状态；
   `verifySingleDebugLauncher` 与 `verifyDebugPlayerRuntimePackaging` 通过
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成时间
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成时间
   `2026-08-09 14:05:43 +08:00`，大小 `475308770` 字节，SHA-256
   `2BEEE13F9CB206F8AC2EE9D5AA0DC85C0C2BA7B39B391863F374B2B20E903B0F`
 - APK 为 `com.kiyori / versionCode 45 / versionName 0.1.0 / compileSdk 37 /

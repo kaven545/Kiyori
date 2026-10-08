@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { build } from 'esbuild';
 
 async function load(entry, globals) {
-    const code = await build({ entryPoints: [new URL(`../../examples/${entry}.ts`, import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/, '')], bundle: true, write: false, platform: 'neutral', format: 'cjs', target: 'es2020', logLevel: 'silent' });
+    const code = await build({ entryPoints: [new URL(`../../extensions/${entry}.ts`, import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:)/, '')], bundle: true, write: false, platform: 'neutral', format: 'cjs', target: 'es2020', logLevel: 'silent' });
     const results = [], logs = [];
     const exported = {};
     const context = vm.createContext({ exports: exported, module: { exports: exported }, complete: value => results.push(value), console: { log() {}, warn() {}, error: (...args) => logs.push(args) }, ...globals });

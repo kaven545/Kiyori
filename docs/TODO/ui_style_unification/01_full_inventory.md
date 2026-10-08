@@ -5,8 +5,8 @@
 
 ## 基线扫描
 
-扫描范围：`app/src/main/java` 下全部 Kotlin Compose 入口与其直接子组件，另检查
-`app/src/main/res/layout`、独立 Activity/Window overlay 和 `web-chat` 不属于 Android Compose
+扫描范围：`apps/android/src/main/java` 下全部 Kotlin Compose 入口与其直接子组件，另检查
+`apps/android/src/main/res/layout`、独立 Activity/Window overlay 和 `web-chat` 不属于 Android Compose
 的用户界面。
 
 2026-08-30 基线统计：
@@ -59,7 +59,7 @@
 
 ## 遗漏复查
 
-- 每个里程碑完成后重新运行 `rg -l -g '*.kt' '@Composable' app/src/main/java`，将新增/未触及
+- 每个里程碑完成后重新运行 `rg -l -g '*.kt' '@Composable' apps/android/src/main/java`，将新增/未触及
   文件与本表逐一对账。
 - 重新扫描 `AlertDialog|DropdownMenu|ExposedDropdownMenu|TextField|OutlinedTextField|BasicTextField|Button|IconButton|clickable`，
   对新增调用确认是否继承根主题和统一 token。

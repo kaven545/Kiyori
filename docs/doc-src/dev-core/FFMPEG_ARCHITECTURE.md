@@ -122,7 +122,7 @@ Kiyori 当前不是“Ubuntu 一个 FFmpeg、Android 一个 FFmpeg”，而是�
 | event sequence | `:ffmpeg` 在一个 runtime generation 内递增的回调序号，用于拒绝重复或乱序终态 |
 | request ID | 32 位小写十六进制请求标识，关联请求、session、日志和终态 |
 | native owner | 同一时刻唯一拥有完整 FFmpeg/FFprobe 顶层 JNI 执行权的请求 |
-| product AAR | `app/libs/` 中被 Gradle 实际打包的经过审计的 AAR |
+| product AAR | `apps/android/libs/` 中被 Gradle 实际打包的经过审计的 AAR |
 | source AAR | 从固定源码和工具链完整构建的原始闭包 |
 | thin/aligned candidate | 去除重复 owner、完成 namespace/16 KiB 对齐并等待成对 promotion 的候选 AAR |
 
@@ -284,7 +284,7 @@ AI / ToolPkg / Toolbox / internal consumer
 产品 AAR：
 
 ```text
-app/libs/ffmpeg-kit-player-arm64.aar
+apps/android/libs/ffmpeg-kit-player-arm64.aar
 wrapper = 8.1.7-kiyori-n9.0.1-r6
 size    = 30,486,441 bytes
 SHA-256 = 7E6B4C20A93DFB3B90BC7F3C5D724CF657B70E2469EA4F2B1110396A8D345394
@@ -354,7 +354,7 @@ Browser / Floating / Fullscreen
 产品 AAR：
 
 ```text
-app/libs/mpv-player-arm64.aar
+apps/android/libs/mpv-player-arm64.aar
 size    = 50,926,119 bytes
 SHA-256 = F52ACA6F35C651BE7AAB55F2EFE6B5F40180D1EBAEB1404CC446470BF8DEB6A4
 ```
@@ -577,7 +577,7 @@ SERVICE_DESTROYED
 - `RUNTIME_INFO` 不带 payload；
 - 不同 operation 的 payload 不能混用；
 - 返回结果必须包含有效 process ID、duration 和绝对日志路径；
-- terminal state 必须与 return code 精确对应；
+- libraries/terminal state 必须与 return code 精确对应；
 - 普通终态的 session ID 必须大于零；
 - 只有在进入 worker 前取消的排队请求可以使用 `sessionId=0`，且必须是
   `CANCELLED / returnCode=255 / duration=0`，不携带 native statistics、media 或 runtime data。
@@ -836,7 +836,7 @@ product SHA-256     = 7E6B4C20A93DFB3B90BC7F3C5D724CF657B70E2469EA4F2B1110396A8D
 ```
 
 `libavfilter.so` 还必须包含 exact `drawtext`、`eq`、`boxblur` marker。manifest、source AAR、
-aligned thin candidate、`app/libs` 产品 AAR、Gradle native input gate 和 Debug APK gate 都检查
+aligned thin candidate、`apps/android/libs` 产品 AAR、Gradle native input gate 和 Debug APK gate 都检查
 这些能力。AAR 必须携带与仓库 `LICENSE` 字节一致的 `res/raw/license_gplv3.txt`；仅有源码、
 configure 文本或普通 LGPL wrapper notice 不能证明 GPL closure 的分发合同完整。
 
@@ -965,7 +965,7 @@ r5 的冻结修复：
 - Kiyori 自有有界 parser 取代 wrapper 日志 JSON 重建；
 - 新增 AI `ffmpeg_probe(input_path)`；
 - `ffmpeg_info(section)` 提供固定能力分区；
-- `FFmpegResultData` 保留 execution plane、terminal state、signed AVERROR 语义、PID/session、
+- `FFmpegResultData` 保留 execution plane、libraries/terminal state、signed AVERROR 语义、PID/session、
   pipeline stage、failure code 和 process-death 日志路径；
 - ToolPkg 成功与失败都保留完整结构化结果，普通 tool failure 只记录一条用户语义；
 - native build 显式启用 `--enable-harfbuzz` 与 FFmpeg `--enable-libharfbuzz`；
@@ -1097,7 +1097,7 @@ major/source upgrade 的成对 promotion 必须：
 1. 独立审计 player candidate；
 2. 独立审计 FFmpegKit candidate；
 3. 校验固定 profile 与期望 SHA-256；
-4. 写入 `app/libs` 同目录临时文件；
+4. 写入 `apps/android/libs` 同目录临时文件；
 5. 再审计临时文件；
 6. 同时替换两份 product AAR；
 7. 再审计最终 product；
@@ -1174,7 +1174,7 @@ audit_ffmpegkit_native_closure.py
 必须覆盖：
 
 - request validation；
-- terminal state；
+- libraries/terminal state；
 - event generation/sequence；
 - Binder death；
 - callback replacement/disconnect；
@@ -1393,7 +1393,7 @@ flowchart TD
 
 1. 公开合同收敛为唯一 `h264_aac_mp4` profile；
 2. ToolPkg、双语 prompt、TypeScript、Kotlin 和 native manifest 同步；
-3. 内部调用统一为结构化 `FFmpegRuntimeResponse`，不再吞 return code、terminal state 或日志；
+3. 内部调用统一为结构化 `FFmpegRuntimeResponse`，不再吞 return code、libraries/terminal state 或日志；
 4. 转换使用同目录临时文件、FFprobe 回读和原子非覆盖提交；
 5. Binder payload、排队取消、重复 request ID、日志字节上限、目录 retention 和迟到终态清理闭环；
 6. AAR/APK 门禁检查 OpenH264、AAC 和 MP4 muxer marker；
@@ -1446,29 +1446,29 @@ logcat/tombstone/backtrace。
 
 ### Android runtime
 
-- `app/src/main/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeClient.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeService.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeModels.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeProtocol.kt`
-- `app/src/androidTest/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeServiceAndroidTest.kt`
+- `apps/android/src/main/aidl/com/ai/assistance/operit/core/ffmpeg/runtime/`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeClient.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeService.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeModels.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeProtocol.kt`
+- `apps/android/src/androidTest/java/com/kiyori/runtime/ffmpeg/runtime/FFmpegRuntimeServiceAndroidTest.kt`
 
 ### AI 与内部消费者
 
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFFmpegTool.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/FFmpegConversionContract.kt`
-- `app/src/main/assets/packages/ffmpeg.js`
-- `app/src/main/java/com/ai/assistance/operit/util/FFmpegUtil.kt`
-- `app/src/main/java/com/ai/assistance/operit/util/AtomicFileCommit.kt`
-- `app/src/main/java/com/ai/assistance/operit/util/MediaPoolManager.kt`
-- `app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/MNNProvider.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDownloadSupport.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegTool.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/FFmpegConversionContract.kt`
+- `apps/android/src/main/assets/packages/ffmpeg.js`
+- `apps/android/src/main/java/com/kiyori/platform/util/FFmpegUtil.kt`
+- `apps/android/src/main/java/com/kiyori/platform/util/AtomicFileCommit.kt`
+- `apps/android/src/main/java/com/kiyori/platform/util/MediaPoolManager.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/MNNProvider.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt`
 
 ### 自动测试与阶段状态
 
-- `app/src/test/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeProtocolTest.kt`
-- `app/src/test/java/com/ai/assistance/operit/core/tools/defaultTool/standard/FFmpegConversionContractTest.kt`
-- `app/src/test/java/com/ai/assistance/operit/util/AtomicFileCommitTest.kt`
+- `apps/android/src/test/java/com/kiyori/runtime/ffmpeg/runtime/FFmpegRuntimeProtocolTest.kt`
+- `apps/android/src/test/java/com/kiyori/runtime/tools/builtin/standard/FFmpegConversionContractTest.kt`
+- `apps/android/src/test/java/com/kiyori/platform/util/AtomicFileCommitTest.kt`
 - `ci/test/test_ffmpeg_runtime.py`
 - [FFmpeg 运行时完善计划](../../TODO/ffmpeg_runtime_completion/index.md)
 
@@ -1476,9 +1476,9 @@ logcat/tombstone/backtrace。
 
 - [播放器架构](PLAYER_ARCHITECTURE.md)
 - [Player native stack](PLAYER_NATIVE_STACK.md)
-- `app/src/main/java/com/ai/assistance/operit/core/player/PlayerSession.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/player/runtime/PlayerRuntimeService.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/player/PlayerSession.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/PlayerRuntimeService.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt`
 
 ### 构建与 patch
 

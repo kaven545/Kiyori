@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="app/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori 标志">
+  <img src="apps/android/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori 标志">
   <h1>Kiyori</h1>
   <p><strong>面向 Android 的 AGI 协作系统</strong></p>
   <p>让人与 AI 在同一个工作环境中理解信息、使用工具、完成任务。</p>
@@ -197,9 +197,9 @@ Ubuntu 内的执行身份不等于 Android 系统 Root。`super_admin:terminal` 
 | **ToolPkg** | 用结构化包组织工具、资源、配置及宿主支持的界面扩展。见 [ToolPkg 格式](docs/TOOLPKG_FORMAT_GUIDE.md)。 |
 | **Skill** | 导入和管理可复用的技能说明与资源。见 [扩展使用指南](docs/user-guide/extensions.md)。 |
 | **MCP** | 连接已配置的 MCP 服务并使用其工具。见 [扩展运行时契约](docs/doc-src/contracts/extensions_workspace.md)。 |
-| **工作流** | 用节点组织触发与处理步骤，支持手动执行和已有调度入口。见 [工作流源码](app/src/main/java/com/ai/assistance/operit/core/workflow)。 |
+| **工作流** | 用节点组织触发与处理步骤，支持手动执行和已有调度入口。见 [工作流源码](apps/android/src/main/java/com/kiyori/runtime/workflows)。 |
 
-预置工具覆盖搜索、学术检索、代码、文件、媒体、系统与远程连接等领域。可参考 [生产预置清单](tools/example_packages/packages_whitelist.txt) 与 [扩展示例](examples/README.md)；预置不意味着全部默认启用，也不意味着所有第三方服务都已经配置。
+预置工具覆盖搜索、学术检索、代码、文件、媒体、系统与远程连接等领域。可参考 [生产预置清单](tools/example_packages/packages_whitelist.txt) 与 [扩展示例](extensions/README.md)；预置不意味着全部默认启用，也不意味着所有第三方服务都已经配置。
 
 在“扩展 → 脚本”中，可横向滑动分类条选择“全部”或具体分类，并结合搜索查找工具；“环境变量”抽屉使用相同的分类条。
 
@@ -241,7 +241,7 @@ Ubuntu 内的执行身份不等于 Android 系统 Root。`super_admin:terminal` 
 | Android | Android 8.0 / API 26 及以上 |
 | CPU 架构 | 当前 APK 仅包含 `arm64-v8a` |
 | 应用标识 | `com.kiyori.android` |
-| 版本 | 以下载页说明、[构建配置](app/build.gradle.kts) 与实际 APK 为准 |
+| 版本 | 以下载页说明、[构建配置](apps/android/build.gradle.kts) 与实际 APK 为准 |
 | 存储 | 为 APK、终端环境、模型、工作区与下载分别预留空间；需求随使用方式变化 |
 | 获取方式 | 下载本仓库 [内测预发布](https://github.com/Kiyori-CN/Kiyori-Android/releases/tag/v0.1.0-internal) 的 Debug APK，或按下文从源码构建 |
 
@@ -309,7 +309,7 @@ AI 首页和 AI 顶层页面显示菜单，深层页面逐级返回。从浏览�
 - **语音**：识别和合成使用各自的服务配置，不能从主模型是否可用推断语音已就绪。
 - **搜索**：OpenAI 搜索等独立工具读取自己的包配置，不自动继承聊天模型的端点与 Key。
 - **扩展**：在“扩展”中查看包声明的环境变量、权限和启动要求，再启用相应脚本、ToolPkg 或 MCP。
-- **Windows 电脑**：在 Windows 工具包的“连接 Windows”页面导出电脑端、导入连接配置，让 AI 读写、编辑、复制或移动电脑文件及运行任务；支持局域网与 FRP，步骤见 [PC Agent 指南](examples/windows_control/resources/pc_agent/kiyori-pc-agent/README.md)。
+- **Windows 电脑**：在 Windows 工具包的“连接 Windows”页面导出电脑端、导入连接配置，让 AI 读写、编辑、复制或移动电脑文件及运行任务；支持局域网与 FRP，步骤见 [PC Agent 指南](extensions/windows_control/resources/pc_agent/kiyori-pc-agent/README.md)。
 - **网络**：在 **设置 → 更多功能 → 网络代理** 管理应用路由；“直连”表示绕过应用内代理，设备上的系统 VPN 仍可能影响流量。
 
 配置后先运行一个小范围查询或操作，查看真实输出。遇到认证、限流、协议或网络错误时，以实际错误定位问题；重复提交可能再次计费或执行有副作用的动作。
@@ -325,11 +325,11 @@ JDK 21、Android SDK/NDK、CMake、Rust、Node.js 和项目 Python `.venv`；具
 git clone https://github.com/Kiyori-CN/Kiyori-Android.git
 cd Kiyori-Android
 git switch main
-git submodule sync -- terminal
-git submodule update --init --recursive terminal
+git submodule sync -- libraries/terminal
+git submodule update --init --recursive libraries/terminal
 ```
 
-只初始化常规构建需要的 `terminal`；可选私有夜间构建子模块不属于 Debug 构建入口。
+只初始化常规构建需要的 `libraries/terminal`；可选私有夜间构建子模块不属于 Debug 构建入口。
 克隆后按指南准备 `local.properties`、npm 依赖、WebChat、示例与大型 Android 输入。
 `libs.zip`、`models.zip`、`subpack.zip`、`jniLibs.zip` 并非都在 Git 中，不能跳过其校验。
 
@@ -339,7 +339,7 @@ git submodule update --init --recursive terminal
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
-Linux/macOS 使用 `./gradlew`。标准产物为 `app/build/outputs/apk/debug/app-debug.apk`。
+Linux/macOS 使用 `./gradlew`。标准产物为 `apps/android/build/outputs/apk/debug/app-debug.apk`。
 安装前核对应用标识、版本、ABI、签名与打包结果，步骤见 [APK 核验](docs/doc-src/dev-core/BUILDING.md#9-独立核验-apk)。
 处理签名冲突前先备份数据；Debug 构建不代替真机或正式发行验收。
 
@@ -361,11 +361,11 @@ Kiyori 采用 Kotlin、Jetpack Compose 与 Android 原生能力构建产品界�
 
 | 目录 | 职责 |
 | --- | --- |
-| `app/` | 产品壳、AI 与浏览器、文件、媒体集成 |
-| `terminal/` | 固定 gitlink 的 KiyoriTerminalCore |
-| `llama/`、`mnn/`、`quickjs/` | 端侧推理与脚本运行时 |
-| `dragonbones/`、`mmd/`、`fbx/`、`showerclient/` | 动画、模型与虚拟显示模块 |
-| `web-chat/`、`examples/` | WebChat、脚本、ToolPkg 与配套工具 |
+| `apps/android/` | 产品壳、AI 与浏览器、文件、媒体集成 |
+| `libraries/terminal/` | 固定 gitlink 的 KiyoriTerminalCore |
+| `libraries/llama/`、`libraries/mnn/`、`libraries/quickjs/` | 端侧推理与脚本运行时 |
+| `libraries/dragonbones/`、`libraries/mmd/`、`libraries/fbx/`、`libraries/shower/` | 动画、模型与虚拟显示模块 |
+| `apps/web-chat/`、`extensions/` | WebChat、脚本、ToolPkg 与配套工具 |
 | `buildSrc/`、`tools/`、`ci/`、`config/` | 构建任务、宿主工具、验证与架构约束 |
 | `docs/` | 用户指南、正式设计、专项与历史证据 |
 
@@ -432,7 +432,7 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 | 隐私、导出与旧数据导入 | [数据与迁移](docs/user-guide/privacy_and_data.md) |
 | 从源码生成 APK | [构建指南](docs/doc-src/dev-core/BUILDING.md) |
 | 理解工程与运行时 | [项目上下文](CONTEXT.md) · [仓库架构](docs/doc-src/architecture/repository_architecture.md) · [领域契约](docs/doc-src/contracts/README.md) |
-| 开发脚本或 ToolPkg | [脚本指南](docs/SCRIPT_DEV_GUIDE.md) · [ToolPkg 格式](docs/TOOLPKG_FORMAT_GUIDE.md) · [示例](examples/README.md) |
+| 开发脚本或 ToolPkg | [脚本指南](docs/SCRIPT_DEV_GUIDE.md) · [ToolPkg 格式](docs/TOOLPKG_FORMAT_GUIDE.md) · [示例](extensions/README.md) |
 | 查看计划和待验收事项 | [开发任务索引](docs/TODO/README.md) |
 | 查找全部文档与工具 | [文档中心](docs/README.md) · [完整目录](docs/CATALOG.md) · [工具索引](tools/README.md) |
 
@@ -443,8 +443,8 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 本 README 只保留面向用户和新贡献者的稳定入口。术语、状态所有者和不变量以
 [`CONTEXT.md`](CONTEXT.md) 为准；维护流程、验证和交付规则以
 [`AGENTS.md`](AGENTS.md) 为准；详细架构、协议和阶段证据分别放在
-[`docs/doc-src/`](docs/doc-src/)、[`docs/user-guide/`](docs/user-guide/) 与
-[`docs/TODO/`](docs/TODO/)。
+[`docs/doc-src/`](docs/doc-src)、[`docs/user-guide/`](docs/user-guide) 与
+[`docs/TODO/`](docs/TODO)。
 
 修改文档前请阅读[文档维护规范](docs/doc-src/documentation_guide.md)。尤其不要把一次性排障记录、
 临时构建数字或尚未验收的功能写成 README 的当前事实；需要补充用户行为时，先更新对应权威

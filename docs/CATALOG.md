@@ -8,115 +8,115 @@
 | --- | --- |
 | [PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md) | 变更说明 |
 
-## app/src/main/assets
+## apps/android/src/main/assets
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/assets/README.md) | 内置 Shizuku APK 说明 |
+| [README.md](../apps/android/src/main/assets/README.md) | 内置 Shizuku APK 说明 |
 
-## app/src/main/assets/templates/android
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/assets/templates/android/README.md) | Kiyori Android 项目 |
-
-## app/src/main/assets/templates/flutter
+## apps/android/src/main/assets/templates/android
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/assets/templates/flutter/README.md) | Kiyori Flutter 项目 |
+| [README.md](../apps/android/src/main/assets/templates/android/README.md) | Kiyori Android 项目 |
 
-## app/src/main/assets/templates/flutter/ios/Runner/Assets.xcassets/LaunchImage.imageset
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/assets/templates/flutter/ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md) | Launch Screen Assets |
-
-## app/src/main/assets/templates/go
+## apps/android/src/main/assets/templates/flutter
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/assets/templates/go/README.md) | Kiyori Go 项目 |
+| [README.md](../apps/android/src/main/assets/templates/flutter/README.md) | Kiyori Flutter 项目 |
 
-## app/src/main/assets/templates/java
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/assets/templates/java/README.md) | Kiyori Java 项目 |
-
-## app/src/main/assets/templates/node
+## apps/android/src/main/assets/templates/flutter/ios/Runner/Assets.xcassets/LaunchImage.imageset
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/assets/templates/node/README.md) | Kiyori Node.js 项目 |
+| [README.md](../apps/android/src/main/assets/templates/flutter/ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md) | Launch Screen Assets |
 
-## app/src/main/assets/templates/office
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/assets/templates/office/README.md) | Kiyori Office 工作区 |
-
-## app/src/main/assets/templates/office/assets
+## apps/android/src/main/assets/templates/go
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/assets/templates/office/assets/README.md) | assets/ |
+| [README.md](../apps/android/src/main/assets/templates/go/README.md) | Kiyori Go 项目 |
 
-## app/src/main/assets/templates/office/output
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/assets/templates/office/output/README.md) | output/ |
-
-## app/src/main/assets/templates/office/source
+## apps/android/src/main/assets/templates/java
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/assets/templates/office/source/README.md) | source/ |
+| [README.md](../apps/android/src/main/assets/templates/java/README.md) | Kiyori Java 项目 |
 
-## app/src/main/assets/templates/office/templates
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/assets/templates/office/templates/README.md) | templates/ |
-
-## app/src/main/assets/templates/python
+## apps/android/src/main/assets/templates/node
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/assets/templates/python/README.md) | Kiyori Python 项目 |
+| [README.md](../apps/android/src/main/assets/templates/node/README.md) | Kiyori Node.js 项目 |
 
-## app/src/main/assets/templates/typescript
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/assets/templates/typescript/README.md) | Kiyori TypeScript 项目 |
-
-## app/src/main/cpp/streamnative
+## apps/android/src/main/assets/templates/office
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/cpp/streamnative/README.md) | Native 流处理模块 |
-| [kmpREADME.md](../app/src/main/cpp/streamnative/kmpREADME.md) | Native KMP 匹配模块 |
+| [README.md](../apps/android/src/main/assets/templates/office/README.md) | Kiyori Office 工作区 |
 
-## app/src/main/java/com/ai/assistance/operit/core/tools/javascript
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../app/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md) | Script 开发指南 |
-
-## app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/lazy
+## apps/android/src/main/assets/templates/office/assets
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/lazy/README.md) | 本地 LazyColumn 实现 |
+| [README.md](../apps/android/src/main/assets/templates/office/assets/README.md) | assets/ |
 
-## app/src/main/java/com/ai/assistance/operit/util/stream
+## apps/android/src/main/assets/templates/office/output
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../app/src/main/java/com/ai/assistance/operit/util/stream/README.md) | Stream 库 - 综合应用指南 |
-| [kmpREADME.md](../app/src/main/java/com/ai/assistance/operit/util/stream/kmpREADME.md) | StreamKmpGraph: 强大的流式模式匹配库 |
+| [README.md](../apps/android/src/main/assets/templates/office/output/README.md) | output/ |
+
+## apps/android/src/main/assets/templates/office/source
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/assets/templates/office/source/README.md) | source/ |
+
+## apps/android/src/main/assets/templates/office/templates
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/assets/templates/office/templates/README.md) | templates/ |
+
+## apps/android/src/main/assets/templates/python
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/assets/templates/python/README.md) | Kiyori Python 项目 |
+
+## apps/android/src/main/assets/templates/typescript
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/assets/templates/typescript/README.md) | Kiyori TypeScript 项目 |
+
+## apps/android/src/main/cpp/streamnative
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/cpp/streamnative/README.md) | Native 流处理模块 |
+| [kmpREADME.md](../apps/android/src/main/cpp/streamnative/kmpREADME.md) | Native KMP 匹配模块 |
+
+## apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md) | Script 开发指南 |
+
+## apps/android/src/main/java/com/ai/assistance/operit/ui/features/chat/components/lazy
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/java/com/ai/assistance/operit/ui/features/chat/components/lazy/README.md) | 本地 LazyColumn 实现 |
+
+## apps/android/src/main/java/com/ai/assistance/operit/util/stream
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/java/com/ai/assistance/operit/util/stream/README.md) | Stream 库 - 综合应用指南 |
+| [kmpREADME.md](../apps/android/src/main/java/com/ai/assistance/operit/util/stream/kmpREADME.md) | StreamKmpGraph: 强大的流式模式匹配库 |
 
 ## buildSrc
 
@@ -965,101 +965,101 @@
 | [toolbox.md](user-guide/toolbox.md) | 工具箱 |
 | [video_player.md](user-guide/video_player.md) | 内置视频播放器 |
 
-## dragonbones
+## extensions
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../dragonbones/README.md) | DragonBones 模块 |
+| [README.md](../extensions/README.md) | 脚本与 ToolPkg 开发示例 |
 
-## examples
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../examples/README.md) | 脚本与 ToolPkg 开发示例 |
-
-## examples/apktool/resources/apktool
+## extensions/apktool/resources/apktool
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../examples/apktool/resources/apktool/README.md) | APK 逆向工具运行资源 |
+| [README.md](../extensions/apktool/resources/apktool/README.md) | APK 逆向工具运行资源 |
 
-## examples/custom_ai_provider
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../examples/custom_ai_provider/README.md) | 自定义 AI Provider 示例 |
-
-## examples/office_suite/skills/kiyori-docx
+## extensions/custom_ai_provider
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [SKILL.md](../examples/office_suite/skills/kiyori-docx/SKILL.md) | DOCX 处理 |
+| [README.md](../extensions/custom_ai_provider/README.md) | 自定义 AI Provider 示例 |
 
-## examples/office_suite/skills/kiyori-office-core
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [SKILL.md](../examples/office_suite/skills/kiyori-office-core/SKILL.md) | 办公文档处理总纲 |
-
-## examples/office_suite/skills/kiyori-pdf
+## extensions/office_suite/skills/kiyori-docx
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [SKILL.md](../examples/office_suite/skills/kiyori-pdf/SKILL.md) | PDF 处理 |
+| [SKILL.md](../extensions/office_suite/skills/kiyori-docx/SKILL.md) | DOCX 处理 |
 
-## examples/office_suite/skills/kiyori-pptx
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [SKILL.md](../examples/office_suite/skills/kiyori-pptx/SKILL.md) | PPTX 处理 |
-
-## examples/office_suite/skills/kiyori-xlsx
+## extensions/office_suite/skills/kiyori-office-core
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [SKILL.md](../examples/office_suite/skills/kiyori-xlsx/SKILL.md) | XLSX 处理 |
+| [SKILL.md](../extensions/office_suite/skills/kiyori-office-core/SKILL.md) | 办公文档处理总纲 |
 
-## examples/template_try/resources/workspaces/quick_start
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../examples/template_try/resources/workspaces/quick_start/README.md) | Template Try |
-
-## examples/toolpkg_wasm_demo
+## extensions/office_suite/skills/kiyori-pdf
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../examples/toolpkg_wasm_demo/README.md) | ToolPkg WASM 示例 |
+| [SKILL.md](../extensions/office_suite/skills/kiyori-pdf/SKILL.md) | PDF 处理 |
 
-## examples/windows_control/resources/pc_agent
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../examples/windows_control/resources/pc_agent/README.md) | Windows 代理资源 |
-
-## examples/windows_control/resources/pc_agent/kiyori-pc-agent
+## extensions/office_suite/skills/kiyori-pptx
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../examples/windows_control/resources/pc_agent/kiyori-pc-agent/README.md) | Kiyori PC Agent |
+| [SKILL.md](../extensions/office_suite/skills/kiyori-pptx/SKILL.md) | PPTX 处理 |
 
-## mmd
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [UPSTREAM_SABA_VIEWER_MAPPING.md](../mmd/UPSTREAM_SABA_VIEWER_MAPPING.md) | Saba Viewer Android 映射 |
-
-## quickjs
+## extensions/office_suite/skills/kiyori-xlsx
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../quickjs/README.md) | quickjsjni |
+| [SKILL.md](../extensions/office_suite/skills/kiyori-xlsx/SKILL.md) | XLSX 处理 |
 
-## showerclient
+## extensions/template_try/resources/workspaces/quick_start
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../showerclient/README.md) | Shower 客户端库 |
+| [README.md](../extensions/template_try/resources/workspaces/quick_start/README.md) | Template Try |
+
+## extensions/toolpkg_wasm_demo
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../extensions/toolpkg_wasm_demo/README.md) | ToolPkg WASM 示例 |
+
+## extensions/windows_control/resources/pc_agent
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../extensions/windows_control/resources/pc_agent/README.md) | Windows 代理资源 |
+
+## extensions/windows_control/resources/pc_agent/kiyori-pc-agent
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../extensions/windows_control/resources/pc_agent/kiyori-pc-agent/README.md) | Kiyori PC Agent |
+
+## libraries/dragonbones
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../libraries/dragonbones/README.md) | DragonBones 模块 |
+
+## libraries/mmd
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [UPSTREAM_SABA_VIEWER_MAPPING.md](../libraries/mmd/UPSTREAM_SABA_VIEWER_MAPPING.md) | Saba Viewer Android 映射 |
+
+## libraries/quickjs
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../libraries/quickjs/README.md) | quickjsjni |
+
+## libraries/shower
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../libraries/shower/README.md) | Shower 客户端库 |
 
 ## tools
 

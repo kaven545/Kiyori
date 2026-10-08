@@ -148,7 +148,7 @@ def title(text: str, path: str) -> str:
 
 def style_managed(path: str) -> bool:
     return path not in CONTENT_FIXTURES and not path.startswith((
-        "app/src/main/assets/", "docs/legal/", "examples/template_try/resources/",
+        "apps/android/src/main/assets/", "docs/legal/", "extensions/template_try/resources/",
     ))
 
 

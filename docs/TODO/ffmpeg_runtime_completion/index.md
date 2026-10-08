@@ -141,7 +141,7 @@ Android AAR 不能复制到 `/usr/bin`，也不能手工覆盖 apt 管理文件�
 
 - 简化转换和 MNN 预处理手工拼接带引号命令；
 - 路径中的空格、引号和特殊字符可能被再次解释；
-- `FFmpegUtil` 只返回 Boolean，丢失 terminal state、return code 和日志。
+- `FFmpegUtil` 只返回 Boolean，丢失 libraries/terminal state、return code 和日志。
 
 修复：
 
@@ -196,7 +196,7 @@ Parcelable 构造时即拒绝超限数据，避免 oversized Binder transaction 
 - queued cancel 使用 `sessionId=0 / returnCode=255 / duration=0`；
 - 不携带 native statistics、media information 或 runtime information；
 - 活动请求仍使用真实 session ID 调用 FFmpegKit cancel；
-- result model 强制 terminal state 与 return code 一致。
+- result model 强制 libraries/terminal state 与 return code 一致。
 
 ### 5.6 重复 request ID 可能截断已有日志
 
@@ -307,7 +307,7 @@ r6 还把以下内容纳入机器合同：
 FFmpegKit 返回的是 native FFmpeg signed return value，而不是 Shell 进程只能观察到的
 `0..255` exit status。`-2` 可表示底层 `ENOENT`，编码器不存在也可以返回四字符编码的负
 `AVERROR`。本轮保留原值，不做有损映射；结果、工具说明和文档统一标注
-`signed_ffmpeg_averror`，并要求结合 terminal state 和日志判断。
+`signed_ffmpeg_averror`，并要求结合 libraries/terminal state 和日志判断。
 
 MediaCodec GOP 与 image2 单图 warning 属于调用参数语义，不由 raw `ffmpeg_execute` 静默注入
 `-g` 或 `-update 1`。示例可以给出正确参数，但运行时不改写用户命令。
@@ -335,37 +335,37 @@ profile 的 JSON string 与 integer 表示，并统一投影为字符串。
 
 ### Runtime
 
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeClient.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeService.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeModels.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeProtocol.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeMediaInformationParser.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeClient.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeService.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeModels.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeProtocol.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeMediaInformationParser.kt`
 
 ### API 与输出事务
 
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFFmpegTool.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFFmpegProbeTool.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/FFmpegToolResultContract.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/FFmpegConversionContract.kt`
-- `app/src/main/java/com/ai/assistance/operit/util/AtomicFileCommit.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegTool.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegProbeTool.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/FFmpegToolResultContract.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/FFmpegConversionContract.kt`
+- `apps/android/src/main/java/com/kiyori/platform/util/AtomicFileCommit.kt`
 
 ### 内部消费者
 
-- `app/src/main/java/com/ai/assistance/operit/util/FFmpegUtil.kt`
-- `app/src/main/java/com/ai/assistance/operit/util/MediaPoolManager.kt`
-- `app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/MNNProvider.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFileSystemTools.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDownloadSupport.kt`
+- `apps/android/src/main/java/com/kiyori/platform/util/FFmpegUtil.kt`
+- `apps/android/src/main/java/com/kiyori/platform/util/MediaPoolManager.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/MNNProvider.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFileSystemTools.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt`
 
 ### ToolPkg、prompt 与 native gate
 
-- `examples/ffmpeg.ts`
-- `examples/types/ffmpeg.d.ts`
-- `app/src/main/assets/packages/ffmpeg.js`
-- `app/src/main/java/com/ai/assistance/operit/core/config/SystemToolPromptsInternal.kt`
+- `extensions/ffmpeg.ts`
+- `extensions/types/ffmpeg.d.ts`
+- `apps/android/src/main/assets/packages/ffmpeg.js`
+- `apps/android/src/main/java/com/kiyori/runtime/config/SystemToolPromptsInternal.kt`
 - `tools/ffmpegkit_native_build/closure_manifest.json`
 - `ci/script/audit_ffmpegkit_native_closure.py`
-- `app/build.gradle.kts`
+- `apps/android/build.gradle.kts`
 
 ## 7. 验证矩阵
 
@@ -380,7 +380,7 @@ profile 的 JSON string 与 integer 表示，并统一投影为字符串。
 - [DONE] 根级 `testDebugUnitTest + compileDebugAndroidTestKotlin +
   compileDebugAndroidTestJavaWithJavac + lintDebug`：
   `BUILD SUCCESSFUL in 7m54s`，`431` 个任务中 `18` 个执行、`413` 个 up-to-date
-- [DONE] `examples/tsconfig.json` TypeScript 编译
+- [DONE] `extensions/tsconfig.json` TypeScript 编译
 - [DONE] WebChat TypeScript 检查、Vite production build 与 Android asset sync
 - [DONE] ToolPkg test mode `73/73`，随后 normal mode 恢复生产白名单 `43/43`
 - [DONE] `ci.test.test_toolpkg_sync`：`7/7`
@@ -394,13 +394,13 @@ profile 的 JSON string 与 integer 表示，并统一投影为字符串。
 - [DONE] mpv thin AAR audit：
   `F52ACA6F35C651BE7AAB55F2EFE6B5F40180D1EBAEB1404CC446470BF8DEB6A4`，
   mpv `2339eb727`、FFmpeg `n9.0.1` 和 10 个 16 KiB native payload 均通过
-- [DONE] 九模块 Lint：`app` 为 `0 errors / 23 warnings`，`terminal` 为
-  `0 errors / 1 warning`，其余模块无诊断；`app/lint-baseline.xml` 未修改
+- [DONE] 九模块 Lint：`app` 为 `0 errors / 23 warnings`，`libraries/terminal` 为
+  `0 errors / 1 warning`，其余模块无诊断；`apps/android/lint-baseline.xml` 未修改
 - [DONE r6] 串行 `:app:assembleDebug`：
   `BUILD SUCCESSFUL in 1m49s`，`232` 个任务中 `32` 个执行、`200` 个 up-to-date；
   唯一 launcher、`verifyPlayerNativeInputs` 与 `verifyDebugPlayerRuntimePackaging` 通过
 - [DONE r6] Debug APK：
-  `app/build/outputs/apk/debug/app-debug.apk`，`494168730` bytes，
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，`494168730` bytes，
   SHA-256 `5C12152E9F180B1454AFAF8FD72F370840B409E8703902E9BEDE6A434250285E`；
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`
 - [DONE] APK 使用 Android Debug V2 单 signer，`zipalign -c -P 16 -v 4` 通过；
@@ -425,7 +425,7 @@ profile 的 JSON string 与 integer 表示，并统一投影为字符串。
 - `OpenAIHostedWebSearchCompatibilityRepository` 的 3 条 `UseKtx` 建议有意保留：
   `SharedPreferences.edit(commit=true)` 会丢弃 `commit()` 的 Boolean 返回值，不能表达当前
   “同步落盘失败必须抛错”的已测试合同；
-- `terminal` 的 1 条 `ChromeOsAbiSupport` 来自明确的 `arm64-v8a` 产品边界；当前 terminal、
+- `libraries/terminal` 的 1 条 `ChromeOsAbiSupport` 来自明确的 `arm64-v8a` 产品边界；当前 libraries/terminal、
   FFmpegKit 和 mpv native closure 都没有 x86_64 产物，不能虚构 ABI 支持；
 - 本轮没有新增 suppress、关闭检查、扩大 baseline、自动降级或其它掩盖诊断的处理。
 

@@ -62,7 +62,7 @@ Open questions:
 
 明确不做：
 
-- 不修改 `app/src/main/java`、Manifest、资源、AIDL 或 native
+- 不修改 `apps/android/src/main/java`、Manifest、资源、AIDL 或 native
 - 不改 Gradle namespace、依赖版本或模块结构
 - 不生成需要提交的构建产物
 - 不读取 `.env`、`local.properties` 或其他私有配置内容

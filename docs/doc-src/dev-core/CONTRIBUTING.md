@@ -1,7 +1,7 @@
 # Kiyori 贡献指南
 
 感谢你为 Kiyori 提交问题、文档、脚本、插件或代码。本指南说明问题反馈、开发分支、验证、
-Pull Request 和安全边界。环境准备与构建步骤见 [Kiyori Android 构建指南](./BUILDING.md)。
+Pull Request 和安全边界。环境准备与构建步骤见 [Kiyori Android 构建指南](BUILDING.md)。
 
 ## 项目定位
 
@@ -20,10 +20,10 @@ Kiyori 是面向 Android 的人机协作应用，浏览器与内容处理构成�
 
 | 领域 | 主要目录 |
 | --- | --- |
-| Android 应用、浏览器、AI、设置与系统集成 | `app/` |
-| Android/native library 模块 | `dragonbones/`、`terminal/`、`mnn/`、`llama/`、`mmd/`、`fbx/`、`showerclient/`、`quickjs/` |
-| WebChat | `web-chat/` |
-| 脚本、ToolPkg 与示例 | `examples/` |
+| Android 应用、浏览器、AI、设置与系统集成 | `apps/android/` |
+| Android/native library 模块 | `libraries/dragonbones/`、`libraries/terminal/`、`libraries/mnn/`、`libraries/llama/`、`libraries/mmd/`、`libraries/fbx/`、`libraries/shower/`、`libraries/quickjs/` |
+| WebChat | `apps/web-chat/` |
+| 脚本、ToolPkg 与示例 | `extensions/` |
 | 构建、检查和仓库工具 | `.github/`、`ci/`、`tools/` |
 | Gradle 自定义任务及行为测试 | `buildSrc/` |
 | 正式文档和专项计划 | `docs/` |
@@ -57,13 +57,13 @@ Issue Form：
 
 项目使用 JDK 21、Node.js 22 与 npm lockfile、Android Platform 37、Build Tools 36.0.0、
 NDK 28.2.13676358、CMake 3.22.1 和 Rust 1.88.0。请按
-[构建指南](./BUILDING.md)准备工具链、大型 Android 输入、WebChat 和 ToolPkg 依赖。
+[构建指南](BUILDING.md)准备工具链、大型 Android 输入、WebChat 和 ToolPkg 依赖。
 
 不要递归初始化所有子模块。常规开发只需要：
 
 ```bash
-git submodule sync -- terminal
-git submodule update --init --recursive terminal
+git submodule sync -- libraries/terminal
+git submodule update --init --recursive libraries/terminal
 ```
 
 ## Fork 与分支
@@ -80,7 +80,7 @@ cd Kiyori-Android
 git remote add upstream https://github.com/Kiyori-CN/Kiyori-Android.git
 git fetch upstream
 git switch -c fix/short-description upstream/main
-git submodule update --init --recursive terminal
+git submodule update --init --recursive libraries/terminal
 ```
 
 推荐使用清晰的分支前缀：
@@ -154,9 +154,9 @@ npm run build:webchat
 ```bash
 npm ci --no-audit --no-fund
 npm run build:examples:github
-git diff --exit-code -- examples/github.js
-npm --prefix examples/toolpkg_wasm_demo ci --no-audit --no-fund
-npm --prefix examples/toolpkg_wasm_demo run pack:toolpkg
+git diff --exit-code -- extensions/github.js
+npm --prefix extensions/toolpkg_wasm_demo ci --no-audit --no-fund
+npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
 ```
 
 完整 Android 仓库矩阵：

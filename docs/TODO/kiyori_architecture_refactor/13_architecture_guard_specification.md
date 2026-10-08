@@ -87,7 +87,7 @@ ci/test/
 ```toml
 [[ownership]]
 id = "browser-runtime"
-path = "app/src/main/java/com/kiyori/feature/browser/runtime/**"
+path = "apps/android/src/main/java/com/kiyori/feature/browser/runtime/**"
 owner = "kiyori-browser"
 sync_zone = "C"
 phase = "browser"
@@ -148,7 +148,7 @@ AndroidX/Sherpa/UUID 源码只允许保持自身包依赖，不得反向导入 K
 | `ARCH011` | 同一 capability 出现多个 runtime/store owner | 后续实现 |
 | `ARCH012` | source path 与 package declaration 不一致 | error |
 | `ARCH013` | ownership path 无文件或文件未被任何 owner 覆盖 | warning/error by phase |
-| `ARCH014` | terminal gitlink 或内容变化 | error |
+| `ARCH014` | libraries/terminal gitlink 或内容变化 | error |
 | `ARCH015` | build/APK/bundle/仓库外备份/private config 进入 Git 索引 | error |
 | `ARCH016` | M-01 超出精确允许文件或出现非规范化命名差异 | error |
 | `ARCH017` | M-02 contract 不完整、Operit concrete Application 依赖残留、第二 owner 或 Service Locator | error |
@@ -333,7 +333,7 @@ logger 不复制 `Download/Kiyori` 目录计算。Display coordinator 的 loggin
 其余精确例外只保留仍存在的 resource、state 或 Operit integration bridge。
 
 M-05B 的 failure-first 真实证据必须只报告缺少
-`app/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt`。正反向 fixture 必须覆盖
+`apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt`。正反向 fixture 必须覆盖
 platform 导入 Operit、facade 重新持有状态、文件名漂移、旧 formatter 残留、consumer 回流、
 static-mock/formatter test 删除和过期 exception 回流。完整合同与非目标见
 [M-05 Design 与 Platform 精确实施清单](20_m05_design_and_platform_manifest.md)。
@@ -410,7 +410,7 @@ Kiyori public/internal/cache/files/backup 路径字面量、唯一 `Environment`
 ARCH046 读取 `m05e-storage-paths-sha256.txt`、
 `m05e-direct-kiyori-path-consumers.txt`、
 `m05e-direct-kiyori-backup-path-consumers.txt` 与
-`m05e-legacy-operit-path-consumers.txt`，精确锁定四个 owner/facade hash 和
+`m05e-legacy-storage-path-consumers.txt`，精确锁定四个 owner/facade hash 和
 `9 direct path / 7 direct backup / 37 legacy path / 0 legacy backup external`
 consumer 集合。`KiyoriPathsTest` 必须保留 public 路径、raw snapshot 排除、plugin ID、
 backup hierarchy 和 pool hierarchy 五类断言。M-03 Application、M-05B logging 与
@@ -587,7 +587,7 @@ G-00 历史基线有 6 条 ARCH012 文件级例外，记录当时的 package/pat
 - 深度合同审计补齐 Manifest Intent/authority/process、全部已登记 SharedPreferences、
   ObjectBox 目录、provider AIDL、备份格式、WorkManager 名称/worker 入口，以及
   AIDL/Room/ObjectBox/backup 文件哈希
-- 未修改 Android 运行时代码、Manifest、资源、AIDL、native 或 terminal
+- 未修改 Android 运行时代码、Manifest、资源、AIDL、native 或 libraries/terminal
 
 ## 门禁自身验收
 

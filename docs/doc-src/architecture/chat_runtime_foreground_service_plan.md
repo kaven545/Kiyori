@@ -377,17 +377,17 @@ enum class ChatSelectionMode {
 
 核心改动文件预计包括：
 
-- `app/src/main/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt`
-- `app/src/main/java/com/ai/assistance/operit/services/ChatServiceCore.kt`
-- `app/src/main/java/com/ai/assistance/operit/services/core/ChatHistoryDelegate.kt`
-- `app/src/main/java/com/ai/assistance/operit/services/core/MessageProcessingDelegate.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt`
-- `app/src/main/java/com/ai/assistance/operit/services/FloatingChatService.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/FloatingWindowDelegate.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt`
+- `apps/android/src/main/java/com/kiyori/platform/services/ChatServiceCore.kt`
+- `apps/android/src/main/java/com/kiyori/platform/services/core/ChatHistoryDelegate.kt`
+- `apps/android/src/main/java/com/kiyori/platform/services/core/MessageProcessingDelegate.kt`
+- `apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/services/FloatingChatService.kt`
+- `apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/FloatingWindowDelegate.kt`
 
 必要时可以新增一个很薄的 runtime holder，例如：
 
-- `app/src/main/java/com/ai/assistance/operit/api/chat/ChatRuntimeHolder.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/api/chat/ChatRuntimeHolder.kt`
 
 但它只能负责：
 

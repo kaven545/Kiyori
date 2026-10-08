@@ -2,6 +2,7 @@ package com.kiyori.buildlogic.tasks
 
 import java.io.File
 import java.security.MessageDigest
+import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
@@ -15,8 +16,6 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
-import javax.inject.Inject
-
 @DisableCachingByDefault(
     because = "The executable is built by the machine-local Android NDK toolchain."
 )

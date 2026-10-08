@@ -60,7 +60,7 @@ D:\10_Project\Kiyori
 - branch、HEAD、`origin/main`、`upstream/main` 和 merge-base 已记录
 - staged、unstaged、untracked 和 ignored 开发文件已分类
 - 当前未提交方案文档已经保存仓库外副本和 hash
-- terminal gitlink 干净且本轮排除
+- libraries/terminal gitlink 干净且本轮排除
 - tools/hotbuild 未初始化状态已记录
 - 私密配置只按允许清单复制，且没有进入 Git 索引
 - 原始基线安全分支已经建立
@@ -147,7 +147,7 @@ git rev-parse codex/kiyori-refactor-safety-<baseline-short-sha>
 git status --short --branch
 ```
 
-临时恢复目录不初始化 terminal，不运行重构，不复制私有配置。
+临时恢复目录不初始化 libraries/terminal，不运行重构，不复制私有配置。
 
 ### 6. 保存基线 APK
 

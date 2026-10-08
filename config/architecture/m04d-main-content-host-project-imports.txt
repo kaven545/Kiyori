@@ -1,5 +1,5 @@
-com.ai.assistance.operit.ui.common.NavItem
-com.ai.assistance.operit.ui.features.startup.screens.LocalPluginLoadingState
-com.ai.assistance.operit.ui.features.startup.screens.PluginLoadingState
+com.kiyori.ui.common.NavItem
+com.kiyori.feature.startup.screens.LocalPluginLoadingState
+com.kiyori.feature.startup.screens.PluginLoadingState
 com.kiyori.app.KiyoriApp
 com.kiyori.app.shell.KiyoriShellExternalDestination

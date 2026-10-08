@@ -145,7 +145,7 @@ class DesignThemeContractsTest(unittest.TestCase):
                 self.assertTrue(any("style contract differs" in error for error in errors))
 
     def test_night_status_bar_and_splash_contract_cannot_drift(self) -> None:
-        path = "app/src/main/res/values-night/themes.xml"
+        path = 'apps/android/src/main/res/values-night/themes.xml'
         for before, after in (
             ('name="android:windowLightStatusBar">false', 'name="android:windowLightStatusBar">true'),
             ("@drawable/ic_kiyori_splash_transparent", "@drawable/other"),

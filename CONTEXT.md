@@ -9,9 +9,9 @@
 | Kiyori | 面向 Android 的人机协作应用；当前由产品壳、共享浏览器、文件/媒体及 Operit AI 运行时组成，AGI 是长期研发方向 |
 | Operit AI | 内置 AI 子系统，负责对话、模型、工具、工作流、记忆与扩展运行时 |
 | Android application ID | `com.kiyori.android` |
-| 产品版本 | 由 `app/build.gradle.kts` 声明；与市场兼容版本独立 |
+| 产品版本 | 由 `apps/android/build.gradle.kts` 声明；与市场兼容版本独立 |
 | 仓库 | `Kiyori-CN/Kiyori-Android`；持续开发分支为 `main` |
-| 终端 | `terminal/` 是 KiyoriTerminalCore 子模块，父仓库锁定 gitlink |
+| 终端 | `libraries/terminal/` 是 KiyoriTerminalCore 子模块，父仓库锁定 gitlink |
 | 当前发行状态 | 开发阶段，尚未正式发行；内测 Debug APK 由 Kiyori 仓库预发布提供，不接收 Operit 更新、补丁或远程公告 |
 
 协作愿景不表示已经实现通用智能，也不改变下列唯一运行时与兼容边界。
@@ -69,8 +69,9 @@
 
 ## 包结构与兼容性
 
-- `com.kiyori` 承载产品壳、设计系统、平台能力与集成；`com.ai.assistance.operit` 保留 AI 运行时和稳定生态接口。
-- `com.kiyori.capability` 定义跨领域能力，`com.kiyori.integration.operit` 适配 Operit；实际已迁移范围以源码和 [架构控制面](config/architecture/README.md) 为准。
+- Android 实现位于 `apps/android`，内部源码按 `com.kiyori` 的 app、feature、runtime、data、ui、design、capability、integration、platform 归属组织。
+- `src/compatibility/java` 与 `src/compatibility/aidl` 保留系统组件、JNI/AIDL、插件 Java 桥及持久化类型的稳定身份；库中的 native 绑定也保持原协议名称。Gradle namespace 仍为 `com.ai.assistance.operit`。
+- `com.kiyori.capability` 定义跨领域能力，`com.kiyori.integration.ai` 适配 AI 运行时；本批迁移不改变状态所有者与功能，后续深度重构暂停，阶段证据见 [架构专项](docs/TODO/kiyori_architecture_refactor/index.md)。
 - 九个 Android 模块仍由根 settings 声明；`buildSrc` 只持有 Gradle 任务实现，不进入 APK。app 注册任务并提供 Variant 输入；宿主工具统一由 `tools/` 按职责管理，详细边界见 [仓库与源码架构](docs/doc-src/architecture/repository_architecture.md)。
 - Gradle namespace、AIDL/JNI、Manifest 稳定组件、Intent action、`kiyori-android://`、数据库、偏好、备份、工作区、ToolPkg/MCP 和 `.operit/config.json` 均不是可机械替换的品牌文本。
 - 新内置脚本采用 Kiyori 展示名与约定的 `com.kiyori.*`、`remote_kiyori`、`kiyori-pc-agent` 标识；历史 Operit 输入只按显式兼容契约导入。

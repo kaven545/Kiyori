@@ -14,9 +14,9 @@
 2. **工具注册**（把 toolName -> executor 绑定起来）
 3. **工具执行实现**（Kotlin 侧真正做事的逻辑）
 4. **脚本侧封装（JS Tools）**（给 JS/TS 脚本更好用的 API）
-5. **示例与类型定义**（examples/types 与 examples/**）
+5. **示例与类型定义**（extensions/types 与 extensions/**）
 6. **文档**（docs/doc-src/package-dev 等）
-7. **打包资源 / 产物**（app/src/main/assets/packages/*.js 等）
+7. **打包资源 / 产物**（apps/android/src/main/assets/packages/*.js 等）
 
 其中 (1)(4)(5)(6) 是“对外契约”，(2)(3) 是“实现”。
 
@@ -28,7 +28,7 @@
 
 ### 2.1 必改：工具 Schema / Prompt
 
-- **文件**：`app/src/main/java/com/ai/assistance/operit/core/config/SystemToolPrompts.kt`
+- **文件**：`apps/android/src/main/java/com/kiyori/runtime/config/SystemToolPrompts.kt`
 - **你要做的事**：
   - 修改对应工具的 `parametersStructured`（新增/删除/改名/required）
   - 更新 `description` / `details`（尤其是规则、示例、参数解释）
@@ -40,7 +40,7 @@
 
 ### 2.2 必改：工具注册（toolName -> executor）
 
-- **文件**：`app/src/main/java/com/ai/assistance/operit/core/tools/ToolRegistration.kt`
+- **文件**：`apps/android/src/main/java/com/kiyori/runtime/tools/ToolRegistration.kt`
 - **你要做的事**：
   - 确认工具名不变时，一般无需改注册，但要确认调用到的 executor 没变
   - 若工具名/分组变更，需要同步调整注册项
@@ -52,12 +52,12 @@
 ### 2.3 必改：Kotlin 执行实现（参数读取与校验）
 
 - **常见目录**：
-  - `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/*`
-  - `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/debugger/*`
-  - `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/admin/*`
-  - `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/root/*`
-  - `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/accessbility/*`
-  - `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/ToolGetter.kt`（按权限级别选择具体实现）
+  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/*`
+  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/debugger/*`
+  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/admin/*`
+  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/root/*`
+  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/accessbility/*`
+  - `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/ToolGetter.kt`（按权限级别选择具体实现）
 - **你要做的事**：
   - 将旧参数的读取逻辑替换为新参数（`tool.parameters.find { it.name == "..." }`）
   - 如果某个工具在 `debugger/root/admin/accessibility` 目录下有 override / 替代实现：这些实现里同样要同步更新参数读取与校验
@@ -70,7 +70,7 @@
 
 ### 2.4 必改：JS 侧工具封装（Tools.*）
 
-- **文件**：`app/src/main/java/com/ai/assistance/operit/core/tools/javascript/JsTools.kt`
+- **文件**：`apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsTools.kt`
 - **你要做的事**：
   - 更新对应的 JS wrapper 函数签名
   - 更新 wrapper 内部构造的 `params` 对象字段名
@@ -82,7 +82,7 @@
 
 ### 2.5 必改：TypeScript 类型定义（对脚本作者的契约）
 
-- **文件**：`examples/types/*.d.ts`（尤其是 `examples/types/files.d.ts`、`examples/types/chat.d.ts`、`examples/types/core.d.ts`、`examples/types/system.d.ts` 等）
+- **文件**：`extensions/types/*.d.ts`（尤其是 `extensions/types/files.d.ts`、`extensions/types/chat.d.ts`、`extensions/types/core.d.ts`、`extensions/types/system.d.ts` 等）
 - **你要做的事**：
   - 更新函数签名与参数类型
   - 如果新增了枚举/联合类型（如 `"replace" | "delete" | "create"`），补充 type 定义
@@ -94,7 +94,7 @@
 
 ### 2.6 必改：示例代码（TS/JS）
 
-- **目录**：`examples/**`
+- **目录**：`extensions/**`
 - **你要做的事**：
   - 更新示例里对 `Tools.*` 的调用参数（通常优先改 `*.ts` 源码）
   - 如果仓库里存在 `*.ts -> *.js` 的编译产物：一般只需要改 TS 并重新构建产物，不建议手动修改 `*.js`
@@ -112,8 +112,8 @@
 ### 2.7 必改：打包资源 / 产物文件
 
 - **常见位置**：
-  - `app/src/main/assets/packages/*.js`
-  - `examples/*.js`（可能是构建产物或分发用 bundle）
+  - `apps/android/src/main/assets/packages/*.js`
+  - `extensions/*.js`（可能是构建产物或分发用 bundle）
 
 你要做的事：
 
@@ -122,21 +122,21 @@
 
 补充说明（packages 同步约定）：
 
-- `examples/*.ts` 通常作为脚本包的**源代码**
-- `examples/*.js` 作为**编译产物/分发产物**（不建议手改）
-- `app/src/main/assets/packages/*.js` 作为 App 运行时加载的包文件
-- 仓库提供 `tools/example_packages/sync_example_packages.py`：会按 `tools/example_packages/packages_whitelist.txt` 将 `examples/*.js` 复制到 `app/src/main/assets/packages/*.js`
+- `extensions/*.ts` 通常作为脚本包的**源代码**
+- `extensions/*.js` 作为**编译产物/分发产物**（不建议手改）
+- `apps/android/src/main/assets/packages/*.js` 作为 App 运行时加载的包文件
+- 仓库提供 `tools/example_packages/sync_example_packages.py`：会按 `tools/example_packages/packages_whitelist.txt` 将 `extensions/*.js` 复制到 `apps/android/src/main/assets/packages/*.js`
 
 同步执行约定（重要）：
 
 - 做包同步时，只需要执行这一条命令：`python tools/example_packages/sync_example_packages.py`
-- 不要额外手动复制 `examples/*.js` 到 `assets/packages/`，避免源/产物不一致
+- 不要额外手动复制 `extensions/*.js` 到 `assets/packages/`，避免源/产物不一致
 
 因此：
 
-- 修改脚本包功能时，优先改 `examples/<package>.ts`，然后通过构建/编译生成对应的 `examples/<package>.js`
+- 修改脚本包功能时，优先改 `extensions/<package>.ts`，然后通过构建/编译生成对应的 `extensions/<package>.js`
 - 最后再用 `tools/example_packages/sync_example_packages.py` 同步到 `assets/packages/`
-- **不建议直接手动修改** `examples/*.js` 或 `assets/packages/*.js`（避免被后续构建覆盖或造成源/产物不一致）
+- **不建议直接手动修改** `extensions/*.js` 或 `assets/packages/*.js`（避免被后续构建覆盖或造成源/产物不一致）
 
 为什么必须改：
 
@@ -200,5 +200,5 @@
 - `ToolRegistration.kt`：注册执行器
 - `Standard*Tools.kt`：实现逻辑
 - `JsTools.kt`：暴露给脚本侧（如需要）
-- `examples/types/*.d.ts`：类型定义（如需要，`Tools.System.*` 记得同步 `examples/types/system.d.ts`）
+- `extensions/types/*.d.ts`：类型定义（如需要，`Tools.System.*` 记得同步 `extensions/types/system.d.ts`）
 - `docs/doc-src/`：补文档

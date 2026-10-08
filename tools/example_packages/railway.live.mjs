@@ -47,8 +47,8 @@ try {
         return { url: params.url, statusCode, statusMessage: '', headers, content, contentType: headers['content-type'] ?? '' };
     } });
     // 使用 APK 内同一 OkHttp facade，避免模拟 builder 掩盖参数映射错误。
-    vm.runInContext(await readFile(new URL('../../app/src/main/assets/js/OkHttp3.js', import.meta.url), 'utf8'), context);
-    const source = await readFile(new URL('../../examples/12306.ts', import.meta.url), 'utf8');
+    vm.runInContext(await readFile(new URL('../../apps/android/src/main/assets/js/OkHttp3.js', import.meta.url), 'utf8'), context);
+    const source = await readFile(new URL('../../extensions/12306.ts', import.meta.url), 'utf8');
     vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText, context);
     async function invoke(tool, params = {}) {
         const before = completions.length;

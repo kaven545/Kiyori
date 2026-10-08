@@ -62,7 +62,7 @@
 - [DONE] `:app:compileDebugKotlin`、formal readiness 与 `git diff --check` 通过
 - [DONE] `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 1m 11s`，233 个任务零失败；
   `:app:verifyDebugPlayerRuntimePackaging` 通过
-- [DONE] Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `474822245` 字节，
+- [DONE] Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `474822245` 字节，
   SHA-256 `132BA8AAB029499F8868F6C58B936503DE3F80BEC1B775965926E2C86512832C`
 - [DONE] APK 为 `com.kiyori`、`45 / 0.1.0`、min 26、target 34、`arm64-v8a`；Android Debug
   V2 签名和 `zipalign -c -P 16 4` 通过
@@ -95,7 +95,7 @@ Crash Report `92a847df-518a-477d-b3cb-870b17273550` 的主线程栈定位到
 - [DONE] formal readiness 与 `git diff --check` 通过
 - [DONE] `:app:assembleDebug` 通过，233 个任务零失败；
   `:app:verifyDebugPlayerRuntimePackaging` 通过
-- [DONE] Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间
+- [DONE] Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间
   `2026-07-30 12:06:51 +08:00`，大小 `482615791` 字节，SHA-256
   `E3F7D90A72851CBBFB4479A313CD8D0BE50F2B1346D5DD1D4CEBA09835DA721E`
 - [DONE] APK 为 `com.kiyori`、`45 / 0.1.0`、min 26、target 34、`arm64-v8a`；

@@ -11,9 +11,9 @@ last_reviewed: 2026-07-31
 以下是逻辑目标，不要求一次性创建所有空目录。目录只在有真实 owner 和文件迁入时建立。
 
 ```text
-app/src/main/java/
+apps/android/src/main/java/
 ├── com/kiyori/
-│   ├── app/
+│   ├── apps/android/
 │   │   ├── KiyoriApplication.kt
 │   │   ├── KiyoriApp.kt
 │   │   ├── MainActivity.kt
@@ -257,9 +257,9 @@ service 包名先保持不变，通过 `integration.operit.player` 或稳定 run
 测试包镜像生产包：
 
 ```text
-app/src/test/java/
+apps/android/src/test/java/
 ├── com/kiyori/
-│   ├── app/
+│   ├── apps/android/
 │   ├── capability/
 │   ├── feature/
 │   └── integration/

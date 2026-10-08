@@ -231,10 +231,10 @@ APK 元数据与静态审计：
 ### 4.2 候选文件
 
 ```text
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/AIServiceFactory.kt
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIResponsesStreamState.kt
-app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/
+apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/AIServiceFactory.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
+apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIResponsesStreamState.kt
+apps/android/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/
 	OpenAIResponsesHttpFailurePolicyTest.kt
 	OpenAIResponsesSubmissionFaultInjectionTest.kt
 ```
@@ -256,7 +256,7 @@ app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/
 - HTTP status code（仅在确实到达时）
 - response ID/request ID/trace ID 的脱敏值
 - 错误分类、底层异常类型和受限消息
-- observer count 和最终 terminal outcome
+- observer count 和最终 libraries/terminal outcome
 
 不得记录：
 
@@ -305,9 +305,9 @@ app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/
 ### 5.1 修改范围
 
 ```text
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/ApiKeyProvider.kt
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
-app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/AIServiceFactory.kt
+apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/ApiKeyProvider.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
+apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/AIServiceFactory.kt
 ```
 
 如仓库已有统一诊断摘要 owner，应复用该 owner；不要为单个 provider 创建第二套脱敏系统。
@@ -356,9 +356,9 @@ app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/AIServiceFactory
 ### 6.1 候选文件
 
 ```text
-app/src/main/java/com/ai/assistance/operit/util/stream/StreamFailureOwnership.kt
-app/src/main/java/com/ai/assistance/operit/api/chat/
-app/src/main/java/com/ai/assistance/operit/ui/
+apps/android/src/main/java/com/kiyori/platform/util/stream/StreamFailureOwnership.kt
+apps/android/src/main/java/com/ai/assistance/operit/api/chat/
+apps/android/src/main/java/com/ai/assistance/operit/ui/
 ```
 
 实际修改前先用 `rg` 画出 `OpenAIResponsesSubmissionUnknownException`、`onFailure`、
@@ -370,7 +370,7 @@ app/src/main/java/com/ai/assistance/operit/ui/
 - 次级观察器只能报告 observer name、阶段和已聚合状态
 - 同一 `localExecutionId` 的相同 diagnostic code 只输出一次完整堆栈
 - 不同异常 cause 或不同阶段仍需保留独立记录
-- `turn terminal` 输出唯一诊断码、阶段、chunks、visibleChars 和 observer count
+- `turn libraries/terminal` 输出唯一诊断码、阶段、chunks、visibleChars 和 observer count
 - 异常继续沿主 owner 传播，不能用 `runCatching`、空 catch 或日志过滤掩盖真实失败
 
 ### 6.3 自动验证
@@ -385,7 +385,7 @@ app/src/main/java/com/ai/assistance/operit/ui/
 ### 修改文件
 
 ```text
-app/src/main/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt
 ```
 
 ### 实施要求
@@ -407,7 +407,7 @@ app/src/main/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt
 ### 修改文件
 
 ```text
-app/src/main/java/com/ai/assistance/operit/data/repository/UIHierarchyManager.kt
+apps/android/src/main/java/com/kiyori/data/repository/UIHierarchyManager.kt
 ```
 
 ### 实施要求

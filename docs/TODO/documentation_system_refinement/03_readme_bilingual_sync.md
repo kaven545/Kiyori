@@ -43,7 +43,7 @@
   一个文档维护小节，并有一处链接锚点不一致。这属于「有依据的纠错与翻译同步」，
   不能只改详细指南：README 是用户的第一入口，缺失项导致英文读者无从知道这些能力存在。
 - 权威来源：`README.md` 对应小节；`docs/user-guide/extensions.md#办公文档套件`；
-  `examples/windows_control/resources/pc_agent/kiyori-pc-agent/README.md`；
+  `extensions/windows_control/resources/pc_agent/kiyori-pc-agent/README.md`；
   `docs/doc-src/dev-core/CONTRIBUTING.md#提交-issue`；
   `docs/doc-src/documentation_guide.md`；`CONTEXT.md` 不变量 12（文件管理显示偏好所有权）。
 - 排版验证：`check_documentation.py --repository . --write-catalogs` 扫描全量文档 0 问题；

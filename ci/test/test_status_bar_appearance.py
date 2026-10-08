@@ -82,7 +82,7 @@ class StatusBarAppearanceTest(unittest.TestCase):
             STATUS_BAR_APPEARANCE_PATH: source + "\nfun writeWindow() { activity.enableEdgeToEdge(style, style) }\n",
         })))
         self.assertTrue(any("duplicate" in error for error in self.check({
-            "app/src/main/java/ExtraWindow.kt": "val extra = KiyoriStatusBarAppearanceState()",
+            "apps/android/src/main/java/ExtraWindow.kt": "val extra = KiyoriStatusBarAppearanceState()",
         })))
 
     def test_missing_owner_and_comment_spoofing_are_rejected(self) -> None:

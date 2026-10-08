@@ -13,24 +13,24 @@ from pathlib import Path
 
 
 LOCALIZATION_PATTERNS = (
-    "app/src/main/res/values/strings.xml",
-    "app/src/main/res/values-*/strings.xml",
-    "app/src/main/res/xml/locales_config.xml",
+    'apps/android/src/main/res/values/strings.xml',
+    "apps/android/src/main/res/values-*/strings.xml",
+    'apps/android/src/main/res/xml/locales_config.xml',
     "tools/localization/**",
 )
-TRANSLATED_STRINGS_PATTERN = "app/src/main/res/values-*/strings.xml"
-LOCALE_CONFIG_PATH = "app/src/main/res/xml/locales_config.xml"
+TRANSLATED_STRINGS_PATTERN = "apps/android/src/main/res/values-*/strings.xml"
+LOCALE_CONFIG_PATH = 'apps/android/src/main/res/xml/locales_config.xml'
 WEB_PATTERNS = (
     ".npmrc",
     "npm-shrinkwrap.json",
     "package-lock.json",
     "package.json",
-    "web-chat/**",
+    "apps/web-chat/**",
 )
 TOOLPKG_PATTERNS = (
     ".npmrc",
-    "app/src/main/assets/packages/**",
-    "examples/**",
+    "apps/android/src/main/assets/packages/**",
+    "extensions/**",
     "package.json",
     "package-lock.json",
     "npm-shrinkwrap.json",
@@ -41,11 +41,11 @@ ANDROID_FULL_PATTERNS = (
     ".github/workflows/android-build.yml",
     ".github/workflows/pr-check.yml",
     ".gitmodules",
-    "app/build.gradle.kts",
+    'apps/android/build.gradle.kts',
     "buildSrc/**",
-    "app/src/main/cpp/**",
-    "build.gradle.kts",
-    "cmake/**",
+    "apps/android/src/main/cpp/**",
+    'build.gradle.kts',
+    "tools/cmake/**",
     "ci/script/download_android_dependencies.sh",
     "ci/script/prepare_android_dependencies.py",
     "ci/script/prepare_mpv_player_dependency.py",
@@ -61,14 +61,14 @@ ANDROID_FULL_PATTERNS = (
     "tools/mihomo_runtime/**",
 )
 ANDROID_MODULE_ROOTS = (
-    "dragonbones",
-    "fbx",
-    "llama",
-    "mmd",
-    "mnn",
-    "quickjs",
-    "showerclient",
-    "terminal",
+    "libraries/dragonbones",
+    "libraries/fbx",
+    "libraries/llama",
+    "libraries/mmd",
+    "libraries/mnn",
+    "libraries/quickjs",
+    "libraries/shower",
+    "libraries/terminal",
 )
 CI_PATTERNS = (
     ".github/actions/**",
@@ -138,7 +138,7 @@ def classify_paths(paths: list[str] | tuple[str, ...]) -> ScopePlan:
     docs = any(path.endswith((".md", ".mdx")) for path in normalized_paths)
     yaml = any(path.endswith((".yml", ".yaml")) for path in normalized_paths)
     ci = any(path_matches(path, CI_PATTERNS) for path in normalized_paths)
-    android_instrumentation = any(path.startswith("app/src/androidTest/") for path in normalized_paths)
+    android_instrumentation = any(path.startswith("apps/android/src/androidTest/") for path in normalized_paths)
 
     android_full = any(
         path_matches(path, ANDROID_FULL_PATTERNS)
@@ -149,7 +149,7 @@ def classify_paths(paths: list[str] | tuple[str, ...]) -> ScopePlan:
     resource_change = False
     android_jvm_change = False
     for path in normalized_paths:
-        if not path.startswith("app/"):
+        if not path.startswith("apps/android/"):
             continue
         if path_matches(path, ANDROID_FULL_PATTERNS):
             continue

@@ -156,7 +156,7 @@ git diff --check
 - 最终 Debug 构建：`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`，
   `BUILD SUCCESSFUL`，`232` 个任务中 `19` 个 executed、`213` 个 up-to-date；
   唯一 launcher 和 player runtime packaging 门禁通过。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，
   `2026-08-21T17:11:48.3777744+08:00`，`472731986` bytes，SHA-256
   `D2561E7F0550F59E5CC22AC1C5AEEAB73F1ADBDE559FAD5737C17020466A1FC0`；
   `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，debuggable。

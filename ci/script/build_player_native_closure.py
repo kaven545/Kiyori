@@ -407,7 +407,7 @@ def write_make_wrapper(workspace: Path, host_bin: Path) -> None:
 
 
 def write_cmake_wrapper(workspace: Path, android_sdk: Path) -> None:
-    cmake_root = android_sdk.resolve() / "cmake" / "3.22.1"
+    cmake_root = android_sdk.resolve() / "tools/cmake" / "3.22.1"
     cmake_executable = cmake_root / "bin" / "cmake.exe"
     cmake_module = cmake_root / "share" / "cmake-3.22" / "Modules" / "CMake.cmake"
     if not cmake_executable.is_file() or not cmake_module.is_file():
@@ -415,7 +415,7 @@ def write_cmake_wrapper(workspace: Path, android_sdk: Path) -> None:
             "Android SDK CMake 3.22.1 is incomplete; expected "
             f"{cmake_executable} and {cmake_module}"
         )
-    shell_wrapper = workspace / "build-tools" / "cmake"
+    shell_wrapper = workspace / "build-tools" / "tools/cmake"
     shell_wrapper.write_text(
         "#!/usr/bin/env bash\n"
         f'exec "{cmake_executable.as_posix()}" "$@"\n',
@@ -595,7 +595,7 @@ fi
             raise RuntimeError("upstream buildall.sh prefix layout changed; inspect before building")
         buildall.write_text(source, encoding="utf-8", newline="\n")
 
-    app_build = workspace / "app" / "build.gradle"
+    app_build = workspace / "apps/android" / "build.gradle"
     app_build_source = app_build.read_text(encoding="utf-8")
     old_android_source_sets = """    buildFeatures {
         buildConfig = true
@@ -619,20 +619,20 @@ fi
     // https://youtrack.jetbrains.com/issue/KT-55947
 """
     if new_android_source_sets not in app_build_source:
-        jni_libs = workspace / "app" / "src" / "main" / "jniLibs"
+        jni_libs = workspace / "apps/android" / "src" / "main" / "jniLibs"
         if jni_libs.is_symlink():
             jni_libs_target = os.readlink(jni_libs).replace("\\", "/")
         elif jni_libs.is_file():
             jni_libs_target = jni_libs.read_text(encoding="utf-8").strip()
         else:
-            raise RuntimeError("upstream app/src/main/jniLibs link changed; inspect before building")
+            raise RuntimeError("upstream apps/android/src/main/jniLibs link changed; inspect before building")
         if jni_libs_target != "libs/":
             raise RuntimeError(
-                "upstream app/src/main/jniLibs target changed: "
+                "upstream apps/android/src/main/jniLibs target changed: "
                 f"expected libs/, got {jni_libs_target}"
             )
         if old_android_source_sets not in app_build_source:
-            raise RuntimeError("upstream app/build.gradle Android block changed; inspect before building")
+            raise RuntimeError("upstream apps/android/build.gradle Android block changed; inspect before building")
         app_build.write_text(
             app_build_source.replace(
                 old_android_source_sets,
@@ -865,11 +865,11 @@ ninja -C $build -j$cores
     mpv_android = workspace / "buildscripts" / "scripts" / "mpv-android.sh"
     mpv_android_source = mpv_android.read_text(encoding="utf-8")
     old_mpv_android_ndk_build = """PREFIX32=$prefix32 PREFIX64=$prefix64 PREFIX_X64=$prefix_x64 PREFIX_X86=$prefix_x86 \\
-ndk-build -C app/src/main -j$cores
+ndk-build -C apps/android/src/main -j$cores
 """
     new_mpv_android_ndk_build = """ndk_build=$(command -v ndk-build.cmd)
 PREFIX32=$prefix32 PREFIX64=$prefix64 PREFIX_X64=$prefix_x64 PREFIX_X86=$prefix_x86 \\
-"$ndk_build" -C app/src/main -j$cores
+"$ndk_build" -C apps/android/src/main -j$cores
 """
     if new_mpv_android_ndk_build not in mpv_android_source:
         if old_mpv_android_ndk_build not in mpv_android_source:
@@ -1307,7 +1307,7 @@ def build_workspace(
             str(android_ndk / "prebuilt" / "windows-x86_64" / "bin"),
             str(Path(os.environ.get("ANDROID_HOME", android_sdk)) / "platform-tools"),
             str(build_tools) if build_tools is not None else "",
-            str(android_sdk / "cmake" / "3.22.1" / "bin"),
+            str(android_sdk / "tools/cmake" / "3.22.1" / "bin"),
             env["PATH"],
         ]
     )
@@ -1330,7 +1330,7 @@ def build_workspace(
         cwd=buildscripts,
         env=env,
     )
-    source_aar = generated / "app" / "build" / "outputs" / "aar" / "app-release.aar"
+    source_aar = generated / "apps/android" / "build" / "outputs" / "aar" / "app-release.aar"
     if not source_aar.is_file():
         raise FileNotFoundError(f"native source build did not produce {source_aar}")
     readelf = find_ndk_llvm_tool(android_ndk, "llvm-readelf")

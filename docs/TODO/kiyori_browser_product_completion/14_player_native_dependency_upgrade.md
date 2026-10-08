@@ -24,16 +24,16 @@ runtime，不增加运行时版本切换。当前工作区已有的播放器代�
 
 ## 当前产品状态与最终目标
 
-当前 `app/libs/` 已完成双 M9 exact-hash promotion：
+当前 `apps/android/libs/` 已完成双 M9 exact-hash promotion：
 
 ```text
-app/libs/mpv-player-arm64.aar
+apps/android/libs/mpv-player-arm64.aar
   mpv      = v0.41.0-dev-g2339eb727
   FFmpeg   = n9.0.1
   Mbed TLS = 3.6.7
   SHA-256  = F52ACA6F35C651BE7AAB55F2EFE6B5F40180D1EBAEB1404CC446470BF8DEB6A4
 
-app/libs/ffmpeg-kit-player-arm64.aar
+apps/android/libs/ffmpeg-kit-player-arm64.aar
   wrapper  = 8.1.7-kiyori-n9.0.1-r6
   FFmpeg   = n9.0.1
   OpenH264 = v2.6.0@652bdb7719f30b52b08e506645a7322ff1b2cc6f + locked runtime patches
@@ -100,7 +100,7 @@ source-lock、toolchain 和输出合同记录在
 
 这个入口只生成并审计 source AAR，不直接修改 product AAR。`prepare_mpv_player_dependency.py`
 先在 `work/player-native-outputs/<profile>/` 生成 thin candidate；promotion 必须提供精确候选哈希，
-并在复制前、`app/libs` 同目录临时文件和最终产品文件三个阶段执行统一 thin closure 审计。成对
+并在复制前、`apps/android/libs` 同目录临时文件和最终产品文件三个阶段执行统一 thin closure 审计。成对
 promotion 合同只接受固定 `m9_ffmpeg_major_candidate` 及两份精确产品哈希，禁止单栈替换。
 `work/` 只保存恢复和构建产物，不进入 Git。
 
@@ -210,7 +210,7 @@ M9 不在 M8 上替换单个 `.so`。它已经从源码完整重建：
 
 ### 已确认事实
 
-- 本轮开始时 `app/libs/ffmpeg-kit-player-arm64.aar` 是 wrapper `8.1.7-kiyori-n9.0.1-r3`、
+- 本轮开始时 `apps/android/libs/ffmpeg-kit-player-arm64.aar` 是 wrapper `8.1.7-kiyori-n9.0.1-r3`、
   FFmpeg `n9.0.1`、OpenH264 `v2.6.0`；现场问题不是 FFmpeg major 或编码器缺失。当前选入产品已是
   r6：r4 增加 Binder 根因补丁，r5 继续增加 FFprobe 私有 JSON、HarfBuzz/`drawtext`，r6 增加
   capability stdout、profile `578`、Shell 词法校验、GPL/`eq`/`boxblur` 和精确 GPLv3 notice。

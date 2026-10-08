@@ -10,11 +10,11 @@ last_reviewed: 2026-08-09
 
 本目录原有正文属于 Operit 启动合同，已经停止作为 Kiyori 产品文案依据。当前权威实现为：
 
-- `app/src/main/res/values/strings.xml` 中的
+- `apps/android/src/main/res/values/strings.xml` 中的
   `kiyori_onboarding_user_agreement_*`
-- `app/src/main/res/values/strings.xml` 中的
+- `apps/android/src/main/res/values/strings.xml` 中的
   `kiyori_onboarding_privacy_policy_*`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/KiyoriAgreementScreen.kt`
+- `apps/android/src/main/java/com/kiyori/feature/agreement/screens/KiyoriAgreementScreen.kt`
 
 当前中文协议版本为 `2026-08-09-r3`。用户协议与隐私政策是两份独立文档；首次启动不记录
 打开状态、阅读进度或滚动位置，只由“我已阅读并同意”复选框控制“同意并继续”按钮。

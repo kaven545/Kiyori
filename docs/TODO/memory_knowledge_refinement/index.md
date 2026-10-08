@@ -45,7 +45,7 @@ status: verification_pending
 .\gradlew.bat :app:testDebugUnitTest --tests '*MemoryDiaryPolicyTest' --tests '*MemoryLibraryPolicyTest' --tests '*MemoryUiPolicyTest' --tests '*MemoryExportCompatibilityTest' --tests '*MemoryRepositoryCompatibilityTest' --tests '*MemoryObjectBoxCompatibilityTest' :app:assembleDebug --no-daemon --console=plain
 .\.venv\Scripts\python.exe -B ci/script/check_documentation.py --repository . --base bb1bcfb5d
 .\.venv\Scripts\python.exe -B ci/script/check_formal_readiness.py --repository . --require-main
-.\node_modules\.bin\tsc.cmd --noEmit --skipLibCheck --target ES2020 examples/types/memory.d.ts examples/types/results.d.ts
+.\node_modules\.bin\tsc.cmd --noEmit --skipLibCheck --target ES2020 extensions/types/memory.d.ts extensions/types/results.d.ts
 ```
 
 - 新增 `MemoryDiaryPolicyTest` 9 项：旧纯文本落入开篇、追加保留全部历史、完结由末节推导、
@@ -62,7 +62,7 @@ status: verification_pending
 ### Debug 产物
 
 2026-09-15 最终串行 `:app:assembleDebug` 成功，用时 5 分 54 秒。
-标准路径 `app/build/outputs/apk/debug/app-debug.apk`，487,148,155 字节。
+标准路径 `apps/android/build/outputs/apk/debug/app-debug.apk`，487,148,155 字节。
 
 SHA-256：`28810c1d583eb04e66c847a0237ffe60b38e396058738aec98141d93fae5d1b8`。
 产物信息只描述该次构建，不代表设备或远端 CI 验收。
@@ -135,7 +135,7 @@ D4 自环未校验、D5 空匹配移动报失败），本轮把报告结论当�
 - 未安装或操作设备。真机视觉、手势、TalkBack、键盘、大字体和横屏保持 `verification_pending`。
 - 最终 `:app:assembleDebug --no-daemon --console=plain` 成功，43 秒、238 任务（23 执行）；
   单启动器、脚本代理与播放器打包检查通过。最终 APK 包含本轮图谱选择失效修复。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-15 03:29:59 +08:00，487117295 字节；
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-15 03:29:59 +08:00，487117295 字节；
   `com.kiyori` / `0.1.0` / code 45，min SDK 26、target SDK 34、`arm64-v8a`。
   SHA-256：`A099DCCF3ED222DFA48FA2B126A8AB2ECF474CCC79BD4ACAFD5142E1BBD6AED9`。
   `apksigner verify --verbose` v2 有效、1 个签名者；`zipalign -c -P 16 4` 通过。
@@ -172,7 +172,7 @@ D4 自环未校验、D5 空匹配移动报失败），本轮把报告结论当�
   Debug 单启动器与脚本代理/播放器打包检查通过。最后的空文件夹入口与导入恢复调整包含在最终 APK 中。
 - `check_documentation.py --repository . --base 11f12ee8476bc369e9b5b2adf1b8aeb0053216b0` 检查 525 文件、0 问题；
   `check_formal_readiness.py --repository . --require-main` 通过。中英文记忆库资源 87 键一致，21 文件精确允许清单审计通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，生成于 02:46:36 +08:00，487117295 字节；
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，生成于 02:46:36 +08:00，487117295 字节；
   `com.kiyori` / `0.1.0` / code 45，min SDK 26、target SDK 34，`arm64-v8a`。
 - SHA-256：`097A47A8C7E9B3AFB6AB3131C56EEE282EBB88B5333EE4C6E23A063F2C3E02E4`；
   `apksigner verify --verbose` v2 有效、1 个签名者；`zipalign -c -P 16 4` 通过。
@@ -241,7 +241,7 @@ Repository 覆盖 260 条记忆/130 个区块的跨批统计、新建编辑与�
 曾发现缺失 TextButton 导入和测试桩问题，均已修复并由最终整轮通过覆盖；未禁用检查。
 文档检查 525 文件、0 问题；TypeScript 声明检查和正式开发准备检查通过。
 精确交付清单 42 个文件，旧 schema 属性保持，无异常大文件或高置信凭据命中；
-测试解包的桌面 ObjectBox JNI 已明确忽略，不进入交付。`terminal` 无修改，远端 main 无分歧。
+测试解包的桌面 ObjectBox JNI 已明确忽略，不进入交付。`libraries/terminal` 无修改，远端 main 无分歧。
 
 设备旧库覆盖安装、视觉/Back/键盘/无障碍、真实模型效果和大规模库性能保持待验证。
 
@@ -251,7 +251,7 @@ Repository 覆盖 260 条记忆/130 个区块的跨批统计、新建编辑与�
 .\gradlew.bat :app:testDebugUnitTest --tests '*MemoryObjectBoxCompatibilityTest' --tests '*MemoryRepositoryCompatibilityTest' --tests '*MemoryLibraryPolicyTest' --tests '*MemoryExportCompatibilityTest' --tests '*MemoryAnalysisProtocolTest' --tests '*ChatMemoryWindowPlannerTest' --tests '*VectorIndexPersistenceTest' --no-daemon --console=plain
 .\.venv\Scripts\python.exe -B ci/script/check_documentation.py --repository . --base 5823c60ab39de48e8b198f38e0433db657c131b4
 .\.venv\Scripts\python.exe -B ci/script/check_formal_readiness.py --repository . --require-main
-.\node_modules\.bin\tsc.cmd --noEmit --skipLibCheck --target ES2020 examples/types/memory.d.ts examples/types/results.d.ts
+.\node_modules\.bin\tsc.cmd --noEmit --skipLibCheck --target ES2020 extensions/types/memory.d.ts extensions/types/results.d.ts
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
@@ -260,7 +260,7 @@ Repository 覆盖 260 条记忆/130 个区块的跨批统计、新建编辑与�
 ### Debug 产物
 
 2026-09-15 最终串行 `:app:assembleDebug` 成功，用时 1 分 15 秒。
-标准路径 `app/build/outputs/apk/debug/app-debug.apk`，487,100,891 字节；
+标准路径 `apps/android/build/outputs/apk/debug/app-debug.apk`，487,100,891 字节；
 `com.kiyori`、`versionCode=45`、`versionName=0.1.0`、min SDK 26、target SDK 34、`arm64-v8a`。
 
 SHA-256：`F29C1BC0232E4AACF17FDE62B9D405876D37DC9CD10D0DC2606D3FED45060AC9`。
@@ -283,7 +283,7 @@ SHA-256：`F29C1BC0232E4AACF17FDE62B9D405876D37DC9CD10D0DC2606D3FED45060AC9`。
 - `FileManagerPreferencesTest` 中一条断言按新的排序作用域契约重写：全局默认现在会作用到没有局部覆盖的目录，快捷排序写的是当前路径的覆盖而非全局值。
 - `:app:lintDebug` 失败，唯一未过项为 `MissingTranslation`（104 条，全部位于 `memory_library.xml`）。
   该模块自建库起只提供 `values` 与 `values-en`，缺 es/id/ko/ms/pt；基线提交 `219043fbd` 的文件构成相同，
-  且 `library_memories` 等 key 不在 `app/lint-baseline.xml` 中，因此 **基线同样无法通过 lintDebug**，本轮未引入该失败。
+  且 `library_memories` 等 key 不在 `apps/android/lint-baseline.xml` 中，因此 **基线同样无法通过 lintDebug**，本轮未引入该失败。
   其中 87 条为既有 key，17 条为本轮新增 key（沿用该模块既有的 zh+en 约定）。
   本轮修复了唯一一条可归因于本次改动的 lint 错误（`LocalContextGetResourceValueCall`）。
 - 未运行：Release 构建、APK 打包签名、设备安装、真机视觉/IME/手势验证、真实模型的 Tool 调用。

@@ -14,10 +14,10 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-OWNER = Path('app/src/main/java/com/kiyori/design/theme/KiyoriIconColors.kt')
+OWNER = Path('apps/android/src/main/java/com/kiyori/design/theme/KiyoriIconColors.kt')
 REPORT = Path('docs/TODO/icon_color_refinement/icon_inventory.csv')
-WEB = Path('web-chat/src/ui/features/chat/util/iconPalette.ts')
-CSS = Path('web-chat/src/ui/features/chat/util/styles/icon-palette.css')
+WEB = Path('apps/web-chat/src/ui/features/chat/util/iconPalette.ts')
+CSS = Path('apps/web-chat/src/ui/features/chat/util/styles/icon-palette.css')
 MATERIAL = re.compile(r'Icons\.(?:AutoMirrored\.)?(?:Default|Filled|Outlined|Rounded|Sharp|TwoTone)\.(\w+)')
 
 
@@ -49,12 +49,12 @@ def inventory(roles):
     # The terminal is a separately owned runtime, recorded but never modified by this tool.
     terminal = ROOT / 'terminal'
     if (terminal / '.git').exists():
-        files += [(terminal / p, 'terminal/' + p) for p in tracked_files(terminal, False)]
+        files += [(terminal / p, 'libraries/terminal/' + p) for p in tracked_files(terminal, False)]
     rows = []
     missing = set()
     for path, relative in files:
         native = '/src/main/' in relative and '/assets/templates/' not in relative
-        web = relative.startswith('web-chat/src/')
+        web = relative.startswith('apps/web-chat/src/')
         if not path.is_file() or not (native or web):
             continue
         if path.suffix.lower() in {'.png', '.webp', '.jpg', '.svg', '.ico', '.xml'} and (
@@ -84,7 +84,7 @@ def inventory(roles):
                         continue
                     name = match[1]
                     role = roles.get(name)
-                    if role is None and not relative.startswith('terminal/'):
+                    if role is None and not relative.startswith('libraries/terminal/'):
                         missing.add(name)
                     rows.append(['material', name, relative, line_number, role or 'MODULE_OWNED',
                                  'identity on neutral surfaces; explicit state/content tint preserved'])

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from check_output import Diagnostic, report
 
 
-RESOURCE_ROOT = "app/src/main/res"
+RESOURCE_ROOT = "apps/android/src/main/res"
 LOCALE_CONFIG_PATH = f"{RESOURCE_ROOT}/xml/locales_config.xml"
 ANDROID_NAME = "{http://schemas.android.com/apk/res/android}name"
 ANDROID_DEFAULT_LOCALE = "{http://schemas.android.com/apk/res/android}defaultLocale"

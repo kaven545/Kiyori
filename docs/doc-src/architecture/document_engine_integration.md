@@ -222,7 +222,7 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 
 ### 已编译的 C API 与 JNI 原语
 
-`app/src/main/cpp/office/office_session` 使用固定上游 C ABI，`office_jni` 编译为
+`apps/android/src/main/cpp/office/office_session` 使用固定上游 C ABI，`office_jni` 编译为
 `libkiyori_office_bridge.so`；`DocumentOfficeNativeBridge` 只声明这些原语，UI 经 Workspace 与 Engine 调用，
 `DocumentOfficeNativeBackend` 已实现打开、描述、绘制、失效同步、保存和回读适配。
 真实 LOK 核心已进入显式候选包；桥接编译与候选打包不证明设备可用。
@@ -331,7 +331,7 @@ Workspace 将打开错误绑定当前文档，Reader 在失败画布持续提供
 来自现有播放器 AAR，办公包不复制第二份。Gradle `PrepareOfficeRuntimeTask` 再校验清单、
 固定补丁、摘要与额外文件，只向其生成目录发布输入。全部 Variant 必须消费该任务，运行时目录依次读取
 `-Pkiyori.office.runtimeDirectory=<目录>`、本机 `local.properties` 中同名键和约定路径
-`app/libs/office-runtime-arm64`。缺失或损坏在构建时失败，不再生成缺少核心与资源的候选包；
+`apps/android/libs/office-runtime-arm64`。缺失或损坏在构建时失败，不再生成缺少核心与资源的候选包；
 不会自动下载、换引擎或重编核心。本机和 CI 必须预先按原生构建入口准备同一锁定版本的产物。
 最终 APK 必须运行 `audit_apk.py` 核对实际库、资源、清单与压缩方式。具体入口见原生构建 README。
 

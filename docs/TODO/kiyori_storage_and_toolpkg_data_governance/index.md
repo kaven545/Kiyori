@@ -80,13 +80,13 @@ AppContent IME/当前页标记；参考 Operit `f323d6c50fa661837fad06d461846286
 
 验证（2026-09-11 Asia/Shanghai）：路径/符号链接、偏好提交回滚、并发调用上下文共 18 项 Kotlin
 测试通过；Office/Bilibili/真实 JS 宿主 72 项、终端输入/Office 控制台/浏览器 30 项通过，
-真实 WSL PTY 12 项通过且无跳过。`tsc --noEmit -p examples/tsconfig.json` 与
+真实 WSL PTY 12 项通过且无跳过。`tsc --noEmit -p extensions/tsconfig.json` 与
 `tsc -p tools/compose_dsl/tsconfig.contracts.json` 通过；旧 Java 桥接递归声明展开导致包链索引
 消失的问题以递归接口修正，不增加 `any` 或断言。Office 与 Bilibili 类型检查/构建通过，
 生成分发文件与源码资产同步。
 
 Debug 构建 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过；
-`app/build/outputs/apk/debug/app-debug.apk` 为 487,787,852 bytes，SHA-256
+`apps/android/build/outputs/apk/debug/app-debug.apk` 为 487,787,852 bytes，SHA-256
 `9c2b035e22caa1eefe33da57547203267af3198bbccd4baea60fb4d3c98c9f74`。
 已核对 `com.kiyori / 45 / 0.1.0` 以及 APK 内 `code_runner.js`、Office runtime、Bilibili
 bundle 与工作区逐字节一致。没有安装 APK、修改设备权限或执行真实下载。
@@ -120,16 +120,16 @@ bundle 与工作区逐字节一致。没有安装 APK、修改设备权限或执
 `ConversationAuditMarkdownRendererTest` 与 `packTool` 契约测试共 100 项全部通过；
 `office_suite`/`bilibili_toolkit`/`terminal_input` 71 项与 PTY `code_runner_python` 12 项通过；
 `bilibili_host_runtime`、`office_console`、`browser_development` 追加 20 项通过（合计 91 项）；
-`examples/code_runner.js` 与 `app/src/main/assets/packages/code_runner.js` 逐字节一致。
-`examples/bilibili_toolkit/dist` 原先漏掉了 `build.mjs` 重编译，CI 的
-`git diff --exit-code -- examples/bilibili_toolkit/dist` 会失败；已重新生成并核对包内
+`extensions/code_runner.js` 与 `apps/android/src/main/assets/packages/code_runner.js` 逐字节一致。
+`extensions/bilibili_toolkit/dist` 原先漏掉了 `build.mjs` 重编译，CI 的
+`git diff --exit-code -- extensions/bilibili_toolkit/dist` 会失败；已重新生成并核对包内
 `dist/packages/bilibili.js` 与工作区逐字节一致。`./gradlew.bat :app:assembleDebug --no-daemon
---console=plain` 成功，2026-09-11 21:04:17 UTC+8 的 `app/build/outputs/apk/debug/app-debug.apk`
+--console=plain` 成功，2026-09-11 21:04:17 UTC+8 的 `apps/android/build/outputs/apk/debug/app-debug.apk`
 为 495,731,084 bytes，SHA-256
 `89efbfc3e66ade2a73604d6dd1b36d8d1c257aaa2b00d0fc62eebfe0cb1bb30d`；包内
 `assets/packages/code_runner.js`（70,272 bytes）与 `bilibili_toolkit.toolpkg` 内
 `dist/packages/bilibili.js`（78,199 bytes）均与工作区一致，`office_suite.toolpkg` 为 267,152 bytes。
-`tsc -p examples/tsconfig.json` 仍失败于既有 `examples/java_bridge.ts` 类型声明冲突；
+`tsc -p extensions/tsconfig.json` 仍失败于既有 `extensions/java_bridge.ts` 类型声明冲突；
 该文件不在本轮改动范围，未在本次修复。
 
 ## 当前存储布局

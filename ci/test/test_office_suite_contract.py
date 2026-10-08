@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PACKAGE_ROOT = REPO_ROOT / "examples" / "office_suite"
+PACKAGE_ROOT = REPO_ROOT / "extensions" / "office_suite"
 RUNTIME_ROOT = PACKAGE_ROOT / "resources" / "runtime"
 SPEC_FILE = PACKAGE_ROOT / "spec" / "tools.json"
 MANIFEST_FILE = PACKAGE_ROOT / "manifest.json"

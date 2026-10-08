@@ -77,7 +77,7 @@ document 的完成回调只执行一次；UA 设置在下一次明确导航中�
   原有设置保存后的活动 session reload 语义保持不变。
 - 定向 JVM、`git diff --check`、`check_formal_readiness.py --require-main`、
   `check_fresh_clone.py` 和 `:app:assembleDebug --no-daemon --console=plain` 均通过。
-  Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，512,626,322 bytes，SHA-256
+  Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，512,626,322 bytes，SHA-256
   `8C7C6142AB42F4F57CBB7135A765F1D878B03B7AB5B06EABC98BD1E612E64E31`；包身份、V2 签名和
   16 KiB ZIP 对齐均已核验。真实 provider、Bilibili、滚动/缩放、UA 检测和长期 PSS 仍待目标
   设备验证。

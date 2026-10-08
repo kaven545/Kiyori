@@ -2,9 +2,9 @@
 
 ## 范围与计划
 
-- 修复 `web-chat/package-lock.json` 中 `browserslist` 与 `postcss` 的传递依赖告警。
+- 修复 `apps/web-chat/package-lock.json` 中 `browserslist` 与 `postcss` 的传递依赖告警。
 - 将 `tools/mcp_bridge` 的直接 `uuid` 依赖升级到首个修复版本，并重新生成 Android bridge bundle。
-- 不修改引导页、terminal 子模块或无关依赖。
+- 不修改引导页、libraries/terminal 子模块或无关依赖。
 
 ## 验收
 

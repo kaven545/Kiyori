@@ -26,7 +26,7 @@
 2026-09-10 后续交付：本页下方各轮“不提交、不推送”保留其历史授权含义；此次用户明确授权全部提交推送，已有 code_runner/grep 改动纳入[对话详情全面优化](../ai_chat_experience_refinement/index.md)统一复核与交付，最终 APK 和现场边界以该轮记录为准。
 
 - 目标：修复 `/root/build_final.py` 被 Android native grep 错误解释的问题，闭合 `grep_code`、`grep_context` 和后续读取的路径空间。
-- 基线：父仓库 `main / 9504b5538`；已有 Python code_runner 代码、资产、测试与文档改动保持。本轮不提交、不推送、不操作设备、不修改 terminal 子模块。
+- 基线：父仓库 `main / 9504b5538`；已有 Python code_runner 代码、资产、测试与文档改动保持。本轮不提交、不推送、不操作设备、不修改 libraries/terminal 子模块。
 - 根因：`LinuxFileSystemTools.grepCode` 把原始 Linux 路径交给 Android JNI；`runGrepCodeBatch` 虽接收 `environment`，调用 native 时未使用它。
 - 方案：复用 `PRootMountMapping`，区分搜索用宿主路径和结果用 guest 路径；规范化 `~/`、斜杠、`.`/`..`，补齐环境、存在性与访问检查。单文件上下文搜索不再经父目录加文件名 glob。
 - 边界：不新增搜索引擎或自动环境切换。SSH native 搜索当前不支持，明确报告并提示读取/对应 SSH 终端，防止搜索本机同名内容。符号链接、真实挂载及 Android UI 调用仍需现场验收。
@@ -35,20 +35,20 @@
 
 本地验证证据：
 
-- `cargo +1.88.0 test --manifest-path tools/native_ripgrep/Cargo.toml --locked --target-dir app/build/nativeRipgrepHostTests`：6 项通过，0 失败、0 忽略；真实读写宿主临时夹具，覆盖映射后文件、目录、glob、正则错误、二进制和结果上限，未执行 Android JNI。
+- `cargo +1.88.0 test --manifest-path tools/native_ripgrep/Cargo.toml --locked --target-dir apps/android/build/nativeRipgrepHostTests`：6 项通过，0 失败、0 忽略；真实读写宿主临时夹具，覆盖映射后文件、目录、glob、正则错误、二进制和结果上限，未执行 Android JNI。
 - `gradlew.bat :app:testDebugUnitTest --tests com.ai.assistance.operit.util.ripgrep.NativeGrepTargetTest --no-daemon --console=plain`：10 项通过，0 失败、0 错误、0 跳过；构建 2 分 10 秒。路径转换和结果还原使用纯 JVM 测试，真实 PRoot 挂载另行验收。
-- 正式开发准备检查通过；文档检查 512 文件、0 问题；`git diff --check` 通过，terminal 工作区干净。
-- 最终 `gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过，2 分 53 秒，238 tasks（31 executed / 207 up-to-date）。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`480231700` bytes，SHA-256 `90C04BB5483087FF9753EA1CA8BE65D9040AD37EA6C62206BF7B5B1A7E0132B9`。
+- 正式开发准备检查通过；文档检查 512 文件、0 问题；`git diff --check` 通过，libraries/terminal 工作区干净。
+- 最终 `gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过，2 分 53 秒，238 tasks（31 executed / 207 up-to-date）。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`480231700` bytes，SHA-256 `90C04BB5483087FF9753EA1CA8BE65D9040AD37EA6C62206BF7B5B1A7E0132B9`。
 - APK 标识为 `com.kiyori / 45 / 0.1.0`，min SDK 26、target SDK 34，仅 `arm64-v8a`；V2 单 signer 验证通过。包内 `liboperit_ripgrep.so` 为 AArch64 ELF，已有 `code_runner.js` 与生产源码资产逐字节一致。
 - 未安装 APK、未操作设备或连接远端；原始调用、PRoot 挂载和符号链接现场保持 `verification_pending`。下一步在目标设备使用 `path=/root/build_final.py, environment=linux` 复测，并核对命中路径可用于后续读取。
 
 ## Python 复杂代码与终端等待排查（2026-09-10）
 
 状态：本地修复、回归与 Debug APK 已完成；原始调用及 Android/proot 现场为 `verification_pending`。
-基线父仓库 `9504b5538`、terminal `3a5f22da`，开始时两个工作区干净；本轮不提交、不推送。
+基线父仓库 `9504b5538`、libraries/terminal `3a5f22da`，开始时两个工作区干净；本轮不提交、不推送。
 
 - 目标：用真实 Bash/PTY 和 Python 复核复杂引号、长源码、输入等待、参数解析及失败后复用，修复已确认缺陷。
-- 范围：`examples/code_runner.ts`、对应生成 JS/生产资产、定向行为测试和平台契约。保留唯一 TerminalManager、可见会话、持久 venv 与文件路径语义；不提交推送、不操作设备、不更换执行器。
+- 范围：`extensions/code_runner.ts`、对应生成 JS/生产资产、定向行为测试和平台契约。保留唯一 TerminalManager、可见会话、持久 venv 与文件路径语义；不提交推送、不操作设备、不更换执行器。
 - 计划：生产资产行为回归 → 根因修复 → 参数/源码/退出码/清理反向审查 → TypeScript 与相关测试 → 串行 Debug APK 及资产核验。
 - 已核对：当前 `run_python` 已经先写 `.py` 再运行，终端已有 ANSI-C payload 编码；不能把任意引号问题直接归因于 `python -c`。`python_flags` 原样拼接、Python 继承 PTY 输入、`hasError` 检查普通输出需要行为验证。
 - 风险与回滚：非交互输入和解释器选项需明确契约；测试需区别本地 PTY 与 Android/proot。源码可按本轮精确差异回滚，设备现场结果保留 `verification_pending`。
@@ -63,13 +63,13 @@
 
 ### 本地验证证据（2026-09-10）
 
-- `node node_modules/typescript/bin/tsc -p examples/tsconfig.json --noEmit --pretty false` 通过；按同一 tsconfig 单独生成 code_runner JS，未批量改写其他脚本。
+- `node node_modules/typescript/bin/tsc -p extensions/tsconfig.json --noEmit --pretty false` 通过；按同一 tsconfig 单独生成 code_runner JS，未批量改写其他脚本。
 - 设置 `KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04` 后，`node --test tools/example_packages/code_runner_python.test.mjs tools/example_packages/terminal_input.test.mjs`：20 项通过、0 失败、0 跳过。11 项新测试执行生产 JS 与真实 Bash/PTY/Python；仅 mock pip 就绪探针，超时夹具缩短为 2 秒，不代表实际 Android 120 秒时限实测。
 - `.venv/Scripts/python.exe -B -m unittest ci.test.test_toolpkg_sync`：15 项通过。
 - `:terminal:testDebugUnitTest --tests com.ai.assistance.operit.terminal.CommandEnvelopePtyTest --no-daemon --console=plain`：1 项通过、0 跳过，直接使用生产 Kotlin 编码器验证真实 Readline、长输入、退出码、Ctrl+C 和会话复用。
-- 正式开发准备检查通过；文档检查 512 文件、0 问题；父仓与 terminal 的差异空白检查通过。
-- 串行 `:app:assembleDebug --no-daemon --console=plain` 通过，41 秒、238 tasks。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`477365123` bytes，SHA-256 `e223f6ee5b9ae178f2d10dbee5338d67709f8cf487009d9a734803fa22aa14b5`；包名 `com.kiyori`、版本 `45 / 0.1.0`、仅 `arm64-v8a`，V2 单 signer 验证通过。
-- APK 内 `assets/packages/code_runner.js` 与 `examples/code_runner.js`、生产源码资产逐字节一致，脚本 SHA-256 `9161b8934518d58c96f6665a2a8015e167fa3eaf458e3774221e8731afd251f1`。
+- 正式开发准备检查通过；文档检查 512 文件、0 问题；父仓与 libraries/terminal 的差异空白检查通过。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 通过，41 秒、238 tasks。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`477365123` bytes，SHA-256 `e223f6ee5b9ae178f2d10dbee5338d67709f8cf487009d9a734803fa22aa14b5`；包名 `com.kiyori`、版本 `45 / 0.1.0`、仅 `arm64-v8a`，V2 单 signer 验证通过。
+- APK 内 `assets/packages/code_runner.js` 与 `extensions/code_runner.js`、生产源码资产逐字节一致，脚本 SHA-256 `9161b8934518d58c96f6665a2a8015e167fa3eaf458e3774221e8731afd251f1`。
 
 下一验收点：保留原始 `script/python_flags/script_args`，在目标 Android/proot 上用该调用及
 `input()`、执行报错、超时后继续调用复测。不操作设备、不以本地夹具替代用户现场问题闭环，
@@ -78,14 +78,14 @@
 ## 环境识别、安装闭环与 SSH 一致性（2026-09-09）
 
 状态：代码、本地验证与 Debug APK 已完成；Android/proot 和真实 SSH 为 `verification_pending`。
-基线父仓库 `5fd93e9`、terminal `87cbe3c`；已有对话统计改动单独审查提交。
+基线父仓库 `5fd93e9`、libraries/terminal `87cbe3c`；已有对话统计改动单独审查提交。
 
 - 目标：修复 Node/npm 误判，提供有界、可刷新且带路径/版本的检测；明确本地与 SSH 目标、系统与安装能力，安装绑定检测身份并在失败时停止。
 - 设计：区分安装目标版本与运行兼容性；复用 TerminalManager/provider 和可见 PTY，批量探测各工具独立限时；安装前检查系统、架构和权限，安装后真实执行及 TypeScript 编译，不以版本输出替代完整就绪。
 - 范围：终端环境合同、SetupScreen、SSH 执行和安装协调路径、相关测试与正式契约。保持已有入口、唯一导航 owner、rootfs、AIDL 和持久化格式；不操作设备或真实 SSH 主机。
 - 风险：用户自装工具/PATH、部分安装、网络失败、SSH 断开或身份切换、非 root/非 Debian 主机、pnpm 原生安装脚本及 TypeScript 7 硬链接路径。
 - 计划：源码与官方输入核实 → 检测和安装实现 → Bash/JVM 回归 → 串行 Debug APK → 精确清单审查与子模块优先提交推送。Git 基线可用于回滚源码，安装不删除用户文件或整机升级。
-- 验收：terminal 单元与真实 Bash 测试、父仓库构建和最终 APK、文档及候选提交核验；Android/proot、真实 SSH 和用户交互保留 `verification_pending`。
+- 验收：libraries/terminal 单元与真实 Bash 测试、父仓库构建和最终 APK、文档及候选提交核验；Android/proot、真实 SSH 和用户交互保留 `verification_pending`。
 
 官方核实：2026-09-09 Node 官方 `dist/index.json` 的 Node `24.20.0` 随附 npm `11.19.0`；
 `SHASUMS256.txt` 确认 arm64/x64 归档。npm registry 的 pnpm `12.3.4` 使用
@@ -94,14 +94,14 @@
 
 ### 实现与验证证据
 
-- terminal `88681c2d3c7bab2aec093b7b85f0451de85fc64e` 已推送 `origin/main`。共享工具链检测接收兼容 Node 与独立 npm；pnpm 原生入口、copy 配置和 TypeScript 实际编译/Node 运行共同作为就绪条件。安装完成持久化并激活 PATH；安装子 Shell 的失败不会被外层 `&&` 吞掉。
+- libraries/terminal `88681c2d3c7bab2aec093b7b85f0451de85fc64e` 已推送 `origin/main`。共享工具链检测接收兼容 Node 与独立 npm；pnpm 原生入口、copy 配置和 TypeScript 实际编译/Node 运行共同作为就绪条件。安装完成持久化并激活 PATH；安装子 Shell 的失败不会被外层 `&&` 吞掉。
 - 页面展示实际 provider、用户/主机/HOME/架构、工具路径与诊断；4 项一批，每项 8 秒加 1 秒终止宽限，失败或不完整帧不冒充未安装。可刷新，未就绪项可配置，所选项目或必要依赖的未知状态阻止安装，其他项的超时不阻止已确认选择。
 - 安装仅处理选择及依赖，不整机升级、不清缓存、不重写无关全局源；Node arm64/x64 官方摘要与 staging 执行校验通过后激活。每一步比对目标身份，SSH 远端负责就绪信号，断线不得进入本地 Shell；SSH hidden exec 输出有界、取消和异常均释放 channel。
 - `:terminal:testDebugUnitTest`：68 项通过、0 失败、0 跳过；启用 `KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04` 与 `KIYORI_ENV_INSTALL_SMOKE=1`。真实 Bash 覆盖 npm 12.0.2 的 PATH/shebang、pnpm 占位入口、TS 版本成功但编译失败、单项超时、目标错配、下载失败停止与临时目录清理。
 - 隔离 WSL x64 临时 HOME 从官方归档安装 Node `24.20.0`，npm `11.19.0`、pnpm `12.3.4`、TypeScript `7.0.2`；全局编译和 pnpm 项目编译/Node 运行通过，错误代码确实产生 `TS2322`，日志确认依赖使用 copy。临时 HOME 自动清理，不修改开发机全局工具链。
 - 已有统计改动的 `GenerationSpeedTrackerTest`、`TokenStatisticsDelegateTest`、`ChatStatisticsFormatterTest` 合计 12 项通过。正式开发准备检查通过，文档检查 498 文件、0 问题；差异、精确暂存范围、普通文件模式、异常大文件和高置信密钥检查通过。
-- 串行 `:app:assembleDebug --no-daemon --console=plain` 通过（238 tasks）；APK `app/build/outputs/apk/debug/app-debug.apk` 为 `483933911` bytes，SHA-256 `297EB4379607639D8D4D7824878953C43D1225C311D123D0AAEC428320BCD0D4`。包名 `com.kiyori`、版本 `45 / 0.1.0`，仅 `arm64-v8a`，唯一 launcher；V2 单 signer 与 16 KB ZIP 对齐验证通过。
-- 2026-09-09 实时 GitHub API 显示父仓与 terminal 均为 `public`、`fork=false`、默认 `main`；文档中旧 private 说明已纠正，产品仍未发行。父仓候选克隆与远端对账在最终提交后执行。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 通过（238 tasks）；APK `apps/android/build/outputs/apk/debug/app-debug.apk` 为 `483933911` bytes，SHA-256 `297EB4379607639D8D4D7824878953C43D1225C311D123D0AAEC428320BCD0D4`。包名 `com.kiyori`、版本 `45 / 0.1.0`，仅 `arm64-v8a`，唯一 launcher；V2 单 signer 与 16 KB ZIP 对齐验证通过。
+- 2026-09-09 实时 GitHub API 显示父仓与 libraries/terminal 均为 `public`、`fork=false`、默认 `main`；文档中旧 private 说明已纠正，产品仍未发行。父仓候选克隆与远端对账在最终提交后执行。
 
 现场验收仍需：目标 ARM64/proot 的旧环境重检与全新安装、弱网中断后重新配置、连续进出配置页、
 SSH 的 NVM/PATH、root/免交互 sudo/无权限主机，以及安装中断线不会在本地继续。
@@ -133,8 +133,8 @@ SSH 检测不复制 PTY 临时 export、别名或项目虚拟环境；项目级 
 ### 本轮实现与验证
 
 - `TerminalScreen` 已移除内部 `NavHost`/`NavController`，以 `activeRoute` 作为唯一同步可见页面 owner；环境配置与右侧设置均先由 `TerminalHome.prepareForNavigation()` 清理焦点/IME，再提交目标 route。设置页返回不会修改首次启动偏好，环境配置页返回/安装完成继续确认配置完成。
-- terminal 子模块提交 `9073eab` 已推送 `origin/main`；`:terminal:testDebugUnitTest` 通过（18 actionable tasks，5 executed），terminal `git diff --check` 通过。
-- 父仓库 `:app:assembleDebug --no-daemon --console=plain` 通过（235 actionable tasks，30 executed）；Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `512626322` bytes，SHA-256 `7286BC5034F283CBF5440952F2E2FB62C7D9006B90570606B77E347D31B19471`。
+- libraries/terminal 子模块提交 `9073eab` 已推送 `origin/main`；`:terminal:testDebugUnitTest` 通过（18 actionable tasks，5 executed），libraries/terminal `git diff --check` 通过。
+- 父仓库 `:app:assembleDebug --no-daemon --console=plain` 通过（235 actionable tasks，30 executed）；Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `512626322` bytes，SHA-256 `7286BC5034F283CBF5440952F2E2FB62C7D9006B90570606B77E347D31B19471`。
 - 正式开发准备检查通过；候选 revision 的 Markdown 链接检查和父仓库最终 ref 对账在提交后执行。目标 Android 设备上的连续快速点击、设置按钮命中、SurfaceView 合成、输入法及 Ubuntu 实际安装仍为 `verification_pending`。
 
 ## 环境配置版本与首帧导航稳定性（2026-09-06）
@@ -172,7 +172,7 @@ SSH 检测不复制 PTY 临时 export、别名或项目虚拟环境；项目级 
 3. 删除全屏终端 `AndroidView` 的首帧自动 `requestFocus`，在 `CanvasTerminalView.release()` 和 Compose
    `onRelease` 清理焦点、输入连接和软键盘，保留用户点击终端时的正常输入行为。
 4. 补充纯函数/源码合同测试，覆盖请求路由幂等、setup/settings Back 顺序、稳定版本探针和禁止 Ubuntu
-   `gradle` 4.4.1 安装；运行 terminal 定向测试、文档/差异检查、正式门禁，并按项目规则串行构建 Debug APK。
+   `gradle` 4.4.1 安装；运行 libraries/terminal 定向测试、文档/差异检查、正式门禁，并按项目规则串行构建 Debug APK。
 
 ### 风险与边界
 
@@ -191,7 +191,7 @@ SSH 检测不复制 PTY 临时 export、别名或项目虚拟环境；项目级 
   `check_formal_readiness.py --repository . --require-main`、`check_fresh_clone.py --repository .`
   均通过。测试覆盖版本探针、非交互安装、Gradle 禁止 Ubuntu `4.4.1`、路由请求幂等和 Back 顺序。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 通过（235 tasks，33 executed）。最终 APK
-  `app/build/outputs/apk/debug/app-debug.apk` 为 `512626322` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk` 为 `512626322` bytes，SHA-256
   `3D421B8BEC6CA01A4A46517DF043805D3293CF866E76F0A36A39F3B6AAA190A3`；包名/版本为
   `com.kiyori / 45 / 0.1.0`，min/target/compile SDK 为 `26/34/37`，仅 `arm64-v8a`，唯一 launcher，
   Android Debug V2 单 signer 与 `zipalign -c -P 16 -v 4` 通过。Ubuntu APK packaging 通过，Resolute
@@ -217,7 +217,7 @@ Android Shell、Python venv 和 Node 工作区，并消除隐藏执行器超时�
    Debug APK；审阅父仓和子模块差异，先发布子模块，再验证父仓 gitlink 并提交推送。
 
 风险与恢复点：交互 shell 会先解释输入按键；命令载荷不能直接暴露给 Readline。保留基线
-`terminal@7ec4cfb` 的协议、会话队列及完成 marker；本轮不安装或操控设备，不混入并行重构。
+`libraries/terminal@7ec4cfb` 的协议、会话队列及完成 marker；本轮不安装或操控设备，不混入并行重构。
 
 ### 已确认根因与实现
 
@@ -243,7 +243,7 @@ Android Shell、Python venv 和 Node 工作区，并消除隐藏执行器超时�
 | 验收项 | 2026-09-05 证据 | 边界 |
 | --- | --- | --- |
 | Go TAB 缩进 | 旧 PTY 文件编译失败；新生产 Kotlin 包装经真实 PTY 后字节相同，Go 输出 `hi` | 编译器为 Windows Go，非设备上的 `run_go` |
-| terminal heredoc / Makefile | 文件逐字节包含 `0x09`，Makefile recipe 与预期完全相等 | WSL Bash PTY |
+| libraries/terminal heredoc / Makefile | 文件逐字节包含 `0x09`，Makefile recipe 与预期完全相等 | WSL Bash PTY |
 | Python TAB / 空格缩进 | 实际 Python 输出 `中文 hi`、`space hi` | WSL Python |
 | Node 中文/引号/反斜杠/美元/反引号/感叹号 | 新包装经 PTY 写入的 JS 使用本机 Node 执行，输出精确相等 | Windows Node |
 | 其他控制字符 / CR / 中文 / emoji | 1–31 与 DEL 的文件字节、混合引号及 Unicode 精确相等；NUL 明确拒绝 | JVM + WSL PTY |
@@ -256,7 +256,7 @@ Android Shell、Python venv 和 Node 工作区，并消除隐藏执行器超时�
 | ToolPkg / 正式准备 | `ci.test.test_toolpkg_sync` 15/15，formal readiness PASS | 本地 |
 | Debug APK | `:app:assembleDebug --no-daemon --console=plain`，3m51s / 235 tasks，构建通过 | 开发包，非正式发行 |
 
-Debug APK：2026-09-05 13:28:36 +08:00，`app/build/outputs/apk/debug/app-debug.apk`，
+Debug APK：2026-09-05 13:28:36 +08:00，`apps/android/build/outputs/apk/debug/app-debug.apk`，
 483,708,439 bytes，SHA-256
 `9DC0F990E83E2D6416DBCCA9393DAF5F3643AB81DD855EC0EB3249F51C3A0345`。
 包名/版本为 `com.kiyori / 45 / 0.1.0`，min/target/compile SDK 为 26/34/37，
@@ -463,10 +463,10 @@ command，返回每个包的明确 `0/1`；Python 项目按 `python`/`python3` �
 - 修复首路由竞态、源 ID 修复、非交互安装合同、命令 ID 绑定以及 AI 电脑层 SurfaceView 点击竞争后，Terminal 全套 `37/37` JVM 测试通过；父仓库
   `AiChatImePolicyTest`、`ToolExecutionManagerTest`、`PackageProxyParamsTest` 定向测试共 `12/12`
   通过。
-- `npm exec -- tsc -p examples/tsconfig.json --pretty false` 与
+- `npm exec -- tsc -p extensions/tsconfig.json --pretty false` 与
   `check_formal_readiness.py --repository . --require-main` 通过。
 - `:app:assembleDebug --no-daemon --console=plain` 串行成功；Debug APK 为
-  `app/build/outputs/apk/debug/app-debug.apk`，`503695441` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，`503695441` bytes，SHA-256
   `827910FC5AF01D50C7133ACEF2D891C2D5A41EEAA5AD08EE4B758EA03EA84A73`。
 - 本轮后续增量将非全屏终端的 IME 处理改为布局级 bottom padding，移除工具栏的
   `graphicsLayer` 平移，释放 AndroidView 前先隐藏 `SurfaceView`，并在终端浮层销毁时清理
@@ -486,7 +486,7 @@ command，返回每个包的明确 `0/1`；Python 项目按 `python`/`python3` �
 - 规定的 `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 2m 47s`，
   `235` 个任务中 `26 executed / 209 up-to-date`；唯一 launcher、脚本代理 runtime 与播放器
   runtime packaging 门禁通过。
-- 最终 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，写入时间
+- 最终 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，写入时间
   `2026-09-01 05:55:04 +08:00`，`503695441` bytes，SHA-256
   `57602FA925B1C5E37E3EFB3C36DDEB8A103A2CB188DF7261E8AB81A11F070C5C`；包/版本/SDK 为
   `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，唯一 launcher 为
@@ -536,14 +536,14 @@ command，返回每个包的明确 `0/1`；Python 项目按 `python`/`python3` �
    `export PATH="$HOME/.local/bin:$PATH"`；rustup 成功后显式 `source "$HOME/.cargo/env"`，使当前
    终端和后续探针使用相同安装位置，不执行整份 profile 作为安装步骤。
 6. 不改变包 ID、AIDL、namespace、rootfs 路径、安装源持久化或 UI 路由。该增量没有数据迁移；
-   回滚点是 terminal 子模块修复提交及父仓库对应 gitlink 提交。
+   回滚点是 libraries/terminal 子模块修复提交及父仓库对应 gitlink 提交。
 
 #### 实施与验证计划
 
 1. [DONE] 核对父/子仓库、正式准备文档、hidden executor、安装队列、环境注入和现有测试，确认统一
    根因与测试缺口。
 2. [DONE] 冻结真实换行、显式字段、严格失败语义和规范安装路径方案。
-3. [DONE] 修改探针生成/解析、rust/uv 环境激活并补齐源码意图注释；同步 terminal `CONTEXT.md`
+3. [DONE] 修改探针生成/解析、rust/uv 环境激活并补齐源码意图注释；同步 libraries/terminal `CONTEXT.md`
    和本 TODO 的实际状态。
 4. [DONE] 增加生成脚本物理行、完整/缺失/重复/损坏 frame、hidden result 失败、
    Python/uv/rust 路径及安装命令顺序测试；定向 `19/19`、Terminal 全量 `9 suites / 42 tests` 和
@@ -566,7 +566,7 @@ command，返回每个包的明确 `0/1`；Python 项目按 `python`/`python3` �
 - 规定的 `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 35s`，`235` 个
   tasks 中 `23 executed / 212 up-to-date`；唯一 Launcher、脚本代理 runtime 与播放器 runtime
   packaging 门禁通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，写入时间
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，写入时间
   `2026-09-01 13:04:54 +08:00`，`503695441` bytes，SHA-256
   `FE483805D93431A4D9D230612C14516FFA02BE346E0734394961380657FDA900`；包/版本/SDK 为
   `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，唯一 Launcher 是
@@ -615,7 +615,7 @@ command，返回每个包的明确 `0/1`；Python 项目按 `python`/`python3` �
 
 #### 验收补充
 
-- TypeScript 编译必须通过，源码与生产 `app/src/main/assets/packages` 字节一致。
+- TypeScript 编译必须通过，源码与生产 `apps/android/src/main/assets/packages` 字节一致。
 - 增加静态合同测试，覆盖临时构建子 shell、稳定 Python 工作目录、严格 super_admin 参数和后台
   会话唯一性；随后执行 Terminal/App 相关测试、formal readiness、`git diff --check` 与串行
   `:app:assembleDebug --no-daemon --console=plain`。
@@ -666,7 +666,7 @@ heredoc 原样写入。静态合同测试锁定该换行边界；生产资产必
 
 1. [DONE] 核对现场复测矩阵、终端输出模型、历史上限和当前 Git 基线，确认事件乱序根因。
 2. [DONE] 冻结有序事件分发和测试边界，更新本专项 TODO 与任务日记。
-3. [DONE] 修改 `TerminalManager` 事件发布并补齐终端顺序回归测试；terminal `45/45`、ToolPkg `12/12` 通过。
+3. [DONE] 修改 `TerminalManager` 事件发布并补齐终端顺序回归测试；libraries/terminal `45/45`、ToolPkg `12/12` 通过。
 4. [DONE] 运行 TypeScript 编译、终端与父仓库相关测试、正式开发准备检查和 `git diff --check`。
 5. [DONE] 串行构建 `:app:assembleDebug --no-daemon --console=plain`，核验 APK 内容、签名和 16 KiB 对齐。
 6. [DONE] 审计精确差异、敏感内容、子模块和远端状态，提交并推送 `main`；真机长 Rust 文件、七类
@@ -678,12 +678,12 @@ heredoc 原样写入。静态合同测试锁定该换行边界；生产资产必
   完成事件；`TerminalManager` 清理时关闭队列，未改变 `CommandExecutionEvent`、OSC 退出标记、AIDL
   或可见 PTY 协议。
 - 新增 `OrderedCommandExecutionEventDispatcherTest`，发送开始事件、25 行正文和完成事件，确认完成
-  事件最后到达且退出码保留为 `0`；terminal 定向构建与测试共 `45/45` 通过。
+  事件最后到达且退出码保留为 `0`；libraries/terminal 定向构建与测试共 `45/45` 通过。
 - code_runner 源码与生产资产仍保持字节同步，heredoc、稳定 venv/cwd、Rust PATH、环境探针和
   super_admin 参数合同测试 `12/12` 通过；CI 全量为 `239/239`，父仓库 `:app:testDebugUnitTest`
   与 TypeScript 编译均通过。
 - 本轮串行 `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL`（235 tasks，
-  26 executed / 209 up-to-date）。Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+  26 executed / 209 up-to-date）。Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   503695485 bytes，SHA-256 `3A48EA39FBFC13A8A05D416381D3C965A3C2FE2A5FEFF88486031FA728807C8F`；
   `aapt` 确认 `com.kiyori`、`45/0.1.0`、compile/target SDK `37/34`、唯一 launcher
   `com.ai.assistance.operit.ui.main.MainActivity`、ABI `arm64-v8a`，`apksigner` V2 单 signer
@@ -730,7 +730,7 @@ value 和 Ubuntu 文件路径仍需现场复测，保持 `verification_pending`�
 1. [DONE] 增加 Ruby 探针/安装和时区/ES5/JS 文件路径合同测试，刷新 examples 与生产 asset 字节同步。
 2. [DONE] 运行 TypeScript、Terminal 定向 JVM、ToolPkg/正式开发准备和 `git diff --check`。
 3. [DONE] 串行运行 `./gradlew :app:assembleDebug --no-daemon --console=plain` 并核验 Debug APK。
-4. [DONE] 审计 staged 内容、子模块 gitlink、敏感文件和远端 refs；terminal 子模块以
+4. [DONE] 审计 staged 内容、子模块 gitlink、敏感文件和远端 refs；libraries/terminal 子模块以
    `7ec4cfb10c94992adb79e6e281ba61878d7bcd8c` 提交并推送；父仓库使用本次提交完成 `main`
    交付，最终 refs 在收尾核对中保持一致。
 5. [PENDING] 在 Android 设备复测 Ruby 首装/重进识别、Ubuntu `/root` JS 文件、ES5 最后表达式、`date`
@@ -738,7 +738,7 @@ value 和 Ubuntu 文件路径仍需现场复测，保持 `verification_pending`�
 
 #### 本轮本地验证证据
 
-- `npm.cmd exec -- tsc -p examples/tsconfig.json --pretty false`、两份 `code_runner.js` 的
+- `npm.cmd exec -- tsc -p extensions/tsconfig.json --pretty false`、两份 `code_runner.js` 的
   `node --check` 和 ES5 wrapper smoke test 均通过；`1 + 41` 与显式 `return 42` 均返回
   `Return value: 42`。
 - `ci.test.test_toolpkg_sync` 为 `15/15`；`Terminal` 的 `:terminal:testDebugUnitTest` 与 App 的
@@ -747,7 +747,7 @@ value 和 Ubuntu 文件路径仍需现场复测，保持 `verification_pending`�
 - `./gradlew :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL`，`235`
   个 actionable tasks 中 `21` 个执行、`214` 个 up-to-date；唯一 launcher、脚本代理和播放器
   runtime packaging 门禁通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `483701469` bytes，SHA-256
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `483701469` bytes，SHA-256
   `C0B701D98F306E707FD142580C5F06005F823905A07DE09D5D9634517E34DCD5`；包/版本为
   `com.kiyori / 45 / 0.1.0`，仅包含 `arm64-v8a` 的 `53` 个 `.so`；Android Debug V2 单 signer
   与 `zipalign -c -P 16 4` 通过。APK 内 `assets/packages/code_runner.js` 与源码哈希均为
@@ -797,7 +797,7 @@ proot 设备仍保持 `verification_pending`。
   现行提示符处理依然要求先看到标记，会把真实的 shell 提示符当作中间输出忽略，让
   `currentExecutingCommand` 或交互态永久残留。
 - PTY EOF/进程退出只结束当前命令状态，既不重建底层 shell，也不移除逻辑会话。同名
-  `terminal.create` 因此会继续返回已失效的 sessionId。
+  `libraries/terminal.create` 因此会继续返回已失效的 sessionId。
 
 #### 冻结方案
 

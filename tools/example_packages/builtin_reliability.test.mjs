@@ -16,7 +16,7 @@ async function load(name, globals = {}) {
         getCallerName: () => '测试角色',
         ...globals,
     });
-    const source = await readFile(new URL(`../../examples/${name}.ts`, import.meta.url), 'utf8');
+    const source = await readFile(new URL(`../../extensions/${name}.ts`, import.meta.url), 'utf8');
     const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText;
     vm.runInContext(compiled, context, { filename: `${name}.js`, timeout: 1000 });
     return {

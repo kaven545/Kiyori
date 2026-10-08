@@ -182,7 +182,7 @@ state 或延迟展开逻辑。
 验收时：
 
 ```text
-rg "ModalBottomSheet\(" app/src/main/java
+rg "ModalBottomSheet\(" apps/android/src/main/java
 ```
 
 必须为 0。锚定菜单和确认 Dialog 不在该计数中。

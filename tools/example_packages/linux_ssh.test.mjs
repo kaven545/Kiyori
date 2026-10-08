@@ -5,7 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
-const source = readFileSync(new URL('../../examples/linux_ssh/dist/packages/linux_ssh.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../extensions/linux_ssh/dist/packages/linux_ssh.js', import.meta.url), 'utf8');
 function load(execute = async () => ({ output: '', exitCode: 0, timedOut: false }), envChanges = {}) {
     const env = { LINUX_SSH_HOST: 'example.test', LINUX_SSH_USERNAME: 'tester', LINUX_SSH_PASSWORD: '  exact password  ', ...envChanges };
     const calls = [];
@@ -110,7 +110,7 @@ test('real shell missing file cannot be hidden by trailing markers', { skip: !di
 });
 
 function loadUi(callTool) {
-    const path = new URL('../../examples/linux_ssh/dist/linux_ssh_setup/index.ui.js', import.meta.url);
+    const path = new URL('../../extensions/linux_ssh/dist/linux_ssh_setup/index.ui.js', import.meta.url);
     const state = new Map();
     const refs = new Map();
     const context = vm.createContext({ exports: {}, console, Icons: { Delete: 'delete', Sync: 'sync', Add: 'add' }, getLang: () => 'zh-CN', require: createRequire(path) });

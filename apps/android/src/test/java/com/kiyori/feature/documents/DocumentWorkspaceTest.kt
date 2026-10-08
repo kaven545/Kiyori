@@ -1,0 +1,1122 @@
+package com.kiyori.feature.documents
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.util.AtomicFile
+import com.ai.assistance.operit.core.tools.ChatCallResultData
+import com.ai.assistance.operit.core.tools.FileOperationData
+import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.model.ToolResult
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.*
+import org.junit.*
+import org.junit.Assert.*
+import org.mockito.MockedConstruction
+import org.mockito.Mockito
+import org.mockito.kotlin.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DocumentWorkspaceTest {
+    private val scheduler = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val context: Context = mock()
+    private lateinit var root: File
+    private lateinit var atomic: MockedConstruction<AtomicFile>
+    private val calls = mutableListOf<AITool>()
+    private var saveGate: CompletableDeferred<Unit>? = null
+    private var readGate: CompletableDeferred<Unit>? = null
+    private var failSave = false
+    private var failRead = false
+    private var failDraft = false
+    private var failDraftDelete = false
+    private var aiGate: CompletableDeferred<Unit>? = null
+    private var aiFinish = "stop"
+    private var aiCalls = 0
+
+    @Test fun `style preview cannot leak through unrelated state writes and commits its original anchor once`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document!!
+        workspace.saveReadingPosition(document.id, 0, 20, 3)
+        val original = workspace.editorPreferences
+        workspace.previewEditorPreferences(original.copy(novel = original.novel.copy(textSize = 32)))
+        workspace.saveReadingPosition(document.id, 0, 100, 6)
+        workspace.addBookmark(); scheduler.advanceUntilIdle()
+        val state = org.json.JSONObject(File(root, "document_workbench/state.json").readText())
+        assertEquals(original.novel.textSize, state.getJSONObject("novelStyle").getInt("textSize"))
+        assertEquals(3, workspace.document!!.readingCharacter)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.updateEditorPreferences(workspace.editorPreferences)
+        assertEquals(32, workspace.editorPreferences.novel.textSize)
+        assertEquals(3, workspace.document!!.readingTarget!!.offset)
+        scheduler.advanceUntilIdle()
+        assertEquals(32, org.json.JSONObject(File(root, "document_workbench/state.json").readText()).getJSONObject("novelStyle").getInt("textSize"))
+    }
+
+    @Test fun `brightness preview cancels without navigation or changing saved settings`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.saveReadingPosition(workspace.document!!.id, 0, 10, 2)
+        val original = workspace.editorPreferences
+        workspace.previewEditorPreferences(original.copy(brightness = .4f))
+        assertEquals(.4f, workspace.editorPreferences.brightness, .0001f)
+        workspace.cancelEditorPreferencePreview()
+        assertEquals(original, workspace.editorPreferences)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.previewEditorPreferences(original.copy(brightness = .7f))
+        workspace.updateEditorPreferences(workspace.editorPreferences)
+        assertNull(workspace.document!!.readingTarget)
+        assertEquals(.7f, workspace.editorPreferences.brightness, .0001f)
+    }
+
+    @Test fun `AI answer keeps the submitted question and source after a reading jump`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document!!
+        val source = DocumentAiSource(document.id, document.revision, document.name, "原章节", "当前片段", 0, 0, 8, "解释")
+        workspace.askAi("解释", false, "original", source = source); scheduler.runCurrent()
+        workspace.navigateToText(0, 4)
+        assertEquals("AI replacement", workspace.answer)
+        assertEquals(source, workspace.aiSource)
+        workspace.askAi("错误来源", false, "original", source = source.copy(documentId = "other")); scheduler.runCurrent()
+        assertEquals(1, aiCalls)
+        assertEquals(source, workspace.aiSource)
+    }
+
+    @Test fun `reading palette and voice options do not navigate but geometry changes preserve anchor`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.saveReadingPosition(workspace.document!!.id, 0, 20, 3)
+        val style = workspace.editorPreferences.novel
+        workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = style.copy(night = true, narrationSkipSilence = true)))
+        assertNull(workspace.document!!.readingTarget)
+        workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = workspace.editorPreferences.novel.copy(right = 40)))
+        assertEquals(3, workspace.document!!.readingTarget!!.offset)
+    }
+
+    @Test fun `editing a TXT rebuilds its outline from the current revision and clears obsolete character anchor`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.saveReadingPosition(workspace.document!!.id, 0, 3, 3)
+        workspace.update("第一章 新标题\n正文\n第二章 后文\n结束")
+        val document = workspace.document!!
+        assertNull(document.readingCharacter)
+        workspace.updateReadingSections(document.id, document.revision, documentTextSections(document.text))
+        assertEquals(listOf("第一章 新标题", "第二章 后文"), workspace.document!!.content.outline.map { it.title })
+    }
+
+    @Test fun `reading style and bookmark use character anchors and persist them alongside legacy pixels`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document!!
+        workspace.saveReadingPosition(document.id, 0, 180, 3)
+        workspace.addBookmark()
+        assertEquals(3, workspace.bookmarks.single().character)
+        workspace.setReadingPreferences(size = 22f)
+        val target = workspace.document!!.readingTarget!!
+        assertEquals(DocumentReadingCoordinate.CHARACTER, target.coordinate)
+        assertEquals(3, target.offset)
+        workspace.finishReadingNavigation(document.id, target)
+        workspace.jumpToBookmark(workspace.bookmarks.single())
+        assertEquals(3, workspace.document!!.readingTarget!!.offset)
+        scheduler.advanceUntilIdle()
+        val state = org.json.JSONObject(File(root, "document_workbench/state.json").readText())
+        assertEquals(3, state.getJSONArray("bookmarks").getJSONObject(0).getInt("character"))
+        assertEquals(3, state.getJSONArray("recent").getJSONObject(0).getInt("character"))
+    }
+
+    @Test fun `toolbox entry requests library while explicit opening the same document requests its reader`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val document = workspace.document
+        assertTrue(workspace.presentationRequest > 0)
+        workspace.showLibrary()
+        assertTrue(workspace.presentationRequest < 0)
+        assertSame(document, workspace.document)
+        workspace.open(document!!.source, document.name, document.environment)
+        assertTrue(workspace.presentationRequest > 0)
+        assertSame(document, workspace.document)
+        assertEquals(1, workspace.openedDocuments.size)
+        workspace.showLibrary(); workspace.show()
+        assertTrue(workspace.presentationRequest > 0)
+    }
+
+    @Test fun `switching retains window snapshot position and undo without rereading the source`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.update("edited"); workspace.update("original")
+        workspace.saveReadingOffset(workspace.document!!.id, 0, 3)
+        val original = workspace.document!!
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        assertEquals(2, workspace.openedDocuments.size)
+        assertTrue(original.snapshot.exists())
+        assertTrue(workspace.recentlyClosed.isEmpty())
+        // 切回必须复用会话；即使来源此时读取失败，已打开快照仍然可用。
+        failRead = true
+        workspace.open(original.source, original.name, original.environment); scheduler.runCurrent()
+        assertEquals(original.id, workspace.document!!.id)
+        assertEquals(3, workspace.document!!.readingOffset)
+        assertEquals(2, workspace.openedDocuments.size)
+        workspace.undoEdit()
+        assertEquals("edited", workspace.document!!.text)
+    }
+
+    @Test fun `closing a parked window does not remove the active dirty draft`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val first = workspace.document!!
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        workspace.update("unsaved active content"); scheduler.advanceTimeBy(600); scheduler.runCurrent()
+        workspace.closeOpened(first.id); scheduler.runCurrent()
+        assertEquals(1, workspace.openedDocuments.size)
+        assertEquals("unsaved active content", workspace.document!!.text)
+        // 草稿已是版本化 UTF-16 流，必须用同一读取器解码；按文本直接读会把高字节当成正文。
+        val draft = File(root, "document_workbench/draft.json").inputStream().use { readDocumentTextDraft(it) }
+        assertEquals("unsaved active content", draft.text)
+        assertFalse(first.snapshot.exists())
+        assertEquals(first.source, workspace.recentlyClosed.single().source)
+    }
+
+    @Test fun `failed source load preserves every existing window`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        val current = workspace.document
+        val opened = workspace.openedDocuments
+        failRead = true; workspace.open("/missing.txt"); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertEquals(opened, workspace.openedDocuments)
+        assertTrue(workspace.recentlyClosed.isEmpty())
+        assertTrue(workspace.error.orEmpty().contains("read failed"))
+    }
+
+    @Test fun `window limit is explicit and never evicts existing documents`() = runTest(dispatcher) {
+        val workspace = workspace()
+        repeat(8) { workspace.open("/$it.txt"); scheduler.runCurrent() }
+        val before = workspace.document
+        workspace.open("/ninth.txt"); scheduler.runCurrent()
+        assertSame(before, workspace.document)
+        assertEquals(8, workspace.openedDocuments.size)
+        assertTrue(workspace.error.orEmpty().contains("8 份文档"))
+        workspace.closeOpened("/0.txt"); scheduler.runCurrent()
+        workspace.open("/ninth.txt"); scheduler.runCurrent()
+        assertEquals("/ninth.txt", workspace.document!!.source)
+        assertEquals(8, workspace.openedDocuments.size)
+    }
+
+    @Test fun `dirty current stays in opened and cannot be silently replaced`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        workspace.update("private edit")
+        val current = workspace.document
+        workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertEquals(2, workspace.openedDocuments.size)
+        workspace.closeOpened(current!!.id); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        workspace.clearDocument(true); scheduler.runCurrent()
+        assertNull(workspace.document)
+        assertEquals(1, workspace.openedDocuments.size)
+        assertEquals("/second.txt", workspace.recentlyClosed.single().source)
+    }
+
+    @Test fun `closed history and grid preference persist independently from recent records`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.updateGridView(true)
+        workspace.clearDocument(false); scheduler.runCurrent()
+        workspace.clearRecent(); scheduler.runCurrent()
+        val restored = workspace(); restored.prepareSettings(); scheduler.runCurrent()
+        assertTrue(restored.gridView)
+        assertTrue(restored.recent.isEmpty())
+        assertEquals("/storage/note.txt", restored.recentlyClosed.single().source)
+        restored.clearRecentlyClosed(); scheduler.runCurrent()
+        assertTrue(restored.recentlyClosed.isEmpty())
+    }
+
+    @Test fun `reopening removes only matching closed identity and source is read again`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val first = workspace.document!!
+        workspace.clearDocument(false); scheduler.runCurrent()
+        assertFalse(first.snapshot.exists())
+        failRead = true
+        workspace.open(first.source, first.name, first.environment); scheduler.runCurrent()
+        assertNull(workspace.document)
+        assertEquals(1, workspace.recentlyClosed.size)
+        failRead = false
+        workspace.open(first.source, first.name, first.environment); scheduler.runCurrent()
+        assertTrue(workspace.document!!.snapshot.exists())
+        assertTrue(workspace.recentlyClosed.isEmpty())
+    }
+
+    @Test fun `private new documents occupy windows but discarded drafts are not reopenable history`() = runTest(dispatcher) {
+        val workspace = workspace(); workspace.newDocument("one.txt"); scheduler.runCurrent()
+        val first = workspace.document!!
+        workspace.newDocument("two.txt"); scheduler.runCurrent()
+        assertEquals(2, workspace.openedDocuments.size)
+        workspace.open(first.source, first.name); scheduler.runCurrent()
+        assertEquals(first.id, workspace.document!!.id)
+        workspace.clearDocument(true); scheduler.runCurrent()
+        assertEquals(1, workspace.openedDocuments.size)
+        assertTrue(workspace.recentlyClosed.isEmpty())
+    }
+
+    @Test fun `favorite retention does not reorder the recent timeline`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.toggleFavorite(workspace.recent.single()); scheduler.runCurrent()
+        workspace.open("/newest.txt"); scheduler.runCurrent()
+        assertEquals("/newest.txt", workspace.recent.first().source)
+        assertTrue(workspace.recent.last().favorite)
+    }
+
+    @Test fun `close all requires explicit discard and closes every snapshot without removing favorites`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        val snapshots = workspace.openedDocuments.map { it.snapshot }
+        workspace.setRecordsFavorite(workspace.recent, true)
+        workspace.update("unsaved")
+        workspace.clearDocument(discard = false, closeAll = true); scheduler.runCurrent()
+        assertEquals(2, workspace.openedDocuments.size)
+        assertTrue(snapshots.all { it.exists() })
+        workspace.clearDocument(discard = true, closeAll = true)
+        workspace.newDocument("blocked.txt")
+        assertTrue(workspace.busy)
+        scheduler.runCurrent()
+        assertTrue(workspace.openedDocuments.isEmpty())
+        assertTrue(snapshots.none { it.exists() })
+        assertEquals(2, workspace.recentlyClosed.size)
+        assertTrue(workspace.recent.all { it.favorite })
+        assertFalse(File(root, "document_workbench/draft.json").exists())
+    }
+
+    @Test fun `partial close all keeps current dirty session when recovery cleanup fails`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val parked = workspace.document!!
+        workspace.open("/second.txt"); scheduler.runCurrent()
+        workspace.update("recoverable")
+        workspace.hide(); scheduler.runCurrent(); workspace.show(); scheduler.runCurrent()
+        val active = workspace.document
+        failDraftDelete = true
+        workspace.clearDocument(discard = true, closeAll = true); scheduler.runCurrent()
+        assertSame(active, workspace.document)
+        assertTrue(active!!.snapshot.exists())
+        assertEquals(listOf(active), workspace.openedDocuments)
+        assertEquals(parked.source, workspace.recentlyClosed.single().source)
+        assertNotNull(workspace.error)
+        assertFalse(workspace.busy)
+    }
+
+    @Test fun `bulk favorites and closed record removal preserve source environment identity`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.clearDocument(discard = false); scheduler.runCurrent()
+        workspace.open("/storage/note.txt"); scheduler.runCurrent()
+        val local = workspace.recent.single { it.environment == null }
+        workspace.setRecordsFavorite(listOf(local), true); scheduler.runCurrent()
+        assertTrue(workspace.recent.single { it.environment == null }.favorite)
+        assertFalse(workspace.recent.single { it.environment == "linux" }.favorite)
+        workspace.clearDocument(discard = false, closeAll = true); scheduler.runCurrent()
+        workspace.removeRecentlyClosed(local); scheduler.runCurrent()
+        assertEquals("linux", workspace.recentlyClosed.single().environment)
+        assertEquals(2, workspace.recent.size)
+        val restored = workspace(); restored.prepareSettings(); scheduler.runCurrent()
+        assertEquals(workspace.recent, restored.recent)
+        assertEquals(workspace.recentlyClosed, restored.recentlyClosed)
+    }
+
+    @Before fun setup() {
+        Dispatchers.setMain(dispatcher)
+        root = java.nio.file.Files.createTempDirectory("document-session-").toFile()
+        whenever(context.noBackupFilesDir).thenReturn(root)
+        whenever(context.applicationContext).thenReturn(context)
+        // Android AtomicFile 的协议由平台实现；这里用真实私有临时文件验证会话保存/恢复次序。
+        atomic = Mockito.mockConstruction(AtomicFile::class.java) { mock, construction ->
+            val file = construction.arguments()[0] as File
+            whenever(mock.baseFile).thenReturn(file)
+            whenever(mock.openRead()).thenAnswer { file.inputStream() }
+            whenever(mock.startWrite()).thenAnswer { if (failDraft && file.name == "draft.json") throw java.io.IOException("disk full"); FileOutputStream(file) }
+            doAnswer { (it.arguments[0] as FileOutputStream).close(); null }.whenever(mock).finishWrite(any())
+            doAnswer { (it.arguments[0] as FileOutputStream).close(); null }.whenever(mock).failWrite(any())
+            doAnswer { if (!failDraftDelete || file.name != "draft.json") file.delete(); null }.whenever(mock).delete()
+        }
+    }
+
+    @After fun cleanup() { scope.cancel(); scheduler.runCurrent(); atomic.close(); Dispatchers.resetMain(); root.deleteRecursively() }
+
+    private fun workspace(kind: DocumentKind = DocumentKind.TEXT, section: Int = 0,
+        nativeSource: Boolean = false,
+        officeFactory: suspend () -> DocumentOfficeEngine = { error("unexpected office initialization") }) = DocumentWorkspace(context, dispatcher, loadOverride = { source, name, environment, _ ->
+        readGate?.await()
+        if (failRead) throw java.io.IOException("read failed")
+        WorkspaceDocument(source, name ?: "note.txt", source, environment, kind,
+            File(root, "snapshot-${source.hashCode()}").apply {
+                if (nativeSource) writeOfficeFixture(this, DocumentOfficeFormat.forKind(kind)) else writeText("original")
+            }, DocumentContent(listOf(DocumentSection("正文", "original")), "original"), section = section)
+    }, executeTool = { tool ->
+        calls += tool; saveGate?.await()
+        if (failSave) throw java.io.IOException("result lost")
+        ToolResult(tool.name, true, FileOperationData("create", "android", "/copy", true, "done"))
+    }, scope = scope, callModel = { tool ->
+        aiCalls++
+        aiGate?.await()
+        ToolResult(tool.name, true, ChatCallResultData("AI replacement", emptyList(), aiFinish))
+    }, officeFactory = officeFactory)
+
+    private fun office(openGate: CompletableDeferred<Unit>? = null, closeGate: CompletableDeferred<Unit>? = null,
+        failClose: Boolean = false): DocumentOfficeEngine {
+        val engine = mock<DocumentOfficeEngine>()
+        val state = MutableStateFlow(DocumentOfficeEngineState())
+        whenever(engine.state).thenReturn(state)
+        whenever(engine.open(any())).thenAnswer { call ->
+            val source = call.arguments[0] as DocumentOfficeSource
+            state.value = DocumentOfficeEngineState(DocumentOfficeEngineStatus.LOADING, 1, source)
+            scope.launch {
+                openGate?.await()
+                if (state.value.status == DocumentOfficeEngineStatus.LOADING) state.value = state.value.copy(status = DocumentOfficeEngineStatus.READY)
+            }
+        }
+        whenever(engine.close()).thenAnswer {
+            state.value = state.value.copy(status = DocumentOfficeEngineStatus.CLOSING)
+            scope.launch { closeGate?.await(); state.value = DocumentOfficeEngineState(
+                if (failClose) DocumentOfficeEngineStatus.FAILED else DocumentOfficeEngineStatus.CLOSED, 2) }
+        }
+        return engine
+    }
+
+    @Test fun `office document survives hide and closes before its source snapshot is deleted`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val engine = office(closeGate = gate)
+        var factories = 0
+        val workspace = workspace(DocumentKind.DOCX, officeFactory = { factories++; engine })
+        open(workspace)
+        val original = requireNotNull(workspace.document)
+        val snapshot = original.snapshot
+        verify(engine).open(argThat { identity == "/storage/note.txt" && path == snapshot.absolutePath && kind == DocumentKind.DOCX })
+        workspace.hide(); workspace.show(); scheduler.runCurrent()
+        assertEquals(1, factories)
+        verify(engine, never()).close()
+        workspace.clearDocument(false); scheduler.runCurrent()
+        assertTrue(workspace.busy)
+        assertTrue(snapshot.exists())
+        workspace.newDocument("next.txt"); scheduler.runCurrent()
+        assertSame(original, workspace.document)
+        gate.complete(Unit); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertNull(workspace.document)
+        assertFalse(snapshot.exists())
+        assertEquals(DocumentOfficeEngineStatus.CLOSED, engine.state.value.status)
+    }
+
+    @Test fun `cancelling office open waits for native close before admitting another document`() = runTest(dispatcher) {
+        val opened = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        val engine = office(opened, closed)
+        val workspace = workspace(DocumentKind.XLSX, officeFactory = { engine })
+        open(workspace)
+        assertTrue(workspace.canCancelRead)
+        workspace.cancelLoading(); scheduler.runCurrent()
+        assertTrue(workspace.busy)
+        assertFalse(workspace.canCancelRead)
+        val before = workspace.document
+        workspace.open("/new.xlsx"); scheduler.runCurrent()
+        assertSame(before, workspace.document)
+        closed.complete(Unit); opened.complete(Unit); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertEquals(DocumentOfficeEngineStatus.CLOSED, engine.state.value.status)
+    }
+
+    @Test fun `missing office runtime leaves an explicit error and never substitutes editable text`() = runTest(dispatcher) {
+        val workspace = workspace(DocumentKind.PPTX, officeFactory = { error("runtime missing") })
+        open(workspace)
+        assertFalse(workspace.busy)
+        assertFalse(requireNotNull(workspace.document).editable)
+        assertTrue(workspace.error.orEmpty().contains("runtime missing"))
+        assertNull(workspace.officeEngine)
+        val failure = workspace.officeOpenError
+        assertTrue(failure.orEmpty().contains("runtime missing"))
+        workspace.dismissError()
+        assertNull(workspace.error)
+        assertEquals(failure, workspace.officeOpenError)
+        workspace.update("replacement"); workspace.saveCopy("copy.pptx")
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun `native close failure during cancellation is visible and preserves the snapshot`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val engine = office(openGate = gate, failClose = true)
+        val workspace = workspace(DocumentKind.DOCX, officeFactory = { engine })
+        open(workspace)
+        val snapshot = requireNotNull(workspace.document).snapshot
+        workspace.cancelLoading(); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertTrue(workspace.error.orEmpty().contains("未能关闭"))
+        assertTrue(snapshot.exists())
+        gate.complete(Unit); scheduler.runCurrent()
+        assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
+    }
+
+    private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
+
+    private class ExportBackend(private val format: DocumentOfficeFormat) : DocumentOfficeEngineBackend {
+        var saves = 0
+        var failClose = false
+        private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1, setOf(".uno:Bold"))
+        override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = descriptor
+        override suspend fun describe() = descriptor
+        override suspend fun geometry() = DocumentOfficeGeometry(descriptor, 0, 12000, 18000, emptyList())
+        override suspend fun setPart(part: Int) = geometry()
+        override suspend fun pollInvalidations() = Unit
+        override suspend fun interaction() = DocumentOfficeInteraction()
+        override suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int) = Unit
+        override suspend fun execute(command: DocumentOfficeCommand) = DocumentOfficeCommandResult(true)
+        override suspend fun commitText(text: String) = DocumentOfficeCommandResult(true)
+        override suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile = error("not used")
+        override suspend fun save(request: DocumentOfficeWriteRequest): DocumentOfficeSaveResult {
+            saves++; writeOfficeFixture(File(request.targetPath), format)
+            return DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS)
+        }
+        override suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat) = descriptor
+        override suspend fun close() { if (failClose) error("close failed") }
+    }
+
+    private fun targetUri(): Uri = mock<Uri>().also {
+        whenever(it.scheme).thenReturn("content"); whenever(it.authority).thenReturn("provider")
+        whenever(it.toString()).thenReturn("content://provider/document/copy")
+    }
+
+    @Test fun `native modifications block replacement close hide and stale handoff even after private save`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        val current = requireNotNull(workspace.document)
+        engine.execute(DocumentOfficeCommand(engine.state.value.generation, ".uno:Bold"))
+        assertTrue(workspace.needsRecovery)
+        workspace.clearDocument(false); scheduler.runCurrent(); assertSame(current, workspace.document)
+        workspace.open("/another.docx"); scheduler.runCurrent(); assertSame(current, workspace.document)
+        workspace.newDocument("new.txt"); scheduler.runCurrent(); assertSame(current, workspace.document)
+        workspace.hide(); scheduler.runCurrent(); assertTrue(workspace.visible)
+        assertFalse(File(root, "document_workbench/draft.json").exists())
+        val output = requireNotNull(engine.save(DocumentOfficeSaveRequest(engine.state.value.generation, DocumentOfficeFormat.DOCX)).output)
+        assertTrue(workspace.needsRecovery)
+        var handoff: DocumentOfficeHandoff? = null
+        workspace.prepareOfficeHandoff { handoff = it }; scheduler.runCurrent(); assertNull(handoff)
+        engine.deliverExport(output.token, "content://provider/copy") { }
+        assertFalse(workspace.needsRecovery)
+        workspace.open("/another.docx"); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertTrue(workspace.error.orEmpty().contains("明确关闭"))
+        assertEquals(1, workspace.openedDocuments.size)
+        workspace.prepareOfficeHandoff { handoff = it }; scheduler.runCurrent(); assertNull(handoff)
+        assertTrue(workspace.error.orEmpty().contains("原始快照"))
+        workspace.clearDocument(false); scheduler.runCurrent(); assertNull(workspace.document)
+    }
+
+    @Test fun `failed native close retains workspace document and its source snapshot`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        val current = requireNotNull(workspace.document)
+        engine.execute(DocumentOfficeCommand(engine.state.value.generation, ".uno:Bold"))
+        backend.failClose = true
+        workspace.clearDocument(true); scheduler.runCurrent()
+        assertSame(current, workspace.document)
+        assertTrue(current.snapshot.isFile)
+        assertTrue(workspace.needsRecovery)
+        assertTrue(workspace.error.orEmpty().contains("记录已保留"))
+    }
+
+    @Test fun `office export saves once before picker and delivers verified bytes without rewriting source`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        val original = requireNotNull(workspace.document).snapshot.readBytes()
+        var ticket: DocumentOfficeExportTicket? = null
+        workspace.prepareOfficeExport { ticket = it }; scheduler.runCurrent()
+        val ready = requireNotNull(ticket)
+        assertEquals(1, backend.saves)
+        assertTrue(ready.suggestedName.endsWith(".docx"))
+        assertTrue(ready.mimeType.endsWith("wordprocessingml.document"))
+        assertEquals(0L, ready.contentRevision)
+        val uri = targetUri()
+        val resolver = mock<ContentResolver>()
+        whenever(context.contentResolver).thenReturn(resolver)
+        val target = java.io.ByteArrayOutputStream()
+        whenever(resolver.openOutputStream(uri, "wt")).thenReturn(target)
+        whenever(resolver.openInputStream(uri)).thenAnswer { target.toByteArray().inputStream() }
+        workspace.exportOfficeCopy(uri, ready.token); scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertTrue(workspace.message.orEmpty().contains("回读核验"))
+        assertEquals(1, workspace.writeGeneration)
+        assertEquals(1, backend.saves)
+        assertArrayEquals(original, requireNotNull(workspace.document).snapshot.readBytes())
+        val output = engine.verifiedExport(ready.token)
+        assertArrayEquals(File(output.path).readBytes(), target.toByteArray())
+        workspace.exportOfficeCopy(uri, ready.token); scheduler.runCurrent()
+        verify(resolver, times(1)).openOutputStream(uri, "wt")
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun `office picker cancellation and stale content revision never open an external stream`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val cancelled = requireNotNull(workspace.pendingOfficeExport)
+        workspace.cancelOfficeExport(cancelled.token)
+        assertNull(workspace.pendingOfficeExport)
+        assertEquals(0, workspace.writeGeneration)
+        assertTrue(File(engine.verifiedExport(cancelled.token).path).exists())
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val stale = requireNotNull(workspace.pendingOfficeExport)
+        engine.execute(DocumentOfficeCommand(stale.generation, ".uno:Bold"))
+        val resolver = mock<ContentResolver>()
+        whenever(context.contentResolver).thenReturn(resolver)
+        workspace.exportOfficeCopy(targetUri(), stale.token); scheduler.runCurrent()
+        assertTrue(workspace.error.orEmpty().contains("文档已改变"))
+        verifyNoInteractions(resolver)
+        assertEquals(0, workspace.writeGeneration)
+    }
+
+    @Test fun `office provider failure retains private output and prevents another submission in session`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.XLSX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.XLSX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val ticket = requireNotNull(workspace.pendingOfficeExport)
+        assertTrue(ticket.mimeType.endsWith("spreadsheetml.sheet"))
+        val uri = targetUri()
+        val resolver = mock<ContentResolver>()
+        whenever(context.contentResolver).thenReturn(resolver)
+        whenever(resolver.openOutputStream(uri, "wt")).thenThrow(java.io.FileNotFoundException("provider unavailable"))
+        workspace.exportOfficeCopy(uri, ticket.token); scheduler.runCurrent()
+        assertTrue(workspace.error.orEmpty().contains("结果未确认"))
+        assertFalse(workspace.busy)
+        assertTrue(File(engine.verifiedExport(ticket.token).path).exists())
+        var reopened = false
+        workspace.prepareOfficeExport { reopened = true }; scheduler.runCurrent()
+        assertFalse(reopened)
+        assertEquals(1, backend.saves)
+        verify(resolver, times(1)).openOutputStream(uri, "wt")
+    }
+
+    @Test fun `private export management protects pending picker and deletes only explicitly selected output`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.PPTX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "exports")))
+        val workspace = workspace(DocumentKind.PPTX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        workspace.prepareOfficeExport { }; scheduler.runCurrent()
+        val ticket = requireNotNull(workspace.pendingOfficeExport)
+        assertTrue(ticket.mimeType.endsWith("presentationml.presentation"))
+        workspace.refreshOfficeExports(); scheduler.runCurrent()
+        assertEquals(1, workspace.officeExportRecords.size)
+        val output = engine.verifiedExport(ticket.token)
+        workspace.discardOfficeExport(ticket.token); scheduler.runCurrent()
+        assertTrue(File(output.path).exists())
+        workspace.cancelOfficeExport(ticket.token)
+        workspace.discardOfficeExport(ticket.token); scheduler.runCurrent()
+        assertFalse(File(output.path).exists())
+        assertTrue(workspace.officeExportRecords.isEmpty())
+        assertTrue(requireNotNull(workspace.document).snapshot.isFile)
+        assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
+        assertEquals(0L, workspace.writeGeneration)
+    }
+
+    @Test fun `web navigation preserves the current document and waits for dirty draft`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.update("dirty")
+        val current = workspace.document
+        val opened = mutableListOf<String>()
+        workspace.openWebLink("https://example.test/path", opened::add)
+        assertTrue(opened.isEmpty())
+        assertTrue(workspace.visible)
+        scheduler.runCurrent()
+        assertEquals(listOf("https://example.test/path"), opened)
+        assertSame(current, workspace.document)
+        assertFalse(workspace.visible)
+        assertTrue(File(root, "document_workbench/draft.json").isFile)
+    }
+
+    @Test fun `failed draft and unsafe links never navigate away`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("dirty")
+        val opened = mutableListOf<String>()
+        workspace.openWebLink("javascript:alert(1)", opened::add); scheduler.runCurrent()
+        assertTrue(opened.isEmpty()); assertTrue(workspace.visible)
+        failDraft = true
+        workspace.openWebLink("https://example.test", opened::add); scheduler.runCurrent()
+        assertTrue(opened.isEmpty()); assertTrue(workspace.visible)
+        assertFalse(workspace.busy)
+        assertEquals("dirty", workspace.document!!.text)
+    }
+
+    @Test fun `markdown revision refreshes real outline and rejects stale parsed sections`() = runTest(dispatcher) {
+        val workspace = workspace(DocumentKind.MARKDOWN); open(workspace)
+        val initial = workspace.document!!
+        workspace.update("# current\n```\n# code\n```")
+        val current = workspace.document!!
+        val parsed = documentTextSections(current.text, markdown = true)
+        workspace.updateReadingSections(current.id, current.revision, parsed)
+        assertEquals(listOf("current"), workspace.document!!.content.outline.map { it.title })
+        workspace.updateReadingSections(initial.id, initial.revision, documentTextSections("# stale", true))
+        assertEquals(listOf("current"), workspace.document!!.content.outline.map { it.title })
+        workspace.update("no headings")
+        val latest = workspace.document!!
+        workspace.updateReadingSections(latest.id, latest.revision, documentTextSections(latest.text, true))
+        assertTrue(workspace.document!!.content.outline.isEmpty())
+        assertEquals("no headings", workspace.document!!.text)
+    }
+
+    @Test fun `reading navigation is bounded and late completion cannot consume a newer target`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.navigateToText(0, 3)
+        val first = workspace.document!!.readingTarget!!
+        workspace.navigateToText(0, 5)
+        val second = workspace.document!!.readingTarget!!
+        workspace.finishReadingNavigation(id, first)
+        assertEquals(second, workspace.document!!.readingTarget)
+        workspace.navigateToText(99, 0); workspace.navigateToText(0, 999); workspace.navigateToText(0, -1)
+        assertEquals(second, workspace.document!!.readingTarget)
+        workspace.finishReadingNavigation("old-document", second)
+        assertEquals(second, workspace.document!!.readingTarget)
+        workspace.finishReadingNavigation(id, second)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.navigateToText(0, 1); workspace.selectSection(0)
+        assertEquals(DocumentReadingCoordinate.PIXEL, workspace.document!!.readingTarget!!.coordinate)
+        assertEquals(0, workspace.document!!.readingTarget!!.offset)
+    }
+
+    @Test fun `continuous scroll reports chapter without creating a new navigation intent`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.updateReadingSections(id, 0, listOf(DocumentSection("one", "first"), DocumentSection("two", "second")))
+        workspace.saveReadingPosition(id, 1, 300)
+        assertEquals(1, workspace.document!!.section)
+        assertEquals(300, workspace.document!!.readingOffset)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.saveReadingPosition("obsolete", 0, 0)
+        workspace.saveReadingPosition(id, 9, 0)
+        assertEquals(1, workspace.document!!.section)
+        workspace.navigateToText(0, 2)
+        val target = workspace.document!!.readingTarget!!
+        workspace.saveReadingPosition(id, 1, 400)
+        assertEquals(target, workspace.document!!.readingTarget)
+        assertEquals(0, workspace.document!!.section)
+        workspace.finishReadingNavigation(id, target, 20)
+        workspace.saveReadingPosition(id, 1, 50)
+        assertEquals(1, workspace.recent.single().section)
+        assertEquals(50, workspace.recent.single().offset)
+    }
+
+    @Test fun `moving pixels without a fresh character sample clears the previous anchor`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.saveReadingPosition(id, 0, 180, 3)
+        workspace.saveReadingPosition(id, 0, 190)
+        assertNull(workspace.document!!.readingCharacter)
+        workspace.saveReadingPosition(id, 0, 190, 4)
+        workspace.saveReadingPosition(id, 0, 190)
+        assertEquals(4, workspace.document!!.readingCharacter)
+    }
+
+    @Test fun `same chapter bookmark requests pixel navigation and commits actual clamped position`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val current = workspace.document!!
+        workspace.saveReadingOffset(current.id, 0, 250)
+        workspace.addBookmark()
+        val bookmark = workspace.bookmarks.single()
+        workspace.saveReadingOffset(current.id, 0, 800)
+        workspace.jumpToBookmark(bookmark)
+        val target = workspace.document!!.readingTarget!!
+        assertEquals(DocumentReadingCoordinate.PIXEL, target.coordinate)
+        assertEquals(250, target.offset)
+        assertEquals(800, workspace.recent.single().offset)
+        workspace.saveReadingOffset(current.id, 0, 800)
+        assertEquals(250, workspace.document!!.readingOffset)
+        workspace.finishReadingNavigation(current.id, target, 180)
+        assertEquals(180, workspace.document!!.readingOffset)
+        assertEquals(180, workspace.recent.single().offset)
+        assertNull(workspace.document!!.readingTarget)
+    }
+
+    @Test fun `invalid bookmark and obsolete navigation completion preserve the current request`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val current = workspace.document!!
+        val bookmark = DocumentBookmark(current.source, current.environment, 0, 20, "Bookmark")
+        workspace.jumpToBookmark(bookmark)
+        val old = workspace.document!!.readingTarget!!
+        workspace.jumpToBookmark(bookmark.copy(offset = 80))
+        val latest = workspace.document!!.readingTarget!!
+        workspace.finishReadingNavigation(current.id, old, 20)
+        assertEquals(latest, workspace.document!!.readingTarget)
+        workspace.jumpToBookmark(bookmark.copy(section = 99))
+        assertEquals(latest, workspace.document!!.readingTarget)
+        assertNotNull(workspace.error)
+        workspace.jumpToBookmark(bookmark.copy(offset = -1))
+        assertEquals(latest, workspace.document!!.readingTarget)
+    }
+
+    @Test fun `PDF extracted text is never a chapter navigation source`() = runTest(dispatcher) {
+        val workspace = workspace(DocumentKind.PDF, section = 4); open(workspace)
+        val current = workspace.document!!
+        workspace.selectSection(0); workspace.navigateToText(0, 0)
+        assertEquals(4, workspace.document!!.section)
+        assertNull(workspace.document!!.readingTarget)
+        workspace.jumpToBookmark(DocumentBookmark(current.source, current.environment, 2, 0, "Page 3"))
+        assertEquals(2, workspace.document!!.section)
+        assertTrue(workspace.document!!.content.sections.isEmpty())
+    }
+
+    @Test fun `interrupted navigation releases progress recording without committing an unmeasured offset`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val id = workspace.document!!.id
+        workspace.saveReadingOffset(id, 0, 100)
+        workspace.navigateToText(0, 2)
+        val target = workspace.document!!.readingTarget!!
+        workspace.saveReadingOffset(id, 0, 200)
+        assertEquals(100, workspace.recent.single().offset)
+        workspace.finishReadingNavigation(id, target)
+        assertEquals(100, workspace.recent.single().offset)
+        workspace.saveReadingOffset(id, 0, 250)
+        assertEquals(250, workspace.recent.single().offset)
+    }
+
+    @Test fun `editing and undo invalidate a pending reading target`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.navigateToText(0, 5)
+        val target = workspace.document!!.readingTarget!!
+        workspace.update("changed")
+        assertNull(workspace.document!!.readingTarget)
+        workspace.finishReadingNavigation(workspace.document!!.id, target)
+        assertEquals("changed", workspace.document!!.text)
+        workspace.navigateToText(0, 0)
+        workspace.undoEdit()
+        assertEquals("original", workspace.document!!.text)
+        assertNull(workspace.document!!.readingTarget)
+    }
+
+    @Test fun `template content remains dirty and recoverable`() = runTest(dispatcher) {
+        val workspace = workspace(); workspace.newDocument("note.md", "# Note"); scheduler.runCurrent()
+        assertTrue(workspace.document!!.dirty)
+        workspace.hide(); scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent(); restored.restoreDraft(); scheduler.runCurrent()
+        assertEquals("# Note", restored.document!!.text)
+    }
+
+    @Test fun `office handoff copies the workspace snapshot and carries identity revision`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        var handoff: DocumentOfficeHandoff? = null
+        workspace.prepareOfficeHandoff { handoff = it }
+        scheduler.runCurrent()
+
+        val result = requireNotNull(handoff)
+        assertEquals("/storage/note.txt", result.source)
+        assertEquals("linux", result.environment)
+        assertEquals(workspace.document!!.id, result.identity)
+        assertEquals(workspace.document!!.revision, result.revision)
+        assertEquals("original", File(result.path).readText())
+        assertEquals(result.token, result.routeArgs()["document_handoff_token"])
+        assertEquals(result.path, result.routeArgs()["document_handoff_path"])
+        assertEquals(true, result.routeArgs()["document_handoff_read_only"])
+        assertFalse(workspace.busy)
+    }
+
+    @Test fun `favorites bookmarks and editor preferences survive reopening`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.toggleFavorite(workspace.recent.single()); workspace.addBookmark()
+        workspace.updateEditorPreferences(DocumentEditorPreferences(22, false, false, 1.8f, 640))
+        scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent()
+        assertTrue(restored.recent.single().favorite)
+        assertEquals(1, restored.bookmarks.size)
+        assertEquals(22, restored.editorPreferences.fontSize)
+        assertFalse(restored.editorPreferences.lineNumbers)
+        restored.clearRecent(); scheduler.runCurrent()
+        assertEquals(1, restored.recent.size)
+    }
+
+    @Test fun `replace transaction rejects stale results and can undo all changes`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.update("cat cat"); val revision = workspace.document!!.revision
+        workspace.replaceMatches(revision, DocumentSearch("cat"), "dog")
+        assertEquals("dog dog", workspace.document!!.text)
+        workspace.replaceMatches(revision, DocumentSearch("dog"), "wrong")
+        assertEquals("dog dog", workspace.document!!.text)
+        workspace.undoEdit(); assertEquals("cat cat", workspace.document!!.text)
+    }
+
+    @Test fun `AI selection revision only replaces captured selected content`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("before old after")
+        workspace.askAi("revise", true, "old", DocumentMatch(7, 10)); scheduler.runCurrent()
+        workspace.applyProposal()
+        assertEquals("before AI replacement after", workspace.document!!.text)
+        workspace.undoEdit(); assertEquals("before old after", workspace.document!!.text)
+    }
+
+    @Test fun `stale export ticket rejects provider write before changing save state`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val ticket = DocumentExportTicket(workspace.document!!.id, workspace.document!!.revision)
+        workspace.update("new revision")
+        workspace.exportCopy(mock(), ticket); scheduler.runCurrent()
+        assertFalse(workspace.document!!.saveUnknown)
+        assertTrue(workspace.error!!.contains("文档已改变"))
+        verify(context, never()).contentResolver
+    }
+
+    @Test fun `discard completes before a new document can own the recovery file`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("old draft")
+        val original = requireNotNull(workspace.document)
+        workspace.clearDocument(discard = true, hideAfter = true)
+        assertTrue(workspace.busy)
+        assertTrue(workspace.visible)
+        workspace.newDocument("new.txt")
+        assertSame(original, workspace.document)
+        scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertFalse(workspace.visible)
+        assertNull(workspace.document)
+        workspace.newDocument("new.txt"); scheduler.runCurrent()
+        workspace.update("new draft"); workspace.hide(); scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent()
+        restored.restoreDraft(); scheduler.runCurrent()
+        assertEquals("new draft", restored.document!!.text)
+    }
+
+    @Test fun `silent recovery deletion failure retains current document and snapshot`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("recoverable draft")
+        workspace.hide(); scheduler.runCurrent(); workspace.show(); scheduler.runCurrent()
+        val original = requireNotNull(workspace.document)
+        failDraftDelete = true
+        workspace.clearDocument(discard = true, hideAfter = true); scheduler.runCurrent()
+        assertSame(original, workspace.document)
+        assertTrue(original.snapshot.isFile)
+        assertTrue(workspace.visible)
+        assertFalse(workspace.busy)
+        assertTrue(requireNotNull(workspace.error).contains("清理未完成"))
+        failDraftDelete = false
+        workspace.clearDocument(discard = true, hideAfter = true); scheduler.runCurrent()
+        assertNull(workspace.document)
+        assertFalse(original.snapshot.exists())
+        assertFalse(workspace.visible)
+    }
+
+    @Test fun `settings initialize without displaying workbench or creating office session`() = runTest(dispatcher) {
+        val workspace = workspace()
+        workspace.prepareSettings()
+        assertFalse(workspace.visible)
+        assertFalse(workspace.settingsReady)
+        workspace.setReadingPreferences(30f, false)
+        scheduler.runCurrent()
+        assertTrue(workspace.settingsReady)
+        assertFalse(workspace.visible)
+        assertNull(workspace.document)
+        assertNull(workspace.officeEngine)
+        assertEquals(18f, workspace.fontSize)
+        assertTrue(calls.isEmpty())
+        assertEquals(0, aiCalls)
+    }
+
+    @Test fun `failed initialization stays observable after dismiss and retries original state`() = runTest(dispatcher) {
+        val state = File(root, "document_workbench/state.json")
+        state.parentFile!!.mkdirs(); state.writeText("broken")
+        val workspace = workspace()
+        workspace.prepareSettings(); scheduler.runCurrent()
+        assertFalse(workspace.settingsReady)
+        assertNotNull(workspace.settingsError)
+        workspace.dismissError()
+        assertNotNull(workspace.settingsError)
+        workspace.clearRecent(); workspace.removeRecentRecords(emptyList())
+        scheduler.runCurrent()
+        assertEquals("broken", state.readText())
+        state.writeText("{\"fontSize\":22}")
+        workspace.retrySettings(); scheduler.runCurrent()
+        assertTrue(workspace.settingsReady)
+        assertNull(workspace.settingsError)
+        assertEquals(22f, workspace.fontSize)
+        assertFalse(workspace.visible)
+    }
+
+    @Test fun `bulk remove preserves other environments and active document`() = runTest(dispatcher) {
+        val workspace = workspace()
+        workspace.open("/same", "a.txt", "android"); scheduler.runCurrent()
+        workspace.open("/same", "b.txt", "linux"); scheduler.runCurrent()
+        val current = workspace.document
+        assertEquals(2, workspace.recent.size)
+        workspace.toggleFavorite(workspace.recent.first())
+        workspace.removeRecentRecords(workspace.recent.filter { it.environment == "android" }); scheduler.runCurrent()
+        assertEquals("linux", workspace.recent.single().environment)
+        assertTrue(workspace.recent.single().favorite)
+        assertSame(current, workspace.document)
+        val restored = workspace(); restored.prepareSettings(); scheduler.runCurrent()
+        assertEquals(workspace.recent, restored.recent)
+    }
+
+    @Test fun `settings and workbench share persisted preferences without reopening a document`() = runTest(dispatcher) {
+        val workspace = workspace()
+        workspace.prepareSettings(); scheduler.runCurrent()
+        workspace.setReadingPreferences(24f, false)
+        workspace.updateEditorPreferences(workspace.editorPreferences.copy(fontSize = 20, lineNumbers = false))
+        scheduler.runCurrent()
+        val restored = workspace()
+        restored.prepareSettings(); scheduler.runCurrent()
+        assertFalse(restored.visible)
+        assertEquals(24f, restored.fontSize)
+        assertFalse(restored.softWrap)
+        assertEquals(20, restored.editorPreferences.fontSize)
+        assertFalse(restored.editorPreferences.lineNumbers)
+        restored.show(); scheduler.runCurrent()
+        assertTrue(restored.visible)
+        assertEquals(24f, restored.fontSize)
+        assertNull(restored.document)
+    }
+
+    @Test fun `visiting preferences preserves office identity and does not reopen native document`() = runTest(dispatcher) {
+        val engine = office()
+        var factories = 0
+        val workspace = workspace(DocumentKind.DOCX, officeFactory = { factories++; engine })
+        open(workspace)
+        val current = workspace.document
+        workspace.hide(); scheduler.runCurrent()
+        repeat(2) { workspace.prepareSettings(); scheduler.runCurrent() }
+        assertFalse(workspace.visible)
+        assertSame(current, workspace.document)
+        assertSame(engine, workspace.officeEngine)
+        assertEquals(1, factories)
+        verify(engine, never()).close()
+    }
+
+    @Test fun `preferences wait for initial persisted state`() = runTest(dispatcher) {
+        val workspace = workspace(); workspace.show()
+        workspace.setReadingPreferences(30f, false)
+        scheduler.runCurrent()
+        assertEquals(18f, workspace.fontSize)
+        assertTrue(workspace.softWrap)
+        workspace.setReadingPreferences(24f, false); scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent()
+        assertEquals(24f, restored.fontSize)
+        assertFalse(restored.softWrap)
+    }
+
+    @Test fun `save freezes source and current revision and prevents duplicate submission`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("edited")
+        saveGate = CompletableDeferred()
+        workspace.saveCopy("copy.txt"); workspace.saveCopy("other.txt"); scheduler.runCurrent()
+        assertTrue(workspace.busy)
+        workspace.update("newer"); workspace.open("/other/note.txt")
+        assertEquals("edited", workspace.document!!.text)
+        assertEquals("/storage/note.txt", workspace.document!!.source)
+        saveGate!!.complete(Unit); scheduler.runCurrent()
+        assertEquals(1, calls.size)
+        assertEquals("/storage/copy.txt", calls.single().parameters.first { it.name == "path" }.value)
+        assertEquals("linux", calls.single().parameters.first { it.name == "environment" }.value)
+        assertEquals("no_replace_text", calls.single().parameters.first { it.name == "create_mode" }.value)
+        assertFalse(workspace.document!!.dirty)
+        assertEquals(1L, workspace.writeGeneration)
+    }
+
+    @Test fun `unknown save retains draft and blocks repeated writes`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("draft"); failSave = true
+        workspace.saveCopy("copy.txt"); scheduler.runCurrent()
+        assertTrue(workspace.document!!.dirty); assertTrue(workspace.document!!.saveUnknown)
+        workspace.saveCopy("second.txt"); scheduler.runCurrent()
+        assertEquals(1, calls.size)
+        assertEquals("draft", workspace.document!!.text)
+        workspace.clearDocument(discard = false); scheduler.runCurrent()
+        assertNotNull(workspace.document)
+        assertNotNull(workspace.error)
+    }
+
+    @Test fun `original name and traversal do not submit tools`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.saveCopy("note.txt"); workspace.saveCopy("../bad.txt"); workspace.saveCopy("a/b"); scheduler.runCurrent()
+        assertTrue(calls.isEmpty()); assertNotNull(workspace.error)
+    }
+
+    @Test fun `failed read has no editable empty document`() = runTest(dispatcher) {
+        val workspace = workspace(); failRead = true; open(workspace)
+        workspace.update("fake"); workspace.saveCopy("copy.txt"); scheduler.runCurrent()
+        assertNull(workspace.document); assertTrue(calls.isEmpty()); assertNotNull(workspace.error)
+    }
+
+    @Test fun `dirty document cannot be silently replaced`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("unsaved")
+        workspace.open("/other.txt"); scheduler.runCurrent()
+        assertEquals("/storage/note.txt", workspace.document!!.source)
+        assertEquals("unsaved", workspace.document!!.text)
+    }
+
+    @Test fun `retaining close flushes draft and a new session restores actual unsaved content`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("草稿")
+        workspace.hide(); scheduler.runCurrent()
+        assertFalse(workspace.visible)
+        val restored = workspace(); restored.show(); scheduler.runCurrent()
+        assertTrue(restored.recoveryAvailable)
+        restored.restoreDraft(); scheduler.runCurrent()
+        assertEquals("草稿", restored.document!!.text)
+        assertEquals("original", restored.document!!.savedText)
+        assertTrue(restored.document!!.dirty)
+    }
+
+    @Test fun `reading view rejects a stale parse revision`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); val original = workspace.document!!
+        workspace.update("changed")
+        workspace.updateReadingSections(original.id, original.revision, listOf(DocumentSection("late", "old")))
+        assertEquals("正文", workspace.document!!.content.sections.single().title)
+    }
+
+    @Test fun `draft failure prevents external save even when an older recovery exists`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("old draft")
+        scheduler.advanceTimeBy(600); scheduler.runCurrent(); assertTrue(workspace.recoveryAvailable)
+        failDraft = true; workspace.update("new draft"); workspace.saveCopy("copy.txt"); scheduler.runCurrent()
+        assertTrue(calls.isEmpty()); assertTrue(workspace.document!!.dirty); assertNotNull(workspace.error)
+    }
+
+    @Test fun `failed retain keeps workbench visible`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("draft"); failDraft = true
+        workspace.hide(); scheduler.runCurrent()
+        assertTrue(workspace.visible); assertEquals("draft", workspace.document!!.text)
+    }
+
+    @Test fun `AI proposal cannot overwrite a newer human edit`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        aiGate = CompletableDeferred()
+        workspace.askAi("revise", true, "original"); scheduler.runCurrent()
+        workspace.update("human change")
+        aiGate!!.complete(Unit); scheduler.runCurrent()
+        assertNotNull(workspace.proposal)
+        workspace.applyProposal()
+        assertEquals("human change", workspace.document!!.text); assertNotNull(workspace.error)
+    }
+
+    @Test fun `AI change is undoable and cancel never retries`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.askAi("revise", true, "original"); scheduler.runCurrent(); workspace.applyProposal()
+        assertEquals("AI replacement", workspace.document!!.text)
+        workspace.undoEdit(); assertEquals("original", workspace.document!!.text)
+        workspace.redoEdit(); assertEquals("AI replacement", workspace.document!!.text)
+        aiGate = CompletableDeferred()
+        workspace.askAi("explain", false, "AI replacement"); scheduler.runCurrent(); workspace.cancelAi(); scheduler.runCurrent()
+        assertFalse(workspace.aiBusy); assertEquals(2, aiCalls)
+    }
+
+    @Test fun `truncated AI text is not offered as a complete revision`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); aiFinish = "length"
+        workspace.askAi("revise", true, "original"); scheduler.runCurrent()
+        assertNull(workspace.proposal); assertEquals("original", workspace.document!!.text); assertNotNull(workspace.error)
+    }
+
+    @Test fun `cancelled load cannot publish into a later session`() = runTest(dispatcher) {
+        val workspace = workspace(); readGate = CompletableDeferred()
+        open(workspace); assertTrue(workspace.canCancelRead)
+        workspace.cancelLoading(); scheduler.runCurrent()
+        assertFalse(workspace.busy); assertNull(workspace.document)
+        readGate!!.complete(Unit); readGate = null
+        workspace.open("/new.txt"); scheduler.runCurrent()
+        assertEquals("/new.txt", workspace.document!!.source)
+    }
+
+    @Test fun `valid edit still restores when JSON escaping expands the private draft`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val text = "\u0001".repeat(DOCUMENT_EDIT_LIMIT)
+        workspace.update(text); workspace.hide(); scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent(); restored.restoreDraft(); scheduler.runCurrent()
+        assertEquals(text, restored.document!!.text)
+    }
+}

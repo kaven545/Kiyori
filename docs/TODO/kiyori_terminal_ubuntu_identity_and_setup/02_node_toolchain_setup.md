@@ -6,7 +6,7 @@
 
 ## 实施设计
 
-- 在 `terminal` 模块建立父应用可复用的 Node 工具链契约
+- 在 `libraries/terminal` 模块建立父应用可复用的 Node 工具链契约
 - 固定顺序为 npm 源配置、npm 缓存清理、由 npm 一次全局安装 pnpm 与 TypeScript
 - 就绪命令要求 Node.js 主版本至少为 24，通过 `npm prefix -g` 解析安装时使用的全局 bin，并从该绝对路径实际执行 `pnpm --version` 和 `tsc --version`；三项全部成功时才输出唯一完成 marker
 - 安装页和 Kiyori 父应用都使用同一命令与结果解析，删除两套易漂移的判定

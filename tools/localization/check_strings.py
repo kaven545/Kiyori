@@ -46,7 +46,7 @@ def _language_label(language_code: str) -> str:
 
 
 def _discover_files(repo_root: str):
-    res_dir = os.path.join(repo_root, "app", "src", "main", "res")
+    res_dir = os.path.join(repo_root, "apps/android", "src", "main", "res")
     files = {}
 
     default_file = os.path.join(res_dir, "values", "strings.xml")

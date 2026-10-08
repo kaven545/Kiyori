@@ -60,7 +60,7 @@ package_manager_header_and_market_refresh/
 - 7 个语言目录的新增资源键全部存在；XML 解析通过
 - 8 份相关 Markdown 本地链接检查通过；关键源码合同检查通过；`git diff --check` 通过
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功生成
-  `app/build/outputs/apk/debug/app-debug.apk`
+  `apps/android/build/outputs/apk/debug/app-debug.apk`
 - APK 大小 `475317754` 字节，SHA-256
   `8807B82473E086428396132915FD44D40D48ACB43C64A6AA25995A4A84C9227B`
 - APK 元数据为 `com.kiyori / versionCode 45 / versionName 0.1.0 / arm64-v8a`，

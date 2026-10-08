@@ -31,10 +31,10 @@
 
 ### 2.2 源码与生成物所有权
 
-- 根级 `examples/*.ts` 是可维护源码；`examples/tsconfig.json` 编译成同目录 `.js`。
+- 根级 `extensions/*.ts` 是可维护源码；`extensions/tsconfig.json` 编译成同目录 `.js`。
 - `tools/example_packages/sync_example_packages.py` 在同步前运行 TypeScript 编译，再按
   `tools/example_packages/packages_whitelist.txt` 把 `.js` 复制到
-  `app/src/main/assets/packages/`。
+  `apps/android/src/main/assets/packages/`。
 - 当前八个 Search 示例 JS 与 assets 逐字节相同。实现只修改 `.ts`，再用项目同步入口生成和复制，
   不手工维护三份漂移实现。
 
@@ -226,7 +226,7 @@ multi-search 冒充成该接口能力。
 
 - 状态：`DONE`。
 - 已新增 Search 资产合同测试：ID 后缀、无作者、显示名、环境变量、工具/exports 对应、端点与关键
-  字段、轮询调用、并行检查、examples/assets 哈希。
+  字段、轮询调用、并行检查、extensions/assets 哈希。
 - TypeScript 编译、example package sync/dry-run 和 7 项专项 JVM 测试通过。
 - 临时 Key 只进入测试进程环境；最终真实矩阵 `47/47 accepted`，逐 Key 并行连通性为 Tavily
   `14/14`、SerpApi `4/4`、Brave 四类 `4/4`、智谱 `1/1`。
@@ -243,7 +243,7 @@ multi-search 冒充成该接口能力。
 - 状态：`DONE`。
 - 定向单元测试、formal readiness、本地文档目标、凭据扫描和 `git diff --check` 已通过。
 - `./gradlew :app:assembleDebug --no-daemon --console=plain` 在 3 分 28 秒内完成 232 个任务，零失败。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，写入时间 `2026-08-22 15:25:52 +08:00`，
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，写入时间 `2026-08-22 15:25:52 +08:00`，
   `472737951` bytes，SHA-256
   `BDF7DFB3935FB305A804FC4F4A29B76539E258AA7D22F79C1B611FA858F85555`。
 - 包/版本/SDK 为 `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 Launcher 为

@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 5：工具目录迁移
 
-[上一步：Gradle 输入规范化](./04_gradle_input_normalization.md) · [返回总计划](./index.md) · [下一步：pixi 与资产准备入口](./06_pixi_and_asset_preparation.md)
+[上一步：Gradle 输入规范化](04_gradle_input_normalization.md) · [返回总计划](index.md) · [下一步：pixi 与资产准备入口](06_pixi_and_asset_preparation.md)
 
 ## 旧实现情况
 

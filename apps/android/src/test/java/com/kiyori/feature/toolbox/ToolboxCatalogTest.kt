@@ -1,0 +1,142 @@
+package com.kiyori.feature.toolbox
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
+import com.ai.assistance.operit.data.preferences.ToolboxGroup
+import com.ai.assistance.operit.data.preferences.ToolboxLayout
+import com.kiyori.app.ai.navigation.NavigationEntrySpec
+import com.kiyori.app.ai.navigation.NavigationSurface
+import com.kiyori.data.preferences.ToolboxDisplayPreferences
+import org.junit.Assert.*
+import org.junit.Test
+
+class ToolboxCatalogTest {
+    @Test fun bilibiliLibraryIsSearchableContentTool() {
+        val item = buildToolboxCatalog(listOf(entry("toolbox.bilibili"))).single { it.id == "toolbox.bilibili" }
+        assertEquals(ToolboxCategory.CONTENT, item.category)
+        assertTrue(item.matches("字幕 下载"))
+        assertTrue(item.matches("bilibilias"))
+    }
+    @Test fun `bangumi uses registered content entry and appears in toolbox search`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.bilibili")))
+        val item = tools.single { it.id == "toolbox.bilibili" }
+        assertEquals(ToolboxCategory.CONTENT, item.category)
+        assertEquals("哔哩哔哩", item.title)
+        assertTrue(item.matches("B站"))
+        assertTrue(item.matches("番剧 搜索"))
+        assertNotNull(item.entry)
+    }
+    @Test fun `declared plugin purposes are explicit and never override saved grouping`() {
+        val declared = entry("toolpkg:test:run").copy(category = " Content ")
+        val tools = buildToolboxCatalog(listOf(declared, entry("toolpkg:unknown:run").copy(category = "Research")))
+        assertEquals(ToolboxCategory.CONTENT, tools[2].category)
+        assertEquals(ToolboxCategory.EXTENSION, tools[3].category)
+        val prefs = ToolboxDisplayPreferences(layout = ToolboxLayout(assignments = mapOf(declared.entryId to "EXTENSION")))
+        assertEquals("EXTENSION", toolboxGroupId(tools[2], prefs))
+        assertEquals("EXTENSION", toolboxGroupId(tools[2].copy(category = ToolboxCategory.AI), prefs))
+        assertEquals(ToolboxCategory.DEVELOPMENT,
+            buildToolboxCatalog(listOf(entry("toolbox.terminal").copy(category = "content"))).last().category)
+    }
+
+    private fun entry(id: String, surface: NavigationSurface = NavigationSurface.TOOLBOX) =
+        NavigationEntrySpec(id, "route:$id", surface, "插件测试", "转换文件", Icons.Outlined.Build)
+
+    @Test fun `document is first and catalog deduplicates entries without importing AI management pages`() {
+        val catalog = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolbox.terminal"),
+            entry("main.packages", NavigationSurface.MAIN_SIDEBAR_TOOLS)))
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, "toolbox.terminal"), catalog.map { it.id })
+        assertTrue(catalog.single { it.id == MUSIC_TOOL_ID }.matches("音乐 播放"))
+        assertNull(catalog.first().entry)
+        assertEquals(ToolboxCategory.DEVELOPMENT, catalog.last().category)
+    }
+
+    @Test fun `dynamic action and route arguments survive projection`() {
+        val source = entry("toolpkg:demo:run").copy(routeArgs = mapOf("view" to "files"),
+            action = com.kiyori.app.ai.navigation.NavigationEntryActionSpec("run"))
+        val tool = buildToolboxCatalog(listOf(source)).last()
+        assertSame(source, tool.entry)
+        assertEquals(ToolboxCategory.EXTENSION, tool.category)
+    }
+
+    @Test fun `search uses names aliases descriptions and all query words case insensitively`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.ffmpeg_toolbox"), entry("toolbox.text_to_speech")))
+        assertTrue(tools.first().matches("  pdf  "))
+        assertTrue(tools[2].matches("ffmpeg 视频转换"))
+        assertFalse(tools[2].matches("ffmpeg 朗读"))
+        assertTrue(tools[3].matches("朗读"))
+        assertTrue(tools[3].matches("转换文件"))
+    }
+
+    @Test fun `favorites keep user order and hide unavailable tools without erasing stored identities`() {
+        val ids = listOf("toolbox.terminal", "toolpkg:disabled:run", DOCUMENT_TOOL_ID, DOCUMENT_TOOL_ID)
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.terminal")))
+        assertEquals(listOf("toolbox.terminal", DOCUMENT_TOOL_ID), orderedToolboxFavorites(tools, ids).map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, "toolpkg:disabled:run", "toolbox.terminal"),
+            mergeToolboxVisibleOrder(ids, listOf(DOCUMENT_TOOL_ID, "toolbox.terminal")))
+        assertEquals(ids.distinct(), moveToolboxItem(ids, "missing", DOCUMENT_TOOL_ID))
+        assertTrue(orderedToolboxFavorites(tools, emptyList()).isEmpty())
+    }
+
+    @Test fun `drag inserts at target rather than swapping distant tools`() {
+        assertEquals(listOf("b", "c", "d", "a"), moveToolboxItem(listOf("a", "b", "c", "d"), "a", "d"))
+        assertEquals(listOf("d", "a", "b", "c"), moveToolboxItem(listOf("a", "b", "c", "d"), "d", "a"))
+        assertEquals(listOf("a", "b"), moveToolboxItem(listOf("a", "b"), "a", "add:b"))
+    }
+
+    @Test fun `visible order preserves disabled positions and appends new tools once`() {
+        assertEquals(listOf("hidden", "c", "hidden2", "b", "a", "new"),
+            mergeToolboxVisibleOrder(listOf("hidden", "a", "hidden2", "b", "c", "a"), listOf("c", "b", "a", "new", "new")))
+        assertEquals(listOf("hidden"), mergeToolboxVisibleOrder(listOf("hidden"), emptyList()))
+        assertEquals(listOf("b", "a"), mergeToolboxVisibleOrder(emptyList(), listOf("b", "a")))
+    }
+
+    @Test fun `category order ignores foreign and unavailable ids and appends newly registered tools`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolbox.logcat"), entry("toolbox.sql_viewer")))
+        assertEquals(listOf("toolbox.logcat", "toolbox.terminal", "toolbox.sql_viewer"),
+            orderedToolboxGroup(tools, ToolboxCategory.DEVELOPMENT.name, ToolboxDisplayPreferences(),
+                listOf("unavailable", DOCUMENT_TOOL_ID, "toolbox.logcat", "toolbox.logcat")).map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID), orderedToolboxGroup(tools, ToolboxCategory.CONTENT.name, ToolboxDisplayPreferences()).map { it.id })
+    }
+
+    @Test fun `search reflects saved category order without adding duplicate favorites or changing sort scope`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolbox.logcat"), entry("toolbox.sql_viewer")))
+        val original = listOf("toolbox.terminal", "toolbox.logcat", "toolbox.sql_viewer")
+        val moved = moveToolboxItem(original, "toolbox.sql_viewer", ToolboxMove.FIRST)
+        val orders = mapOf(ToolboxCategory.DEVELOPMENT.name to moved)
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID) + moved, searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "").map { it.id })
+        assertEquals(listOf("toolbox.sql_viewer"), searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "数据库").map { it.id })
+        assertEquals(moved, orders[ToolboxCategory.DEVELOPMENT.name])
+    }
+
+    @Test fun `quick actions move within visible order and preserve disabled slots`() {
+        val stored = listOf("a", "hidden", "b", "c", "d")
+        val visible = listOf("a", "b", "c", "d")
+        assertEquals(listOf("c", "a", "b", "d"), moveToolboxItem(visible, "c", ToolboxMove.FIRST))
+        assertEquals(listOf("a", "c", "d", "b"), moveToolboxItem(visible, "b", ToolboxMove.LAST))
+        assertEquals(listOf("a", "c", "b", "d"), moveToolboxItem(visible, "c", ToolboxMove.PREVIOUS))
+        assertEquals(listOf("a", "c", "b", "d"), moveToolboxItem(visible, "b", ToolboxMove.NEXT))
+        assertEquals(listOf("d", "hidden", "a", "b", "c"),
+            mergeToolboxVisibleOrder(stored, moveToolboxItem(visible, "d", ToolboxMove.FIRST)))
+        assertEquals(visible, moveToolboxItem(visible, "a", ToolboxMove.PREVIOUS))
+        assertEquals(visible, moveToolboxItem(visible, "d", ToolboxMove.NEXT))
+        assertEquals(visible, moveToolboxItem(visible, "missing", ToolboxMove.FIRST))
+        ToolboxMove.entries.forEach {
+            assertEquals(listOf("a"), moveToolboxItem(listOf("a"), "a", it))
+            assertTrue(moveToolboxItem(emptyList(), "a", it).isEmpty())
+        }
+    }
+
+    @Test fun `user grouping overrides defaults and search follows group order without losing tools`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolpkg:test:run")))
+        val group = ToolboxGroup("custom:daily", "日常")
+        val preferences = ToolboxDisplayPreferences(
+            layout = ToolboxLayout(groups = listOf(group), order = listOf(group.id),
+                assignments = mapOf("toolbox.terminal" to group.id, "toolpkg:test:run" to "CONTENT")),
+        )
+        assertEquals(listOf("toolbox.terminal"), orderedToolboxGroup(tools, group.id, preferences).map { it.id })
+        assertTrue(orderedToolboxGroup(tools, "DEVELOPMENT", preferences).isEmpty())
+        assertEquals(listOf("toolbox.terminal", DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools, preferences, "").map { it.id })
+        assertEquals(group.id, toolboxGroupId(tools.single { it.id == "toolbox.terminal" }.copy(title = "重命名"), preferences))
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools.filter { it.id != "toolbox.terminal" }, preferences, "").map { it.id })
+    }
+}

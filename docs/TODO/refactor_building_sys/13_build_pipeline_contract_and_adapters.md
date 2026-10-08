@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 13：构建流水线契约与平台适配
 
-[上一步：QA ADB 离线模拟](./12_qa_adb_offline_simulation.md) · [返回总计划](./index.md) · [下一步：文档同步与旧路径清理](./14_documentation_and_cleanup.md)
+[上一步：QA ADB 离线模拟](12_qa_adb_offline_simulation.md) · [返回总计划](index.md) · [下一步：文档同步与旧路径清理](14_documentation_and_cleanup.md)
 
 ## 旧实现情况
 

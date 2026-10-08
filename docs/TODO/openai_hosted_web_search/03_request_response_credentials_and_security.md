@@ -602,7 +602,7 @@ APK、ToolPkg、测试 fixture 和文档示例中也不能出现任何真实或�
 - 一次工具调用只提交一个 Responses POST
 - OkHttp call timeout 在 cancellation 状态之前分类为 `REQUEST_TIMEOUT`
 - 用户停止、execution owner、协程、bridge 与 gateway 取消都进入同一个 lifecycle owner
-- 第一次取消才执行 transport/job cancel，取消和 worker 完成只产生一个 terminal outcome 与 callback
+- 第一次取消才执行 transport/job cancel，取消和 worker 完成只产生一个 libraries/terminal outcome 与 callback
 - HTTP 重定向直接拒绝
 - 自动化测试不访问真实 OpenAI endpoint
 - 401、403、429、5xx 和网络失败都返回原始类别

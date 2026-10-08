@@ -149,10 +149,10 @@ M-01 的 16 个 Android 实现文件中有 4 个与 upstream incoming 变化重�
 
 | 文件 | 区域 | upstream 状态 | 后续同步规则 |
 | --- | --- | --- | --- |
-| `app/src/main/AndroidManifest.xml` | B/D | upstream 仍引用 `.core.application.OperitApplication`，且同时包含大量组件、权限和 intent filter 差异 | 禁止整文件选择任一侧；先按组件 owner 逐项合并，再强制恢复 `KiyoriApplication` 与 Kiyori Manifest snapshot |
-| `app/lint-baseline.xml` | CI 控制面 | upstream 删除该文件 | 保留 Kiyori 已审阅 baseline；完成源码语义合并后按正式归一化流程重新核对，不接受删除或整文件替换 |
-| `app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgHookBridgeSupport.kt` | A | upstream 新增 chat-message hook，同时仍导入和访问 `OperitApplication` | 合入真实 ToolPkg 能力后只重放 `OperitApplication -> KiyoriApplication` 映射，并运行 M-01 规范化比较 |
-| `app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt` | B | upstream 有大范围启动、Intent、更新和导航变化，同时仍使用 `OperitApplication` | 必须逐段语义合并，按当前 Kiyori shell/state owner 分流，然后重放 Application 名称映射与启动合同测试 |
+| `apps/android/src/main/AndroidManifest.xml` | B/D | upstream 仍引用 `.core.application.OperitApplication`，且同时包含大量组件、权限和 intent filter 差异 | 禁止整文件选择任一侧；先按组件 owner 逐项合并，再强制恢复 `KiyoriApplication` 与 Kiyori Manifest snapshot |
+| `apps/android/lint-baseline.xml` | CI 控制面 | upstream 删除该文件 | 保留 Kiyori 已审阅 baseline；完成源码语义合并后按正式归一化流程重新核对，不接受删除或整文件替换 |
+| `apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/toolpkg/ToolPkgHookBridgeSupport.kt` | A | upstream 新增 chat-message hook，同时仍导入和访问 `OperitApplication` | 合入真实 ToolPkg 能力后只重放 `OperitApplication -> KiyoriApplication` 映射，并运行 M-01 规范化比较 |
+| `apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt` | B | upstream 有大范围启动、Intent、更新和导航变化，同时仍使用 `OperitApplication` | 必须逐段语义合并，按当前 Kiyori shell/state owner 分流，然后重放 Application 名称映射与启动合同测试 |
 
 `OperitApplication.kt` 本身以及其余 11 个直接 Kotlin 消费者，在该 local-baseline 与
 upstream 快照比较中没有变化。上述结果只建立未来同步清单，不授权在 M-01 中执行 merge。

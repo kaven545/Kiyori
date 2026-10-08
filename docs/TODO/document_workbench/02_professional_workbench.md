@@ -101,7 +101,7 @@
 - [EPUB 3.3](https://www.w3.org/TR/epub-33/)
 
 现有 `KiyoriSettingsTheme`、`KiyoriSettingsUi`、`CodeEditor`、`CanvasCodeEditorView`、
-`EditorInteractionState` 与 `examples/office_suite` 是具体复用依据；不新增未经验证的商用 SDK。
+`EditorInteractionState` 与 `extensions/office_suite` 是具体复用依据；不新增未经验证的商用 SDK。
 
 ## 当前文件办公交接契约（P4 增量）
 
@@ -540,7 +540,7 @@ part”，`paintPartTile` 对 text 不切换 part。夹具同步改为 `parts = 
 
 ## P4a 资源生成与共享运行时续接
 
-2026-09-18，从干净的 `f6df70ce3` 继续，三方 main 与 terminal gitlink 已现场核对。
+2026-09-18，从干净的 `f6df70ce3` 继续，三方 main 与 libraries/terminal gitlink 已现场核对。
 恢复的唯一 Linux make 先结束约 600 MiB 依赖下载，进入真实 ARM64 编译；核心 `.so` 尚未生成。
 随后发现上游 `android/Bootstrap/Makefile.shared` 的合并核心命令显式使用
 `-lc++_static -lc++abi`，与最终共享运行时合同不符。受控停止原进程并确认其所有编译子进程退出，

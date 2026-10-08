@@ -12,7 +12,7 @@ last_reviewed: 2026-09-17
 
 # 步骤 2：JavaScript workspace 与锁文件
 
-[上一步：基线与构建契约](./01_baseline_and_contracts.md) · [返回总计划](./index.md) · [下一步：外部制品清单](./03_external_artifact_manifest.md)
+[上一步：基线与构建契约](01_baseline_and_contracts.md) · [返回总计划](index.md) · [下一步：外部制品清单](03_external_artifact_manifest.md)
 
 ## 结论
 
@@ -21,8 +21,8 @@ last_reviewed: 2026-09-17
 
 ## 决策依据
 
-- npm 是唯一有实际锁文件、且已接入门禁的方案：根 `package-lock.json`、`web-chat/package-lock.json`
-  和 `examples/toolpkg_wasm_demo/package-lock.json` 全部受跟踪，两条 CI lane 都执行 `npm ci`。
+- npm 是唯一有实际锁文件、且已接入门禁的方案：根 `package-lock.json`、`apps/web-chat/package-lock.json`
+  和 `extensions/toolpkg_wasm_demo/package-lock.json` 全部受跟踪，两条 CI lane 都执行 `npm ci`。
 - `pnpm-workspace.yaml` 从未携带 `packages` 列表，也从未生成 `pnpm-lock.yaml`；
   其唯一内容 `allowBuilds: esbuild` 与根 `package.json` 的 `allowScripts` 完全重复。
 - 两套包管理器同时存在会让 `node_modules` 安装树在一次 CI 任务中相互覆盖，
@@ -33,7 +33,7 @@ last_reviewed: 2026-09-17
 ## 当前实现
 
 - 根 `package.json` 持有私有开发工具依赖与 `build:*` / `test:*` 脚本入口。
-- `web-chat` 与 `examples/toolpkg_wasm_demo` 各自持有独立 manifest 和 lockfile，
+- `web-chat` 与 `extensions/toolpkg_wasm_demo` 各自持有独立 manifest 和 lockfile，
   由 `npm --prefix <目录> ci` 安装，不进入根安装树。
 - `tools/mcp_bridge` 使用 npm 串联自己的 build、bundle 和 copy 脚本。
 - `tools/example_packages/sync_example_packages.py` 复用根 npm 安装树，不另行安装依赖。

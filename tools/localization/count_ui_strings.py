@@ -231,7 +231,7 @@ def count_chinese_strings_in_file(file_path: Path, repo_root: Path) -> Dict:
         'excluded_logs': 0,
         'excluded_long_strings': 0,
         'remaining': 0,
-        'examples': [],
+        'extensions': [],
         'items': []
     }
 
@@ -264,8 +264,8 @@ def count_chinese_strings_in_file(file_path: Path, repo_root: Path) -> Dict:
             }
             result['items'].append(item)
 
-            if len(result['examples']) < 3:
-                result['examples'].append({
+            if len(result['extensions']) < 3:
+                result['extensions'].append({
                     'line': lit['line'],
                     'string': item['string'],
                     'length': item['length']
@@ -387,7 +387,7 @@ def print_report(analysis: Dict):
 
 def main():
     repo_root = Path(__file__).resolve().parents[2]
-    root_dir = repo_root / 'app' / 'src' / 'main' / 'java' / 'com' / 'ai' / 'assistance' / 'operit'
+    root_dir = repo_root / 'apps/android' / 'src' / 'main' / 'java' / 'com' / 'ai' / 'assistance' / 'operit'
 
     if not root_dir.exists():
         print(f"[ERROR] Directory does not exist: {root_dir}")

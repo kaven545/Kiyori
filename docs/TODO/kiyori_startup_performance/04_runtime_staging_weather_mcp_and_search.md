@@ -153,20 +153,20 @@ Kiyori 尚未公开发布。本轮是现有内部方案迭代，直接删除重�
 
 ## 预计文件
 
-- `app/src/main/java/com/kiyori/app/KiyoriApplication.kt`
-- `app/src/main/java/com/kiyori/app/KiyoriApp.kt`
-- `app/src/main/java/com/kiyori/integration/operit/navigation/AppRouteCatalog.kt`
-- `app/src/main/java/com/kiyori/integration/operit/navigation/OperitNavigationIntegration.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/packTool/PackageManager.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/browser/presentation/BrowserPresentationCoordinator.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/startup/screens/PluginLoadingScreen.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/main/weather/KiyoriWeatherModels.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/main/weather/KiyoriWeatherRepository.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/WebSessionBrowserHost.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserWebViewSupport.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserAdBlockPolicy.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserAdBlockStore.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserScreen.kt`
+- `apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt`
+- `apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt`
+- `apps/android/src/main/java/com/kiyori/integration/ai/navigation/AppRouteCatalog.kt`
+- `apps/android/src/main/java/com/kiyori/integration/ai/navigation/KiyoriAiNavigationIntegration.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/presentation/BrowserPresentationCoordinator.kt`
+- `apps/android/src/main/java/com/kiyori/feature/startup/screens/PluginLoadingScreen.kt`
+- `apps/android/src/main/java/com/kiyori/app/ai/weather/KiyoriWeatherModels.kt`
+- `apps/android/src/main/java/com/kiyori/app/ai/weather/KiyoriWeatherRepository.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/WebSessionBrowserHost.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupport.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserAdBlockPolicy.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserAdBlockStore.kt`
+- `apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt`
 - 对应 JVM 测试、架构快照、持久化清单和正式文档
 
 ## 风险与停止条件
@@ -219,7 +219,7 @@ Kiyori 尚未公开发布。本轮是现有内部方案迭代，直接删除重�
 - architecture Python fixture 为 `109/109`；formal readiness 与 `git diff --check` 通过。
 - `:app:assembleDebug --no-daemon --console=plain` 成功完成 `232` 个任务，其中 `22` 个执行、
   `210` 个为最新状态；唯一 Debug launcher 与 player runtime packaging 校验通过。
-- 最终 Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，生成于
+- 最终 Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，生成于
   `2026-08-20 17:58:16 +08:00`，大小 `472652738` bytes，SHA-256
   `D6F038C09FDCD041E037A6862AB7C1BB15B3AB87C42D676CDB0BFB57AA529FD4`。
 - APK 为 `com.kiyori 45 / 0.1.0`、min `26`、target `34`、compile `37`，

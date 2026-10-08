@@ -12,11 +12,11 @@ last_reviewed: 2026-07-14
 
 # 步骤 7：Android 能力契约
 
-[上一步：pixi 与资产准备入口](./06_pixi_and_asset_preparation.md) · [返回总计划](./index.md) · [下一步：Feature 模块隔离](./08_feature_module_isolation.md)
+[上一步：pixi 与资产准备入口](06_pixi_and_asset_preparation.md) · [返回总计划](index.md) · [下一步：Feature 模块隔离](08_feature_module_isolation.md)
 
 ## 旧实现情况
 
-- `app/src/main` 直接 import FFmpegKit 类型
+- `apps/android/src/main` 直接 import FFmpegKit 类型
 - 语音实现直接管理 Sherpa 模型路径与 native 初始化
 - 聊天和工具箱 UI 直接调用 Android 与 Windows 导出实现
 - 基础源码直接读取 `models/` 和 `subpack/` assets
@@ -34,9 +34,9 @@ last_reviewed: 2026-07-14
 
 计划修改：
 
-- `app/src/main/java/com/ai/assistance/operit/core/`
-- `app/src/main/java/com/ai/assistance/operit/ui/`
-- `app/src/main/java/com/ai/assistance/operit/util/FFmpegUtil.kt`
+- `apps/android/src/main/java/com/ai/assistance/operit/core/`
+- `apps/android/src/main/java/com/ai/assistance/operit/ui/`
+- `apps/android/src/main/java/com/kiyori/platform/util/FFmpegUtil.kt`
 - 语音服务、设置、导出流程与工具注册相关源码
 - 与能力边界对应的单元测试源码
 

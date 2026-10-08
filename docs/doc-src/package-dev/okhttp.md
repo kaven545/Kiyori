@@ -152,6 +152,6 @@ const client = OkHttp
 
 ## 相关文件
 
-- `examples/types/okhttp.d.ts`
-- `examples/types/network.d.ts`
-- `examples/types/results.d.ts`
+- `extensions/types/okhttp.d.ts`
+- `extensions/types/network.d.ts`
+- `extensions/types/results.d.ts`

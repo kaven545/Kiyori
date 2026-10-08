@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-JAVA_ROOT = REPO_ROOT / "app" / "src" / "main" / "java"
+JAVA_ROOT = REPO_ROOT / "apps/android" / "src" / "main" / "java"
 OPERIT_ROOT = JAVA_ROOT / "com" / "ai" / "assistance" / "operit"
 KIYORI_ROOT = JAVA_ROOT / "com" / "kiyori"
 
@@ -22,7 +22,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("KiyoriMihomoRuntimeFailureKind.HEALTH_CHECK_FAILED", monitor)
 
     def read_operit(self, relative_path: str) -> str:
-        return (OPERIT_ROOT / relative_path).read_text(encoding="utf-8")
+        return (REPO_ROOT / relative_path).read_text(encoding="utf-8")
 
     def read_kiyori(self, relative_path: str) -> str:
         return (KIYORI_ROOT / relative_path).read_text(encoding="utf-8")
@@ -109,29 +109,29 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
 
     def test_network_stacks_use_explicit_module_identity(self) -> None:
         expected = {
-            "api/chat/llmprovider/AIServiceFactory.kt": "AI_SERVICES",
-            "core/tools/defaultTool/standard/StandardHttpTools.kt": "AI_TOOLS",
-            "core/tools/defaultTool/standard/StandardWebVisitTool.kt": None,
-            "core/tools/defaultTool/websession/browser/BrowserDownloadTransport.kt": "DOWNLOADS",
-            "core/player/runtime/MpvPlayerEngine.kt": None,
-            "data/api/GitHubApiService.kt": "APP_SERVICES",
+            "apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/AIServiceFactory.kt": "AI_SERVICES",
+            "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardHttpTools.kt": "AI_TOOLS",
+            "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebVisitTool.kt": None,
+            "apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadTransport.kt": "DOWNLOADS",
+            "apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt": None,
+            "apps/android/src/compatibility/java/com/ai/assistance/operit/data/api/GitHubApiService.kt": "APP_SERVICES",
         }
         for relative_path, module in expected.items():
             source = self.read_operit(relative_path)
             if module is None:
-                if relative_path == "core/player/runtime/MpvPlayerEngine.kt":
+                if relative_path == "apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt":
                     self.assertNotIn("KiyoriNetworkProxyManager", source, relative_path)
                     self.assertNotIn("KiyoriMihomoRuntime", source, relative_path)
             else:
                 self.assertIn("KiyoriNetworkModule." + module, source, relative_path)
-            if relative_path != "core/player/runtime/MpvPlayerEngine.kt":
+            if relative_path != "apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt":
                 self.assertIn("KiyoriNetworkProxy", source, relative_path)
 
     def test_script_identity_is_host_owned_and_toolpkg_is_excluded(self) -> None:
-        manager = self.read_operit("core/tools/javascript/JsToolManager.kt")
-        engine = self.read_operit("core/tools/javascript/JsEngine.kt")
-        delegates = self.read_operit("core/tools/javascript/JsNativeInterfaceDelegates.kt")
-        package_screen = self.read_operit("ui/features/packages/screens/PackageManagerScreen.kt")
+        manager = self.read_operit("apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsToolManager.kt")
+        engine = self.read_operit("apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt")
+        delegates = self.read_operit("apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsNativeInterfaceDelegates.kt")
+        package_screen = self.read_operit("apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerScreen.kt")
 
         self.assertIn("if (toolPkgRuntime == null)", manager)
         self.assertIn("RUNTIME_ELIGIBLE_PARAMETER", manager)
@@ -143,9 +143,9 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
 
     def test_settings_route_and_environment_drawer_are_the_public_entry(self) -> None:
         route = self.read_kiyori("capability/settings/navigation/KiyoriSettingsRoute.kt")
-        more = self.read_operit("ui/main/shell/KiyoriMoreFeaturesSettingsPage.kt")
-        page = self.read_operit("ui/main/shell/KiyoriNetworkProxySettingsPage.kt")
-        drawer = self.read_operit("ui/features/packages/screens/PackageEnvironmentVariablesSheet.kt")
+        more = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMoreFeaturesSettingsPage.kt")
+        page = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
+        drawer = self.read_operit("apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageEnvironmentVariablesSheet.kt")
 
         self.assertIn("NETWORK_PROXY", route)
         self.assertIn("OPEN_NETWORK_PROXY", more)
@@ -157,7 +157,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("导入订阅文件", page)
         self.assertIn("onOpenNetworkProxy", drawer)
         self.assertIn("stringResource(R.string.pkg_env_network_proxy)", drawer)
-        resources = (REPO_ROOT / "app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
+        resources = (REPO_ROOT / 'apps/android/src/main/res/values/strings.xml').read_text(encoding="utf-8")
         self.assertIn('<string name="pkg_env_network_proxy">网络代理</string>', resources)
         self.assertIn('SCRIPTS("脚本规则")', page)
         self.assertIn('contentDescription = "刷新脚本"', page)
@@ -171,13 +171,13 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("保存时重新校验规则类型、匹配内容、目标和依赖", page)
 
     def test_old_external_mixed_port_form_is_not_in_the_new_page(self) -> None:
-        page = self.read_operit("ui/main/shell/KiyoriNetworkProxySettingsPage.kt")
+        page = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
         self.assertNotIn("External HTTP / Clash mixed-port", page)
         self.assertNotIn("用户名（可选）", page)
         self.assertNotIn("密码（可选）", page)
 
     def test_network_proxy_page_uses_compact_child_page_contract(self) -> None:
-        page = self.read_operit("ui/main/shell/KiyoriNetworkProxySettingsPage.kt")
+        page = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
         for label in (
             "启用应用内代理",
             "代理模式",
@@ -212,8 +212,8 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("最多保留 1000 条，核心重复输出按一秒窗口合并，请求失败逐条保留。", page)
 
     def test_extension_script_long_press_uses_the_shared_proxy_rule_owner(self) -> None:
-        screen = self.read_operit("ui/features/packages/screens/PackageManagerScreen.kt")
-        list_content = self.read_operit("ui/features/packages/screens/PackageTabContent.kt")
+        screen = self.read_operit("apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerScreen.kt")
+        list_content = self.read_operit("apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageTabContent.kt")
 
         self.assertIn("onPackageLongClick", list_content)
         self.assertIn("combinedClickable", list_content)
@@ -224,15 +224,15 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertNotIn("ScriptNetworkConfigStore", screen)
 
     def test_selection_sheet_provides_settings_theme_for_extension_long_press(self) -> None:
-        settings_ui = self.read_operit("ui/main/shell/KiyoriSettingsUi.kt")
+        settings_ui = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt")
         self.assertIn("KiyoriSettingsTheme {", settings_ui)
         self.assertIn("KiyoriSettingsSelectionSheetContent(", settings_ui)
 
     def test_browser_startup_navigation_waits_for_recoverable_proxy_readiness(self) -> None:
         manager = self.read_kiyori("platform/network/KiyoriNetworkProxyManager.kt")
-        browser = self.read_operit("core/tools/defaultTool/websession/browser/BrowserWebViewSupport.kt")
+        browser = self.read_operit("apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupport.kt")
         policy = self.read_operit(
-            "core/tools/defaultTool/websession/browser/BrowserStartupNavigationPolicy.kt"
+            "apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserStartupNavigationPolicy.kt"
         )
 
         self.assertIn("KiyoriNetworkProxyReadiness", manager)
@@ -267,10 +267,10 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         models = self.read_kiyori("platform/network/KiyoriNetworkProxyModels.kt")
         manager = self.read_kiyori("platform/network/KiyoriNetworkProxyManager.kt")
         site_policy = self.read_operit(
-            "core/tools/defaultTool/websession/browser/WebSessionSiteSettingsPolicy.kt"
+            "apps/android/src/main/java/com/kiyori/runtime/browser/browser/WebSessionSiteSettingsPolicy.kt"
         )
         browser = self.read_operit(
-            "core/tools/defaultTool/websession/browser/BrowserWebViewSupport.kt"
+            "apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupport.kt"
         )
         self.assertIn("replaceSubscriptionRule", sanitizer)
         self.assertIn("DOMAIN_WILDCARD", models)
@@ -282,10 +282,10 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("setBrowserSiteProxyPolicy", browser)
 
     def test_https_player_media_uses_the_loopback_stream_bridge(self) -> None:
-        resolver = self.read_operit("core/player/runtime/PlayerMediaResolver.kt")
-        transport = self.read_operit("core/player/PlayerMediaTransportResolver.kt")
-        service = self.read_operit("core/player/runtime/PlayerRuntimeService.kt")
-        engine = self.read_operit("core/player/runtime/MpvPlayerEngine.kt")
+        resolver = self.read_operit("apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/PlayerMediaResolver.kt")
+        transport = self.read_operit("apps/android/src/main/java/com/kiyori/runtime/player/PlayerMediaTransportResolver.kt")
+        service = self.read_operit("apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/PlayerRuntimeService.kt")
+        engine = self.read_operit("apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt")
         self.assertIn("PlayerMediaStreamBridge", transport)
         self.assertIn("InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))", resolver)
         self.assertIn('PLAYER_MEDIA_BRIDGE_HOST = "127.0.0.1"', resolver)

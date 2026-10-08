@@ -48,7 +48,7 @@
 - 定向 JVM 测试覆盖书签策略和旧数据兼容
 - 项目 `.venv` 运行正式开发准备检查
 - `./gradlew :app:assembleDebug --no-daemon --console=plain`
-- 核验 `app/build/outputs/apk/debug/app-debug.apk` 的存在、大小、修改时间和 SHA-256
+- 核验 `apps/android/build/outputs/apk/debug/app-debug.apk` 的存在、大小、修改时间和 SHA-256
 
 ## 本地验证结果
 

@@ -1,5 +1,15 @@
 # 架构边界控制面
 
+2026-10-08 目录与内部包迁移：Android/WebChat 归入 `apps/`，库归入 `libraries/`，
+扩展归入 `extensions/`；main 与 compatibility 同时纳入源码归属、依赖及消费者扫描。
+在核对 1861 个生产源码主体与 503 个资源、Manifest、WebChat 输入之后，更新精确路径、
+import 与源码摘要。新增显式 import 只替代原同包隐式引用，UI 与业务语句保持一致。
+
+`inherited-runtime-symbols.txt` 与 `inherited-runtime-sources.txt` 记录迁移来源，
+`inherited-dependency-edges.json` 固定现有越层边及精确数量，不授权新增依赖。
+`forbid_inherited_runtime` 保留产品层原有的运行时隔离；原有效例外继续显式登记，
+已修正的包/路径错配例外移除。整体重构暂停，仅收口当前批次，证据见架构专项。
+
 2026-10-08 固定底栏统一：审阅 `KiyoriPrimaryNavigation` 对共享底栏行/槽位组件的两项导入，
 同步主导航精确项目import快照，移除其四项失效的浏览器尺寸导入。
 导航状态仍由原 Shell 持有，设计几何保持软件/浏览器原50dp基准；未放宽包级依赖范围。
@@ -132,7 +142,7 @@ AI 修订归唯一 `DocumentWorkspace`，办公执行仍归 ToolPkg；见[文档
 
 | 文件 | 保护的契约 |
 | --- | --- |
-| `package-ownership.toml` | 将 `app/src/main/java` 下每个 Kotlin/Java 文件归属到唯一所有者，记录同步区域与包依赖方向 |
+| `package-ownership.toml` | 将 `apps/android/src/main/java` 下每个 Kotlin/Java 文件归属到唯一所有者，记录同步区域与包依赖方向 |
 | `manifest-components.txt` | 主 source set 中组件、action、category、authority、scheme、host、MIME、process、权限及出现次数；M-01 明确列出 application 类的新旧映射 |
 | `debug-manifest-components.txt` | Debug 专属导出 QA receiver、action 与 `android.permission.DUMP` 保护，禁止迁入 main/release |
 | `manifest-structure-hashes.txt`、`debug-manifest-structure-hashes.txt` | 主迁移阶段及 Debug 的完整 Manifest 语义树，保护层级与全部元素/属性值，忽略 XML 排版、属性顺序和同级顺序 |
@@ -151,7 +161,7 @@ AI 修订归唯一 `DocumentWorkspace`，办公执行仍归 ToolPkg；见[文档
 - 计划中的 capability、feature、integration 领域必须声明精确包根；未声明的新领域视为无人管理并使检查失败。
 - 第三方源码根与 Kiyori、Operit 产品包隔离，不通过相互导入绕过分层。
 - 持久化调用提取忽略排版与注释，拒绝可能绕过提取器的别名或直接导入。新增持久化创建 API 前，必须先添加提取器与快照。
-- 统计只来自 Git 跟踪文件，以及 `app/`、`examples/`、`tools/` 下未忽略的新源码。被忽略的依赖、生成物、缓存和构建目录不参与，保证新鲜克隆与开发工作区使用同一契约。
+- 统计只来自 Git 跟踪文件，以及 `apps/android/`、`extensions/`、`tools/` 下未忽略的新源码。被忽略的依赖、生成物、缓存和构建目录不参与，保证新鲜克隆与开发工作区使用同一契约。
 
 快照不能代替迁移设计。只有对应契约变化属于已确认里程碑、正式文档已同步，且差异说明旧值、新值与原因时，才更新快照。
 
@@ -170,7 +180,7 @@ Shell 状态哈希 `35495429 → 56EB67C6`，Shell 归一化哈希 `7AF3709D →
 语义色 import 104→109，保持精确消费者约束。共用抽屉几何位于 design 层，AI 页面没有反向依赖 Shell。
 
 同次审查核对 `213be2b` 后补齐四个既有快照遗漏：Application 初始化哈希、MainActivity 源码哈希、
-ToolExecutionManager 的 KiyoriPaths 引用、StandardFileSystemTools 的 `terminal_settings` 读取。
+ToolExecutionManager 的 KiyoriPaths 引用、StandardFileSystemTools 的 `libraries/terminal_settings` 读取。
 前两个文件和 ToolExecutionManager 与该 HEAD 完全一致，偏好读取也已存在于 HEAD；本次没有改变这些行为，
 只同步机器记录。相关代码与测试验收见[文件管理器专项](../../docs/TODO/mt_file_manager_replica/index.md)。
 
@@ -209,7 +219,7 @@ action、authority、scheme、process 或权限，只删除了一个 application
 ## 2026-09-16 文件互通与路径设置审查
 
 审阅本地 Linux 适配复用 PRootMountMapping、严格文件引擎与原内容入口，没有创建第二文件系统。
-持久化精确清单增加桥接读取 `terminal_settings` 和导出路径 owner 的 `kiyori_export_storage`。
+持久化精确清单增加桥接读取 `libraries/terminal_settings` 和导出路径 owner 的 `kiyori_export_storage`。
 新增存储聚合页消费原设置主题；Shell 只新增原子栈内导航，按已审阅源码更新归一化哈希。
 导出消费者改用专用导出 owner，工作区准备改用原标准文件工具；更新精确路径消费者清单。
 
@@ -279,7 +289,7 @@ M-05A2 消费者 import 由 116 降至 114、生产消费者由 64 降至 63，�
   --require-main
 ```
 
-检查器拒绝无人管理的源码、包与路径不一致、禁止或越层的 import/项目全限定引用、Manifest 漂移、稳定契约计数或关键文件哈希漂移、被跟踪的私密/构建产物、terminal 变化，以及超出 M-01 精确候选清单的变更。依赖提取会屏蔽注释与字符串，不把 package 声明视为依赖边。
+检查器拒绝无人管理的源码、包与路径不一致、禁止或越层的 import/项目全限定引用、Manifest 漂移、稳定契约计数或关键文件哈希漂移、被跟踪的私密/构建产物、libraries/terminal 变化，以及超出 M-01 精确候选清单的变更。依赖提取会屏蔽注释与字符串，不把 package 声明视为依赖边。
 
 ## 临时例外
 

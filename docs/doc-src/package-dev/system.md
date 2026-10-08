@@ -255,26 +255,26 @@ sendBroadcast({
 
 终端能力在 `Tools.System.terminal` 下。
 
-### `terminal.create(sessionName?)`
+### `libraries/terminal.create(sessionName?)`
 
 创建或获取终端会话，返回 `TerminalSessionCreationResultData`。
 
-### `terminal.exec(sessionId, command, timeoutMs?)`
+### `libraries/terminal.exec(sessionId, command, timeoutMs?)`
 
 在指定会话中执行命令，返回 `TerminalCommandResultData`。
 若发生超时，不会抛错；仍会正常返回结果，并带有 `timedOut = true`。
 
 类型注释建议总是显式传入 `timeoutMs`。
 
-### `terminal.close(sessionId)`
+### `libraries/terminal.close(sessionId)`
 
 关闭会话，返回 `TerminalSessionCloseResultData`。
 
-### `terminal.screen(sessionId)`
+### `libraries/terminal.screen(sessionId)`
 
 读取当前可见终端屏幕，返回 `TerminalSessionScreenResultData`。
 
-### `terminal.input(sessionId, options?)`
+### `libraries/terminal.input(sessionId, options?)`
 
 ```ts
 input(sessionId, {
@@ -336,6 +336,6 @@ await Tools.System.terminal.close(session.sessionId);
 
 ## 相关文件
 
-- `examples/types/system.d.ts`
-- `examples/types/results.d.ts`
+- `extensions/types/system.d.ts`
+- `extensions/types/results.d.ts`
 - `docs/doc-src/package-dev/results.md`

@@ -26,7 +26,7 @@ TEXT_TYPES = {'.kt', '.java', '.xml', '.css', '.ts', '.tsx', '.html', '.js', '.c
 
 
 def ownership(path: str) -> str:
-    if path.startswith('terminal/'):
+    if path.startswith('libraries/terminal/'):
         return 'terminal_owner'
     if '/assets/templates/' in path or '/assets/operit-web/' in path:
         return 'bundled_content'
@@ -57,9 +57,9 @@ def reports():
     files = [(ROOT / p, p) for p in tracked_files(ROOT)]
     terminal = ROOT / 'terminal'
     if (terminal / '.git').exists():
-        files += [(terminal / p, 'terminal/' + p) for p in tracked_files(terminal, False)]
+        files += [(terminal / p, 'libraries/terminal/' + p) for p in tracked_files(terminal, False)]
     runtime = [(p, rel) for p, rel in files if p.is_file() and (
-        '/src/main/' in rel or rel.startswith('web-chat/src/'))]
+        '/src/main/' in rel or rel.startswith('apps/web-chat/src/'))]
     text_files = [(p, rel, p.read_text(encoding='utf-8', errors='replace'))
                   for p, rel in runtime if p.suffix in TEXT_TYPES]
     colors = []
@@ -67,7 +67,7 @@ def reports():
     for p, rel, text in text_files:
         for name in re.findall(r'(?:R\.(?:drawable|mipmap)\.|@(?:drawable|mipmap)/)(\w+)', text):
             # Parent and terminal own separate Android resource namespaces.
-            references[(rel.startswith('terminal/'), name)] += 1
+            references[(rel.startswith('libraries/terminal/'), name)] += 1
         for number, line in enumerate(text.splitlines(), 1):
             if line.lstrip().startswith(('//', '*', '<!--')):
                 continue
@@ -77,7 +77,7 @@ def reports():
     for p, rel in runtime:
         if not re.search(r'/res/(?:drawable|mipmap)[^/]*/', rel):
             continue
-        assets.append([rel, p.stem, references[(rel.startswith('terminal/'), p.stem)],
+        assets.append([rel, p.stem, references[(rel.startswith('libraries/terminal/'), p.stem)],
                        hashlib.sha256(p.read_bytes()).hexdigest(), ownership(rel)])
     return {
         REPORT_DIR / 'color_inventory.csv': csv_text(['path', 'line', 'literal', 'review_owner'], colors),

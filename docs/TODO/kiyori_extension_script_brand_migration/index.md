@@ -4,7 +4,7 @@
 
 - 状态：`verification_pending`，实现与本地自动验证完成，Android 和跨设备现场验收待执行。
 - 目标：统一 AI 左抽屉“扩展”中的内置 JS/TS 脚本和目录型 ToolPkg 的 Kiyori 产品标识，修复脚本公共路径、环境变量、调试 marker、包 ID、路由和导出名的 Operit 残留，并保持源码、生成 JS、生产 assets 与白名单一致。
-- 范围：`examples/` 生产白名单脚本及 ToolPkg、`app/src/main/assets/packages/`、脚本类型声明、同步工具、脚本合同测试和对应维护文档。
+- 范围：`extensions/` 生产白名单脚本及 ToolPkg、`apps/android/src/main/assets/packages/`、脚本类型声明、同步工具、脚本合同测试和对应维护文档。
 - 非目标：不改 Android application ID 以外的既有 Java namespace、Intent/AIDL、MCP/Market wire type、外部 API 路径或宿主桥接类名；这些是运行时互操作协议，不是脚本产品品牌。
 - 发布假设：Kiyori 当前未正式发布，脚本包的新 ID、文件名和环境变量直接切换为 Kiyori；仓库内不保留同一内置包的双 ID 并行实现。
 

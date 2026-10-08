@@ -57,7 +57,7 @@ observed_date: 2026-09-11
   TextField 生成器输出与实际 renderer 一致。未运行 Lint、Release 或设备操作。
 - 串行 `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m 50s`，
   238 tasks（27 executed / 211 up-to-date）。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-11 12:57:43 +08:00，
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-11 12:57:43 +08:00，
   485525812 bytes；SHA-256 为
   `B070D4690BEF81E962EBA00ACEB16C3BF2A5C3D4CC4C1FC92A59E2BF9DCCAA42`。
 - APK 身份 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`；
@@ -66,7 +66,7 @@ observed_date: 2026-09-11
 - APK 内 plan_mode 的 22 个文件、office_suite 的 78 个文件与工作区逐字节一致，
   三份媒体探测素材与源码一致。市场兼容版本为 `1.12.1+6`，应用版本不变。
 - 交付清单排除 `work/`、私有配置、构建产物和子模块改动；唯三份二进制修改为媒体探测素材。
-  `terminal` 固定 gitlink `3a5f22da2afc3b83f47c05907420b8fbd891e76e` 且工作树干净。
+  `libraries/terminal` 固定 gitlink `3a5f22da2afc3b83f47c05907420b8fbd891e76e` 且工作树干净。
   候选提交的 hygiene、Markdown 链接、本地化和 fresh-clone 在提交形成后、推送前验证。
 
 设备 IME、插件菜单/弹窗重建、真实 MCP 端点、模型媒体检测、文档选择器和现有 UI 交互

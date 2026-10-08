@@ -155,40 +155,40 @@ class AndroidDependencyArchiveTest(unittest.TestCase):
                     normalize_sha256(invalid)
 
     def test_regular_member_is_accepted(self) -> None:
-        validate_member(zipfile.ZipInfo("app/libs/library.aar"), "app/libs")
+        validate_member(zipfile.ZipInfo("apps/android/libs/library.aar"), "apps/android/libs")
 
     def test_root_ancestor_directory_is_accepted(self) -> None:
-        validate_member(zipfile.ZipInfo("app/"), "app/libs")
+        validate_member(zipfile.ZipInfo("apps/android/"), "apps/android/libs")
 
     def test_root_ancestor_file_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "outside the allowed root"):
-            validate_member(zipfile.ZipInfo("app"), "app/libs")
+            validate_member(zipfile.ZipInfo("apps/android"), "apps/android/libs")
 
     def test_parent_traversal_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "escapes the repository"):
-            validate_member(zipfile.ZipInfo("../outside.txt"), "app/libs")
+            validate_member(zipfile.ZipInfo("../outside.txt"), "apps/android/libs")
 
     def test_absolute_path_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "escapes the repository"):
-            validate_member(zipfile.ZipInfo("/tmp/outside.txt"), "app/libs")
+            validate_member(zipfile.ZipInfo("/tmp/outside.txt"), "apps/android/libs")
 
     def test_other_repository_root_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "outside the allowed root"):
-            validate_member(zipfile.ZipInfo("app/build.gradle.kts"), "app/libs")
+            validate_member(zipfile.ZipInfo('apps/android/build.gradle.kts'), "apps/android/libs")
 
     def test_symbolic_link_member_is_rejected(self) -> None:
-        info = zipfile.ZipInfo("app/libs/library.aar")
+        info = zipfile.ZipInfo("apps/android/libs/library.aar")
         info.external_attr = (stat.S_IFLNK | 0o777) << 16
 
         with self.assertRaisesRegex(ValueError, "unsafe file type"):
-            validate_member(info, "app/libs")
+            validate_member(info, "apps/android/libs")
 
     def test_special_file_member_is_rejected(self) -> None:
-        info = zipfile.ZipInfo("app/libs/library.aar")
+        info = zipfile.ZipInfo("apps/android/libs/library.aar")
         info.external_attr = (stat.S_IFIFO | 0o644) << 16
 
         with self.assertRaisesRegex(ValueError, "unsafe file type"):
-            validate_member(info, "app/libs")
+            validate_member(info, "apps/android/libs")
 
     def test_existing_symlink_in_destination_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -197,10 +197,11 @@ class AndroidDependencyArchiveTest(unittest.TestCase):
             outside = root / "outside"
             repository.mkdir()
             outside.mkdir()
-            (repository / "app").symlink_to(outside, target_is_directory=True)
+            (repository / "apps").mkdir()
+            (repository / "apps/android").symlink_to(outside, target_is_directory=True)
             archive = root / "libs.zip"
             with zipfile.ZipFile(archive, "w") as stream:
-                stream.writestr("app/libs/library.aar", b"library")
+                stream.writestr("apps/android/libs/library.aar", b"library")
 
             with self.assertRaisesRegex(ValueError, "contains a symbolic link"):
                 extract_archive(archive, repository)
@@ -212,8 +213,8 @@ class AndroidDependencyArchiveTest(unittest.TestCase):
             repository.mkdir()
             archive = root / "libs.zip"
             with zipfile.ZipFile(archive, "w") as stream:
-                stream.mkdir("app/libs/fake.jar/")
-                stream.writestr("app/libs/readme.txt", b"not a library")
+                stream.mkdir("apps/android/libs/fake.jar/")
+                stream.writestr("apps/android/libs/readme.txt", b"not a library")
 
             extracted = extract_archive(archive, repository)
 
@@ -224,13 +225,13 @@ class AndroidDependencyArchiveTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             repository = root / "repository"
-            ffmpeg_aar = repository / "app" / "libs" / "ffmpeg-kit-local.aar"
+            ffmpeg_aar = repository / "apps/android" / "libs" / "ffmpeg-kit-local.aar"
             ffmpeg_aar.parent.mkdir(parents=True)
             with zipfile.ZipFile(ffmpeg_aar, "w") as stream:
                 stream.writestr("classes.jar", b"classes")
                 stream.writestr("jni/arm64-v8a/libc++_shared.so", b"old-aar-libcxx")
 
-            jni_root = repository / "app" / "src" / "main" / "jniLibs"
+            jni_root = repository / "apps/android" / "src" / "main" / "jniLibs"
             stale_gif = jni_root / "arm64-v8a" / "libpl_droidsonroids_gif.so"
             stale_gif.parent.mkdir(parents=True)
             stale_gif.write_bytes(b"old-gif")

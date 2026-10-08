@@ -41,8 +41,8 @@ EXPECTED_SHADER_LICENSE_MARKERS = {
     },
 }
 class PlayerAssetsTest(unittest.TestCase):
-    def test_video_view_intent_is_owned_by_player_activity(self) -> None:
-        manifest = ET.parse(REPO_ROOT / "app" / "src" / "main" / "AndroidManifest.xml")
+    def test_video_view_intent_is_owned_by_main_and_delegated_to_player(self) -> None:
+        manifest = ET.parse(REPO_ROOT / "apps/android" / "src" / "main" / "AndroidManifest.xml")
         activities = manifest.getroot().find("application").findall("activity")
         by_name = {activity.attrib[ANDROID + "name"]: activity for activity in activities}
         player = by_name[".ui.features.player.PlayerActivity"]
@@ -71,20 +71,20 @@ class PlayerAssetsTest(unittest.TestCase):
             if ANDROID + "mimeType" in data.attrib
         }
 
-        self.assertIn("video/*", player_mime_types)
-        self.assertIn("application/vnd.apple.mpegurl", player_mime_types)
-        self.assertNotIn("*/*", main_mime_types)
-        self.assertNotIn("video/*", main_mime_types)
+        self.assertEqual(set(), player_mime_types)
+        self.assertIn("video/*", main_mime_types)
+        self.assertIn("audio/*", main_mime_types)
+        self.assertIn("*/*", main_mime_types)
 
     def test_renderx_sample_launcher_is_removed_at_manifest_merge_boundary(self) -> None:
-        manifest = ET.parse(REPO_ROOT / "app" / "src" / "main" / "AndroidManifest.xml")
+        manifest = ET.parse(REPO_ROOT / "apps/android" / "src" / "main" / "AndroidManifest.xml")
         activities = manifest.getroot().find("application").findall("activity")
         by_name = {activity.attrib[ANDROID + "name"]: activity for activity in activities}
         removal = by_name["live.pw.renderX.LatexView"]
         self.assertEqual("remove", removal.attrib[TOOLS + "node"])
         self.assertEqual("MissingClass", removal.attrib[TOOLS + "ignore"])
 
-        build_script = (REPO_ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        build_script = (REPO_ROOT / "apps/android" / 'build.gradle.kts').read_text(encoding="utf-8")
         launcher_task = (
             REPO_ROOT
             / "buildSrc"
@@ -108,10 +108,10 @@ class PlayerAssetsTest(unittest.TestCase):
     def test_anime4k_assets_are_fixed_upstream_sources(self) -> None:
         attributes = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
         self.assertIn(
-            "app/src/main/assets/shaders/*.glsl -text !eol -whitespace",
+            "apps/android/src/main/assets/shaders/*.glsl -text !eol -whitespace",
             attributes,
         )
-        shader_root = REPO_ROOT / "app" / "src" / "main" / "assets" / "shaders"
+        shader_root = REPO_ROOT / "apps/android" / "src" / "main" / "assets" / "shaders"
         actual_files = {path.name for path in shader_root.glob("*.glsl")}
         self.assertEqual(set(EXPECTED_SHADER_HASHES), actual_files)
         for file_name, expected_hash in EXPECTED_SHADER_HASHES.items():
@@ -120,7 +120,7 @@ class PlayerAssetsTest(unittest.TestCase):
             self.assertEqual(expected_hash, hashlib.sha256(payload).hexdigest())
 
     def test_gradle_has_no_native_pick_first_packaging_selection(self) -> None:
-        build_script = (REPO_ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        build_script = (REPO_ROOT / "apps/android" / 'build.gradle.kts').read_text(encoding="utf-8")
         jni_libs_block = build_script.split("jniLibs {", maxsplit=1)[1].split("}", maxsplit=1)[0]
         self.assertNotIn("pickFirsts", jni_libs_block)
         self.assertNotIn("pickFirst", jni_libs_block)
@@ -177,32 +177,21 @@ class PlayerAssetsTest(unittest.TestCase):
         self.assertIn("verifyDebugPlayerRuntimePackaging", build_script)
 
     def test_mpv_binding_is_isolated_and_background_candidate_capture_uses_session_state(self) -> None:
-        java_root = REPO_ROOT / "app" / "src" / "main" / "java"
+        java_root = REPO_ROOT / "apps/android" / "src" / "main" / "java"
         mpv_import_owners = []
-        for source in java_root.rglob("*.kt"):
+        for source in sorted([*java_root.rglob("*.kt"), *(java_root.parents[1] / "compatibility/java").rglob("*.kt")]):
             text = source.read_text(encoding="utf-8")
             if "`is`.xyz.mpv" in text or "is.xyz.mpv" in text:
                 mpv_import_owners.append(source.relative_to(REPO_ROOT).as_posix())
         self.assertEqual(
             [
-                "app/src/main/java/com/ai/assistance/operit/core/player/runtime/"
-                "MpvPlayerEngine.kt"
+                'apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt'
             ],
             mpv_import_owners,
         )
 
         candidate_source = (
-            java_root
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "tools"
-            / "defaultTool"
-            / "websession"
-            / "browser"
-            / "BrowserMediaCandidate.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserMediaCandidate.kt'
         ).read_text(encoding="utf-8")
         self.assertIn("session.appliedUserAgent", candidate_source)
         self.assertNotIn("session.webView.settings", candidate_source)
@@ -211,7 +200,7 @@ class PlayerAssetsTest(unittest.TestCase):
     def test_mpv_core_initializes_before_android_surface_attach(self) -> None:
         player_root = (
             REPO_ROOT
-            / "app"
+            / "apps/android"
             / "src"
             / "main"
             / "java"
@@ -223,32 +212,20 @@ class PlayerAssetsTest(unittest.TestCase):
             / "player"
         )
         runtime_root = player_root / "runtime"
-        engine_source = (runtime_root / "MpvPlayerEngine.kt").read_text(encoding="utf-8")
-        protocol_source = (runtime_root / "PlayerRuntimeProtocolPolicy.kt").read_text(
+        engine_source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/MpvPlayerEngine.kt').read_text(encoding="utf-8")
+        protocol_source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/PlayerRuntimeProtocolPolicy.kt').read_text(
             encoding="utf-8"
         )
-        service_source = (runtime_root / "PlayerRuntimeService.kt").read_text(
+        service_source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/PlayerRuntimeService.kt').read_text(
             encoding="utf-8"
         )
-        network_source = (runtime_root / "PlayerNetworkSnapshot.kt").read_text(
+        network_source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/PlayerNetworkSnapshot.kt').read_text(
             encoding="utf-8"
         )
-        models_source = (player_root / "PlayerModels.kt").read_text(encoding="utf-8")
-        session_source = (player_root / "PlayerSession.kt").read_text(encoding="utf-8")
+        models_source = (REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/player/PlayerModels.kt').read_text(encoding="utf-8")
+        session_source = (REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/player/PlayerSession.kt').read_text(encoding="utf-8")
         settings_page_source = (
-            REPO_ROOT
-            / "app"
-            / "src"
-            / "main"
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "ui"
-            / "main"
-            / "shell"
-            / "KiyoriPlayerSettingsPage.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt'
         ).read_text(encoding="utf-8")
         initialize_body = engine_source[
             engine_source.index("fun initialize("):
@@ -296,7 +273,7 @@ class PlayerAssetsTest(unittest.TestCase):
         self.assertIn('MPVLib.setPropertyString("glsl-shaders", serialized)', engine_source)
         self.assertIn('MPVLib.getPropertyString("glsl-shaders")', engine_source)
         self.assertIn("Anime4K 属性已核验", engine_source)
-        settings_store_source = (player_root / "PlayerSettingsStore.kt").read_text(
+        settings_store_source = (REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/player/PlayerSettingsStore.kt').read_text(
             encoding="utf-8"
         )
         self.assertIn("private fun readAnime4KMode(): Anime4KMode", settings_store_source)
@@ -401,100 +378,45 @@ class PlayerAssetsTest(unittest.TestCase):
         self.assertNotIn("setLastPlaybackSpeed", boost_body)
 
         controls_source = (
-            REPO_ROOT
-            / "app"
-            / "src"
-            / "main"
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "ui"
-            / "features"
-            / "player"
-            / "PlayerControls.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/feature/player/PlayerControls.kt'
         ).read_text(encoding="utf-8")
-        self.assertIn(".heightIn(min = 32.dp)", controls_source)
-        self.assertGreaterEqual(controls_source.count("padding = 2.dp"), 4)
+        # The baseline UI now delegates chrome, panels and diagnostics to their
+        # actual owners; a directory migration must not restore obsolete controls.
+        chrome_source = (REPO_ROOT / "apps/android/src/main/java/com/kiyori/feature/player/PlayerChrome.kt").read_text(encoding="utf-8")
+        for owner in ("PlayerTopControls(", "PlayerBottomControls(", "PlayerAuxiliaryControls("):
+            self.assertIn(owner, controls_source)
+            self.assertIn(owner, chrome_source)
+        self.assertIn("modifier.size(48.dp)", chrome_source)
+        self.assertIn("Modifier.size(maxOf(32.dp, iconSize))", chrome_source)
+        self.assertIn("enabled = enabled, role = Role.Button", chrome_source)
+        self.assertIn("if (enabled) 1f else 0.32f", chrome_source)
         self.assertGreaterEqual(controls_source.count("softWrap = false"), 2)
-        self.assertGreaterEqual(controls_source.count("fontWeight = FontWeight.Bold"), 2)
-        self.assertIn('label = "自动旋转"', controls_source)
-        self.assertIn('label = "查看播放日志"', controls_source)
-        self.assertIn("onAutoRotateChanged(!autoRotateEnabled)", controls_source)
         self.assertIn("PLAYER_SPEED_MENU_OPTIONS", controls_source)
-        self.assertIn('title = "Anime4K 模式"', controls_source)
         self.assertIn('"A+ - 双重强化"', controls_source)
-        self.assertNotIn(
-            'listOf("解码", "投屏", "听视频", "片头片尾", "自动旋转", "查看日志")',
-            controls_source,
-        )
-        self.assertGreaterEqual(
-            controls_source.count('description = "弹幕（当前资源不支持）"'),
-            2,
-        )
         popup_body = controls_source[
             controls_source.index("private fun PlayerPopupMenu("):
-            controls_source.index("private fun LegacyImageButton(")
+            controls_source.index("internal fun LegacySeekBar(")
         ]
         self.assertIn("shape = RoundedCornerShape(20.dp)", popup_body)
         self.assertIn("containerColor = PlayerPopupBackground", popup_body)
         self.assertIn("tonalElevation = 0.dp", popup_body)
         self.assertNotIn(".background(PlayerPopupBackground)", popup_body)
-        image_button_body = controls_source[
-            controls_source.index("private fun LegacyImageButton("):
-            controls_source.index("private fun LegacyTextButton(")
-        ]
-        self.assertNotIn(".background(", image_button_body)
-        self.assertNotIn(".border(", image_button_body)
-        text_button_body = controls_source[
-            controls_source.index("private fun LegacyTextButton("):
-            controls_source.index("private fun LegacySeekBar(")
-        ]
-        self.assertNotIn(".background(", text_button_body)
-        self.assertNotIn(".border(", text_button_body)
-
-        player_screen_source = (
-            REPO_ROOT
-            / "app"
-            / "src"
-            / "main"
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "ui"
-            / "features"
-            / "player"
-            / "PlayerScreen.kt"
-        ).read_text(encoding="utf-8")
-        self.assertIn("DialogProperties(usePlatformDefaultWidth = false)", player_screen_source)
-        self.assertIn(".fillMaxHeight(0.9f)", player_screen_source)
-        self.assertIn(".horizontalScroll(rememberScrollState())", player_screen_source)
-        self.assertIn("PlayerLogFilterChip", player_screen_source)
-        self.assertIn("LazyColumn(", player_screen_source)
-        self.assertIn('"复制日志"', player_screen_source)
-        self.assertIn('"导出文件"', player_screen_source)
-        self.assertIn('"确认清空"', player_screen_source)
+        player_screen_source = (REPO_ROOT / "apps/android/src/main/java/com/kiyori/feature/player/PlayerScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("PlayerPanelHost(panel, session, state", player_screen_source)
+        diagnostics_source = (REPO_ROOT / "apps/android/src/main/java/com/kiyori/feature/player/PlayerDiagnosticsPanel.kt").read_text(encoding="utf-8")
+        self.assertIn("PlayerPanelFrame(", diagnostics_source)
+        self.assertIn(".horizontalScroll(rememberScrollState())", diagnostics_source)
+        self.assertIn("PlayerDebugLogFilter.entries", diagnostics_source)
+        self.assertIn("LazyColumn(", diagnostics_source)
+        self.assertIn("buildPlayerDebugLogReport(", diagnostics_source)
+        self.assertIn("confirmClear", diagnostics_source)
 
         gesture_source = (
-            REPO_ROOT
-            / "app"
-            / "src"
-            / "main"
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "ui"
-            / "features"
-            / "player"
-            / "PlayerGestureLayer.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/feature/player/PlayerGestureLayer.kt'
         ).read_text(encoding="utf-8")
         self.assertIn("awaitEachGesture", gesture_source)
-        self.assertIn(".pointerInput(Unit)", gesture_source)
+        self.assertIn(".pointerInput(state.request?.requestId, gesturesEnabled)", gesture_source)
+        self.assertIn("val latestState by rememberUpdatedState(state)", gesture_source)
         self.assertNotIn("pointerInput(enabled, state.positionSeconds)", gesture_source)
         self.assertNotIn(
             "pointerInput(enabled, state.positionSeconds, state.durationSeconds",
@@ -507,37 +429,14 @@ class PlayerAssetsTest(unittest.TestCase):
         self.assertIn("verticalOnRight = false", gesture_source)
 
         log_buffer_source = (
-            REPO_ROOT
-            / "app"
-            / "src"
-            / "main"
-            / "java"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "player"
-            / "PlayerDebugLogBuffer.kt"
+            REPO_ROOT / 'apps/android/src/main/java/com/kiyori/runtime/player/PlayerDebugLogBuffer.kt'
         ).read_text(encoding="utf-8")
         self.assertIn('NETWORK_AND_LOADING("网络与加载")', log_buffer_source)
         self.assertIn('SURFACE_AND_RENDER("画面与 Surface")', log_buffer_source)
         self.assertIn("MutableStateFlow(0L)", log_buffer_source)
 
         callback_source = (
-            REPO_ROOT
-            / "app"
-            / "src"
-            / "main"
-            / "aidl"
-            / "com"
-            / "ai"
-            / "assistance"
-            / "operit"
-            / "core"
-            / "player"
-            / "runtime"
-            / "IPlayerRuntimeCallback.aidl"
+            REPO_ROOT / 'apps/android/src/compatibility/aidl/com/ai/assistance/operit/core/player/runtime/IPlayerRuntimeCallback.aidl'
         ).read_text(encoding="utf-8")
         self.assertIn("onDiagnosticLog", callback_source)
         self.assertIn("onMediaIdentityChanged", callback_source)

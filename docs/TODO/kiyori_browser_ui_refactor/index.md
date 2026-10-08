@@ -17,7 +17,7 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 ## 已确认基线
 
 - 上一轮共享 Browser Runtime 已由用户完成真机冒烟测试，反馈“没什么问题”
-- 父仓库和 `terminal` 在本轮开始时均位于各自 `main`，与远端前后差为 `0/0`
+- 父仓库和 `libraries/terminal` 在本轮开始时均位于各自 `main`，与远端前后差为 `0/0`
 - 当前 Browser Home 通过 `BrowserPresentationCoordinator` 获取唯一 App Shell 展示租约
 - `ToolGetter.getBrowserSessionTools()`、AI 的全部 `browser_*` 工具和 Browser Home 使用同一个 `StandardBrowserSessionTools` 进程级实例
 - 当前浏览器内核为 `android.webkit.WebView` 和设备 WebView provider；本轮不引入 X5/TBS、GeckoView 或第二套 Chromium

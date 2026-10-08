@@ -4,7 +4,7 @@
 使用 zh strings.xml 作为基准，自动补全其它语言缺失的字符串。
 
 默认行为：
-- 扫描 app/src/main/res 下已有的语言目录（values-en / values-es / values-pt-rBR ...）
+- 扫描 apps/android/src/main/res 下已有的语言目录（values-en / values-es / values-pt-rBR ...）
 - 删除目标语言中源文件已不存在的 <string>
 - 翻译并追加缺失的 <string>，不覆盖已有翻译
 - 复用 tools/github/.env 中的 OpenAI 兼容接口配置
@@ -552,7 +552,7 @@ def _translate_and_render_batch(
 
 def main() -> int:
     repo_root = _repo_root()
-    default_res_dir = repo_root / "app" / "src" / "main" / "res"
+    default_res_dir = repo_root / "apps/android" / "src" / "main" / "res"
     default_source = default_res_dir / "values" / "strings.xml"
     default_env = repo_root / "tools" / "github" / ".env"
 

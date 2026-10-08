@@ -138,7 +138,7 @@ request body = 16102 bytes
 OpenAIResponsesSubmissionUnknownException
 Responses submission state is unknown for local execution 0f8fc34e-d9ab-43da-a817-0be4f82f2ee1
 
-turn terminal:
+turn libraries/terminal:
 outcome=provider_failure
 cancellationSource=null
 chunks=0
@@ -268,7 +268,7 @@ providerRequestContextPresent=true
 - 主 owner 记录一次完整 cause chain
 - 次级观察器只记录 observer name、阶段和是否已被主 owner 接收
 - 同一回合不重复打印完整 stack trace
-- 最终 `turn terminal` 记录唯一诊断码、传输阶段、请求关联标识和观察器计数
+- 最终 `turn libraries/terminal` 记录唯一诊断码、传输阶段、请求关联标识和观察器计数
 - 仍保留原异常对象交给主消息 owner，不能通过吞异常来降噪
 
 ### 4.6 P2：服务生命周期取消被记录为 ERROR

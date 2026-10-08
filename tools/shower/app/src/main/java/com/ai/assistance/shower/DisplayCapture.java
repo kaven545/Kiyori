@@ -1,10 +1,5 @@
 package com.ai.assistance.shower;
 
-import com.ai.assistance.shower.device.DisplayInfo;
-import com.ai.assistance.shower.device.Size;
-import com.ai.assistance.shower.wrappers.ServiceManager;
-import com.ai.assistance.shower.wrappers.SurfaceControl;
-
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.hardware.display.VirtualDisplay;
@@ -13,7 +8,10 @@ import android.media.ImageReader;
 import android.os.Build;
 import android.os.IBinder;
 import android.view.Surface;
-
+import com.ai.assistance.shower.device.DisplayInfo;
+import com.ai.assistance.shower.device.Size;
+import com.ai.assistance.shower.wrappers.ServiceManager;
+import com.ai.assistance.shower.wrappers.SurfaceControl;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;

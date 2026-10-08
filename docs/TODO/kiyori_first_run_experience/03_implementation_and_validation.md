@@ -23,7 +23,7 @@ ARCH037 正反向 `7/7`、M-04B/M-05A1/M-05A2/M-05A3 相关架构夹具通过；
 
 规定的 Debug 构建为 `BUILD SUCCESSFUL in 1m 47s`，`235` 个任务中 `23` 个执行、`212` 个为最新
 状态，唯一 launcher、脚本代理 runtime 与播放器 runtime packaging 门禁通过。最终 Debug APK 位于
-`app/build/outputs/apk/debug/app-debug.apk`，写入时间 `2026-08-28 15:25:29 +08:00`，大小
+`apps/android/build/outputs/apk/debug/app-debug.apk`，写入时间 `2026-08-28 15:25:29 +08:00`，大小
 `503676817` bytes，SHA-256 为
 `660135CD28282B5C6317862C58BD6EF7371DDB17ABF0D079A48E546F605755C7`。包名、版本和
 min/target/compile SDK 为 `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`；Android Debug V2 单 signer、
@@ -58,7 +58,7 @@ min/target/compile SDK 为 `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`；Android De
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL`；`238` 个任务中 `33` 个执行、`205` 个为最新状态，唯一 Debug launcher
   与 Player runtime packaging 检查通过
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `475435325` bytes，
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `475435325` bytes，
   SHA-256 `253A6A426A342014BD55432EB9DF3531D6CFD804487C7D6970B01598592FF291`
 - APK 为 `com.kiyori`、`0.1.0 (45)`、min/target/compile SDK `26 / 34 / 37`，仅
   `arm64-v8a`；51 个 native `.so` basename 唯一，Android Debug V2 单 signer 与
@@ -117,7 +117,7 @@ min/target/compile SDK 为 `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`；Android De
 ## 2026-08-10-r6 无障碍支持图标一致性与首页 UI 精修
 
 1. [DONE] 将支持应用启动器与首页顶部图标统一为主应用
-   `app/src/main/res/drawable-nodpi/ic_kiyori_launcher_foreground.png` 的逐字节副本
+   `apps/android/src/main/res/drawable-nodpi/ic_kiyori_launcher_foreground.png` 的逐字节副本
 2. [DONE] 移除支持应用首页仍引用的旧 `drawable/ic_launcher_foreground.xml` Operit 图标资源
 3. [DONE] 缩小首页图标视觉占位至 64dp、提升标题层级至 24sp，并将服务状态调整为紧凑的中性状态提示
 4. [DONE] 重写首页说明与系统无障碍服务描述，明确界面理解、点击、输入、滑动、返回和主动请求边界
@@ -237,7 +237,7 @@ IPC 兼容标识不变。真机启动器图标、首页视觉与无障碍设置�
 
 ## Debug APK
 
-- 路径：`app/build/outputs/apk/debug/app-debug.apk`
+- 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 宿主文件时间：`2026-08-10 03:13:31 +08:00`
 - 大小：`475437318` bytes
 - SHA-256：`81661360722DE4A40DB5B69379E78D75300BBB7849D104A0EA72139410141C9A`
@@ -250,7 +250,7 @@ IPC 兼容标识不变。真机启动器图标、首页视觉与无障碍设置�
 
 ## Kiyori 无障碍支持 APK
 
-- 路径：`app/src/main/assets/accessibility.apk`
+- 路径：`apps/android/src/main/assets/accessibility.apk`
 - 当前 r6 版本：`6` / `1.7`
 - 大小：`2964605` bytes
 - SHA-256：`9C8117F02EDB7A0297EC37D8E869F3E8C95BB97578C6CA17F3415513CC809F5E`

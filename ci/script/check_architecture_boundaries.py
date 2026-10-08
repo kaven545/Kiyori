@@ -30,8 +30,8 @@ TOOLS_NODE = "{http://schemas.android.com/tools}node"
 VALID_SYNC_ZONES = {"A", "B", "C", "D"}
 VALID_MANIFEST_PHASES = {"baseline", "m01", "post-m01", "m03"}
 DEBUG_MANIFEST_PHASES = {"debug"}
-MAIN_MANIFEST_PATH = "app/src/main/AndroidManifest.xml"
-DEBUG_MANIFEST_PATH = "app/src/debug/AndroidManifest.xml"
+MAIN_MANIFEST_PATH = 'apps/android/src/main/AndroidManifest.xml'
+DEBUG_MANIFEST_PATH = 'apps/android/src/debug/AndroidManifest.xml'
 DEBUG_MANIFEST_COMPONENT_SNAPSHOT = "debug-manifest-components.txt"
 DEBUG_MANIFEST_HASH_SNAPSHOT = "debug-manifest-structure-hashes.txt"
 MANAGED_SOURCE_SUFFIXES = {".java", ".kt"}
@@ -59,142 +59,133 @@ TEXT_SUFFIXES = {
     ".ts",
     ".xml",
 }
-M01_OLD_PATH = "app/src/main/java/com/ai/assistance/operit/core/application/OperitApplication.kt"
-M01_NEW_PATH = "app/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt"
-M03_APPLICATION_PATH = "app/src/main/java/com/kiyori/app/KiyoriApplication.kt"
+M01_OLD_PATH = "apps/android/src/main/java/com/ai/assistance/operit/core/application/OperitApplication.kt"
+M01_NEW_PATH = "apps/android/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt"
+M03_APPLICATION_PATH = 'apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt'
 M03_APPLICATION_PACKAGE = "com.kiyori.app"
 M03_APPLICATION_PACKAGE_PLACEHOLDER = "__M03_APPLICATION_PACKAGE__"
 M03_LINT_OLD_PATH = "src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt"
-M03_LINT_NEW_PATH = "src/main/java/com/kiyori/app/KiyoriApplication.kt"
+M03_LINT_NEW_PATH = 'src/main/java/com/kiyori/app/KiyoriApplication.kt'
 # M-03 originally moved six baseline locations. Full lint regeneration first
 # proved AppBundleLocaleChanges stale, then QD-07's minSdk cleanup removed one
 # obsolete SDK branch. ARCH018 locks the four records that remain so neither
 # stale issue can silently return.
 M03_LINT_PATH_COUNT = 4
-M04_OLD_ROOT_PATH = "app/src/main/java/com/ai/assistance/operit/ui/main/OperitApp.kt"
-M04_ROOT_PATH = "app/src/main/java/com/kiyori/app/KiyoriApp.kt"
+M04_OLD_ROOT_PATH = "apps/android/src/main/java/com/ai/assistance/operit/ui/main/OperitApp.kt"
+M04_ROOT_PATH = 'apps/android/src/main/java/com/kiyori/app/KiyoriApp.kt'
 M04_ROOT_PACKAGE = "com.kiyori.app"
 M04_MAIN_ACTIVITY_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt"
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt"
 )
 M04_ROOT_HASH_SNAPSHOT = "m04-root-sha256.txt"
-M04_ROOT_IMPORT_SNAPSHOT = "m04-root-operit-imports.txt"
+M04_ROOT_IMPORT_SNAPSHOT = "m04-root-runtime-imports.txt"
 M04_OLD_SHELL_STATE_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellState.kt"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriShellState.kt"
 )
-M04_SHELL_STATE_PATH = "app/src/main/java/com/kiyori/app/shell/KiyoriShellState.kt"
+M04_SHELL_STATE_PATH = 'apps/android/src/main/java/com/kiyori/app/shell/KiyoriShellState.kt'
 M04_SHELL_STATE_PACKAGE = "com.kiyori.app.shell"
 M04B_OPERIT_NAVIGATION_POLICY_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/navigation/"
-    "OperitNavigationStackPolicy.kt"
+    'apps/android/src/main/java/com/kiyori/integration/ai/navigation/KiyoriAiNavigationStackPolicy.kt'
 )
-M04B_OPERIT_NAVIGATION_POLICY_PACKAGE = "com.kiyori.integration.operit.navigation"
+M04B_OPERIT_NAVIGATION_POLICY_PACKAGE = "com.kiyori.integration.ai.navigation"
 M04B_OPERIT_NAVIGATION_POLICY_HASH_SNAPSHOT = (
-    "m04b-operit-navigation-policy-sha256.txt"
+    "m04b-ai-navigation-policy-sha256.txt"
 )
 M04B_OPERIT_NAVIGATION_POLICY_IMPORT_SNAPSHOT = (
-    "m04b-operit-navigation-policy-imports.txt"
+    "m04b-ai-navigation-policy-imports.txt"
 )
 M04B_SHELL_STATE_HASH_SNAPSHOT = "m04b-shell-state-sha256.txt"
 M04B_BROWSER_EXIT_CONTRACT_PATH = (
-    "app/src/main/java/com/kiyori/capability/browser/presentation/"
-    "BrowserExitPresentation.kt"
+    'apps/android/src/main/java/com/kiyori/capability/browser/presentation/BrowserExitPresentation.kt'
 )
 M04B_BROWSER_EXIT_CONTRACT_PACKAGE = "com.kiyori.capability.browser.presentation"
 M04B_BROWSER_EXIT_CONTRACT_HASH_SNAPSHOT = (
     "m04b-browser-exit-presentation-sha256.txt"
 )
 M04B_OLD_APP_SHELL_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriAppShell.kt"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriAppShell.kt"
 )
-M04B_APP_SHELL_PATH = "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt"
+M04B_APP_SHELL_PATH = 'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt'
 M04B_APP_SHELL_PACKAGE = "com.kiyori.app.shell"
 M04B_APP_SHELL_NORMALIZED_HASH_SNAPSHOT = (
     "m04b-app-shell-normalized-sha256.txt"
 )
 M04B_APP_SHELL_PROJECT_IMPORT_SNAPSHOT = (
-    "m04b-app-shell-operit-imports.txt"
+    "m04b-app-shell-runtime-imports.txt"
 )
 M04B_APP_SHELL_TEST_PATH = (
-    "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-    "KiyoriShellStateTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt'
 )
 M04B_OLD_AI_DRAWER_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriAiDrawer.kt"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriAiDrawer.kt"
 )
-M04B_AI_DRAWER_PATH = "app/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt"
+M04B_AI_DRAWER_PATH = 'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt'
 M04B_AI_DRAWER_PACKAGE = "com.kiyori.app.shell"
 M04B_AI_DRAWER_PROJECT_IMPORT_SNAPSHOT = (
-    "m04b-ai-drawer-operit-imports.txt"
+    "m04b-ai-drawer-runtime-imports.txt"
 )
 M04B_PRIMARY_NAVIGATION_PATH = (
-    "app/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt"
+    'apps/android/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt'
 )
 M04B_PRIMARY_NAVIGATION_PACKAGE = "com.kiyori.app.shell"
 M04B_PRIMARY_NAVIGATION_PROJECT_IMPORT_SNAPSHOT = (
-    "m04b-primary-navigation-operit-imports.txt"
+    "m04b-primary-navigation-runtime-imports.txt"
 )
 M04B_SOFTWARE_HOME_PATH = (
-    "app/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt"
+    'apps/android/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt'
 )
 M04B_SOFTWARE_HOME_PACKAGE = "com.kiyori.app.shell"
 M04B_SOFTWARE_HOME_PROJECT_IMPORT_SNAPSHOT = (
-    "m04b-software-home-operit-imports.txt"
+    "m04b-software-home-runtime-imports.txt"
 )
 M04B_SOFTWARE_HOME_TEST_PATH = (
-    "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-    "KiyoriSoftwareHomeSearchTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriSoftwareHomeSearchTest.kt'
 )
 M04B_BROWSER_SEARCH_PATH = (
-    "app/src/main/java/com/kiyori/app/shell/KiyoriBrowserSearch.kt"
+    'apps/android/src/main/java/com/kiyori/app/shell/KiyoriBrowserSearch.kt'
 )
 M04B_BROWSER_SEARCH_PACKAGE = "com.kiyori.app.shell"
 M04B_BROWSER_SEARCH_HASH_SNAPSHOT = (
     "m04b-browser-search-sha256.txt"
 )
 M04B_BROWSER_SEARCH_OPERIT_IMPORT_SNAPSHOT = (
-    "m04b-browser-search-operit-imports.txt"
+    "m04b-browser-search-runtime-imports.txt"
 )
 M04B_BROWSER_SEARCH_CAPABILITY_IMPORT = (
     "com.kiyori.capability.browser.presentation.KiyoriBrowserSearchSource"
 )
 M04C_OLD_ROUTE_CATALOG_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/navigation/"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/main/navigation/"
     "AppRouteCatalog.kt"
 )
 M04C_ROUTE_CATALOG_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/navigation/"
-    "AppRouteCatalog.kt"
+    'apps/android/src/main/java/com/kiyori/integration/ai/navigation/AppRouteCatalog.kt'
 )
 M04C_NAVIGATION_INTEGRATION_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/navigation/"
-    "OperitNavigationIntegration.kt"
+    'apps/android/src/main/java/com/kiyori/integration/ai/navigation/KiyoriAiNavigationIntegration.kt'
 )
 M04C_NAVIGATION_INTEGRATION_PACKAGE = (
-    "com.kiyori.integration.operit.navigation"
+    "com.kiyori.integration.ai.navigation"
 )
 M04C_ROUTE_CATALOG_HASH_SNAPSHOT = "m04c-route-catalog-sha256.txt"
 M04C_ROUTE_CATALOG_OPERIT_IMPORT_SNAPSHOT = (
-    "m04c-route-catalog-operit-imports.txt"
+    "m04c-route-catalog-runtime-imports.txt"
 )
 M04C_NAVIGATION_INTEGRATION_HASH_SNAPSHOT = (
     "m04c-navigation-integration-sha256.txt"
 )
 M04C_NAVIGATION_INTEGRATION_OPERIT_IMPORT_SNAPSHOT = (
-    "m04c-navigation-integration-operit-imports.txt"
+    "m04c-navigation-integration-runtime-imports.txt"
 )
 M04C_SETTINGS_TEST_PATH = (
-    "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-    "KiyoriSettingsPagesTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriSettingsPagesTest.kt'
 )
 M04D_MAIN_PENDING_REQUESTS_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
-    "KiyoriMainPendingRequests.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainPendingRequests.kt'
 )
 M04D_MAIN_PENDING_REQUESTS_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_PENDING_REQUESTS_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
-    "KiyoriMainPendingRequestsTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainPendingRequestsTest.kt'
 )
 M04D_MAIN_PENDING_REQUESTS_HASH_SNAPSHOT = (
     "m04d-main-pending-requests-sha256.txt"
@@ -203,13 +194,11 @@ M04D_MAIN_PENDING_REQUESTS_IMPORT_SNAPSHOT = (
     "m04d-main-pending-requests-project-imports.txt"
 )
 M04D_MAIN_INTENT_DECODER_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
-    "KiyoriMainIntentDecoder.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainIntentDecoder.kt'
 )
 M04D_MAIN_INTENT_DECODER_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_INTENT_DECODER_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
-    "KiyoriMainIntentDecoderTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainIntentDecoderTest.kt'
 )
 M04D_MAIN_INTENT_DECODER_HASH_SNAPSHOT = (
     "m04d-main-intent-decoder-sha256.txt"
@@ -230,13 +219,11 @@ M04D_MAIN_INTENT_CONTRACT_CONSTANTS = (
     "EXTRA_PLAYER_RUNTIME_GENERATION",
 )
 M04D_MAIN_DISPLAY_COORDINATOR_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
-    "KiyoriMainDisplayCoordinator.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainDisplayCoordinator.kt'
 )
 M04D_MAIN_DISPLAY_COORDINATOR_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_DISPLAY_COORDINATOR_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
-    "KiyoriMainDisplayCoordinatorTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainDisplayCoordinatorTest.kt'
 )
 M04D_MAIN_DISPLAY_COORDINATOR_HASH_SNAPSHOT = (
     "m04d-main-display-coordinator-sha256.txt"
@@ -245,13 +232,11 @@ M04D_MAIN_DISPLAY_COORDINATOR_IMPORT_SNAPSHOT = (
     "m04d-main-display-coordinator-project-imports.txt"
 )
 M04D_MAIN_SHARED_CONTENT_COORDINATOR_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
-    "KiyoriMainSharedContentCoordinator.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinator.kt'
 )
 M04D_MAIN_SHARED_CONTENT_COORDINATOR_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_SHARED_CONTENT_COORDINATOR_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
-    "KiyoriMainSharedContentCoordinatorTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinatorTest.kt'
 )
 M04D_MAIN_SHARED_CONTENT_COORDINATOR_HASH_SNAPSHOT = (
     "m04d-main-shared-content-coordinator-sha256.txt"
@@ -260,13 +245,11 @@ M04D_MAIN_SHARED_CONTENT_COORDINATOR_IMPORT_SNAPSHOT = (
     "m04d-main-shared-content-coordinator-project-imports.txt"
 )
 M04D_MAIN_TASK_VISIBILITY_COORDINATOR_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
-    "KiyoriMainTaskVisibilityCoordinator.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainTaskVisibilityCoordinator.kt'
 )
 M04D_MAIN_TASK_VISIBILITY_COORDINATOR_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_TASK_VISIBILITY_COORDINATOR_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
-    "KiyoriMainTaskVisibilityCoordinatorTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainTaskVisibilityCoordinatorTest.kt'
 )
 M04D_MAIN_TASK_VISIBILITY_COORDINATOR_HASH_SNAPSHOT = (
     "m04d-main-task-visibility-coordinator-sha256.txt"
@@ -275,13 +258,11 @@ M04D_MAIN_TASK_VISIBILITY_COORDINATOR_IMPORT_SNAPSHOT = (
     "m04d-main-task-visibility-coordinator-project-imports.txt"
 )
 M04D_MAIN_ORIENTATION_COORDINATOR_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
-    "KiyoriMainOrientationCoordinator.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinator.kt'
 )
 M04D_MAIN_ORIENTATION_COORDINATOR_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_ORIENTATION_COORDINATOR_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
-    "KiyoriMainOrientationCoordinatorTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinatorTest.kt'
 )
 M04D_MAIN_ORIENTATION_COORDINATOR_HASH_SNAPSHOT = (
     "m04d-main-orientation-coordinator-sha256.txt"
@@ -290,12 +271,12 @@ M04D_MAIN_ORIENTATION_COORDINATOR_IMPORT_SNAPSHOT = (
     "m04d-main-orientation-coordinator-project-imports.txt"
 )
 M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
+    "apps/android/src/main/java/com/kiyori/app/startup/"
     "KiyoriMainNotificationPermissionCoordinator.kt"
 )
 M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
+    "apps/android/src/test/java/com/kiyori/app/startup/"
     "KiyoriMainNotificationPermissionCoordinatorTest.kt"
 )
 M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_HASH_SNAPSHOT = (
@@ -305,13 +286,11 @@ M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_IMPORT_SNAPSHOT = (
     "m04d-main-notification-permission-coordinator-project-imports.txt"
 )
 M04D_MAIN_STARTUP_GATE_COORDINATOR_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/"
-    "KiyoriMainStartupGateCoordinator.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainStartupGateCoordinator.kt'
 )
 M04D_MAIN_STARTUP_GATE_COORDINATOR_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_STARTUP_GATE_COORDINATOR_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/"
-    "KiyoriMainStartupGateCoordinatorTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainStartupGateCoordinatorTest.kt'
 )
 M04D_MAIN_STARTUP_GATE_COORDINATOR_HASH_SNAPSHOT = (
     "m04d-main-startup-gate-coordinator-sha256.txt"
@@ -320,11 +299,11 @@ M04D_MAIN_STARTUP_GATE_COORDINATOR_IMPORT_SNAPSHOT = (
     "m04d-main-startup-gate-coordinator-project-imports.txt"
 )
 M04D_MAIN_CONTENT_HOST_PATH = (
-    "app/src/main/java/com/kiyori/app/startup/KiyoriMainContentHost.kt"
+    'apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainContentHost.kt'
 )
 M04D_MAIN_CONTENT_HOST_PACKAGE = "com.kiyori.app.startup"
 M04D_MAIN_CONTENT_HOST_TEST_PATH = (
-    "app/src/test/java/com/kiyori/app/startup/KiyoriMainContentHostTest.kt"
+    'apps/android/src/test/java/com/kiyori/app/startup/KiyoriMainContentHostTest.kt'
 )
 M04D_MAIN_CONTENT_HOST_HASH_SNAPSHOT = "m04d-main-content-host-sha256.txt"
 M04D_MAIN_CONTENT_HOST_IMPORT_SNAPSHOT = (
@@ -343,7 +322,15 @@ M04E_MAIN_ACTIVITY_IMPORT_SNAPSHOT = (
 M04E_MAIN_ACTIVITY_ALLOWED_IMPORT_ROOTS = (
     "com.ai.assistance.operit",
     "com.kiyori.app",
+    "com.kiyori.app.ai",
+    "com.kiyori.data",
+    "com.kiyori.design.theme",
+    "com.kiyori.integration",
     "com.kiyori.platform",
+    "com.kiyori.platform.services",
+    "com.kiyori.platform.util",
+    "com.kiyori.runtime",
+    "com.kiyori.ui",
 )
 M04E_MAIN_ACTIVITY_FORBIDDEN_IMPORT_ROOTS = (
     "com.kiyori.feature",
@@ -351,29 +338,28 @@ M04E_MAIN_ACTIVITY_FORBIDDEN_IMPORT_ROOTS = (
 M04E_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05A1_DESIGN_PACKAGE = "com.kiyori.design.theme"
 M05A1_COLOR_SCHEMES_PATH = (
-    "app/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt'
 )
 M05A1_BROWSER_THEME_PATH = (
-    "app/src/main/java/com/kiyori/design/theme/KiyoriBrowserTheme.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/KiyoriBrowserTheme.kt'
 )
 M05A1_SETTINGS_THEME_PATH = (
-    "app/src/main/java/com/kiyori/design/theme/KiyoriSettingsTheme.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/KiyoriSettingsTheme.kt'
 )
 M05A1_OLD_COLOR_RESOLVER_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/"
-    "ThemeColorSchemeResolver.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/ThemeColorSchemeResolver.kt'
 )
 M05A1_OLD_BROWSER_THEME_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/KiyoriBrowserTheme.kt"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/theme/KiyoriBrowserTheme.kt"
 )
 M05A1_OLD_SETTINGS_THEME_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/KiyoriSettingsTheme.kt"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/theme/KiyoriSettingsTheme.kt"
 )
 M05A1_DESIGN_TEST_PATH = (
-    "app/src/test/java/com/kiyori/design/theme/KiyoriDesignThemeTest.kt"
+    'apps/android/src/test/java/com/kiyori/design/theme/KiyoriDesignThemeTest.kt'
 )
 M05A1_OLD_THEME_TEST_PATH = (
-    "app/src/test/java/com/ai/assistance/operit/ui/theme/KiyoriThemeTest.kt"
+    "apps/android/src/test/java/com/ai/assistance/operit/ui/theme/KiyoriThemeTest.kt"
 )
 M05A1_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05A1_DESIGN_FILES = (
@@ -407,114 +393,80 @@ M05A1_DECLARATION_OWNERS = {
 }
 M05A1_EXPECTED_IMPORT_CONSUMERS = {
     "KiyoriBrowserTheme": {
-        "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerFloatingWindow.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSearchField.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerHeader.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserDiagnosticSheet.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionDownloadDrawer.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileSearchPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentViewerShell.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/KiyoriFileManagerMinimizedIndicator.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt",
-        "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
-        "PlayerActivity.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/websession/"
-        "browser/WebSessionBrowserScreen.kt",
+        "apps/android/src/main/java/com/kiyori/feature/player/PlayerFloatingWindow.kt",
+        "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSearchField.kt",
+        "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistorySelector.kt",
+        "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
+        "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
+        "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
+        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt",
+        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt",
+        "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
+        "apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt",
+        "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
+        "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerVisuals.kt",
+        "apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
+        'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
+        'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt',
+        'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
     },
     "KiyoriSettingsTheme": {
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriBilibiliAccountSection.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicSettingsPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDesktopLyricSettings.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
-        "ConversationDetailsScreen.kt",
-        "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/components/"
-        "AppContent.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriCollapsingSettingsPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriSettingsHomePage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriSettingsUi.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriFileManagerSettingsPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriStoragePathsPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriSettingsWorkspacePage.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
+        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentWorkbenchHost.kt",
+        "apps/android/src/main/java/com/kiyori/feature/files/FileManagerScreen.kt",
+        'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
+        'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt',
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
     },
     "LocalKiyoriSettingsColors": {
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriBilibiliAccountSection.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
-        "ConversationDetailsScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/assistant/"
-        "components/AvatarPreviewSection.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/assistant/"
-        "components/VoiceAutoAttachComponents.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/ContextSummarySettingsScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/CustomEmojiManagementScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/ExternalHttpChatSettingsScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/FunctionalConfigScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/MnnModelDownloadScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/ModelConfigScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/TagMarketScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/TokenUsageStatisticsComponents.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/TokenUsageStatisticsScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/ToolPermissionSettingsScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/UserPreferencesSettingsScreen.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriAdBlockSettingsPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriNetworkProxySettingsPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriBrowserPasswordManagerPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriBrowserTextSizePage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriCollapsingSettingsPage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriSettingsHomePage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriSettingsUi.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-        "KiyoriSettingsWorkspacePage.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/theme/ThemeSettingsContentEditor.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-        "screens/theme/ThemeSettingsTabs.kt",
-        "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-        "KiyoriPermissionsSettingsPage.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
+        'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarPreviewSection.kt',
+        'apps/android/src/main/java/com/kiyori/feature/assistant/components/VoiceAutoAttachComponents.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/FunctionalConfigScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsComponents.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAdBlockSettingsPage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
+        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
+        'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
+        'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt',
     },
     "KiyoriLightColorScheme": {
-        "app/src/main/java/com/ai/assistance/operit/ui/floating/"
-        "FloatingWindowTheme.kt",
+        'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt',
     },
     "resolveKiyoriColorScheme": {
         M05A1_OLD_COLOR_RESOLVER_PATH,
-        "app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingDesign.kt",
+        "apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt",
     },
 }
 M05A1_FORBIDDEN_DESIGN_TOKENS = (
@@ -536,13 +488,13 @@ M05A1_FORBIDDEN_DESIGN_TOKENS = (
     "ViewModel",
 )
 M05A2_SEMANTIC_COLORS_PATH = (
-    "app/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt'
 )
 M05A2_SEMANTIC_THEME_PATH = (
-    "app/src/main/java/com/kiyori/design/theme/KiyoriSemanticTheme.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/KiyoriSemanticTheme.kt'
 )
 M05A2_OLD_SEMANTIC_THEME_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/theme/"
     "KiyoriSemanticTheme.kt"
 )
 M05A2_SEMANTIC_COLORS_HASH_SNAPSHOT = (
@@ -555,9 +507,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 83
+M05A2_PRODUCTION_CONSUMER_COUNT = 84
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 141
+M05A2_CONSUMER_IMPORT_COUNT = 143
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -610,79 +562,57 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
 )
 M05A2_EXPECTED_QUALIFIED_REFERENCES = {
     "KiyoriSemanticColors": {
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogModels.kt",
-        "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatComponents.kt",
     },
 }
-M05A2_M04B_SEMANTIC_SNAPSHOT_REPLACEMENTS = {
-    "m04b-ai-drawer-operit-imports.txt": {
-        "com.ai.assistance.operit.ui.theme.KiyoriSemanticTone":
-            "com.kiyori.design.theme.KiyoriSemanticTone",
-    },
-    "m04b-primary-navigation-operit-imports.txt": {
-        "com.ai.assistance.operit.ui.theme.KiyoriBottomNavigationSelectedFillColor":
-            "com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor",
-    },
-    "m04b-software-home-operit-imports.txt": {
-        "com.ai.assistance.operit.ui.theme.KiyoriSemanticTone":
-            "com.kiyori.design.theme.KiyoriSemanticTone",
-        "com.ai.assistance.operit.ui.theme.kiyoriWeatherSunColor":
-            "com.kiyori.design.theme.kiyoriWeatherSunColor",
-        "com.ai.assistance.operit.ui.theme.resolveColors":
-            "com.kiyori.design.theme.resolveColors",
-    },
-}
+M05A2_M04B_SEMANTIC_SNAPSHOT_REPLACEMENTS = {'m04b-ai-drawer-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriSemanticTone': 'com.kiyori.design.theme.KiyoriSemanticTone'}, 'm04b-primary-navigation-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriBottomNavigationSelectedFillColor': 'com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor'}, 'm04b-software-home-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriSemanticTone': 'com.kiyori.design.theme.KiyoriSemanticTone', 'com.ai.assistance.operit.ui.theme.kiyoriWeatherSunColor': 'com.kiyori.design.theme.kiyoriWeatherSunColor', 'com.ai.assistance.operit.ui.theme.resolveColors': 'com.kiyori.design.theme.resolveColors'}}
 M05A2_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05A3_DESIGN_THEME_PATH = (
-    "app/src/main/java/com/kiyori/design/theme/KiyoriTheme.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/KiyoriTheme.kt'
 )
 M05A3_TYPOGRAPHY_PATH = (
-    "app/src/main/java/com/kiyori/design/theme/KiyoriTypography.kt"
+    'apps/android/src/main/java/com/kiyori/design/theme/KiyoriTypography.kt'
 )
 M05A3_APP_THEME_PATH = (
-    "app/src/main/java/com/kiyori/app/theme/KiyoriTheme.kt"
+    'apps/android/src/main/java/com/kiyori/app/theme/KiyoriTheme.kt'
 )
 M05A3_SYSTEM_BARS_PATH = (
-    "app/src/main/java/com/kiyori/platform/window/"
-    "KiyoriApplicationSystemBars.kt"
+    'apps/android/src/main/java/com/kiyori/platform/window/KiyoriApplicationSystemBars.kt'
 )
 M05A3_OLD_THEME_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/Theme.kt"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/theme/Theme.kt"
 )
 M05A3_TYPE_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/Type.kt"
+    "apps/android/src/main/java/com/kiyori/design/theme/Type.kt"
 )
 M05A3_LIQUID_GLASS_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/LiquidGlass.kt"
+    "apps/android/src/main/java/com/kiyori/design/theme/LiquidGlass.kt"
 )
 M05A3_WATER_GLASS_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/theme/WaterGlass.kt"
+    "apps/android/src/main/java/com/kiyori/design/theme/WaterGlass.kt"
 )
 M05A3_PLAYER_ACTIVITY_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
-    "PlayerActivity.kt"
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt'
 )
 M05A3_UTILITY_THEME_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/common/"
-    "OperitUtilityTheme.kt"
+    'apps/android/src/main/java/com/kiyori/ui/common/KiyoriUtilityTheme.kt'
 )
 M05A3_FLOATING_THEME_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/floating/"
-    "FloatingWindowTheme.kt"
+    'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt'
 )
 M05A3_WIDGET_THEME_HOST_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/widget/"
-    "ToolPkgDesktopWidgetConfigActivity.kt"
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt'
 )
 M05A3_ROOT_HASH_SNAPSHOT = "m05a3-root-theme-sha256.txt"
 M05A3_CONSUMER_IMPORT_SNAPSHOT = "m05a3-theme-consumer-imports.txt"
 M05A3_THEME_RESOURCE_PATHS = (
-    "app/src/main/res/values/themes.xml",
-    "app/src/main/res/values-night/themes.xml",
-    "app/src/main/res/values-v27/themes.xml",
-    "app/src/main/res/values-night-v27/themes.xml",
-    "app/src/main/res/values-v29/themes.xml",
-    "app/src/main/res/values-night-v29/themes.xml",
+    'apps/android/src/main/res/values/themes.xml',
+    'apps/android/src/main/res/values-night/themes.xml',
+    'apps/android/src/main/res/values-v27/themes.xml',
+    'apps/android/src/main/res/values-night-v27/themes.xml',
+    'apps/android/src/main/res/values-v29/themes.xml',
+    'apps/android/src/main/res/values-night-v29/themes.xml',
 )
 M05A3_HASHED_PATHS = (
     M05A3_TYPOGRAPHY_PATH,
@@ -697,7 +627,7 @@ M05A3_DESIGN_PACKAGE = "com.kiyori.design.theme"
 M05A3_APP_THEME_PACKAGE = "com.kiyori.app.theme"
 M05A3_SYSTEM_BARS_PACKAGE = "com.kiyori.platform.window"
 STATUS_BAR_APPEARANCE_PATH = (
-    "app/src/main/java/com/kiyori/platform/window/KiyoriStatusBarAppearance.kt"
+    'apps/android/src/main/java/com/kiyori/platform/window/KiyoriStatusBarAppearance.kt'
 )
 M05A3_NEW_STYLE = "Theme.Kiyori"
 M05A3_OLD_STYLE = "Theme.Operit"
@@ -705,14 +635,14 @@ M05A3_STYLE_DECLARATION_COUNT = 6
 M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 6
 M05A3_CONSUMER_IMPORT_COUNT = 7
 M05A3_PLAYER_BASELINE_HASH = (
-    "10854A82F5197414DAAF60E582EE9AB4B2254424BB783A00F1766337F29AE9F5"
+    "24464268A9FF049CF4EF87DB1A8FEB5283DEF0C530AD6B615FAD0D787138833D"
 )
 M05A3_EXPECTED_APP_HOST_PROJECT_IMPORTS = (
-    "com.ai.assistance.operit.data.preferences.UserPreferencesManager",
-    "com.ai.assistance.operit.ui.theme.LocalLiquidGlassBackdrop",
-    "com.ai.assistance.operit.ui.theme.LocalWaterGlassState",
-    "com.ai.assistance.operit.ui.theme.createCustomTypography",
-    "com.ai.assistance.operit.ui.theme.isWaterGlassSupported",
+    "com.kiyori.data.preferences.UserPreferencesManager",
+    "com.kiyori.design.theme.LocalLiquidGlassBackdrop",
+    "com.kiyori.design.theme.LocalWaterGlassState",
+    "com.kiyori.design.theme.createCustomTypography",
+    "com.kiyori.design.theme.isWaterGlassSupported",
     "com.kiyori.design.theme.resolveKiyoriColorScheme",
     "com.kiyori.platform.window.KiyoriApplicationSystemBars",
     "com.kiyori.platform.window.KiyoriStatusBarAppearanceScope",
@@ -734,48 +664,43 @@ M05A3_APP_THEME_EXCEPTION_RULE = "ARCH004"
 M05A3_WIDGET_EXCEPTION_RULE = "ARCH001"
 M05A3_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05B_LOGGER_PATH = (
-    "app/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt"
+    'apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt'
 )
 M05B_LOG_MIGRATION_PATH = (
-    "app/src/main/java/com/kiyori/platform/logging/"
-    "KiyoriLogFileMigration.kt"
+    'apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogFileMigration.kt'
 )
 M05B_FORMATTER_PATH = (
-    "app/src/main/java/com/kiyori/platform/logging/"
-    "KiyoriLogTextFormatter.kt"
+    'apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogTextFormatter.kt'
 )
 M05B_LEGACY_FACADE_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt"
+    "apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt"
 )
 M05B_OLD_FORMATTER_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/util/"
+    "apps/android/src/main/java/com/ai/assistance/operit/util/"
     "ThrowableTextFormatter.kt"
 )
 M05B_CRASH_REPORT_STORE_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/util/crash/"
-    "CrashReportStore.kt"
+    'apps/android/src/main/java/com/kiyori/platform/util/crash/CrashReportStore.kt'
 )
 M05B_MEMORY_PROVIDER_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/provider/"
-    "MemoryDocumentsProvider.kt"
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/provider/MemoryDocumentsProvider.kt'
 )
 M05B_FORMATTER_TEST_PATH = (
-    "app/src/test/java/com/kiyori/platform/logging/"
-    "KiyoriLogTextFormatterTest.kt"
+    'apps/android/src/test/java/com/kiyori/platform/logging/KiyoriLogTextFormatterTest.kt'
 )
 M05B_HASH_SNAPSHOT = "m05b-platform-logging-sha256.txt"
 M05B_KIYORI_CONSUMER_SNAPSHOT = (
     "m05b-kiyori-logger-consumers.txt"
 )
 M05B_LOGGER_PACKAGE = "com.kiyori.platform.logging"
-M05B_LEGACY_FACADE_PACKAGE = "com.ai.assistance.operit.util"
+M05B_LEGACY_FACADE_PACKAGE = "com.kiyori.platform.util"
 M05B_NEW_LOGGER_IMPORT = "com.kiyori.platform.logging.KiyoriLogger"
-M05B_OLD_LOGGER_IMPORT = "com.ai.assistance.operit.util.AppLogger"
+M05B_OLD_LOGGER_IMPORT = "com.kiyori.platform.util.AppLogger"
 M05B_NEW_FORMATTER_IMPORT = (
     "com.kiyori.platform.logging.KiyoriLogTextFormatter"
 )
 M05B_OLD_FORMATTER_IMPORT = (
-    "com.ai.assistance.operit.util.ThrowableTextFormatter"
+    "com.kiyori.platform.util.ThrowableTextFormatter"
 )
 M05B_KIYORI_CONSUMER_COUNT = 12
 M05B_HASHED_PATHS = (
@@ -788,27 +713,23 @@ M05B_HASHED_PATHS = (
 M05B_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05B_DISPLAY_EXCEPTION_PATH = M04D_MAIN_DISPLAY_COORDINATOR_PATH
 M05C_PLATFORM_LIFECYCLE_PATH = (
-    "app/src/main/java/com/kiyori/platform/lifecycle/"
-    "KiyoriActivityLifecycle.kt"
+    'apps/android/src/main/java/com/kiyori/platform/lifecycle/KiyoriActivityLifecycle.kt'
 )
 M05C_OPERIT_INTEGRATION_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/core/application/"
-    "OperitActivityLifecycleIntegration.kt"
+    'apps/android/src/main/java/com/kiyori/runtime/application/ActivityLifecycleIntegration.kt'
 )
 M05C_LEGACY_FACADE_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/core/application/"
-    "ActivityLifecycleManager.kt"
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/application/ActivityLifecycleManager.kt'
 )
 M05C_FACTS_TEST_PATH = (
-    "app/src/test/java/com/kiyori/platform/lifecycle/"
-    "KiyoriActivityLifecycleFactsTest.kt"
+    'apps/android/src/test/java/com/kiyori/platform/lifecycle/KiyoriActivityLifecycleFactsTest.kt'
 )
 M05C_HASH_SNAPSHOT = "m05c-platform-lifecycle-sha256.txt"
 M05C_LEGACY_CONSUMER_SNAPSHOT = (
     "m05c-legacy-lifecycle-consumers.txt"
 )
 M05C_PLATFORM_PACKAGE = "com.kiyori.platform.lifecycle"
-M05C_OPERIT_PACKAGE = "com.ai.assistance.operit.core.application"
+M05C_OPERIT_PACKAGE = "com.kiyori.runtime.application"
 M05C_PLATFORM_IMPORT = (
     "com.kiyori.platform.lifecycle.KiyoriActivityLifecycle"
 )
@@ -826,46 +747,35 @@ M05C_HASHED_PATHS = (
 )
 M05C_LEGACY_CONSUMER_PATHS = (
     M03_APPLICATION_PATH,
-    "app/src/main/java/com/ai/assistance/operit/api/chat/"
-    "AIForegroundService.kt",
-    "app/src/main/java/com/ai/assistance/operit/api/chat/"
-    "EnhancedAIService.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "standard/StandardBrowserSessionTools.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/browser/BrowserDownloadSupport.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/browser/BrowserWebViewSupport.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/browser/WebSessionPermissionRequestActivity.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/userscript/install/UserscriptImportCoordinator.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/javascript/"
-    "JsEngine.kt",
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardBrowserSessionTools.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupport.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/WebSessionPermissionRequestActivity.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/browser/userscript/install/UserscriptImportCoordinator.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt',
     M04_MAIN_ACTIVITY_PATH,
-    "app/src/main/java/com/ai/assistance/operit/util/crash/"
-    "PlayerCrashCoordinator.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/javascript/"
-    "README.md",
-    "examples/java_bridge.js",
-    "examples/java_bridge.ts",
+    'apps/android/src/main/java/com/kiyori/platform/util/crash/PlayerCrashCoordinator.kt',
+    'apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md',
+    "extensions/java_bridge.js",
+    "extensions/java_bridge.ts",
 )
 M05C_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05D_PLATFORM_PERMISSION_PATH = (
-    "app/src/main/java/com/kiyori/platform/permission/"
+    "apps/android/src/main/java/com/kiyori/platform/permission/"
     "KiyoriNotificationPermissionCapability.kt"
 )
 M05D_OPERIT_RESOURCE_BRIDGE_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/permission/"
+    "apps/android/src/main/java/com/kiyori/integration/operit/permission/"
     "OperitNotificationPermissionResources.kt"
 )
 M05D_COORDINATOR_PATH = M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_PATH
 M05D_PREFERENCES_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/data/preferences/"
-    "AndroidPermissionPreferences.kt"
+    'apps/android/src/main/java/com/kiyori/data/preferences/AndroidPermissionPreferences.kt'
 )
 M05D_PERMISSION_TEST_PATH = (
-    "app/src/test/java/com/kiyori/platform/permission/"
+    "apps/android/src/test/java/com/kiyori/platform/permission/"
     "KiyoriNotificationPermissionCapabilityTest.kt"
 )
 M05D_OLD_PERMISSION_TEST_PATH = (
@@ -877,7 +787,7 @@ M05D_DIRECT_CONSUMER_SNAPSHOT = (
 )
 M05D_PLATFORM_PACKAGE = "com.kiyori.platform.permission"
 M05D_OPERIT_RESOURCE_BRIDGE_PACKAGE = (
-    "com.kiyori.integration.operit.permission"
+    "com.kiyori.integration.ai.permission"
 )
 M05D_PLATFORM_CAPABILITY_IMPORT = (
     "com.kiyori.platform.permission.KiyoriNotificationPermissionCapability"
@@ -886,7 +796,7 @@ M05D_PLATFORM_ACTION_IMPORT = (
     "com.kiyori.platform.permission.KiyoriNotificationPermissionAction"
 )
 M05D_OPERIT_RESOURCE_BRIDGE_IMPORT = (
-    "com.kiyori.integration.operit.permission."
+    "com.kiyori.integration.ai.permission."
     "OperitNotificationPermissionResources"
 )
 M05D_HASHED_PATHS = (
@@ -896,79 +806,69 @@ M05D_HASHED_PATHS = (
     M05D_PREFERENCES_PATH,
 )
 M05D_DIRECT_CONSUMER_PATHS = (
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/browser/BrowserDownloadRuntime.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/userscript/runtime/WebSessionUserscriptManager.kt",
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDownloadRuntime.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/browser/userscript/runtime/WebSessionUserscriptManager.kt',
     M05D_PLATFORM_PERMISSION_PATH,
 )
 KIYORI_FIRST_RUN_CONTRACT_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-    "KiyoriOnboardingContract.kt"
+    'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingContract.kt'
 )
 KIYORI_FIRST_RUN_PREFERENCES_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-    "KiyoriOnboardingPreferences.kt"
+    'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingPreferences.kt'
 )
 KIYORI_FIRST_RUN_PERMISSIONS_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-    "KiyoriOnboardingPermissions.kt"
+    'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingPermissions.kt'
 )
 KIYORI_FIRST_RUN_SCREEN_PATH = (
-    "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-    "KiyoriOnboardingScreen.kt"
+    'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt'
 )
 KIYORI_FIRST_RUN_AGREEMENT_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/"
-    "KiyoriAgreementScreen.kt"
+    'apps/android/src/main/java/com/kiyori/feature/agreement/screens/KiyoriAgreementScreen.kt'
 )
 KIYORI_FIRST_RUN_CONTRACT_TEST_PATH = (
-    "app/src/test/java/com/kiyori/integration/operit/onboarding/"
-    "KiyoriOnboardingContractTest.kt"
+    'apps/android/src/test/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingContractTest.kt'
 )
 KIYORI_FIRST_RUN_AGREEMENT_TEST_PATH = (
-    "app/src/test/java/com/ai/assistance/operit/ui/features/agreement/screens/"
-    "KiyoriAgreementReadinessTest.kt"
+    'apps/android/src/test/java/com/kiyori/feature/agreement/screens/KiyoriAgreementReadinessTest.kt'
 )
 KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH = (
-    "app/src/main/assets/accessibility.apk"
+    'apps/android/src/main/assets/accessibility.apk'
 )
 KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH = (
-    "app/src/main/assets/accessibility_version.txt"
+    'apps/android/src/main/assets/accessibility_version.txt'
 )
 KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH = (
     "config/architecture/kiyori-accessibility-support-sha256.txt"
 )
 KIYORI_LAUNCHER_FOREGROUND_PATH = (
-    "app/src/main/res/drawable-nodpi/ic_kiyori_launcher_foreground.png"
+    'apps/android/src/main/res/drawable-nodpi/ic_kiyori_launcher_foreground.png'
 )
 KIYORI_FIRST_RUN_LEGACY_PATHS = (
     M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_PATH,
     M05D_PLATFORM_PERMISSION_PATH,
     M05D_OPERIT_RESOURCE_BRIDGE_PATH,
-    "app/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/"
     "AgreementScreen.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/permission/screens/"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/features/permission/screens/"
     "PermissionGuideScreen.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/permission/viewmodel/"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/features/permission/viewmodel/"
     "PermissionGuideViewModel.kt",
 )
 M05D_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05E_KIYORI_PATHS_PATH = (
-    "app/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt"
+    'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt'
 )
 M05E_KIYORI_BACKUP_PATHS_PATH = (
-    "app/src/main/java/com/kiyori/platform/storage/KiyoriBackupPaths.kt"
+    'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriBackupPaths.kt'
 )
 M05E_OPERIT_PATHS_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/util/OperitPaths.kt"
+    "apps/android/src/main/java/com/kiyori/platform/util/LegacyStoragePaths.kt"
 )
 M05E_OPERIT_BACKUP_DIRS_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/data/backup/"
-    "OperitBackupDirs.kt"
+    'apps/android/src/main/java/com/kiyori/data/backup/LegacyBackupDirectories.kt'
 )
 M05E_PATHS_TEST_PATH = (
-    "app/src/test/java/com/kiyori/platform/storage/KiyoriPathsTest.kt"
+    'apps/android/src/test/java/com/kiyori/platform/storage/KiyoriPathsTest.kt'
 )
 M05E_HASH_SNAPSHOT = "m05e-storage-paths-sha256.txt"
 M05E_DIRECT_PATH_CONSUMER_SNAPSHOT = (
@@ -978,15 +878,15 @@ M05E_DIRECT_BACKUP_CONSUMER_SNAPSHOT = (
     "m05e-direct-kiyori-backup-path-consumers.txt"
 )
 M05E_LEGACY_OPERIT_CONSUMER_SNAPSHOT = (
-    "m05e-legacy-operit-path-consumers.txt"
+    "m05e-legacy-storage-path-consumers.txt"
 )
 M05E_KIYORI_PATHS_IMPORT = "com.kiyori.platform.storage.KiyoriPaths"
 M05E_KIYORI_BACKUP_PATHS_IMPORT = (
     "com.kiyori.platform.storage.KiyoriBackupPaths"
 )
-M05E_OPERIT_PATHS_IMPORT = "com.ai.assistance.operit.util.OperitPaths"
+M05E_OPERIT_PATHS_IMPORT = "com.kiyori.platform.util.OperitPaths"
 M05E_OPERIT_BACKUP_DIRS_IMPORT = (
-    "com.ai.assistance.operit.data.backup.OperitBackupDirs"
+    "com.kiyori.data.backup.OperitBackupDirs"
 )
 M05E_HASHED_PATHS = (
     M05E_KIYORI_PATHS_PATH,
@@ -995,128 +895,78 @@ M05E_HASHED_PATHS = (
     M05E_OPERIT_BACKUP_DIRS_PATH,
 )
 M05E_DIRECT_PATH_CONSUMER_PATHS = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriStoragePathsPage.kt",
-    "app/src/main/java/com/ai/assistance/operit/api/chat/enhance/ToolExecutionManager.kt",
+    "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt",
     M05E_OPERIT_PATHS_PATH,
     M05E_KIYORI_BACKUP_PATHS_PATH,
     M05B_LEGACY_FACADE_PATH,
     M03_APPLICATION_PATH,
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/browser/BrowserDownloadSupport.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "websession/userscript/storage/UserscriptJsonStore.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/packTool/"
-    "PackageManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/packTool/"
-    "ToolPkgArtifactBuilder.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/packTool/"
-    "ToolPkgArtifactStore.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/audit/"
-    "ConversationAuditPayloadStore.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/backup/"
-    "RawSnapshotBackupManager.kt",
-    "app/src/main/java/com/kiyori/platform/storage/KiyoriPublicStore.kt",
-    "app/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt",
-    "app/src/main/java/com/kiyori/platform/storage/"
-    "ToolPkgLegacyImportCoordinator.kt",
-    "app/src/main/java/com/kiyori/platform/storage/"
-    "ToolPkgPrivateDataLayout.kt",
-    "app/src/main/java/com/kiyori/platform/storage/"
-    "ToolPkgStorageService.kt",
+    'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/storage/UserscriptJsonStore.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/ToolPkgArtifactBuilder.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/packTool/ToolPkgArtifactStore.kt',
+    'apps/android/src/main/java/com/kiyori/data/audit/ConversationAuditPayloadStore.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt',
+    'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPublicStore.kt',
+    'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt',
+    'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgLegacyImportCoordinator.kt',
+    'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgPrivateDataLayout.kt',
+    'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgStorageService.kt',
 )
 M05E_DIRECT_BACKUP_CONSUMER_PATHS = (
     M05E_OPERIT_BACKUP_DIRS_PATH,
-    "app/src/main/java/com/ai/assistance/operit/data/backup/"
-    "RawSnapshotBackupManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/backup/"
-    "RoomDatabaseBackupManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/backup/"
-    "RoomDatabaseRestoreManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/preferences/"
-    "CharacterCardManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/repository/"
-    "ChatHistoryManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/"
-    "ChatBackupSettingsScreen.kt",
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt',
+    'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseBackupManager.kt',
+    'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseRestoreManager.kt',
+    'apps/android/src/main/java/com/kiyori/data/preferences/CharacterCardManager.kt',
+    'apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt',
+    'apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt',
 )
 M05E_LEGACY_OPERIT_CONSUMER_PATHS = (
-    "app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/"
-    "GeminiProvider.kt",
-    "app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/"
-    "LlamaProvider.kt",
-    "app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/"
-    "MNNProvider.kt",
-    "app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/"
-    "ModelListFetcher.kt",
-    "app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/"
-    "OpenAIProvider.kt",
-    "app/src/main/java/com/ai/assistance/operit/api/speech/"
-    "SherpaSpeechProvider.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "accessbility/AccessibilityUITools.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "debugger/DebuggerUITools.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "standard/StandardSystemOperationTools.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "standard/StandardUITools.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/"
-    "standard/StandardWebVisitTool.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/javascript/"
-    "JsEngine.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/javascript/"
-    "JsNativeInterfaceDelegates.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/javascript/"
-    "ScriptExecutionReceiver.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/mcp/"
-    "MCPToolExecutor.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/packTool/"
-    "PackageManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/tools/skill/"
-    "SkillManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/mcp/"
-    "MCPLocalServer.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/mcp/"
-    "MCPRepository.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/mcp/plugins/"
-    "MCPBridge.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/mnn/"
-    "MnnModelDownloadManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/preferences/"
-    "FreeUsagePreferences.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/repository/"
-    "MemoryRepository.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/repository/"
-    "WorkflowRepository.kt",
-    "app/src/main/java/com/ai/assistance/operit/services/core/"
-    "AttachmentDelegate.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/common/composedsl/"
-    "ToolPkgComposeDslScreen.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/error/"
-    "CrashReportActivity.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/"
-    "ExportDialogs.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/"
-    "LocalWebServer.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/chat/webview/"
-    "WorkspaceUtils.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/"
-    "ChatHistorySettingsScreen.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/"
-    "tooltester/ToolTesterScreen.kt",
-    "app/src/main/java/com/ai/assistance/operit/util/ImagePoolManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/util/MediaPoolManager.kt",
-    "app/src/main/java/com/ai/assistance/operit/util/"
-    "SkillRepoZipPoolManager.kt",
+    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/GeminiProvider.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/LlamaProvider.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/MNNProvider.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/ModelListFetcher.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSpeechProvider.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/accessbility/AccessibilityUITools.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/debugger/DebuggerUITools.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardSystemOperationTools.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardUITools.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebVisitTool.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsNativeInterfaceDelegates.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/javascript/ScriptExecutionReceiver.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/mcp/MCPToolExecutor.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/skill/SkillManager.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/mcp/MCPLocalServer.kt',
+    'apps/android/src/main/java/com/kiyori/data/mcp/MCPRepository.kt',
+    'apps/android/src/main/java/com/kiyori/data/mcp/plugins/MCPBridge.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/mnn/MnnModelDownloadManager.kt',
+    'apps/android/src/main/java/com/kiyori/data/preferences/FreeUsagePreferences.kt',
+    'apps/android/src/main/java/com/kiyori/data/repository/MemoryRepository.kt',
+    'apps/android/src/main/java/com/kiyori/data/repository/WorkflowRepository.kt',
+    'apps/android/src/main/java/com/kiyori/platform/services/core/AttachmentDelegate.kt',
+    'apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslScreen.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/error/CrashReportActivity.kt',
+    'apps/android/src/main/java/com/kiyori/feature/chat/components/ExportDialogs.kt',
+    'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt',
+    'apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceUtils.kt',
+    'apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt',
+    'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt',
+    "apps/android/src/main/java/com/kiyori/platform/util/ImagePoolManager.kt",
+    "apps/android/src/main/java/com/kiyori/platform/util/MediaPoolManager.kt",
+    'apps/android/src/main/java/com/kiyori/platform/util/SkillRepoZipPoolManager.kt',
 )
 M05E_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M04B_SHELL_PAGES_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+    "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
     "KiyoriShellPages.kt"
 )
 M04_HOST_LOCALS_PATH = (
-    "app/src/main/java/com/ai/assistance/operit/ui/main/navigation/"
-    "OperitHostCompositionLocals.kt"
+    'apps/android/src/main/java/com/kiyori/app/ai/navigation/AiHostCompositionLocals.kt'
 )
 M04_HOST_LOCAL_SYMBOLS = (
     "LocalTopBarActions",
@@ -1126,30 +976,30 @@ M04_HOST_LOCAL_SYMBOLS = (
     "LocalAppNavigationModel",
 )
 M01_CONSUMERS = {
-    "app/src/main/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt",
-    "app/src/main/java/com/ai/assistance/operit/core/config/SystemPromptConfig.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/api/MarketStatsApiService.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/converter/GenericJsonConverter.kt",
-    "app/src/main/java/com/ai/assistance/operit/data/preferences/WakeWordPreferences.kt",
-    "app/src/main/java/com/ai/assistance/operit/plugins/toolbox/ToolboxPlugin.kt",
-    "app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgHookBridgeSupport.kt",
-    "app/src/main/java/com/ai/assistance/operit/plugins/toolpkg/ToolPkgToolLifecycleBridge.kt",
-    "app/src/main/java/com/ai/assistance/operit/services/FloatingChatService.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/common/markdown/MarkdownCodeTypeface.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/features/token/model/UrlConfig.kt",
-    "app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt",
-    "app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/core/config/SystemPromptConfig.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/data/api/MarketStatsApiService.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/data/converter/GenericJsonConverter.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/data/preferences/WakeWordPreferences.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/toolbox/ToolboxPlugin.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/toolpkg/ToolPkgHookBridgeSupport.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/toolpkg/ToolPkgToolLifecycleBridge.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/services/FloatingChatService.kt",
+    "apps/android/src/main/java/com/kiyori/ui/common/markdown/MarkdownCodeTypeface.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/token/model/UrlConfig.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt",
+    "apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt",
 }
 M01_EXPECTED_CANDIDATE_PATHS = M01_CONSUMERS | {
     M01_NEW_PATH,
-    "app/src/main/AndroidManifest.xml",
-    "app/lint-baseline.xml",
+    'apps/android/src/main/AndroidManifest.xml',
+    'apps/android/lint-baseline.xml',
 }
 M02_PLATFORM_CONTRACT_PATHS = {
-    "app/src/main/java/com/kiyori/platform/android/ApplicationContextAccess.kt",
-    "app/src/main/java/com/kiyori/platform/lifecycle/ApplicationStartupTime.kt",
-    "app/src/main/java/com/kiyori/platform/lifecycle/MainApplicationInitialization.kt",
-    "app/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt",
+    'apps/android/src/main/java/com/kiyori/platform/android/ApplicationContextAccess.kt',
+    'apps/android/src/main/java/com/kiyori/platform/lifecycle/ApplicationStartupTime.kt',
+    'apps/android/src/main/java/com/kiyori/platform/lifecycle/MainApplicationInitialization.kt',
+    'apps/android/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt',
 }
 M02_REQUIRED_APPLICATION_CALLS = {
     "ApplicationContextAccess.installForProcess": "application context",
@@ -1186,6 +1036,36 @@ PROHIBITED_TRACKED_PARTS = {
 GENERATED_SOURCE_DIRECTORY_NAMES = {".cxx", "build"}
 
 
+@lru_cache(maxsize=None)
+def inherited_runtime_inventory(root: Path) -> tuple[frozenset[str], frozenset[str]]:
+    """保留命名空间迁移前的契约分组；实际跨层依赖仍由 ownership 完整检查。"""
+    directory = root / "config/architecture"
+    symbols = directory / "inherited-runtime-symbols.txt"
+    sources = directory / "inherited-runtime-sources.txt"
+    return (
+        frozenset(read_snapshot(symbols)) if symbols.is_file() else frozenset(),
+        frozenset(read_snapshot(sources)) if sources.is_file() else frozenset(),
+    )
+
+
+def is_inherited_runtime_import(root: Path, imported: str) -> bool:
+    symbols, _ = inherited_runtime_inventory(root)
+    if import_matches_root(imported, "com.ai.assistance.operit"):
+        return True
+    parts = imported.split(".")
+    if any(".".join(parts[:length]) in symbols for length in range(len(parts), 2, -1)):
+        return True
+    return imported.endswith(".*") and any(
+        symbol.rpartition(".")[0] == imported[:-2] for symbol in symbols
+    )
+
+
+def is_inherited_runtime_source(root: Path, path: Path) -> bool:
+    _, sources = inherited_runtime_inventory(root)
+    relative = path.relative_to(root).as_posix()
+    return "/java/com/ai/assistance/operit/" in relative or relative in sources
+
+
 def source_files(
     root: Path,
     suffixes: set[str],
@@ -1193,6 +1073,12 @@ def source_files(
     """Return source inputs without descending into generated build directories."""
 
     if not root.is_dir():
+        if root.as_posix().endswith("apps/android/src/main/java"):
+            return source_files(root.parents[1] / "compatibility/java", suffixes)
+        if root.as_posix().endswith("apps/android/src/main"):
+            return source_files(root.parent / "compatibility", suffixes)
+        if "/src/main/java/com/ai/assistance/operit" in root.as_posix():
+            return source_files(Path(root.as_posix().replace("/src/main/java/", "/src/compatibility/java/", 1)), suffixes)
         return []
     paths: list[Path] = []
     for current_root, directory_names, file_names in os.walk(root):
@@ -1207,6 +1093,13 @@ def source_files(
             for file_name in file_names
             if Path(file_name).suffix.lower() in suffixes
         )
+    if root.as_posix().endswith("apps/android/src/main/java"):
+        paths.extend(source_files(root.parents[1] / "compatibility/java", suffixes))
+    elif root.as_posix().endswith("apps/android/src/main"):
+        paths.extend(source_files(root.parent / "compatibility", suffixes))
+    elif "/src/main/java/com/ai/assistance/operit" in root.as_posix():
+        compatibility_root = Path(root.as_posix().replace("/src/main/java/", "/src/compatibility/java/", 1))
+        paths.extend(source_files(compatibility_root, suffixes))
     return sorted(paths)
 PERSISTENCE_CALL_SPECS = {
     "DataStoreFactory.create": ("named", "produceFile"),
@@ -1327,10 +1220,9 @@ def source_package(path: Path) -> str | None:
 
 def check_browser_runtime_owner(root: Path, errors: list[str]) -> None:
     """Keep process resources behind the same factory as the session registry."""
-    source_root = root / "app/src/main/java"
+    source_root = root / "apps/android/src/main/java"
     runtime_path = source_root / (
-        "com/ai/assistance/operit/core/tools/defaultTool/standard/"
-        "StandardBrowserSessionTools.kt"
+        'com/kiyori/runtime/tools/builtin/standard/StandardBrowserSessionTools.kt'
     )
     if not runtime_path.is_file():
         errors.append("ARCH047 Browser Runtime owner is missing")
@@ -1471,7 +1363,7 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
         M05A1_BROWSER_THEME_PATH: ("KiyoriBrowserTheme", "browserColorScheme", "parentTypography"),
         M05A1_SETTINGS_THEME_PATH: ("KiyoriSettingsTheme", "colorScheme", "parentTypography"),
         M05A3_DESIGN_THEME_PATH: ("KiyoriTheme", "colorScheme", "typography"),
-        M05A3_UTILITY_THEME_PATH: ("OperitUtilityTheme", "resolveThemeColorScheme(darkTheme)", "KiyoriTypography"),
+        M05A3_UTILITY_THEME_PATH: ("KiyoriUtilityTheme", "resolveThemeColorScheme(darkTheme)", "KiyoriTypography"),
         M05A3_FLOATING_THEME_PATH: ("FloatingWindowTheme", "finalColorScheme", "finalTypography"),
     }
     required_paths = (*adapters, *M05A3_THEME_RESOURCE_PATHS, MAIN_MANIFEST_PATH)
@@ -1679,7 +1571,7 @@ def check_status_bar_appearance(root: Path, errors: list[str]) -> None:
         errors.append("ARCH048 process-global status-bar override remains")
     if len(re.findall(r"\benableEdgeToEdge\s*\(", system_bars)) != 1:
         errors.append("ARCH048 SystemBars must have one Window appearance write")
-    for path in source_files(root / "app/src/main/java", MANAGED_SOURCE_SUFFIXES):
+    for path in source_files(root / "apps/android/src/main/java", MANAGED_SOURCE_SUFFIXES):
         if path.relative_to(root).as_posix() == STATUS_BAR_APPEARANCE_PATH:
             continue
         code = source_code_mask(path.read_text(encoding="utf-8"))
@@ -1781,9 +1673,9 @@ def repository_text(root: Path) -> str:
             "--exclude-standard",
             "-z",
             "--",
-            "app",
+            "apps/android",
             "buildSrc",
-            "examples",
+            "extensions",
             "tools",
         ).split("\0")
         if value
@@ -2018,7 +1910,8 @@ def persistence_api_records(root: Path) -> Counter[str]:
             "--exclude-standard",
             "-z",
             "--",
-            "app/src/main/java",
+            "apps/android/src/main/java",
+            "apps/android/src/compatibility/java",
         ).split("\0")
         if value and Path(value).suffix in MANAGED_SOURCE_SUFFIXES
     )
@@ -2107,6 +2000,15 @@ def check_ownership(root: Path, ownership_path: Path, errors: list[str]) -> None
     identifiers: set[str] = set()
     ownership_paths: set[str] = set()
     valid_records: list[dict[str, object]] = []
+    inherited_path = ownership_path.parent / "inherited-dependency-edges.json"
+    inherited: Counter[tuple[str, str, str]] = Counter()
+    inherited_used: Counter[tuple[str, str, str]] = Counter()
+    if inherited_path.is_file():
+        inherited_payload = json.loads(inherited_path.read_text(encoding="utf-8"))
+        if inherited_payload.get("schema_version") != 1:
+            errors.append("ARCH013 unsupported inherited dependency schema")
+        for edge in inherited_payload.get("edges", []):
+            inherited[(edge["owner"], edge["path"], edge["import"])] += edge["count"]
 
     for exception in exception_records:
         if not isinstance(exception, dict):
@@ -2170,6 +2072,8 @@ def check_ownership(root: Path, ownership_path: Path, errors: list[str]) -> None
         planned = record.get("planned")
         if planned is not None and planned is not True:
             errors.append(f"ARCH013 {identifier} has invalid planned flag")
+        if not isinstance(record.get("forbid_inherited_runtime", False), bool):
+            errors.append(f"ARCH013 {identifier} has invalid inherited runtime boundary")
         for field in ("allowed_import_roots", "forbidden_import_roots"):
             values = record.get(field, [])
             if not isinstance(values, list) or not all(
@@ -2197,12 +2101,13 @@ def check_ownership(root: Path, ownership_path: Path, errors: list[str]) -> None
 
     managed = sorted(
         path.relative_to(root).as_posix()
-        for path in (root / "app/src/main/java").rglob("*")
+        for path in source_files(root / "apps/android/src/main/java", MANAGED_SOURCE_SUFFIXES)
         if path.is_file() and path.suffix in MANAGED_SOURCE_SUFFIXES
     )
     matched_counts = {record.get("id"): 0 for record in valid_records}
     for path in managed:
-        relative_source = Path(path).relative_to("app/src/main/java")
+        source_root = "apps/android/src/compatibility/java" if "/src/compatibility/java/" in path else "apps/android/src/main/java"
+        relative_source = Path(path).relative_to(source_root)
         expected_package = ".".join(relative_source.parent.parts)
         declared_package = source_package(root / path)
         if declared_package != expected_package:
@@ -2223,7 +2128,10 @@ def check_ownership(root: Path, ownership_path: Path, errors: list[str]) -> None
             for record in raw_matches
             if is_exact_ownership_path(str(record.get("path", "")))
         ]
-        matches = exact_matches or raw_matches
+        # A nested package owns its files more specifically than a parent role.
+        # Equal specificity still reports conflicting owners.
+        longest = max((len(str(record.get("path", ""))) for record in raw_matches), default=0)
+        matches = exact_matches or [record for record in raw_matches if len(str(record.get("path", ""))) == longest]
         if not matches:
             errors.append(f"ARCH013 unmanaged source file: {path}")
             continue
@@ -2248,7 +2156,14 @@ def check_ownership(root: Path, ownership_path: Path, errors: list[str]) -> None
                 (value for value in forbidden if import_matches_root(imported, value)),
                 None,
             )
-            if forbidden_match:
+            if forbidden_match or (
+                record.get("forbid_inherited_runtime", False)
+                and is_inherited_runtime_import(root, imported)
+            ):
+                inherited_key = (identifier, path, imported)
+                if inherited_key in inherited:
+                    inherited_used[inherited_key] += 1
+                    continue
                 rule = dependency_rule(identifier, imported)
                 add_violation(
                     rule,
@@ -2260,6 +2175,10 @@ def check_ownership(root: Path, ownership_path: Path, errors: list[str]) -> None
             if allowed and is_project_import(imported) and not any(
                 import_matches_root(imported, value) for value in allowed
             ):
+                inherited_key = (identifier, path, imported)
+                if inherited_key in inherited:
+                    inherited_used[inherited_key] += 1
+                    continue
                 rule = dependency_rule(identifier, imported)
                 add_violation(
                     rule,
@@ -2267,6 +2186,10 @@ def check_ownership(root: Path, ownership_path: Path, errors: list[str]) -> None
                     f"{reference_kind} outside allowed roots: {path}:{line_number} "
                     f"references {imported} from {identifier}",
                 )
+
+    for key in sorted(set(inherited) | set(inherited_used)):
+        if inherited[key] != inherited_used[key]:
+            errors.append(f"ARCH013 inherited dependency count differs: {key} expected {inherited[key]}, found {inherited_used[key]}")
 
     for record in valid_records:
         if not record.get("planned") and matched_counts.get(record.get("id"), 0) == 0:
@@ -2460,7 +2383,7 @@ def check_tracked_artifacts(root: Path, errors: list[str]) -> None:
         if parts & PROHIBITED_TRACKED_PARTS:
             errors.append(f"ARCH015 tracked runtime/private path: {normalized}")
         if normalized.endswith((".apk", ".aab", ".bundle")) and not normalized.startswith(
-            "app/src/main/assets/"
+            "apps/android/src/main/assets/"
         ):
             errors.append(f"ARCH015 tracked build/backup artifact: {normalized}")
         if normalized in {"local.properties", ".env"} or normalized.endswith("/.env"):
@@ -2472,7 +2395,7 @@ def check_terminal_unchanged(root: Path, base: str | None, errors: list[str]) ->
         return
     changed = {
         line.strip()
-        for line in git(root, "diff", "--name-only", base, "--", "terminal").splitlines()
+        for line in git(root, "diff", "--name-only", base, "--", 'libraries/terminal').splitlines()
         if line.strip()
     }
     if changed:
@@ -2513,7 +2436,7 @@ def check_m02_application_access(root: Path, errors: list[str]) -> None:
         )
         return
 
-    operit_root = root / "app/src/main/java/com/ai/assistance/operit"
+    operit_root = root / 'apps/android/src/compatibility/java/com/ai/assistance/operit'
     if operit_root.is_dir():
         for path in sorted(
             source
@@ -2550,12 +2473,12 @@ def check_m02_application_access(root: Path, errors: list[str]) -> None:
                 + token
             )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_masks: dict[str, str] = {}
     if main_source_root.is_dir():
         for path in sorted(
             source
-            for source in main_source_root.rglob("*")
+            for source in source_files(main_source_root, MANAGED_SOURCE_SUFFIXES)
             if source.is_file() and source.suffix in MANAGED_SOURCE_SUFFIXES
         ):
             source_masks[path.relative_to(root).as_posix()] = source_code_mask(
@@ -2599,7 +2522,7 @@ def check_m02_application_access(root: Path, errors: list[str]) -> None:
                 f"{application_relative_path} for {responsibility}; found {call_sites}"
             )
 
-    platform_root = root / "app/src/main/java/com/kiyori/platform"
+    platform_root = root / "apps/android/src/main/java/com/kiyori/platform"
     if platform_root.is_dir():
         for path in sorted(
             source
@@ -2671,19 +2594,19 @@ def check_m03_application_move(
         )
 
     expected_imports = Counter(
-        read_snapshot(architecture_root / "m03-application-operit-imports.txt")
+        read_snapshot(architecture_root / "m03-application-runtime-imports.txt")
     )
     actual_imports = Counter(
         imported
         for _, imported in source_imports(target_path)
-        if import_matches_root(imported, "com.ai.assistance.operit")
+        if is_inherited_runtime_import(root, imported)
     )
     for imported in sorted((expected_imports - actual_imports).elements()):
         errors.append(f"ARCH018 missing transitional Application import: {imported}")
     for imported in sorted((actual_imports - expected_imports).elements()):
         errors.append(f"ARCH018 unexpected transitional Application import: {imported}")
 
-    lint_text = (root / "app/lint-baseline.xml").read_text(encoding="utf-8")
+    lint_text = (root / 'apps/android/lint-baseline.xml').read_text(encoding="utf-8")
     old_lint_count = lint_text.count(M03_LINT_OLD_PATH)
     new_lint_count = lint_text.count(M03_LINT_NEW_PATH)
     if old_lint_count != 0 or new_lint_count != M03_LINT_PATH_COUNT:
@@ -2693,12 +2616,12 @@ def check_m03_application_move(
         )
 
     old_fqcn = "com.ai.assistance.operit.core.application.KiyoriApplication"
-    runtime_paths = source_files(root / "app/src/main", TEXT_SUFFIXES)
+    runtime_paths = source_files(root / "apps/android/src/main", TEXT_SUFFIXES)
     runtime_paths.extend(
         path
         for path in (
-            root / "app/build.gradle.kts",
-            root / "app/proguard-rules.pro",
+            root / 'apps/android/build.gradle.kts',
+            root / 'apps/android/proguard-rules.pro',
         )
         if path.is_file()
     )
@@ -2719,7 +2642,7 @@ def check_m04_root_composition(root: Path, errors: list[str]) -> None:
     if not host_locals_path.is_file():
         return
 
-    expected_package = "com.ai.assistance.operit.ui.main.navigation"
+    expected_package = "com.kiyori.app.ai.navigation"
     declared_package = source_package(host_locals_path)
     if declared_package != expected_package:
         errors.append(
@@ -2745,11 +2668,11 @@ def check_m04_root_composition(root: Path, errors: list[str]) -> None:
                 f"ARCH019 Operit host CompositionLocal declaration missing: {symbol}"
             )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -2771,7 +2694,7 @@ def check_m04_root_composition(root: Path, errors: list[str]) -> None:
             )
 
     old_imports = {
-        f"com.ai.assistance.operit.ui.main.{symbol}"
+        f"com.kiyori.app.ai.{symbol}"
         for symbol in M04_HOST_LOCAL_SYMBOLS
     }
     for path in source_paths:
@@ -2835,7 +2758,7 @@ def check_m04_root_composition(root: Path, errors: list[str]) -> None:
     actual_imports = Counter(
         imported
         for _, imported in source_imports(target_path)
-        if import_matches_root(imported, "com.ai.assistance.operit")
+        if is_inherited_runtime_import(root, imported)
     )
     for imported in sorted((expected_imports - actual_imports).elements()):
         errors.append(
@@ -2946,7 +2869,7 @@ def check_m04b_operit_navigation_policy(root: Path, errors: list[str]) -> None:
     actual_imports = Counter(
         imported
         for _, imported in source_imports(policy_path)
-        if import_matches_root(imported, "com.ai.assistance.operit")
+        if is_inherited_runtime_import(root, imported)
     )
     for imported in sorted((expected_imports - actual_imports).elements()):
         errors.append(
@@ -2984,7 +2907,7 @@ def check_m04b_operit_navigation_policy(root: Path, errors: list[str]) -> None:
     state_operit_imports = [
         imported
         for _, imported in source_imports(shell_state_path)
-        if import_matches_root(imported, "com.ai.assistance.operit")
+        if is_inherited_runtime_import(root, imported)
     ]
     if state_operit_imports:
         errors.append(
@@ -3008,11 +2931,11 @@ def check_m04b_operit_navigation_policy(root: Path, errors: list[str]) -> None:
         ),
         "buildAiPrimaryStack": r"\bfun\s+buildAiPrimaryStack\s*\(",
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -3046,7 +2969,7 @@ def check_m04b_operit_navigation_policy(root: Path, errors: list[str]) -> None:
                     f"{expected_import}"
                 )
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if root_imports[stale_import] != 0:
@@ -3088,11 +3011,11 @@ def check_m04b_browser_exit_contract(root: Path, errors: list[str]) -> None:
             "ARCH022 Browser exit presentation contract must not import implementation code"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -3120,8 +3043,7 @@ def check_m04b_browser_exit_contract(root: Path, errors: list[str]) -> None:
         M04_ROOT_PATH,
         M04_SHELL_STATE_PATH,
         (
-            "app/src/main/java/com/ai/assistance/operit/ui/features/browser/"
-            "appshell/KiyoriBrowserHome.kt"
+            'apps/android/src/main/java/com/kiyori/feature/browser/appshell/KiyoriBrowserHome.kt'
         ),
     }
     actual_consumers = {
@@ -3136,7 +3058,7 @@ def check_m04b_browser_exit_contract(root: Path, errors: list[str]) -> None:
         )
 
     stale_import = (
-        "com.ai.assistance.operit.ui.main.shell.KiyoriBrowserExitPresentation"
+        "com.kiyori.app.ai.shell.KiyoriBrowserExitPresentation"
     )
     stale_consumers = [
         path.relative_to(root).as_posix()
@@ -3190,11 +3112,11 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
             f"found {sorted(actual_state_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -3233,7 +3155,7 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
             )
 
     expected_operit_imports = {
-        "app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt": {
+        "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt": {
             "com.kiyori.app.shell.KiyoriShellExternalDestination",
         },
     }
@@ -3262,9 +3184,10 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
             for _, imported in source_imports(path)
             if import_matches_root(imported, M04_SHELL_STATE_PACKAGE)
         }
-        if imports and relative_path.startswith(
-            "app/src/main/java/com/ai/assistance/operit/"
-        ):
+        if imports and relative_path.startswith((
+            "apps/android/src/compatibility/java/com/ai/assistance/operit/",
+            "apps/android/src/main/java/com/ai/assistance/operit/",
+        )):
             actual_operit_imports[relative_path] = imports
     if actual_operit_imports != expected_operit_imports:
         errors.append(
@@ -3311,7 +3234,7 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
                 f"found {sorted(actual_root_imports)}"
             )
 
-    stale_prefix = "com.ai.assistance.operit.ui.main.shell."
+    stale_prefix = "com.kiyori.app.ai.shell."
     stale_symbols = set(moved_symbol_patterns)
     stale_imports = [
         f"{path.relative_to(root).as_posix()}:{line_number} imports {imported}"
@@ -3334,19 +3257,19 @@ M04B_APP_SHELL_MECHANICAL_IMPORTS = {
     "com.kiyori.app.shell.KiyoriShellState",
     "com.kiyori.app.shell.PrimaryDestination",
     "com.kiyori.app.shell.SoftwareHomePage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriBookmarkDrawerHost",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriBottomNavigation",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriBrowserSettingsPage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriDownloadDrawerHost",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriDownloadSettingsPage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriFullScreenWebSearchPage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriHistoryDrawerHost",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriMinusOnePage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriModalAiDrawer",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriPlayerSettingsPage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriPrimaryRootPage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriSoftwareHomePage",
-    "com.ai.assistance.operit.ui.main.shell.KiyoriWebSearchRequest",
+    "com.kiyori.app.ai.shell.KiyoriBookmarkDrawerHost",
+    "com.kiyori.app.ai.shell.KiyoriBottomNavigation",
+    "com.kiyori.app.ai.shell.KiyoriBrowserSettingsPage",
+    "com.kiyori.app.ai.shell.KiyoriDownloadDrawerHost",
+    "com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage",
+    "com.kiyori.app.ai.shell.KiyoriFullScreenWebSearchPage",
+    "com.kiyori.app.ai.shell.KiyoriHistoryDrawerHost",
+    "com.kiyori.app.ai.shell.KiyoriMinusOnePage",
+    "com.kiyori.app.ai.shell.KiyoriModalAiDrawer",
+    "com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage",
+    "com.kiyori.app.ai.shell.KiyoriPrimaryRootPage",
+    "com.kiyori.app.ai.shell.KiyoriSoftwareHomePage",
+    "com.kiyori.app.ai.shell.KiyoriWebSearchRequest",
 }
 
 
@@ -3464,11 +3387,11 @@ def check_m04b_app_shell_owner(root: Path, errors: list[str]) -> None:
             r"\bfun\s+calculateKiyoriPagerPageOffset\s*\("
         ),
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -3498,7 +3421,7 @@ def check_m04b_app_shell_owner(root: Path, errors: list[str]) -> None:
                 "ARCH024 KiyoriApp must import KiyoriAppShell exactly once"
             )
         stale_import = (
-            "com.ai.assistance.operit.ui.main.shell.KiyoriAppShell"
+            "com.kiyori.app.ai.shell.KiyoriAppShell"
         )
         if root_imports[stale_import] != 0:
             errors.append(
@@ -3522,7 +3445,7 @@ def check_m04b_app_shell_owner(root: Path, errors: list[str]) -> None:
                     f"{expected_import}"
                 )
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if test_imports[stale_import] != 0:
@@ -3576,11 +3499,11 @@ def check_m04b_ai_drawer_owner(root: Path, errors: list[str]) -> None:
             r"\bfun\s+resolveKiyoriAiDrawerTone\s*\("
         ),
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -3607,7 +3530,7 @@ def check_m04b_ai_drawer_owner(root: Path, errors: list[str]) -> None:
             imported for _, imported in source_imports(app_shell_path)
         )
         stale_import = (
-            "com.ai.assistance.operit.ui.main.shell.KiyoriModalAiDrawer"
+            "com.kiyori.app.ai.shell.KiyoriModalAiDrawer"
         )
         if app_shell_imports[stale_import] != 0:
             errors.append(
@@ -3632,7 +3555,7 @@ def check_m04b_ai_drawer_owner(root: Path, errors: list[str]) -> None:
                 "ARCH025 Shell test must import moved AI Drawer tone helper exactly once"
             )
         stale_import = (
-            "com.ai.assistance.operit.ui.main.shell.resolveKiyoriAiDrawerTone"
+            "com.kiyori.app.ai.shell.resolveKiyoriAiDrawerTone"
         )
         if test_imports[stale_import] != 0:
             errors.append(
@@ -3693,11 +3616,11 @@ def check_m04b_primary_navigation_owner(root: Path, errors: list[str]) -> None:
             r"\bfun\s+KiyoriBottomNavigationIcon\s*\("
         ),
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -3725,7 +3648,7 @@ def check_m04b_primary_navigation_owner(root: Path, errors: list[str]) -> None:
         )
         for symbol in ("KiyoriPrimaryRootPage", "KiyoriBottomNavigation"):
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if app_shell_imports[stale_import] != 0:
@@ -3758,7 +3681,7 @@ def check_m04b_primary_navigation_owner(root: Path, errors: list[str]) -> None:
                     f"{expected_import}"
                 )
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if test_imports[stale_import] != 0:
@@ -3901,11 +3824,11 @@ def check_m04b_software_home_owner(root: Path, errors: list[str]) -> None:
             r"\bfun\s+Modifier\.kiyoriGradientSearchFrame\s*\("
         ),
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -3932,7 +3855,7 @@ def check_m04b_software_home_owner(root: Path, errors: list[str]) -> None:
             imported for _, imported in source_imports(app_shell_path)
         )
         stale_import = (
-            "com.ai.assistance.operit.ui.main.shell.KiyoriSoftwareHomePage"
+            "com.kiyori.app.ai.shell.KiyoriSoftwareHomePage"
         )
         if app_shell_imports[stale_import] != 0:
             errors.append(
@@ -3986,7 +3909,7 @@ def check_m04b_software_home_owner(root: Path, errors: list[str]) -> None:
                     f"{expected_import}"
                 )
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if test_imports[stale_import] != 0:
@@ -4036,7 +3959,7 @@ def check_m04b_browser_search_owner(root: Path, errors: list[str]) -> None:
         raise ValueError("duplicate M-04B Browser Search import snapshot entry")
     if any(
         not (
-            import_matches_root(imported, "com.ai.assistance.operit")
+            is_inherited_runtime_import(root, imported)
             or imported == M04B_BROWSER_SEARCH_CAPABILITY_IMPORT
         )
         for imported in expected_import_entries
@@ -4066,11 +3989,11 @@ def check_m04b_browser_search_owner(root: Path, errors: list[str]) -> None:
             r"\bfun\s+resolveKiyoriWebSearchRequest\s*\("
         ),
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -4101,7 +4024,7 @@ def check_m04b_browser_search_owner(root: Path, errors: list[str]) -> None:
             "KiyoriWebSearchRequest",
         ):
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if app_shell_imports[stale_import] != 0:
@@ -4133,7 +4056,7 @@ def check_m04b_browser_search_owner(root: Path, errors: list[str]) -> None:
                     f"{expected_import}"
                 )
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if root_imports[stale_import] != 0:
@@ -4156,7 +4079,7 @@ def check_m04b_browser_search_owner(root: Path, errors: list[str]) -> None:
                     f"{expected_import}"
                 )
             stale_import = (
-                "com.ai.assistance.operit.ui.main.shell."
+                "com.kiyori.app.ai.shell."
                 f"{symbol}"
             )
             if test_imports[stale_import] != 0:
@@ -4250,8 +4173,8 @@ def check_m04c_navigation_integration(root: Path, errors: list[str]) -> None:
 
     moved_symbol_patterns = {
         "AppRouteCatalog": r"\bobject\s+AppRouteCatalog\b",
-        "OperitNavigationIntegration": (
-            r"\bclass\s+OperitNavigationIntegration\b"
+        "KiyoriAiNavigationIntegration": (
+            r"\bclass\s+KiyoriAiNavigationIntegration\b"
         ),
         "rememberOperitNavigationIntegration": (
             r"\bfun\s+rememberOperitNavigationIntegration\s*\("
@@ -4266,11 +4189,11 @@ def check_m04c_navigation_integration(root: Path, errors: list[str]) -> None:
             r"\bfun\s+List<NavigationEntrySpec>\.toOperitExternalRouteEntry\s*\("
         ),
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*.kt")
+            for path in source_files(main_source_root, {".kt"})
             if path.is_file()
         )
         if main_source_root.is_dir()
@@ -4278,7 +4201,7 @@ def check_m04c_navigation_integration(root: Path, errors: list[str]) -> None:
     )
     expected_symbol_paths = {
         "AppRouteCatalog": M04C_ROUTE_CATALOG_PATH,
-        "OperitNavigationIntegration": M04C_NAVIGATION_INTEGRATION_PATH,
+        "KiyoriAiNavigationIntegration": M04C_NAVIGATION_INTEGRATION_PATH,
         "rememberOperitNavigationIntegration": M04C_NAVIGATION_INTEGRATION_PATH,
         "OperitNavigationIntegrationEffects": M04C_NAVIGATION_INTEGRATION_PATH,
         "findOperitNavigationRoot": M04C_NAVIGATION_INTEGRATION_PATH,
@@ -4340,12 +4263,12 @@ def check_m04c_navigation_integration(root: Path, errors: list[str]) -> None:
         root_imports = Counter(imported for _, imported in source_imports(root_path))
         forbidden_imports = (
             "androidx.compose.runtime.DisposableEffect",
-            "com.ai.assistance.operit.core.tools.AIToolHandler",
-            "com.ai.assistance.operit.core.tools.packTool.PackageManager",
-            "com.ai.assistance.operit.ui.main.navigation.AppNavigationModel",
-            "com.ai.assistance.operit.ui.main.navigation.AppRouteCatalog",
-            "com.ai.assistance.operit.ui.main.navigation.AppRouteDiscoveryGateway",
-            "com.ai.assistance.operit.ui.main.navigation.AppRouterGateway",
+            "com.kiyori.runtime.tools.AIToolHandler",
+            "com.kiyori.runtime.extensions.toolpkg.PackageManager",
+            "com.kiyori.app.ai.navigation.AppNavigationModel",
+            "com.kiyori.app.ai.navigation.AppRouteCatalog",
+            "com.kiyori.app.ai.navigation.AppRouteDiscoveryGateway",
+            "com.kiyori.app.ai.navigation.AppRouterGateway",
         )
         for imported in forbidden_imports:
             if root_imports[imported] != 0:
@@ -4413,7 +4336,7 @@ def check_m04c_navigation_integration(root: Path, errors: list[str]) -> None:
                 "ARCH029 settings test must import moved route catalog exactly once"
             )
         stale_import = (
-            "com.ai.assistance.operit.ui.main.navigation.AppRouteCatalog"
+            "com.kiyori.app.ai.navigation.AppRouteCatalog"
         )
         if test_imports[stale_import] != 0:
             errors.append(
@@ -4483,9 +4406,9 @@ def check_m04d_main_pending_requests(root: Path, errors: list[str]) -> None:
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -4706,9 +4629,9 @@ def check_m04d_main_intent_decoder(root: Path, errors: list[str]) -> None:
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -4926,9 +4849,9 @@ def check_m04d_main_display_coordinator(root: Path, errors: list[str]) -> None:
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -5125,9 +5048,9 @@ def check_m04d_main_shared_content_coordinator(
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -5377,9 +5300,9 @@ def check_m04d_main_task_visibility_coordinator(
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -5567,9 +5490,9 @@ def check_m04d_main_orientation_coordinator(
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -5785,8 +5708,8 @@ def check_kiyori_first_run_flow(
         KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH,
         KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH,
         KIYORI_LAUNCHER_FOREGROUND_PATH,
-        "app/src/main/AndroidManifest.xml",
-        "app/src/main/res/values/strings.xml",
+        'apps/android/src/main/AndroidManifest.xml',
+        'apps/android/src/main/res/values/strings.xml',
     )
     missing_paths = [
         relative_path
@@ -5948,7 +5871,7 @@ def check_kiyori_first_run_flow(
             )
 
     manifest_text = (
-        root / "app/src/main/AndroidManifest.xml"
+        root / 'apps/android/src/main/AndroidManifest.xml'
     ).read_text(encoding="utf-8")
     if "android.permission.SCHEDULE_EXACT_ALARM" in manifest_text:
         errors.append(
@@ -5956,7 +5879,7 @@ def check_kiyori_first_run_flow(
         )
 
     for strings_path in sorted(
-        (root / "app/src/main/res").glob("values*/strings.xml")
+        (root / "apps/android/src/main/res").glob("values*/strings.xml")
     ):
         if (
             "kiyori_onboarding_permission_alarm_"
@@ -6180,7 +6103,7 @@ def check_kiyori_first_run_flow(
             )
 
     manifest_text = (
-        root / "app/src/main/AndroidManifest.xml"
+        root / 'apps/android/src/main/AndroidManifest.xml'
     ).read_text(encoding="utf-8")
     notification_manifest_count = manifest_text.count(
         "android.permission.POST_NOTIFICATIONS"
@@ -6192,7 +6115,7 @@ def check_kiyori_first_run_flow(
         )
 
     agreement_text = (
-        root / "app/src/main/res/values/strings.xml"
+        root / 'apps/android/src/main/res/values/strings.xml'
     ).read_text(encoding="utf-8")
     for token in (
         "kiyori_onboarding_user_agreement_content",
@@ -6223,7 +6146,7 @@ def check_kiyori_first_run_flow(
                 f"{token}"
             )
     # 引导已使用独立资源文件；同时核验资源定义与真实 UI 消费，避免旧文案撑住检查。
-    onboarding_path = root / "app/src/main/res/values/strings_onboarding_redesign.xml"
+    onboarding_path = root / 'apps/android/src/main/res/values/strings_onboarding_redesign.xml'
     if not onboarding_path.is_file():
         errors.append("ARCH037 current onboarding resources missing")
         return
@@ -6356,9 +6279,9 @@ def check_m04d_main_notification_permission_coordinator(
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -6605,9 +6528,9 @@ def check_m04d_main_startup_gate_coordinator(
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -6757,10 +6680,10 @@ def check_m04d_main_startup_gate_coordinator(
                 f"{expected_import}"
             )
     forbidden_imports = (
-        "com.ai.assistance.operit.data.preferences.AgreementPreferences",
-        "com.ai.assistance.operit.data.preferences.androidPermissionPreferences",
-        "com.ai.assistance.operit.ui.features.agreement.screens.AgreementScreen",
-        "com.ai.assistance.operit.ui.features.permission.screens.PermissionGuideScreen",
+        "com.kiyori.data.preferences.AgreementPreferences",
+        "com.kiyori.data.preferences.androidPermissionPreferences",
+        "com.kiyori.feature.agreement.screens.AgreementScreen",
+        "com.kiyori.feature.permission.screens.PermissionGuideScreen",
     )
     for forbidden_import in forbidden_imports:
         if main_imports[forbidden_import] != 0:
@@ -6943,9 +6866,9 @@ def check_m04d_main_content_host(
             f"found {sorted(actual_project_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -7088,7 +7011,7 @@ def check_m04d_main_content_host(
         )
     forbidden_imports = (
         "androidx.compose.runtime.CompositionLocalProvider",
-        "com.ai.assistance.operit.ui.features.startup.screens.LocalPluginLoadingState",
+        "com.kiyori.feature.startup.screens.LocalPluginLoadingState",
         "com.kiyori.app.KiyoriApp",
     )
     for forbidden_import in forbidden_imports:
@@ -7261,7 +7184,7 @@ def check_m04e_finalization(
             f"{M04E_MAIN_ACTIVITY_PACKAGE}.{M04E_MAIN_ACTIVITY_CLASS}"
         )
 
-    manifest_path = root / "app/src/main/AndroidManifest.xml"
+    manifest_path = root / 'apps/android/src/main/AndroidManifest.xml'
     if not manifest_path.is_file():
         errors.append("ARCH039 AndroidManifest.xml missing")
     else:
@@ -7347,6 +7270,7 @@ def check_m04e_finalization(
             main_activity_path
         )
         if import_matches_root(imported, "com.kiyori.feature")
+        and not is_inherited_runtime_import(root, imported)
     ]
     if feature_edges:
         errors.append(
@@ -7487,9 +7411,9 @@ def check_m05a1_design_theme(
     declaration_locations: dict[str, list[str]] = {
         symbol: [] for symbol in M05A1_DECLARATION_OWNERS
     }
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     if main_source_root.is_dir():
-        for source_path in sorted(main_source_root.rglob("*.kt")):
+        for source_path in sorted(source_files(main_source_root, {".kt"})):
             relative_path = source_path.relative_to(root).as_posix()
             code = source_code_mask(source_path.read_text(encoding="utf-8"))
             for symbol in M05A1_DECLARATION_OWNERS:
@@ -7523,7 +7447,7 @@ def check_m05a1_design_theme(
         symbol: set() for symbol in M05A1_EXPECTED_IMPORT_CONSUMERS
     }
     if main_source_root.is_dir():
-        for source_path in sorted(main_source_root.rglob("*.kt")):
+        for source_path in sorted(source_files(main_source_root, {".kt"})):
             relative_path = source_path.relative_to(root).as_posix()
             for _, imported in source_imports(source_path):
                 imported_symbol = imported.rsplit(".", maxsplit=1)[-1]
@@ -7612,28 +7536,39 @@ def check_m05a1_design_theme(
             for record in records
             if isinstance(record, dict)
         }
-        operit_ui = ownership_by_id.get("operit-ui")
-        expected_operit_ui_allowed = [
-            "com.ai.assistance.operit",
-            "com.kiyori.capability",
-            "com.kiyori.design",
-            "com.kiyori.platform",
+        ui_records = [
+            value for key, value in ownership_by_id.items()
+            if key == "operit-ui" or key.startswith("operit-ui--")
         ]
-        if (
-            operit_ui is None
-            or operit_ui.get("allowed_import_roots")
-            != expected_operit_ui_allowed
-        ):
+        expected_operit_ui_allowed = sorted({
+            "com.ai.assistance.operit",
+            "com.kiyori.app.ai",
+            "com.kiyori.capability",
+            "com.kiyori.data",
+            "com.kiyori.design",
+            "com.kiyori.design.theme",
+            "com.kiyori.integration",
+            "com.kiyori.platform",
+            "com.kiyori.platform.services",
+            "com.kiyori.platform.util",
+            "com.kiyori.runtime",
+            "com.kiyori.ui",
+        })
+        if not ui_records:
+            errors.append("ARCH040 migrated UI ownership records missing")
+        for ui_record in ui_records:
+            if ui_record.get("allowed_import_roots") == expected_operit_ui_allowed:
+                continue
             errors.append(
-                "ARCH040 M-05A1 operit-ui design permission differs: "
+                "ARCH040 M-05A1 migrated UI design permission differs: "
                 f"expected {expected_operit_ui_allowed}, "
-                f"found {None if operit_ui is None else operit_ui.get('allowed_import_roots')!r}"
+                f"found {ui_record.get('allowed_import_roots')!r}"
             )
         for record in records:
             if not isinstance(record, dict):
                 continue
             identifier = str(record.get("id", ""))
-            if identifier.startswith("operit-") and identifier != "operit-ui":
+            if identifier.startswith("operit-") and not identifier.startswith("operit-ui"):
                 allowed = record.get("allowed_import_roots", [])
                 if (
                     isinstance(allowed, list)
@@ -7646,7 +7581,7 @@ def check_m05a1_design_theme(
 
         design_record = ownership_by_id.get("kiyori-design")
         expected_design_fields = {
-            "path": "app/src/main/java/com/kiyori/design/**",
+            "path": "apps/android/src/main/java/com/kiyori/design/**",
             "owner": "kiyori-design",
             "sync_zone": "C",
             "phase": "m05a1",
@@ -7956,11 +7891,11 @@ def check_m05a2_semantic_design(
                 f"{token} expected {expected_count}, found {actual_count}"
             )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
         sorted(
             path
-            for path in main_source_root.rglob("*")
+            for path in source_files(main_source_root, MANAGED_SOURCE_SUFFIXES)
             if path.is_file() and path.suffix in MANAGED_SOURCE_SUFFIXES
         )
         if main_source_root.is_dir()
@@ -8030,7 +7965,7 @@ def check_m05a2_semantic_design(
             path, imported = fields
             imported_symbol = imported.rsplit(".", maxsplit=1)[-1]
             if (
-                not path.startswith("app/src/")
+                not path.startswith("apps/android/src/")
                 or imported
                 != f"{M05A2_DESIGN_PACKAGE}.{imported_symbol}"
                 or imported_symbol not in M05A2_MOVED_IMPORT_SYMBOLS
@@ -8051,12 +7986,12 @@ def check_m05a2_semantic_design(
         production_paths = {
             path
             for path, _ in parsed_entries
-            if path.startswith("app/src/main/")
+            if path.startswith(("apps/android/src/main/", "apps/android/src/compatibility/"))
         }
         external_test_paths = {
             path
             for path, _ in parsed_entries
-            if path.startswith(("app/src/test/", "app/src/androidTest/"))
+            if path.startswith(("apps/android/src/test/", "apps/android/src/androidTest/"))
         }
         if len(production_paths) != M05A2_PRODUCTION_CONSUMER_COUNT:
             errors.append(
@@ -8078,9 +8013,9 @@ def check_m05a2_semantic_design(
                 )
 
     scan_roots = (
-        root / "app/src/main",
-        root / "app/src/test",
-        root / "app/src/androidTest",
+        root / "apps/android/src/main",
+        root / "apps/android/src/test",
+        root / "apps/android/src/androidTest",
     )
     consumer_source_paths = sorted(
         path
@@ -8149,7 +8084,7 @@ def check_m05a2_semantic_design(
             allowed = record.get("allowed_import_roots", [])
             if (
                 identifier.startswith("operit-")
-                and identifier != "operit-ui"
+                and not identifier.startswith("operit-ui")
                 and isinstance(allowed, list)
                 and "com.kiyori.design" in allowed
             ):
@@ -8579,10 +8514,10 @@ def check_m05a3_root_theme(
             f"{M05A3_OLD_THEME_PATH}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = sorted(
         path
-        for path in main_source_root.rglob("*")
+        for path in source_files(main_source_root, MANAGED_SOURCE_SUFFIXES)
         if path.is_file() and path.suffix in MANAGED_SOURCE_SUFFIXES
     )
     declaration_expectations = {
@@ -8643,8 +8578,8 @@ def check_m05a3_root_theme(
     type_path = root / M05A3_TYPE_PATH
     expected_type_project_imports = Counter(
         (
-            "com.ai.assistance.operit.util.AppLogger",
-            "com.ai.assistance.operit.data.preferences.UserPreferencesManager",
+            "com.kiyori.platform.util.AppLogger",
+            "com.kiyori.data.preferences.UserPreferencesManager",
             "com.kiyori.design.theme.KiyoriTypography",
             "com.kiyori.design.theme.applyFontFamilyToTypography",
         )
@@ -8694,7 +8629,7 @@ def check_m05a3_root_theme(
                 )
             relative_path, imported = fields
             if (
-                not relative_path.startswith("app/src/main/")
+                not relative_path.startswith(("apps/android/src/main/", "apps/android/src/compatibility/"))
                 or imported
                 not in {
                     "com.kiyori.app.theme.KiyoriTheme",
@@ -8784,7 +8719,7 @@ def check_m05a3_root_theme(
         entries = read_snapshot(m04e_snapshot)
         if (
             entries.count("com.kiyori.app.theme.KiyoriTheme") != 1
-            or "com.ai.assistance.operit.ui.theme.OperitTheme" in entries
+            or "com.kiyori.design.theme.OperitTheme" in entries
         ):
             errors.append(
                 "ARCH042 M-05A3 ARCH039 MainActivity theme import differs"
@@ -8814,7 +8749,7 @@ def check_m05a3_root_theme(
             f"new={style_declarations}, old={old_style_declarations}"
         )
 
-    manifest_path = root / "app/src/main/AndroidManifest.xml"
+    manifest_path = root / 'apps/android/src/main/AndroidManifest.xml'
     manifest_root = ET.parse(manifest_path).getroot()
     new_style_reference = f"@style/{M05A3_NEW_STYLE}"
     old_style_reference = f"@style/{M05A3_OLD_STYLE}"
@@ -8891,7 +8826,7 @@ def check_m05a3_root_theme(
         }
         platform_record = records_by_id.get("kiyori-platform")
         expected_platform_fields = {
-            "path": "app/src/main/java/com/kiyori/platform/**",
+            "path": "apps/android/src/main/java/com/kiyori/platform/**",
             "owner": "kiyori-platform",
             "sync_zone": "C",
             "phase": "m05a3",
@@ -8925,12 +8860,12 @@ def check_m05a3_root_theme(
             errors.append(
                 "ARCH042 M-05A3 kiyori-app ownership was broadly relaxed"
             )
-        widget_record = records_by_id.get("operit-widget")
-        if not isinstance(widget_record, dict):
+        widget_records = [value for key, value in records_by_id.items() if key == "operit-widget" or key.startswith("operit-widget--")]
+        if not widget_records:
             errors.append(
                 "ARCH042 M-05A3 operit-widget ownership missing"
             )
-        else:
+        for widget_record in widget_records:
             if "com.kiyori.app" in widget_record.get(
                 "allowed_import_roots", []
             ):
@@ -9377,13 +9312,13 @@ def check_m05b_platform_logging(
             or len(expected_consumers) != M05B_KIYORI_CONSUMER_COUNT
             or any(
                 not relative_path.startswith(
-                    "app/src/main/java/com/kiyori/app/"
+                    "apps/android/src/main/java/com/kiyori/app/"
                 )
                 and not relative_path.startswith(
-                    "app/src/main/java/com/kiyori/integration/operit/"
+                    'apps/android/src/main/java/com/kiyori/integration/ai/'
                 )
                 and not relative_path.startswith(
-                    "app/src/main/java/com/kiyori/platform/"
+                    "apps/android/src/main/java/com/kiyori/platform/"
                 )
                 and relative_path != M03_APPLICATION_PATH
                 for relative_path in consumer_entries
@@ -9395,11 +9330,12 @@ def check_m05b_platform_logging(
                 f"found {len(consumer_entries)}"
             )
 
-    kiyori_source_root = root / "app/src/main/java/com/kiyori"
+    kiyori_source_root = root / "apps/android/src/main/java/com/kiyori"
     kiyori_sources = sorted(
         path
         for path in kiyori_source_root.rglob("*")
         if path.is_file() and path.suffix in MANAGED_SOURCE_SUFFIXES
+        and not is_inherited_runtime_source(root, path)
     )
     actual_consumers = {
         path.relative_to(root).as_posix()
@@ -9457,25 +9393,19 @@ def check_m05b_platform_logging(
         )
 
     mock_static_sites: set[str] = set()
-    test_root = root / "app/src/test/java"
+    test_root = root / "apps/android/src/test/java"
     if test_root.is_dir():
         for path in test_root.rglob("*.kt"):
             code = source_code_mask(path.read_text(encoding="utf-8"))
             if "Mockito.mockStatic(AppLogger::class.java)" in code:
                 mock_static_sites.add(path.relative_to(root).as_posix())
     expected_mock_static_sites = {
-        "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-        "ApiKeyProviderLogPrivacyTest.kt",
-        "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-        "LlmTransportDiagnosticsTest.kt",
-        "app/src/test/java/com/ai/assistance/operit/core/tools/condition/"
-        "ConditionEvaluatorTest.kt",
-        "app/src/test/java/com/ai/assistance/operit/core/tools/condition/"
-        "ConditionEvaluatorParseFailureTest.kt",
-        "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-        "OpenAIResponsesSubmissionFaultInjectionTest.kt",
-        "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-        "OpenAIResponsesImageHistoryRequestTest.kt",
+        'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/ApiKeyProviderLogPrivacyTest.kt',
+        'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/LlmTransportDiagnosticsTest.kt',
+        'apps/android/src/test/java/com/kiyori/runtime/tools/condition/ConditionEvaluatorTest.kt',
+        'apps/android/src/test/java/com/kiyori/runtime/tools/condition/ConditionEvaluatorParseFailureTest.kt',
+        'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIResponsesSubmissionFaultInjectionTest.kt',
+        'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIResponsesImageHistoryRequestTest.kt',
     }
     if mock_static_sites != expected_mock_static_sites:
         errors.append(
@@ -9506,7 +9436,7 @@ def check_m05b_platform_logging(
             platform_record = platform_records[0]
             if (
                 platform_record.get("path")
-                != "app/src/main/java/com/kiyori/platform/**"
+                != "apps/android/src/main/java/com/kiyori/platform/**"
                 or platform_record.get("owner") != "kiyori-platform"
                 or platform_record.get("sync_zone") != "C"
                 or platform_record.get("allowed_import_roots")
@@ -9642,7 +9572,7 @@ def check_m05c_platform_lifecycle(
     expected_packages = {
         M05C_PLATFORM_LIFECYCLE_PATH: M05C_PLATFORM_PACKAGE,
         M05C_OPERIT_INTEGRATION_PATH: M05C_OPERIT_PACKAGE,
-        M05C_LEGACY_FACADE_PATH: M05C_OPERIT_PACKAGE,
+        M05C_LEGACY_FACADE_PATH: "com.ai.assistance.operit.core.application",
     }
     for relative_path, expected_package in expected_packages.items():
         actual_package = source_package(root / relative_path)
@@ -9728,15 +9658,15 @@ def check_m05c_platform_lifecycle(
     expected_integration_imports = Counter(
         (
             "com.ai.assistance.operit.api.chat.AIForegroundService",
-            "com.ai.assistance.operit.core.tools.agent.ShowerController",
+            "com.kiyori.runtime.tools.agent.ShowerController",
             "com.ai.assistance.operit.data.preferences.ApiPreferences",
-            "com.ai.assistance.operit.integrations.http.ExternalChatHttpAutoStarter",
-            "com.ai.assistance.operit.plugins.lifecycle.AppLifecycleEvent",
-            "com.ai.assistance.operit.plugins.lifecycle.AppLifecycleHookParams",
-            "com.ai.assistance.operit.plugins.lifecycle.AppLifecycleHookPluginRegistry",
-            "com.ai.assistance.operit.ui.common.displays.VirtualDisplayOverlay",
-            "com.ai.assistance.operit.util.AppLogger",
-            "com.ai.assistance.operit.util.crash.PlayerCrashCoordinator",
+            "com.kiyori.integration.http.ExternalChatHttpAutoStarter",
+            "com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleEvent",
+            "com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleHookParams",
+            "com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleHookPluginRegistry",
+            "com.kiyori.ui.common.displays.VirtualDisplayOverlay",
+            "com.kiyori.platform.util.AppLogger",
+            "com.kiyori.platform.util.crash.PlayerCrashCoordinator",
             M05C_PLATFORM_IMPORT,
             M05C_OBSERVER_IMPORT,
         )
@@ -9810,10 +9740,11 @@ def check_m05c_platform_lifecycle(
         for _, imported in source_imports(facade_path)
         if is_project_import(imported)
     )
-    if facade_project_imports != Counter((M05C_PLATFORM_IMPORT,)):
+    expected_facade_imports = Counter((M05C_PLATFORM_IMPORT, "com.kiyori.runtime.application.OperitActivityLifecycleIntegration"))
+    if facade_project_imports != expected_facade_imports:
         errors.append(
             "ARCH044 M-05C legacy lifecycle facade imports differ: "
-            f"expected {[M05C_PLATFORM_IMPORT]}, "
+            f"expected {sorted(expected_facade_imports.elements())}, "
             f"found {sorted(facade_project_imports.elements())}"
         )
 
@@ -9872,9 +9803,9 @@ def check_m05c_platform_lifecycle(
             )
 
     registration_sites: list[str] = []
-    source_root = root / "app/src/main/java"
+    source_root = root / "apps/android/src/main/java"
     if source_root.is_dir():
-        for path in source_root.rglob("*"):
+        for path in source_files(source_root, MANAGED_SOURCE_SUFFIXES):
             if (
                 path.is_file()
                 and path.suffix in MANAGED_SOURCE_SUFFIXES
@@ -9913,7 +9844,7 @@ def check_m05c_platform_lifecycle(
             )
 
     actual_consumers: set[str] = set()
-    scan_roots = (root / "app/src/main/java", root / "examples")
+    scan_roots = (root / "apps/android/src/main/java", root / "apps/android/src/compatibility/java", root / "extensions")
     for scan_root in scan_roots:
         if not scan_root.is_dir():
             continue
@@ -9984,7 +9915,7 @@ def check_m05c_platform_lifecycle(
             platform_record = platform_records[0]
             if (
                 platform_record.get("path")
-                != "app/src/main/java/com/kiyori/platform/**"
+                != "apps/android/src/main/java/com/kiyori/platform/**"
                 or platform_record.get("owner") != "kiyori-platform"
                 or platform_record.get("sync_zone") != "C"
                 or platform_record.get("allowed_import_roots")
@@ -10041,7 +9972,7 @@ def check_m05d_android_permission_capability(
         "Android permission preferences": M05D_PREFERENCES_PATH,
         "platform permission contract test": M05D_PERMISSION_TEST_PATH,
         "MainActivity host": M04_MAIN_ACTIVITY_PATH,
-        "Android Manifest": "app/src/main/AndroidManifest.xml",
+        "Android Manifest": 'apps/android/src/main/AndroidManifest.xml',
     }
     for label, relative_path in required_paths.items():
         if not (root / relative_path).is_file():
@@ -10148,9 +10079,9 @@ def check_m05d_android_permission_capability(
             f"found {sorted(coordinator_imports.elements())}"
         )
 
-    main_source_root = root / "app/src/main/java"
+    main_source_root = root / "apps/android/src/main/java"
     source_paths = (
-        sorted(path for path in main_source_root.rglob("*.kt") if path.is_file())
+        sorted(path for path in source_files(main_source_root, {".kt"}) if path.is_file())
         if main_source_root.is_dir()
         else []
     )
@@ -10452,7 +10383,7 @@ def check_m05d_android_permission_capability(
         )
 
     manifest_text = (
-        root / "app/src/main/AndroidManifest.xml"
+        root / 'apps/android/src/main/AndroidManifest.xml'
     ).read_text(encoding="utf-8")
     if manifest_text.count("android.permission.POST_NOTIFICATIONS") != 1:
         errors.append(
@@ -10502,7 +10433,7 @@ def check_m05d_android_permission_capability(
         if (
             not isinstance(platform_record, dict)
             or platform_record.get("path")
-            != "app/src/main/java/com/kiyori/platform/**"
+            != "apps/android/src/main/java/com/kiyori/platform/**"
             or platform_record.get("owner") != "kiyori-platform"
             or platform_record.get("sync_zone") != "C"
             or platform_record.get("planned")
@@ -10514,7 +10445,7 @@ def check_m05d_android_permission_capability(
         if (
             not isinstance(integration_record, dict)
             or integration_record.get("path")
-            != "app/src/main/java/com/kiyori/integration/operit/**"
+            != 'apps/android/src/main/java/com/kiyori/integration/ai/**'
             or integration_record.get("owner")
             != "kiyori-operit-integration"
             or "com.ai.assistance.operit"
@@ -10631,9 +10562,9 @@ def check_m05e_storage_paths(
     expected_packages = {
         M05E_KIYORI_PATHS_PATH: "com.kiyori.platform.storage",
         M05E_KIYORI_BACKUP_PATHS_PATH: "com.kiyori.platform.storage",
-        M05E_OPERIT_PATHS_PATH: "com.ai.assistance.operit.util",
+        M05E_OPERIT_PATHS_PATH: "com.kiyori.platform.util",
         M05E_OPERIT_BACKUP_DIRS_PATH: (
-            "com.ai.assistance.operit.data.backup"
+            "com.kiyori.data.backup"
         ),
     }
     for relative_path, expected_package in expected_packages.items():
@@ -11064,8 +10995,8 @@ def check_m05e_storage_paths(
                 f"expected 1, found {staging_owner_count}"
             )
 
-    main_source_root = root / "app/src/main/java"
-    source_paths = sorted(main_source_root.rglob("*.kt"))
+    main_source_root = root / "apps/android/src/main/java"
+    source_paths = sorted(source_files(main_source_root, {".kt"}))
 
     def symbol_consumers(symbol: str, owner_path: str) -> set[str]:
         consumers: set[str] = set()
@@ -11199,7 +11130,7 @@ def check_m05e_storage_paths(
             record = platform_records[0]
             if (
                 record.get("path")
-                != "app/src/main/java/com/kiyori/platform/**"
+                != "apps/android/src/main/java/com/kiyori/platform/**"
                 or record.get("owner") != "kiyori-platform"
                 or record.get("sync_zone") != "C"
                 or record.get("phase") != "m05a3"
@@ -11258,7 +11189,7 @@ def working_tree_app_paths(root: Path, base: str) -> set[str]:
             "--find-renames=90%",
             base,
             "--",
-            "app",
+            "apps/android",
         ).splitlines()
         if line.strip()
     }
@@ -11270,7 +11201,7 @@ def working_tree_app_paths(root: Path, base: str) -> set[str]:
             "--others",
             "--exclude-standard",
             "--",
-            "app",
+            "apps/android",
         ).splitlines()
         if line.strip()
     )
@@ -11295,19 +11226,19 @@ def check_m01(root: Path, base: str, errors: list[str]) -> None:
         if normalize_m01_text(after) != normalize_m01_text(before):
             errors.append(f"ARCH016 non-name change in {path}")
 
-    kotlin_files = list((root / "app/src/main/java").rglob("*.kt"))
+    kotlin_files = list((root / "apps/android/src/main/java").rglob("*.kt"))
     old_count = sum(path.read_text(encoding="utf-8").count("OperitApplication") for path in kotlin_files)
-    old_count += (root / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8").count(
+    old_count += (root / 'apps/android/src/main/AndroidManifest.xml').read_text(encoding="utf-8").count(
         "OperitApplication"
     )
-    old_count += (root / "app/lint-baseline.xml").read_text(encoding="utf-8").count(
+    old_count += (root / 'apps/android/lint-baseline.xml').read_text(encoding="utf-8").count(
         "OperitApplication"
     )
     new_count = sum(path.read_text(encoding="utf-8").count("KiyoriApplication") for path in kotlin_files)
-    new_count += (root / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8").count(
+    new_count += (root / 'apps/android/src/main/AndroidManifest.xml').read_text(encoding="utf-8").count(
         "KiyoriApplication"
     )
-    new_count += (root / "app/lint-baseline.xml").read_text(encoding="utf-8").count(
+    new_count += (root / 'apps/android/lint-baseline.xml').read_text(encoding="utf-8").count(
         "KiyoriApplication"
     )
     if old_count != 0 or new_count != 49:
@@ -11321,7 +11252,7 @@ def check_m01(root: Path, base: str, errors: list[str]) -> None:
         ),
         "",
     )
-    if package_line != "package com.ai.assistance.operit.core.application":
+    if package_line != "package com.kiyori.runtime.application":
         errors.append(f"ARCH016 M-01 package changed: {package_line or 'missing'}")
 
 

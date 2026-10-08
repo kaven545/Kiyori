@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../../examples/office_suite/dist/office_console/index.ui.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../extensions/office_suite/dist/office_console/index.ui.js', import.meta.url), 'utf8');
 function screenHost(callTool = async () => ({ success: true, data: {} }), options = {}) {
   const state = new Map(), refs = new Map(), calls = [], deleted = [];
   const context = vm.createContext({ exports: {}, getLang: () => 'zh', console, Tools: { Files: {

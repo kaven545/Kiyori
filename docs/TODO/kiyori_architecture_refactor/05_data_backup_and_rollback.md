@@ -25,8 +25,8 @@ last_reviewed: 2026-07-31
 - 基线 HEAD：`62464b054f6de00b70c5596295bc216eb8edf63d`
 - `origin/main` 与 HEAD 一致
 - 当前工作树只有 `docs/TODO/README.md` 和本方案目录的文档差异
-- `terminal` gitlink 为 `8d5c2c224317c0176c14520facbb202a8be5993f`，本轮排除
-- `tools/hotbuild/OperitNightlyRelease` 保持未初始化
+- `libraries/terminal` gitlink 为 `8d5c2c224317c0176c14520facbb202a8be5993f`，本轮排除
+- `tools/hotbuild/upstream-release` 保持未初始化
 - 当前没有安全分支、Git bundle 或仓库外备份目录
 
 正式实施前必须重新采集这些值，不能把本文快照当作永久事实。
@@ -117,7 +117,7 @@ signing.properties
 - 备份目录保持在仓库外，不上传
 - 恢复时逐文件复制，不整体覆盖项目
 
-`app/src/main/assets/jks.jks` 与 `app/src/main/assets/pkcs12.keystore` 当前是已跟踪运行时资产，
+`apps/android/src/main/assets/jks.jks` 与 `apps/android/src/main/assets/pkcs12.keystore` 当前是已跟踪运行时资产，
 由 Git bundle 保护，不能误当成本机私有签名材料重复处理。
 
 ### B-06：基线 APK
@@ -147,12 +147,12 @@ node_modules/
 **/build/
 **/.cxx/
 work/
-terminal/ 工作树内容
-未初始化的 tools/hotbuild/OperitNightlyRelease 内容
+libraries/terminal/ 工作树内容
+未初始化的 tools/hotbuild/upstream-release 内容
 ```
 
-Git 历史由 bundle 保护，生成物可重建；仅保留经过核验的基线 APK。terminal gitlink 由父仓库
-记录，但 terminal 内容本轮不复制、不初始化、不修改。
+Git 历史由 bundle 保护，生成物可重建；仅保留经过核验的基线 APK。libraries/terminal gitlink 由父仓库
+记录，但 libraries/terminal 内容本轮不复制、不初始化、不修改。
 
 ## 重构期间的数据冻结清单
 

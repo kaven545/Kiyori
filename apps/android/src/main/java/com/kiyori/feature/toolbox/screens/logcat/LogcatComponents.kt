@@ -1,0 +1,147 @@
+package com.kiyori.feature.toolbox.screens.logcat
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriSemanticColors
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSemanticToneForStableId
+import com.kiyori.design.theme.resolveKiyoriSemanticColors
+import com.kiyori.ui.components.KiyoriSearchField
+import java.text.SimpleDateFormat
+import java.util.*
+
+/** 使用有限的可读语义色对，避免 HSL 黄色标签低对比度和 abs(Int.MIN_VALUE) 溢出。 */
+internal fun resolveLogTagColors(input: String, isDark: Boolean): KiyoriSemanticColors =
+    resolveKiyoriSemanticColors(kiyoriSemanticToneForStableId(input), isDark)
+
+/** 日志记录项目 - 紧凑版带tag高亮 */
+@Composable
+fun LogRecordItem(record: LogRecord) {
+    val dateFormatter = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()) }
+    val formattedDate = remember(record) { dateFormatter.format(Date(record.timestamp)) }
+
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val levelColors = resolveLogLevelColors(record.level, isDark)
+    val tagColors = resolveLogTagColors(record.tag.orEmpty(), isDark)
+    val tagColor = tagColors.icon
+
+    Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors =
+                    CardDefaults.cardColors(
+                            containerColor = levelColors.icon.copy(alpha = 0.04f)
+                    ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            shape = RoundedCornerShape(4.dp),
+            border = BorderStroke(1.dp, levelColors.icon.copy(alpha = 0.2f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 日志头部 - 更紧凑的设计
+            Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 日志级别指示
+                Box(
+                        modifier =
+                                Modifier.size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(levelColors.container),
+                        contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                            text = record.level.symbol,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = levelColors.icon,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp
+                    )
+                }
+
+                // 标签 - 高亮显示
+                if (record.tag != null) {
+                    Box(
+                            modifier =
+                                    Modifier.padding(start = 6.dp)
+                                            .background(
+                                                    color = tagColors.container,
+                                                    shape = RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                                text = record.tag,
+                                style =
+                                        MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = FontWeight.Bold // 加粗标签文字
+                                        ),
+                                color = tagColor, // 不降低文字颜色透明度
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 11.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                // 时间戳
+                Text(
+                        text = formattedDate,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                        fontSize = 9.sp
+                )
+            }
+
+            // 日志内容 - 更紧凑设计
+            Text(
+                    text = record.message,
+                    style =
+                            MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp
+                            ),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+/** 简单紧凑型搜索框 */
+@Composable
+fun CompactSearchField(
+        value: String,
+        onValueChange: (String) -> Unit,
+        placeholder: String,
+        modifier: Modifier = Modifier,
+        leadingIcon: @Composable (() -> Unit)? = null,
+        trailingIcon: @Composable (() -> Unit)? = null
+) {
+    KiyoriSearchField(value, onValueChange, modifier, placeholder = { Text(placeholder) },
+        leadingIcon = leadingIcon, trailingIcon = trailingIcon)
+}
+

@@ -13,7 +13,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 11：APK 审计与补丁链
 
-[上一步：调试接口注册与数据救援 Shell](./10_debug_interface_registry_and_data_rescue_shell.md) · [返回总计划](./index.md) · [下一步：QA ADB 离线模拟](./12_qa_adb_offline_simulation.md)
+[上一步：调试接口注册与数据救援 Shell](10_debug_interface_registry_and_data_rescue_shell.md) · [返回总计划](index.md) · [下一步：QA ADB 离线模拟](12_qa_adb_offline_simulation.md)
 
 ## 旧实现情况
 

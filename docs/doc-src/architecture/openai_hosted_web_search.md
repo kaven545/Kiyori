@@ -121,7 +121,7 @@ Key 必须标记为 sensitive、password 和 `host_service` consumer。ToolPkg J
 - configured HTTP timeout
 - queue wait
 - provider request ID
-- 唯一 terminal outcome
+- 唯一 libraries/terminal outcome
 
 取消和 worker 完成必须通过同一个 `settle()` 领取终态。第一次取消进入
 `CANCEL_REQUESTED`，只有第一次取消执行 transport/job cancel；取消先发生时，后续成功结果收敛为

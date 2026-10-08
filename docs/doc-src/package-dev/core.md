@@ -236,6 +236,6 @@ complete({ imageLink });
 
 ## 相关文件
 
-- `examples/types/core.d.ts`
-- `examples/types/tool-types.d.ts`
+- `extensions/types/core.d.ts`
+- `extensions/types/tool-types.d.ts`
 - `docs/doc-src/package-dev/index.md`

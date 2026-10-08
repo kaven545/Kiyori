@@ -5,7 +5,7 @@ status: verification_pending
 # Windows 工具包双端完善
 
 本专项完善 AI 抽屉扩展中的 Windows 工具包、Kiyori PC Agent，以及局域网和 FRP 的连接契约。
-正式使用说明以电脑端 [README](../../../examples/windows_control/resources/pc_agent/kiyori-pc-agent/README.md) 为准。
+正式使用说明以电脑端 [README](../../../extensions/windows_control/resources/pc_agent/kiyori-pc-agent/README.md) 为准。
 
 ## 目标与边界
 
@@ -61,7 +61,7 @@ status: verification_pending
 ## 本轮交付证据（2026-09-08）
 
 - 手机 ToolPkg 与 PC Agent 同步为 `1.1.0`；旧代理明确提示升级，不回退旧管理协议。
-- TypeScript：`node node_modules/typescript/bin/tsc -p examples/windows_control/tsconfig.json --pretty false` 通过，生成文件同步提交。
+- TypeScript：`node node_modules/typescript/bin/tsc -p extensions/windows_control/tsconfig.json --pretty false` 通过，生成文件同步提交。
 - Node：`node --test tools/example_packages/windows_control.test.mjs`，15 项通过，0 失败/跳过。
   覆盖连接校验、认证与管理隔离、实际双监听和 HTTP 转发、未知提交状态、文件和双端配置控制器。
 - Windows PowerShell 5.1：`powershell.exe -NoProfile -File tools/example_packages/windows_agent_launcher.test.ps1`，
@@ -70,7 +70,7 @@ status: verification_pending
   1 项通过，0 失败/错误/跳过，构建用时 1 分 39 秒。
 - 文档检查：498 份文件、0 问题；正式准备检查与 `git diff --check` 通过。
 - 最终 APK：`:app:assembleDebug --no-daemon --console=plain`，`BUILD SUCCESSFUL in 36s`，238 个任务。
-  产物 `app/build/outputs/apk/debug/app-debug.apk`，483904551 字节，生成时间 22:29:11（Asia/Shanghai）。
+  产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，483904551 字节，生成时间 22:29:11（Asia/Shanghai）。
   SHA-256：`19956C082DA49E3C23A1E79C64DCC1FE7D7DBB100FCE97A65E28EE9777BDB3DF`。
   包名 `com.kiyori`，应用版本 `0.1.0` / 45；APK 中 Windows ToolPkg 及电脑资源版本均为 `1.1.0`。
   已核验新增连接模块、管理请求策略、进程归属脚本与源码一致，包内无运行配置、`.env` 或 `node_modules`。

@@ -24,9 +24,9 @@ status: verification_pending
 `NativeRipgrep` 运行时强制加载 `liboperit_ripgrep.so`，但现有 Cargo 构建只存在于 CI shell 步骤和手工脚本中，本地 `assembleDebug` 没有任务依赖。CI 又把产物复制到被 Git 忽略的源码目录，构建合同因此不可复现。
 
 - 建立 Gradle 原生生成任务，以 Cargo、锁文件、Rust 源码和固定 NDK 为输入
-- 产物写入 `app/build/generated/`，通过 Android Variant Sources API 接入所有 APK 变体
+- 产物写入 `apps/android/build/generated/`，通过 Android Variant Sources API 接入所有 APK 变体
 - CI 只准备固定 Rust 工具链与 Android target，实际编译和打包统一由 Gradle 持有
-- 删除写回 `app/src/main/jniLibs` 的旧手工构建入口
+- 删除写回 `apps/android/src/main/jniLibs` 的旧手工构建入口
 - 不在 Kotlin 搜索层捕获缺库异常，也不增加第二种搜索实现
 
 ### 悬浮浏览器 Back
@@ -49,7 +49,7 @@ status: verification_pending
 
 ## 实施步骤
 
-1. 修正 terminal 完成事件消费并增加回归测试
+1. 修正 libraries/terminal 完成事件消费并增加回归测试
 2. 将 native ripgrep 编译和 generated JNI source 接入 Gradle，清理旧 CI 与脚本路径
 3. 为悬浮浏览器安装返回 dispatcher owner 并统一平台 Back 入口
 4. 把悬浮下载页目录选择迁移到透明 Activity owner
@@ -58,7 +58,7 @@ status: verification_pending
 
 ## 验收
 
-- terminal 定向测试证明完成输出不会与逐行输出重复拼接
+- libraries/terminal 定向测试证明完成输出不会与逐行输出重复拼接
 - Gradle 构建生成 arm64 `liboperit_ripgrep.so`，最终 APK 含该库
 - 悬浮搜索页可正常组合，系统与 Compose 返回共用现有状态机
 - 悬浮下载页可正常组合，“修改文件夹”可打开 SAF 目录选择并收到唯一结果
@@ -68,10 +68,10 @@ status: verification_pending
 
 ## 实施结果
 
-- terminal 环境检查只读取完成事件的权威完整输出，新增回归测试覆盖逐行事件不会参与最终判定
+- libraries/terminal 环境检查只读取完成事件的权威完整输出，新增回归测试覆盖逐行事件不会参与最终判定
 - `BuildNativeRipgrepTask` 固定 Rust 1.88.0、`aarch64-linux-android`、Android API 26 和项目 NDK，输出通过 Variant Sources API 接入所有变体
 - GitHub Actions 只准备 Rust 工具链和 target；Cargo 编译、NDK linker、输出检查及 APK 打包统一由 Gradle 执行
-- 写回 `app/src/main/jniLibs` 的旧 PowerShell 与批处理入口已删除
+- 写回 `apps/android/src/main/jniLibs` 的旧 PowerShell 与批处理入口已删除
 - 悬浮 WebSession owner 已实现并安装 `OnBackPressedDispatcherOwner`，Compose、Android 13 与旧版 Back 共用 dispatcher 和既有 host 状态机
 - 悬浮下载页不再创建依赖 Activity View tree 的 Compose launcher；目录选择由透明 `ComponentActivity` 持有并把结果送回同一下载 manager 动作
 
@@ -83,9 +83,9 @@ status: verification_pending
 - `:app:buildNativeRipgrep`：PASS；未剥离 arm64 产物 `3745256` 字节，AArch64 ELF，四个 `PT_LOAD` 均为 `0x4000`
 - `ci.test.test_pr_check`：PASS，12 项测试
 - `check_formal_readiness.py --repository . --require-main`：PASS
-- `git diff --check`：父仓库与 terminal 均通过
+- `git diff --check`：父仓库与 libraries/terminal 均通过
 - `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m 35s`，231 个任务、零失败
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-27 13:31:19 +08:00`，大小 `449493090` 字节，SHA-256 `89CADC2171FC9B07202F9CB084CBC87F2A48ECB7AA17BBA830978C38AF5C924C`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-27 13:31:19 +08:00`，大小 `449493090` 字节，SHA-256 `89CADC2171FC9B07202F9CB084CBC87F2A48ECB7AA17BBA830978C38AF5C924C`
 - APK 元数据：`com.kiyori`、versionCode `45`、versionName `0.1.0`、minSdk `26`、targetSdk `34`、compileSdk `36`
 - Android Debug V2 签名和 16 KB ZIP 对齐通过
 - APK 仅包含一份 `lib/arm64-v8a/liboperit_ripgrep.so`；剥离后大小 `2574136` 字节，SHA-256 `5A84187EE5945B1ABE1E534ADCB48DE6A77119B01F2A8B6176380E97B66AF311`，仍为 AArch64 ELF 且四个 `PT_LOAD` 均为 `0x4000`
@@ -102,6 +102,6 @@ status: verification_pending
 - 共享下载页对 `rememberLauncherForActivityResult` 与 `LocalActivityResultRegistryOwner` 为零引用，合并 Manifest 和最终 APK 均包含 `WebSessionDirectoryPickerActivity`
 - `check_formal_readiness.py --repository . --require-main`、`git diff --check` 和新增差异禁用降级语义扫描通过
 - `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m`，231 个任务零失败
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-27 14:13:14 +08:00`，大小 `449493090` 字节，SHA-256 `34136CDBA8958FA702E0FEA14476DE4FED226D93B5F224261F618271E7D3BA66`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-27 14:13:14 +08:00`，大小 `449493090` 字节，SHA-256 `34136CDBA8958FA702E0FEA14476DE4FED226D93B5F224261F618271E7D3BA66`
 - APK 元数据仍为 `com.kiyori`、`45 / 0.1.0`、minSdk `26`、targetSdk `34`、compileSdk `36`；Android Debug V2 签名与 16 KB ZIP 对齐通过
 - 悬浮下载抽屉实际打开、取消和完成 SAF 目录选择仍需目标真机验收

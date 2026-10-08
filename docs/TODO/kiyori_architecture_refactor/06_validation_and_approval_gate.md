@@ -20,7 +20,7 @@ last_reviewed: 2026-07-31
 - capability 不泄漏 UI 和具体 runtime
 - Operit AI 上游同步仍有清晰路径
 - 没有第二状态 owner
-- namespace、terminal 和数据迁移未混入
+- namespace、libraries/terminal 和数据迁移未混入
 
 ### 第二轮：失败路径审查
 
@@ -147,7 +147,7 @@ APK hash 变化不代表行为变化；它只用于标识被验证的精确产�
 - 主题单一
 - 差异可审阅
 - 验证记录完整
-- 不包含 APK、bundle、设备备份、私密配置或 terminal 变化
+- 不包含 APK、bundle、设备备份、私密配置或 libraries/terminal 变化
 - 不推送
 
 推荐提交顺序：

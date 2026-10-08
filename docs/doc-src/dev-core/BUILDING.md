@@ -4,7 +4,7 @@
 Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB 发布流程。
 
 > [!IMPORTANT]
-> 常规构建只初始化 `terminal` 子模块。不要使用 `git clone --recurse-submodules`，
+> 常规构建只初始化 `libraries/terminal` 子模块。不要使用 `git clone --recurse-submodules`，
 > 否则 Git 还会尝试访问不属于常规 Debug 构建的可选私有夜间构建子模块。
 
 <!-- doc-toc:start -->
@@ -36,18 +36,18 @@ Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB �
 
 | 变体 | 命令 | 输出 |
 | --- | --- | --- |
-| Debug | `:app:assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` |
-| Clone | `assembleDebugClone` | `app/build/outputs/apk/clone/app-clone.apk` |
+| Debug | `:app:assembleDebug` | `apps/android/build/outputs/apk/debug/app-debug.apk` |
+| Clone | `assembleDebugClone` | `apps/android/build/outputs/apk/clone/app-clone.apk` |
 
 当前应用 APK 只打包 `arm64-v8a`。Debug 构建、静态 APK 审计和自动化测试不能替代真机、
 Release 签名、商店发布或用户验收。
 
 办公运行时是所有 Variant 的必需本地输入。按 [原生办公构建入口](../../../tools/office_native_build/README.md)
 准备固定源码与资源产物，使用 `-Pkiyori.office.runtimeDirectory=<目录>` 或在本机 `local.properties`
-设置同名键；未设置时读取 `app/libs/office-runtime-arm64`。缺失或不符清单会阻止构建，
+设置同名键；未设置时读取 `apps/android/libs/office-runtime-arm64`。缺失或不符清单会阻止构建，
 不再生成缺少办公组件的 APK。本地与 CI 均须准备该产物，Gradle 不自动下载或重新编译核心。
 
-`app/src/main/cpp/fileops/` 的最小文件提交 JNI 通过既有 CMake 入口生成 `libkiyori_fileops.so`，
+`apps/android/src/main/cpp/fileops/` 的最小文件提交 JNI 通过既有 CMake 入口生成 `libkiyori_fileops.so`，
 跟随 APK 打包并使用 16 KB ELF 页面对齐；不需要手动物化预编译库。它只提供原子不覆盖提交，
 具体文件系统支持与行为必须在 Android 现场验收。
 
@@ -73,14 +73,14 @@ Release 签名、商店发布或用户验收。
 
 ## 1. 克隆源码
 
-直接克隆 Kiyori 并只初始化公开构建依赖 `terminal`：
+直接克隆 Kiyori 并只初始化公开构建依赖 `libraries/terminal`：
 
 ```bash
 git clone https://github.com/Kiyori-CN/Kiyori-Android.git
 cd Kiyori-Android
 git switch main
-git submodule sync -- terminal
-git submodule update --init --recursive terminal
+git submodule sync -- libraries/terminal
+git submodule update --init --recursive libraries/terminal
 ```
 
 贡献者使用个人 Fork 时，把第一条命令替换为自己的仓库地址，并把 Kiyori 主仓添加为
@@ -128,7 +128,7 @@ sudo apt install -y git unzip openjdk-21-jdk nodejs npm python3 python3-venv
 ```bash
 npm ci --no-audit --no-fund
 npm --prefix web-chat ci --no-audit --no-fund
-npm --prefix examples/toolpkg_wasm_demo ci --no-audit --no-fund
+npm --prefix extensions/toolpkg_wasm_demo ci --no-audit --no-fund
 ```
 
 根 `package.json` 是私有开发工具包，不用于发布到 npm。
@@ -229,10 +229,10 @@ kiyori-android://github-oauth-callback
 
 | 归档 | 目标 |
 | --- | --- |
-| `libs.zip` | `app/libs/` |
-| `models.zip` | `app/src/main/assets/models/` |
-| `subpack.zip` | `app/src/main/assets/subpack/` |
-| `jniLibs.zip` | `app/src/main/jniLibs/` |
+| `libs.zip` | `apps/android/libs/` |
+| `models.zip` | `apps/android/src/main/assets/models/` |
+| `subpack.zip` | `apps/android/src/main/assets/subpack/` |
+| `jniLibs.zip` | `apps/android/src/main/jniLibs/` |
 
 这些目录是本机准备的构建输入，不是普通缓存。不要使用 `git clean -X` 或无差别删除命令清理
 它们。
@@ -270,7 +270,7 @@ Linux / macOS：
 
 准备脚本限制归档成员、解压大小、压缩比、文件类型、符号链接和越界路径，并生成经过哈希、
 ABI、native owner、TLS 与 C++ 符号检查的播放器 AAR。详细合同见
-[Player native stack](./PLAYER_NATIVE_STACK.md)。
+[Player native stack](PLAYER_NATIVE_STACK.md)。
 
 只验证当前已选播放器输入时：
 
@@ -365,18 +365,18 @@ npm run build:webchat
 ```
 
 `build:webchat` 会构建 Vite 产物并同步到忽略的
-`app/src/main/assets/web-chat/`。该目录可重新生成，不应提交。
+`apps/android/src/main/assets/web-chat/`。该目录可重新生成，不应提交。
 
 验证 GitHub 示例和 WASM ToolPkg：
 
 ```bash
 npm run build:examples:github
-git diff --exit-code -- examples/github.js
-npm --prefix examples/toolpkg_wasm_demo ci --no-audit --no-fund
-npm --prefix examples/toolpkg_wasm_demo run pack:toolpkg
+git diff --exit-code -- extensions/github.js
+npm --prefix extensions/toolpkg_wasm_demo ci --no-audit --no-fund
+npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
 ```
 
-Android 构建会从生产白名单生成目录型 ToolPkg 到 `app/build/generated/`，不把生成的
+Android 构建会从生产白名单生成目录型 ToolPkg 到 `apps/android/build/generated/`，不把生成的
 `.toolpkg` 写回源码目录。需要核对生产脚本包同步时运行：
 
 Windows：
@@ -451,9 +451,9 @@ Linux / macOS：
 不能只凭 Gradle 退出码判断产物正确。至少检查：
 
 ```text
-aapt dump badging app/build/outputs/apk/debug/app-debug.apk
-apksigner verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
-zipalign -c -P 16 -v 4 app/build/outputs/apk/debug/app-debug.apk
+aapt dump badging apps/android/build/outputs/apk/debug/app-debug.apk
+apksigner verify --verbose --print-certs apps/android/build/outputs/apk/debug/app-debug.apk
+zipalign -c -P 16 -v 4 apps/android/build/outputs/apk/debug/app-debug.apk
 ```
 
 16 KB ZIP alignment 不等于 ELF segment alignment。native 产物还需要使用 NDK
@@ -474,7 +474,7 @@ APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 
 | WebChat 产物缺失 | 先执行 `npm --prefix web-chat ci` 和 `npm run build:webchat` |
 | AAR、模型或 subpack 缺失 | 重新下载四个归档并运行依赖准备脚本 |
 | player input hash 或 native owner 失败 | 不要手工替换 AAR；重新运行受控准备脚本 |
-| `terminal` 类或资源缺失 | 运行 `git submodule update --init --recursive terminal` |
+| `libraries/terminal` 类或资源缺失 | 运行 `git submodule update --init --recursive libraries/terminal` |
 | Gradle 内存不足 | 先关闭并发构建，再按本机内存审慎调整 `org.gradle.jvmargs` |
 
 如问题仍未解决，请在 Issue 中提供完整命令、首个根因错误、操作系统、JDK/SDK/NDK 版本和经过

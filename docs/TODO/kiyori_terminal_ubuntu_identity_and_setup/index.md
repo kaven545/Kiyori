@@ -9,7 +9,7 @@ status: verification_pending
 ## 当前基线
 
 - 父仓库为 `main@1ce1f6433da8ae09d9ee401cb324c529de164b8d`，工作树包含用户正在进行的浏览器下载与设置修改
-- `terminal` 子模块为干净的 `main@6883ecb4a2e88ad038ad052dff0c1f53d17f9064`
+- `libraries/terminal` 子模块为干净的 `main@6883ecb4a2e88ad038ad052dff0c1f53d17f9064`
 - Kiyori 从未发布，不保留旧 Operit 用户可见横幅或旧展示名称
 - Ubuntu rootfs 是标准 Ubuntu 24.04.1 LTS 资产；发行版名称、系统目录和 root 用户配置不属于 Kiyori 品牌迁移范围
 
@@ -56,6 +56,6 @@ status: verification_pending
 ## 当前结果
 
 - Kiyori 欢迎横幅、Node 工具链共享契约、父应用就绪判断、回归测试和正式品牌门禁已完成
-- `terminal:testDebugUnitTest`、正式门禁 Python 测试、`check_formal_readiness.py --require-main` 与父子仓库 `git diff --check` 通过
+- `libraries/terminal:testDebugUnitTest`、正式门禁 Python 测试、`check_formal_readiness.py --require-main` 与父子仓库 `git diff --check` 通过
 - `:app:assembleDebug` 成功；APK 为 `com.kiyori`、`45 / 0.1.0`、label `Kiyori`
 - 真机首次安装、NodeSource 联网安装和新横幅实际字符宽度仍待用户验收

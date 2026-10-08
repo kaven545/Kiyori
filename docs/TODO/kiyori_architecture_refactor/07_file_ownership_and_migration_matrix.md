@@ -38,28 +38,28 @@ v4 的全域迁移与当前状态见 [全域设计](22_full_project_design_and_e
 | `SPLIT` | 当前文件混合两个 owner，先拆职责，再移动其中一侧 |
 | `ADAPTER` | 旧入口只保留单一委派，真实状态和实现位于唯一新 owner |
 | `REVIEW` | 需要逐文件确认，不能由目录规则自动决定 |
-| `EXCLUDE` | 明确不在本次重构范围，例如 terminal |
+| `EXCLUDE` | 明确不在本次重构范围，例如 libraries/terminal |
 
 ## 非 Kotlin/Java 资产矩阵
 
-包路径移动不能只检查 `app/src/main/java`。以下路径必须和源码迁移一起审计，但不能因为
+包路径移动不能只检查 `apps/android/src/main/java`。以下路径必须和源码迁移一起审计，但不能因为
 出现 `Operit` 字符串就批量改名：
 
 | 路径/资产 | 首选动作 | 保护重点 |
 | --- | --- | --- |
-| `app/src/main/AndroidManifest.xml` | `KEEP-CONTRACT` / `REVIEW` | application、导出组件、进程、权限、intent-filter、authority 和相对类名 |
-| `app/src/main/aidl/` | `KEEP-CONTRACT` | AIDL package、Parcelable 字段、callback 顺序和 transaction 语义 |
-| `app/src/main/cpp/`、`CMakeLists.txt`、`*.cpp`、`*.h` | `KEEP-CONTRACT` / `REVIEW` | JNI 导出符号、注册表、ABI、库名、编译定义和 native 资源 |
-| `app/src/main/res/xml/` | `KEEP-CONTRACT` / `REVIEW` | `provider_paths`、快捷方式、备份规则、文件选择器和组件引用 |
-| `app/src/main/res/values*/` | `REVIEW` | 用户可见品牌文案与协议/系统识别字符串分离；不把资源 key 当作显示文案批量改名 |
-| `app/src/main/res/drawable*/`、`mipmap*/`、`font/` | `REVIEW` | 资源 ID、主题引用、启动图标和 UI 视觉零变化；纯目录移动不得夹入设计改版 |
-| `app/proguard-rules.pro`、`consumer-rules.pro` | `KEEP-CONTRACT` / `REVIEW` | FQCN keep、反射、JNI、WorkManager、ToolPkg bridge 和序列化类型 |
-| `app/build.gradle.kts`、`gradle/`、`buildSrc/` | `REVIEW` | namespace、applicationId、source set、任务、native packaging 和上游同步热点 |
-| `app/src/test/`、`app/src/androidTest/` | `MOVE-KIYORI` / `KEEP-CONTRACT` | 测试包镜像真实 owner；测试迁移不能改变断言语义或掩盖旧入口缺失 |
-| `examples/`、`assets/`、ToolPkg/Skill 脚本 | `KEEP-CONTRACT` / `REVIEW` | `Java.type`、`Class.forName`、JSON FQCN、协议样例和公开脚本兼容性 |
+| `apps/android/src/main/AndroidManifest.xml` | `KEEP-CONTRACT` / `REVIEW` | application、导出组件、进程、权限、intent-filter、authority 和相对类名 |
+| `apps/android/src/main/aidl/` | `KEEP-CONTRACT` | AIDL package、Parcelable 字段、callback 顺序和 transaction 语义 |
+| `apps/android/src/main/cpp/`、`CMakeLists.txt`、`*.cpp`、`*.h` | `KEEP-CONTRACT` / `REVIEW` | JNI 导出符号、注册表、ABI、库名、编译定义和 native 资源 |
+| `apps/android/src/main/res/xml/` | `KEEP-CONTRACT` / `REVIEW` | `provider_paths`、快捷方式、备份规则、文件选择器和组件引用 |
+| `apps/android/src/main/res/values*/` | `REVIEW` | 用户可见品牌文案与协议/系统识别字符串分离；不把资源 key 当作显示文案批量改名 |
+| `apps/android/src/main/res/drawable*/`、`mipmap*/`、`font/` | `REVIEW` | 资源 ID、主题引用、启动图标和 UI 视觉零变化；纯目录移动不得夹入设计改版 |
+| `apps/android/proguard-rules.pro`、`consumer-rules.pro` | `KEEP-CONTRACT` / `REVIEW` | FQCN keep、反射、JNI、WorkManager、ToolPkg bridge 和序列化类型 |
+| `apps/android/build.gradle.kts`、`gradle/`、`buildSrc/` | `REVIEW` | namespace、applicationId、source set、任务、native packaging 和上游同步热点 |
+| `apps/android/src/test/`、`apps/android/src/androidTest/` | `MOVE-KIYORI` / `KEEP-CONTRACT` | 测试包镜像真实 owner；测试迁移不能改变断言语义或掩盖旧入口缺失 |
+| `extensions/`、`assets/`、ToolPkg/Skill 脚本 | `KEEP-CONTRACT` / `REVIEW` | `Java.type`、`Class.forName`、JSON FQCN、协议样例和公开脚本兼容性 |
 | `ci/`、`tools/`、项目文档 | `REVIEW` | 检查规则、构建入口、路径说明和协作者工作流同步；不把临时日志写入正式文档 |
-| `app/build/`、`.gradle/`、`.idea/`、`local.properties`、签名/密钥 | `EXCLUDE` | 生成物、机器状态和私密配置不得进入迁移提交 |
-| `terminal` gitlink 与其未初始化内容 | `EXCLUDE` | 本轮不初始化、不改动、不备份为源码副本、不进入提交 |
+| `apps/android/build/`、`.gradle/`、`.idea/`、`local.properties`、签名/密钥 | `EXCLUDE` | 生成物、机器状态和私密配置不得进入迁移提交 |
+| `libraries/terminal` gitlink 与其未初始化内容 | `EXCLUDE` | 本轮不初始化、不改动、不备份为源码副本、不进入提交 |
 
 每个非 Kotlin/Java 资产都必须能追溯到对应源码里程碑、稳定合同、验证命令和回滚点。
 Manifest、AIDL、native、资源或 CI 的变化如果不是纯路径引用修正，必须从普通文件移动提交中
@@ -136,7 +136,7 @@ Manifest、AIDL、native、资源或 CI 的变化如果不是纯路径引用修�
 | `core/application/OperitActivityLifecycleIntegration.kt` | M-05C 新建；唯一 keep-screen-on、plugin lifecycle、External Chat、microphone、PlayerCrash、VirtualDisplay 与 Shower 副作用 owner | 随 M-07 Operit integration 迁移审查；不得保存 Context 或 lifecycle facts |
 | `core/application/ActivityLifecycleManager.kt` | M-05C `ADAPTER` 已实现；保留旧 FQCN、object、`ActivityLifecycleCallbacks`、4 个业务方法与 7 个 callback，并委派 platform/integration | 13 个旧 FQCN consumer 与完整 JVM ABI 由 ARCH044 锁定；禁止第二注册、状态或副作用实现 |
 | `com/kiyori/platform/permission/KiyoriNotificationPermissionCapability.kt` | M-05D 新建；唯一 API 33 guard、system grant/rationale、RequestPermission launcher 与 action resolver owner，ARCH045 锁定零项目依赖/API/范围/test | 保持纯 Android capability；不得持有 Toast、资源、日志、持久状态或其他权限 |
-| `com/kiyori/integration/operit/permission/OperitNotificationPermissionResources.kt` | M-05D 新建；唯一桥接现有 denied/rationale 两个 `R.string` ID，不复制文案 | 保持无状态 resource bridge；不得读取权限或吸收 app/platform 行为 |
+| `com/kiyori/integration/operit/permission/OperitNotificationPermissionResources.kt` | M-05D 新建；唯一桥接现有 denied/rationale 两个 `R.string` ID，不复制文案 | 保持无状态 resource bridge；不得读取权限或吸收 apps/android/platform 行为 |
 | `data/preferences/AndroidPermissionPreferences.kt` | M-05D hash 证明未改，继续 `KEEP-OPERIT` / M-06 settings review | 持久设置/执行模式 owner，不是 platform permission fact，不得被新 capability 读取 |
 | `com/kiyori/platform/storage/KiyoriPaths.kt` | M-05E 新建；唯一 public/internal/cache/files/backup 目录字面量、Environment、ensureDir、plugin ID 与 raw snapshot 排除 owner，ARCH046 锁定 hash/API/算法/消费者 | 保持稳定目录、大小写、层级和创建语义；不得 import 项目代码或吸收 Browser/Player/Backup 流程 |
 | `com/kiyori/platform/storage/KiyoriBackupPaths.kt` | M-05E 新建；无状态 backup 领域命名投影，只委派 `KiyoriPaths` | 不声明目录字面量、排除集合、Environment 或创建逻辑 |
@@ -166,7 +166,7 @@ Manifest、AIDL、native、资源或 CI 的变化如果不是纯路径引用修�
 | `core/player/PlayerSession*` | Kiyori player domain | 单一 session 和 request |
 | `core/player/runtime/*` | Kiyori runtime + stable IPC adapter | AIDL/native 名称先不变 |
 | `ui/features/player/*` | Kiyori player UI | floating/fullscreen 只转移 Surface |
-| `app/src/main/aidl/*player/runtime*` | `KEEP-CONTRACT` | package、parcelable 和 callback 顺序不变 |
+| `apps/android/src/main/aidl/*player/runtime*` | `KEEP-CONTRACT` | package、parcelable 和 callback 顺序不变 |
 | `PlayerRuntimeService` | `KEEP-CONTRACT` | `:player` 进程与 manifest 入口稳定 |
 
 ## 文件级审查规则

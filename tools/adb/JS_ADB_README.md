@@ -7,7 +7,7 @@ They are used for:
 - directly running JS on a real Android device during development
 - debugging exported JS functions without a full package import cycle
 - validating sandbox runtime behavior and structured results
-- running JS bridge / script-mode / smoke tests from `app/src/androidTest/js`
+- running JS bridge / script-mode / smoke tests from `apps/android/src/androidTest/js`
 - reproducing device-only runtime bugs quickly
 
 For direct whole-script execution without specifying an exported function, use `run_sandbox_script.sh` / `run_sandbox_script.bat`.
@@ -47,11 +47,11 @@ This makes them suitable for:
 - validating `JsEngine` behavior on a real device
 - reproducing package/runtime bugs quickly
 - debugging package tools without a full app rebuild loop
-- running JS-side contract tests and smoke tests under `app/src/androidTest/js`
+- running JS-side contract tests and smoke tests under `apps/android/src/androidTest/js`
 
 ## JS Test Suites In This Repo
 
-The directory [app/src/androidTest/js](../../app/src/androidTest/js) contains real JS runtime tests and probes, including:
+The directory [apps/android/src/androidTest/js](../../apps/android/src/androidTest/js) contains real JS runtime tests and probes, including:
 
 - bridge contract tests
 - bridge edge-case tests
@@ -61,20 +61,20 @@ The directory [app/src/androidTest/js](../../app/src/androidTest/js) contains re
 
 Representative locations:
 
-- [app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_contract](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_contract)
-- [app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_edges](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_edges)
-- [app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/script_mode_contract](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/script_mode_contract)
-- [app/src/androidTest/js/com/ai/assistance/operit/core/tools/defaultTool/standard/browser/main.js](../../app/src/androidTest/js/com/ai/assistance/operit/core/tools/defaultTool/standard/browser/main.js)
-- [app/src/androidTest/js/com/ai/assistance/operit/util/ttscleaner/ttscleaner.js](../../app/src/androidTest/js/com/ai/assistance/operit/util/ttscleaner/ttscleaner.js)
+- [apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_contract](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_contract)
+- [apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_edges](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_edges)
+- [apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/script_mode_contract](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/script_mode_contract)
+- [apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/defaultTool/standard/browser/main.js](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/defaultTool/standard/browser/main.js)
+- [apps/android/src/androidTest/js/com/ai/assistance/operit/util/ttscleaner/ttscleaner.js](../../apps/android/src/androidTest/js/com/ai/assistance/operit/util/ttscleaner/ttscleaner.js)
 
 ## Quick Choice
 
 If you just want the short answer for "which tool should I use":
 
 - Use `execute_js.*` when you want to call one exported function from one normal `.js` file
-- Use `execute_js_dir.*` when the entry depends on sibling modules, or when you are running directory-based tests under `app/src/androidTest/js`
+- Use `execute_js_dir.*` when the entry depends on sibling modules, or when you are running directory-based tests under `apps/android/src/androidTest/js`
 - Use `run_sandbox_script.*` when you want top-level script-mode execution instead of calling an exported function
-- Use `tools/example_packages/sync_example_packages.py` when you changed an `examples/` package or toolpkg and want it synced into the real package-loading path
+- Use `tools/example_packages/sync_example_packages.py` when you changed an `extensions/` package or toolpkg and want it synced into the real package-loading path
 - If you are debugging `kiyori_editor` tools such as `debug_install_toolpkg`, the usual flow is: sync with `tools/example_packages/sync_example_packages.py`, then call the debug tool with `execute_js.bat`
 
 ## Prerequisites
@@ -127,7 +127,7 @@ tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\uti
 
 Linux/macOS:
 ```bash
-./tools/adb/execute_js_dir.sh app/src/androidTest/js com/ai/assistance/operit/util/ttscleaner/ttscleaner.js run '{}'
+./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js com/ai/assistance/operit/util/ttscleaner/ttscleaner.js run '{}'
 ```
 
 More realistic examples:
@@ -303,7 +303,7 @@ If your entry file is not standalone and depends on local modules through `requi
 
 Use it for:
 
-- test entries under `app/src/androidTest/js`
+- test entries under `apps/android/src/androidTest/js`
 - bridge contract / browser smoke / harness-style test directories
 - any new multi-file JS runtime test suite you add
 
@@ -346,18 +346,18 @@ If your code is naturally top-level script logic, this is usually simpler than w
 
 ### 4. What `tools/example_packages/sync_example_packages.py` is for
 
-This is not just a copy script. It is the sync entrypoint for `examples/` package development.
+This is not just a copy script. It is the sync entrypoint for `extensions/` package development.
 
 Its main jobs are:
 
-- prebuild relevant TypeScript under `examples/` into JS
+- prebuild relevant TypeScript under `extensions/` into JS
 - pack manifest-based directories into `.toolpkg`
-- sync normal `.js` or `.toolpkg` outputs into `app/src/main/assets/packages`
+- sync normal `.js` or `.toolpkg` outputs into `apps/android/src/main/assets/packages`
 - hot-reload changed packages to a connected device when available
 
 Use it when:
 
-- you changed a real package under `examples/`
+- you changed a real package under `extensions/`
 - you want package-management, sandbox package lists, or built-in loading logic to see the latest output
 - you want to validate the folder -> `.toolpkg` -> debug install path
 
@@ -400,7 +400,7 @@ This is best for:
 
 ### 2. Add a directory-based runtime test
 
-If the test needs multiple local modules, put it under [app/src/androidTest/js](../../app/src/androidTest/js) and organize it as a small directory-based suite.
+If the test needs multiple local modules, put it under [apps/android/src/androidTest/js](../../apps/android/src/androidTest/js) and organize it as a small directory-based suite.
 
 Recommended shape:
 
@@ -432,13 +432,13 @@ If what you need to verify is:
 
 then do not force it into an exported-function test. Write it as a script-mode file and run it with `run_sandbox_script.*`.
 
-### 4. Add validation for an `examples/` package or toolpkg
+### 4. Add validation for an `extensions/` package or toolpkg
 
 If you are adding a real package that should be loaded by the package system, the point is not only "can this JS run" but also "can this package be synced, refreshed, installed, and recognized".
 
 Recommended approach:
 
-- add or modify the `.ts`, `.js`, or manifest-based directory under `examples/`
+- add or modify the `.ts`, `.js`, or manifest-based directory under `extensions/`
 - if it is a directory-based package, make sure it has `manifest.json` or `manifest.hjson`
 - run `tools/example_packages/sync_example_packages.py`
 - then use `execute_js.bat` to call related debug tools, or validate inside the app
@@ -446,7 +446,7 @@ Recommended approach:
 In other words:
 
 - the runners test whether JS executes correctly inside the Android runtime
-- `tools/example_packages/sync_example_packages.py` tests whether the `examples/` package enters the real package-loading path correctly
+- `tools/example_packages/sync_example_packages.py` tests whether the `extensions/` package enters the real package-loading path correctly
 
 ## How To Use It With `tools/example_packages/sync_example_packages.py`
 
@@ -462,13 +462,13 @@ tools\adb\execute_js.bat path\to\script.js main @params.json
 
 because you are validating script logic, not package loading.
 
-### Scenario 2: You changed a package under `examples/`
+### Scenario 2: You changed a package under `extensions/`
 
 Recommended order:
 
-1. Edit `examples/...`
+1. Edit `extensions/...`
 2. Run `tools/example_packages/sync_example_packages.py`
-3. Confirm the outputs were synced into `app/src/main/assets/packages`
+3. Confirm the outputs were synced into `apps/android/src/main/assets/packages`
 4. If a device is connected, also validate hot reload
 5. Then verify behavior inside the app or through debug tools
 
@@ -484,7 +484,7 @@ This is the case that most needs `tools/example_packages/sync_example_packages.p
 
 Recommended order:
 
-1. Edit `examples/<toolpkg_dir>`
+1. Edit `extensions/<toolpkg_dir>`
 2. Run `tools/example_packages/sync_example_packages.py --include <dir_name>`
 3. Let it pack the directory into `.toolpkg`
 4. Let it sync the generated artifact into assets and the device
@@ -539,7 +539,7 @@ Typical use cases:
 
 ### 2. Real test suite / local-module run
 
-Use `execute_js_dir.*` when the entry file depends on sibling modules or you are running material under `app/src/androidTest/js`.
+Use `execute_js_dir.*` when the entry file depends on sibling modules or you are running material under `apps/android/src/androidTest/js`.
 
 ```cmd
 tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\script_mode_contract\return_object.js run "{}"
@@ -573,7 +573,7 @@ tools\adb\execute_js_dir.bat app\src\androidTest\js com\ai\assistance\operit\cor
 tools\adb\run_sandbox_script.bat temp\probe.js @params.json
 ```
 
-### 4. Sync one `examples/` package into assets and device
+### 4. Sync one `extensions/` package into assets and device
 
 ```cmd
 d:\Code\prog\assistance\.venv\Scripts\python.exe d:\Code\prog\assistance\tools\example_packages\sync_example_packages.py --include sidebar_bing_action

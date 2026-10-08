@@ -12,7 +12,7 @@ last_reviewed: 2026-07-14
 
 # 步骤 3：外部制品清单
 
-[上一步：JavaScript workspace 与锁文件](./02_js_workspace_and_lockfile.md) · [返回总计划](./index.md) · [下一步：Gradle 输入规范化](./04_gradle_input_normalization.md)
+[上一步：JavaScript workspace 与锁文件](02_js_workspace_and_lockfile.md) · [返回总计划](index.md) · [下一步：Gradle 输入规范化](04_gradle_input_normalization.md)
 
 ## 旧实现情况
 
@@ -39,7 +39,7 @@ last_reviewed: 2026-07-14
 
 本步骤不修改：
 
-- `app/build.gradle.kts` 的依赖声明
+- `apps/android/build.gradle.kts` 的依赖声明
 - feature module 目录
 - 外部制品的业务内容
 

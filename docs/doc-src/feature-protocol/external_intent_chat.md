@@ -10,7 +10,7 @@ HTTP 接口与本文的 Intent 接口语义一致，仅入口不同。
 
 该接口的实现位于：
 
-- `app/src/main/java/com/ai/assistance/operit/integrations/intent/ExternalChatReceiver.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/integrations/intent/ExternalChatReceiver.kt`
 
 Manifest 注册：
 

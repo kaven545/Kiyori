@@ -122,7 +122,7 @@ consumer；旧入口只允许单一委派，不得建立第二目录计算实现
 ### 新 design owner
 
 ```text
-app/src/main/java/com/kiyori/design/theme/
+apps/android/src/main/java/com/kiyori/design/theme/
 ├── KiyoriColorSchemes.kt
 ├── KiyoriBrowserTheme.kt
 └── KiyoriSettingsTheme.kt
@@ -156,17 +156,17 @@ Context、DataStore、SharedPreferences、repository、ViewModel 或 Application
 M-05A1 只更新以下消费者的 import，不改调用顺序或参数：
 
 ```text
-app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserScreen.kt
-app/src/main/java/com/ai/assistance/operit/ui/main/components/AppContent.kt
-app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriCollapsingSettingsPage.kt
-app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriSettingsHomePage.kt
-app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriSettingsUi.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/ThemeSettingsContentEditor.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/theme/ThemeSettingsTabs.kt
-app/src/main/java/com/ai/assistance/operit/ui/floating/FloatingWindowTheme.kt
-app/src/main/java/com/ai/assistance/operit/ui/theme/ThemeColorSchemeResolver.kt
+apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt
+apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt
+apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt
+apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt
+apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt
+apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt
+apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt
+apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt
+apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt
+apps/android/src/main/java/com/kiyori/design/theme/ThemeColorSchemeResolver.kt
 ```
 
 Operit UI presentation 可以依赖纯 `com.kiyori.design`，以便在 Kiyori 宿主中共享视觉合同；
@@ -177,7 +177,7 @@ Operit UI presentation 可以依赖纯 `com.kiyori.design`，以便在 Kiyori �
 新增：
 
 ```text
-app/src/test/java/com/kiyori/design/theme/KiyoriDesignThemeTest.kt
+apps/android/src/test/java/com/kiyori/design/theme/KiyoriDesignThemeTest.kt
 ```
 
 迁入现有固定色值、Browser 中性色域、Settings 浅深层级和 bool resolver 测试。旧
@@ -190,7 +190,7 @@ M-05A2/A3。
 
 ```text
 ARCH040 M-05A1 design theme missing:
-app/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt
+apps/android/src/main/java/com/kiyori/design/theme/KiyoriColorSchemes.kt
 ```
 
 ARCH040 必须锁定：
@@ -249,11 +249,11 @@ M-05A1 已于 2026-08-02 完成本地封板：
   `A71AB39486275083A30C1DB51F0533162E2DB9054BE8D00BAD1EB2878FE8CE4C`；
   M-05A1 影响文件在临时完整 lint 中为 0 issues
 - working-tree Markdown 为 256 files、0 issues；`git diff --check` 通过；Git index
-  为空，terminal gitlink 保持
+  为空，libraries/terminal gitlink 保持
   `8d5c2c224317c0176c14520facbb202a8be5993f`
 - 规定的 `:app:assembleDebug` 为 `233 actionable tasks`，其中 `28 executed`、
   `205 up-to-date`；`verifyDebugPlayerRuntimePackaging` 实际执行
-- 最终 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，大小 `471291682` bytes，
+- 最终 APK 位于 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `471291682` bytes，
   SHA-256 为
   `B8CD99D49D3F93745282C4E04F7FD7C158A875BE8897FF17161EC4D2C7F93646`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、label `Kiyori`、min/target/compile SDK
@@ -262,7 +262,7 @@ M-05A1 已于 2026-08-02 完成本地封板：
 - APK 只含 `arm64-v8a`，共有 53 个 native library、0 个重复 basename；Debug v2 signing
   为 true，`zipalign -c -P 16 -v 4` 通过
 
-未提交、未推送、未操作 terminal、设备、模拟器或 ADB。UI、Browser、Player、多进程和视觉
+未提交、未推送、未操作 libraries/terminal、设备、模拟器或 ADB。UI、Browser、Player、多进程和视觉
 实机验收继续为 `verification_pending`。该封板点随后进入 M-05A2 semantic design discovery。
 
 ## M-05A2 精确设计
@@ -272,7 +272,7 @@ M-05A1 已于 2026-08-02 完成本地封板：
 实施前唯一 owner 是 89 行的：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/ui/theme/KiyoriSemanticTheme.kt
+apps/android/src/main/java/com/ai/assistance/operit/ui/theme/KiyoriSemanticTheme.kt
 ```
 
 LF-normalized SHA-256 为
@@ -295,7 +295,7 @@ design 职责：
 ### 目标 owner
 
 ```text
-app/src/main/java/com/kiyori/design/theme/
+apps/android/src/main/java/com/kiyori/design/theme/
 ├── KiyoriSemanticColors.kt
 └── KiyoriSemanticTheme.kt
 ```
@@ -363,7 +363,7 @@ ARCH041 必须在新增 production source 前由正反向 fixture 建立，并�
 
 ```text
 ARCH041 M-05A2 semantic design missing:
-app/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt
+apps/android/src/main/java/com/kiyori/design/theme/KiyoriSemanticColors.kt
 ```
 
 ARCH041 锁定：
@@ -394,7 +394,7 @@ ARCH041 锁定：
 - 不改任何 tone 选择、页面颜色语义、底栏动画、天气图标逻辑、Browser 中性 chrome
 - 不迁 system-bar、edge-to-edge、AppLogger、lifecycle、permission 或 paths
 - 不新增 alias、facade、fallback、状态 owner、缓存、DataStore、repository 或 module
-- 不操作 terminal、设备、模拟器、ADB、提交或推送
+- 不操作 libraries/terminal、设备、模拟器、ADB、提交或推送
 
 回滚点是 M-05A1 已封板工作树。任一固定色值、枚举顺序、稳定映射、luminance 判断、消费者
 集合或既有视觉测试发生非 package-only 漂移时，停止 A2 实现并定位根因，不扩大 snapshot。
@@ -422,7 +422,7 @@ M-05A2 已于 2026-08-02 完成本地封板：
   命中是 `WebSessionUserscriptSheet.kt` 未改正文的 5 个既有诊断，A2 实际改动行无 lint 回归
 - 规定 `:app:assembleDebug` 为 `233 actionable tasks`，其中 `28 executed`、`205 up-to-date`，
   `verifyDebugPlayerRuntimePackaging` 实际执行
-- APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，大小 `471292358` bytes，SHA-256
+- APK 位于 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `471292358` bytes，SHA-256
   `60D613A5F9BFBD019296E21E05547DF16B0789FCDE73FF2699AFBAC415A8BBC0`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、label `Kiyori`、SDK `26 / 34 / 36`；Application 为
   `com.kiyori.app.KiyoriApplication`，launcher 为
@@ -430,7 +430,7 @@ M-05A2 已于 2026-08-02 完成本地封板：
 - APK 只含 `arm64-v8a`，共有 53 个 native library、0 个重复 basename；Debug v2 signing
   与 `zipalign -c -P 16 -v 4` 通过
 
-未提交、未推送、未操作 terminal、设备、模拟器或 ADB。UI、Browser、Player、多进程和视觉
+未提交、未推送、未操作 libraries/terminal、设备、模拟器或 ADB。UI、Browser、Player、多进程和视觉
 实机验收继续为 `verification_pending`。当前进入 M-05A3 root theme、preference host 与
 system-bar owner discovery。
 
@@ -441,7 +441,7 @@ system-bar owner discovery。
 旧 root theme 是 144 行的：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/ui/theme/Theme.kt
+apps/android/src/main/java/com/ai/assistance/operit/ui/theme/Theme.kt
 ```
 
 LF-normalized SHA-256 为
@@ -456,8 +456,8 @@ LF-normalized SHA-256 为
 生产调用者只有：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/ui/main/MainActivity.kt
-app/src/main/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/widget/ToolPkgDesktopWidgetConfigActivity.kt
 ```
 
 资源 `Theme.Operit` 在 `values/values-night/values-v27/values-night-v27/values-v29/
@@ -481,10 +481,10 @@ system-bar token 和 owner 未改变。
 ### 目标 owner
 
 ```text
-app/src/main/java/com/kiyori/
+apps/android/src/main/java/com/kiyori/
 ├── design/theme/KiyoriTheme.kt
 ├── design/theme/KiyoriTypography.kt
-├── app/theme/KiyoriTheme.kt
+├── apps/android/theme/KiyoriTheme.kt
 └── platform/window/KiyoriApplicationSystemBars.kt
 ```
 
@@ -534,7 +534,7 @@ ARCH042 在新增 production owner 前先以正反向 fixture 建立，真实工
 
 ```text
 ARCH042 M-05A3 pure root theme missing:
-app/src/main/java/com/kiyori/design/theme/KiyoriTheme.kt
+apps/android/src/main/java/com/kiyori/design/theme/KiyoriTheme.kt
 ```
 
 ARCH042 锁定：
@@ -562,7 +562,7 @@ Manifest/style 数量漂移和 Player hash 改动。
 - 不删除仍被 WebChat、图片生成和 UtilityTheme 使用的 ThemeColorSchemeResolver
 - 不迁 AppLogger、lifecycle、permission、paths/storage
 - 不新增 alias、facade、fallback、第二 preference、第二 Glass state 或第二 system-bar owner
-- 不操作 terminal、设备、模拟器、ADB、提交或推送
+- 不操作 libraries/terminal、设备、模拟器、ADB、提交或推送
 
 回滚点是 M-05A2 已封板工作树。任一颜色、Typography style、Glass modifier 顺序、偏好
 initial 值、Manifest 组件集合、Player hash 或 system-bar 行为发生非 owner-only 漂移时，停止
@@ -599,7 +599,7 @@ M-05A3 已于 2026-08-02 完成本地封板：
   已清零；baseline 交集保持 `5792 retained / 0 stale / 316 current-only`
 - 规定 `:app:assembleDebug` 为 `233 actionable tasks`，其中 `28 executed`、
   `205 up-to-date`，`verifyDebugPlayerRuntimePackaging` 实际执行
-- APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
+- APK 位于 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
   `9373518AEB8FA8BD2C02DCFDE5741833653A2D76AFE270D2C27F4D2BF88C0074`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、label `Kiyori`、SDK `26 / 34 / 36`；Application 为
   `com.kiyori.app.KiyoriApplication`，launcher 为
@@ -607,7 +607,7 @@ M-05A3 已于 2026-08-02 完成本地封板：
 - APK 只含 `arm64-v8a`，共有 53 个 native library、0 个重复 basename；Debug v2 signing
   与 `zipalign -c -P 16 -v 4` 通过
 
-未提交、未推送、未操作 terminal、设备、模拟器或 ADB。UI、Browser、Player、多进程和视觉
+未提交、未推送、未操作 libraries/terminal、设备、模拟器或 ADB。UI、Browser、Player、多进程和视觉
 实机验收继续为 `verification_pending`。M-05B 随后进入 logging discovery。
 
 ## M-05B 精确设计
@@ -617,7 +617,7 @@ M-05A3 已于 2026-08-02 完成本地封板：
 实施前唯一实现是：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt
+apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt
 ```
 
 实测 `AppLogger` 覆盖 359 个 Kotlin/Java 文件、4407 次引用，显式旧 package import 为
@@ -642,7 +642,7 @@ app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt
 新增：
 
 ```text
-app/src/main/java/com/kiyori/platform/logging/
+apps/android/src/main/java/com/kiyori/platform/logging/
 ├── KiyoriLogger.kt
 └── KiyoriLogTextFormatter.kt
 ```
@@ -674,7 +674,7 @@ app/src/main/java/com/kiyori/platform/logging/
 ### 旧 FQCN facade
 
 ```text
-app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt
+apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt
 ```
 
 旧对象保留全部常量、属性与 `@JvmStatic` 方法签名，只委派 `KiyoriLogger`。它不声明
@@ -694,7 +694,7 @@ Application 启动不依赖 Provider 是否被外部访问。两个里程碑均�
 `com.kiyori.platform.logging.KiyoriLogger`：
 
 ```text
-app/src/main/java/com/kiyori/app/
+apps/android/src/main/java/com/kiyori/app/
 ├── KiyoriApp.kt
 ├── KiyoriApplication.kt
 └── startup/
@@ -720,7 +720,7 @@ ARCH043 在 production logger 出现前先由正反向 fixture 建立，真实�
 
 ```text
 ARCH043 M-05B platform logger missing:
-app/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
+apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
 ```
 
 实现后 ARCH043 锁定：
@@ -752,7 +752,7 @@ Operit、facade 重新持有状态、日志文件名漂移、旧 formatter 残�
 - 不修改数据库、DataStore、备份/raw snapshot、Manifest、AIDL、JNI、namespace 或依赖
 - 不创建第二 executor、第二日志文件、第二 Context owner 或第二 package-log formatter；
   `ApplicationContextAccess` 保持唯一进程 Context owner
-- 不操作 terminal、设备、模拟器、ADB、提交或推送
+- 不操作 libraries/terminal、设备、模拟器、ADB、提交或推送
 
 ### 风险与停止条件
 
@@ -810,7 +810,7 @@ Operit、facade 重新持有状态、日志文件名漂移、旧 formatter 残�
 - 规定的 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为
   `233 actionable tasks / 24 executed / 209 up-to-date`，末尾
   `:app:verifyDebugPlayerRuntimePackaging` 通过
-- APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
+- APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
   `3A9BCBC711DB1FB735C3828AA1751F80B347C8C1FC7E34E783F16FFD96D631A1`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、label `Kiyori`、SDK `26 / 34 / 36`；Application 为
   `com.kiyori.app.KiyoriApplication`，launcher 为
@@ -818,7 +818,7 @@ Operit、facade 重新持有状态、日志文件名漂移、旧 formatter 残�
 - APK 只含 `arm64-v8a`，共有 53 个 native library、0 个重复 basename；10 个 player
   target library 各存在 1 份，Debug v2 signing 与 `zipalign -c -P 16 -v 4` 通过
 
-未提交、未推送、未部署、未操作 terminal、设备、模拟器或 ADB。真实 Android system
+未提交、未推送、未部署、未操作 libraries/terminal、设备、模拟器或 ADB。真实 Android system
 `Log`、内部日志文件、ToolPkg package log、多进程文件写入和日志导出实测继续为
 `verification_pending`。M-05B 本地封板完成，下一独立切片为 M-05C platform lifecycle。
 
@@ -844,9 +844,9 @@ tag/message、`2500L` 麦克风节流、`FLAG_KEEP_SCREEN_ON` 请求计数、最
 还出现在：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md
-examples/java_bridge.js
-examples/java_bridge.ts
+apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md
+extensions/java_bridge.js
+extensions/java_bridge.ts
 ```
 
 实现前 `javap` 证明旧对象公开 ABI 为：
@@ -873,7 +873,7 @@ implements Application.ActivityLifecycleCallbacks
 ### 唯一 owner
 
 ```text
-app/src/main/java/
+apps/android/src/main/java/
 ├── com/kiyori/platform/lifecycle/
 │   └── KiyoriActivityLifecycle.kt
 └── com/ai/assistance/operit/core/application/
@@ -914,7 +914,7 @@ ARCH044 在 production owner 出现前先由正反向 fixture 建立；真实工
 
 ```text
 ARCH044 M-05C platform lifecycle owner missing:
-app/src/main/java/com/kiyori/platform/lifecycle/KiyoriActivityLifecycle.kt
+apps/android/src/main/java/com/kiyori/platform/lifecycle/KiyoriActivityLifecycle.kt
 ```
 
 实现后 ARCH044 锁定：
@@ -976,7 +976,7 @@ plugin、External Chat、PlayerCrash、VirtualDisplay 与 Shower 设备行为继
 - 规定的 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 稳定为
   `233 actionable tasks / 24 executed / 209 up-to-date`，末尾
   `:app:verifyDebugPlayerRuntimePackaging` 通过
-- APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
+- APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
   `3792DD58C87D1DDD4F977BB8CD4B4407458EB911EC17CB0CB48CB8876184D2D3`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、label `Kiyori`、SDK `26 / 34 / 36`；Application 为
   `com.kiyori.app.KiyoriApplication`，唯一 launcher 为
@@ -984,7 +984,7 @@ plugin、External Chat、PlayerCrash、VirtualDisplay 与 Shower 设备行为继
 - APK 只含 `arm64-v8a`，共有 53 个 native library、0 个重复 basename；10 个 player
   target library 各存在 1 份，Debug v2 signing 与 `zipalign -c -P 16 -v 4` 通过
 
-未提交、未推送、未部署、未操作 terminal、设备、模拟器或 ADB。真实 Android callback、
+未提交、未推送、未部署、未操作 libraries/terminal、设备、模拟器或 ADB。真实 Android callback、
 前后台、keep-screen-on、plugin/AI/Player/VirtualDisplay/Shower 设备行为继续为
 `verification_pending`。M-05C 本地封板完成，下一独立切片为 M-05D Android permission
 capability。
@@ -1034,7 +1034,7 @@ checkAndRequest()
 ### 唯一 owner
 
 ```text
-app/src/main/java/
+apps/android/src/main/java/
 ├── com/kiyori/platform/permission/
 │   └── KiyoriNotificationPermissionCapability.kt
 ├── com/kiyori/integration/operit/permission/
@@ -1071,9 +1071,9 @@ Manifest 中 `android.permission.POST_NOTIFICATIONS` 保持一份。迁移后直
 Kotlin 路径必须精确为：
 
 ```text
-app/src/main/java/com/kiyori/platform/permission/KiyoriNotificationPermissionCapability.kt
-app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDownloadRuntime.kt
-app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/runtime/WebSessionUserscriptManager.kt
+apps/android/src/main/java/com/kiyori/platform/permission/KiyoriNotificationPermissionCapability.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDownloadRuntime.kt
+apps/android/src/main/java/com/kiyori/runtime/browser/userscript/runtime/WebSessionUserscriptManager.kt
 ```
 
 后两者继续只判断各自通知能力，不请求启动权限。`AndroidPermissionPreferences.kt`
@@ -1086,7 +1086,7 @@ ARCH045 在 production owner 出现前先由正反向 fixture 建立；真实工
 
 ```text
 ARCH045 M-05D notification permission capability missing:
-app/src/main/java/com/kiyori/platform/permission/KiyoriNotificationPermissionCapability.kt
+apps/android/src/main/java/com/kiyori/platform/permission/KiyoriNotificationPermissionCapability.kt
 ```
 
 实现后 ARCH045 锁定：
@@ -1141,7 +1141,7 @@ package/version/SDK/Application/唯一 launcher/`:crash/:player/:repair` 保持�
 `arm64-v8a` 的 53 个 native library、0 个重复 basename，10 个 player target library 各
 1 份，Debug v2 signing、单 signer 与 `zipalign -c -P 16 -v 4` 通过。
 
-未提交、未推送、未部署、未操作 terminal、设备、模拟器或 ADB。真实 Android 13+
+未提交、未推送、未部署、未操作 libraries/terminal、设备、模拟器或 ADB。真实 Android 13+
 rationale、系统权限框、授权/拒绝和通知到达继续为 `verification_pending`，不能由 JVM 或
 APK 静态检查替代。M-05D 本地封板完成，下一独立切片为 M-05E paths/storage。
 
@@ -1152,7 +1152,7 @@ APK 静态检查替代。M-05D 本地封板完成，下一独立切片为 M-05E 
 M-05E 只收口 Kiyori 路径计算与备份目录命名所有权。完成后的唯一真实计算 owner 是：
 
 ```text
-app/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt
+apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt
 ```
 
 必须逐值保持：
@@ -1171,12 +1171,12 @@ app/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt
 - 不改 Browser/Player/Backup 业务流程、UI、Manifest、资源、依赖、namespace 或 Android 组件
 - 不批量迁移全部 Operit AI/工具消费者，不建立 Browser/Player 第二路径 facade
 - 不新增条件降级、第二目录计算、第二 `Environment` 调用、第二 `ensureDir` 或第二 plugin ID 算法
-- 不提交、不推送、不部署、不操作 terminal、设备、模拟器或 ADB
+- 不提交、不推送、不部署、不操作 libraries/terminal、设备、模拟器或 ADB
 
 ### 唯一 owner、领域投影与兼容 facade
 
 ```text
-app/src/main/java/
+apps/android/src/main/java/
 ├── com/kiyori/platform/storage/
 │   ├── KiyoriPaths.kt
 │   └── KiyoriBackupPaths.kt
@@ -1204,27 +1204,27 @@ String 常量和原 35 个方法；旧 `OperitBackupDirs` 继续暴露 `INSTANCE
 直接使用 `KiyoriPaths` 的生产路径精确为 9 个：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/util/OperitPaths.kt
-app/src/main/java/com/kiyori/platform/storage/KiyoriBackupPaths.kt
-app/src/main/java/com/ai/assistance/operit/util/AppLogger.kt
-app/src/main/java/com/kiyori/app/KiyoriApplication.kt
-app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDownloadSupport.kt
-app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/storage/UserscriptJsonStore.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/UserscriptLogExportHelper.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerLogExportHelper.kt
-app/src/main/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt
+apps/android/src/main/java/com/kiyori/platform/util/LegacyStoragePaths.kt
+apps/android/src/main/java/com/kiyori/platform/storage/KiyoriBackupPaths.kt
+apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt
+apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt
+apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/storage/UserscriptJsonStore.kt
+apps/android/src/main/java/com/kiyori/feature/browser/UserscriptLogExportHelper.kt
+apps/android/src/main/java/com/kiyori/feature/player/PlayerLogExportHelper.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt
 ```
 
 直接使用 `KiyoriBackupPaths` 的生产路径精确为 7 个：
 
 ```text
-app/src/main/java/com/ai/assistance/operit/data/backup/OperitBackupDirs.kt
-app/src/main/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt
-app/src/main/java/com/ai/assistance/operit/data/backup/RoomDatabaseBackupManager.kt
-app/src/main/java/com/ai/assistance/operit/data/backup/RoomDatabaseRestoreManager.kt
-app/src/main/java/com/ai/assistance/operit/data/preferences/CharacterCardManager.kt
-app/src/main/java/com/ai/assistance/operit/data/repository/ChatHistoryManager.kt
-app/src/main/java/com/ai/assistance/operit/ui/features/settings/screens/ChatBackupSettingsScreen.kt
+apps/android/src/main/java/com/kiyori/data/backup/LegacyBackupDirectories.kt
+apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt
+apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseBackupManager.kt
+apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseRestoreManager.kt
+apps/android/src/main/java/com/kiyori/data/preferences/CharacterCardManager.kt
+apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt
+apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt
 ```
 
 其余 37 个生产文件继续调用旧 `OperitPaths` facade。它们属于 Operit AI、工具、provider、
@@ -1236,7 +1236,7 @@ service 或仍未进入领域迁移的 UI 路径；本切片不以批量 import 
 ```text
 config/architecture/m05e-direct-kiyori-path-consumers.txt
 config/architecture/m05e-direct-kiyori-backup-path-consumers.txt
-config/architecture/m05e-legacy-operit-path-consumers.txt
+config/architecture/m05e-legacy-storage-path-consumers.txt
 ```
 
 ### 合同测试与 ARCH046
@@ -1253,7 +1253,7 @@ ARCH046 failure-first 在 production owner 出现前，真实工作树只报告�
 
 ```text
 ARCH046 M-05E Kiyori paths owner missing:
-app/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt
+apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPaths.kt
 ```
 
 实现后 ARCH046 锁定：
@@ -1303,7 +1303,7 @@ direct/legacy consumer 集合漂移、旧 backup consumer 回流和合同测试�
   `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`
   为 `BUILD SUCCESSFUL in 48s`、`233 actionable / 28 executed / 205 up-to-date`，
   `verifyDebugPlayerRuntimePackaging` 实际执行
-- APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
+- APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `477957302` bytes，SHA-256
   `E6A5E78CFB4441399DC36D83583BF6F441441E3736A85A17759695D73ACF790C`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、label `Kiyori`、SDK `26 / 34 / 36`；Application 为
   `com.kiyori.app.KiyoriApplication`，唯一 launcher 为
@@ -1313,9 +1313,9 @@ direct/legacy consumer 集合漂移、旧 backup consumer 回流和合同测试�
   `zipalign -c -P 16 -v 4` 通过
 - 主仓保持 `main@176f803e683307aa8e182fb357f35f84755c5f8b`，
   `origin/main@62464b054f6de00b70c5596295bc216eb8edf63d`，ahead 14/behind 0；
-  暂存区为空，`terminal` gitlink 与未初始化 hotbuild 子模块状态未漂移
+  暂存区为空，`libraries/terminal` gitlink 与未初始化 hotbuild 子模块状态未漂移
 
-未提交、未推送、未部署、未操作 terminal、设备、模拟器或 ADB。真实 public/internal
+未提交、未推送、未部署、未操作 libraries/terminal、设备、模拟器或 ADB。真实 public/internal
 目录读写、Browser/Player 导出、备份/恢复、raw snapshot、旧布局扫描和权限交互继续为
 `verification_pending`，不能由 JVM、lint 或 APK 静态检查替代。M-05E 已完成本地封板，
 M-05 design/theme/platform 阶段完成；后续 Browser 产品域必须另立里程碑和设备验收。
@@ -1327,7 +1327,7 @@ ToolPkg 动态导航现在由 Kiyori-owned
 `PackageManager` 初始化。初始化失败必须可观察，因此该 integration 直接使用
 `KiyoriLogger`，不回到 Operit `AppLogger` facade。
 
-当前 `m05b-kiyori-logger-consumers.txt` 锁定 8 个实际消费者：现存 app/startup owners、
+当前 `m05b-kiyori-logger-consumers.txt` 锁定 8 个实际消费者：现存 apps/android/startup owners、
 onboarding，以及 navigation integration。ARCH043 的路径门禁扩展到
 `com/kiyori/integration/operit/`，但 logger 的 executor、文件、Context、formatter 和写入 owner
 仍只有原 `KiyoriLogger`；本增量没有新增日志状态或第二写入实现。

@@ -44,7 +44,7 @@ async function loadRemote({ env = {}, statusCode = 200, content, failWrite, http
             } },
         },
     });
-    vm.runInContext(await readFile(new URL("../../examples/remote_kiyori/dist/packages/remote_kiyori.js", import.meta.url), "utf8"), context);
+    vm.runInContext(await readFile(new URL("../../extensions/remote_kiyori/dist/packages/remote_kiyori.js", import.meta.url), "utf8"), context);
     return { tools: context.exports, writes, requests, logs };
 }
 
@@ -144,7 +144,7 @@ async function loadSetup(callTool, timeout = "45000") {
             return { resolveRemoteKiyoriSetupI18n: () => new Proxy({}, { get: (_, key) => key }) };
         },
     });
-    vm.runInContext(await readFile(new URL("../../examples/remote_kiyori/dist/ui/remote_kiyori_setup/index.ui.js", import.meta.url), "utf8"), context);
+    vm.runInContext(await readFile(new URL("../../extensions/remote_kiyori/dist/ui/remote_kiyori_setup/index.ui.js", import.meta.url), "utf8"), context);
     context.exports.default({
         getEnv: key => ({ REMOTE_KIYORI_BASE_URL: "192.168.1.2", REMOTE_KIYORI_TOKEN: "test-token", REMOTE_KIYORI_TIMEOUT_MS: timeout })[key],
         useState: (key, initial) => { states.set(key, initial); return [initial, value => states.set(key, value)]; },

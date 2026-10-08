@@ -22,7 +22,7 @@ last_reviewed: 2026-09-06
 | 领域 | 证据 | 判断与实施 |
 | --- | --- | --- |
 | 根目录 | settings 声明九个 Android 模块；模块名与 project 依赖、CMake 输入一致 | 保持 Gradle 模块结构，补全根文件、生成物及受保护输入的职责 |
-| 应用构建 | `app/build.gradle.kts` 同时定义五个任务类、二进制辅助函数、应用配置和依赖 | 任务实现进入 `buildSrc`，应用脚本保留配置、任务注册及 Android Variant 接线 |
+| 应用构建 | `apps/android/build.gradle.kts` 同时定义五个任务类、二进制辅助函数、应用配置和依赖 | 任务实现进入 `buildSrc`，应用脚本保留配置、任务注册及 Android Variant 接线 |
 | 源码分层 | `package-ownership.toml` 已声明 Kiyori、Operit 与第三方所有权 | 保持领域和兼容边界，修复失效语义断言，不机械重命名稳定标识 |
 | 工具 | ADB、ToolPkg、Shower 等已经分目录，旧重整计划仍描述为未实施 | 以当前入口建立工具索引，明确副作用与调用方式，修正计划 |
 | 环境工具 | `repair_repo_enviroment/windows` 拼写错误，内容是宿主子模块修复工具 | 迁入 `tools/environment/`，保持默认只读和显式 `--apply` |
@@ -54,7 +54,7 @@ Gradle 的 `buildSrc` 自动编译有包名的任务类型，适合当前由 app
 2. 任务行为测试覆盖确定性打包、失败输入和唯一 launcher；相关 Python CI 回归通过。
 3. 架构、正式准备与文档检查通过；所有移动入口和文档引用闭合。
 4. 串行执行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`，核验实际 APK 身份、签名和打包断言。
-5. 审阅最终差异、Git 状态和 terminal gitlink；设备、远端 CI、Release 及旧专项未验收项保持原状态。
+5. 审阅最终差异、Git 状态和 libraries/terminal gitlink；设备、远端 CI、Release 及旧专项未验收项保持原状态。
 
 ## 本轮验证证据
 
@@ -62,7 +62,7 @@ Gradle 的 `buildSrc` 自动编译有包名的任务类型，适合当前由 app
 - `python -B -m unittest discover -s ci/test -p 'test_*.py'`：316/316 通过。
 - `check_architecture_boundaries.py --require-main`：PASS（`phase=m03`）。
 - `check_formal_readiness.py --require-main`：PASS；文档检查 495 个文件、0 个问题；`git diff --check` 通过。
-- `app/build/outputs/apk/debug/app-debug.apk`：475680510 bytes，SHA-256
+- `apps/android/build/outputs/apk/debug/app-debug.apk`：475680510 bytes，SHA-256
   `055017931794368F29BC60F86C0826606AD6B16648F957EB10CA8FB8968FD839`；`apksigner verify --verbose`
   报告 Debug V2 签名有效且 1 个 signer，`zipalign -c -P 16 -v 4` 通过。
-- terminal 子模块工作树保持干净；设备、远端 CI、Release 及旧专项未验收项保持原状态。
+- libraries/terminal 子模块工作树保持干净；设备、远端 CI、Release 及旧专项未验收项保持原状态。

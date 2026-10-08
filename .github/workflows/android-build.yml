@@ -29,7 +29,7 @@ on:
       - .github/workflows/android-build.yml
       - .gitmodules
       - .npmrc
-      - app/**
+      - apps/android/**
       - build.gradle.kts
       - buildSrc/**
       - config/architecture/**
@@ -38,30 +38,30 @@ on:
       - ci/script/prepare_android_dependencies.py
       - ci/script/prepare_mpv_player_dependency.py
       - ci/test/test_architecture_boundaries.py
-      - cmake/**
-      - dragonbones/**
-      - examples/**
-      - fbx/**
+      - tools/cmake/**
+      - libraries/dragonbones/**
+      - extensions/**
+      - libraries/fbx/**
       - gradle/**
       - gradle.properties
       - gradlew
       - gradlew.bat
-      - llama/**
-      - mmd/**
-      - mnn/**
+      - libraries/llama/**
+      - libraries/mmd/**
+      - libraries/mnn/**
       - package.json
       - package-lock.json
       - npm-shrinkwrap.json
-      - quickjs/**
+      - libraries/quickjs/**
       - settings.gradle.kts
-      - showerclient/**
-      - terminal/**
-      - terminal
+      - libraries/shower/**
+      - libraries/terminal/**
+      - libraries/terminal
       - tools/native_ripgrep/**
       - tools/mihomo_runtime/**
       - tools/example_packages/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py
-      - web-chat/**
+      - apps/web-chat/**
 
 concurrency:
   group: android-build-${{ github.event_name }}-${{ github.ref }}-${{ github.event.inputs.gradle_task }}
@@ -110,9 +110,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git submodule sync -- terminal
-          git submodule update --init --recursive --depth 1 terminal
-          git submodule status -- terminal
+          git submodule sync -- libraries/terminal
+          git submodule update --init --recursive --depth 1 libraries/terminal
+          git submodule status -- libraries/terminal
 
       - name: Set up Go for the pinned Mihomo source build
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
@@ -171,7 +171,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            app/build/native-ripgrep/cargo-target
+            apps/android/build/native-ripgrep/cargo-target
           key: native-ripgrep-arm64-${{ runner.os }}-${{ hashFiles('tools/native_ripgrep/Cargo.lock') }}
 
       - name: Prepare native ripgrep toolchain
@@ -186,34 +186,34 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
-          npm --prefix web-chat ci --no-audit --no-fund
+          npm --prefix apps/web-chat ci --no-audit --no-fund
 
       - name: Build WebChat assets
         run: |
-          npm --prefix web-chat run typecheck
+          npm --prefix apps/web-chat run typecheck
           npm run build:webchat
 
       - name: Build bundled ToolPkg packages
         run: |
           npm run build:examples:academic
           git diff --exit-code -- \
-            examples/arxiv_search.js \
-            examples/crossref_search.js \
-            examples/openalex_search.js \
-            examples/pubmed_search.js \
-            examples/semantic_scholar_search.js
+            extensions/arxiv_search.js \
+            extensions/crossref_search.js \
+            extensions/openalex_search.js \
+            extensions/pubmed_search.js \
+            extensions/semantic_scholar_search.js
           npm run test:examples:academic
-          node node_modules/typescript/bin/tsc --noEmit -p examples/bilibili_toolkit/tsconfig.json --pretty false
-          node examples/bilibili_toolkit/build.mjs
-          git diff --exit-code -- examples/bilibili_toolkit/dist
+          node node_modules/typescript/bin/tsc --noEmit -p extensions/bilibili_toolkit/tsconfig.json --pretty false
+          node extensions/bilibili_toolkit/build.mjs
+          git diff --exit-code -- extensions/bilibili_toolkit/dist
           node --test tools/example_packages/bilibili_toolkit.test.mjs tools/example_packages/bilibili_host_runtime.test.mjs
           npm run build:examples:github
-          git diff --exit-code -- examples/github.js
-          node node_modules/typescript/bin/tsc -p examples/tsconfig.json --pretty false
-          node node_modules/typescript/bin/tsc -p examples/remote_kiyori/tsconfig.json --pretty false
-          git diff --exit-code -- examples/kiyori_editor.js examples/remote_kiyori/dist
+          git diff --exit-code -- extensions/github.js
+          node node_modules/typescript/bin/tsc -p extensions/tsconfig.json --pretty false
+          node node_modules/typescript/bin/tsc -p extensions/remote_kiyori/tsconfig.json --pretty false
+          git diff --exit-code -- extensions/kiyori_editor.js extensions/remote_kiyori/dist
           node --test tools/example_packages/kiyori_editor.test.mjs tools/example_packages/remote_kiyori.test.mjs
-          node node_modules/typescript/bin/tsc examples/music.ts examples/types/index.d.ts --target es2020 --module commonjs --strict --skipLibCheck --noEmit --pretty false
+          node node_modules/typescript/bin/tsc extensions/music.ts extensions/types/index.d.ts --target es2020 --module commonjs --strict --skipLibCheck --noEmit --pretty false
           node --test tools/example_packages/music.test.mjs
 
       # Gradle packages the production ToolPkg whitelist into generated assets for every variant.
@@ -276,7 +276,7 @@ jobs:
         with:
           name: kiyori-android-reports-${{ github.run_number }}
           path: |
-            app/build/reports/**
+            apps/android/build/reports/**
             build/reports/**
           if-no-files-found: warn
           retention-days: 14
@@ -287,7 +287,7 @@ jobs:
         with:
           name: kiyori-android-${{ github.run_number }}
           path: |
-            app/build/outputs/apk/**/*.apk
-            app/build/outputs/bundle/**/*.aab
+            apps/android/build/outputs/apk/**/*.apk
+            apps/android/build/outputs/bundle/**/*.aab
           if-no-files-found: error
           retention-days: 14

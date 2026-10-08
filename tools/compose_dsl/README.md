@@ -6,9 +6,9 @@
 
 | 制品 | 路径 |
 | --- | --- |
-| Kotlin registry | [ToolPkgComposeDslGeneratedRegistry.kt](../../app/src/main/java/com/ai/assistance/operit/ui/common/composedsl/ToolPkgComposeDslGeneratedRegistry.kt) |
-| Kotlin 渲染器 | [ToolPkgComposeDslGeneratedRenderers.kt](../../app/src/main/java/com/ai/assistance/operit/ui/common/composedsl/ToolPkgComposeDslGeneratedRenderers.kt) |
-| TypeScript 绑定 | [compose-dsl.material3.generated.d.ts](../../examples/types/compose-dsl.material3.generated.d.ts) |
+| Kotlin registry | [ToolPkgComposeDslGeneratedRegistry.kt](../../apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslGeneratedRegistry.kt) |
+| Kotlin 渲染器 | [ToolPkgComposeDslGeneratedRenderers.kt](../../apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslGeneratedRenderers.kt) |
+| TypeScript 绑定 | [compose-dsl.material3.generated.d.ts](../../extensions/types/compose-dsl.material3.generated.d.ts) |
 
 ## 运行
 

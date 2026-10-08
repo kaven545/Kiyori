@@ -53,7 +53,7 @@ Room builder，单例入口和线程 monitor 使用生产实现；这不等同�
   --tests com.ai.assistance.operit.data.audit.ConversationAuditPayloadLifecycleContractTest`
   通过，2 项测试，0 失败、0 错误、0 跳过。
 - `:app:assembleDebug --no-daemon --console=plain` 通过，用时 1m 8s，238 项任务。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `483904551` bytes；
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `483904551` bytes；
   包身份为 `com.kiyori / 45 / 0.1.0`，APK V2 签名和 `zipalign -c -P 16 4` 检查通过。
 - formal readiness、文档工作区检查和 `git diff --check` 通过。
 
@@ -602,7 +602,7 @@ WORKSPACE
   `testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug`
   已通过；App Lint 为 `0 errors / 28 warnings / 1 hint`，29 项均为本轮开始前已有诊断，本功能
   新增诊断为 0，未新增 suppress 或扩大 baseline；
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`295885014` bytes，SHA-256
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`295885014` bytes，SHA-256
   `43B3DDBA6E795D515C5DD289CF217992F8B95130E9AB2BEEB7E73C8D0B88E49F`；该 APK 从已推送的
   `f2e78c2bb083ba6bdd54c9db5d3b95badcfefa20` 隔离提交树构建并复制到标准忽略构建路径；包身份
   `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`、唯一 launcher、Android Debug
@@ -691,7 +691,7 @@ payload、签名链、Room owner、分页边界或 Provider 兼容合同。Kiyor
 `:app:compileDebugKotlin`、`git diff --check`、formal readiness、fresh clone、Markdown 链接和
 仓库卫生检查均通过；串行 `:app:assembleDebug --no-daemon --console=plain` 在 `45s` 内完成，
 `235` 个任务中 `23` 个实际执行。Debug APK 为
-`app/build/outputs/apk/debug/app-debug.apk`，大小 `503694977` bytes，SHA-256
+`apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `503694977` bytes，SHA-256
 `0BC0EB8EAEC2C887DDFF0D1E0B419EFA5ECCC842B3310E5664070B64D97D7F1E`；包身份
 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，仅 `arm64-v8a`、53 个
 native basename 无重复，Android Debug V2 单 signer 与 `zipalign -c -P 16 -v 4` 均通过。

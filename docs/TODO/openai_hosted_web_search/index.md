@@ -195,7 +195,7 @@ R7-M1 domain policy and request boundary = COMPLETE
 R7-M2 zero evidence and answer normalization = COMPLETE
 R7-M3 ToolPkg typed arguments and error contract = COMPLETE
 R7-M4 evidence projection and execution diagnostics = COMPLETE
-R7-M5 log privacy and terminal error ownership = COMPLETE
+R7-M5 log privacy and libraries/terminal error ownership = COMPLETE
 R7-M6 ToolPkg/version/startup observability = LOCAL COMPLETE
 R7-M7 documentation, validation and Debug APK = LOCAL COMPLETE
 ```

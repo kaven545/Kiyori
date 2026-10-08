@@ -140,7 +140,7 @@ class DocumentationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             subprocess.run(["git", "init", "--quiet", str(root)], check=True)
-            (root / ".gitignore").write_text("ignored.md\n", encoding="utf-8")
+            (root / '.gitignore').write_text("ignored.md\n", encoding="utf-8")
             (root / "new.md").write_text("# New\n", encoding="utf-8")
             (root / "ignored.md").write_text("# Ignored\n", encoding="utf-8")
             self.assertEqual(docs.documents(root), ["new.md"])

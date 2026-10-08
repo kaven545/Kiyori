@@ -59,7 +59,7 @@
 - `CATEGORY_HOME`
 - 各类 `CATEGORY_APP_*`
 
-完整枚举以 `examples/types/android.d.ts` 为准。
+完整枚举以 `extensions/types/android.d.ts` 为准。
 
 ## `Intent` 类
 
@@ -226,6 +226,6 @@ await android.deviceController.takeScreenshot('/sdcard/screen.png');
 
 ## 相关文件
 
-- `examples/types/android.d.ts`
-- `examples/types/index.d.ts`
+- `extensions/types/android.d.ts`
+- `extensions/types/index.d.ts`
 - `docs/doc-src/package-dev/system.md`

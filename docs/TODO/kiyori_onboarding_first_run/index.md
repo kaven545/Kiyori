@@ -22,7 +22,7 @@
 - JVM：`gradlew.bat :app:testDebugUnitTest --tests 'com.kiyori.integration.operit.onboarding.*' --tests 'com.kiyori.design.theme.KiyoriColorAccessibilityTest' --tests 'com.kiyori.app.startup.KiyoriMainStartupGateCoordinatorTest' --no-daemon --console=plain` 通过；52 项、0 失败、0 错误、0 跳过。
 - Python：`python -B -m unittest discover -s ci/test -p test_architecture_boundaries.py -k first_run` 12 项通过，`-k m05a2` 2 项通过。旧页码恢复改为禁止项并新增反例；语义色 import 快照仅移除引导页不再使用的 `KiyoriSemanticTone`，唯一颜色所有者及其他快照保持不变。
 - `check_architecture_boundaries.py --repository . --require-main`：`PASS (phase=m03)`；`check_formal_readiness.py --repository . --require-main`：`PASS`；`check_documentation.py --repository . --base e316f4eb4`：542 文件、0 问题；`git diff --check` 通过。
-- 最终串行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m`，239 个任务（23 executed、216 up-to-date）。APK：`app/build/outputs/apk/debug/app-debug.apk`，585655135 bytes，2026-09-29 12:55:27 +08:00；SHA-256 `C1232AC65978DAC585F17538636164124CCBB6EB0426D7C50F674327ACE4070E`。`aapt` 核验 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 36 / arm64-v8a`，`apksigner verify --verbose` V2 单签名通过，`zipalign -c -P 16 4` 通过。
+- 最终串行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m`，239 个任务（23 executed、216 up-to-date）。APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，585655135 bytes，2026-09-29 12:55:27 +08:00；SHA-256 `C1232AC65978DAC585F17538636164124CCBB6EB0426D7C50F674327ACE4070E`。`aapt` 核验 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 36 / arm64-v8a`，`apksigner verify --verbose` V2 单签名通过，`zipalign -c -P 16 4` 通过。
 - 未安装 APK、清数据或操作设备；未运行 Lint、Release 或远端 CI。下一步现场覆盖首次进入/设置重看、前四页普通与快速反向滑动、按钮区域折返/多指、主动跳过、协议正文返回、字体 100%/130%/160%/200%、明暗主题、TalkBack 和系统授权返回。
 
 ## 2026-09-08 引导页重设计 v1.0 高保真复刻
@@ -35,7 +35,7 @@
 - 权限页：P6 优先展示通知、视频与音频、麦克风及两项“使用时确认”，支持推荐两项和全部暂不开启；完整 23 项真实目录仍按用途折叠展示，逐项选择、系统快照、授权代际与手动继续队列继续复用现有 owner。首次默认推荐两项，用户主动清空后通过已保存空选择保持为空。
 - 事实差异：没有照抄设计包中与当前 Manifest 冲突的 `READ_MEDIA_IMAGES`，也没有展示“Kiyori 不申请定位、短信与通话”的失实声明；没有新增权限、第二个运行时 launcher、第二套协议或权限状态。
 - 自动验证：`compileDebugKotlin` 通过；引导专项 `testDebugUnitTest` 41 项全部通过；首启架构门禁的 2 个定向正反例通过；全仓 `check_architecture_boundaries.py --repository . --require-main` 为 `PASS (phase=m03)`；`check_formal_readiness.py --repository . --require-main` 为 `PASS`；`git diff --check` 通过。权限摘要架构 token 从旧资源同步为设计稿的 `onb_p6_summary`，其余唯一 owner 与授权边界检查未放宽。
-- Debug APK：最终串行 `:app:assembleDebug --no-daemon --console=plain` 在 47 秒内通过，238 个任务中 24 个执行、214 个复用；产物 `app/build/outputs/apk/debug/app-debug.apk`，`483904551` bytes，时间 `2026-09-08 18:17:49 +08:00`，SHA-256 `644350A8F0FB65F2BF51CE2EB6EE1A867000FF763189AA2A07E5DA37D5798492`。身份为 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，V2 单签名与 16 KiB ZIP 对齐验证通过。
+- Debug APK：最终串行 `:app:assembleDebug --no-daemon --console=plain` 在 47 秒内通过，238 个任务中 24 个执行、214 个复用；产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，`483904551` bytes，时间 `2026-09-08 18:17:49 +08:00`，SHA-256 `644350A8F0FB65F2BF51CE2EB6EE1A867000FF763189AA2A07E5DA37D5798492`。身份为 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，V2 单签名与 16 KiB ZIP 对齐验证通过。
 - 设备边界：本轮没有安装 APK、清数据或操作设备。全新首启与设置重看下的六页像素级视觉、横纵向和快速反向手势、字体 100%/130%/160%/200%、显示尺寸、TalkBack、明暗主题即时切换、协议弹窗及系统授权返回保持 `verification_pending`。
 
 ## 2026-09-08 Claude 方案取舍与引导重设计
@@ -58,8 +58,8 @@
 - 删除旧装饰插画和字号二分压缩；引导改用紧凑三屏位置示意、自适应卡片、配置提示。大字体保留全文；顶栏是唯一页码播报所有者，预组合页不单独声明 pane。权限摘要强调所选数量，条目标题/状态分行，取消列表高度动画；正文和操作栏按实际高度分配空间。
 - 定向 JVM：`:app:testDebugUnitTest --tests 'com.kiyori.integration.operit.onboarding.*' --tests '*KiyoriMainStartupGateCoordinatorTest' --tests '*KiyoriSettingsPagesTest' --tests '*KiyoriAgreement*Test' --no-daemon --console=plain` 通过，69 项、0 失败、0 错误、0 跳过。后续仅修正模型入口字符串和无行为变化的格式，最终 16 项说明另经 XML/双句完整性检查通过，最终 APK 覆盖全部修改。
 - 首启架构的 11 项正反例及实际 `check_kiyori_first_run_flow` 通过。旧三数字摘要的源码断言改为所选数量摘要断言，新增缺失摘要必须失败的反例；保留唯一权限 owner、逐项选择及集中 launcher 检查。文档检查 497 文件、0 问题；`git diff --check` 通过。
-- 最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功，35 秒，238 任务（28 executed、210 up-to-date）；唯一 launcher、脚本代理与播放器打包检查通过。产物 `app/build/outputs/apk/debug/app-debug.apk`，`483844435` bytes，`2026-09-08 13:47:16 +08:00`；SHA-256 `8B81196371CFAD98CB1FE7F66F655C52E3FAF542FF0FB0D06563B4A892BE7681`。身份 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / arm64-v8a`，V2 单签名和 16 KiB ZIP 对齐通过。
-- 当前 15 个变更文件全部留在本地，暂存区空、terminal 无修改；没有提交、推送或设备操作。本轮未运行 Lint、Release、全仓架构及新鲜克隆检查；后者需要候选提交，本轮没有创建。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功，35 秒，238 任务（28 executed、210 up-to-date）；唯一 launcher、脚本代理与播放器打包检查通过。产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，`483844435` bytes，`2026-09-08 13:47:16 +08:00`；SHA-256 `8B81196371CFAD98CB1FE7F66F655C52E3FAF542FF0FB0D06563B4A892BE7681`。身份 `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / arm64-v8a`，V2 单签名和 16 KiB ZIP 对齐通过。
+- 当前 15 个变更文件全部留在本地，暂存区空、libraries/terminal 无修改；没有提交、推送或设备操作。本轮未运行 Lint、Release、全仓架构及新鲜克隆检查；后者需要候选提交，本轮没有创建。
 - 剩余验收：安装上述 APK 后反复重看、按钮区域纵向/横向/斜向/折返/多指拖动、显式跳过、快速连续操作、协议正文/权限返回、旋转/短屏、字体 100%/130%/160%/200% 与 TalkBack。JVM 和源码回归仅证明已修复的取消状态与接线，不能证明现场异常已完全消失；无新增本地交付阻塞。
 
 ## 2026-09-08 滚动稳定性、重看会话与 16 项内容精修
@@ -104,7 +104,7 @@
 - `check_formal_readiness.py --repository . --require-main` 通过。文档标准脚本补齐基线 Dependabot 专项遗漏的两条目录导航；目录之外未改动该安全专项。
 - 触摸判定的 JVM 测试只验证状态机，源码断言只验证接线；这两者不替代 Android 真实事件分发、字体渲染与屏幕录制。未安装 APK、未操作设备，未运行 Lint 或 Release。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 通过，`BUILD SUCCESSFUL in 2m 41s`，238 任务（23 executed、215 up-to-date）；单 launcher、脚本代理和播放器打包检查通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，`483836319` bytes，生成时间 `2026-09-08 06:00:29 +08:00`；SHA-256 为 `82C4D9C2AB0CC0AADA11F3E7334BA90238D124E9FFECB0D74B953BA0A0FCFF91`。`com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，仅 `arm64-v8a`；V2 单 signer、16 KiB ZIP 对齐通过。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`483836319` bytes，生成时间 `2026-09-08 06:00:29 +08:00`；SHA-256 为 `82C4D9C2AB0CC0AADA11F3E7334BA90238D124E9FFECB0D74B953BA0A0FCFF91`。`com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，仅 `arm64-v8a`；V2 单 signer、16 KiB ZIP 对齐通过。
 - 最终全仓 `check_architecture_boundaries.py --repository .`：`PASS (phase=m03)`；文档检查 497 文件、0 问题；`git diff --cached --check` 通过。精确提交清单 14 文件，未含产物、凭据或子模块修改。
 
 ## 2026-09-08 手势、重看导航与六页布局完善
@@ -142,7 +142,7 @@ import 快照补记之前重看入口已经使用的 `KiyoriOnboardingScreen`。
   重看说明明确已有状态不会重置，但用户仍能主动处理权限。
 - 串行 `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 1m 58s`，
   238 任务（27 executed、211 up-to-date），唯一 launcher、脚本代理与播放器打包检查通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`；生成时间 `2026-09-08 04:43:15 +08:00`，
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`；生成时间 `2026-09-08 04:43:15 +08:00`，
   `483836055` bytes，SHA-256
   `3E340A6E1756DBABF6E4DE20ED348425ACD5D49FA8BB5E46D7AF3046B8A09313`。
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，仅 `arm64-v8a`，
@@ -195,11 +195,11 @@ import 快照补记之前重看入口已经使用的 `KiyoriOnboardingScreen`。
 
 ## 预计修改
 
-- `app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingScreen.kt`
-- `app/src/main/java/com/ai/assistance/operit/ui/features/agreement/screens/KiyoriAgreementScreen.kt`（仅在首启协议呈现确需共享修正时修改）
-- `app/src/main/res/values/strings.xml`
-- `app/src/test/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingContractTest.kt`
-- `app/src/test/java/com/kiyori/integration/operit/onboarding/KiyoriStartupExperienceSurfaceTest.kt`
+- `apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt`
+- `apps/android/src/main/java/com/kiyori/feature/agreement/screens/KiyoriAgreementScreen.kt`（仅在首启协议呈现确需共享修正时修改）
+- `apps/android/src/main/res/values/strings.xml`
+- `apps/android/src/test/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingContractTest.kt`
+- `apps/android/src/test/java/com/kiyori/integration/ai/onboarding/KiyoriStartupExperienceSurfaceTest.kt`
 
 ## 验收
 
@@ -218,5 +218,5 @@ import 快照补记之前重看入口已经使用的 `KiyoriOnboardingScreen`。
 - `:app:testDebugUnitTest --tests "com.kiyori.integration.operit.onboarding.KiyoriOnboardingContractTest" --tests "com.kiyori.integration.operit.onboarding.KiyoriStartupExperienceSurfaceTest"`：`BUILD SUCCESSFUL`。
 - `python -B ci/script/check_formal_readiness.py --repository . --require-main`：`PASS`。
 - `git diff --check`：通过。
-- `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`；APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `512626322` bytes，SHA-256 `3B269362A5C8365A661021014DED61A899D87B35B71048E2EE05A7C20539B729`。
+- `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`；APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `512626322` bytes，SHA-256 `3B269362A5C8365A661021014DED61A899D87B35B71048E2EE05A7C20539B729`。
 - 未安装 APK，未操作真机；系统授权返回、不同屏幕尺寸、首帧视觉和触摸反馈保持 `verification_pending`。

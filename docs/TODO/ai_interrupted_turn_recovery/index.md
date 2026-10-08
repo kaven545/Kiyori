@@ -168,12 +168,12 @@ sub2api 与相关日志、进行必要模型实测、客户端修复及提交推
 - 文档检查 521 文件、0 问题；七种语言资源 XML 可解析；正式开发准备和 `git diff --check`
   通过。根 README 未修改，派生目录无额外变更。
 - 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过，耗时 1 分 35 秒。
-  单一启动入口、脚本代理与播放器运行时打包检查通过。标准 `app/build/outputs/apk/debug/app-debug.apk`
+  单一启动入口、脚本代理与播放器运行时打包检查通过。标准 `apps/android/build/outputs/apk/debug/app-debug.apk`
   于 2026-09-14 12:38:36（Asia/Shanghai）生成，485,557,435 bytes；SHA-256：
   `e6f781701ec82971fa5a1a63d05e94597aea64e8d40633e58957f89316ccfa3f`。
   `aapt dump badging` 确认 `com.kiyori / 45 / 0.1.0`，`apksigner verify --verbose` 通过 v2 签名验证。
 - 交付仅包含 19 个相关源码、资源、测试与文档文件；原诊断、公开源码下载、日志和 APK 均不进入
-  Git。`terminal` 保持干净且 gitlink 不变。候选提交按正式入口检查新鲜克隆与文档链接，
+  Git。`libraries/terminal` 保持干净且 gitlink 不变。候选提交按正式入口检查新鲜克隆与文档链接，
   推送目标为 `origin/main`，最终 ref 以交付时的本地和远端核对为准。
 
 ## 历史页图导致持续 400 与诊断重复展开（2026-09-11 第三轮）
@@ -206,7 +206,7 @@ sub2api 与相关日志、进行必要模型实测、客户端修复及提交推
 文档检查 517 文件、0 问题；正式准备和 `git diff --check` 通过。
 
 串行 Debug 构建成功（46 秒），单一启动入口、脚本代理和播放器打包检查通过。
-2026-09-11 14:49:08 UTC+8 的 `app/build/outputs/apk/debug/app-debug.apk` 为 487,349,430 bytes，
+2026-09-11 14:49:08 UTC+8 的 `apps/android/build/outputs/apk/debug/app-debug.apk` 为 487,349,430 bytes，
 SHA-256 `1e24eb30e43b2b6d523eb616a0d7ae29dcd3a6108a2858b468532623330d21e7`。
 包内办公套件 267,125 bytes、79 文件与工作区逐字节一致，无 Python 缓存。
 状态：实现、本地回归与 APK 核验完成；真实服务与 Android/native 现场仍 `verification_pending`。
@@ -242,11 +242,11 @@ SHA-256 `1e24eb30e43b2b6d523eb616a0d7ae29dcd3a6108a2858b468532623330d21e7`。
 只有可证明提交前失败才恢复请求；已提交后中断、缺少终态和明确失败均验证不重复 POST。
 
 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（2 分 2 秒）。
-2026-09-11 14:25:14 UTC+8 的标准 `app/build/outputs/apk/debug/app-debug.apk` 为
+2026-09-11 14:25:14 UTC+8 的标准 `apps/android/build/outputs/apk/debug/app-debug.apk` 为
 487,349,430 bytes，SHA-256 `b640667d8c911cc2f3ddaa4d16cd3c365335f1ba49bd446cd30f60c9b2383592`。
 包内 `office_suite.toolpkg` 为 267,125 bytes，79 个文件与工作区逐字节一致，无 Python 缓存；
 单一启动入口及脚本代理/播放器运行时打包检查通过。文档检查 517 文件、0 问题，正式准备检查
-PASS，`git diff --check` 通过，`terminal` 干净。没有提交、推送或设备操作。
+PASS，`git diff --check` 通过，`libraries/terminal` 干净。没有提交、推送或设备操作。
 
 状态：实现、本地回归与 Debug APK 核验完成。真实服务断流原因及目标设备复测保持 `verification_pending`。
 回滚以本轮精确差异为边界，不能撤销上一轮尚未提交的办公与重放改动。
@@ -505,7 +505,7 @@ stop path、普通失败 path 和 finalizer 各自直接 addMessageToChat。
 ### 6.2 转移规则
 
 1. PREPARING 之后所有事件带 turn 身份；缺少身份直接失败，不写当前 chat。
-2. COMPLETING、CANCELLING 和任何 terminal state 是单向的；重复 terminal commit 返回同一结果。
+2. COMPLETING、CANCELLING 和任何 libraries/terminal state 是单向的；重复 libraries/terminal commit 返回同一结果。
 3. CANCELLING 先冻结接收，再取消 transport/Job；晚到事件只能被记录为 stale callback，不能改写新回合。
 4. COMPLETED 必须同时满足正文/工具合法性、审计终态和 provider-private 终态要求。
 5. INTERRUPTED_LOCAL_ONLY 与 INTERRUPTED_PARTIAL 可以在 UI 显示中断事实，但 replay validator
@@ -574,8 +574,8 @@ stop path、普通失败 path 和 finalizer 各自直接 addMessageToChat。
    仍必须在执行前验证 turn identity。
 5. 等待旧 Job 收口，关闭旧 stream；不能在等待期间把 chat runtime 标为可发送。
 6. 在 NonCancellable commit 区调用 validator，决定 empty/local-only/partial/tool-safe projection。
-7. 在同一顺序中提交 durable message/variant projection、provider execution terminal status 和
-   audit terminal event。谁先成功取得 commit token，谁就是最终 commit owner；重复调用只读取已提交结果。
+7. 在同一顺序中提交 durable message/variant projection、provider execution libraries/terminal status 和
+   audit libraries/terminal event。谁先成功取得 commit token，谁就是最终 commit owner；重复调用只读取已提交结果。
 8. 标记 turnClosed=true，释放 provider/stream 引用和旧 callback gate，递增 generation。
 9. 最后才把 isLoading 置 false、发布 Idle 或明确 Error，允许下一次发送。
 
@@ -765,7 +765,7 @@ ChatServiceCore 的交互设计：
 （若有）、provider call ID（若有）、occurredAt/recordedAt、parentEventId、terminalState、
 failureCode、visibility、completeness 和 payload digest。原因顺序必须能证明：
 
-turn opened -> provider submitted -> chunk/tool observed -> cancel/failure -> commit -> terminal
+turn opened -> provider submitted -> chunk/tool observed -> cancel/failure -> commit -> libraries/terminal
 
 payload 只保存脱敏正文、思考、工具和错误事实；禁止 API key、Authorization、Cookie、密码、私钥、
 令牌和请求签名。用户停止与 Provider 失败必须使用不同 actor/failure code；审计记录失败本身时
@@ -775,48 +775,48 @@ payload 只保存脱敏正文、思考、工具和错误事实；禁止 API key�
 
 ### 首要实现文件
 
-- app/src/main/java/com/ai/assistance/operit/services/core/MessageProcessingDelegate.kt
-- app/src/main/java/com/ai/assistance/operit/services/core/MessageCoordinationDelegate.kt
-- app/src/main/java/com/ai/assistance/operit/services/core/ChatHistoryDelegate.kt
-- app/src/main/java/com/ai/assistance/operit/services/ChatServiceCore.kt
-- app/src/main/java/com/ai/assistance/operit/core/chat/AIMessageManager.kt
-- app/src/main/java/com/ai/assistance/operit/core/chat/AssistantTurnCancellation.kt
-- app/src/main/java/com/ai/assistance/operit/core/chat/AssistantReplayHistoryProjection.kt
+- apps/android/src/main/java/com/kiyori/platform/services/core/MessageProcessingDelegate.kt
+- apps/android/src/main/java/com/kiyori/platform/services/core/MessageCoordinationDelegate.kt
+- apps/android/src/main/java/com/kiyori/platform/services/core/ChatHistoryDelegate.kt
+- apps/android/src/main/java/com/kiyori/platform/services/ChatServiceCore.kt
+- apps/android/src/main/java/com/kiyori/runtime/chat/AIMessageManager.kt
+- apps/android/src/main/java/com/kiyori/runtime/chat/AssistantTurnCancellation.kt
+- apps/android/src/main/java/com/kiyori/runtime/chat/AssistantReplayHistoryProjection.kt
 - 新增的纯 Kotlin lifecycle owner/validator 文件（确有复杂度时才新增）
 
 ### 历史、Room 和 provider-private
 
-- app/src/main/java/com/ai/assistance/operit/data/model/ChatMessage.kt
-- app/src/main/java/com/ai/assistance/operit/data/model/MessageEntity.kt
-- app/src/main/java/com/ai/assistance/operit/data/model/MessageVariantEntity.kt
-- app/src/main/java/com/ai/assistance/operit/data/model/MessageProviderStateEntity.kt
-- app/src/main/java/com/ai/assistance/operit/data/model/ProviderExecutionEntity.kt
-- app/src/main/java/com/ai/assistance/operit/data/repository/ChatHistoryManager.kt
-- app/src/main/java/com/ai/assistance/operit/data/repository/ProviderExecutionRepository.kt
-- app/src/main/java/com/ai/assistance/operit/data/dao/MessageDao.kt
-- app/src/main/java/com/ai/assistance/operit/data/dao/MessageVariantDao.kt
-- app/src/main/java/com/ai/assistance/operit/data/db/AppDatabase.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/model/ChatMessage.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/model/MessageEntity.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/model/MessageVariantEntity.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/model/MessageProviderStateEntity.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/model/ProviderExecutionEntity.kt
+- apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt
+- apps/android/src/main/java/com/kiyori/data/repository/ProviderExecutionRepository.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/dao/MessageDao.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/dao/MessageVariantDao.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/data/db/AppDatabase.kt
 
 ### Provider 和执行链
 
-- app/src/main/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
-- app/src/main/java/com/ai/assistance/operit/api/chat/enhance/ConversationService.kt
-- app/src/main/java/com/ai/assistance/operit/api/chat/enhance/ConversationRoundManager.kt
-- app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
-- app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIResponsesProvider.kt
-- app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/DeepseekProvider.kt
-- app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/ClaudeProvider.kt
-- app/src/main/java/com/ai/assistance/operit/api/chat/llmprovider/GeminiProvider.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt
+- apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ConversationService.kt
+- apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ConversationRoundManager.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt
+- apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIResponsesProvider.kt
+- apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/DeepseekProvider.kt
+- apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/ClaudeProvider.kt
+- apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/GeminiProvider.kt
 - 其他继承 OpenAI/兼容层的 Provider 及其 capability/profile
 
 ### UI、审计和测试
 
-- app/src/main/java/com/ai/assistance/operit/ui/features/chat/viewmodel/ChatViewModel.kt
-- app/src/main/java/com/ai/assistance/operit/ui/features/chat/screens/AIChatScreen.kt
-- app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatScreenContent.kt
-- app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/ConversationDetailsScreen.kt
-- app/src/main/java/com/ai/assistance/operit/data/audit/ConversationAuditRepository.kt
-- 对应 app/src/test JVM、Room、MockWebServer、协程竞态和 provider contract 测试
+- apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt
+- apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt
+- apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenContent.kt
+- apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt
+- apps/android/src/main/java/com/kiyori/data/audit/ConversationAuditRepository.kt
+- 对应 apps/android/src/test JVM、Room、MockWebServer、协程竞态和 provider contract 测试
 - 若修改持久语义，同步更新职责对应的 CONTEXT.md/正式 docs；不把过程日志写进 README
 
 并发任务当前 dirty 的文件不属于上面实现清单，后续必须先隔离和审阅，不能顺手修复。
@@ -855,7 +855,7 @@ payload 只保存脱敏正文、思考、工具和错误事实；禁止 API key�
 - **Debug 构建**：`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 4m22s`，`235` 个任务中 `23 executed / 212 up-to-date`；唯一 launcher、脚本
   代理 runtime 和播放器 runtime packaging 任务通过。
-- **APK 审计**：`app/build/outputs/apk/debug/app-debug.apk` 写入时间为
+- **APK 审计**：`apps/android/build/outputs/apk/debug/app-debug.apk` 写入时间为
   `2026-09-03 14:20:20 +08:00`，大小 `496156261` bytes，SHA-256
   `1A3BE445364E9FD3E89AED5DD7301AC131C85AE7EEAC03D65EB5AC4FF8624490`。manifest 为
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`，唯一 launcher 为
@@ -887,7 +887,7 @@ payload 只保存脱敏正文、思考、工具和错误事实；禁止 API key�
 4. 任何 wire assistant 都满足 content 或合法 tool_calls 至少一个存在。
 5. 不生成假的 tool result、response ID、sequence、usage、完成事件或用户回答。
 6. 旧 turn 的 Job、Call、stream、callback 和 Compose collector 不能写入新 generation。
-7. 旧 turn 未完成 commit 前，发送 gate 不开放；terminal commit 重复执行幂等。
+7. 旧 turn 未完成 commit 前，发送 gate 不开放；libraries/terminal commit 重复执行幂等。
 8. 用户停止、生命周期取消、网络中断和 Provider 失败在 UI、provider execution 和 audit 中可区分。
 9. 普通 Chat Completions 和无证明的兼容 Responses 不重发提交未知的 POST。
 10. 官方 Responses 续接只使用同一 response ID、已知 sequence 和 capability 合同。

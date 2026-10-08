@@ -12,13 +12,13 @@ last_reviewed: 2026-07-14
 
 # 步骤 9：变体、调试边界、签名与版本身份
 
-[上一步：Feature 模块隔离](./08_feature_module_isolation.md) · [返回总计划](./index.md) · [下一步：调试接口注册与数据救援 Shell](./10_debug_interface_registry_and_data_rescue_shell.md)
+[上一步：Feature 模块隔离](08_feature_module_isolation.md) · [返回总计划](index.md) · [下一步：调试接口注册与数据救援 Shell](10_debug_interface_registry_and_data_rescue_shell.md)
 
 ## 旧实现情况
 
 - `clone` 和 `nightly` 同时承担调试、共存安装、签名和更新通道职责
 - `nightly` 最终使用 debug 签名
-- `versionCode` 与 `versionName` 固定在 `app/build.gradle.kts`
+- `versionCode` 与 `versionName` 固定在 `apps/android/build.gradle.kts`
 - APK 重命名依赖 AGP 内部类型 `BaseVariantOutputImpl`
 - prod、QA、full、lite 没有独立的 Gradle 维度
 - `ScriptExecutionReceiver`、ToolPkg 调试安装、刷新和 DSL dump receiver 位于主 Manifest，并且 `exported=true`
@@ -44,12 +44,12 @@ last_reviewed: 2026-07-14
 
 计划修改：
 
-- `app/build.gradle.kts`
+- `apps/android/build.gradle.kts`
 - 根 `build.gradle.kts`
-- `app/src/debug/`
-- `app/src/release/`
-- `app/src/qa/`
-- `app/src/prod/`
+- `apps/android/src/debug/`
+- `apps/android/src/release/`
+- `apps/android/src/qa/`
+- `apps/android/src/prod/`
 - full 与 lite 组合源码
 - 调试 receiver、调试 assets 与调试专属依赖
 - debug 与 release 的 Network Security Config

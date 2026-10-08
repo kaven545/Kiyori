@@ -25,10 +25,10 @@
 - 两个用户音源均 HTTP 200，脚本分别为 8662/3824 bytes，在无文件/网络权限的 Node 子进程中使用仓库 `lx_bridge.js` 初始化成功；父进程经既定代理提供有界网络桥，分别完成 `wy/320k` 地址解析。两份音频均返回 HTTP 206、1024 bytes、`audio/mpeg`，未下载整首。
 - 同一主机探测使用应用 EAPI 算法查询网易云返回 20 项；测试曲目为平台返回的“晴天(深情版) / Lucky小爱”，歌词 HTTP/业务码均 200，原文 970 字符，无翻译。它不是周杰伦原唱，验证时没有按同名冒充目标版本。
 - 音源脚本 SHA-256：`944c47e9af28d82ca2068de287f73110284662490dad402b947499532bff5679`（源 1）；`00e7e5ad0c91dbd0c4fdf974166481251a0bd125bdc6908b62c8de185b95a40d`（源 2）。测试链接与密钥未进入 Git，临时凭据文件已删除。
-- 正式开发准备 PASS；文档以起点 SHA 检查，542 文件、0 问题。完整架构及最终树复核 PASS；22 文件精确允许清单完成凭据/产物/符号链接审计，terminal gitlink 不变。
+- 正式开发准备 PASS；文档以起点 SHA 检查，542 文件、0 问题。完整架构及最终树复核 PASS；22 文件精确允许清单完成凭据/产物/符号链接审计，libraries/terminal gitlink 不变。
 - 主机协议探测不代表 Android QuickJS/isolatedProcess、后台焦点、通知、视频切换或实际出声验收。未操作设备，未执行 Release、完整 Lint 或远端 CI。
 - 最终串行 `:app:assembleDebug --no-daemon --console=plain`：6m 5s 成功，239 任务 / 27 执行；单 launcher、脚本代理运行时与播放器运行时包体验证均通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，588,968,074 字节，生成于 19:01:15；SHA-256 `ef30ffbc6a07e9568df2a000408542406e44d10ac6902d022e75fd0465ddaa84`。V2 签名、16 KiB zipalign 通过；预置 `music.js` 与源码资产逐字节一致，DEX 包含能力桥、引用表及 `music_library` 注册标识。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，588,968,074 字节，生成于 19:01:15；SHA-256 `ef30ffbc6a07e9568df2a000408542406e44d10ac6902d022e75fd0465ddaa84`。V2 签名、16 KiB zipalign 通过；预置 `music.js` 与源码资产逐字节一致，DEX 包含能力桥、引用表及 `music_library` 注册标识。
 - 保留既有 Gradle 10 弃用提示；本轮未新增依赖或放宽架构边界。
 
 ## 第十七轮：下载与本地歌曲统一（2026-09-29）
@@ -112,9 +112,9 @@
 - `.venv/Scripts/python.exe -B -m unittest ci.test.test_architecture_boundaries`：116 项通过；完整架构边界检查 PASS。
 - `check_formal_readiness.py --repository . --require-main` PASS；`check_documentation.py --base 8d6b65f6cf0a37517bea0f78b6ccf74909daa5ce`：542 文件、0 问题。
 - 最终串行 `:app:assembleDebug --no-daemon --console=plain`：5m 15s 成功，239 任务 / 27 执行。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，588,968,004 字节，生成于 16:18:51；`com.kiyori / 45 / 0.1.0`，minSdk 26 / targetSdk 36，V2 签名及 16 KiB zipalign 通过。
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，588,968,004 字节，生成于 16:18:51；`com.kiyori / 45 / 0.1.0`，minSdk 26 / targetSdk 36，V2 签名及 16 KiB zipalign 通过。
 - SHA-256：`56c7abb6ca684a632368ca5771bfd747c4663daea5db5724339a03df9c16fbdc`。
-- 精确交付 13 文件，不含 APK、私有报告、work 日志或 terminal gitlink；新鲜克隆与最终远端 ref 在候选提交形成后核验。
+- 精确交付 13 文件，不含 APK、私有报告、work 日志或 libraries/terminal gitlink；新鲜克隆与最终远端 ref 在候选提交形成后核验。
 - 未执行设备安装/现场复测、Release、完整 Lint 或远端 CI；搜索编辑/无痕开关、窄屏/大字号及新底栏三按钮仍待现场验收。
 
 ## 第十四轮：截图对齐与歌词中线交互（2026-09-29）
@@ -253,7 +253,7 @@ MusicDownloadModal 与 musicSdk，以及浏览器历史/下载的共享三态底
 
 2026-09-26 用户批准代码实施，并将默认入口从软件首页改到工具箱。保留五个底栏和现有首页布局；同日追加授权最终构建后提交推送本阶段全部变更。不操作设备、不访问账号或云端写接口。
 
-基线：Kiyori `main` / `5f59529b49ac987a9e4f51a2aac79d887b5753b2`，LX `main` / `e8c7ec1417a1bd5d302964903973f70cc1fd97e8`。实施起点工作区均干净；续接时保留同一任务的未提交改动。2026-09-26 已执行 `git fetch --prune origin`，起点相对 `origin/main` 为 `0 / 0`，`terminal` 无改动。
+基线：Kiyori `main` / `5f59529b49ac987a9e4f51a2aac79d887b5753b2`，LX `main` / `e8c7ec1417a1bd5d302964903973f70cc1fd97e8`。实施起点工作区均干净；续接时保留同一任务的未提交改动。2026-09-26 已执行 `git fetch --prune origin`，起点相对 `origin/main` 为 `0 / 0`，`libraries/terminal` 无改动。
 
 ## 阶段
 
@@ -297,7 +297,7 @@ MusicDownloadModal 与 musicSdk，以及浏览器历史/下载的共享三态底
   2026-09-29 00:33（Asia/Shanghai）APK 为 596,577,691 字节，`com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36。
   V2 签名、16 KiB zipalign、新设置/后处理 DEX、原桥一致性与私有输入排除检查通过；旧导入确认文案不存在。
   SHA-256：`f9d83eeef305212e6bfc2d3bae5c7400041e3114c65740f3629fa9dc9539bce2`。
-  无 Lint、Release、远端 CI 或设备操作；本轮精确范围 19 文件，terminal gitlink 保持原值。
+  无 Lint、Release、远端 CI 或设备操作；本轮精确范围 19 文件，libraries/terminal gitlink 保持原值。
 
 ### 2026-09-28 第十轮：音源导入与搜索空间修复
 
@@ -369,10 +369,10 @@ TalkBack 与真实音源播放须现场验收。无账号/云写、设备或发�
   经 ffprobe 确认为 MP3 / 44100 Hz / 双声道。不将声明音质等同于全部曲目实际音质保证。
   五平台歌曲搜索、网易三类目录、其他平台歌单搜索/详情取得当前响应；酷我单引号对象以 JSONObject
   的数据解析测试覆盖。未将 Node VM/公开 HTTP 结果写成 Android QuickJS、代理或设备播放验收。
-- 起点五文件改动已逐项审阅并保留，由用户本次“全部提交推送”授权纳入交付；参考仓库与 terminal
+- 起点五文件改动已逐项审阅并保留，由用户本次“全部提交推送”授权纳入交付；参考仓库与 libraries/terminal
   均未修改。设备键盘动画、深浅色、大字体、横屏、TalkBack、实际音源隔离/播放仍为 `verification_pending`。
 - 最终 Debug：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，1m39s、239 任务
-  （26 执行）；`app/build/outputs/apk/debug/app-debug.apk` 为 596,577,691 字节，22:44:22 生成。
+  （26 执行）；`apps/android/build/outputs/apk/debug/app-debug.apk` 为 596,577,691 字节，22:44:22 生成。
   `com.kiyori / 45 / 0.1.0`，minSdk 26、targetSdk 36；V2 签名与 16KB zipalign 通过，DEX 存在
   MusicCatalogSearch、MusicSearchUiKt、MusicSourceProtocolKt，APK 归属 NOTICE 与源码一致。
   SHA-256：`ce692d49e622d7e3e871ee43d7fb00cdda8bbbfa3aee0e2f0febcc7a23003521`。
@@ -489,7 +489,7 @@ APK 2026-09-28 14:53:44、588,977,898 字节，SHA-256
 v2 签名、16 KB zipalign、新投影/恢复策略 DEX 符号通过。
 SHA-256：`5a078bfb77bbcdd5bf1f022245053e556eab6db3cccfa58b5a6067fe282bda09`。
 文档 542 文件、0 问题；保留现有 Gradle 弃用提示及一处冗余安全调用警告，均不影响构建。
-本轮精确范围 8 文件，未改 terminal、音源桥或平台网络接口；未运行 Lint、Release 或设备操作。
+本轮精确范围 8 文件，未改 libraries/terminal、音源桥或平台网络接口；未运行 Lint、Release 或设备操作。
 
 ### 2026-09-28 第三轮：列表管理与队列操作
 
@@ -519,7 +519,7 @@ SHA-256：`5a078bfb77bbcdd5bf1f022245053e556eab6db3cccfa58b5a6067fe282bda09`。
 | APK | 2026-09-28 14:02:28，588,977,898 字节；com.kiyori / 45 / 0.1.0；v2 签名、16 KB zipalign、DEX 新策略/工具栏/重排符号通过 |
 
 APK SHA-256：`2ceed3c0896ed86d04bdebde461ab7d283f89b74059f5306cdda8c0442b02dd8`。
-本轮范围 11 文件；terminal、网络平台接口和音源桥未改，不重跑上一轮真实联网证据。
+本轮范围 11 文件；libraries/terminal、网络平台接口和音源桥未改，不重跑上一轮真实联网证据。
 未安装设备或运行 Lint/Release；多选触控、排序大列表性能、实际队列重排仍需现场验收。
 新鲜克隆、候选链接与远端提交一致性由本轮交付报告核验。
 
@@ -557,7 +557,7 @@ APK SHA-256：`2ceed3c0896ed86d04bdebde461ab7d283f89b74059f5306cdda8c0442b02dd8`
 
 APK SHA-256：`030b558525ec777764b0ba7cdeaf82a19dcc33da57d7520c23c6ea29f39f1a88`。
 本轮没有重新声称上一轮五平台联网测试为新证据；未执行设备安装、视觉/手势/实播、Lint 或 Release。
-提交范围 19 文件，固定 terminal gitlink 不变；work 日志、脚本、音频和 APK 不入库。
+提交范围 19 文件，固定 libraries/terminal gitlink 不变；work 日志、脚本、音频和 APK 不入库。
 候选提交的新鲜克隆、链接与最终远端 ref 由交付报告核验。
 
 ### 2026-09-28 完整音乐工作台计划
@@ -616,13 +616,13 @@ QQ/酷狗/酷我各 4,317,292 字节，咪咕 4,317,311 字节。此为 Node VM 
 | 架构与正式准备 | 项目 `.venv` 执行 `check_architecture_boundaries.py --require-main`、`check_formal_readiness.py --require-main`：PASS |
 | 文档 | `check_documentation.py --base 443db4fec54e8438c23ef69d996e345e2027ec83`：542 文件、0 问题；目录仅新增音乐指南入口 |
 | 最终 Debug | `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，1m 37s，239 任务，32 执行 |
-| APK | `app/build/outputs/apk/debug/app-debug.apk`，588,977,898 字节，2026-09-28 12:28:44；com.kiyori / 45 / 0.1.0，minSdk 26、targetSdk 36 |
+| APK | `apps/android/build/outputs/apk/debug/app-debug.apk`，588,977,898 字节，2026-09-28 12:28:44；com.kiyori / 45 / 0.1.0，minSdk 26、targetSdk 36 |
 | 包体 | `aapt` 确认非导出 `:music_script` isolatedProcess；`apksigner verify --verbose` v2 有效；`zipalign -c -P 16 4` 通过，QuickJS 三个 PT_LOAD 为 16384；桥及归属许可证与源码一致 |
 | 真实音频样本 | 五份 `ffprobe` 均成功，MP3 / 44100 Hz / 双声道，时长约 269.75–278.96 秒；仅说明音频有效，不代表 Android 实播 |
 
 APK SHA-256：`ae4a4e214c556ae30bab68dc6ab3ec2d89241761997d7639bfde80d151609203`。
 未执行 Lint、Release、设备安装/实播、账号云写或远端 CI；Gradle 10 弃用提示仍为现有工程提示。
-提交前父仓库与 origin/main 均在起点，terminal 干净；最终精确审计 42 文件，未混入私有脚本、音源密钥、
+提交前父仓库与 origin/main 均在起点，libraries/terminal 干净；最终精确审计 42 文件，未混入私有脚本、音源密钥、
 测试下载音频或 work 日志。新鲜克隆针对候选提交执行，Git 最终 ref 由交付报告核验。
 首次推送被 GitHub 以 PAT 缺少 workflow scope 拒绝；撤回可选 PR Check 接线，保留测试文件与本地证据，
 不修改凭据权限。生产代码和 APK 不受这次交付范围调整影响。
@@ -670,7 +670,7 @@ APK SHA-256：`ae4a4e214c556ae30bab68dc6ab3ec2d89241761997d7639bfde80d151609203`
 | 文档 | `check_documentation.py --repository . --base 5f59529b49ac987a9e4f51a2aac79d887b5753b2`：541 文件、0 问题；已生成并审阅目录的最小差异 |
 | 正式准备 | `check_formal_readiness.py --repository . --require-main`：PASS；项目 `.venv` 执行 |
 | 最终构建 | `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，59s，239 个任务（23 执行、216 up-to-date）；包含 launcher、script proxy、player runtime 包体检查 |
-| APK 元数据 | `app/build/outputs/apk/debug/app-debug.apk`，588,977,682 字节，2026-09-26 23:23:39；`com.kiyori` / 45 / 0.1.0，minSdk 26、targetSdk 36；媒体服务非导出且声明 mediaPlayback 类型 |
+| APK 元数据 | `apps/android/build/outputs/apk/debug/app-debug.apk`，588,977,682 字节，2026-09-26 23:23:39；`com.kiyori` / 45 / 0.1.0，minSdk 26、targetSdk 36；媒体服务非导出且声明 mediaPlayback 类型 |
 | APK 签名与布局 | `aapt dump badging/xmltree`、`apksigner verify --verbose --print-certs`、`zipalign -c -P 16 -v 4` 通过；v2 签名有效，68 个 ARM64 共享库与 shell launcher 的 ELF PT_LOAD 均至少 16 KB，库 basename 无重复 |
 
 APK SHA-256：`2ed074a66218adbf301304b98d1feb5a7fe6e9cff41b1bb58e04bfafb3524e4b`。

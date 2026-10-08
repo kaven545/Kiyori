@@ -137,7 +137,7 @@ baseline: c036a03e
 - 定向 `KiyoriSettingsPagesTest` `18/18` 与 `compileDebugKotlin` 同一命令在 `1m 13s` 内成功；AI 设置变更
   Kotlin 文件无 `Toast` / `CustomScaffold`，根级 `OPEN_PERSONA_GENERATION` 无引用。
 - Debug 构建 `BUILD SUCCESSFUL in 2m 45s`，`232` 个任务中 `22` 个 executed、`210` 个
-  up-to-date；APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`472726918` bytes；
+  up-to-date；APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`472726918` bytes；
   构建主机记录的产物时间为 `2026-08-21 07:05:48 +08:00`，仅用于产物识别，不用于判定当前
   会话日期；SHA-256 为
   `E8908268C207EF71FF397947DB2C7C8DF9D2531B55E1EF6FE90B70681E4F27FA`。
@@ -205,7 +205,7 @@ Settings Surface、来源会话与唯一状态 owner 合同继续有效。
 - 最终 `:app:assembleDebug --no-daemon --console=plain` 在 `1m 48s` 内通过，
   `232` 个任务中 `22 executed / 210 up-to-date`；`verifySingleDebugLauncher` 与
   `verifyDebugPlayerRuntimePackaging` 通过。
-- `app/build/outputs/apk/debug/app-debug.apk` 写入于
+- `apps/android/build/outputs/apk/debug/app-debug.apk` 写入于
   `2026-08-21 01:20:27 +08:00`，大小 `472649202` bytes，SHA-256
   `CCBBE04F74981189BF47BFEEBA158E4411BC983972D1E072BC088487D604E237`；
   `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 launcher、仅 `arm64-v8a`、
@@ -226,7 +226,7 @@ Settings Surface、来源会话与唯一状态 owner 合同继续有效。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 为
   `BUILD SUCCESSFUL in 47s`，`232` 个任务中 `22 executed / 210 up-to-date`；
   `verifySingleDebugLauncher` 与 `verifyDebugPlayerRuntimePackaging` 通过。
-- 最终 `app/build/outputs/apk/debug/app-debug.apk` 写入于
+- 最终 `apps/android/build/outputs/apk/debug/app-debug.apk` 写入于
   `2026-08-21 02:11:54 +08:00`，大小 `472649202` bytes，SHA-256
   `3CDD831C5471E9755D67D759EDAE6D3FBA431CF5A4696C1DDCC2E772FC6C34D4`；
   `com.kiyori / 45 / 0.1.0 / 26 / 34 / 37`，唯一 Launcher、仅 `arm64-v8a`、
@@ -327,7 +327,7 @@ Kiyori Settings Surface 的折叠标题、分组说明、圆角卡片、双行�
 7. [DONE] 串行执行定向 JVM/Kotlin 编译、`check_formal_readiness.py --require-main`、
    必要 architecture/Markdown/资源检查、`git diff --check`。
 8. [DONE] 串行执行 `./gradlew :app:assembleDebug --no-daemon --console=plain`，核验
-   `app/build/outputs/apk/debug/app-debug.apk` 的身份、时间、大小、哈希、签名、对齐和 native
+   `apps/android/build/outputs/apk/debug/app-debug.apk` 的身份、时间、大小、哈希、签名、对齐和 native
    产物。
 9. [DONE] 精确审计候选树、敏感内容、构建产物、子模块和远端竞争；交付提交与远端状态以 Git
    历史和本轮最终报告为准。
@@ -357,7 +357,7 @@ Kiyori Settings Surface 的折叠标题、分组说明、圆角卡片、双行�
   旧语音根/旧首页色板零引用和 `git diff --check` 已通过。
 - `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 49s`，`232` 个任务；
   `verifySingleDebugLauncher` 与 `verifyDebugPlayerRuntimePackaging` 通过。
-- 最终 Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`472649202` bytes，SHA-256
+- 最终 Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`472649202` bytes，SHA-256
   `6F8255D7D7A35D29012F30E06A2C109375DD7CF71E81B1E63CBD90C143AE2640`；包名 `com.kiyori`，
   版本 `0.1.0 (45)`，minSdk `26`、targetSdk `34`、compileSdk `37`，唯一 launcher 为
   `com.ai.assistance.operit.ui.main.MainActivity`。
@@ -469,7 +469,7 @@ AI 包管理、脚本包、ToolPkg、插件市场或 AI 抽屉路由；小程序
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 在 `94.6s` 内完成，
   `233` 个任务，`BUILD SUCCESSFUL`
 - Debug APK：
-  `app/build/outputs/apk/debug/app-debug.apk`，`482597235` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，`482597235` bytes，SHA-256
   `B69DBAD0C2A69733D67759F54FF9DE68A55BE83C78D012D9A72108405A406315`
 - APK 为 `com.kiyori`、`45 / 0.1.0`、min 26、target 34、`arm64-v8a`；Android Debug v2
   签名与 `zipalign -c -P 16 -v 4` 验证通过
@@ -503,7 +503,7 @@ AI 包管理、脚本包、ToolPkg、插件市场或 AI 抽屉路由；小程序
   `check_formal_readiness.py --require-main`、最终 package 状态的 Kotlin 编译和
   `git diff --check` 通过；设备首帧、授权动作和系统页返回仍保持 `verification_pending`
 - 规定 Debug 构建为 `BUILD SUCCESSFUL in 2m 2s`；最终 APK 为
-  `app/build/outputs/apk/debug/app-debug.apk`，`472553854` bytes，SHA-256
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，`472553854` bytes，SHA-256
   `8C08C8D7150BBDB56EE1018BFE1C24FDB07C70F453A3F0AB9ABA74DF267A87E1`，
   包/版本/SDK、唯一 launcher、arm64-only、Android Debug V2 单 signer 与 16 KB ZIP 对齐通过
 - 未安装或操作设备；真实点击、逐级 Back 与浅深主题视觉保持 `verification_pending`

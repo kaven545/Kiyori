@@ -307,14 +307,14 @@ process death 的异常只内嵌有界诊断摘录；完整的有界日志文件
 
 ## 相关文件
 
-- `examples/ffmpeg.ts`
-- `examples/types/ffmpeg.d.ts`
-- `examples/types/results.d.ts`
-- `examples/types/index.d.ts`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/FFmpegConversionContract.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/FFmpegToolResultContract.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/StandardFFmpegProbeTool.kt`
-- `app/src/main/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeMediaInformationParser.kt`
-- `app/src/main/java/com/ai/assistance/operit/util/AtomicFileCommit.kt`
+- `extensions/ffmpeg.ts`
+- `extensions/types/ffmpeg.d.ts`
+- `extensions/types/results.d.ts`
+- `extensions/types/index.d.ts`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/FFmpegConversionContract.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/FFmpegToolResultContract.kt`
+- `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardFFmpegProbeTool.kt`
+- `apps/android/src/compatibility/java/com/ai/assistance/operit/core/ffmpeg/runtime/FFmpegRuntimeMediaInformationParser.kt`
+- `apps/android/src/main/java/com/kiyori/platform/util/AtomicFileCommit.kt`
 - [FFmpeg 架构与开发指南](../dev-core/FFMPEG_ARCHITECTURE.md)
 - [Player native stack](../dev-core/PLAYER_NATIVE_STACK.md)

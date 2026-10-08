@@ -13,11 +13,11 @@ from pathlib import Path
 
 EXPECTED_TERMINAL_URL = "https://github.com/Kiyori-CN/KiyoriTerminalCore.git"
 EXPECTED_NATIVE_SOURCE_PINS = {
-    Path("llama/CMakeLists.txt"): (
+    Path("libraries/llama/CMakeLists.txt"): (
         "https://github.com/ggml-org/llama.cpp.git",
         "885c5bbe8e04dc78db25beb911a2715312ad7b54",
     ),
-    Path("mnn/CMakeLists.txt"): (
+    Path("libraries/mnn/CMakeLists.txt"): (
         "https://github.com/alibaba/MNN.git",
         "ea44a3ebd5dd6348eea501047b17c43aa3ecccb6",
     ),
@@ -29,17 +29,17 @@ FORBIDDEN_RUNTIME_URLS = (
 # 归属说明允许原项目名称，但不能让整份页面绕过产品品牌和业务 URL 检查。
 # 只屏蔽已审阅的完整语句；额外拼接、改变用途或相邻业务代码仍按普通源码检查。
 LEGAL_ATTRIBUTION_LINES = {
-    Path("app/src/main/java/com/ai/assistance/operit/ui/features/about/screens/OpenSourceLicenses.kt"): frozenset({
+    Path("apps/android/src/main/java/com/kiyori/feature/about/screens/OpenSourceLicenses.kt"): frozenset({
         'OpenSourceLibrary("Operit", "Kiyori 继续开发所基于的上游应用源码", "LGPL-3.0-only", "https://github.com/AAswordman/Operit"),',
         'OpenSourceLibrary("OperitTerminal", "Operit 与 Kiyori 集成的 Android Ubuntu 终端项目", "GPL-3.0", "https://github.com/AAswordman/OperitTerminal"),',
     }),
-    Path("app/src/main/java/com/ai/assistance/operit/ui/features/about/screens/KiyoriOpenSourceLicensesPage.kt"): frozenset({
+    Path("apps/android/src/main/java/com/kiyori/feature/about/screens/KiyoriOpenSourceLicensesPage.kt"): frozenset({
         '"OperitTerminal" -> "Android Ubuntu 终端与 Operit 的集成项目"',
     }),
 }
 RUNTIME_ARTIFACT_PATTERNS = (
     ".gradle/",
-    "app/build/",
+    "apps/android/build/",
     "build/",
     "node_modules/",
     ".venv/",
@@ -75,16 +75,16 @@ def check_git_identity(root: Path, errors: list[str], require_main: bool) -> Non
     if not re.search(r'rootProject\.name\s*=\s*"Kiyori"', settings):
         errors.append("settings.gradle.kts must define rootProject.name = Kiyori")
 
-    app_build_path = root / "app" / "build.gradle.kts"
+    app_build_path = root / "apps/android" / 'build.gradle.kts'
     app_build = app_build_path.read_text(encoding="utf-8")
     if not re.search(r'applicationId\s*=\s*"com\.kiyori\.android"', app_build):
-        errors.append("app/build.gradle.kts must use applicationId com.kiyori.android")
+        errors.append("apps/android/build.gradle.kts must use applicationId com.kiyori.android")
     version_code = re.search(r"versionCode\s*=\s*(\d+)", app_build)
     if version_code is None or int(version_code.group(1)) <= 0:
-        errors.append("app/build.gradle.kts must define a positive versionCode")
+        errors.append("apps/android/build.gradle.kts must define a positive versionCode")
     version_name = re.search(r'versionName\s*=\s*"([^"]+)"', app_build)
     if version_name is None or not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version_name.group(1)):
-        errors.append("app/build.gradle.kts must define a semantic versionName")
+        errors.append("apps/android/build.gradle.kts must define a semantic versionName")
 
 
 def check_submodule(root: Path, errors: list[str]) -> None:
@@ -93,9 +93,11 @@ def check_submodule(root: Path, errors: list[str]) -> None:
     if configured_url != EXPECTED_TERMINAL_URL:
         errors.append(f"terminal submodule URL must be {EXPECTED_TERMINAL_URL}, found {configured_url or 'missing'}")
 
-    tree_entry = git(root, "ls-tree", "HEAD", "terminal").strip()
+    # Validate the candidate gitlink even when a directory move is staged before commit.
+    terminal_path = git(root, "config", "--file", str(gitmodules), "--get", "submodule.terminal.path").strip()
+    tree_entry = git(root, "ls-files", "--stage", "--", terminal_path).strip()
     if not tree_entry.startswith("160000 "):
-        errors.append("HEAD must contain a gitlink for terminal")
+        errors.append("candidate must contain a terminal gitlink")
 
 
 def check_package_metadata(root: Path, errors: list[str]) -> None:
@@ -121,7 +123,7 @@ def mask_legal_attribution(path: Path, text: str) -> str:
 
 def check_visible_branding(root: Path, errors: list[str]) -> None:
     visible_tokens = ("OperitTerminal", "Operit Terminal", "Operit终端")
-    resource_root = root / "app" / "src" / "main" / "res"
+    resource_root = root / "apps/android" / "src" / "main" / "res"
     for path in sorted(resource_root.glob("values*/strings.xml")):
         try:
             document = ET.parse(path)
@@ -136,7 +138,7 @@ def check_visible_branding(root: Path, errors: list[str]) -> None:
                         f"{path.relative_to(root)}:{getattr(element, 'sourceline', '?')} contains visible legacy brand {token}"
                     )
 
-    source_root = root / "app" / "src" / "main" / "java"
+    source_root = root / "apps/android" / "src" / "main" / "java"
     for path in sorted(source_root.rglob("*.kt")):
         text = mask_legal_attribution(path.relative_to(root), path.read_text(encoding="utf-8"))
         for token in visible_tokens:
@@ -147,7 +149,7 @@ def check_visible_branding(root: Path, errors: list[str]) -> None:
 
     terminal_output = (
         root
-        / "terminal"
+        / "libraries/terminal"
         / "src"
         / "main"
         / "java"
@@ -181,7 +183,7 @@ def check_visible_branding(root: Path, errors: list[str]) -> None:
 
 
 def check_runtime_urls(root: Path, errors: list[str]) -> None:
-    runtime_root = root / "app" / "src" / "main"
+    runtime_root = root / "apps/android" / "src" / "main"
     for path in sorted(runtime_root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in {".kt", ".java", ".xml", ".json"}:
             continue
@@ -198,10 +200,12 @@ def check_runtime_urls(root: Path, errors: list[str]) -> None:
 def check_tracked_artifacts(root: Path, errors: list[str]) -> None:
     tracked = git(root, "ls-files", "-z").split("\0")
     for path in (value for value in tracked if value):
+        if not (root / path).exists():
+            continue
         normalized = path.replace("\\", "/")
         if "__pycache__" in normalized.split("/") or normalized.endswith((".pyc", ".pyo")):
             errors.append(f"tracked Python bytecode: {path}")
-        if normalized.endswith(".aab") or (normalized.endswith(".apk") and not normalized.startswith("app/src/main/assets/")):
+        if normalized.endswith(".aab") or (normalized.endswith(".apk") and not normalized.startswith("apps/android/src/main/assets/")):
             errors.append(f"tracked build artifact: {path}")
         if normalized.startswith("work/"):
             errors.append(f"tracked workspace checkpoint: {path}")
@@ -214,8 +218,8 @@ def check_tracked_artifacts(root: Path, errors: list[str]) -> None:
 
 def check_generated_native_inputs(root: Path, errors: list[str]) -> None:
     forbidden_prebuilt_inputs = (
-        root / "app/src/main/assets/operit_shell_exec",
-        root / "terminal/src/main/jniLibs/arm64-v8a/libsudo.so",
+        root / "apps/android/src/main/assets/operit_shell_exec",
+        root / "libraries/terminal/src/main/jniLibs/arm64-v8a/libsudo.so",
     )
     for path in forbidden_prebuilt_inputs:
         if path.exists():
@@ -224,7 +228,7 @@ def check_generated_native_inputs(root: Path, errors: list[str]) -> None:
             )
 
     required_markers = {
-        root / "app/build.gradle.kts": (
+        root / 'apps/android/build.gradle.kts': (
             "import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask",
             'layout.buildDirectory.dir("generated/shellIdentityLauncherAssets")',
             "assets.addGeneratedSourceDirectory(buildShellIdentityLauncher)",
@@ -253,7 +257,7 @@ def check_generated_native_inputs(root: Path, errors: list[str]) -> None:
             "-DANDROID_ABI=arm64-v8a",
             "-DANDROID_PLATFORM=android-26",
         ),
-        root / "terminal/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt": (
+        root / "libraries/terminal/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt": (
             "installSudoShim",
             "Files.deleteIfExists(sudoFile.toPath())",
             "#!/system/bin/sh",
@@ -292,7 +296,7 @@ def check_native_source_pins(root: Path, errors: list[str]) -> None:
 def check_ssh_secret_transport(root: Path, errors: list[str]) -> None:
     path = (
         root
-        / "terminal"
+        / "libraries/terminal"
         / "src"
         / "main"
         / "java"
@@ -336,14 +340,14 @@ def check_ssh_secret_transport(root: Path, errors: list[str]) -> None:
 
 
 def check_ci_android_toolchain(root: Path, errors: list[str]) -> None:
-    app_build_path = root / "app/build.gradle.kts"
+    app_build_path = root / 'apps/android/build.gradle.kts'
     if not app_build_path.is_file():
-        errors.append("app/build.gradle.kts is missing")
+        errors.append("apps/android/build.gradle.kts is missing")
         return
     app_build = app_build_path.read_text(encoding="utf-8")
     compile_sdk_match = re.search(r"\bcompileSdk\s*=\s*(\d+)", app_build)
     if compile_sdk_match is None:
-        errors.append("app/build.gradle.kts must define compileSdk")
+        errors.append("apps/android/build.gradle.kts must define compileSdk")
         return
 
     expected_platform = f"platforms;android-{compile_sdk_match.group(1)}"

@@ -43,7 +43,7 @@ Upstream baseline: 0921f749a087c4a52a2202abdf32491ae335dd41
 Scope: Application 文件纯移动、package、Manifest、Lint path、机器 snapshot
 Non-goals: 启动逻辑抽取、Operit integration 清理、MainActivity/OperitApp/UI/data/native/namespace
 Source paths: 本文“精确文件清单”
-Target paths: app/src/main/java/com/kiyori/app/KiyoriApplication.kt
+Target paths: apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt
 Rename map: old Application FQCN -> com.kiyori.app.KiyoriApplication
 Stable contracts touched: Manifest Application class；无数据、协议、IPC 或 native 变化
 State owners: 唯一 KiyoriApplication、M-02 platform contract 和原初始化 owner 不变
@@ -81,8 +81,8 @@ M-03 开始前，Application 有 42 个显式 `com.ai.assistance.operit` import�
 
 | 操作 | 路径 |
 | --- | --- |
-| 删除旧路径 | `app/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt` |
-| 新增新路径 | `app/src/main/java/com/kiyori/app/KiyoriApplication.kt` |
+| 删除旧路径 | `apps/android/src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt` |
+| 新增新路径 | `apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt` |
 | 修改 package | `com.ai.assistance.operit.core.application` -> `com.kiyori.app` |
 | 修改 Manifest | `.core.application.KiyoriApplication` -> `com.kiyori.app.KiyoriApplication` |
 
@@ -137,7 +137,7 @@ ARCH018 同步锁定该值；以上历史哈希继续说明每次功能性变化
 
 ### Lint baseline
 
-`app/lint-baseline.xml` 只有 6 个 location file 路径改变：
+`apps/android/lint-baseline.xml` 只有 6 个 location file 路径改变：
 
 ```text
 src/main/java/com/ai/assistance/operit/core/application/KiyoriApplication.kt
@@ -169,7 +169,7 @@ ARCH018 现在锁定这个当前状态，同时保留本文对 M-03 当时 6 条
 - `config/architecture/package-ownership.toml`
 - `config/architecture/manifest-components.txt`
 - `config/architecture/manifest-structure-hashes.txt`
-- `config/architecture/m03-application-operit-imports.txt`
+- `config/architecture/m03-application-runtime-imports.txt`
 - `config/architecture/m03-application-normalized-sha256.txt`
 - `ci/script/check_architecture_boundaries.py`
 - `ci/test/test_architecture_boundaries.py`
@@ -204,7 +204,7 @@ E4345BF5CF33FA33AFA0A7F3B69DC9E2092EE0406C1354985EA9D7BA683F96D1
 - `MainActivity`、`OperitApp`、主题、Browser、Player、设置、数据与备份实现
 - Gradle namespace、application ID、version 或依赖
 - WorkManager、AIDL、JNI、native、序列化和 persistence contract
-- terminal 内容与 gitlink
+- libraries/terminal 内容与 gitlink
 - 手机、模拟器或 ADB
 
 ## 实施顺序
@@ -228,7 +228,7 @@ E4345BF5CF33FA33AFA0A7F3B69DC9E2092EE0406C1354985EA9D7BA683F96D1
 - 需要旧包兼容 shim、第二 Application 或运行时 fallback
 - Manifest 除 Application class 外发生语义变化
 - Lint baseline 除 6 个 file path 外发生变化
-- namespace、数据、协议、WorkManager、AIDL、JNI、native 或 terminal 漂移
+- namespace、数据、协议、WorkManager、AIDL、JNI、native 或 libraries/terminal 漂移
 - `:crash`、`:repair`、`:player` 进程合同变化
 - architecture、formal、测试、构建或 APK 审计失败
 
@@ -248,7 +248,7 @@ E4345BF5CF33FA33AFA0A7F3B69DC9E2092EE0406C1354985EA9D7BA683F96D1
 - `:app:assembleDebug`：PASS，233 tasks，28 executed、205 up-to-date。
 - `verifyDebugPlayerRuntimePackaging`：PASS。
 - APK：
-  - 路径：`app/build/outputs/apk/debug/app-debug.apk`
+  - 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
   - 大小：469184988 bytes
   - SHA-256：`244519AE6087C89E21A5D0682D4E66AACE2EE3E0339C2E6C2AF176DAE117A143`
   - package：`com.kiyori`

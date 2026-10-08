@@ -240,25 +240,30 @@ def git(repository: Path, *args: str) -> str:
 
 class ArchitectureBoundaryTest(unittest.TestCase):
     def write_m02_contract_layout(self, root: Path) -> None:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         files = {
-            "app/src/main/java/com/kiyori/platform/android/ApplicationContextAccess.kt": (
+            'apps/android/src/main/java/com/kiyori/platform/android/ApplicationContextAccess.kt': (
                 "package com.kiyori.platform.android\n"
                 "object ApplicationContextAccess\n"
             ),
-            "app/src/main/java/com/kiyori/platform/lifecycle/ApplicationStartupTime.kt": (
+            'apps/android/src/main/java/com/kiyori/platform/lifecycle/ApplicationStartupTime.kt': (
                 "package com.kiyori.platform.lifecycle\n"
                 "object ApplicationStartupTime\n"
             ),
-            "app/src/main/java/com/kiyori/platform/lifecycle/MainApplicationInitialization.kt": (
+            'apps/android/src/main/java/com/kiyori/platform/lifecycle/MainApplicationInitialization.kt': (
                 "package com.kiyori.platform.lifecycle\n"
                 "interface MainApplicationInitialization\n"
             ),
-            "app/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt": (
+            'apps/android/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt': (
                 "package com.kiyori.platform.serialization\n"
                 "object ApplicationJson\n"
             ),
             M01_NEW_PATH: (
-                "package com.ai.assistance.operit.core.application\n"
+                "package com.kiyori.runtime.application\n"
                 "class KiyoriApplication : MainApplicationInitialization {\n"
                 "    fun onCreate() {\n"
                 "        ApplicationStartupTime.recordForProcess(1L)\n"
@@ -276,17 +281,22 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             path.write_text(content, encoding="utf-8")
 
     def write_m03_move_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         application = root / M03_APPLICATION_PATH
         application.parent.mkdir(parents=True, exist_ok=True)
         application.write_text(
             "package com.kiyori.app\n\n"
             "import com.ai.assistance.operit.BuildConfig\n"
-            "import com.ai.assistance.operit.util.AppLogger\n\n"
+            "import com.kiyori.platform.util.AppLogger\n\n"
             "class KiyoriApplication\n",
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = normalize_m03_application_text(
             application.read_text(encoding="utf-8")
         ).encode("utf-8")
@@ -294,12 +304,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             f"{hashlib.sha256(normalized).hexdigest()}\n",
             encoding="utf-8",
         )
-        (architecture_root / "m03-application-operit-imports.txt").write_text(
+        (architecture_root / "m03-application-runtime-imports.txt").write_text(
             "com.ai.assistance.operit.BuildConfig\n"
-            "com.ai.assistance.operit.util.AppLogger\n",
+            "com.kiyori.platform.util.AppLogger\n",
             encoding="utf-8",
         )
-        lint_baseline = root / "app/lint-baseline.xml"
+        lint_baseline = root / 'apps/android/lint-baseline.xml'
         lint_baseline.parent.mkdir(parents=True, exist_ok=True)
         lint_baseline.write_text(
             "\n".join(
@@ -311,10 +321,15 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return architecture_root
 
     def write_m04_root_move_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         host_locals = root / M04_HOST_LOCALS_PATH
-        host_locals.parent.mkdir(parents=True)
+        host_locals.parent.mkdir(parents=True, exist_ok=True)
         host_locals.write_text(
-            "package com.ai.assistance.operit.ui.main.navigation\n\n"
+            "package com.kiyori.app.ai.navigation\n\n"
             "val LocalTopBarActions = compositionLocalOf<Any> { Unit }\n"
             "val LocalOpenBrowser = compositionLocalOf<Any> { Unit }\n"
             "class TopBarTitleContent\n"
@@ -327,22 +342,22 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         root_composable.write_text(
             "package com.kiyori.app\n\n"
             "import com.ai.assistance.operit.R\n"
-            "import com.ai.assistance.operit.ui.main.AiHomeQuickAction\n"
-            "import com.ai.assistance.operit.ui.main.PendingAiHomeActionHandler\n\n"
+            "import com.kiyori.app.ai.AiHomeQuickAction\n"
+            "import com.kiyori.app.ai.PendingAiHomeActionHandler\n\n"
             "fun KiyoriApp() = AiHomeQuickAction to PendingAiHomeActionHandler\n",
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = root_composable.read_bytes().replace(b"\r\n", b"\n")
         (architecture_root / "m04-root-sha256.txt").write_text(
             f"{hashlib.sha256(normalized).hexdigest()}\n",
             encoding="utf-8",
         )
-        (architecture_root / "m04-root-operit-imports.txt").write_text(
+        (architecture_root / "m04-root-runtime-imports.txt").write_text(
             "com.ai.assistance.operit.R\n"
-            "com.ai.assistance.operit.ui.main.AiHomeQuickAction\n"
-            "com.ai.assistance.operit.ui.main.PendingAiHomeActionHandler\n",
+            "com.kiyori.app.ai.AiHomeQuickAction\n"
+            "com.kiyori.app.ai.PendingAiHomeActionHandler\n",
             encoding="utf-8",
         )
         content_host = root / M04D_MAIN_CONTENT_HOST_PATH
@@ -364,15 +379,20 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return root_composable
 
     def write_m04b_policy_layout(self, root: Path) -> tuple[Path, Path]:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         policy = root / M04B_OPERIT_NAVIGATION_POLICY_PATH
         policy.parent.mkdir(parents=True, exist_ok=True)
         policy.write_text(
-            "package com.kiyori.integration.operit.navigation\n\n"
-            "import com.ai.assistance.operit.ui.main.navigation.NavigationEntryKind\n"
-            "import com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec\n"
-            "import com.ai.assistance.operit.ui.main.navigation.RouteEntry\n"
-            "import com.ai.assistance.operit.ui.main.navigation.RouteEntrySource\n"
-            "import com.ai.assistance.operit.ui.main.navigation.RouteSpec\n\n"
+            "package com.kiyori.integration.ai.navigation\n\n"
+            "import com.kiyori.app.ai.navigation.NavigationEntryKind\n"
+            "import com.kiyori.app.ai.navigation.NavigationEntrySpec\n"
+            "import com.kiyori.app.ai.navigation.RouteEntry\n"
+            "import com.kiyori.app.ai.navigation.RouteEntrySource\n"
+            "import com.kiyori.app.ai.navigation.RouteSpec\n\n"
             "enum class AiDrawerSelectionEffect { CLOSE_ONLY, REPLACE_PRIMARY }\n"
             "enum class AiTopBarMode { DRAWER, BACK }\n"
             "fun resolveAiDrawerSelection() = Unit\n"
@@ -392,7 +412,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         root_composable = root / M04_ROOT_PATH
         root_composable.parent.mkdir(parents=True, exist_ok=True)
-        integration_package = "com.kiyori.integration.operit.navigation"
+        integration_package = "com.kiyori.integration.ai.navigation"
         root_composable.write_text(
             "package com.kiyori.app\n\n"
             + "\n".join(
@@ -412,20 +432,20 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
-        (architecture_root / "m04b-operit-navigation-policy-sha256.txt").write_text(
+        architecture_root.mkdir(parents=True, exist_ok=True)
+        (architecture_root / "m04b-ai-navigation-policy-sha256.txt").write_text(
             hashlib.sha256(
                 policy.read_bytes().replace(b"\r\n", b"\n")
             ).hexdigest()
             + "\n",
             encoding="utf-8",
         )
-        (architecture_root / "m04b-operit-navigation-policy-imports.txt").write_text(
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntryKind\n"
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec\n"
-            "com.ai.assistance.operit.ui.main.navigation.RouteEntry\n"
-            "com.ai.assistance.operit.ui.main.navigation.RouteEntrySource\n"
-            "com.ai.assistance.operit.ui.main.navigation.RouteSpec\n",
+        (architecture_root / "m04b-ai-navigation-policy-imports.txt").write_text(
+            "com.kiyori.app.ai.navigation.NavigationEntryKind\n"
+            "com.kiyori.app.ai.navigation.NavigationEntrySpec\n"
+            "com.kiyori.app.ai.navigation.RouteEntry\n"
+            "com.kiyori.app.ai.navigation.RouteEntrySource\n"
+            "com.kiyori.app.ai.navigation.RouteSpec\n",
             encoding="utf-8",
         )
         (architecture_root / "m04b-shell-state-sha256.txt").write_text(
@@ -438,6 +458,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return policy, shell_state
 
     def write_m04b_shell_state_layout(self, root: Path) -> tuple[Path, Path]:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         contract = root / M04B_BROWSER_EXIT_CONTRACT_PATH
         contract.parent.mkdir(parents=True, exist_ok=True)
         contract.write_text(
@@ -464,7 +489,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         (architecture_root / "m04b-browser-exit-presentation-sha256.txt").write_text(
             hashlib.sha256(
                 contract.read_bytes().replace(b"\r\n", b"\n")
@@ -490,24 +515,23 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "import com.kiyori.capability.browser.presentation.KiyoriBrowserExitPresentation\n"
             ),
             (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/"
-                "MainActivity.kt"
+                'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt'
             ): (
                 "package com.ai.assistance.operit.ui.main\n"
                 "import com.kiyori.app.shell.KiyoriShellExternalDestination\n"
             ),
             (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriAiDrawer.kt"
             ): (
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "import com.kiyori.app.shell.calculateKiyoriAiDrawerWidthDp\n"
             ),
             (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriAppShell.kt"
             ): (
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "import com.kiyori.app.shell.KiyoriBrowserReturnTarget\n"
                 "import com.kiyori.app.shell.KiyoriShellBackResult\n"
                 "import com.kiyori.app.shell.KiyoriShellChild\n"
@@ -516,17 +540,16 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "import com.kiyori.app.shell.SoftwareHomePage\n"
             ),
             (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriShellPages.kt"
             ): (
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "import com.kiyori.app.shell.PrimaryDestination\n"
             ),
             (
-                "app/src/main/java/com/ai/assistance/operit/ui/features/browser/"
-                "appshell/KiyoriBrowserHome.kt"
+                'apps/android/src/main/java/com/kiyori/feature/browser/appshell/KiyoriBrowserHome.kt'
             ): (
-                "package com.ai.assistance.operit.ui.features.browser.appshell\n"
+                "package com.kiyori.feature.browser.appshell\n"
                 "import com.kiyori.capability.browser.presentation.KiyoriBrowserExitPresentation\n"
             ),
         }
@@ -537,24 +560,29 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return contract, shell_state
 
     def write_m04b_app_shell_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         app_shell = root / M04B_APP_SHELL_PATH
         app_shell.parent.mkdir(parents=True, exist_ok=True)
         project_imports = (
-            "com.ai.assistance.operit.ui.main.AiHomeQuickAction",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriBookmarkDrawerHost",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriBottomNavigation",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriBrowserSettingsPage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriDownloadDrawerHost",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriDownloadSettingsPage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriFullScreenWebSearchPage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriHistoryDrawerHost",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriMinusOnePage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriModalAiDrawer",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriPlayerSettingsPage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriPrimaryRootPage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriSoftwareHomePage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriWebSearchRequest",
+            "com.kiyori.app.ai.AiHomeQuickAction",
+            "com.kiyori.app.ai.navigation.NavigationEntrySpec",
+            "com.kiyori.app.ai.shell.KiyoriBookmarkDrawerHost",
+            "com.kiyori.app.ai.shell.KiyoriBottomNavigation",
+            "com.kiyori.app.ai.shell.KiyoriBrowserSettingsPage",
+            "com.kiyori.app.ai.shell.KiyoriDownloadDrawerHost",
+            "com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage",
+            "com.kiyori.app.ai.shell.KiyoriFullScreenWebSearchPage",
+            "com.kiyori.app.ai.shell.KiyoriHistoryDrawerHost",
+            "com.kiyori.app.ai.shell.KiyoriMinusOnePage",
+            "com.kiyori.app.ai.shell.KiyoriModalAiDrawer",
+            "com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage",
+            "com.kiyori.app.ai.shell.KiyoriPrimaryRootPage",
+            "com.kiyori.app.ai.shell.KiyoriSoftwareHomePage",
+            "com.kiyori.app.ai.shell.KiyoriWebSearchRequest",
             "com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute",
             "com.kiyori.capability.settings.navigation.KiyoriSettingsRoute",
             "com.kiyori.design.theme.KiyoriBrowserTheme",
@@ -580,7 +608,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = normalize_m04b_app_shell_text(
             app_shell.read_text(encoding="utf-8")
         ).encode("utf-8")
@@ -590,7 +618,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             hashlib.sha256(normalized).hexdigest() + "\n",
             encoding="utf-8",
         )
-        (architecture_root / "m04b-app-shell-operit-imports.txt").write_text(
+        (architecture_root / "m04b-app-shell-runtime-imports.txt").write_text(
             "\n".join(project_imports) + "\n",
             encoding="utf-8",
         )
@@ -618,12 +646,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         test_path = (
             root
-            / "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriShellStateTest.kt"
+            / 'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt'
         )
         test_path.parent.mkdir(parents=True, exist_ok=True)
         test_path.write_text(
-            "package com.ai.assistance.operit.ui.main.shell\n"
+            "package com.kiyori.app.ai.shell\n"
             + "\n".join(
                 f"import com.kiyori.app.shell.{symbol}"
                 for symbol in helper_symbols
@@ -634,20 +661,25 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return app_shell
 
     def write_m04b_ai_drawer_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         ai_drawer = root / M04B_AI_DRAWER_PATH
         ai_drawer.parent.mkdir(parents=True, exist_ok=True)
         project_imports = (
             "com.ai.assistance.operit.R",
-            "com.ai.assistance.operit.core.tools.AIToolHandler",
-            "com.ai.assistance.operit.core.tools.packTool.PackageManager",
-            "com.ai.assistance.operit.core.tools.system.AndroidPermissionLevel",
-            "com.ai.assistance.operit.core.tools.system.ShizukuAuthorizer",
-            "com.ai.assistance.operit.core.tools.system.action.ActionListenerFactory",
-            "com.ai.assistance.operit.data.preferences.androidPermissionPreferences",
-            "com.ai.assistance.operit.data.repository.WorkflowRepository",
-            "com.ai.assistance.operit.ui.components.KiyoriSemanticIconBadge",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationSurface",
+            "com.kiyori.runtime.tools.AIToolHandler",
+            "com.kiyori.runtime.extensions.toolpkg.PackageManager",
+            "com.kiyori.runtime.tools.system.AndroidPermissionLevel",
+            "com.kiyori.runtime.tools.system.ShizukuAuthorizer",
+            "com.kiyori.runtime.tools.system.action.ActionListenerFactory",
+            "com.kiyori.data.preferences.androidPermissionPreferences",
+            "com.kiyori.data.repository.WorkflowRepository",
+            "com.kiyori.ui.components.KiyoriSemanticIconBadge",
+            "com.kiyori.app.ai.navigation.NavigationEntrySpec",
+            "com.kiyori.app.ai.navigation.NavigationSurface",
             "com.kiyori.design.theme.KiyoriSemanticTone",
             "com.kiyori.design.theme.resolveColors",
         )
@@ -660,8 +692,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
-        (architecture_root / "m04b-ai-drawer-operit-imports.txt").write_text(
+        architecture_root.mkdir(parents=True, exist_ok=True)
+        (architecture_root / "m04b-ai-drawer-runtime-imports.txt").write_text(
             "\n".join(project_imports) + "\n",
             encoding="utf-8",
         )
@@ -674,30 +706,34 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         test_path = (
             root
-            / "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriShellStateTest.kt"
+            / 'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt'
         )
         test_path.parent.mkdir(parents=True, exist_ok=True)
         test_path.write_text(
-            "package com.ai.assistance.operit.ui.main.shell\n"
+            "package com.kiyori.app.ai.shell\n"
             "import com.kiyori.app.shell.resolveKiyoriAiDrawerTone\n",
             encoding="utf-8",
         )
         return ai_drawer
 
     def write_m04b_primary_navigation_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         navigation = root / M04B_PRIMARY_NAVIGATION_PATH
         navigation.parent.mkdir(parents=True, exist_ok=True)
         project_imports = (
             "com.ai.assistance.operit.R",
-            "com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP",
-            "com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP",
-            "com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP",
-            "com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP",
-            "com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP",
-            "com.ai.assistance.operit.ui.features.websession.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriFileManagementPage",
-            "com.ai.assistance.operit.ui.main.shell.KiyoriSettingsHomePage",
+            "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ACTION_SIZE_DP",
+            "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_BOTTOM_PADDING_DP",
+            "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP",
+            "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_HORIZONTAL_PADDING_DP",
+            "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP",
+            "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_TOP_PADDING_DP",
+            "com.kiyori.app.ai.shell.KiyoriFileManagementPage",
+            "com.kiyori.app.ai.shell.KiyoriSettingsHomePage",
             "com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor",
         )
         navigation.write_text(
@@ -715,9 +751,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         (
-            architecture_root / "m04b-primary-navigation-operit-imports.txt"
+            architecture_root / "m04b-primary-navigation-runtime-imports.txt"
         ).write_text(
             "\n".join(project_imports) + "\n",
             encoding="utf-8",
@@ -734,12 +770,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         test_path = (
             root
-            / "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriShellStateTest.kt"
+            / 'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt'
         )
         test_path.parent.mkdir(parents=True, exist_ok=True)
         test_path.write_text(
-            "package com.ai.assistance.operit.ui.main.shell\n"
+            "package com.kiyori.app.ai.shell\n"
             "import com.kiyori.app.shell.resolveKiyoriBottomNavigationSelectedFinalScale\n"
             "import com.kiyori.app.shell.resolveKiyoriBottomNavigationSelectedSpringDampingRatio\n"
             "import com.kiyori.app.shell.resolveKiyoriBottomNavigationSelectedStartScale\n",
@@ -748,15 +783,20 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return navigation
 
     def write_m04b_software_home_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         software_home = root / M04B_SOFTWARE_HOME_PATH
         software_home.parent.mkdir(parents=True, exist_ok=True)
         project_imports = (
             "com.ai.assistance.operit.R",
-            "com.ai.assistance.operit.ui.features.websession.browser.chrome.WebSessionBrowserWindowCountIcon",
-            "com.ai.assistance.operit.ui.main.AiHomeQuickAction",
-            "com.ai.assistance.operit.ui.main.weather.KiyoriWeatherRepository",
-            "com.ai.assistance.operit.ui.main.weather.KiyoriWeatherState",
-            "com.ai.assistance.operit.ui.main.weather.KiyoriWeatherVisual",
+            "com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon",
+            "com.kiyori.app.ai.AiHomeQuickAction",
+            "com.kiyori.app.ai.weather.KiyoriWeatherRepository",
+            "com.kiyori.app.ai.weather.KiyoriWeatherState",
+            "com.kiyori.app.ai.weather.KiyoriWeatherVisual",
             "com.kiyori.design.theme.KiyoriSemanticTone",
             "com.kiyori.design.theme.kiyoriWeatherSunColor",
             "com.kiyori.design.theme.resolveColors",
@@ -806,9 +846,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         (
-            architecture_root / "m04b-software-home-operit-imports.txt"
+            architecture_root / "m04b-software-home-runtime-imports.txt"
         ).write_text(
             "\n".join(project_imports) + "\n",
             encoding="utf-8",
@@ -850,12 +890,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "resolveKiyoriSoftwareHomePrimaryTarget",
         )
         test_path = root / (
-            "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriSoftwareHomeSearchTest.kt"
+            'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriSoftwareHomeSearchTest.kt'
         )
         test_path.parent.mkdir(parents=True, exist_ok=True)
         test_path.write_text(
-            "package com.ai.assistance.operit.ui.main.shell\n\n"
+            "package com.kiyori.app.ai.shell\n\n"
             + "\n".join(
                 f"import com.kiyori.app.shell.{symbol}"
                 for symbol in tested_symbols
@@ -866,17 +905,22 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return software_home
 
     def write_m04b_browser_search_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         browser_search = root / M04B_BROWSER_SEARCH_PATH
         browser_search.parent.mkdir(parents=True, exist_ok=True)
         operit_imports = (
             "com.ai.assistance.operit.R",
-            "com.ai.assistance.operit.core.browser.navigation.BrowserAddressResolver",
-            "com.ai.assistance.operit.core.browser.presentation.BrowserPresentationCoordinator",
-            "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryStore",
-            "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionProfile",
-            "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionSearchEngine",
-            "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.opposite",
-            "com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserSearchScreen",
+            "com.kiyori.runtime.browser.navigation.BrowserAddressResolver",
+            "com.kiyori.runtime.browser.presentation.BrowserPresentationCoordinator",
+            "com.kiyori.runtime.browser.browser.WebSessionHistoryStore",
+            "com.kiyori.runtime.browser.browser.WebSessionProfile",
+            "com.kiyori.runtime.browser.browser.WebSessionSearchEngine",
+            "com.kiyori.runtime.browser.browser.opposite",
+            "com.kiyori.feature.browser.WebSessionBrowserSearchScreen",
             M04B_BROWSER_SEARCH_CAPABILITY_IMPORT,
         )
         browser_search.write_text(
@@ -889,14 +933,14 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = browser_search.read_bytes().replace(b"\r\n", b"\n")
         (architecture_root / "m04b-browser-search-sha256.txt").write_text(
             hashlib.sha256(normalized).hexdigest() + "\n",
             encoding="utf-8",
         )
         (
-            architecture_root / "m04b-browser-search-operit-imports.txt"
+            architecture_root / "m04b-browser-search-runtime-imports.txt"
         ).write_text(
             "\n".join(operit_imports) + "\n",
             encoding="utf-8",
@@ -919,12 +963,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         test_path = root / (
-            "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriSoftwareHomeSearchTest.kt"
+            'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriSoftwareHomeSearchTest.kt'
         )
         test_path.parent.mkdir(parents=True, exist_ok=True)
         test_path.write_text(
-            "package com.ai.assistance.operit.ui.main.shell\n"
+            "package com.kiyori.app.ai.shell\n"
             "import com.kiyori.app.shell.KiyoriWebSearchRequest\n"
             "import com.kiyori.app.shell.resolveKiyoriWebSearchRequest\n",
             encoding="utf-8",
@@ -932,25 +975,30 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return browser_search
 
     def write_m04c_navigation_integration_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         catalog = root / M04C_ROUTE_CATALOG_PATH
         catalog.parent.mkdir(parents=True, exist_ok=True)
         catalog_imports = (
-            "com.ai.assistance.operit.core.tools.packTool.PackageManager",
-            "com.ai.assistance.operit.ui.common.NavItem",
-            "com.ai.assistance.operit.ui.main.navigation.AppNavigationModel",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntryActionSpec",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntryKind",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationSurface",
-            "com.ai.assistance.operit.ui.main.navigation.RouteEntry",
-            "com.ai.assistance.operit.ui.main.navigation.RouteEntrySource",
-            "com.ai.assistance.operit.ui.main.navigation.RouteRuntime",
-            "com.ai.assistance.operit.ui.main.navigation.RouteSpec",
-            "com.ai.assistance.operit.ui.main.screens.Screen",
-            "com.ai.assistance.operit.ui.main.screens.ScreenRouteRegistry",
+            "com.kiyori.runtime.extensions.toolpkg.PackageManager",
+            "com.kiyori.ui.common.NavItem",
+            "com.kiyori.app.ai.navigation.AppNavigationModel",
+            "com.kiyori.app.ai.navigation.NavigationEntryActionSpec",
+            "com.kiyori.app.ai.navigation.NavigationEntryKind",
+            "com.kiyori.app.ai.navigation.NavigationEntrySpec",
+            "com.kiyori.app.ai.navigation.NavigationSurface",
+            "com.kiyori.app.ai.navigation.RouteEntry",
+            "com.kiyori.app.ai.navigation.RouteEntrySource",
+            "com.kiyori.app.ai.navigation.RouteRuntime",
+            "com.kiyori.app.ai.navigation.RouteSpec",
+            "com.kiyori.app.ai.screens.Screen",
+            "com.kiyori.app.ai.screens.ScreenRouteRegistry",
         )
         catalog.write_text(
-            "package com.kiyori.integration.operit.navigation\n\n"
+            "package com.kiyori.integration.ai.navigation\n\n"
             + "\n".join(f"import {imported}" for imported in catalog_imports)
             + "\n\n"
             + "object AppRouteCatalog {\n"
@@ -960,23 +1008,23 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         integration = root / M04C_NAVIGATION_INTEGRATION_PATH
         integration_imports = (
-            "com.ai.assistance.operit.core.tools.AIToolHandler",
-            "com.ai.assistance.operit.core.tools.packTool.PackageManager",
-            "com.ai.assistance.operit.ui.common.NavItem",
-            "com.ai.assistance.operit.ui.main.navigation.AppNavigationModel",
-            "com.ai.assistance.operit.ui.main.navigation.AppRouteDiscoveryGateway",
-            "com.ai.assistance.operit.ui.main.navigation.AppRouterGateway",
-            "com.ai.assistance.operit.ui.main.navigation.AppRouterState",
-            "com.ai.assistance.operit.ui.main.navigation.NavigationEntrySpec",
-            "com.ai.assistance.operit.ui.main.navigation.RouteEntry",
-            "com.ai.assistance.operit.ui.main.navigation.RouteEntrySource",
-            "com.ai.assistance.operit.ui.main.screens.Screen",
+            "com.kiyori.runtime.tools.AIToolHandler",
+            "com.kiyori.runtime.extensions.toolpkg.PackageManager",
+            "com.kiyori.ui.common.NavItem",
+            "com.kiyori.app.ai.navigation.AppNavigationModel",
+            "com.kiyori.app.ai.navigation.AppRouteDiscoveryGateway",
+            "com.kiyori.app.ai.navigation.AppRouterGateway",
+            "com.kiyori.app.ai.navigation.AppRouterState",
+            "com.kiyori.app.ai.navigation.NavigationEntrySpec",
+            "com.kiyori.app.ai.navigation.RouteEntry",
+            "com.kiyori.app.ai.navigation.RouteEntrySource",
+            "com.kiyori.app.ai.screens.Screen",
         )
         integration.write_text(
-            "package com.kiyori.integration.operit.navigation\n\n"
+            "package com.kiyori.integration.ai.navigation\n\n"
             + "\n".join(f"import {imported}" for imported in integration_imports)
             + "\n\n"
-            + "class OperitNavigationIntegration\n"
+            + "class KiyoriAiNavigationIntegration\n"
             + "fun rememberOperitNavigationIntegration() {\n"
             + "    PackageManager.getInstance(context, AIToolHandler.getInstance(context))\n"
             + "}\n"
@@ -993,18 +1041,18 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         for path, hash_name, import_name, imports in (
             (
                 catalog,
                 "m04c-route-catalog-sha256.txt",
-                "m04c-route-catalog-operit-imports.txt",
+                "m04c-route-catalog-runtime-imports.txt",
                 catalog_imports,
             ),
             (
                 integration,
                 "m04c-navigation-integration-sha256.txt",
-                "m04c-navigation-integration-operit-imports.txt",
+                "m04c-navigation-integration-runtime-imports.txt",
                 integration_imports,
             ),
         ):
@@ -1021,9 +1069,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         root_path.parent.mkdir(parents=True, exist_ok=True)
         root_path.write_text(
             "package com.kiyori.app\n"
-            "import com.kiyori.integration.operit.navigation.OperitNavigationIntegrationEffects\n"
-            "import com.kiyori.integration.operit.navigation.rememberOperitNavigationIntegration\n"
-            "import com.kiyori.integration.operit.navigation.toOperitExternalRouteEntry\n"
+            "import com.kiyori.integration.ai.navigation.OperitNavigationIntegrationEffects\n"
+            "import com.kiyori.integration.ai.navigation.rememberOperitNavigationIntegration\n"
+            "import com.kiyori.integration.ai.navigation.toOperitExternalRouteEntry\n"
             "fun KiyoriApp() {\n"
             "    rememberOperitNavigationIntegration()\n"
             "    OperitNavigationIntegrationEffects()\n"
@@ -1033,17 +1081,22 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         settings_test = root / M04C_SETTINGS_TEST_PATH
         settings_test.parent.mkdir(parents=True, exist_ok=True)
         settings_test.write_text(
-            "package com.ai.assistance.operit.ui.main.shell\n"
-            "import com.kiyori.integration.operit.navigation.AppRouteCatalog\n",
+            "package com.kiyori.app.ai.shell\n"
+            "import com.kiyori.integration.ai.navigation.AppRouteCatalog\n",
             encoding="utf-8",
         )
         return integration
 
     def write_m04d_main_pending_requests_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         owner = root / M04D_MAIN_PENDING_REQUESTS_PATH
         owner.parent.mkdir(parents=True, exist_ok=True)
         owner_imports = (
-            "com.ai.assistance.operit.ui.common.NavItem",
+            "com.kiyori.ui.common.NavItem",
             "com.kiyori.app.shell.KiyoriShellExternalDestination",
         )
         owner.write_text(
@@ -1071,7 +1124,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = owner.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root / "m04d-main-pending-requests-sha256.txt"
@@ -1127,6 +1180,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return owner
 
     def write_m04d_main_intent_decoder_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         pending_requests = root / M04D_MAIN_PENDING_REQUESTS_PATH
         pending_requests.parent.mkdir(parents=True, exist_ok=True)
         pending_requests.write_text(
@@ -1138,7 +1196,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         decoder = root / M04D_MAIN_INTENT_DECODER_PATH
         decoder_imports = (
             "com.ai.assistance.operit.data.preferences.GitHubAuthPreferences",
-            "com.ai.assistance.operit.widget.ToolPkgDesktopWidgetHost",
+            "com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost",
             "com.kiyori.app.shell.KiyoriShellExternalDestination",
         )
         constants = (
@@ -1174,7 +1232,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = decoder.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root / "m04d-main-intent-decoder-sha256.txt"
@@ -1223,6 +1281,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return decoder
 
     def write_m04d_main_display_coordinator_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         decoder = root / M04D_MAIN_INTENT_DECODER_PATH
         decoder.parent.mkdir(parents=True, exist_ok=True)
         decoder.write_text(
@@ -1232,7 +1295,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
 
         coordinator = root / M04D_MAIN_DISPLAY_COORDINATOR_PATH
-        coordinator_imports = ("com.ai.assistance.operit.util.AppLogger",)
+        coordinator_imports = ("com.kiyori.platform.util.AppLogger",)
         coordinator.write_text(
             "package com.kiyori.app.startup\n\n"
             + "\n".join(f"import {imported}" for imported in coordinator_imports)
@@ -1256,7 +1319,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = coordinator.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root / "m04d-main-display-coordinator-sha256.txt"
@@ -1301,6 +1364,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         self,
         root: Path,
     ) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         display = root / M04D_MAIN_DISPLAY_COORDINATOR_PATH
         display.parent.mkdir(parents=True, exist_ok=True)
         display.write_text(
@@ -1312,8 +1380,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         coordinator = root / M04D_MAIN_SHARED_CONTENT_COORDINATOR_PATH
         coordinator_imports = (
             "com.ai.assistance.operit.R",
-            "com.ai.assistance.operit.ui.main.SharedFileHandler",
-            "com.ai.assistance.operit.util.AppLogger",
+            "com.kiyori.app.ai.SharedFileHandler",
+            "com.kiyori.platform.util.AppLogger",
         )
         coordinator.write_text(
             "package com.kiyori.app.startup\n\n"
@@ -1336,7 +1404,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = coordinator.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root
@@ -1399,6 +1467,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         self,
         root: Path,
     ) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         shared_content = root / M04D_MAIN_SHARED_CONTENT_COORDINATOR_PATH
         shared_content.parent.mkdir(parents=True, exist_ok=True)
         shared_content.write_text(
@@ -1410,7 +1483,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         coordinator = root / M04D_MAIN_TASK_VISIBILITY_COORDINATOR_PATH
         coordinator_imports = (
             "com.ai.assistance.operit.api.chat.AIForegroundService",
-            "com.ai.assistance.operit.util.AppLogger",
+            "com.kiyori.platform.util.AppLogger",
         )
         coordinator.write_text(
             "package com.kiyori.app.startup\n\n"
@@ -1430,7 +1503,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = coordinator.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root
@@ -1479,6 +1552,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         self,
         root: Path,
     ) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         task_visibility = root / M04D_MAIN_TASK_VISIBILITY_COORDINATOR_PATH
         task_visibility.parent.mkdir(parents=True, exist_ok=True)
         task_visibility.write_text(
@@ -1521,7 +1599,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = coordinator.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root
@@ -1588,6 +1666,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         self,
         root: Path,
     ) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         orientation = root / M04D_MAIN_ORIENTATION_COORDINATOR_PATH
         orientation.parent.mkdir(parents=True, exist_ok=True)
         orientation.write_text(
@@ -1646,7 +1729,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = coordinator.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root
@@ -1695,6 +1778,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         self,
         root: Path,
     ) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         notification = root / M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_PATH
         notification.parent.mkdir(parents=True, exist_ok=True)
         notification.write_text(
@@ -1705,11 +1793,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
 
         coordinator = root / M04D_MAIN_STARTUP_GATE_COORDINATOR_PATH
         coordinator_imports = (
-            "com.ai.assistance.operit.core.tools.system.AndroidPermissionLevel",
-            "com.ai.assistance.operit.data.preferences.AgreementPreferences",
-            "com.ai.assistance.operit.data.preferences.androidPermissionPreferences",
-            "com.ai.assistance.operit.ui.features.agreement.screens.AgreementScreen",
-            "com.ai.assistance.operit.ui.features.permission.screens.PermissionGuideScreen",
+            "com.kiyori.runtime.tools.system.AndroidPermissionLevel",
+            "com.kiyori.data.preferences.AgreementPreferences",
+            "com.kiyori.data.preferences.androidPermissionPreferences",
+            "com.kiyori.feature.agreement.screens.AgreementScreen",
+            "com.kiyori.feature.permission.screens.PermissionGuideScreen",
             "com.kiyori.platform.logging.KiyoriLogger",
         )
         coordinator.write_text(
@@ -1767,7 +1855,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
         architecture_root = root / "config/architecture"
-        architecture_root.mkdir(parents=True)
+        architecture_root.mkdir(parents=True, exist_ok=True)
         normalized = coordinator.read_bytes().replace(b"\r\n", b"\n")
         (
             architecture_root / "m04d-main-startup-gate-coordinator-sha256.txt"
@@ -1846,13 +1934,18 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         self,
         root: Path,
     ) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         self.write_m04d_main_startup_gate_coordinator_layout(root)
 
         host = root / M04D_MAIN_CONTENT_HOST_PATH
         host_imports = (
-            "com.ai.assistance.operit.ui.common.NavItem",
-            "com.ai.assistance.operit.ui.features.startup.screens.LocalPluginLoadingState",
-            "com.ai.assistance.operit.ui.features.startup.screens.PluginLoadingState",
+            "com.kiyori.ui.common.NavItem",
+            "com.kiyori.feature.startup.screens.LocalPluginLoadingState",
+            "com.kiyori.feature.startup.screens.PluginLoadingState",
             "com.kiyori.app.KiyoriApp",
             "com.kiyori.app.shell.KiyoriShellExternalDestination",
         )
@@ -2015,6 +2108,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         *,
         include_stale_exception: bool = False,
     ) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         self.write_m04d_main_content_host_layout(root)
         main_activity = root / M04_MAIN_ACTIVITY_PATH
         main_activity.write_text(
@@ -2036,7 +2134,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "operit-ui"\n'
-            'path = "app/src/main/java/com/ai/assistance/operit/ui/**"\n'
+            'path = "apps/android/src/main/java/com/ai/assistance/operit/ui/**"\n'
             'owner = "mixed-current"\n'
             'sync_zone = "B"\n'
             'phase = "current"\n'
@@ -2058,7 +2156,15 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'allowed_import_roots = [\n'
             '  "com.ai.assistance.operit",\n'
             '  "com.kiyori.app",\n'
+            '  "com.kiyori.app.ai",\n'
+            '  "com.kiyori.data",\n'
+            '  "com.kiyori.design.theme",\n'
+            '  "com.kiyori.integration",\n'
             '  "com.kiyori.platform",\n'
+            '  "com.kiyori.platform.services",\n'
+            '  "com.kiyori.platform.util",\n'
+            '  "com.kiyori.runtime",\n'
+            '  "com.kiyori.ui",\n'
             "]\n"
             'forbidden_import_roots = [\n'
             '  "com.kiyori.feature",\n'
@@ -2084,7 +2190,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-        manifest = root / "app/src/main/AndroidManifest.xml"
+        manifest = root / 'apps/android/src/main/AndroidManifest.xml'
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(
             '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -2117,6 +2223,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return ownership
 
     def write_m05a1_design_theme_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         design_sources = {
             M05A1_COLOR_SCHEMES_PATH: (
                 "package com.kiyori.design.theme\n"
@@ -2166,7 +2277,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         old_resolver = root / M05A1_OLD_COLOR_RESOLVER_PATH
         old_resolver.parent.mkdir(parents=True, exist_ok=True)
         old_resolver.write_text(
-            "package com.ai.assistance.operit.ui.theme\n"
+            "package com.kiyori.design.theme\n"
             "import com.kiyori.design.theme.resolveKiyoriColorScheme\n"
             "fun resolveThemeColorScheme(\n"
             "    context: Context,\n"
@@ -2191,113 +2302,79 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         imports_by_consumer: dict[str, set[str]] = {}
         expected_import_consumers = {
             "KiyoriBrowserTheme": {
-                "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerFloatingWindow.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriSearchField.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/ChatHistorySelector.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/packages/screens/PackageManagerHeader.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserDiagnosticSheet.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionDownloadDrawer.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileSearchPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentViewerShell.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentTopBar.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileContextMenu.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/chrome/KiyoriToolboxDrawer.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/FileManagerChrome.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/KiyoriFileManagerMinimizedIndicator.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt",
-                "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/player/"
-                "PlayerActivity.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/websession/"
-                "browser/WebSessionBrowserScreen.kt",
+                "apps/android/src/main/java/com/kiyori/feature/player/PlayerFloatingWindow.kt",
+                "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSearchField.kt",
+                "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistorySelector.kt",
+                "apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageManagerHeader.kt",
+                "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
+                "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
+                "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt",
+                "apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt",
+                "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
+                "apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt",
+                "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerChrome.kt",
+                "apps/android/src/main/java/com/kiyori/feature/files/components/FileManagerVisuals.kt",
+                "apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt",
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt",
+                'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
+                'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt',
+                'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
             },
             "KiyoriSettingsTheme": {
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriBilibiliAccountSection.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentSettingsScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicSettingsPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDesktopLyricSettings.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentWorkbenchHost.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/FileManagerScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
-                "ConversationDetailsScreen.kt",
-                "app/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/components/"
-                "AppContent.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriCollapsingSettingsPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSettingsHomePage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSettingsUi.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriFileManagerSettingsPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriStoragePathsPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSettingsWorkspacePage.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
+                "apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt",
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicSettingsPage.kt",
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDesktopLyricSettings.kt",
+                "apps/android/src/main/java/com/kiyori/feature/documents/DocumentWorkbenchHost.kt",
+                "apps/android/src/main/java/com/kiyori/feature/files/FileManagerScreen.kt",
+                'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
+                'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt',
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
             },
             "LocalKiyoriSettingsColors": {
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriBilibiliAccountSection.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriFileHomePage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/ToolboxPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/chat/details/"
-                "ConversationDetailsScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/assistant/"
-                "components/AvatarPreviewSection.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/assistant/"
-                "components/VoiceAutoAttachComponents.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/ContextSummarySettingsScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/CustomEmojiManagementScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/ExternalHttpChatSettingsScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/FunctionalConfigScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/MnnModelDownloadScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/ModelConfigScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/TagMarketScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/TokenUsageStatisticsComponents.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/TokenUsageStatisticsScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/ToolPermissionSettingsScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/UserPreferencesSettingsScreen.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriAdBlockSettingsPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriNetworkProxySettingsPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriBrowserPasswordManagerPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriBrowserTextSizePage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriCollapsingSettingsPage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSettingsHomePage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSettingsUi.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSettingsWorkspacePage.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/theme/ThemeSettingsContentEditor.kt",
-                "app/src/main/java/com/ai/assistance/operit/ui/features/settings/"
-                "screens/theme/ThemeSettingsTabs.kt",
-                "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-                "KiyoriPermissionsSettingsPage.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
+                "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
+                'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarPreviewSection.kt',
+                'apps/android/src/main/java/com/kiyori/feature/assistant/components/VoiceAutoAttachComponents.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/FunctionalConfigScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsComponents.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAdBlockSettingsPage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
+                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
+                'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
+                'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt',
             },
             "KiyoriLightColorScheme": {
-                "app/src/main/java/com/ai/assistance/operit/ui/floating/"
-                "FloatingWindowTheme.kt",
+                'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt',
             },
         }
-        expected_import_consumers["resolveKiyoriColorScheme"] = {"app/src/main/java/com/kiyori/integration/operit/onboarding/KiyoriOnboardingDesign.kt"}
+        expected_import_consumers["resolveKiyoriColorScheme"] = {"apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt"}
         for symbol, consumers in expected_import_consumers.items():
             for relative_path in consumers:
                 imports_by_consumer.setdefault(relative_path, set()).add(symbol)
@@ -2306,7 +2383,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             source_path.parent.mkdir(parents=True, exist_ok=True)
             package_name = ".".join(
                 Path(relative_path)
-                .relative_to("app/src/main/java")
+                .relative_to("apps/android/src/compatibility/java" if "/src/compatibility/" in relative_path else "apps/android/src/main/java")
                 .parent
                 .parts
             )
@@ -2324,15 +2401,23 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "operit-ui"\n'
-            'path = "app/src/main/java/com/ai/assistance/operit/ui/**"\n'
+            'path = "apps/android/src/main/java/com/ai/assistance/operit/ui/**"\n'
             'owner = "mixed-current"\n'
             'sync_zone = "B"\n'
             'phase = "current"\n'
             'allowed_import_roots = [\n'
             '  "com.ai.assistance.operit",\n'
+            '  "com.kiyori.app.ai",\n'
             '  "com.kiyori.capability",\n'
+            '  "com.kiyori.data",\n'
             '  "com.kiyori.design",\n'
+            '  "com.kiyori.design.theme",\n'
+            '  "com.kiyori.integration",\n'
             '  "com.kiyori.platform",\n'
+            '  "com.kiyori.platform.services",\n'
+            '  "com.kiyori.platform.util",\n'
+            '  "com.kiyori.runtime",\n'
+            '  "com.kiyori.ui",\n'
             "]\n"
             'forbidden_import_roots = [\n'
             '  "com.kiyori.app",\n'
@@ -2340,7 +2425,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "operit-core"\n'
-            'path = "app/src/main/java/com/ai/assistance/operit/core/**"\n'
+            'path = "apps/android/src/main/java/com/ai/assistance/operit/core/**"\n'
             'owner = "mixed-current"\n'
             'sync_zone = "B"\n'
             'phase = "current"\n'
@@ -2351,7 +2436,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "kiyori-design"\n'
-            'path = "app/src/main/java/com/kiyori/design/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/design/**"\n'
             'owner = "kiyori-design"\n'
             'sync_zone = "C"\n'
             'phase = "m05a1"\n'
@@ -2389,7 +2474,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         old_theme_test = root / M05A1_OLD_THEME_TEST_PATH
         old_theme_test.parent.mkdir(parents=True, exist_ok=True)
         old_theme_test.write_text(
-            "package com.ai.assistance.operit.ui.theme\n"
+            "package com.kiyori.design.theme\n"
             "class KiyoriThemeTest {\n"
             "    fun `application semantic icon tones stay colorful and theme aware`() {}\n"
             "    fun `bottom navigation yellow is exact while weather sun remains independent`() {}\n"
@@ -2411,6 +2496,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return ownership
 
     def write_m05a2_semantic_design_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         semantic_colors = root / M05A2_SEMANTIC_COLORS_PATH
         semantic_colors.parent.mkdir(parents=True, exist_ok=True)
         semantic_colors.write_text(
@@ -2545,64 +2635,58 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-        player_path = "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt"
+        player_path = "apps/android/src/main/java/com/kiyori/feature/player/PlayerScreen.kt"
         # 文件设置与入口管理消费既有语义色，不引入新的颜色所有者。
         file_manager_paths = [
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/" + name
+            "apps/android/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/filemanager/components/" + name
             for name in ("FileContextMenu.kt", "FileManagerChrome.kt", "FileManagerCopyUi.kt", "FileManagerDualPane.kt", "SearchDialogs.kt", "FileManagerStorageManagement.kt")
         ]
         download_drawer_path = (
-            "app/src/main/java/com/ai/assistance/operit/ui/features/"
-            "websession/browser/WebSessionDownloadDrawer.kt"
+            'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt'
         )
         category_filter_path = (
-            "app/src/main/java/com/ai/assistance/operit/ui/features/"
-            "packages/screens/PackageCategoryFilterRow.kt"
+            'apps/android/src/main/java/com/kiyori/feature/extensions/screens/PackageCategoryFilterRow.kt'
         )
         file_home_paths = [
-            "app/src/main/java/com/ai/assistance/operit/ui/main/shell/" + name
+            "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/" + name
             for name in ("KiyoriFileHomePage.kt", "KiyoriFileHomeManager.kt", "KiyoriFileSearchPage.kt")
         ]
         color_text_paths = {
-            "app/src/main/java/com/ai/assistance/operit/ui/features/chat/components/part/ToolDisplayComponents.kt": ["KiyoriSemanticTone", "resolveColors"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/websession/browser/WebSessionBrowserDiagnosticSheet.kt": ["KiyoriSemanticTone", "resolveColors"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogModels.kt": ["KiyoriSemanticTone"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/screens/logcat/LogcatComponents.kt": ["kiyoriSemanticToneForStableId"],
+            "apps/android/src/main/java/com/kiyori/feature/chat/components/part/ToolDisplayComponents.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatComponents.kt": ["kiyoriSemanticToneForStableId"],
         }
         drawer_paths = {
-            "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerOverlayTheme.kt": ["KiyoriSemanticTone"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDownloads.kt": ["KiyoriSemanticTone"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicDrawers.kt": ["KiyoriSemanticTone", "resolveColors"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicPlaybackUi.kt": ["KiyoriSemanticTone", "resolveColors"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicPlayerPage.kt": ["KiyoriSemanticTone"],
-            "app/src/main/java/com/ai/assistance/operit/ui/components/KiyoriNavigationDrawerContent.kt": ["KiyoriSemanticTone", "resolveColors"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/MusicNavigationDrawer.kt": ["KiyoriSemanticTone"],
-            "app/src/main/java/com/ai/assistance/operit/ui/features/toolbox/KiyoriMusicMinimizedIndicator.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "apps/android/src/main/java/com/kiyori/feature/player/PlayerOverlayTheme.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDownloads.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicDrawers.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlaybackUi.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicPlayerPage.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt": ["KiyoriSemanticTone", "resolveColors"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/MusicNavigationDrawer.kt": ["KiyoriSemanticTone"],
+            "apps/android/src/main/java/com/kiyori/feature/toolbox/KiyoriMusicMinimizedIndicator.kt": ["KiyoriSemanticTone", "resolveColors"],
         }
         legacy_production_consumer_count = M05A2_PRODUCTION_CONSUMER_COUNT - len(drawer_paths) - 8 - len(file_manager_paths) - len(file_home_paths) - len(color_text_paths)
         assistant_experience_path = (
-            "app/src/main/java/com/ai/assistance/operit/ui/features/"
+            "apps/android/src/main/java/com/ai/assistance/operit/ui/features/"
             "semantic/AssistantExperienceSettingsPages.kt"
         )
         permission_presentation_path = (
-            "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-            "KiyoriPermissionPresentation.kt"
+            'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt'
         )
         network_proxy_path = (
-            "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriNetworkProxySettingsPage.kt"
+            'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt'
         )
         more_features_path = (
-            "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriMoreFeaturesSettingsPage.kt"
+            'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMoreFeaturesSettingsPage.kt'
         )
         mini_apps_path = (
-            "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
-            "KiyoriToolboxSettingsPage.kt"
+            'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt'
         )
-        document_library_path = "app/src/main/java/com/ai/assistance/operit/ui/features/documents/DocumentLibraryScreen.kt"
+        document_library_path = "apps/android/src/main/java/com/kiyori/feature/documents/DocumentLibraryScreen.kt"
         production_paths = [player_path] + [
-            "app/src/main/java/com/ai/assistance/operit/ui/features/"
+            "apps/android/src/main/java/com/ai/assistance/operit/ui/features/"
             f"semantic/Consumer{index:02d}.kt"
             for index in range(legacy_production_consumer_count - 1)
         ] + [
@@ -2614,7 +2698,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             document_library_path,
         ] + file_manager_paths + file_home_paths + [download_drawer_path, category_filter_path] + list(drawer_paths)
         test_paths = [
-            "app/src/test/java/com/ai/assistance/operit/ui/semantic/"
+            "apps/android/src/test/java/com/ai/assistance/operit/ui/semantic/"
             f"SemanticConsumer{index}.kt"
             for index in range(M05A2_EXTERNAL_TEST_CONSUMER_COUNT)
         ]
@@ -2677,9 +2761,9 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             source_path = root / relative_path
             source_path.parent.mkdir(parents=True, exist_ok=True)
             source_root = (
-                "app/src/main/java"
-                if relative_path.startswith("app/src/main/")
-                else "app/src/test/java"
+                "apps/android/src/main/java"
+                if relative_path.startswith("apps/android/src/main/")
+                else "apps/android/src/test/java"
             )
             package_name = ".".join(
                 Path(relative_path)
@@ -2721,7 +2805,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "operit-ui"\n'
-            'path = "app/src/main/java/com/ai/assistance/operit/ui/**"\n'
+            'path = "apps/android/src/main/java/com/ai/assistance/operit/ui/**"\n'
             'owner = "mixed-current"\n'
             'sync_zone = "B"\n'
             'phase = "current"\n'
@@ -2733,7 +2817,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "operit-core"\n'
-            'path = "app/src/main/java/com/ai/assistance/operit/core/**"\n'
+            'path = "apps/android/src/main/java/com/ai/assistance/operit/core/**"\n'
             'owner = "mixed-current"\n'
             'sync_zone = "B"\n'
             'phase = "current"\n'
@@ -2744,7 +2828,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "kiyori-design"\n'
-            'path = "app/src/main/java/com/kiyori/design/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/design/**"\n'
             'owner = "kiyori-design"\n'
             'sync_zone = "C"\n'
             'phase = "m05a1"\n'
@@ -2782,7 +2866,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         old_theme_test = root / M05A1_OLD_THEME_TEST_PATH
         old_theme_test.parent.mkdir(parents=True, exist_ok=True)
         old_theme_test.write_text(
-            "package com.ai.assistance.operit.ui.theme\n"
+            "package com.kiyori.design.theme\n"
             "class KiyoriThemeTest {\n"
             "    fun `all typography roles use neutral tracking`() {}\n"
             "}\n",
@@ -2809,6 +2893,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return ownership
 
     def write_m05a3_root_theme_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         def write(relative_path: str, text: str) -> Path:
             path = root / relative_path
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -2911,11 +3000,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "import androidx.compose.runtime.remember\n"
             "import androidx.compose.ui.Modifier\n"
             "import androidx.compose.ui.platform.LocalContext\n"
-            "import com.ai.assistance.operit.data.preferences.UserPreferencesManager\n"
-            "import com.ai.assistance.operit.ui.theme.LocalLiquidGlassBackdrop\n"
-            "import com.ai.assistance.operit.ui.theme.LocalWaterGlassState\n"
-            "import com.ai.assistance.operit.ui.theme.createCustomTypography\n"
-            "import com.ai.assistance.operit.ui.theme.isWaterGlassSupported\n"
+            "import com.kiyori.data.preferences.UserPreferencesManager\n"
+            "import com.kiyori.design.theme.LocalLiquidGlassBackdrop\n"
+            "import com.kiyori.design.theme.LocalWaterGlassState\n"
+            "import com.kiyori.design.theme.createCustomTypography\n"
+            "import com.kiyori.design.theme.isWaterGlassSupported\n"
             "import com.kiyori.design.theme.resolveKiyoriColorScheme\n"
             "import com.kiyori.platform.window.KiyoriApplicationSystemBars\n"
             "import com.kiyori.platform.window.KiyoriStatusBarAppearanceScope\n"
@@ -3064,12 +3153,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
 
         type_adapter = write(
             M05A3_TYPE_PATH,
-            "package com.ai.assistance.operit.ui.theme\n\n"
+            "package com.kiyori.design.theme\n\n"
             "import android.content.Context\n"
             "import androidx.compose.material3.Typography\n"
             "import androidx.compose.ui.text.font.FontFamily\n"
-            "import com.ai.assistance.operit.data.preferences.UserPreferencesManager\n"
-            "import com.ai.assistance.operit.util.AppLogger\n"
+            "import com.kiyori.data.preferences.UserPreferencesManager\n"
+            "import com.kiyori.platform.util.AppLogger\n"
             "import com.kiyori.design.theme.KiyoriTypography\n"
             "import com.kiyori.design.theme.applyFontFamilyToTypography\n\n"
             "fun getSystemFontFamily(systemFontName: String): FontFamily = "
@@ -3105,15 +3194,15 @@ class ArchitectureBoundaryTest(unittest.TestCase):
 
         utility_theme = write(
             M05A3_UTILITY_THEME_PATH,
-            "package com.ai.assistance.operit.ui.common\n"
-            "import com.ai.assistance.operit.data.preferences.UserPreferencesManager\n"
-            "import com.ai.assistance.operit.ui.theme.resolveThemeColorScheme\n"
+            "package com.kiyori.ui.common\n"
+            "import com.kiyori.data.preferences.UserPreferencesManager\n"
+            "import com.kiyori.design.theme.resolveThemeColorScheme\n"
             "import com.kiyori.design.theme.KiyoriTypography\n"
             "val utilityTypography = KiyoriTypography\n",
         )
         floating_theme = write(
             M05A3_FLOATING_THEME_PATH,
-            "package com.ai.assistance.operit.ui.floating\n"
+            "package com.kiyori.feature.floating\n"
             "import com.kiyori.design.theme.KiyoriTypography\n"
             "val floatingTypography = KiyoriTypography\n",
         )
@@ -3127,25 +3216,25 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         widget_host = write(
             M05A3_WIDGET_THEME_HOST_PATH,
-            "package com.ai.assistance.operit.widget\n"
+            "package com.kiyori.feature.widgets\n"
             "import com.kiyori.app.theme.KiyoriTheme\n"
             "class ToolPkgDesktopWidgetConfigActivity {\n"
             "    fun setAppContent() { KiyoriTheme { } }\n"
             "}\n",
         )
         consumer_paths = (
-            "app/src/main/java/com/ai/assistance/operit/ui/features/"
+            "apps/android/src/main/java/com/ai/assistance/operit/ui/features/"
             "settings/ThemeConsumer.kt",
-            "app/src/main/java/com/ai/assistance/operit/ui/features/"
+            "apps/android/src/main/java/com/ai/assistance/operit/ui/features/"
             "chat/AiTypographyConsumer.kt",
-            "app/src/main/java/com/ai/assistance/operit/ui/features/"
+            "apps/android/src/main/java/com/ai/assistance/operit/ui/features/"
             "chat/UserTypographyConsumer.kt",
         )
         for index, relative_path in enumerate(consumer_paths):
             write(
                 relative_path,
-                "package com.ai.assistance.operit.ui.features.test\n"
-                "import com.ai.assistance.operit.ui.theme."
+                "package com.kiyori.feature.test\n"
+                "import com.kiyori.design.theme."
                 "resolveConfiguredFontFamily\n"
                 "import com.kiyori.design.theme."
                 "applyFontFamilyToTypography\n"
@@ -3154,13 +3243,13 @@ class ArchitectureBoundaryTest(unittest.TestCase):
 
         liquid_glass = write(
             M05A3_LIQUID_GLASS_PATH,
-            "package com.ai.assistance.operit.ui.theme\n"
+            "package com.kiyori.design.theme\n"
             "val LocalLiquidGlassBackdrop = Any()\n"
             "fun isLiquidGlassSupported(): Boolean = true\n",
         )
         water_glass = write(
             M05A3_WATER_GLASS_PATH,
-            "package com.ai.assistance.operit.ui.theme\n"
+            "package com.kiyori.design.theme\n"
             "val LocalWaterGlassState = Any()\n"
             "fun isWaterGlassSupported(): Boolean = true\n",
         )
@@ -3180,7 +3269,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             )
 
         manifest = write(
-            "app/src/main/AndroidManifest.xml",
+            'apps/android/src/main/AndroidManifest.xml',
             '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
             "    <application\n"
             '        android:name="com.kiyori.app.KiyoriApplication"\n'
@@ -3281,7 +3370,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "operit-ui"\n'
-            'path = "app/src/main/java/com/ai/assistance/operit/ui/**"\n'
+            'path = "apps/android/src/main/java/com/ai/assistance/operit/ui/**"\n'
             'owner = "mixed-current"\n'
             'sync_zone = "B"\n'
             'phase = "current"\n'
@@ -3291,7 +3380,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "operit-widget"\n'
-            'path = "app/src/main/java/com/ai/assistance/operit/widget/**"\n'
+            'path = "apps/android/src/main/java/com/ai/assistance/operit/widget/**"\n'
             'owner = "compatibility"\n'
             'sync_zone = "D"\n'
             'phase = "current"\n'
@@ -3306,7 +3395,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "kiyori-app"\n'
-            'path = "app/src/main/java/com/kiyori/app/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/app/**"\n'
             'owner = "kiyori-app"\n'
             'sync_zone = "C"\n'
             'phase = "m03"\n'
@@ -3320,7 +3409,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "kiyori-design"\n'
-            'path = "app/src/main/java/com/kiyori/design/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/design/**"\n'
             'owner = "kiyori-design"\n'
             'sync_zone = "C"\n'
             'phase = "m05a1"\n'
@@ -3331,7 +3420,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "]\n"
             "[[ownership]]\n"
             'id = "kiyori-platform"\n'
-            'path = "app/src/main/java/com/kiyori/platform/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/platform/**"\n'
             'owner = "kiyori-platform"\n'
             'sync_zone = "C"\n'
             'phase = "m05a3"\n'
@@ -3377,6 +3466,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return ownership
 
     def write_m05b_platform_logging_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         def write(relative_path: str, text: str) -> Path:
             path = root / relative_path
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -3516,7 +3610,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         write(
             M05B_LEGACY_FACADE_PATH,
-            "package com.ai.assistance.operit.util\n\n"
+            "package com.kiyori.platform.util\n\n"
             "import android.content.Context\n"
             "import com.kiyori.platform.logging.KiyoriLogger\n"
             "import java.io.File\n\n"
@@ -3548,13 +3642,13 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         write(
             M05B_CRASH_REPORT_STORE_PATH,
-            "package com.ai.assistance.operit.util.crash\n\n"
+            "package com.kiyori.platform.util.crash\n\n"
             f"import {M05B_NEW_FORMATTER_IMPORT}\n"
             "val text = KiyoriLogTextFormatter.truncateText(\"crash\")\n",
         )
         write(
             M05B_MEMORY_PROVIDER_PATH,
-            "package com.ai.assistance.operit.provider\n\n"
+            "package com.kiyori.platform.providers\n\n"
             "import android.content.Context\n"
             f"import {M05B_OLD_LOGGER_IMPORT}\n"
             "fun bind(context: Context) {\n"
@@ -3572,16 +3666,13 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             M04C_NAVIGATION_INTEGRATION_PATH,
             KIYORI_FIRST_RUN_SCREEN_PATH,
             KIYORI_FIRST_RUN_PERMISSIONS_PATH,
-            "app/src/main/java/com/kiyori/integration/operit/onboarding/"
-            "KiyoriPermissionsSettingsPage.kt",
-            "app/src/main/java/com/kiyori/platform/network/"
-            "KiyoriMihomoRuntime.kt",
-            "app/src/main/java/com/kiyori/platform/network/"
-            "KiyoriNetworkProxyConfigStore.kt",
+            'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt',
+            'apps/android/src/main/java/com/kiyori/platform/network/KiyoriMihomoRuntime.kt',
+            'apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyConfigStore.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (
-                "import com.ai.assistance.operit.util.OperitPaths\n"
+                "import com.kiyori.platform.util.OperitPaths\n"
                 if relative_path == M03_APPLICATION_PATH
                 else ""
             )
@@ -3595,12 +3686,12 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             write(
                 relative_path,
                 (
-                    "package com.kiyori.integration.operit.navigation\n\n"
+                    "package com.kiyori.integration.ai.navigation\n\n"
                     if relative_path == M04C_NAVIGATION_INTEGRATION_PATH
                     else (
-                        "package com.kiyori.integration.operit.onboarding\n\n"
+                        "package com.kiyori.integration.ai.onboarding\n\n"
                         if relative_path.startswith(
-                            "app/src/main/java/com/kiyori/integration/operit/onboarding/"
+                            "apps/android/src/main/java/com/kiyori/integration/ai/onboarding/"
                         )
                         else "package com.kiyori.app\n\n"
                     )
@@ -3611,44 +3702,38 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             )
 
         write(
-            "app/src/test/java/com/ai/assistance/operit/core/tools/condition/"
-            "ConditionEvaluatorTest.kt",
-            "package com.ai.assistance.operit.core.tools.condition\n"
+            'apps/android/src/test/java/com/kiyori/runtime/tools/condition/ConditionEvaluatorTest.kt',
+            "package com.kiyori.runtime.tools.condition\n"
             f"import {M05B_OLD_LOGGER_IMPORT}\n"
             "fun test() = Mockito.mockStatic(AppLogger::class.java)\n",
         )
         write(
-            "app/src/test/java/com/ai/assistance/operit/core/tools/condition/"
-            "ConditionEvaluatorParseFailureTest.kt",
-            "package com.ai.assistance.operit.core.tools.condition\n"
+            'apps/android/src/test/java/com/kiyori/runtime/tools/condition/ConditionEvaluatorParseFailureTest.kt',
+            "package com.kiyori.runtime.tools.condition\n"
             f"import {M05B_OLD_LOGGER_IMPORT}\n"
             "fun test() = Mockito.mockStatic(AppLogger::class.java)\n",
         )
         write(
-            "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-            "OpenAIResponsesSubmissionFaultInjectionTest.kt",
-            "package com.ai.assistance.operit.api.chat.llmprovider\n"
+            'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIResponsesSubmissionFaultInjectionTest.kt',
+            "package com.kiyori.runtime.api.chat.llmprovider\n"
             f"import {M05B_OLD_LOGGER_IMPORT}\n"
             "fun test() = Mockito.mockStatic(AppLogger::class.java)\n",
         )
         write(
-            "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-            "OpenAIResponsesImageHistoryRequestTest.kt",
-            "package com.ai.assistance.operit.api.chat.llmprovider\n"
+            'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIResponsesImageHistoryRequestTest.kt',
+            "package com.kiyori.runtime.api.chat.llmprovider\n"
             f"import {M05B_OLD_LOGGER_IMPORT}\n"
             "fun test() = Mockito.mockStatic(AppLogger::class.java)\n",
         )
         write(
-            "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-            "ApiKeyProviderLogPrivacyTest.kt",
-            "package com.ai.assistance.operit.api.chat.llmprovider\n"
+            'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/ApiKeyProviderLogPrivacyTest.kt',
+            "package com.kiyori.runtime.api.chat.llmprovider\n"
             f"import {M05B_OLD_LOGGER_IMPORT}\n"
             "fun test() = Mockito.mockStatic(AppLogger::class.java)\n",
         )
         write(
-            "app/src/test/java/com/ai/assistance/operit/api/chat/llmprovider/"
-            "LlmTransportDiagnosticsTest.kt",
-            "package com.ai.assistance.operit.api.chat.llmprovider\n"
+            'apps/android/src/test/java/com/kiyori/runtime/api/chat/llmprovider/LlmTransportDiagnosticsTest.kt',
+            "package com.kiyori.runtime.api.chat.llmprovider\n"
             f"import {M05B_OLD_LOGGER_IMPORT}\n"
             "fun test() = Mockito.mockStatic(AppLogger::class.java)\n",
         )
@@ -3688,7 +3773,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "kiyori-platform"\n'
-            'path = "app/src/main/java/com/kiyori/platform/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/platform/**"\n'
             'owner = "kiyori-platform"\n'
             'sync_zone = "C"\n'
             'phase = "m05a3"\n'
@@ -3706,6 +3791,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return ownership
 
     def write_m05c_platform_lifecycle_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         def write(relative_path: str, text: str) -> Path:
             path = root / relative_path
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -3805,20 +3895,20 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         write(
             M05C_OPERIT_INTEGRATION_PATH,
-            "package com.ai.assistance.operit.core.application\n\n"
+            "package com.kiyori.runtime.application\n\n"
             "import android.app.Activity\n"
             "import android.app.Application\n"
             "import android.view.WindowManager\n"
             "import com.ai.assistance.operit.api.chat.AIForegroundService\n"
-            "import com.ai.assistance.operit.core.tools.agent.ShowerController\n"
+            "import com.kiyori.runtime.tools.agent.ShowerController\n"
             "import com.ai.assistance.operit.data.preferences.ApiPreferences\n"
-            "import com.ai.assistance.operit.integrations.http.ExternalChatHttpAutoStarter\n"
-            "import com.ai.assistance.operit.plugins.lifecycle.AppLifecycleEvent\n"
-            "import com.ai.assistance.operit.plugins.lifecycle.AppLifecycleHookParams\n"
-            "import com.ai.assistance.operit.plugins.lifecycle.AppLifecycleHookPluginRegistry\n"
-            "import com.ai.assistance.operit.ui.common.displays.VirtualDisplayOverlay\n"
-            "import com.ai.assistance.operit.util.AppLogger\n"
-            "import com.ai.assistance.operit.util.crash.PlayerCrashCoordinator\n"
+            "import com.kiyori.integration.http.ExternalChatHttpAutoStarter\n"
+            "import com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleEvent\n"
+            "import com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleHookParams\n"
+            "import com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleHookPluginRegistry\n"
+            "import com.kiyori.ui.common.displays.VirtualDisplayOverlay\n"
+            "import com.kiyori.platform.util.AppLogger\n"
+            "import com.kiyori.platform.util.crash.PlayerCrashCoordinator\n"
             f"import {M05C_PLATFORM_IMPORT}\n"
             f"import {M05C_OBSERVER_IMPORT}\n"
             "import kotlinx.coroutines.CoroutineScope\n"
@@ -3896,7 +3986,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "import android.app.Activity\n"
             "import android.app.Application\n"
             "import android.os.Bundle\n"
-            f"import {M05C_PLATFORM_IMPORT}\n\n"
+            f"import {M05C_PLATFORM_IMPORT}\n"
+            "import com.kiyori.runtime.application.OperitActivityLifecycleIntegration\n\n"
             "object ActivityLifecycleManager : Application.ActivityLifecycleCallbacks {\n"
             "    fun initialize(application: Application) {\n"
             "        OperitActivityLifecycleIntegration.initialize(application)\n"
@@ -3990,7 +4081,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "kiyori-platform"\n'
-            'path = "app/src/main/java/com/kiyori/platform/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/platform/**"\n'
             'owner = "kiyori-platform"\n'
             'sync_zone = "C"\n'
             'phase = "m05a3"\n'
@@ -4003,6 +4094,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return ownership
 
     def write_m05d_notification_permission_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         def write(relative_path: str, text: str) -> Path:
             path = root / relative_path
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -4086,7 +4182,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         write(
             M05D_OPERIT_RESOURCE_BRIDGE_PATH,
-            "package com.kiyori.integration.operit.permission\n\n"
+            "package com.kiyori.integration.ai.permission\n\n"
             "import androidx.annotation.StringRes\n"
             "import com.ai.assistance.operit.R\n\n"
             "internal object OperitNotificationPermissionResources {\n"
@@ -4161,7 +4257,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         )
         write(
             M05D_PREFERENCES_PATH,
-            "package com.ai.assistance.operit.data.preferences\n"
+            "package com.kiyori.data.preferences\n"
             "class AndroidPermissionPreferences\n",
         )
         write(
@@ -4187,7 +4283,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "Manifest.permission.POST_NOTIFICATIONS\n",
             )
         write(
-            "app/src/main/AndroidManifest.xml",
+            'apps/android/src/main/AndroidManifest.xml',
             "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n"
             "    <uses-permission "
             "android:name=\"android.permission.POST_NOTIFICATIONS\" />\n"
@@ -4241,20 +4337,20 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "kiyori-platform"\n'
-            'path = "app/src/main/java/com/kiyori/platform/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/platform/**"\n'
             'owner = "kiyori-platform"\n'
             'sync_zone = "C"\n'
             'phase = "m05a3"\n'
             'allowed_import_roots = ["com.kiyori.platform"]\n'
             "[[ownership]]\n"
             'id = "kiyori-integration-operit"\n'
-            'path = "app/src/main/java/com/kiyori/integration/operit/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/integration/ai/**"\n'
             'owner = "kiyori-operit-integration"\n'
             'sync_zone = "C"\n'
             'phase = "m04b"\n'
             'allowed_import_roots = [\n'
             '  "com.ai.assistance.operit",\n'
-            '  "com.kiyori.integration.operit",\n'
+            '  "com.kiyori.integration.ai",\n'
             '  "com.kiyori.platform",\n'
             "]\n",
             encoding="utf-8",
@@ -4262,6 +4358,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         return ownership
 
     def write_m05e_storage_paths_layout(self, root: Path) -> Path:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         def write(relative_path: str, text: str) -> Path:
             path = root / relative_path
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -4703,7 +4804,7 @@ object KiyoriBackupPaths {
         )
         write(
             M05E_OPERIT_PATHS_PATH,
-            f"""package com.ai.assistance.operit.util
+            f"""package com.kiyori.platform.util
 
 import android.content.Context
 import {M05E_KIYORI_PATHS_IMPORT}
@@ -4762,7 +4863,7 @@ object OperitPaths {{
         )
         write(
             M05E_OPERIT_BACKUP_DIRS_PATH,
-            f"""package com.ai.assistance.operit.data.backup
+            f"""package com.kiyori.data.backup
 
 import {M05E_KIYORI_BACKUP_PATHS_IMPORT}
 import java.io.File
@@ -4904,7 +5005,7 @@ class KiyoriPathsTest {
             "schema_version = 1\n"
             "[[ownership]]\n"
             'id = "kiyori-platform"\n'
-            'path = "app/src/main/java/com/kiyori/platform/**"\n'
+            'path = "apps/android/src/main/java/com/kiyori/platform/**"\n'
             'owner = "kiyori-platform"\n'
             'sync_zone = "C"\n'
             'phase = "m05a3"\n'
@@ -4936,15 +5037,15 @@ class KiyoriPathsTest {
             self.write_m02_contract_layout(root)
             (
                 root
-                / "app/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt"
+                / 'apps/android/src/main/java/com/kiyori/platform/serialization/ApplicationJson.kt'
             ).unlink()
             consumer = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/data/Consumer.kt"
+                / "apps/android/src/compatibility/java/com/ai/assistance/operit/data/Consumer.kt"
             )
             consumer.parent.mkdir(parents=True, exist_ok=True)
             consumer.write_text(
-                "package com.ai.assistance.operit.data\n"
+                "package com.kiyori.data\n"
                 "import com.ai.assistance.operit.core.application.KiyoriApplication\n"
                 "val app = KiyoriApplication.instance\n",
                 encoding="utf-8",
@@ -4960,11 +5061,11 @@ class KiyoriPathsTest {
             self.write_m02_contract_layout(root)
             extra_owner = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/data/SecondOwner.kt"
+                / "apps/android/src/main/java/com/ai/assistance/operit/data/SecondOwner.kt"
             )
             extra_owner.parent.mkdir(parents=True, exist_ok=True)
             extra_owner.write_text(
-                "package com.ai.assistance.operit.data\n"
+                "package com.kiyori.data\n"
                 "import com.kiyori.platform.android.ApplicationContextAccess.installForProcess "
                 "as installContext\n"
                 "fun bind() = installContext(Unit)\n",
@@ -4972,7 +5073,7 @@ class KiyoriPathsTest {
             )
             locator = (
                 root
-                / "app/src/main/java/com/kiyori/platform/android/Unsafe.kt"
+                / "apps/android/src/main/java/com/kiyori/platform/android/Unsafe.kt"
             )
             locator.write_text(
                 "package com.kiyori.platform.android\n"
@@ -5024,8 +5125,8 @@ class KiyoriPathsTest {
     def test_cross_platform_path_and_import_prefix_matching(self) -> None:
         self.assertTrue(
             path_matches(
-                r"app\src\main\java\com\kiyori\app\App.kt",
-                "app/src/main/java/com/kiyori/app/**",
+                r"apps\android\src\main\java\com\kiyori\app\App.kt",
+                "apps/android/src/main/java/com/kiyori/app/**",
             )
         )
         self.assertTrue(import_matches_root("com.kiyori.app.shell.Root", "com.kiyori.app"))
@@ -5106,8 +5207,8 @@ class KiyoriPathsTest {
     def test_manifest_drift_is_rejected_in_both_directions(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            manifest = root / "app/src/main/AndroidManifest.xml"
-            manifest.parent.mkdir(parents=True)
+            manifest = root / 'apps/android/src/main/AndroidManifest.xml'
+            manifest.parent.mkdir(parents=True, exist_ok=True)
             manifest.write_text(
                 '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
                 '<application android:name=".ActualApp">'
@@ -5128,8 +5229,8 @@ class KiyoriPathsTest {
     def test_duplicate_manifest_component_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            manifest = root / "app/src/main/AndroidManifest.xml"
-            manifest.parent.mkdir(parents=True)
+            manifest = root / 'apps/android/src/main/AndroidManifest.xml'
+            manifest.parent.mkdir(parents=True, exist_ok=True)
             manifest.write_text(
                 '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
                 '<application android:name=".App">'
@@ -5154,9 +5255,9 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             architecture_root = root / "config/architecture"
-            architecture_root.mkdir(parents=True)
-            manifest = root / "app/src/debug/AndroidManifest.xml"
-            manifest.parent.mkdir(parents=True)
+            architecture_root.mkdir(parents=True, exist_ok=True)
+            manifest = root / 'apps/android/src/debug/AndroidManifest.xml'
+            manifest.parent.mkdir(parents=True, exist_ok=True)
             manifest.write_text(
                 '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
                 "<application>"
@@ -5251,8 +5352,8 @@ class KiyoriPathsTest {
     def test_manifest_semantic_snapshot_rejects_drift_missed_by_component_multiset(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            manifest = root / "app/src/main/AndroidManifest.xml"
-            manifest.parent.mkdir(parents=True)
+            manifest = root / 'apps/android/src/main/AndroidManifest.xml'
+            manifest.parent.mkdir(parents=True, exist_ok=True)
             manifest.write_text(
                 '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
                 '<uses-permission android:name="android.permission.INTERNET"/>'
@@ -5297,7 +5398,7 @@ class KiyoriPathsTest {
             architecture_root = self.write_m03_move_layout(root)
             generated_source = (
                 root
-                / "app/src/main/cpp/.cxx/operit_deps/generated/StaleReference.cpp"
+                / "apps/android/src/main/cpp/.cxx/operit_deps/generated/StaleReference.cpp"
             )
             generated_source.parent.mkdir(parents=True, exist_ok=True)
             generated_source.write_text(
@@ -5316,14 +5417,14 @@ class KiyoriPathsTest {
             application = root / M03_APPLICATION_PATH
             application.write_text(
                 application.read_text(encoding="utf-8").replace(
-                    "import com.ai.assistance.operit.util.AppLogger\n",
-                    "import com.ai.assistance.operit.util.AppLogger\n"
-                    "import com.ai.assistance.operit.util.LocaleUtils\n",
+                    "import com.kiyori.platform.util.AppLogger\n",
+                    "import com.kiyori.platform.util.AppLogger\n"
+                    "import com.kiyori.platform.util.LocaleUtils\n",
                 )
                 + "val implementationDrift = true\n",
                 encoding="utf-8",
             )
-            lint_baseline = root / "app/lint-baseline.xml"
+            lint_baseline = root / 'apps/android/lint-baseline.xml'
             lint_baseline.write_text(
                 lint_baseline.read_text(encoding="utf-8").replace(
                     M03_LINT_NEW_PATH,
@@ -5332,7 +5433,7 @@ class KiyoriPathsTest {
                 ),
                 encoding="utf-8",
             )
-            stale_runtime = root / "app/src/main/java/com/example/StaleReference.kt"
+            stale_runtime = root / "apps/android/src/main/java/com/example/StaleReference.kt"
             stale_runtime.parent.mkdir(parents=True, exist_ok=True)
             stale_runtime.write_text(
                 "package com.example\n"
@@ -5353,7 +5454,7 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             architecture_root = self.write_m03_move_layout(root)
-            lint_baseline = root / "app/lint-baseline.xml"
+            lint_baseline = root / 'apps/android/lint-baseline.xml'
             lint_baseline.write_text(
                 lint_baseline.read_text(encoding="utf-8")
                 + f'\n<location file="{M03_LINT_NEW_PATH}"/>\n',
@@ -5373,9 +5474,9 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             host_locals = root / M04_HOST_LOCALS_PATH
-            host_locals.parent.mkdir(parents=True)
+            host_locals.parent.mkdir(parents=True, exist_ok=True)
             host_locals.write_text(
-                "package com.ai.assistance.operit.ui.main.navigation\n\n"
+                "package com.kiyori.app.ai.navigation\n\n"
                 "val LocalTopBarActions = compositionLocalOf<Any> { Unit }\n"
                 "val LocalOpenBrowser = compositionLocalOf<Any> { Unit }\n"
                 "class TopBarTitleContent\n"
@@ -5387,7 +5488,7 @@ class KiyoriPathsTest {
             root_composable.parent.mkdir(parents=True, exist_ok=True)
             root_composable.write_text(
                 "package com.ai.assistance.operit.ui.main\n"
-                "import com.ai.assistance.operit.ui.main.navigation.LocalTopBarActions\n"
+                "import com.kiyori.app.ai.navigation.LocalTopBarActions\n"
                 "fun OperitApp() = LocalTopBarActions\n",
                 encoding="utf-8",
             )
@@ -5399,9 +5500,9 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             host_locals = root / M04_HOST_LOCALS_PATH
-            host_locals.parent.mkdir(parents=True)
+            host_locals.parent.mkdir(parents=True, exist_ok=True)
             host_locals.write_text(
-                "package com.ai.assistance.operit.ui.main.navigation\n\n"
+                "package com.kiyori.app.ai.navigation\n\n"
                 "val LocalTopBarActions = compositionLocalOf<Any> { Unit }\n"
                 "val LocalOpenBrowser = compositionLocalOf<Any> { Unit }\n"
                 "class TopBarTitleContent\n"
@@ -5417,11 +5518,11 @@ class KiyoriPathsTest {
                 "fun OperitApp() = Unit\n",
                 encoding="utf-8",
             )
-            consumer = root / "app/src/main/java/com/example/Consumer.kt"
-            consumer.parent.mkdir(parents=True)
+            consumer = root / "apps/android/src/main/java/com/example/Consumer.kt"
+            consumer.parent.mkdir(parents=True, exist_ok=True)
             consumer.write_text(
                 "package com.example\n"
-                "import com.ai.assistance.operit.ui.main.LocalTopBarActions\n",
+                "import com.kiyori.app.ai.LocalTopBarActions\n",
                 encoding="utf-8",
             )
             errors: list[str] = []
@@ -5444,7 +5545,7 @@ class KiyoriPathsTest {
             root_composable = self.write_m04_root_move_layout(root)
             root_composable.write_text(
                 root_composable.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.util.AppLogger\n",
+                + "import com.kiyori.platform.util.AppLogger\n",
                 encoding="utf-8",
             )
             old_root = root / M04_OLD_ROOT_PATH
@@ -5491,15 +5592,15 @@ class KiyoriPathsTest {
             )
             shell_state.write_text(
                 shell_state.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.ui.main.navigation.RouteEntry\n"
+                + "import com.kiyori.app.ai.navigation.RouteEntry\n"
                 + "fun resolveAiTopBarMode() = Unit\n",
                 encoding="utf-8",
             )
             root_composable = root / M04_ROOT_PATH
             root_composable.write_text(
                 root_composable.read_text(encoding="utf-8").replace(
-                    "import com.kiyori.integration.operit.navigation.resolveAiTopBarMode\n",
-                    "import com.ai.assistance.operit.ui.main.shell.resolveAiTopBarMode\n",
+                    "import com.kiyori.integration.ai.navigation.resolveAiTopBarMode\n",
+                    "import com.kiyori.app.ai.shell.resolveAiTopBarMode\n",
                 ),
                 encoding="utf-8",
             )
@@ -5528,7 +5629,7 @@ class KiyoriPathsTest {
             old_state = root / M04_OLD_SHELL_STATE_PATH
             old_state.parent.mkdir(parents=True, exist_ok=True)
             old_state.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "data class KiyoriShellState(val old: Boolean)\n",
                 encoding="utf-8",
             )
@@ -5539,7 +5640,7 @@ class KiyoriPathsTest {
             )
             app_shell = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriAppShell.kt"
             )
             app_shell.write_text(
@@ -5577,12 +5678,12 @@ class KiyoriPathsTest {
             )
             old_shell = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriAppShell.kt"
             )
             old_shell.parent.mkdir(parents=True, exist_ok=True)
             old_shell.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "fun KiyoriAppShell() = Unit\n",
                 encoding="utf-8",
             )
@@ -5590,14 +5691,13 @@ class KiyoriPathsTest {
             root_composable.write_text(
                 root_composable.read_text(encoding="utf-8").replace(
                     "import com.kiyori.app.shell.KiyoriAppShell",
-                    "import com.ai.assistance.operit.ui.main.shell.KiyoriAppShell",
+                    "import com.kiyori.app.ai.shell.KiyoriAppShell",
                 ),
                 encoding="utf-8",
             )
             test_path = (
                 root
-                / "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriShellStateTest.kt"
+                / 'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt'
             )
             test_path.write_text(
                 test_path.read_text(encoding="utf-8").replace(
@@ -5635,29 +5735,28 @@ class KiyoriPathsTest {
             )
             old_drawer = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriAiDrawer.kt"
             )
             old_drawer.parent.mkdir(parents=True, exist_ok=True)
             old_drawer.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "fun KiyoriModalAiDrawer() = Unit\n",
                 encoding="utf-8",
             )
             app_shell = root / M04B_APP_SHELL_PATH
             app_shell.write_text(
                 "package com.kiyori.app.shell\n"
-                "import com.ai.assistance.operit.ui.main.shell.KiyoriModalAiDrawer\n"
+                "import com.kiyori.app.ai.shell.KiyoriModalAiDrawer\n"
                 "fun hostDrawer() = Unit\n",
                 encoding="utf-8",
             )
             test_path = (
                 root
-                / "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriShellStateTest.kt"
+                / 'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt'
             )
             test_path.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n",
+                "package com.kiyori.app.ai.shell\n",
                 encoding="utf-8",
             )
             errors: list[str] = []
@@ -5687,29 +5786,28 @@ class KiyoriPathsTest {
                 encoding="utf-8",
             )
             old_pages = root / (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriShellPages.kt"
             )
             old_pages.parent.mkdir(parents=True, exist_ok=True)
             old_pages.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "fun KiyoriBottomNavigation() = Unit\n",
                 encoding="utf-8",
             )
             app_shell = root / M04B_APP_SHELL_PATH
             app_shell.write_text(
                 "package com.kiyori.app.shell\n"
-                "import com.ai.assistance.operit.ui.main.shell.KiyoriPrimaryRootPage\n"
+                "import com.kiyori.app.ai.shell.KiyoriPrimaryRootPage\n"
                 "fun hostPrimaryNavigation() { KiyoriPrimaryRootPage() }\n",
                 encoding="utf-8",
             )
             test_path = (
                 root
-                / "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriShellStateTest.kt"
+                / 'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriShellStateTest.kt'
             )
             test_path.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n",
+                "package com.kiyori.app.ai.shell\n",
                 encoding="utf-8",
             )
             errors: list[str] = []
@@ -5738,19 +5836,19 @@ class KiyoriPathsTest {
                 encoding="utf-8",
             )
             old_pages = root / (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriShellPages.kt"
             )
             old_pages.parent.mkdir(parents=True, exist_ok=True)
             old_pages.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "fun KiyoriSoftwareHomePage() = Unit\n",
                 encoding="utf-8",
             )
             app_shell = root / M04B_APP_SHELL_PATH
             app_shell.write_text(
                 "package com.kiyori.app.shell\n"
-                "import com.ai.assistance.operit.ui.main.shell.KiyoriSoftwareHomePage\n"
+                "import com.kiyori.app.ai.shell.KiyoriSoftwareHomePage\n"
                 "fun hostSoftwareHome() {\n"
                 "    KiyoriSoftwareHomePage()\n"
                 "    KiyoriSoftwareHomePage()\n"
@@ -5758,11 +5856,10 @@ class KiyoriPathsTest {
                 encoding="utf-8",
             )
             test_path = root / (
-                "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSoftwareHomeSearchTest.kt"
+                'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriSoftwareHomeSearchTest.kt'
             )
             test_path.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n",
+                "package com.kiyori.app.ai.shell\n",
                 encoding="utf-8",
             )
             errors: list[str] = []
@@ -5787,39 +5884,38 @@ class KiyoriPathsTest {
             browser_search = self.write_m04b_browser_search_layout(root)
             browser_search.write_text(
                 browser_search.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.util.AppLogger\n",
+                + "import com.kiyori.platform.util.AppLogger\n",
                 encoding="utf-8",
             )
             old_pages = root / (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/shell/"
+                "apps/android/src/main/java/com/ai/assistance/operit/ui/main/shell/"
                 "KiyoriShellPages.kt"
             )
             old_pages.parent.mkdir(parents=True, exist_ok=True)
             old_pages.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n"
+                "package com.kiyori.app.ai.shell\n"
                 "data class KiyoriWebSearchRequest(val query: String)\n",
                 encoding="utf-8",
             )
             app_shell = root / M04B_APP_SHELL_PATH
             app_shell.write_text(
                 "package com.kiyori.app.shell\n"
-                "import com.ai.assistance.operit.ui.main.shell.KiyoriFullScreenWebSearchPage\n"
-                "import com.ai.assistance.operit.ui.main.shell.KiyoriWebSearchRequest\n",
+                "import com.kiyori.app.ai.shell.KiyoriFullScreenWebSearchPage\n"
+                "import com.kiyori.app.ai.shell.KiyoriWebSearchRequest\n",
                 encoding="utf-8",
             )
             root_path = root / M04_ROOT_PATH
             root_path.write_text(
                 "package com.kiyori.app\n"
-                "import com.ai.assistance.operit.ui.main.shell.KiyoriWebSearchRequest\n"
-                "import com.ai.assistance.operit.ui.main.shell.resolveKiyoriWebSearchRequest\n",
+                "import com.kiyori.app.ai.shell.KiyoriWebSearchRequest\n"
+                "import com.kiyori.app.ai.shell.resolveKiyoriWebSearchRequest\n",
                 encoding="utf-8",
             )
             test_path = root / (
-                "app/src/test/java/com/ai/assistance/operit/ui/main/shell/"
-                "KiyoriSoftwareHomeSearchTest.kt"
+                'apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriSoftwareHomeSearchTest.kt'
             )
             test_path.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n",
+                "package com.kiyori.app.ai.shell\n",
                 encoding="utf-8",
             )
             errors: list[str] = []
@@ -5848,16 +5944,16 @@ class KiyoriPathsTest {
             integration = self.write_m04c_navigation_integration_layout(root)
             integration.write_text(
                 integration.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.util.AppLogger\n",
+                + "import com.kiyori.platform.util.AppLogger\n",
                 encoding="utf-8",
             )
             old_catalog = root / (
-                "app/src/main/java/com/ai/assistance/operit/ui/main/navigation/"
+                "apps/android/src/main/java/com/ai/assistance/operit/ui/main/navigation/"
                 "AppRouteCatalog.kt"
             )
             old_catalog.parent.mkdir(parents=True, exist_ok=True)
             old_catalog.write_text(
-                "package com.ai.assistance.operit.ui.main.navigation\n"
+                "package com.kiyori.app.ai.navigation\n"
                 "object AppRouteCatalog\n",
                 encoding="utf-8",
             )
@@ -5873,16 +5969,16 @@ class KiyoriPathsTest {
             root_path.write_text(
                 "package com.kiyori.app\n"
                 "import androidx.compose.runtime.DisposableEffect\n"
-                "import com.ai.assistance.operit.core.tools.packTool.PackageManager\n"
-                "import com.ai.assistance.operit.ui.main.navigation.AppRouteCatalog\n"
-                "import com.ai.assistance.operit.ui.main.navigation.AppRouterGateway\n"
+                "import com.kiyori.runtime.extensions.toolpkg.PackageManager\n"
+                "import com.kiyori.app.ai.navigation.AppRouteCatalog\n"
+                "import com.kiyori.app.ai.navigation.AppRouterGateway\n"
                 "fun KiyoriApp() { AppRouterGateway.install(handler, reset) }\n",
                 encoding="utf-8",
             )
             settings_test = root / M04C_SETTINGS_TEST_PATH
             settings_test.write_text(
-                "package com.ai.assistance.operit.ui.main.shell\n"
-                "import com.ai.assistance.operit.ui.main.navigation.AppRouteCatalog\n",
+                "package com.kiyori.app.ai.shell\n"
+                "import com.kiyori.app.ai.navigation.AppRouteCatalog\n",
                 encoding="utf-8",
             )
             errors: list[str] = []
@@ -5914,13 +6010,13 @@ class KiyoriPathsTest {
             owner = self.write_m04d_main_pending_requests_layout(root)
             owner.write_text(
                 owner.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.util.AppLogger\n"
+                + "import com.kiyori.platform.util.AppLogger\n"
                 + "fun absorbHostSideEffect() = System.currentTimeMillis()\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondPendingOwner.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -5968,13 +6064,13 @@ class KiyoriPathsTest {
             decoder = self.write_m04d_main_intent_decoder_layout(root)
             decoder.write_text(
                 decoder.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.util.AppLogger\n"
+                + "import com.kiyori.platform.util.AppLogger\n"
                 + "fun hostSideEffect() = System.currentTimeMillis()\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondIntentDecoder.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6022,13 +6118,13 @@ class KiyoriPathsTest {
             coordinator = self.write_m04d_main_display_coordinator_layout(root)
             coordinator.write_text(
                 coordinator.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.data.SecondOwner\n"
+                + "import com.kiyori.data.SecondOwner\n"
                 + "fun unrelated() = PlayerSession.getInstance(context)\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondDisplayCoordinator.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6073,13 +6169,13 @@ class KiyoriPathsTest {
             coordinator = self.write_m04d_main_shared_content_coordinator_layout(root)
             coordinator.write_text(
                 coordinator.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.data.SecondOwner\n"
+                + "import com.kiyori.data.SecondOwner\n"
                 + "val state = MutableStateFlow<Unit?>(null)\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondSharedCoordinator.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6125,13 +6221,13 @@ class KiyoriPathsTest {
             coordinator = self.write_m04d_main_task_visibility_coordinator_layout(root)
             coordinator.write_text(
                 coordinator.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.data.SecondOwner\n"
+                + "import com.kiyori.data.SecondOwner\n"
                 + "val state = mutableStateOf(false)\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondTaskVisibilityCoordinator.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6179,13 +6275,13 @@ class KiyoriPathsTest {
             coordinator = self.write_m04d_main_orientation_coordinator_layout(root)
             coordinator.write_text(
                 coordinator.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.data.SecondOwner\n"
+                + "import com.kiyori.data.SecondOwner\n"
                 + "val flow = MutableStateFlow<Unit?>(null)\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondOrientationCoordinator.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6227,9 +6323,14 @@ class KiyoriPathsTest {
             self.assertTrue(any("contract test missing" in error for error in errors))
 
     def write_kiyori_first_run_layout(self, root: Path) -> None:
+        inventory = root / "config/architecture/inherited-runtime-symbols.txt"
+        inventory.parent.mkdir(parents=True, exist_ok=True)
+        source_inventory = root / "config/architecture/inherited-runtime-sources.txt"
+        source_inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-sources.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        inventory.write_text((REPO_ROOT / "config/architecture/inherited-runtime-symbols.txt").read_text(encoding="utf-8"), encoding="utf-8")
         files = {
             KIYORI_FIRST_RUN_CONTRACT_PATH: (
-                "package com.kiyori.integration.operit.onboarding\n"
+                "package com.kiyori.integration.ai.onboarding\n"
                 "enum class KiyoriOnboardingStep { WELCOME, BROWSER_AND_MEDIA, "
                 "AI_ASSISTANT, FILES_AND_TOOLS, AGREEMENT, PERMISSIONS }\n"
                 "fun resolveInitialKiyoriOnboardingStep() = KiyoriOnboardingStep.WELCOME\n"
@@ -6238,11 +6339,11 @@ class KiyoriPathsTest {
                 "fun sanitizeKiyoriPermissionSelection() = emptySet<String>()\n"
             ),
             KIYORI_FIRST_RUN_PREFERENCES_PATH: (
-                "package com.kiyori.integration.operit.onboarding\n"
+                "package com.kiyori.integration.ai.onboarding\n"
                 "class KiyoriOnboardingPreferences\n"
             ),
             KIYORI_FIRST_RUN_PERMISSIONS_PATH: (
-                "package com.kiyori.integration.operit.onboarding\n"
+                "package com.kiyori.integration.ai.onboarding\n"
                 "Manifest.permission.POST_NOTIFICATIONS\n"
                 "Manifest.permission.READ_MEDIA_AUDIO\n"
                 "Manifest.permission.READ_MEDIA_VIDEO\n"
@@ -6275,7 +6376,7 @@ class KiyoriPathsTest {
                 "isKiyoriRuntimePermission\n"
             ),
             KIYORI_FIRST_RUN_SCREEN_PATH: (
-                "package com.kiyori.integration.operit.onboarding\n"
+                "package com.kiyori.integration.ai.onboarding\n"
                 "ActivityResultContracts.RequestMultiplePermissions\n"
                 "kiyoriRuntimePermissionsForSdk\n"
                 "KiyoriOnboardingStep.WELCOME\n"
@@ -6320,7 +6421,7 @@ class KiyoriPathsTest {
                 "maxLines = 1\n"
             ),
             KIYORI_FIRST_RUN_AGREEMENT_PATH: (
-                "package com.ai.assistance.operit.ui.features.agreement.screens\n"
+                "package com.kiyori.feature.agreement.screens\n"
                 "class KiyoriAgreementConfirmationScreen\n"
                 "KiyoriLegalDocument.USER_AGREEMENT\n"
                 "KiyoriLegalDocument.PRIVACY_POLICY\n"
@@ -6367,10 +6468,10 @@ class KiyoriPathsTest {
                 "!startupGateCoordinator.isReadyForContent\n"
                 "pluginLoadingStarted\n"
             ),
-            "app/src/main/AndroidManifest.xml": (
+            'apps/android/src/main/AndroidManifest.xml': (
                 '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
             ),
-            "app/src/main/res/values/strings.xml": (
+            'apps/android/src/main/res/values/strings.xml': (
                 "kiyori_onboarding_user_agreement_content\n"
                 "kiyori_onboarding_privacy_policy_content\n"
                 "kiyori_onboarding_welcome_title\n"
@@ -6407,7 +6508,7 @@ class KiyoriPathsTest {
             "onb_card_model_title", "onb_card_workflow_title", "onb_p2_lede",
         )
         files[KIYORI_FIRST_RUN_SCREEN_PATH] += "\n".join(f"R.string.{key}" for key in current_keys)
-        files["app/src/main/res/values/strings_onboarding_redesign.xml"] = "\n".join(
+        files['apps/android/src/main/res/values/strings_onboarding_redesign.xml'] = "\n".join(
             f'<string name="{key}">fixture</string>' for key in current_keys
         )
         for relative_path, text in files.items():
@@ -6460,7 +6561,7 @@ class KiyoriPathsTest {
             with self.subTest(feature=feature), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 self.write_kiyori_first_run_layout(root)
-                strings = root / "app/src/main/res/values/strings_onboarding_redesign.xml"
+                strings = root / 'apps/android/src/main/res/values/strings_onboarding_redesign.xml'
                 strings.write_text(
                     strings.read_text(encoding="utf-8").replace(feature, ""),
                     encoding="utf-8",
@@ -6529,13 +6630,13 @@ class KiyoriPathsTest {
                 + "alarmManager.canScheduleExactAlarms()\n",
                 encoding="utf-8",
             )
-            manifest = root / "app/src/main/AndroidManifest.xml"
+            manifest = root / 'apps/android/src/main/AndroidManifest.xml'
             manifest.write_text(
                 manifest.read_text(encoding="utf-8")
                 + '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n',
                 encoding="utf-8",
             )
-            strings = root / "app/src/main/res/values/strings.xml"
+            strings = root / 'apps/android/src/main/res/values/strings.xml'
             strings.write_text(
                 strings.read_text(encoding="utf-8")
                 + '<string name="kiyori_onboarding_permission_alarm_title">Exact alarm</string>\n',
@@ -6697,13 +6798,13 @@ class KiyoriPathsTest {
             )
             coordinator.write_text(
                 coordinator.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.data.SecondOwner\n"
+                + "import com.kiyori.data.SecondOwner\n"
                 + "val state = mutableStateOf(false)\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondNotificationPermissionCoordinator.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6761,14 +6862,14 @@ class KiyoriPathsTest {
             coordinator = self.write_m04d_main_startup_gate_coordinator_layout(root)
             coordinator.write_text(
                 coordinator.read_text(encoding="utf-8")
-                + "import com.ai.assistance.operit.data.SecondOwner\n"
+                + "import com.kiyori.data.SecondOwner\n"
                 + "val duplicateStore = MutableStateFlow(false)\n"
                 + "fun startPluginLoading() = Unit\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondStartupGateCoordinator.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6780,10 +6881,10 @@ class KiyoriPathsTest {
             main_activity = root / M04_MAIN_ACTIVITY_PATH
             main_activity.write_text(
                 "package com.ai.assistance.operit.ui.main\n"
-                "import com.ai.assistance.operit.data.preferences.AgreementPreferences\n"
-                "import com.ai.assistance.operit.data.preferences.androidPermissionPreferences\n"
-                "import com.ai.assistance.operit.ui.features.agreement.screens.AgreementScreen\n"
-                "import com.ai.assistance.operit.ui.features.permission.screens.PermissionGuideScreen\n"
+                "import com.kiyori.data.preferences.AgreementPreferences\n"
+                "import com.kiyori.data.preferences.androidPermissionPreferences\n"
+                "import com.kiyori.feature.agreement.screens.AgreementScreen\n"
+                "import com.kiyori.feature.permission.screens.PermissionGuideScreen\n"
                 "class MainActivity {\n"
                 "    private val agreementPreferences = AgreementPreferences(this)\n"
                 "    private var showPermissionGuide = false\n"
@@ -6832,14 +6933,14 @@ class KiyoriPathsTest {
             )
             host.write_text(
                 host_text
-                + "import com.ai.assistance.operit.data.SecondOwner\n"
+                + "import com.kiyori.data.SecondOwner\n"
                 + "val duplicateStore = MutableStateFlow(false)\n"
                 + "fun setContent() = Unit\n",
                 encoding="utf-8",
             )
             duplicate = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/main/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/main/"
                 "SecondMainContentHost.kt"
             )
             duplicate.parent.mkdir(parents=True, exist_ok=True)
@@ -6854,7 +6955,7 @@ class KiyoriPathsTest {
             main_activity.write_text(
                 "package com.ai.assistance.operit.ui.main\n"
                 "import androidx.compose.runtime.CompositionLocalProvider\n"
-                "import com.ai.assistance.operit.ui.features.startup.screens."
+                "import com.kiyori.feature.startup.screens."
                 "LocalPluginLoadingState\n"
                 "import com.kiyori.app.KiyoriApp\n"
                 "class MainActivity {\n"
@@ -6941,7 +7042,7 @@ class KiyoriPathsTest {
             old_browser_theme = root / M05A1_OLD_BROWSER_THEME_PATH
             old_browser_theme.parent.mkdir(parents=True, exist_ok=True)
             old_browser_theme.write_text(
-                "package com.ai.assistance.operit.ui.theme\n"
+                "package com.kiyori.design.theme\n"
                 "fun KiyoriBrowserTheme() {}\n",
                 encoding="utf-8",
             )
@@ -6949,7 +7050,7 @@ class KiyoriPathsTest {
             ownership.write_text(
                 ownership.read_text(encoding="utf-8").replace(
                     'id = "operit-core"\n'
-                    'path = "app/src/main/java/com/ai/assistance/operit/core/**"\n'
+                    'path = "apps/android/src/main/java/com/ai/assistance/operit/core/**"\n'
                     'owner = "mixed-current"\n'
                     'sync_zone = "B"\n'
                     'phase = "current"\n'
@@ -6958,7 +7059,7 @@ class KiyoriPathsTest {
                     '  "com.kiyori.capability",\n'
                     '  "com.kiyori.platform",\n',
                     'id = "operit-core"\n'
-                    'path = "app/src/main/java/com/ai/assistance/operit/core/**"\n'
+                    'path = "apps/android/src/main/java/com/ai/assistance/operit/core/**"\n'
                     'owner = "mixed-current"\n'
                     'sync_zone = "B"\n'
                     'phase = "current"\n'
@@ -6973,13 +7074,12 @@ class KiyoriPathsTest {
 
             player = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/features/"
-                "player/PlayerActivity.kt"
+                / 'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt'
             )
             player.write_text(
                 player.read_text(encoding="utf-8").replace(
                     "com.kiyori.design.theme.KiyoriBrowserTheme",
-                    "com.ai.assistance.operit.ui.theme.KiyoriBrowserTheme",
+                    'com.ai.assistance.operit.ui.theme.KiyoriBrowserTheme',
                 ),
                 encoding="utf-8",
             )
@@ -7064,27 +7164,27 @@ class KiyoriPathsTest {
 
             old_owner = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/theme/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/theme/"
                 "KiyoriSemanticTheme.kt"
             )
             old_owner.parent.mkdir(parents=True, exist_ok=True)
             old_owner.write_text(
-                "package com.ai.assistance.operit.ui.theme\n"
+                "package com.kiyori.design.theme\n"
                 "enum class KiyoriSemanticTone { BLUE }\n",
                 encoding="utf-8",
             )
 
-            player_path = "app/src/main/java/com/ai/assistance/operit/ui/features/player/PlayerScreen.kt"
+            player_path = "apps/android/src/main/java/com/kiyori/feature/player/PlayerScreen.kt"
             player = root / player_path
             player.write_text(
                 player.read_text(encoding="utf-8")
                 .replace(
                     "import com.kiyori.design.theme.KiyoriSemanticTone",
-                    "import com.ai.assistance.operit.ui.theme.KiyoriSemanticTone",
+                    'import com.ai.assistance.operit.ui.theme.KiyoriSemanticTone',
                 )
                 .replace(
                     "com.kiyori.design.theme.KiyoriSemanticColors",
-                    "com.ai.assistance.operit.ui.theme.KiyoriSemanticColors",
+                    'com.ai.assistance.operit.ui.theme.KiyoriSemanticColors',
                 ),
                 encoding="utf-8",
             )
@@ -7094,7 +7194,7 @@ class KiyoriPathsTest {
             qualified_consumer.write_text(
                 qualified_consumer.read_text(encoding="utf-8").replace(
                     "com.kiyori.design.theme.KiyoriSemanticColors",
-                    "com.ai.assistance.operit.ui.theme.KiyoriSemanticColors",
+                    'com.ai.assistance.operit.ui.theme.KiyoriSemanticColors',
                 ),
                 encoding="utf-8",
             )
@@ -7102,7 +7202,7 @@ class KiyoriPathsTest {
             ownership.write_text(
                 ownership.read_text(encoding="utf-8").replace(
                     'id = "operit-core"\n'
-                    'path = "app/src/main/java/com/ai/assistance/operit/core/**"\n'
+                    'path = "apps/android/src/main/java/com/ai/assistance/operit/core/**"\n'
                     'owner = "mixed-current"\n'
                     'sync_zone = "B"\n'
                     'phase = "current"\n'
@@ -7111,7 +7211,7 @@ class KiyoriPathsTest {
                     '  "com.kiyori.capability",\n'
                     '  "com.kiyori.platform",\n',
                     'id = "operit-core"\n'
-                    'path = "app/src/main/java/com/ai/assistance/operit/core/**"\n'
+                    'path = "apps/android/src/main/java/com/ai/assistance/operit/core/**"\n'
                     'owner = "mixed-current"\n'
                     'sync_zone = "B"\n'
                     'phase = "current"\n'
@@ -7139,7 +7239,7 @@ class KiyoriPathsTest {
                 encoding="utf-8",
             )
 
-            snapshot_name = "m04b-ai-drawer-operit-imports.txt"
+            snapshot_name = "m04b-ai-drawer-runtime-imports.txt"
             snapshot_path = root / "config/architecture" / snapshot_name
             replacements = M05A2_M04B_SEMANTIC_SNAPSHOT_REPLACEMENTS[
                 snapshot_name
@@ -7236,7 +7336,7 @@ class KiyoriPathsTest {
             old_theme = root / M05A3_OLD_THEME_PATH
             old_theme.parent.mkdir(parents=True, exist_ok=True)
             old_theme.write_text(
-                "package com.ai.assistance.operit.ui.theme\n"
+                "package com.kiyori.design.theme\n"
                 "fun OperitTheme() {}\n",
                 encoding="utf-8",
             )
@@ -7370,7 +7470,7 @@ class KiyoriPathsTest {
                 .replace(
                     "import com.kiyori.platform.android.ApplicationContextAccess\n",
                     "import com.kiyori.platform.android.ApplicationContextAccess\n"
-                    "import com.ai.assistance.operit.util.OperitPaths\n",
+                    "import com.kiyori.platform.util.OperitPaths\n",
                 )
                 .replace(
                     "KiyoriLogFileMigration.ACTIVE_FILE_NAME",
@@ -7390,7 +7490,7 @@ class KiyoriPathsTest {
             old_formatter = root / M05B_OLD_FORMATTER_PATH
             old_formatter.parent.mkdir(parents=True, exist_ok=True)
             old_formatter.write_text(
-                "package com.ai.assistance.operit.util\n"
+                "package com.kiyori.platform.util\n"
                 "object ThrowableTextFormatter\n",
                 encoding="utf-8",
             )
@@ -7422,8 +7522,7 @@ class KiyoriPathsTest {
 
             static_mock_test = (
                 root
-                / "app/src/test/java/com/ai/assistance/operit/core/tools/"
-                "condition/ConditionEvaluatorParseFailureTest.kt"
+                / 'apps/android/src/test/java/com/kiyori/runtime/tools/condition/ConditionEvaluatorParseFailureTest.kt'
             )
             static_mock_test.write_text(
                 static_mock_test.read_text(encoding="utf-8").replace(
@@ -7547,8 +7646,7 @@ class KiyoriPathsTest {
 
             stale_consumer = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/api/chat/"
-                "EnhancedAIService.kt"
+                / 'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt'
             )
             stale_consumer.write_text(
                 stale_consumer.read_text(encoding="utf-8").replace(
@@ -7643,7 +7741,7 @@ class KiyoriPathsTest {
                 platform.read_text(encoding="utf-8").replace(
                     "import androidx.core.content.ContextCompat\n",
                     "import androidx.core.content.ContextCompat\n"
-                    "import com.ai.assistance.operit.data.preferences."
+                    "import com.kiyori.data.preferences."
                     "AndroidPermissionPreferences\n",
                 )
                 + "\nprivate var isGranted = false\n"
@@ -7678,8 +7776,7 @@ class KiyoriPathsTest {
 
             direct_consumer = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/core/tools/"
-                "defaultTool/websession/browser/BrowserDownloadRuntime.kt"
+                / 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/BrowserDownloadRuntime.kt'
             )
             direct_consumer.write_text(
                 direct_consumer.read_text(encoding="utf-8").replace(
@@ -7796,7 +7893,7 @@ class KiyoriPathsTest {
                 kiyori_paths.read_text(encoding="utf-8").replace(
                     "import java.io.File\n",
                     "import java.io.File\n"
-                    "import com.ai.assistance.operit.util.AppLogger\n",
+                    "import com.kiyori.platform.util.AppLogger\n",
                 ),
                 encoding="utf-8",
             )
@@ -7841,12 +7938,12 @@ class KiyoriPathsTest {
 
             write_path = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/data/"
+                / "apps/android/src/main/java/com/ai/assistance/operit/data/"
                 "backup/LegacyBackupConsumer.kt"
             )
             write_path.parent.mkdir(parents=True, exist_ok=True)
             write_path.write_text(
-                "package com.ai.assistance.operit.data.backup\n"
+                "package com.kiyori.data.backup\n"
                 f"import {M05E_OPERIT_BACKUP_DIRS_IMPORT}\n"
                 "val backup = OperitBackupDirs.backupRootDir()\n",
                 encoding="utf-8",
@@ -7919,14 +8016,14 @@ class KiyoriPathsTest {
     def test_critical_file_hash_drift_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            contract = root / "app/src/main/aidl/com/example/Contract.aidl"
-            contract.parent.mkdir(parents=True)
+            contract = root / "apps/android/src/main/aidl/com/example/Contract.aidl"
+            contract.parent.mkdir(parents=True, exist_ok=True)
             contract.write_text("package com.example;\n", encoding="utf-8")
             normalized = contract.read_bytes().replace(b"\r\n", b"\n")
             digest = hashlib.sha256(normalized).hexdigest()
             snapshot = root / "critical-file-hashes.txt"
             snapshot.write_text(
-                f"{digest}\tapp/src/main/aidl/com/example/Contract.aidl\n",
+                f"{digest}\tapps/android/src/main/aidl/com/example/Contract.aidl\n",
                 encoding="utf-8",
             )
             errors: list[str] = []
@@ -7945,8 +8042,8 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Contract.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Contract.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text('const val CONTRACT = "present"\n', encoding="utf-8")
             snapshot = root / "stable-identifiers.txt"
             snapshot.write_text("1\tpresent\n1\tmissing\n", encoding="utf-8")
@@ -7964,8 +8061,8 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Contract.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Contract.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text('"stable" + "stable"\n', encoding="utf-8")
             snapshot = root / "stable-identifiers.txt"
             snapshot.write_text("1\tstable\n", encoding="utf-8")
@@ -7983,8 +8080,8 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/cpp/native_bridge.cpp"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/cpp/native_bridge.cpp"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "Java_com_ai_assistance_operit_NativeBridge_open\n",
                 encoding="utf-8",
@@ -8013,13 +8110,13 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Store.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 'val Context.old by preferencesDataStore(name = "old_store")\n',
                 encoding="utf-8",
             )
-            git(root, "add", "app/src/main/java/com/example/Store.kt")
+            git(root, "add", "apps/android/src/main/java/com/example/Store.kt")
             snapshot = root / "persistence-api-calls.txt"
             snapshot.write_text(
                 "\n".join(persistence_api_records(root).elements()) + "\n",
@@ -8040,8 +8137,8 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Store.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 'val ignored = "getSharedPreferences(\\"fake\\", 0)"\n'
                 "// getSharedPreferences(\"comment\", 0)\n"
@@ -8050,12 +8147,12 @@ class KiyoriPathsTest {
                 ")\n",
                 encoding="utf-8",
             )
-            git(root, "add", "app/src/main/java/com/example/Store.kt")
+            git(root, "add", "apps/android/src/main/java/com/example/Store.kt")
             records = persistence_api_records(root)
             self.assertEqual(len(records), 1)
             self.assertEqual(
                 next(iter(records)),
-                "app/src/main/java/com/example/Store.kt"
+                "apps/android/src/main/java/com/example/Store.kt"
                 '\tpreferencesDataStore\t"stable_store"',
             )
 
@@ -8063,8 +8160,8 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Store.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "val store = DataStoreFactory.create(\n"
                 "    serializer = Serializer,\n"
@@ -8073,12 +8170,12 @@ class KiyoriPathsTest {
                 ")\n",
                 encoding="utf-8",
             )
-            git(root, "add", "app/src/main/java/com/example/Store.kt")
+            git(root, "add", "apps/android/src/main/java/com/example/Store.kt")
             self.assertEqual(
                 persistence_api_records(root),
                 Counter(
                     {
-                        "app/src/main/java/com/example/Store.kt"
+                        "apps/android/src/main/java/com/example/Store.kt"
                         "\tDataStoreFactory.create\tbrowserSessionRecoveryFileProducer": 1,
                     },
                 ),
@@ -8088,15 +8185,15 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Store.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "val store = DataStoreFactory.create(\n"
                 "    produceFile = browserSessionRecoveryFileProducer,\n"
                 ")\n",
                 encoding="utf-8",
             )
-            git(root, "add", "app/src/main/java/com/example/Store.kt")
+            git(root, "add", "apps/android/src/main/java/com/example/Store.kt")
             snapshot = root / "persistence-api-calls.txt"
             snapshot.write_text("", encoding="utf-8")
             errors: list[str] = []
@@ -8109,14 +8206,14 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Store.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "import androidx.datastore.preferences.preferencesDataStore as privateStore\n"
                 'val Context.store by privateStore(name = "hidden_store")\n',
                 encoding="utf-8",
             )
-            git(root, "add", "app/src/main/java/com/example/Store.kt")
+            git(root, "add", "apps/android/src/main/java/com/example/Store.kt")
             with self.assertRaisesRegex(ValueError, "persistence API import bypass"):
                 persistence_api_records(root)
 
@@ -8124,15 +8221,15 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            source = root / "app/src/main/java/com/example/Store.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "val store = PreferenceDataStoreFactory.create(\n"
                 '    produceFile = { context.dataStoreFile("hidden_store") },\n'
                 ")\n",
                 encoding="utf-8",
             )
-            git(root, "add", "app/src/main/java/com/example/Store.kt")
+            git(root, "add", "apps/android/src/main/java/com/example/Store.kt")
             with self.assertRaisesRegex(
                 ValueError,
                 "unreviewed persistence API requires a contract extractor",
@@ -8143,17 +8240,17 @@ class KiyoriPathsTest {
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git(root, "init", "-b", "main")
-            tracked = root / "app/src/main/java/com/example/Contract.kt"
-            tracked.parent.mkdir(parents=True)
+            tracked = root / "apps/android/src/main/java/com/example/Contract.kt"
+            tracked.parent.mkdir(parents=True, exist_ok=True)
             tracked.write_text('const val CONTRACT = "stable"\n', encoding="utf-8")
-            ignored = root / "examples/demo/node_modules/library/index.js"
-            ignored.parent.mkdir(parents=True)
+            ignored = root / "extensions/demo/node_modules/library/index.js"
+            ignored.parent.mkdir(parents=True, exist_ok=True)
             ignored.write_text('"stable" + "stable"\n', encoding="utf-8")
             untracked = root / "tools/local-check.ts"
-            untracked.parent.mkdir(parents=True)
+            untracked.parent.mkdir(parents=True, exist_ok=True)
             untracked.write_text('"untracked-contract"\n', encoding="utf-8")
-            (root / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
-            git(root, "add", ".gitignore", "app/src/main/java/com/example/Contract.kt")
+            (root / '.gitignore').write_text("node_modules/\n", encoding="utf-8")
+            git(root, "add", '.gitignore', "apps/android/src/main/java/com/example/Contract.kt")
 
             text = repository_text(root)
 
@@ -8163,15 +8260,15 @@ class KiyoriPathsTest {
     def test_unmanaged_source_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/example/Unowned.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Unowned.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text("package com.example\n", encoding="utf-8")
             ownership = root / "ownership.toml"
             ownership.write_text(
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "other"\n'
-                'path = "app/src/main/java/com/other/**"\n'
+                'path = "apps/android/src/main/java/com/other/**"\n'
                 'owner = "other"\n'
                 'sync_zone = "A"\n'
                 'phase = "current"\n',
@@ -8186,9 +8283,9 @@ class KiyoriPathsTest {
             root = Path(directory)
             broad_source = (
                 root
-                / "app/src/main/java/com/ai/assistance/operit/ui/Other.kt"
+                / "apps/android/src/main/java/com/ai/assistance/operit/ui/Other.kt"
             )
-            broad_source.parent.mkdir(parents=True)
+            broad_source.parent.mkdir(parents=True, exist_ok=True)
             broad_source.write_text(
                 "package com.ai.assistance.operit.ui\n",
                 encoding="utf-8",
@@ -8205,7 +8302,7 @@ class KiyoriPathsTest {
                 "schema_version = 1\n"
                 "[[ownership]]\n"
                 'id = "operit-ui"\n'
-                'path = "app/src/main/java/com/ai/assistance/operit/ui/**"\n'
+                'path = "apps/android/src/main/java/com/ai/assistance/operit/ui/**"\n'
                 'owner = "operit-ui"\n'
                 'sync_zone = "B"\n'
                 'phase = "current"\n'
@@ -8232,8 +8329,8 @@ class KiyoriPathsTest {
     def test_overlapping_broad_ownership_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/example/sub/Owned.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/sub/Owned.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.example.sub\n",
                 encoding="utf-8",
@@ -8243,13 +8340,13 @@ class KiyoriPathsTest {
                 "schema_version = 1\n"
                 "[[ownership]]\n"
                 'id = "example"\n'
-                'path = "app/src/main/java/com/example/**"\n'
+                "path = 'apps\\android\\src\\main\\java\\com\\example\\sub\\**'\n"
                 'owner = "example"\n'
                 'sync_zone = "C"\n'
                 'phase = "current"\n'
                 "[[ownership]]\n"
                 'id = "example-sub"\n'
-                'path = "app/src/main/java/com/example/sub/**"\n'
+                'path = "apps/android/src/main/java/com/example/sub/**"\n'
                 'owner = "example-sub"\n'
                 'sync_zone = "C"\n'
                 'phase = "current"\n',
@@ -8264,15 +8361,15 @@ class KiyoriPathsTest {
     def test_source_package_must_match_its_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/example/Mismatch.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Mismatch.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text("package com.other\n", encoding="utf-8")
             ownership = root / "ownership.toml"
             ownership.write_text(
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "example"\n'
-                'path = "app/src/main/java/com/example/**"\n'
+                'path = "apps/android/src/main/java/com/example/**"\n'
                 'owner = "example"\n'
                 'sync_zone = "C"\n'
                 'phase = "current"\n',
@@ -8285,21 +8382,21 @@ class KiyoriPathsTest {
     def test_exact_exception_suppresses_only_its_active_violation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/example/Mismatch.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Mismatch.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text("package com.other\n", encoding="utf-8")
             ownership = root / "ownership.toml"
             ownership.write_text(
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "example"\n'
-                'path = "app/src/main/java/com/example/**"\n'
+                'path = "apps/android/src/main/java/com/example/**"\n'
                 'owner = "example"\n'
                 'sync_zone = "C"\n'
                 'phase = "current"\n'
                 '[[exception]]\n'
                 'rule = "ARCH012"\n'
-                'path = "app/src/main/java/com/example/Mismatch.kt"\n'
+                'path = "apps/android/src/main/java/com/example/Mismatch.kt"\n'
                 'reason = "Historical mismatch."\n'
                 'expires_after = "M-05-example"\n'
                 'owner = "example"\n',
@@ -8312,27 +8409,27 @@ class KiyoriPathsTest {
     def test_unused_or_broad_exception_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/example/Owned.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Owned.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text("package com.example\n", encoding="utf-8")
             ownership = root / "ownership.toml"
             ownership.write_text(
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "example"\n'
-                'path = "app/src/main/java/com/example/**"\n'
+                'path = "apps/android/src/main/java/com/example/**"\n'
                 'owner = "example"\n'
                 'sync_zone = "C"\n'
                 'phase = "current"\n'
                 '[[exception]]\n'
                 'rule = "ARCH012"\n'
-                'path = "app/src/main/java/com/example/Owned.kt"\n'
+                'path = "apps/android/src/main/java/com/example/Owned.kt"\n'
                 'reason = "No longer needed."\n'
                 'expires_after = "M-05-example"\n'
                 'owner = "example"\n'
                 '[[exception]]\n'
                 'rule = "ARCH012"\n'
-                'path = "app/src/main/java/com/example/**"\n'
+                'path = "apps/android/src/main/java/com/example/**"\n'
                 'reason = "Too broad."\n'
                 'expires_after = "M-05-example"\n'
                 'owner = "example"\n',
@@ -8346,15 +8443,15 @@ class KiyoriPathsTest {
     def test_ownership_schema_fields_are_validated(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/example/Owned.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/example/Owned.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text("package com.example\n", encoding="utf-8")
             ownership = root / "ownership.toml"
             ownership.write_text(
                 'schema_version = 2\n'
                 '[[ownership]]\n'
                 'id = "example"\n'
-                'path = "app/src/main/java/com/example/**"\n'
+                'path = "apps/android/src/main/java/com/example/**"\n'
                 'sync_zone = "C"\n'
                 'phase = "current"\n'
                 'allowed_import_roots = ["com.kiyori.app"]\n'
@@ -8370,8 +8467,8 @@ class KiyoriPathsTest {
     def test_forbidden_dependency_is_rejected_with_source_line(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/legacy/Feature.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/legacy/Feature.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.legacy\n\nimport com.kiyori.app.KiyoriApplication\n",
                 encoding="utf-8",
@@ -8381,7 +8478,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "operit-legacy"\n'
-                'path = "app/src/main/java/com/legacy/**"\n'
+                'path = "apps/android/src/main/java/com/legacy/**"\n'
                 'owner = "legacy"\n'
                 'sync_zone = "A"\n'
                 'phase = "current"\n'
@@ -8401,8 +8498,8 @@ class KiyoriPathsTest {
     def test_forbidden_java_static_import_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/legacy/Feature.java"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/legacy/Feature.java"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.legacy;\n\n"
                 "import static com.kiyori.app.KiyoriApplication.INSTANCE;\n",
@@ -8413,7 +8510,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "operit-legacy"\n'
-                'path = "app/src/main/java/com/legacy/**"\n'
+                'path = "apps/android/src/main/java/com/legacy/**"\n'
                 'owner = "legacy"\n'
                 'sync_zone = "A"\n'
                 'phase = "current"\n'
@@ -8433,8 +8530,8 @@ class KiyoriPathsTest {
     def test_forbidden_fully_qualified_dependency_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/legacy/Feature.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/legacy/Feature.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.legacy\n\n"
                 "class Feature {\n"
@@ -8449,7 +8546,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "operit-legacy"\n'
-                'path = "app/src/main/java/com/legacy/**"\n'
+                'path = "apps/android/src/main/java/com/legacy/**"\n'
                 'owner = "legacy"\n'
                 'sync_zone = "A"\n'
                 'phase = "current"\n'
@@ -8469,8 +8566,8 @@ class KiyoriPathsTest {
     def test_fully_qualified_dependency_respects_allowed_roots(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/kiyori/feature/browser/BrowserFeature.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/kiyori/feature/browser/BrowserFeature.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.kiyori.feature.browser\n\n"
                 "class BrowserFeature {\n"
@@ -8483,7 +8580,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "kiyori-feature-browser"\n'
-                'path = "app/src/main/java/com/kiyori/feature/browser/**"\n'
+                'path = "apps/android/src/main/java/com/kiyori/feature/browser/**"\n'
                 'owner = "kiyori-browser"\n'
                 'sync_zone = "C"\n'
                 'phase = "browser"\n'
@@ -8517,14 +8614,14 @@ class KiyoriPathsTest {
     def test_operit_owner_allows_only_kiyori_contract_and_platform_roots(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/legacy/Feature.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/legacy/Feature.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.legacy\n\n"
                 "import com.kiyori.capability.browser.BrowserCapability\n"
                 "import com.kiyori.platform.logging.KiyoriLogger\n"
                 "import com.kiyori.design.theme.KiyoriTheme\n"
-                "import com.kiyori.integration.operit.Adapter\n",
+                "import com.kiyori.integration.ai.Adapter\n",
                 encoding="utf-8",
             )
             ownership = root / "ownership.toml"
@@ -8532,7 +8629,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "operit-legacy"\n'
-                'path = "app/src/main/java/com/legacy/**"\n'
+                'path = "apps/android/src/main/java/com/legacy/**"\n'
                 'owner = "legacy"\n'
                 'sync_zone = "A"\n'
                 'phase = "current"\n'
@@ -8553,8 +8650,8 @@ class KiyoriPathsTest {
     def test_allowed_dependency_roots_reject_project_layer_escape(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/kiyori/capability/Contract.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/kiyori/capability/Contract.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.kiyori.capability\n\nimport com.kiyori.feature.browser.BrowserState\n",
                 encoding="utf-8",
@@ -8564,7 +8661,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "kiyori-capability"\n'
-                'path = "app/src/main/java/com/kiyori/capability/**"\n'
+                'path = "apps/android/src/main/java/com/kiyori/capability/**"\n'
                 'owner = "contracts"\n'
                 'sync_zone = "C"\n'
                 'phase = "current"\n'
@@ -8580,8 +8677,8 @@ class KiyoriPathsTest {
     def test_feature_owner_rejects_cross_feature_and_legacy_imports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/kiyori/feature/browser/BrowserFeature.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/kiyori/feature/browser/BrowserFeature.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.kiyori.feature.browser\n\n"
                 "import com.kiyori.feature.player.PlayerState\n"
@@ -8593,7 +8690,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "kiyori-feature-browser"\n'
-                'path = "app/src/main/java/com/kiyori/feature/browser/**"\n'
+                'path = "apps/android/src/main/java/com/kiyori/feature/browser/**"\n'
                 'owner = "kiyori-browser"\n'
                 'sync_zone = "C"\n'
                 'phase = "browser"\n'
@@ -8615,8 +8712,8 @@ class KiyoriPathsTest {
     def test_vendored_source_rejects_product_imports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "app/src/main/java/com/vendor/Binding.kt"
-            source.parent.mkdir(parents=True)
+            source = root / "apps/android/src/main/java/com/vendor/Binding.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(
                 "package com.vendor\n\n"
                 "import com.ai.assistance.operit.data.model.ChatEntity\n"
@@ -8628,7 +8725,7 @@ class KiyoriPathsTest {
                 'schema_version = 1\n'
                 '[[ownership]]\n'
                 'id = "bundled-vendor"\n'
-                'path = "app/src/main/java/com/vendor/**"\n'
+                'path = "apps/android/src/main/java/com/vendor/**"\n'
                 'owner = "vendored"\n'
                 'sync_zone = "D"\n'
                 'phase = "current"\n'
@@ -8662,16 +8759,16 @@ class KiyoriPathsTest {
             git(root, "init", "-b", "main")
             git(root, "config", "user.name", "Architecture Test")
             git(root, "config", "user.email", "architecture@example.com")
-            terminal_file = root / "terminal/version.txt"
-            terminal_file.parent.mkdir(parents=True)
+            terminal_file = root / "libraries/terminal/version.txt"
+            terminal_file.parent.mkdir(parents=True, exist_ok=True)
             terminal_file.write_text("before\n", encoding="utf-8")
-            git(root, "add", "terminal/version.txt")
+            git(root, "add", "libraries/terminal/version.txt")
             git(root, "commit", "-m", "baseline")
             base = git(root, "rev-parse", "HEAD")
             terminal_file.write_text("after\n", encoding="utf-8")
             errors: list[str] = []
             check_terminal_unchanged(root, base, errors)
-            self.assertEqual(errors, ["ARCH014 terminal changed: terminal/version.txt"])
+            self.assertEqual(errors, ["ARCH014 terminal changed: libraries/terminal/version.txt"])
 
     def test_unstaged_application_move_is_counted_as_the_destination_path(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -8680,7 +8777,7 @@ class KiyoriPathsTest {
             git(root, "config", "user.name", "Architecture Test")
             git(root, "config", "user.email", "architecture@example.com")
             old_path = root / M01_OLD_PATH
-            old_path.parent.mkdir(parents=True)
+            old_path.parent.mkdir(parents=True, exist_ok=True)
             old_path.write_text("class OperitApplication\n", encoding="utf-8")
             git(root, "add", M01_OLD_PATH)
             git(root, "commit", "-m", "baseline")
@@ -8699,7 +8796,7 @@ class KiyoriPathsTest {
             git(root, "config", "user.name", "Architecture Test")
             git(root, "config", "user.email", "architecture@example.com")
             old_path = root / M01_OLD_PATH
-            old_path.parent.mkdir(parents=True)
+            old_path.parent.mkdir(parents=True, exist_ok=True)
             old_path.write_text("class OperitApplication\n", encoding="utf-8")
             git(root, "add", M01_OLD_PATH)
             git(root, "commit", "-m", "baseline")

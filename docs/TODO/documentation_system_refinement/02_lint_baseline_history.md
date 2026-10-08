@@ -6,7 +6,7 @@
 ## 2026-09-25 可靠性与性能轮次交集
 
 起点 `main@1e214b428f6011cdc9685a061e9615ccee06cc81`，AGP 9.3.1 / Gradle 9.7.1。
-冻结源码后生成独立 `app/build/lint-baseline-current.xml`，完整清单 3076 条；不将当前新诊断
+冻结源码后生成独立 `apps/android/build/lint-baseline-current.xml`，完整清单 3076 条；不将当前新诊断
 合并到正式 baseline。结构化交集 `retained=2993 / stale=4 / current-only=83`，仅删除
 1 条 ObsoleteSdkInt、2 条 FrequentlyChangingValue、1 条 UnusedResources 的失效记录。
 
@@ -23,7 +23,7 @@
 
 在 `main@0a7ff5dd4` 基础上删除 1690 个无消费者的字符串资源、补齐 861 条缺失翻译、
 把浏览器阅读页的三处 `Context.getString` 改为 `stringResource` 之后，使用 AGP 9.3.1 /
-Gradle 9.7.1 重新生成 `app/build/lint-baseline-current.xml`。完整快照合计 3079 条，
+Gradle 9.7.1 重新生成 `apps/android/build/lint-baseline-current.xml`。完整快照合计 3079 条，
 多数仍是历史问题，不可表述为全仓零诊断。阅读进度参数由 `stringResource` 按资源 Locale 格式化。
 
 上一段在分析期间切换工作区，产生了不可信的快照及 3009 条交集。本轮将两份受影响文件恢复到
@@ -68,7 +68,7 @@ MissingTranslation、3 个为阅读页 LocalContextGetResourceValueCall；该历
 ## 2026-09-12 全仓质量整理
 
 在 `main@b8a0caa1f425da613fd579f957deac3555164ff1` 基础上完成源码、翻译与资源修复后，
-使用 AGP 9.3.1 / Gradle 9.5.0 生成 `app/build/lint-baseline-current.xml`。完整结果为
+使用 AGP 9.3.1 / Gradle 9.5.0 生成 `apps/android/build/lint-baseline-current.xml`。完整结果为
 917 errors、4111 warnings、126 hints；其中多数是早已记录的历史问题，不能表述为全仓零诊断。
 
 结构化交集为 `retained=5089 / stale=74 / current-only=65`：

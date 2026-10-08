@@ -45,7 +45,7 @@ status: verification_pending
 - 对话历史换为轮廓历史图形，与浏览器历史采用同一蓝色身份；保留既有用户自定义图标颜色。
 - 浏览器菜单资源嗅探与地址栏媒体提示采用同一个独立蓝色身份，和其他菜单功能色保持区分。
 - 同图形的 Filled/Outlined/AutoMirrored 变体共用功能身份；状态色、用户自选色和无障碍语义保留。
-- 不改变尺寸、间距、布局、回调、导航、禁用态、持久化格式、运行时所有者、依赖或 terminal；不操作设备。
+- 不改变尺寸、间距、布局、回调、导航、禁用态、持久化格式、运行时所有者、依赖或 libraries/terminal；不操作设备。
 
 ### 实施计划
 
@@ -57,13 +57,13 @@ status: verification_pending
 
 ### 实施与验证
 
-实现保留了模块之间独立且唯一的标识色，并按图形名称统一同一图标的填充/轮廓变体：AI 对话改用 `SmartToy` 蓝色，记忆库改用 `Memory` 靛紫，工具箱保留橙色，扩展改为低饱和梅紫，工作流图标及入口共用青色，设置改用蓝灰。AI 顶栏对话历史换为轮廓 `History` 并与浏览器历史使用浏览蓝；资源嗅探 `Radar` 和地址栏媒体提示统一为独立蓝色。保留原始用户自选顶栏色、按钮尺寸、间距、回调、选中/禁用语义；未改页面布局、导航、持久化、依赖或 terminal。
+实现保留了模块之间独立且唯一的标识色，并按图形名称统一同一图标的填充/轮廓变体：AI 对话改用 `SmartToy` 蓝色，记忆库改用 `Memory` 靛紫，工具箱保留橙色，扩展改为低饱和梅紫，工作流图标及入口共用青色，设置改用蓝灰。AI 顶栏对话历史换为轮廓 `History` 并与浏览器历史使用浏览蓝；资源嗅探 `Radar` 和地址栏媒体提示统一为独立蓝色。保留原始用户自选顶栏色、按钮尺寸、间距、回调、选中/禁用语义；未改页面布局、导航、持久化、依赖或 libraries/terminal。
 
 - `:app:testDebugUnitTest --no-daemon --console=plain --tests com.kiyori.design.theme.KiyoriIconColorsTest --tests com.ai.assistance.operit.ui.features.websession.browser.WebSessionBrowserMenuColorPolicyTest --tests com.ai.assistance.operit.ui.main.shell.KiyoriShellStateTest`：3 个套件，98 项，0 失败/错误/跳过。
 - `tools/design/icon_inventory.py --write` / 检查：2,237 条 Material 引用、316 种图形、407 个源码文件；完整检查发现并分类既有的 8 个未归类图形后通过。`tools/design/color_inventory.py --write` / 检查：1,653 条颜色表达式、187 个文件、97 个资源。
-- `node web-chat/scripts/check-theme-contrast.mjs`：20 组浅深主题适配通过。`git diff --check` 通过。
+- `node apps/web-chat/scripts/check-theme-contrast.mjs`：20 组浅深主题适配通过。`git diff --check` 通过。
 - `ci/script/check_formal_readiness.py --repository . --require-main`：PASS。
-- 串行 `:app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，APK `app/build/outputs/apk/debug/app-debug.apk`，586,239,094 bytes，SHA-256 `B3C860BF7A4DC9E91A8181484DAEEF007C674D182C6126481058F644CB58DE35`；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36；V2 单签名与 16 KiB ZIP 对齐通过。
+- 串行 `:app:assembleDebug --no-daemon --console=plain`：BUILD SUCCESSFUL，APK `apps/android/build/outputs/apk/debug/app-debug.apk`，586,239,094 bytes，SHA-256 `B3C860BF7A4DC9E91A8181484DAEEF007C674D182C6126481058F644CB58DE35`；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36；V2 单签名与 16 KiB ZIP 对齐通过。
 - 未安装设备；明暗现场、触控、色觉与 TalkBack 保持 `verification_pending`。
 
 ## 第四轮：重复色清理与浏览器动作图形收敛
@@ -87,7 +87,7 @@ UA 标识、资源嗅探、网络日志、诊断日志等入口与后续抽屉�
 2. 提升功能图标色的明度与饱和度；文字使用同色相的可读前景，状态文字保留既有语义。
 3. 浏览器底部菜单每项使用不同功能色；修复徽章忽略显式 tone 的问题，并消除入口与详情的旧图形漂移。
 4. 负一屏四项区分为收藏金、书签蓝紫、历史橙、下载翠绿；设置 AI 助手使用四角星形。
-5. 保持尺寸、排列、回调、禁用与占位；不改唯一运行时、存储、依赖或 terminal。回滚单位为本轮提交。
+5. 保持尺寸、排列、回调、禁用与占位；不改唯一运行时、存储、依赖或 libraries/terminal。回滚单位为本轮提交。
 6. 执行颜色/来源一致性专项测试、WebChat 类型与构建、文档与静态清单检查，串行生成 Debug APK；精确审计后提交推送。
 
 设备明暗显示、色觉辨识、触控与 TalkBack 保持 `verification_pending`，本地色板预览不作为 Android 现场验收。
@@ -100,7 +100,7 @@ UA 标识、资源嗅探、网络日志、诊断日志等入口与后续抽屉�
 - 设置 AI 助手替换为原尺寸内的单颗内凹四角星；负一屏收藏、书签、历史、下载使用金、蓝紫、橙、翠绿。原回调、占位与禁用仍保留。
 - 最终定向 JVM 检查：6 个套件、59 项测试，0 失败/错误/跳过，`BUILD SUCCESSFUL in 1m 40s`。覆盖全部明暗图标/文字对比度、菜单身份唯一性、入口与详情一致性、负一屏及设置原契约。
 - 静态色值审查：34 组在各自容器、白色/浅灰和暗色中性表面上的最低图标对比度为 `3.0395:1`；文本前景通过 `4.5:1` 检查。已审阅本地新旧浅色及深色色板，不把色板当作设备截图。
-- 原生产 Kotlin 的尺寸/间距/字号保持；新增 `24dp` 仅为四角星矢量视口，新增徽章重载沿用原有 `40dp/22dp` 默认参数。没有删除或接线占位功能，没有修改 terminal。
+- 原生产 Kotlin 的尺寸/间距/字号保持；新增 `24dp` 仅为四角星矢量视口，新增徽章重载沿用原有 `40dp/22dp` 默认参数。没有删除或接线占位功能，没有修改 libraries/terminal。
 - WebChat 类型检查、生产构建、Android assets 同步、20 组主题适配器对比度通过；完整架构检查与正式开发准备检查通过，538 份文档检查无问题。
 - 静态清单：2,629 条图标记录、311 种 Material 图形、402 个源/资源文件；1,647 条颜色表达式、187 个文件、97 个资源。数量是源码引用统计，不是可见控件或独立图形总数。
 - 最终串行 `:app:assembleDebug --no-daemon --console=plain` 通过，1m37s、239 tasks。Debug APK 于 2026-09-21 02:55:04 +08:00 生成，586,239,094 bytes，SHA-256 `bcca808d8127027adbfbfd1ccc1472a3b20f71533e493d83fad8884441b37f8a`；`com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 36，V2 单签名与 16 KiB ZIP 对齐通过。
@@ -114,7 +114,7 @@ UA 标识、资源嗅探、网络日志、诊断日志等入口与后续抽屉�
 ### 方案与验收
 
 1. **颜色所有权与可读性**：盘点 Android / WebChat 的显式颜色，区分主题、内容、媒体覆盖、编辑器、品牌及用户选择。修复普通文字和实心按钮的对比度漏洞，统一应用蓝与设置强调色；首次引导跟随宿主实际主题。保留浏览器中性色域、底栏金色、天气和用户配色。
-2. **图标语义与资源整理**：浏览器操作换用现有 Material 轮廓图标，文件操作统一轮廓重量；默认快捷目录用稳定功能图形，用户添加的应用仍保留原始图标。清理经过引用检查的失效私有图标，重建资源与引用清单；不重命名公共资源或改动 terminal。
+2. **图标语义与资源整理**：浏览器操作换用现有 Material 轮廓图标，文件操作统一轮廓重量；默认快捷目录用稳定功能图形，用户添加的应用仍保留原始图标。清理经过引用检查的失效私有图标，重建资源与引用清单；不重命名公共资源或改动 libraries/terminal。
 3. **菜单与状态**：补足无痕开关的选中与读屏语义、书签状态对应字形。用户后续明确要求保留高度、间距和 UI 布局，因此不调整菜单固定高度、滚动、触控区域或排列。
 4. **负一屏一致性**：用户后续明确要求保留空点击图标；保留收藏卡、八个快捷工具、禁用状态、占位和原回调，只优化对应图形及配色，不接线或删除入口。
 5. **跨模块一致性**：扩展分类的预设颜色复用功能色；审查 WebChat 状态文字、弹窗、AI/工作流、媒体、阅读、设置与文件布局。只修改有证据的问题，独立内容色和原有用户偏好不机械替换。
@@ -146,7 +146,7 @@ UA 标识、资源嗅探、网络日志、诊断日志等入口与后续抽屉�
 | 首次引导 | 跟随应用实际主题，复用共享颜色；“进行中”警告文字/容器额外按 4.5:1 检查，保留 Pager、权限流程和所有布局 |
 | WebChat | 状态色从 Kotlin 生成；暗色黑遮罩、实心动作 WCAG 前景选择、浅色错误提示可读性；保持用户显式颜色与几何 |
 | 阅读 / 编辑器 / 媒体 / 浮窗 | 固定纸白阅读器、语法色、媒体白控制、Glass/粒子/截图层与内容生成器属于独立背景约束，保留其契约，不把字面量一律当作缺陷 |
-| 资源 / terminal | 迁移后删除 22 个零运行时引用私有 XML，界面按钮仍全部存在；另外三个无直接静态引用的存储位图保留；子模块只统计不改写 |
+| 资源 / libraries/terminal | 迁移后删除 22 个零运行时引用私有 XML，界面按钮仍全部存在；另外三个无直接静态引用的存储位图保留；子模块只统计不改写 |
 
 可重建报告为 [图标清单](icon_inventory.csv)、[颜色表达式清单](color_inventory.csv)、[资源清单](resource_inventory.csv)。
 本轮静态结果为 2,644 条图标记录、313 种 Material 图形、401 个源/资源文件；
@@ -160,7 +160,7 @@ UA 标识、资源嗅探、网络日志、诊断日志等入口与后续抽屉�
 - 完整架构 `phase=m03` 通过。M-05A1/M-05A2 四项正反夹具通过；先修复精确快照及 Windows 路径排序差异，没有放宽包级边界或删除失败断言。
 - 几何差异复核：所有修改的生产 Kotlin 原有 dp/sp 字面量保持，唯一新增 1dp 是原尺寸内的选中描边；负一屏四列与占位逻辑逐项核对。纯色板 PNG 本地审阅不作为 Android 截图或设备通过证据。
 - 正式准备、538 份文档检查、图标/颜色/资源重建一致性通过；精确候选树、新鲜克隆及远端结果以本轮 Git 交付回报为准。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-20 02:32:05 +08:00，583,679,460 bytes；SHA-256 `b7dae35b62d524a989179bed6bff08ced9e4bb44905ccc8a3d139e9053176905`。包为 `com.kiyori / 45 / 0.1.0 / arm64-v8a`，minSdk 26、targetSdk 36；V2 单签名和 16 KiB ZIP 对齐通过。实际 APK 中核对生成状态色及最终警告色 `#96640F`。
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-20 02:32:05 +08:00，583,679,460 bytes；SHA-256 `b7dae35b62d524a989179bed6bff08ced9e4bb44905ccc8a3d139e9053176905`。包为 `com.kiyori / 45 / 0.1.0 / arm64-v8a`，minSdk 26、targetSdk 36；V2 单签名和 16 KiB ZIP 对齐通过。实际 APK 中核对生成状态色及最终警告色 `#96640F`。
 - 未执行设备安装/操作、TalkBack/触控现场验收、完整 Lint、Release 或远端 CI；不把用户提供的旧截图当作新构建的视觉验收。
 
 以下为第一轮历史证据，不作为第二轮的测试结果。
@@ -191,7 +191,7 @@ UA 标识、资源嗅探、网络日志、诊断日志等入口与后续抽屉�
 
 ## 验收证据
 
-- [完整静态清单](icon_inventory.csv)：按图形、文件与行号列出可复核引用，重建方式见[图标规范](../../doc-src/architecture/kiyori_iconography.md)。统计覆盖父仓运行时与固定 terminal 子模块，开发模板不计入。
+- [完整静态清单](icon_inventory.csv)：按图形、文件与行号列出可复核引用，重建方式见[图标规范](../../doc-src/architecture/kiyori_iconography.md)。统计覆盖父仓运行时与固定 libraries/terminal 子模块，开发模板不计入。
 - 28 组浅深功能色，307 种 Material 图形按样式无关名称分类；资源/系统策略和 WebChat 动态 SVG 单独记录。引用总数以最终清单为准，不等同可见控件数量。
 - 实现覆盖共享徽章与工具按钮、设置首页与权限、AI 抽屉与顶栏、文件与文档类型、浏览器菜单、工具箱默认色、22 处动态功能入口及 76 处静态原强调色图标；状态、品牌、媒体和用户自选色保留。
 - 首轮 Kotlin 编译发现工具箱菜单旧参数残留，已移除；首轮 90 项测试中仅旧文件徽章源码断言失配，已改为验证新共享解析和选中前景不被覆盖。追加设置首页 12 身份独立验证后，91 项定向测试通过。
@@ -199,6 +199,6 @@ UA 标识、资源嗅探、网络日志、诊断日志等入口与后续抽屉�
 - 最终验证（2026-09-20，Asia/Shanghai）：定向 `:app:testDebugUnitTest` 与 `:app:assembleDebug --no-daemon --console=plain` 串行通过，3m7s、245 tasks；9 个 suite、91 项测试，0 失败/错误/跳过。
 - `npm --prefix web-chat run typecheck`、`npm run build:webchat` 通过，实际 APK 中确认新版 `data-icon-role` CSS 和共享色板 JS。`icon_inventory.py` 重建一致性、完整架构、M-05A2 正反夹具、正式准备、538 份文档检查及差异检查通过。
 - 本地色板使用仓库矢量图形核对浅深色前景/容器；28 组色对的最低图标/容器对比度为 `3.596:1`，白色、浅灰与暗色中性表面均达到 `3:1`。浏览器 390px 双列与 1200px 四列预览无横向溢出。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-09-20 01:29:50 +08:00`，583,685,083 bytes，SHA-256 `cc544b7bc4df8e87a8c42687342d43929b4a7a65e5fdfcb4535f182bf03af24f`。`com.kiyori / 45 / 0.1.0 / arm64-v8a`，minSdk 26、targetSdk 36，V2 单签名与 16KiB ZIP 对齐通过；ripgrep 和 shell launcher 存在，无 `libsudo.so`。
-- 交付审计为 109 个文件，包含代码、测试、色板派生文件、清单和权威文档；临时预览、构建产物、私有日记不进入提交。`terminal` 无修改。用户已授权提交推送，候选提交与远端核验见本轮交付记录。
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-09-20 01:29:50 +08:00`，583,685,083 bytes，SHA-256 `cc544b7bc4df8e87a8c42687342d43929b4a7a65e5fdfcb4535f182bf03af24f`。`com.kiyori / 45 / 0.1.0 / arm64-v8a`，minSdk 26、targetSdk 36，V2 单签名与 16KiB ZIP 对齐通过；ripgrep 和 shell launcher 存在，无 `libsudo.so`。
+- 交付审计为 109 个文件，包含代码、测试、色板派生文件、清单和权威文档；临时预览、构建产物、私有日记不进入提交。`libraries/terminal` 无修改。用户已授权提交推送，候选提交与远端核验见本轮交付记录。
 - 设备明暗主题、色觉辨识、大字体及真实背景验收保持 `verification_pending`；本地浏览器色板预览不替代 Android 现场验收。

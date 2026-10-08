@@ -73,7 +73,7 @@
 - [DONE] `KiyoriThemeTest`、`KiyoriSettingsPagesTest` 与 `KiyoriShellStateTest` 共 `37/37` 项通过，零失败、零错误、零跳过
 - [DONE] `git diff --check` 与正式开发准备门禁通过，已删除浏览器设置路由和 Intent 零引用
 - [DONE] `:app:assembleDebug` 通过，`230` 个任务零失败
-- [DONE] Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-07-26 03:39:17 +08:00`，大小 `449485670` 字节，SHA-256 `F33D327D840F4D45BDE5167A1A2FCCC8E4F393A3CCE643D004C5AA1DFF3C6B9E`
+- [DONE] Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，生成于 `2026-07-26 03:39:17 +08:00`，大小 `449485670` 字节，SHA-256 `F33D327D840F4D45BDE5167A1A2FCCC8E4F393A3CCE643D004C5AA1DFF3C6B9E`
 - [DONE] APK 包名 `com.kiyori`，版本 `45 / 0.1.0`，`minSdk 26`、`targetSdk 34`，Android Debug V2 签名与 `zipalign -c -P 16 4` 通过
 - [ ] 真机亮暗色、字体与控件密度、实际容量显示、AI 设置返回和四行菜单视觉仍为 `verification_pending`
 

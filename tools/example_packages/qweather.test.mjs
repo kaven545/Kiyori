@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const source = await readFile(path.join(root, "examples/qweather.js"), "utf8");
+const source = await readFile(path.join(root, "extensions/qweather.js"), "utf8");
 const host = "fixture.re.qweatherapi.com";
 const sampleCity = { name: "北京", id: "101010100", lat: "39.92", lon: "116.41", adm1: "北京", country: "中国", tz: "Asia/Shanghai" };
 

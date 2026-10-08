@@ -104,7 +104,7 @@ date: 2026-08-23
 - 回归测试源码已更新 VPN 活跃时的全模块路由期望；按当前验证范围未单独运行单元测试。
 - `git diff --check`：PASS。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：PASS，2026-09-23；唯一 Debug launcher、脚本代理 runtime 与播放器 runtime packaging 门禁通过。
-- `app/build/outputs/apk/debug/app-debug.apk`：`com.kiyori / 45 / 0.1.0`，586239390 bytes，SHA-256 `F64D52B20644C4D543D961066CB299C3DE504D2425421806EE9AA8A785D5E077`；aapt 元数据、zipalign 16 KB 检查和 APK v2 单 signer 检查通过。
+- `apps/android/build/outputs/apk/debug/app-debug.apk`：`com.kiyori / 45 / 0.1.0`，586239390 bytes，SHA-256 `F64D52B20644C4D543D961066CB299C3DE504D2425421806EE9AA8A785D5E077`；aapt 元数据、zipalign 16 KB 检查和 APK v2 单 signer 检查通过。
 - 未安装 APK、未启动/停止外部 Clash、未执行 AI 或真实网页请求；设备切换与请求验收仍待完成。
 
 ### 2026-09-23 日志复核与路由修正
@@ -137,7 +137,7 @@ date: 2026-08-23
 - `MihomoConfigSanitizerTest`、`KiyoriNetworkProxyMatrixTest`、`KiyoriNetworkProxyPolicyTest`、`KiyoriMihomoRuntimeProcessPolicyTest` 共 44 项通过，0 失败、0 跳过。
 - `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过；唯一 Debug launcher、脚本代理 runtime 和播放器 runtime 打包检查通过。
 - `check_formal_readiness.py --repository . --require-main` 通过；`check_documentation.py --repository .` 检查 539 个文件，0 个问题；`git diff --check` 通过。
-- `app/build/outputs/apk/debug/app-debug.apk` 为 `com.kiyori / 45 / 0.1.0`，586239337 bytes，SHA-256 `2CEB3EA5441507651CFD4F846655C2B28D168DEF4AC2959FF670DAE7B2C44545`；16 KB zipalign 与 APK v2 单 signer 验证通过。
+- `apps/android/build/outputs/apk/debug/app-debug.apk` 为 `com.kiyori / 45 / 0.1.0`，586239337 bytes，SHA-256 `2CEB3EA5441507651CFD4F846655C2B28D168DEF4AC2959FF670DAE7B2C44545`；16 KB zipalign 与 APK v2 单 signer 验证通过。
 - 未在目标设备安装或操作 Clash；AI、网页、系统代理切换和关闭恢复的现场结果仍未知。
 
 ## 2026-09-15 系统 VPN 并存出站底座
@@ -265,7 +265,7 @@ VPN 锁定设备上的回退、UDP 传输节点（Hysteria2/TUIC）的 ASSOCIATE
   回答完整、被拒绝的请求未发送、下一请求使用新物理连接。新增取消测试覆盖资源取得期间取消、
   使用期间取消及错误清理；异常断言保留协程调试栈恢复后的原始因果链。
 - 最终 `:app:assembleDebug --no-daemon --console=plain` 58 秒通过。APK 为
-  `app/build/outputs/apk/debug/app-debug.apk`，2026-09-14 22:09:24 +08:00，481644953 bytes，
+  `apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-14 22:09:24 +08:00，481644953 bytes，
   SHA-256 `2f2492948d00f3bee1975833867596e68a3cabb609c0b875a771039a8bf444c4`。
   核验 `com.kiyori / 45 / 0.1.0`、唯一 launcher、v2 单 signer、zipalign 16 KiB 通过；
   55 个 AArch64 ELF 的 PT_LOAD 均至少 16 KiB。包内 `.2` 核心逐字节匹配生成文件，三份
@@ -298,7 +298,7 @@ VPN 锁定设备上的回退、UDP 传输节点（Hysteria2/TUIC）的 ASSOCIATE
 - `:buildSrc:test`：3 suites / 14 tests，无失败；CI 路由测试 17 项通过；工作流 YAML 严格解析通过。
 - `:app:assembleDebug --no-daemon --console=plain`：9m03s，通过包内核心逐字节、唯一 launcher、
   播放器包装校验。Android 核心含修复标记、版本与原 CA 原文，AArch64/PIE/16 KiB 对齐通过。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，18:50:44 +08:00，478634470 字节，
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，18:50:44 +08:00，478634470 字节，
   `com.kiyori / 45 / 0.1.0`，APK v2 签名与 zipalign 16 KiB 检查通过；SHA-256：
   `1061f4bda463ff157f5c2235c6c1dae78acc0ee7a4d9f8a830d7645b8ecf6dce`。
 - 文档 522 个文件零问题、正式准备检查通过。没有操作手机或修改云端服务；此次未运行完整应用
@@ -349,7 +349,7 @@ VPN 锁定设备上的回退、UDP 传输节点（Hysteria2/TUIC）的 ASSOCIATE
   只记录一次正文失败；四条核心 TCP 日志均明确 `DomainKeyword(newapi) using DIRECT`，共四个 POST。
   测试不调用真实模型、不重放用户请求，不替代 Android 网络栈或真实订阅验证。
 - `:app:assembleDebug --no-daemon --console=plain` 用时 2 分 24 秒成功；唯一 launcher、脚本代理与
-  播放器 runtime packaging 检查通过。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+  播放器 runtime packaging 检查通过。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   2026-09-14 18:02:23 +08:00 生成，485557435 bytes，SHA-256
   `4c0f597a29d9186ed73d5d80f04ce9d38c77a7c6d411a3b72d56ed27c89a10b3`。
   包身份 `com.kiyori / 45 / 0.1.0`，Debug v2 单 signer 和 16 KiB zipalign 通过；DEX 含新增生命周期和
@@ -406,7 +406,7 @@ GitHub、天气、市场和图片加载使用 APP_SERVICES。端点补全与 Res
 ### 2026-09-08 收尾复核
 
 - 上轮因模型服务 HTTP 503 中断，未形成提交。恢复时父仓库与远端仍为 `efb754b55`，
-  `terminal` 工作区干净；本轮继续原范围的验证与交付。
+  `libraries/terminal` 工作区干净；本轮继续原范围的验证与交付。
 - 补齐单个 Shadowsocks Base64 凭据损坏的逐节点拒绝计数，防止中断其余合法节点；
   不适用于当前 WebSocket/gRPC transport 的参数计为不支持，冲突的 TLS 验证别名计为拒绝。
 - 以固定 Mihomo `v1.19.30` Windows 核心连接本机回环 HTTP fixture，11 个真实规则命中用例通过：
@@ -431,13 +431,13 @@ GitHub、天气、市场和图片加载使用 APP_SERVICES。端点补全与 Res
   architecture `phase=m03`、`git diff --check` 通过；文档工作区检查 496 文件、0 问题。
 - `:app:assembleDebug --no-daemon --console=plain` 通过，238 actionable tasks；
   唯一 launcher、Mihomo parent-death、脚本代理 runtime 和播放器 runtime packaging 检查通过。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`483825387` bytes，SHA-256 为
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`483825387` bytes，SHA-256 为
   `4800758256D857FDB00270B6F1B4BAF51FA7127DED99F8B49BE78D0003193CEC`。
   独立核验 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`、仅 `arm64-v8a`、
   Android Debug V2 单 signer、`zipalign -c -P 16 4` 全部通过；APK 中 54 个 AArch64 ELF 的
   `PT_LOAD` 对齐均不低于 16 KiB。
 - 候选提交形成后使用 `check_fresh_clone.py --repository .`、
-  `check_markdown_links.py --base efb754b55 --candidate HEAD` 验证提交树与固定 terminal gitlink；
+  `check_markdown_links.py --base efb754b55 --candidate HEAD` 验证提交树与固定 libraries/terminal gitlink；
   提交只包含本轮 16 个源码、测试和文档文件，Git/远端交付证据以提交历史及交付报告为准。
 - Android 设备、外部 VPN、Browser/AI/下载/播放器实际请求、前后台与网络切换、真实节点速度、
   设置视觉/旋转/窄屏和触控验收保持 `verification_pending`；未安装 APK 或修改设备状态。
@@ -485,7 +485,7 @@ Mihomo stdout/stderr 已合流到固定 32 行 collector，`KiyoriNetworkProxyLo
 - `./gradlew :app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 51s`，
   `235` 个任务中 `23` 个实际执行；唯一 launcher、Mihomo/脚本代理 runtime 与播放器 runtime
   packaging 门禁通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`503694977` 字节，SHA-256
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`503694977` 字节，SHA-256
   `9CC35A159642698F2B145F2F24CB2AECCEC67C4AE9DF2110AE2D083E5CE86700`。独立核验确认
   `com.kiyori / 45 / 0.1.0 / minSdk 26 / targetSdk 34 / compileSdk 37`、仅 `arm64-v8a`、Android
   Debug V2 单 signer 与 16 KiB ZIP 对齐。
@@ -548,7 +548,7 @@ readiness，失败仍明确阻止导航，不静默直连，也不增加第二 W
 `LocalKiyoriSettingsColors` 提供者。选择抽屉组件现在在自身边界建立 `KiyoriSettingsTheme`，所以设置路由和扩展页
 长按使用同一主题合同，未改变 `scriptModes` 的唯一状态 owner。
 
-本轮 Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`503669293` 字节，SHA-256
+本轮 Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`503669293` 字节，SHA-256
 `86944F0B9A578B3CBA67BCBC18CBC5FB3DBD355BACDD85D8139CAC05BFAC2D0F`；`com.kiyori / 45 / 0.1.0`，Debug V2 签名、
 16 KiB ZIP 对齐、唯一 launcher、脚本代理运行时和播放器运行时打包门禁均通过。目标 Android 设备尚未安装验收，
 状态保持 `verification_pending`。
@@ -729,7 +729,7 @@ AI 主模型与其他由 Kiyori 持有的联网客户端读取同一份配置，
 - `python -B -m unittest ci.test.test_application_network_proxy_contract`：11/11 通过。
 - `python -B ci/script/check_formal_readiness.py --repository . --require-main`：PASS。
 - `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`，235 actionable tasks；唯一
-  launcher、脚本代理运行时和播放器运行时打包门禁通过。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+  launcher、脚本代理运行时和播放器运行时打包门禁通过。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   包名/版本 `com.kiyori / 45 / 0.1.0`，Debug V2 单签名和 16 KiB ZIP 对齐通过。
 
 > 下面带有 2026-08-24 及更早日期的段落是历史方案和当时的验证记录。其“模块连接模式”“逐脚本连接模式”
@@ -1173,7 +1173,7 @@ Kiyori App Shell 的设置 route callback 以 `AI_HOST` 来源打开
   仓库扫描未发现目标订阅 host/token 特征。
 - `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL`，`235` tasks 中 `26`
   executed、`209` up-to-date；唯一 Launcher、Mihomo/launcher 和播放器运行时打包门禁通过。
-- APK 为 `app/build/outputs/apk/debug/app-debug.apk`，`493116749` bytes，SHA-256
+- APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，`493116749` bytes，SHA-256
   `8094AC5DB7A45D2C53B6AABCA7E2EECD899922A402BD46ADA1BC89F402846502`；包名/版本为
   `com.kiyori / 45 / 0.1.0`，Debug V2 单 signer 与 16 KB zipalign 通过。
 
@@ -1215,18 +1215,18 @@ Kiyori App Shell 的设置 route callback 以 `AI_HOST` 来源打开
 
 实际修改：
 
-- `app/src/main/java/com/ai/assistance/operit/ui/main/shell/KiyoriNetworkProxySettingsPage.kt`：文案、
+- `apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt`：文案、
   主页摘要、长名称约束、稳定排序和测速反馈。
-- `app/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyManager.kt`：测速任务的锁边界与
+- `apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyManager.kt`：测速任务的锁边界与
   结果提交一致性。
-- `app/src/test/java/com/ai/assistance/operit/ui/main/shell/KiyoriNetworkProxySettingsPolicyTest.kt` 与
-  `app/src/test/java/com/kiyori/platform/network/KiyoriNetworkProxyPolicyTest.kt`：排序规则、状态重置和
+- `apps/android/src/test/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPolicyTest.kt` 与
+  `apps/android/src/test/java/com/kiyori/platform/network/KiyoriNetworkProxyPolicyTest.kt`：排序规则、状态重置和
   网络路由策略边界。
 - `CONTEXT.md`、本文件：同步用户可见术语、状态所有权与验收契约。
 
 验证顺序：`git diff --check`；网络代理定向 JVM 测试；必要的 App JVM 回归；
 `python -B ci/script/check_formal_readiness.py --repository . --require-main`；
-`./gradlew :app:assembleDebug --no-daemon --console=plain` 并核验 `app/build/outputs/apk/debug/app-debug.apk`；
+`./gradlew :app:assembleDebug --no-daemon --console=plain` 并核验 `apps/android/build/outputs/apk/debug/app-debug.apk`；
 最后审阅精确 diff、敏感内容、子模块/产物和 `main` 远端 ref，再提交推送。真机 UI、真实节点连通性、
 系统 VPN 并存和进程生命周期继续单独保持 `verification_pending`。
 
@@ -1297,7 +1297,7 @@ architecture `phase=m03` 和 `git diff --check` 通过。规定的 `:app:assembl
 --console=plain` 为 `BUILD SUCCESSFUL in 51s`，`235` 个任务中 `23` 个 executed、`212` 个 up-to-date；
 唯一 launcher、脚本代理运行时、播放器运行时和 native packaging Gradle 门禁通过。
 
-APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes，SHA-256 为
+APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes，SHA-256 为
 `F58C50D01808D6B677D6263CB8CC72EFF3F046AF0D644376D836695C97BE3748`；包身份为
 `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`，仅含 `arm64-v8a`，唯一 launcher
 为 `com.ai.assistance.operit.ui.main.MainActivity`。Android Debug V2 单 signer、证书指纹
@@ -1340,7 +1340,7 @@ APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes�
   移动文件或新增本地链接目标，dirty worktree 未伪造临时候选提交。
 - `./gradlew :app:assembleDebug --no-daemon --console=plain` 通过，`235 actionable tasks`，
   Mihomo parent-death、脚本代理 runtime、播放器 runtime packaging 门禁通过。
-- Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes，SHA-256 为
+- Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes，SHA-256 为
   `B492238288A650B2490BDA2EF2AC78A5CBF89CC6ECEE7F692121CD66B59F629A`。独立核验确认
   `com.kiyori / 45 / 0.1.0 / min 26 / target 34 / compile 37`、唯一 launcher、仅 `arm64-v8a`、
   Android Debug V2 单 signer 和 `zipalign -c -P 16 -v 4` 均通过。
@@ -1403,7 +1403,7 @@ APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes�
   `phase=m03` 和 `git diff --check` 通过。
 - `:app:assembleDebug --no-daemon --console=plain` 通过，`235` actionable tasks；Mihomo
   parent-death、脚本代理 runtime、播放器 runtime packaging 和唯一 Debug launcher 门禁通过。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes，SHA-256 为
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes，SHA-256 为
   `74B9EEE50D11B37B6F2AB60B128429BE972C54DC62E03C93936C136E3A429F2C`；包身份为
   `com.kiyori / 45 / 0.1.0`，仅 `arm64-v8a`，Android Debug V2 单 signer 和
   `zipalign -c -P 16 -v 4` 均通过。
@@ -1473,7 +1473,7 @@ APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `493116749` bytes�
   `git diff --check`：PASS。
 - `:app:assembleDebug --no-daemon --console=plain`：PASS，235 actionable tasks，
   Mihomo parent-death、脚本代理 runtime、播放器 runtime packaging 和唯一 Debug launcher 门禁通过。
-- APK：`app/build/outputs/apk/debug/app-debug.apk`，`493116749` bytes，SHA-256
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`493116749` bytes，SHA-256
   `EC4B0B4D25571B2CF4F27F7F4C97FC83B6A442C2944F16EEB27FC703FE4E3C1C`；包身份为
   `com.kiyori / 45 / 0.1.0`，仅 `arm64-v8a`，Debug V2 单 signer 与 16 KB `zipalign` 通过。
 

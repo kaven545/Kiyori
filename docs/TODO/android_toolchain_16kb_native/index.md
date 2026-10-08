@@ -50,7 +50,7 @@ status: verification_pending
 - shell identity launcher 已从源码 assets 预编译文件迁为 Gradle 生成资产；NDK
   28.2.13676358/API 26 构建使用 `-nostdlib++`，四个 `PT_LOAD` 均为 `0x4000`，动态依赖
   只包含 Android 系统库，不再依赖 APK 的 `libc++_shared.so`
-- terminal 的 2 字节 `libsudo.so` 已删除；等价命令入口由 `TerminalManager` 在私有 bin
+- libraries/terminal 的 2 字节 `libsudo.so` 已删除；等价命令入口由 `TerminalManager` 在私有 bin
   目录生成 `/system/bin/sh` shim，不再进入 native strip 或 ELF 对齐流程
 - APK 内播放器能力使用 FFmpegKit Maintained `8.1.7` 与确定性 arm64 mpv AAR；mpv AAR 持有与
   `libmpv.so` 同为 Clang 21 的唯一 `libc++_shared.so`，以及启用 Mbed TLS、使用 `libmp*.so`

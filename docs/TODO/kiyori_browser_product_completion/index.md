@@ -92,7 +92,7 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 - 风险与回滚：HTTP(S) 签名参数必须原样交给下载层，长链接不得静默拼接或改写；文件名按 UTF-8 长度检查；更改扩展名不等于格式转换。无持久化格式迁移，回滚限本轮表单、手动输入策略和接线。
 - 状态：本地实现与构建完成，设备 `verification_pending`。2 个定向 JVM 套件共 41 项通过（3m12s），失败/错误/跳过均为 0；覆盖无路径域名、编码文件名、非法地址、复合扩展名、路径字符及 UTF-8 文件名上限。完整架构检查 `m03` 通过，无快照调整；文档检查 521 文件、0 问题，差异审查通过。
 - 最终串行 Debug 构建通过（2m24s，238 tasks），唯一 launcher、脚本代理与播放器打包检查通过。APK 生成于 `2026-09-14 06:05:02 +08:00`，488291558 bytes，`com.kiyori / 45 / 0.1.0`，V2 单 signer 与 16 KiB ZIP 对齐通过；SHA-256 `897250D95726978D0D25765D99E44577F51D68125237A2CB1B8F2AB7440BA52E`。
-- 最终产物包含本轮扩展标题补充；12 个源码、测试和文档文件保留在本地，未提交推送，terminal 未改动。未运行 Lint、Release 或设备操作；待验收常规/窄屏/大字体、键盘避让、主动粘贴、旋转保留输入、失败修正、内置及系统下载和 M3U8 实际行为。
+- 最终产物包含本轮扩展标题补充；12 个源码、测试和文档文件保留在本地，未提交推送，libraries/terminal 未改动。未运行 Lint、Release 或设备操作；待验收常规/窄屏/大字体、键盘避让、主动粘贴、旋转保留输入、失败修正、内置及系统下载和 M3U8 实际行为。
 
 ## 2026-09-14 扩展抽屉标题补充
 
@@ -103,7 +103,7 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 
 ## 2026-09-14 抽屉标题与扩展选项条
 
-- 状态：`verification_pending`；本轮实现、本地测试与 Debug APK 已完成，设备视觉与触控尚未验收。起始基线 `main / f4ad98a5a183366f314e904f637bd351c1ec2030`，父仓和 terminal 原本干净，本轮授权审计后全部提交推送。
+- 状态：`verification_pending`；本轮实现、本地测试与 Debug APK 已完成，设备视觉与触控尚未验收。起始基线 `main / f4ad98a5a183366f314e904f637bd351c1ec2030`，父仓和 libraries/terminal 原本干净，本轮授权审计后全部提交推送。
 - 目标：六类抽屉的操作固定在标题同一行；下载菜单紧邻标题；移除指定总数，统一紧凑文字按钮。脚本新增分类横向条，市场排序缩小，环境变量标题简化。
 - 方案：复用公共抽屉标题、Material 按钮、现有脚本分类和环境变量分类视觉；资源清空经 Host 回到当前 WebSession，不创建第二份列表状态。
 - 阶段：① 源码与调用链核对；② 公共布局和六类接入；③ 扩展筛选及边界修复；④ 定向验证、串行 Debug APK、候选树审计和提交推送。
@@ -118,15 +118,15 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 - 嗅探清空复用当前会话 `clearMediaCandidates`；网络记录由原投影重新计算关联，播放、下载和诊断所有者不变。修复音频资源消失后仍选中音频的空列表问题，清理失效候选弹窗。
 - JVM：`:app:testDebugUnitTest` 定向 `PackageCategoryFilterPolicyTest`、`PackageCategoryUiPolicyTest`、`PackageEnvironmentVariablesPolicyTest`、`BrowserMediaFormatFilterTest`、`BrowserMediaCandidatePolicyTest`、`BrowserNetworkLogPolicyTest`、`WebSessionBrowserVisualPolicyTest`，7 套件 69 项通过，零失败/错误/跳过（4m24s）。首轮发现 Compose 接收者作用域编译错误，修正后本组全部通过。
 - 语义色边界正反例 2 项、完整 `check_architecture_boundaries.py --repository . --require-main`、formal readiness 和文档检查通过。分类条提取仅新增两条已有主题 import，精确快照同步，未降低断言。
-- 串行 `:app:assembleDebug --no-daemon --console=plain` 通过（1m25s，238 tasks），单 launcher、脚本代理与播放器打包验证通过。APK：`app/build/outputs/apk/debug/app-debug.apk`，2026-09-14 05:28:26 +08:00，488291558 bytes；`com.kiyori / 45 / 0.1.0 / arm64-v8a`，minSdk 26、targetSdk 34，V2 单 signer 与 16 KiB ZIP 对齐通过。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 通过（1m25s，238 tasks），单 launcher、脚本代理与播放器打包验证通过。APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，2026-09-14 05:28:26 +08:00，488291558 bytes；`com.kiyori / 45 / 0.1.0 / arm64-v8a`，minSdk 26、targetSdk 34，V2 单 signer 与 16 KiB ZIP 对齐通过。
 - APK SHA-256：`0A1D778E9EDA60BDCABFAF67C97C474262D25FB585F310A7ED2573A3C5C2DFEF`。未执行 Lint、Release、设备安装或真实站点验收；现场需覆盖常规/窄窗口、大字体、书签菜单、历史删除、下载批量操作、嗅探清空后继续采集和分类搜索。
-- 同日中断恢复：复核全部 26 个交付文件，69 项 JVM XML 结果仍为零失败/错误/跳过；重新通过文档检查（521 文件、0 问题）、formal readiness 和串行 Debug 增量构建（1m15s，238 tasks）。APK 内容与上述哈希一致，V2 签名和 16 KiB ZIP 对齐再次通过；terminal 固定 `bc4aeed3e791f0a6157496f3859f70357766f90f`，工作区干净。
+- 同日中断恢复：复核全部 26 个交付文件，69 项 JVM XML 结果仍为零失败/错误/跳过；重新通过文档检查（521 文件、0 问题）、formal readiness 和串行 Debug 增量构建（1m15s，238 tasks）。APK 内容与上述哈希一致，V2 签名和 16 KiB ZIP 对齐再次通过；libraries/terminal 固定 `bc4aeed3e791f0a6157496f3859f70357766f90f`，工作区干净。
 - 暂存检查修正新分类组件文件的 EOF 多余空行后，最终串行 Debug 构建通过（2m20s，238 tasks）；最终 APK 生成于 `2026-09-14 05:38:27 +08:00`，488291558 bytes，SHA-256 `CECF0DD0FD5D8F7A09D688F2F882417A850787D29F2D901AEAB0656E18B47129`，V2 单 signer 和 16 KiB ZIP 对齐通过。上述较早哈希仅为历史构建证据，最终交付以本条为准。
 
 ## 2026-09-13 浏览器与文件首页补丁整合
 
 状态：本地实现、自动验证与 Debug APK 已完成；设备 `verification_pending`。
-基线 `cf0ac3130134bf133c4b5b9055f37bde7fa9c9fd`，开始时 main 与 terminal 工作区干净。
+基线 `cf0ac3130134bf133c4b5b9055f37bde7fa9c9fd`，开始时 main 与 libraries/terminal 工作区干净。
 
 目标是审查并整合外部补丁，闭合四项用户问题：文件管理首页密度、浏览器底部抽屉操作、
 本地 HTML 打开与 PC UA 桌面布局。保持唯一 WebSession、原有文件会话、站点设置与 AI 显式视口契约。
@@ -151,7 +151,7 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
   `0.397959`；关闭覆盖后恢复作者最新 viewport。该结果不等同于 Android WebView 或真实站点验收。
 - 串行 `:app:assembleDebug --no-daemon --console=plain` 成功，最后一次含源码修改的构建为
   `1m 53s`、238 tasks；唯一 launcher、脚本代理与播放器 runtime packaging 验证通过。
-  `app/build/outputs/apk/debug/app-debug.apk` 生成于 `2026-09-13 04:35:48 +08:00`，
+  `apps/android/build/outputs/apk/debug/app-debug.apk` 生成于 `2026-09-13 04:35:48 +08:00`，
   `488291558` bytes，SHA-256 `E4E34FD0B75EE4031C509DFB05B1110C40845655A04343318536580B176D3C00`。
   `com.kiyori / 45 / 0.1.0`、minSdk 26、targetSdk 34、仅 arm64-v8a，V2 单 signer 与 16 KiB ZIP 对齐通过。
 - 中断恢复审查修复用户指南断表和本地导航不可达旧分支。架构检查首次发现 MIME、Shell、
@@ -504,7 +504,7 @@ kiyori_browser_product_completion/
   已稳定目标页回归；
   Kotlin 编译、formal readiness、
   `git diff --check`、`:app:assembleDebug` 和 `verifyDebugPlayerRuntimePackaging` 通过
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`com.kiyori`，
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`com.kiyori`，
   `versionCode=45`，`versionName=0.1.0`，大小 `482617522` 字节，SHA-256
   `8C095478ED9D5CD4F0D6D6546D20BF8404EA7D611BB0F13CFE4900BF53CC71B4`；V2 Debug 签名与
   `zipalign -c -P 16 4` 通过

@@ -25,7 +25,7 @@ def entry(name: str, text: str) -> ResourceEntry:
 
 def strings_path(locale: str) -> str:
     if locale == "zh":
-        return "app/src/main/res/values/strings.xml"
+        return 'apps/android/src/main/res/values/strings.xml'
     parts = locale.split("-")
     if len(parts) == 1:
         qualifier = locale
@@ -36,14 +36,14 @@ def strings_path(locale: str) -> str:
         qualifier = f"{parts[0]}-r{parts[1]}"
     else:
         qualifier = f"b+{locale.replace('-', '+')}"
-    return f"app/src/main/res/values-{qualifier}/strings.xml"
+    return f"apps/android/src/main/res/values-{qualifier}/strings.xml"
 
 
 def snapshot(entries: dict[str, dict[str, ResourceEntry]]) -> Snapshot:
     files = {locale: strings_path(locale) for locale in entries}
     tags = {"zh" if locale == "zh" else locale for locale in entries}
     blobs = {path: repr(entries[locale]).encode() for locale, path in files.items()}
-    blobs["app/src/main/res/xml/locales_config.xml"] = repr(tags).encode()
+    blobs['apps/android/src/main/res/xml/locales_config.xml'] = repr(tags).encode()
     return Snapshot(
         files=files,
         entries=entries,
@@ -165,8 +165,8 @@ class LocalizationAttributionTest(unittest.TestCase):
         candidate = snapshot(base.entries)
         base.config_error = "invalid locale config: duplicate locale entries"
         candidate.config_error = base.config_error
-        base.blobs["app/src/main/res/xml/locales_config.xml"] = b"duplicate en"
-        candidate.blobs["app/src/main/res/xml/locales_config.xml"] = b"duplicate fr"
+        base.blobs['apps/android/src/main/res/xml/locales_config.xml'] = b"duplicate en"
+        candidate.blobs['apps/android/src/main/res/xml/locales_config.xml'] = b"duplicate fr"
 
         blocking, _ = select_blocking_issues(base, candidate)
 
@@ -180,7 +180,7 @@ class LocalizationAttributionTest(unittest.TestCase):
             }
         )
         candidate = snapshot(base.entries)
-        variant_path = "app/src/main/res/values-en-night/strings.xml"
+        variant_path = "apps/android/src/main/res/values-en-night/strings.xml"
         candidate.localized_files[variant_path] = (
             "en",
             {"welcome": entry("welcome", "Hello")},
@@ -195,19 +195,19 @@ class LocalizationAttributionTest(unittest.TestCase):
 
     def test_android_locale_qualifier_forms_are_normalized(self) -> None:
         self.assertEqual(
-            locale_from_path("app/src/main/res/values-pt-rBR/strings.xml"),
+            locale_from_path('apps/android/src/main/res/values-pt-rBR/strings.xml'),
             "pt-BR",
         )
         self.assertEqual(
-            locale_from_path("app/src/main/res/values-pt-rBR-night/strings.xml"),
+            locale_from_path("apps/android/src/main/res/values-pt-rBR-night/strings.xml"),
             "pt-BR",
         )
         self.assertEqual(
-            locale_from_path("app/src/main/res/values-b+sr+Latn/strings.xml"),
+            locale_from_path("apps/android/src/main/res/values-b+sr+Latn/strings.xml"),
             "sr-Latn",
         )
         self.assertEqual(
-            locale_from_path("app/src/main/res/values-b+sr+Latn-night/strings.xml"),
+            locale_from_path("apps/android/src/main/res/values-b+sr+Latn-night/strings.xml"),
             "sr-Latn",
         )
 

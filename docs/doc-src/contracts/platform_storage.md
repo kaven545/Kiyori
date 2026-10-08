@@ -148,7 +148,7 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 
 ## Ubuntu 与代码执行
 
-- terminal 子模块保留唯一会话与 CommandEnvelope。UTF-8 payload 在 Readline 前编码，由同一 Bash session 解码执行；TAB、引号、Unicode、CR、尾部 LF 保真，NUL 入队前拒绝。
+- libraries/terminal 子模块保留唯一会话与 CommandEnvelope。UTF-8 payload 在 Readline 前编码，由同一 Bash session 解码执行；TAB、引号、Unicode、CR、尾部 LF 保真，NUL 入队前拒绝。
 - cwd 物理失效时先显式恢复到 `$HOME`，失败不执行用户命令；正常 cwd/export/jobs 与原始键盘 TAB/Ctrl+C 语义保持。code_runner 源文件仍按 LF 约定写入。
 - `code_runner` 通过既有 Linux 文件提供者直接写入 UTF-8 源码，`$HOME/` 内部路径投影为该
   提供者支持的 `~/` 路径；PTY 只承载执行命令与输出，避免大段中文源码经命令包装膨胀后截断。
@@ -168,10 +168,10 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 
 ## Rootfs 与工具链
 
-- 新 APK 只包含 Resolute rootfs，Noble 保留在 `terminal/tools/rootfs/legacy`，不打包。安装路径仍为 `installed-rootfs/ubuntu`，活动 marker 为 `.kiyori_installed_ok`，旧 marker 仅用于一次迁移。
+- 新 APK 只包含 Resolute rootfs，Noble 保留在 `libraries/terminal/tools/rootfs/legacy`，不打包。安装路径仍为 `installed-rootfs/ubuntu`，活动 marker 为 `.kiyori_installed_ok`，旧 marker 仅用于一次迁移。
 - staging 先验证 release、目录、链接和 executable mode，失败保留旧 rootfs。使用 BusyBox stat 位，不能用 Android host 的 access 检查替代；真实执行另做 PRoot 验收。
 - 解包隔离 `umask 022`，防止 app 的 `077` 改写归档模式；这只能证明文件模式保留，不能证明设备执行。
-- 终端环境版本统一读取 `terminal/TerminalEnvironmentContract` 源码；当前 pnpm 是 `12.3.4`，旧 CONTEXT 的 `11.25.0` 已失效。工具准备需要真实命令执行和官方归档 SHA-256，不能仅凭目录存在报告就绪。
+- 终端环境版本统一读取 `libraries/terminal/TerminalEnvironmentContract` 源码；当前 pnpm 是 `12.3.4`，旧 CONTEXT 的 `11.25.0` 已失效。工具准备需要真实命令执行和官方归档 SHA-256，不能仅凭目录存在报告就绪。
 - Android 主仓构建、Ubuntu 开发工具、通用 Android/Java 工作区及 Flutter 模板是不同版本合同，不机械统一 Gradle/JDK/Node 版本。
 - Ubuntu/chroot/proot 的 `env -i` 入口携带 Android IANA 时区；静态 fake `/proc` fixture 不表示当前启动时刻。
 

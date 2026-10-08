@@ -8,14 +8,14 @@ status: verification_pending
 
 ## 原有问题
 
-- Android 构建只打包 `app/src/main/assets/packages/` 的普通脚本；白名单中的目录型 ToolPkg 依赖 CI 先运行同步脚本，因此直接构建的 APK 没有预置插件。
+- Android 构建只打包 `apps/android/src/main/assets/packages/` 的普通脚本；白名单中的目录型 ToolPkg 依赖 CI 先运行同步脚本，因此直接构建的 APK 没有预置插件。
 - 市场协议中的 `package` 实际承载 `toolpkg_v2`，但部分用户可见文案仍称为工具包或 Package，和包管理页中的普通脚本包混淆。
 - Kiyori 的公共数据根目录及少数独立模块曾默认写入 `Download/Operit`，MCP 也曾维护第二套目录选择逻辑；本轮统一到 `Download/Kiyori`。
 - AI Home 上方的 `scrollable` 直接暴露 `PagerState.isScrollInProgress`。页面视觉上已经到位但 fling 尚未结束时，普通按下会立即接管滚动并触发回吸。
 
 ## 目标
 
-1. Gradle 构建根据生产白名单从 `examples/` 生成预置 `.toolpkg` 资产，不提交生成二进制，也不要求构建前手工同步。
+1. Gradle 构建根据生产白名单从 `extensions/` 生成预置 `.toolpkg` 资产，不提交生成二进制，也不要求构建前手工同步。
 2. 保留 Operit 市场 wire type、ToolPkg ID、namespace 与注册接口；用户界面把 `toolpkg_v2` 统一称为插件，把普通 JS/TS/HJSON 项目继续称为包或脚本包。
 3. Kiyori 新建的公共数据统一写入 `Download/Kiyori`。旧 Operit 数据只通过用户显式选择的导入流程读取，不自动扫描、复制或删除。
 4. 普通点击等待触摸阈值并交给 AI 页面，真实水平拖动仍能接管同一 `PagerState` 并中断未结束的 fling。

@@ -5,9 +5,9 @@ import test from 'node:test';
 import ts from 'typescript';
 
 const root = new URL('../../', import.meta.url);
-const script = await readFile(new URL('app/src/main/assets/packages/music.js', root), 'utf8');
-const source = await readFile(new URL('examples/music.ts', root), 'utf8');
-const bridgeSource = await readFile(new URL('app/src/main/java/com/ai/assistance/operit/core/tools/javascript/JsTools.kt', root), 'utf8');
+const script = await readFile(new URL('apps/android/src/main/assets/packages/music.js', root), 'utf8');
+const source = await readFile(new URL('extensions/music.ts', root), 'utf8');
+const bridgeSource = await readFile(new URL('apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsTools.kt', root), 'utf8');
 const requestBody = bridgeSource.slice(bridgeSource.indexOf('request: async (action, options = {}) =>'), bridgeSource.indexOf('                    play: (options) =>', bridgeSource.indexOf('request: async (action, options = {}) =>'))).trim().replace(/,$/, '');
 
 function load(native = async () => '{}') {
@@ -22,7 +22,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 test('metadata, shipped script and export surface agree', async () => {
     const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, alwaysStrict: false } }).outputText;
     assert.equal(compiled, script);
-    assert.equal(await readFile(new URL('examples/music.js', root), 'utf8'), script);
+    assert.equal(await readFile(new URL('extensions/music.js', root), 'utf8'), script);
     const metadata = JSON.parse(source.match(/\/\* METADATA\s*([\s\S]*?)\*\//)[1]);
     const shipped = JSON.parse(script.match(/\/\* METADATA\s*([\s\S]*?)\*\//)[1]);
     assert.deepEqual(metadata, shipped);

@@ -105,7 +105,7 @@ WebChat 通过原宿主主题快照选择明暗值，不维护第二个主题偏
 .\.venv\Scripts\python.exe tools/design/icon_inventory.py
 .\.venv\Scripts\python.exe tools/design/color_inventory.py --write
 .\.venv\Scripts\python.exe tools/design/color_inventory.py
-node web-chat/scripts/check-theme-contrast.mjs
+node apps/web-chat/scripts/check-theme-contrast.mjs
 ```
 
 第一条重建专项内的 `icon_inventory.csv` 和 WebChat 派生色板；第二条只校验同步状态。
@@ -113,9 +113,9 @@ node web-chat/scripts/check-theme-contrast.mjs
 （资源、静态引用和 SHA-256）。`component_review` 表示审查路由，不是已发现缺陷；
 静态颜色计数不能穷举图片像素、运行时配置、动态颜色或网页内容，零引用不是安全删除凭证。
 清单包含 Android 主源码 Material 引用、drawable/mipmap 资源及引用、WebChat SVG 定义与引用、
-固定 terminal 子模块的同类资源。计数是静态引用，包含模型目录与条件分支，不等于同时显示的控件数量。
+固定 libraries/terminal 子模块的同类资源。计数是静态引用，包含模型目录与条件分支，不等于同时显示的控件数量。
 资源文件也可能是容器或品牌图，逐行标为资源/系统策略；插件运行时名称、下载 favicon、头像、
-网页内容及开发模板不伪装成可穷举的应用功能图标。terminal 与系统通知图标保留其独立契约。
+网页内容及开发模板不伪装成可穷举的应用功能图标。libraries/terminal 与系统通知图标保留其独立契约。
 
 ## 动态入口与验证
 

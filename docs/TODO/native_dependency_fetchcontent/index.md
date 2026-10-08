@@ -23,14 +23,14 @@ For_Agent: native dependency FetchContent migration notes
 ## 作用域
 
 - `.gitmodules`
-- `fbx/CMakeLists.txt`
-- `mmd/CMakeLists.txt`
-- `llama/CMakeLists.txt`
-- `quickjs/src/main/cpp/CMakeLists.txt`
-- `mnn/CMakeLists.txt`
-- `cmake/operit_git_source.cmake`
-- `app/src/main/cpp/cmake/ncnn.cmake`
-- `app/src/main/cpp/CMakeLists.txt`
+- `libraries/fbx/CMakeLists.txt`
+- `libraries/mmd/CMakeLists.txt`
+- `libraries/llama/CMakeLists.txt`
+- `libraries/quickjs/src/main/cpp/CMakeLists.txt`
+- `libraries/mnn/CMakeLists.txt`
+- `tools/cmake/kiyori-git-source.cmake`
+- `apps/android/src/main/cpp/cmake/ncnn.cmake`
+- `apps/android/src/main/cpp/CMakeLists.txt`
 - 开发构建文档
 
 ## 状态

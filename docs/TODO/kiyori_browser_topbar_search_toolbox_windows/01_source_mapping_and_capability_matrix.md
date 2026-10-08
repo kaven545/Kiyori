@@ -6,7 +6,7 @@
 
 | 主题 | 参考文件与符号 | 已确认行为 |
 | --- | --- | --- |
-| 顶栏 | `app/src/main/java/com/android/kiyori/browser/ui/BrowserTopBar.kt:87-141` | 返回、可点击地址卡片、刷新；地址卡片显示标题并进入搜索覆盖页 |
+| 顶栏 | `apps/android/src/main/java/com/android/kiyori/browser/ui/BrowserTopBar.kt:87-141` | 返回、可点击地址卡片、刷新；地址卡片显示标题并进入搜索覆盖页 |
 | 全屏搜索 | `BrowserTopBar.kt:144-277, 405-519` | 全屏白色覆盖层、自动聚焦输入、搜索引擎切换、当前网址行、搜索/网址提交 |
 | 搜索引擎 | `BrowserTopBar.kt:633-680`、`domain/BrowserSearchEngine.kt:7-78` | 九个搜索引擎，当前项高亮，关键词可直接转搜索 URL |
 | 搜索记录 | `BrowserTopBar.kt:682-839`、`data/BrowserSearchHistoryRepository.kt:8-96` | 最近记录两列卡片、单条删除和一键清空；记录单独持久化 |

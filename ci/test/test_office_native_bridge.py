@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import TestCase, skipUnless
 
 ROOT = Path(__file__).resolve().parents[2]
-CORE = ROOT / "app/src/main/cpp/office"
+CORE = ROOT / "apps/android/src/main/cpp/office"
 
 
 class OfficeNativeBridgeTest(TestCase):
@@ -25,7 +25,7 @@ class OfficeNativeBridgeTest(TestCase):
             with self.subTest(path=entry["path"]):
                 self.assertEqual(entry["sha256"], hashlib.sha256((CORE / "upstream" / entry["path"]).read_bytes()).hexdigest())
         self.assertEqual((CORE / "upstream/COPYING.MPL").read_bytes(),
-                         (ROOT / "app/src/main/assets/licenses/libreofficekit.MPL-2.0.txt").read_bytes())
+                         (ROOT / 'apps/android/src/main/assets/licenses/libreofficekit.MPL-2.0.txt').read_bytes())
 
     @skipUnless(sys.platform.startswith("linux") and shutil.which("g++") or os.environ.get("KIYORI_OFFICE_TEST_WSL"),
                 "需要 Linux g++ 或显式 KIYORI_OFFICE_TEST_WSL")

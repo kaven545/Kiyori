@@ -95,7 +95,7 @@ abstract class GenerateBundledToolPkgAssetsTask : DefaultTask() {
                     !item.trim().startsWith("/") &&
                     ".." !in normalized.split('/'),
             ) {
-                "Bundled package path escapes examples/: $item"
+                "Bundled package path escapes extensions/: $item"
             }
             val stem =
                 when {
@@ -112,7 +112,7 @@ abstract class GenerateBundledToolPkgAssetsTask : DefaultTask() {
             }
             val packageRoot = unresolvedPackageRoot.canonicalFile
             check(packageRoot.toPath().startsWith(examplesRoot.toPath())) {
-                "Bundled ToolPkg path escapes examples/: $item"
+                "Bundled ToolPkg path escapes extensions/: $item"
             }
 
             val manifestCandidates =

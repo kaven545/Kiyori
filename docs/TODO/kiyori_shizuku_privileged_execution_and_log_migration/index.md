@@ -12,7 +12,7 @@ owner: Kiyori Android shell, system tools, and logging
 - 方案：新扩展日志使用 `Download/Kiyori/logs/packages`，最多 5 份、每份 2 MiB；数据库仍使用 `Download/Kiyori/backup/room_db`，保留原数量设置。路径展示与扫描不创建这两个目标目录。
 - 基线与授权：`main@72c5c0bbd402be710ecd3be1ad8b4f5c8582c152`；已有 AI/音乐抽屉两处代码及三份文档改动不纳入本轮。用户授权本轮实现、验证、提交及推送。
 - 阶段：规划与实现完成；四个定向 JVM 测试类共 12 项全部通过，5 个架构正反例通过；完整架构检查、正式准备检查、`git diff --check` 和文档检查（542 文件、0 问题）通过。候选提交及远端 ref 在交付时单独核对。
-- 本地构建证据（2026-09-28，Asia/Shanghai）：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m28s、239 项任务），单启动器、脚本代理及播放器打包检查通过。`app/build/outputs/apk/debug/app-debug.apk` 为 596,577,691 字节，19:17:16 生成；SHA-256 `B9C19A27623733408A6B9646AD24FA3114C1616EE528D2139DFEF8E88CEBF09F`，元数据 `com.kiyori / 45 / 0.1.0 / debug`。构建包含工作区原有抽屉改动；Git 交付排除该五文件。
+- 本地构建证据（2026-09-28，Asia/Shanghai）：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m28s、239 项任务），单启动器、脚本代理及播放器打包检查通过。`apps/android/build/outputs/apk/debug/app-debug.apk` 为 596,577,691 字节，19:17:16 生成；SHA-256 `B9C19A27623733408A6B9646AD24FA3114C1616EE528D2139DFEF8E88CEBF09F`，元数据 `com.kiyori / 45 / 0.1.0 / debug`。构建包含工作区原有抽屉改动；Git 交付排除该五文件。
 - 自动验证命令：`:app:testDebugUnitTest --tests 'com.kiyori.platform.logging.KiyoriPackageLogFilesTest' --tests 'com.kiyori.platform.logging.KiyoriPackageLoggingSettingTest' --tests 'com.kiyori.platform.storage.KiyoriPathsTest' --tests 'com.ai.assistance.operit.data.backup.RoomDatabaseBackupPreferencesTest'`；`.venv/Scripts/python.exe -B ci/script/check_architecture_boundaries.py --repository . --require-main`；同运行时的 `check_formal_readiness.py --repository . --require-main` 与 `check_documentation.py --repository . --base 72c5c0bbd402be710ecd3be1ad8b4f5c8582c152`。
 - 风险与回滚：关闭后不再产生每日恢复点；公共文件由用户自行管理。以本轮提交回退实现，不回滚用户数据；Android 设置交互、存储权限和 WorkManager 实际执行保持 `verification_pending`。
 
@@ -133,16 +133,16 @@ super_admin:shell
 - 完整架构检查仍报告本专项开始前已有的 `ARCH013/008/025/026/027/040/042` 漂移；本专项新增的
   `ARCH043`/M05B 日志 owner 契约通过，未扩大旧 allowlist 或借本轮吸收无关漂移。
 - `./gradlew :app:assembleDebug --no-daemon --console=plain` 成功；产物
-  `app/build/outputs/apk/debug/app-debug.apk` 为 `com.kiyori`、`versionCode=45`、`versionName=0.1.0`、
+  `apps/android/build/outputs/apk/debug/app-debug.apk` 为 `com.kiyori`、`versionCode=45`、`versionName=0.1.0`、
   `arm64-v8a`，使用 Android Debug v2 签名，`zipalign -c -P 16 4` 通过；文件 475,565,568 字节，
   SHA-256 为 `780974BD4A8D62370C4E521B212CE4407877B094DD738E700170D4765A2A9968`。
 - 敏感文件名审计命中的 `assets/jks.jks` 与 `assets/pkcs12.keystore` 是自 2025 年即被仓库跟踪、
   由 `KeyStoreHelper` 使用的既有内置资源；本专项没有修改或新增密钥、凭据、`.env`、Cookie 或日记文件。
-  `terminal` 子模块保持 clean，夜间构建可选子模块仍未检出。
+  `libraries/terminal` 子模块保持 clean，夜间构建可选子模块仍未检出。
 
 ## 回滚与风险边界
 
 - 源码切片前保留当前 `main@2b8d481e3c747dc3979b5f1ad8a78a27b1d75c6d` 作为只读基线；不重置、
-  不清理并行工作，不修改 `terminal` 或可选 `tools/hotbuild/OperitNightlyRelease` 子模块。
+  不清理并行工作，不修改 `libraries/terminal` 或可选 `tools/hotbuild/upstream-release` 子模块。
 - 日志迁移只删除已确认完成复制的新旧日志对；任何校验、写入或重命名失败均保留旧文件。
 - 真机未连接前，不能把本地 Shizuku API 调用或 Debug APK 视为已获得特权身份。

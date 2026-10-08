@@ -53,7 +53,7 @@
 4. 串行 `:app:assembleDebug --no-daemon --console=plain`，核验 APK；精确审计提交与推送。
 
 风险重点：Surface detach 迟到、快速重复点击、授权期间切换视频、启动前台服务失败、锁屏、系统撤权、横竖屏切换和极小可用区。
-回滚单位为本轮提交，不迁移持久数据，不修改 terminal 子模块。
+回滚单位为本轮提交，不迁移持久数据，不修改 libraries/terminal 子模块。
 Android 限制依据：[前台服务类型](https://developer.android.com/develop/background-work/services/fgs/service-types)、
 [Android 15 悬浮权限与后台启动限制](https://developer.android.com/about/versions/15/behavior-changes-15)，核对日期 2026-10-01。
 视频显示比例依据 [mpv 属性定义](https://mpv.io/manual/stable/#property-list-video-params)，同日核对。
@@ -88,7 +88,7 @@ Android 限制依据：[前台服务类型](https://developer.android.com/develo
 152×168 和 120×240 的新渲染图已核对，控件完整且互不重叠。设备长按微拖仍待用户复验。
 
 续修最终 `:app:assembleDebug --no-daemon --console=plain` 成功，239 任务，播放器运行时打包检查通过。
-`app/build/outputs/apk/debug/app-debug.apk` 为 594,332,902 字节，2026-10-01 14:37（Asia/Shanghai）生成；
+`apps/android/build/outputs/apk/debug/app-debug.apk` 为 594,332,902 字节，2026-10-01 14:37（Asia/Shanghai）生成；
 SHA-256：`40d6793216f75f2347f17ca768efcfb04ed989b52ce604619c55e7f29bb3761d`。
 `apksigner verify --verbose`、`zipalign -c -P 16 4`、正式准备检查和 550 文件文档检查均通过。
 
@@ -109,7 +109,7 @@ SHA-256：`40d6793216f75f2347f17ca768efcfb04ed989b52ce604619c55e7f29bb3761d`。
 | `check_formal_readiness.py --repository . --require-main` | PASS |
 | `check_documentation.py --repository . --write-catalogs` | 550 文件，0 问题 |
 
-Compose 渲染位于 `app/build/outputs/player-layout-qa/`，已查看 120×240 窄窗、200×112 手机小窗、
+Compose 渲染位于 `apps/android/build/outputs/player-layout-qa/`，已查看 120×240 窄窗、200×112 手机小窗、
 280×498 竖视频、640×360 平板和错误态。它们验证控制层布局，不包含真实解码画面或触屏实测。
 权限结果绑定原媒体请求；快速连续打开不同视频也重新投递最新窗口请求，防止旧启动 Intent 被丢弃后失去窗口。
 
@@ -118,7 +118,7 @@ Compose 渲染位于 `app/build/outputs/player-layout-qa/`，已查看 120×240 
 上述项目必须使用最终 APK，记录设备、系统版本与结果；本地构建不关闭这些边界。
 
 最终 `:app:assembleDebug --no-daemon --console=plain` 成功，239 任务；包含单一启动器、
-脚本代理及播放器运行时打包验证。产物 `app/build/outputs/apk/debug/app-debug.apk`，
+脚本代理及播放器运行时打包验证。产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，
 591,427,881 字节，`com.kiyori / 45 / 0.1.0 / debug`；构建输出时间 2026-10-01 14:16（Asia/Shanghai）。
 SHA-256：`60801641f54b98b1bb3b442641bbdfe43035fea3ff1d039de9cef4eb6ca074bd`。
 Android Build Tools 36.0.0 的 `apksigner verify --verbose` 与 `zipalign -c -P 16 4` 均通过，

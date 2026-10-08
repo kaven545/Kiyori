@@ -8,11 +8,12 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "app/src/main/java/com/ai/assistance/operit/data"
+REPO_ROOT = ROOT
+DATA = ROOT / "apps/android/src/compatibility/java/com/ai/assistance/operit/data"
 
 
 def dao_query(method):
-    source = (DATA / "dao/ConversationAuditDao.kt").read_text(encoding="utf-8")
+    source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/data/dao/ConversationAuditDao.kt').read_text(encoding="utf-8")
     for match in re.finditer(
         r'@Query\(\s*"""(.*?)"""\s*\)\s*suspend fun (\w+)\(', source, re.S
     ):
@@ -27,7 +28,7 @@ class ConversationAuditDeletionTest(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("CREATE TABLE chats (id TEXT PRIMARY KEY)")
-        source = (DATA / "db/AppDatabase.kt").read_text(encoding="utf-8")
+        source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/data/db/AppDatabase.kt').read_text(encoding="utf-8")
         # 直接使用正式迁移中的七张审计表和全部索引，避免手写简化模型掩盖级联/索引问题。
         tables = re.findall(
             r'"""\s*(CREATE TABLE IF NOT EXISTS `conversation_.*?)"""', source, re.S

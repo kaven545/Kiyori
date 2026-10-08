@@ -83,7 +83,7 @@
 - [DONE] 更多菜单恢复旧版文字与固定高度滚动提示；“查看日志”读取最多 600 行播放器专用日志，并支持复制、清空和关闭
 - [DONE] `PlayerPolicyTest` 为 `10/10`，零失败、零错误、零跳过；`compileDebugKotlin`、formal readiness 与 `git diff --check` 通过
 - [DONE] `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 1m 54s`，233 个任务零失败；构建后 `verifyDebugPlayerRuntimePackaging` 通过
-- [DONE] 最终 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 11:54:02 +08:00`，大小 `468745015` 字节，SHA-256 `4AE0B814119D458711416B778CA4A88B89049273889FC00AE7FF44C336F487D4`
+- [DONE] 最终 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 11:54:02 +08:00`，大小 `468745015` 字节，SHA-256 `4AE0B814119D458711416B778CA4A88B89049273889FC00AE7FF44C336F487D4`
 - [DONE] APK 为 `com.kiyori`、`45`/`0.1.0`、min 26/target 34、Android Debug v2；`zipalign -c -P 16 -v 4` 为 `Verification successful`
 - [PENDING] 目标设备上的截图逐像素对照、按钮触摸热区、弹窗锚点、三秒自动隐藏、锁定、旋转、seek/亮度/音量手势、日志复制与真实视频播放仍为 `verification_pending`
 
@@ -97,7 +97,7 @@
 - [DONE] 顶部网速改为 legacy `TrafficStats` 总接收/发送字节差值，电量和 `HH:mm` 时间持续读取 Android 系统状态
 - [DONE] `PlayerSession` 把新媒体保存为 pending request，只在 `PlayerSurfaceView` 已成功连接有效 Surface 后执行 `loadfile`；该顺序与 legacy `CustomMPVView.initialize -> loadVideo` 一致，避免 Android 16 Codec2 在 VO 替换期间交换 `AHardwareBuffer` fd 所有权
 - [DONE] `compileDebugKotlin` 通过；`PlayerPolicyTest` 为 `11/11`，其中新增门禁证明 pending media 与 attached Surface 同时成立时才允许加载
-- [DONE] 最终 formal readiness、`git diff --check` 和 `:app:assembleDebug` 通过；`verifyDebugPlayerRuntimePackaging` 通过，APK 为 `app/build/outputs/apk/debug/app-debug.apk`，大小 `468746121` 字节，SHA-256 `69B8CC545AE55174FF9E13FD9A3749C8CA45F7E0FC0E3BA353EAAE10B2690DF2`，新四个 outline drawable 均进入 resource table；`zipalign -P 16` 与 Android Debug v2 签名验证通过
+- [DONE] 最终 formal readiness、`git diff --check` 和 `:app:assembleDebug` 通过；`verifyDebugPlayerRuntimePackaging` 通过，APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，大小 `468746121` 字节，SHA-256 `69B8CC545AE55174FF9E13FD9A3749C8CA45F7E0FC0E3BA353EAAE10B2690DF2`，新四个 outline drawable 均进入 resource table；`zipalign -P 16` 与 Android Debug v2 签名验证通过
 - [PENDING] vivo Android 16 现场复测：真实嗅探视频、Codec2 崩溃是否消失，以及横竖屏像素、按钮热区、弹窗锚点、三秒自动隐藏、锁定、旋转、seek/亮度/音量手势和日志复制
 
 ### 2026-07-29 顶部状态与在线播放诊断日志增强
@@ -119,7 +119,7 @@
   资源门禁 `6/6` 通过；`compileDebugKotlin`、`compileDebugAndroidTestKotlin`、formal readiness 与
   `git diff --check` 通过
 - [DONE] `:app:assembleDebug` 通过，233 个任务零失败，`verifyDebugPlayerRuntimePackaging` 通过；
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-29 12:27:11 +08:00`，
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-29 12:27:11 +08:00`，
   大小 `463725699` 字节，SHA-256
   `FDF25649812F22F2C4406D5334E5D84DC4117933B165A911BA4EE9DA6662E50F`
 - [DONE] APK 为 `com.kiyori`、`45 / 0.1.0`、min 26/target 34，Android Debug v2 签名和
@@ -145,7 +145,7 @@
 - [DONE] `compileDebugAndroidTestKotlin`、formal readiness、隐私反向扫描与 `git diff --check` 通过；
   `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 1m 17s`，233 个任务零失败，
   `verifyDebugPlayerRuntimePackaging` 通过
-- [DONE] APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-29 13:00:54 +08:00`，
+- [DONE] APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-29 13:00:54 +08:00`，
   大小 `463725699` 字节，SHA-256
   `652ECA3B6A6DED8EEB16B77AF72C2F28BE6BC49C81701B0FDE3D13DE12C6C17E`；
   `com.kiyori 45 / 0.1.0`、min 26/target 34、Android Debug v2 签名和 16KB ZIP 对齐通过
@@ -175,7 +175,7 @@
 - [DONE] 更宽播放器回归 `58/58`、播放器 Python 门禁 `6/6`、AndroidTest Kotlin 编译、
   formal readiness、`git diff --check` 和最终 Debug APK 构建均通过；差异检查只有工作树既有的
   CRLF -> LF 提示，没有 whitespace error
-- [DONE] 最终 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间
+- [DONE] 最终 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间
   `2026-07-29 15:22:40 +08:00`，大小 `474822245` 字节，SHA-256
   `96726F63381FA7AEDF4AE212E162D3999BF057C2A3AB9EE1C0B6CA95B578788F`；
   `com.kiyori 45 / 0.1.0`、min 26/target 34、`arm64-v8a`、Android Debug v2 签名和
@@ -191,7 +191,7 @@
 - [DONE] 浏览器悬浮恢复唯一 `PlayerSurfaceView(mediaOverlay=true)`；`WebSessionBrowserHost` 在悬浮画面启用前保存当前唯一 WebView 的原始 `layerType` 并切换为 `View.LAYER_TYPE_SOFTWARE`，从合成侧移除 Chromium Vulkan `drawVk`
 - [DONE] 活动标签切换先恢复旧 WebView，再对新 WebView 应用当前合成模式；进入全屏、关闭播放器、关闭所属 browser session 和销毁 Host 均同步恢复原始 layer type，全屏返回悬浮时重新启用隔离
 - [DONE] 本轮 `compileDebugKotlin`、formal readiness 和 `git diff --check` 通过；`PlayerPolicyTest` 为 `11/11`，零失败、零错误、零跳过
-- [DONE] `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 1m 46s`，233 个任务零失败，`verifyDebugPlayerRuntimePackaging` 通过；APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 13:25:38 +08:00`，大小 `468746121` 字节，SHA-256 `7AEC2022EE86B7B2DD53DB90997B04EF1165494C991509238AAC29089CE9B142`，包名/版本为 `com.kiyori / 45 / 0.1.0`，Android Debug v2 签名与 `zipalign -P 16` 验证通过
+- [DONE] `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 1m 46s`，233 个任务零失败，`verifyDebugPlayerRuntimePackaging` 通过；APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 13:25:38 +08:00`，大小 `468746121` 字节，SHA-256 `7AEC2022EE86B7B2DD53DB90997B04EF1165494C991509238AAC29089CE9B142`，包名/版本为 `com.kiyori / 45 / 0.1.0`，Android Debug v2 签名与 `zipalign -P 16` 验证通过
 - [PENDING] vivo Android 16 同一网页现场复测：触发自动/手动悬浮播放，确认 RenderThread `fdsan` SIGABRT 消失，再验证标签切换、悬浮到全屏、全屏返回和关闭播放器后的网页渲染
 
 ### 旧版悬浮播放器复刻与 Surface 初始化时序收口
@@ -205,7 +205,7 @@
 - [DONE] 固定全宽悬浮层只更新 SurfaceControl 的纵向位置，不再通过缩放持续改变 `PlayerSurfaceView` 尺寸；保留唯一 media-overlay SurfaceView 以保证视频位于实时 WebView 上方，移除未能解决崩溃的 WebView 软件层隔离
 - [DONE] `:app:compileDebugKotlin` 通过；`PlayerPolicyTest` 为 `12/12`，零失败、零错误、零跳过，覆盖自动解码基线、pending media 与 attached Surface 的加载门禁
 - [DONE] formal readiness、播放器资源测试 `5/5` 与 `git diff --check` 通过；源码中 `LAYER_TYPE_SOFTWARE`、`setFloatingPlayerCompositionActive`、`hardware_decoding_policy_v2` 均为零引用
-- [DONE] `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 1m 12s`，233 个任务零失败，`verifyDebugPlayerRuntimePackaging` 通过；APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 14:57:07 +08:00`，大小 `468746121` 字节，SHA-256 `DBF9E838C7FEC8EE868B968371C7775D4B9D89E1698098E694F207858F20769A`
+- [DONE] `:app:assembleDebug` 为 `BUILD SUCCESSFUL in 1m 12s`，233 个任务零失败，`verifyDebugPlayerRuntimePackaging` 通过；APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 14:57:07 +08:00`，大小 `468746121` 字节，SHA-256 `DBF9E838C7FEC8EE868B968371C7775D4B9D89E1698098E694F207858F20769A`
 - [DONE] 最终 APK 为 `com.kiyori`、`45 / 0.1.0`、min 26/target 34，Android Debug v2 签名通过，`zipalign -c -P 16 -v 4` 为 `Verification successful`
 - [PENDING] 目标 vivo Android 16 安装本轮最终 APK 后确认日志中的 `decoder=automatic`，并复测自动/手动悬浮、上下边界、按钮点击、横向 seek、标签切换、悬浮/全屏往返及 `binder`/RenderThread `fdsan`；真机通过前继续保持 `verification_pending`
 
@@ -221,7 +221,7 @@
 - [DONE] `PlayerPolicyTest 12/12` 与 `PlayerSurfaceLeasePolicyTest 8/8` 通过，覆盖首次 Surface 加载门禁、双向转挂、提前到达、过期 token/generation、config replacement、普通 Surface 重建、closing 和 handoff 不增加 `loadGeneration`
 - [DONE] `:app:compileDebugKotlin`、formal readiness 与 `git diff --check` 通过；`git diff --check` 只有已有工作树的 CRLF -> LF 提示，没有 whitespace error
 - [DONE] 独立里程碑 `:app:assembleDebug` 通过，233 个任务中 28 executed / 205 up-to-date，`verifyDebugPlayerRuntimePackaging` 通过
-- [DONE] 里程碑 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 17:57:39 +08:00`，大小 `468746121` 字节，SHA-256 `08A443EAB2ED4FE1F2ACE99E5107AF791EB064EF0C82D53EAA2C413855764BAE`；`com.kiyori / 45 / 0.1.0 / min 26 / target 34`、Android Debug v2 和 16 KB ZIP alignment 均通过
+- [DONE] 里程碑 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 17:57:39 +08:00`，大小 `468746121` 字节，SHA-256 `08A443EAB2ED4FE1F2ACE99E5107AF791EB064EF0C82D53EAA2C413855764BAE`；`com.kiyori / 45 / 0.1.0 / min 26 / target 34`、Android Debug v2 和 16 KB ZIP alignment 均通过
 - [PENDING] 以上是本地代码、测试、构建和 APK 证据；vivo Android 16 同一网页的 floating/fullscreen 往返、页面不刷新、无媒体重载及 `fdsan` 崩溃是否消失仍需真机确认，终态保持 `verification_pending`
 
 ### 方案 A 终局综合门禁
@@ -231,7 +231,7 @@
 - [DONE] 静态反向检查确认旧 `BrowserOverlayWindowPolicy`、expanded overlay 符号、overlay `MATCH_PARENT`、系统 overlay `BrowserContent`/`PlayerSurfaceView`、`TextureView`、`LAYER_TYPE_SOFTWARE`、第二 Browser Runtime、第二 `PlayerSession`、第二 `MPVLib.create` 和 `MpvPlayerEngine.attachSurface()` 内隐式 detach 均不存在
 - [DONE] `git diff --check` 通过；输出只包含已有工作树文件的 CRLF -> LF 提示，没有 whitespace error
 - [DONE] 综合代码构建的 `:app:assembleDebug --no-daemon --console=plain` 通过，233 个任务中 27 executed / 206 up-to-date；文档写回后的收尾构建再次通过，233 个任务中 24 executed / 209 up-to-date。两次 `verifyDebugPlayerRuntimePackaging` 均通过，最终 APK 未变化
-- [DONE] 最终 APK 为 `app/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 18:15:33 +08:00`，大小 `468746121` 字节，SHA-256 `689A09C1DF4E23608A4E9E07A7B0E95645F9D5914E3CFB29BA0DFD1A34C2DBA0`；`com.kiyori / 45 / 0.1.0 / min 26 / target 34`、Android Debug v2 和 16 KB ZIP alignment 通过
+- [DONE] 最终 APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，时间 `2026-07-28 18:15:33 +08:00`，大小 `468746121` 字节，SHA-256 `689A09C1DF4E23608A4E9E07A7B0E95645F9D5914E3CFB29BA0DFD1A34C2DBA0`；`com.kiyori / 45 / 0.1.0 / min 26 / target 34`、Android Debug v2 和 16 KB ZIP alignment 通过
 - [PENDING] 本轮未安装 APK、未使用 ADB/MuMu、未操作目标设备。只有用户在 vivo Android 16 上完成同一网页、同一视频的人工/AI 窗口共用、后台 anchor、indicator、floating/fullscreen 双向转挂和崩溃复测后，才能关闭 `verification_pending`
 
 ### 2026-07-28 播放入口必现闪退纠正
@@ -318,7 +318,7 @@
 
 ## 运行时修复设计
 
-`MPVLib` 薄 AAR 必须成为显式 Gradle 依赖，不再依赖 `app/libs/*.aar` 通配符的隐式发现。构建前检查不仅核对
+`MPVLib` 薄 AAR 必须成为显式 Gradle 依赖，不再依赖 `apps/android/libs/*.aar` 通配符的隐式发现。构建前检查不仅核对
 AAR member 和 native 哈希，还必须打开 `classes.jar` 并确认：
 
 - `is/xyz/mpv/MPVLib.class`

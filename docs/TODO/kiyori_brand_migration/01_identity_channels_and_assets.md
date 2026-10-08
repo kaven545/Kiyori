@@ -21,8 +21,8 @@
 ## 历史证据
 
 - 四组源/目标 Kiyori 资产的 SHA-256 一致。
-- 父仓库与 `terminal` 的 `git diff --check` 通过。
-- `assembleDebug --console=plain` 成功，产物为 `app/build/outputs/apk/debug/app-debug.apk`。
+- 父仓库与 `libraries/terminal` 的 `git diff --check` 通过。
+- `assembleDebug --console=plain` 成功，产物为 `apps/android/build/outputs/apk/debug/app-debug.apk`。
 - `aapt dump badging` 显示 `com.kiyori`、`versionCode 45`、`versionName 0.1.0`。
 
 原实施条目标记为 `[DONE]`，只对应上述本地证据；专项设备状态继续为 `verification_pending`。

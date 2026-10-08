@@ -1,12 +1,11 @@
 package com.ai.assistance.shower;
 
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.util.Log;
-
 import java.lang.reflect.Method;
 import java.util.Random;
 

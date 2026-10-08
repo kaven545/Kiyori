@@ -18,7 +18,7 @@
 
 ## Debug APK
 
-- 路径：`app/build/outputs/apk/debug/app-debug.apk`
+- 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 构建主机文件时间：`2026-08-09 02:57:45 +08:00`
 - 会话日期：`2026-08-08`；上述文件时间只作为产物元数据
 - 大小：`471620006` bytes

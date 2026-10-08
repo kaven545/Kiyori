@@ -23,8 +23,8 @@ observed_at: 2026-09-03 Asia/Shanghai
 - 定向 JVM：`./gradlew.bat :app:testDebugUnitTest --tests com.ai.assistance.operit.api.chat.GenerationSpeedTrackerTest --tests com.ai.assistance.operit.services.core.TokenStatisticsDelegateTest --tests com.ai.assistance.operit.ui.features.chat.components.ChatStatisticsFormatterTest --no-daemon --console=plain`，最终复测 `BUILD SUCCESSFUL`；三个 suite 共 12 项，失败、错误、跳过均为 0。
 - 资源：复用 `check_localizations.py` 的 XML 解析和占位符匹配函数，检查统计面板 34 个 key × 7 种语言，零重复或占位符问题；清理旧菜单 12 个无引用 key。
 - 文档：`check_documentation.py --repository .` 检查 498 个文件，0 个问题；`git diff --check` 通过。
-- 串行 APK：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain`，`BUILD SUCCESSFUL in 1m 28s`。产物 `app/build/outputs/apk/debug/app-debug.apk`，`483927175` bytes，SHA-256 `C8D36F15BAABB2EE7F712545151FC145E1648B46078FF8DE77E053B2849226E6`；元数据 `com.kiyori / debug / 45 / 0.1.0`，ZIP 全条目 CRC 校验通过。
-- Git：保留 `main@5fd93e9340b8a75f14d9570129982d486c2ef359`，未提交、未推送；`terminal` 工作区干净。未执行 Lint、Release、设备操作、真实供应商调用或远端验证。
+- 串行 APK：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain`，`BUILD SUCCESSFUL in 1m 28s`。产物 `apps/android/build/outputs/apk/debug/app-debug.apk`，`483927175` bytes，SHA-256 `C8D36F15BAABB2EE7F712545151FC145E1648B46078FF8DE77E053B2849226E6`；元数据 `com.kiyori / debug / 45 / 0.1.0`，ZIP 全条目 CRC 校验通过。
+- Git：保留 `main@5fd93e9340b8a75f14d9570129982d486c2ef359`，未提交、未推送；`libraries/terminal` 工作区干净。未执行 Lint、Release、设备操作、真实供应商调用或远端验证。
 
 长期统计口径见 [AI 请求与执行契约](../../doc-src/contracts/ai_execution.md#对话数据统计)。
 
@@ -70,7 +70,7 @@ observed_at: 2026-09-03 Asia/Shanghai
 - 定向 native/Kotlin 编译：`./gradlew.bat :app:externalNativeBuildDebug :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin --no-daemon --console=plain`，`BUILD SUCCESSFUL`。
 - 定向 JVM：`./gradlew.bat :app:testDebugUnitTest --tests "com.ai.assistance.operit.ui.common.markdown.*" --tests "com.ai.assistance.operit.ui.common.displays.LatexFormulaSupportTest" --no-daemon --console=plain`，`BUILD SUCCESSFUL`。
 - 正式门禁：`check_formal_readiness.py --require-main` 与 `check_fresh_clone.py` 均通过；`git diff --check` 通过。
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`，`496156261` bytes，SHA-256 `DBDF11171083FDF1AAED537EB3413D5B58A8FA48F3C3A7090B92891555DF4516`；`com.kiyori / 45 / 0.1.0`，仅 `arm64-v8a`，Android Debug V2 单 signer，`zipalign -c -P 16 -v 4` 通过。
+- Debug APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`496156261` bytes，SHA-256 `DBDF11171083FDF1AAED537EB3413D5B58A8FA48F3C3A7090B92891555DF4516`；`com.kiyori / 45 / 0.1.0`，仅 `arm64-v8a`，Android Debug V2 单 signer，`zipalign -c -P 16 -v 4` 通过。
 - 提交 `4de8770c770ceeed091314797c025ca711928219` 已推送 `origin/main`；`git rev-parse HEAD`、`git rev-parse origin/main` 和 `git ls-remote origin refs/heads/main` 三方结果一致。
 - 目标设备当前未连接；真实 Provider 流式思考/回复、工具结果、Mermaid WebView/CDN、公式编号/长公式、深浅色/窄屏/旋转、IME 和 TalkBack 保持 `verification_pending`。
 

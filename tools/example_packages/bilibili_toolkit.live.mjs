@@ -31,7 +31,7 @@ if (cookie.startsWith('"')) cookie = JSON.parse(cookie);
 else if (cookie.startsWith("'") && cookie.endsWith("'")) cookie = cookie.slice(1, -1);
 if (!cookie || /[\r\n]/.test(cookie)) throw new Error("Invalid Cookie header");
 const headers = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36", Referer: "https://www.bilibili.com/" };
-const bridgeSource = await fs.readFile(path.join(repository, "app/src/main/java/com/ai/assistance/operit/core/tools/javascript/ToolPkgBilibiliBridge.kt"), "utf8");
+const bridgeSource = await fs.readFile(path.join(repository, "apps/android/src/main/java/com/kiyori/runtime/tools/javascript/ToolPkgBilibiliBridge.kt"), "utf8");
 const allowedPaths = new Set([...bridgeSource.matchAll(/"(\/(?:x|pgc)\/[^"?]+)"/g)].map(match => match[1]));
 let riskBlocked = null;
 let lastRequest = 0;

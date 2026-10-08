@@ -51,7 +51,7 @@
 
 产物：
 
-- 路径：`app/build/outputs/apk/debug/app-debug.apk`
+- 路径：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 大小：`475435609` bytes
 - 修改时间：`2026-08-10 21:45:34 +08:00`
 - SHA-256：`FA53014E1D66469723AD99F72CC85DC39B22A9C967983B35612A4C725849ED04`

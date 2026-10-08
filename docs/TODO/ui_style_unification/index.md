@@ -6,7 +6,7 @@
 ## 2026-10-08 全软件固定底栏规范统一
 
 状态：`IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。
-基线为 `main@6b03b03aa082803bb279db5e78773583e2d91154`，父仓库和 `terminal` 均无既有改动。
+基线为 `main@6b03b03aa082803bb279db5e78773583e2d91154`，父仓库和 `libraries/terminal` 均无既有改动。
 本轮用户已授权完成验证后提交并推送 `origin/main`。
 
 ### 目标、约束与实施计划
@@ -55,10 +55,10 @@ AI及浮窗的多行输入/语音区、首启步骤确认、弹窗/抽屉表单�
 - 2026-10-08：共用设计几何、固定行与完整触摸槽位已迁移上述入口；移除失效菜单顶边留白常量和窗口总览禁用透明度叠加，准确更新主导航项目import快照。
 - `:app:testDebugUnitTest` 定向运行 `KiyoriBottomBarLayoutTest`、`DocumentViewerChromeTest`、`BiliHubNavigationTest` 和 `WebSessionBrowserChromeLayoutTest`：33项，0失败、0错误、0跳过。
 - 新增6项真实Compose/Robolectric测试，覆盖280/320/600dp宽度、1×/1.5×/2×字体、浅深主题、安全区消费、槽位边角触摸、Tab/禁用语义，以及所有文档格式×预览/编辑/阅读模式。
-- 生成40张本地布局PNG（`app/build/outputs/bottom-bar-layout-qa`），抽查哔哩哔哩、文档阅读和文件选择；这是本地Compose渲染证据。
+- 生成40张本地布局PNG（`apps/android/build/outputs/bottom-bar-layout-qa`），抽查哔哩哔哩、文档阅读和文件选择；这是本地Compose渲染证据。
 - 完整架构检查 `check_architecture_boundaries.py --phase m03 --base 6b03b03aa082803bb279db5e78773583e2d91154 --require-main`、正式准备检查和差异空白检查通过；文档检查551份，0问题。
 - 串行执行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：成功，239项任务（23执行、216最新）；单启动入口、脚本代理和播放器运行时打包校验通过。
-- 实际APK：`app/build/outputs/apk/debug/app-debug.apk`，`com.kiyori.android / 45 / 0.1.0`，584,166,290字节，构建时间2026-10-08 14:23:49（Asia/Shanghai）；V2签名、4字节及16 KiB ZIP对齐通过。
+- 实际APK：`apps/android/build/outputs/apk/debug/app-debug.apk`，`com.kiyori.android / 45 / 0.1.0`，584,166,290字节，构建时间2026-10-08 14:23:49（Asia/Shanghai）；V2签名、4字节及16 KiB ZIP对齐通过。
 - APK SHA-256：`0b031014d11711fa546ba9756bfdfb6cb8ee1e1594d8bf0c894df511c08f007b`。
 - 候选提交 `2cbb160dd506b1081d3396c736914ef001f8b1c6` 的 Markdown 链接检查为0错误/0警告，新鲜克隆检查为 `Fresh clone: PASS`；`origin/main` 推送后再核对远端ref。真实设备/OEM系统栏、手势导航、TalkBack与用户现场视觉保持 `verification_pending`。
 
@@ -210,7 +210,7 @@ Provider、ToolPkg、浏览器/播放器 runtime 或兼容标识。
 2. 增补设置行密度、子页无图标、用户资料 IME 声明和裁剪按钮可见性的源代码合同测试；运行相关 JVM
    定向套件与 Kotlin 编译，检查 `git diff --check`。
 3. 串行执行正式开发准备门禁和 `./gradlew :app:assembleDebug --no-daemon --console=plain`，核验
-   `app/build/outputs/apk/debug/app-debug.apk` 的存在、大小、SHA-256、application ID、版本和签名/对齐门禁。
+   `apps/android/build/outputs/apk/debug/app-debug.apk` 的存在、大小、SHA-256、application ID、版本和签名/对齐门禁。
 4. 审阅最终差异、敏感/构建产物、子模块和精确暂存内容后提交 `main`，推送 `origin/main`，并独立对账本地
    HEAD、tracking ref 与远端 `refs/heads/main`。
 
@@ -231,6 +231,6 @@ Provider、ToolPkg、浏览器/播放器 runtime 或兼容标识。
   `python -B ci/script/check_fresh_clone.py --repository .` 和候选 Markdown 链接检查均通过；一次并发
   Gradle 的 Kotlin 缓存注册错误已通过串行重跑确认是环境竞争，不是源码回归。
 - `./gradlew :app:assembleDebug --no-daemon --console=plain` 串行通过，单 launcher、脚本代理 runtime 和
-  播放器 runtime packaging 门禁通过。Debug APK 为 `app/build/outputs/apk/debug/app-debug.apk`，
+  播放器 runtime packaging 门禁通过。Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   `com.kiyori / versionCode 45 / versionName 0.1.0`，V2 单 signer；真实设备 IME、根页密度和 cropper
   按钮可见性仍待现场验收。

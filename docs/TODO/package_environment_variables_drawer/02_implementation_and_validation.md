@@ -31,7 +31,7 @@
 - 使用项目 `.venv` 运行正式开发准备检查
 - 执行 `git diff --check`
 - 串行执行 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`
-- 核验 `app/build/outputs/apk/debug/app-debug.apk`
+- 核验 `apps/android/build/outputs/apk/debug/app-debug.apk`
 
 ## 设备验收
 
@@ -57,7 +57,7 @@
 - 17 类浅深主题颜色和图标唯一性通过；浅色最低图标/容器对比度 `4.13:1`，深色最低
   `6.09:1`
 - Debug 构建：238 个任务，28 个执行、210 个为最新状态
-- APK：`app/build/outputs/apk/debug/app-debug.apk`
+- APK：`apps/android/build/outputs/apk/debug/app-debug.apk`
 - 大小：`475317754` 字节
 - SHA-256：`263252033D05E2E5FBCAECF882CAE1688F2032D329D1248070472CF7AE439776`
 - 制品：`com.kiyori 0.1.0 (45)`、`arm64-v8a`、Debug V2 单签名、16 KB ZIP 对齐

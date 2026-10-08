@@ -11,7 +11,7 @@ status: verification_pending
 ## 当前基线
 
 - 父仓库：`main`，Kiyori 远端只保留 `main`
-- 终端模块：`terminal` 指向 KiyoriTerminalCore 的固定 gitlink
+- 终端模块：`libraries/terminal` 指向 KiyoriTerminalCore 的固定 gitlink
 - Android application ID：`com.kiyori.android`
 - 开发版本：`versionCode 45`、`versionName 0.1.0`
 - 上游兼容 namespace：`com.ai.assistance.operit` 与 `com.ai.assistance.operit.terminal`
@@ -42,7 +42,7 @@ formal_development_readiness/
 | 领域 | 状态与权威入口 |
 | --- | --- |
 | 品牌与兼容性 | 源码契约由正式检查验证；启动器、通知与 OEM 展示保持待真机验收，见 [品牌清单](01_brand_and_compatibility.md) |
-| 可复现开发 | 使用固定工具链、native 输入与 terminal gitlink；新候选提交需按 [可复现开发](02_reproducible_development.md) 验证 |
+| 可复现开发 | 使用固定工具链、native 输入与 libraries/terminal gitlink；新候选提交需按 [可复现开发](02_reproducible_development.md) 验证 |
 | CI 与安全 | 本地检查与远端 Actions 分别记录；过去的 Actions 禁用观察不能当作当前实时状态，见 [CI 清单](03_ci_and_security_gates.md) |
 | 身份与数据 | Kiyori 是独立 application ID，旧 Operit 通过显式备份导入，见 [迁移清单](04_identity_and_data_migration.md) |
 | 发布与设备 | 未发布；Debug 通过不关闭设备、签名与正式发行边界，见 [验收清单](05_release_and_device_acceptance.md) |
@@ -61,4 +61,4 @@ formal_development_readiness/
 .\.venv\Scripts\python.exe -B ci/script/check_formal_readiness.py --repository . --require-main
 ```
 
-仓库修改收尾按 [AGENTS](../../../AGENTS.md) 串行构建 Debug APK。单元测试、Lint 与其他检查依据当前任务授权和影响面选择；候选提交形成后，新鲜克隆检查验证该提交及固定 terminal gitlink。所有结果都需注明证据等级。
+仓库修改收尾按 [AGENTS](../../../AGENTS.md) 串行构建 Debug APK。单元测试、Lint 与其他检查依据当前任务授权和影响面选择；候选提交形成后，新鲜克隆检查验证该提交及固定 libraries/terminal gitlink。所有结果都需注明证据等级。

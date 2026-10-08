@@ -12,11 +12,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def find_cmake() -> str | None:
-    executable = shutil.which("cmake")
+    executable = shutil.which("tools/cmake")
     if executable is not None:
         return executable
 
-    executable_name = "cmake.exe" if os.name == "nt" else "cmake"
+    executable_name = "cmake.exe" if os.name == "nt" else "tools/cmake"
     sdk_roots = {
         Path(value)
         for key in ("ANDROID_HOME", "ANDROID_SDK_ROOT")
@@ -24,7 +24,7 @@ def find_cmake() -> str | None:
     }
     for sdk_root in sdk_roots:
         candidates = sorted(
-            (sdk_root / "cmake").glob(f"*/bin/{executable_name}"),
+            (sdk_root / "tools/cmake").glob(f"*/bin/{executable_name}"),
             reverse=True,
         )
         if candidates:
@@ -39,7 +39,7 @@ class CMakeGitSourceTest(unittest.TestCase):
         if cmake is None:
             self.skipTest("cmake is not available")
 
-        helper = (REPO_ROOT / "cmake" / "operit_git_source.cmake").as_posix()
+        helper = (REPO_ROOT / "tools/cmake" / "operit_git_source.cmake").as_posix()
         script = f'''
 include("{helper}")
 

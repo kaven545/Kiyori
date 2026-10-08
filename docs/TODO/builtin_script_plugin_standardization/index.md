@@ -13,7 +13,7 @@ owner: PackageManager + examples
 
 实施清单：
 
-1. 在 `examples/qweather.ts` 声明 10 个工具及专属主机、密钥和默认城市环境变量；
+1. 在 `extensions/qweather.ts` 声明 10 个工具及专属主机、密钥和默认城市环境变量；
    编译生成 JS，加入生产白名单并同步 Android asset，保持凭据不入 Git。
 2. 实况、逐小时、1–10 日预报、空气质量与预警采用 v1；11–30 日预报使用已公告停服日期的
    v7 城市入口；生活指数和分钟降水使用各自官网路径。返回原始单位、来源声明及明确的错误状态。
@@ -37,7 +37,7 @@ owner: PackageManager + examples
 已按差异撤回，不进入本轮交付。定向 `BuiltInPackageMetadataContractTest` 6 项通过，
 `check_formal_readiness.py --require-main` 通过，文档工作区检查 539 文件、0 问题。
 最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功（239 个任务、24 个执行）；
-APK 为 `app/build/outputs/apk/debug/app-debug.apk`，586239410 bytes，SHA-256
+APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，586239410 bytes，SHA-256
 `614f9893b202ad8d9c94937509bc66c8175b161c2f67e236835dc822dd60fcf8`。
 APK 中 `qweather.js` 与 examples、生产 asset 逐字节一致；ZIP 5829 个条目无重名，
 身份 `com.kiyori / 45 / 0.1.0`、V2 单签名及 16 KiB ZIP 对齐通过。
@@ -85,12 +85,12 @@ Android 扩展页启用、环境变量保存与真机联网执行待现场验收
 - 定向 `:app:testDebugUnitTest`：BuiltInPackageMetadata、SearchPackage、
   PackageManagerRefreshLifecycle、PackageScanPublicationGate 四类共 16 项，零失败/错误/跳过。
 - 串行 `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 2m 27s`，
-  238 个任务。APK 为 `app/build/outputs/apk/debug/app-debug.apk`，488519234 bytes，SHA-256：
+  238 个任务。APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，488519234 bytes，SHA-256：
   `32c05e3a31efcef12b0f455d8c737c06d8f5038fcc75dba56f6d6f46d80209ae`。
   身份 `com.kiyori / 45 / 0.1.0`，V2 单签名与 16 KiB ZIP 对齐通过。
 - APK 精确包含 52 项生产资产：38 个 JS、14 个 ToolPkg、包内 233 个运行文件，均与对应
   源码/生成资产逐字节匹配；共享 `OkHttp3.js` 也与本次源码一致。无重复 ZIP 条目、私密
-  `.env` 或根 TS 源目录，14 个 manifest 均为 `1.0.0`。未改动 `terminal` 子模块。
+  `.env` 或根 TS 源目录，14 个 manifest 均为 `1.0.0`。未改动 `libraries/terminal` 子模块。
 
 以上为本轮本地与公开只读证据；候选提交链接、新鲜克隆和远端 ref 在 Git 交付步骤独立核对。
 
@@ -131,7 +131,7 @@ Android 扩展页启用、环境变量保存与真机联网执行待现场验收
 
 - `node --test --test-reporter=spec tools/example_packages/*.test.mjs`：231 项，216 通过、
   15 跳过、0 失败；其中新增 `builtin_reliability.test.mjs` 20 项全部通过。
-- `node node_modules/typescript/bin/tsc -p examples/tsconfig.json --pretty false --noEmit` 通过；
+- `node node_modules/typescript/bin/tsc -p extensions/tsconfig.json --pretty false --noEmit` 通过；
   正式同步同时编译目录子项目，生产白名单 52/52，无缺项或额外删除。
 - `python -m unittest ci.test.test_toolpkg_sync`：16 项通过，包含 JS bundle 子项目的
   构建、缓存及源码变更失效回归。
@@ -141,10 +141,10 @@ Android 扩展页启用、环境变量保存与真机联网执行待现场验收
   新检查已发现并修复 UI 子代理状态重复声明；esbuild getter 导出按实际输出格式验证。
 - `check_formal_readiness.py --require-main` 与 `git diff --check` 通过。
 - `:app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 45s`，238 个任务。
-  APK 为 `app/build/outputs/apk/debug/app-debug.apk`，485554475 bytes，SHA-256：
+  APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，485554475 bytes，SHA-256：
   `0be497fa68d3096f86a3ee93e13a0db40ef815366daf15a755d8725d865de125`。
   包身份 `com.kiyori / 45 / 0.1.0`，V2 单签名与 16 KiB ZIP 对齐通过。
-- APK 生产目录精确匹配 52 项白名单：38 个 JS 与 examples/assets 字节一致，14 个 ToolPkg
+- APK 生产目录精确匹配 52 项白名单：38 个 JS 与 extensions/assets 字节一致，14 个 ToolPkg
   与 Gradle 生成资产一致，包内 233 个运行文件与来源一致，manifest 均为 `1.0.0`；
   无重复 ZIP 条目、私密 `.env` 或根 TS 源码目录。Windows companion 的 `src/*.js`
   属于其正式运行文件，按 manifest 打包。
@@ -155,8 +155,8 @@ Android 扩展页启用、环境变量保存与真机联网执行待现场验收
 ## 既有范围与规范
 
 本专项统一 AI 对话左抽屉“扩展”下随包分发的普通 JS/TS 脚本和目录型 ToolPkg 插件。范围以
-`tools/example_packages/packages_whitelist.txt` 为准，覆盖 `examples/` 可维护源码、生成的 JS、
-`app/src/main/assets/packages/` 生产资产、目录型 `manifest.json`/注册脚本以及 PackageManager 的
+`tools/example_packages/packages_whitelist.txt` 为准，覆盖 `extensions/` 可维护源码、生成的 JS、
+`apps/android/src/main/assets/packages/` 生产资产、目录型 `manifest.json`/注册脚本以及 PackageManager 的
 静态合同测试。每个包的说明都是注入模型上下文的 Agent 能力提示，必须短、准确、以调用条件和结果
 为中心，不写作者、宣传语、教程或凭据。
 
@@ -208,7 +208,7 @@ Search”，子包工具改为 `openai_search`，完整工具名为 `openai_web_
 2. **M1 元数据规范化**：修正所有生产普通脚本和 ToolPkg manifest 的字段、说明、分类、作者字段和
    环境变量默认启用状态；生成 JS/assets 只能通过项目同步入口更新。
 3. **M2 OpenAI 搜索**：更新显示名、子包工具名、UI 文案和调用合同；宿主服务/内部 ID 保持不变。
-4. **M3 自动审计**：新增静态合同检查，覆盖白名单闭包、examples/assets 字节一致、双语文案、无作者、
+4. **M3 自动审计**：新增静态合同检查，覆盖白名单闭包、extensions/assets 字节一致、双语文案、无作者、
    环境变量默认关闭、分类白名单、`1.0.0` 版本、Search 命名、工具/exports 对应、manifest 子包闭包
    和敏感内容。
 5. **M4 构建与交付**：运行定向测试、正式准备检查、差异检查和 `:app:assembleDebug`，核验 APK 资产；
