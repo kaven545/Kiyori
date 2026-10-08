@@ -38,6 +38,7 @@ class SubmoduleTreeUnavailable(RuntimeError):
 class GitTree:
     def __init__(self, commit: str, repository: Path) -> None:
         self.repository = repository
+        self.commit = commit
         result = subprocess.run(
             ["git", "-C", str(repository), "ls-tree", "-r", "-z", commit],
             check=True,
@@ -59,6 +60,34 @@ class GitTree:
         self.paths = self.files | set(self.gitlinks)
         self.paths |= directory_paths(self.paths)
 
+    def submodule_repository(self, path: str) -> Path:
+        # 历史树中的 gitlink 路径可能已移动；按稳定的 .gitmodules 名称定位当前
+        # checkout，但后续仍读取历史固定 commit，不能用当前 HEAD 代替链接目标。
+        def registered_paths(revision: str) -> dict[str, str]:
+            exists = subprocess.run(
+                ["git", "-C", str(self.repository), "cat-file", "-e", f"{revision}:.gitmodules"],
+                capture_output=True,
+            )
+            if exists.returncode:
+                return {}
+            result = subprocess.run(
+                ["git", "-C", str(self.repository), "config", "--null", "--blob",
+                 f"{revision}:.gitmodules", "--get-regexp", r"^submodule\..*\.path$"],
+                capture_output=True,
+            )
+            if result.returncode not in {0, 1}:
+                result.check_returncode()
+            return dict(entry.decode("utf-8").split("\n", 1)
+                        for entry in result.stdout.split(b"\0") if entry)
+
+        names = [name for name, value in registered_paths(self.commit).items() if value == path]
+        if len(names) == 1:
+            path = registered_paths("HEAD").get(names[0], path)
+        repository = (self.repository / path).resolve()
+        if not repository.is_relative_to(self.repository.resolve()):
+            raise SubmoduleTreeUnavailable(f"Submodule path escapes repository: {path}")
+        return repository
+
     def __contains__(self, target: str) -> bool:
         if target in self.paths:
             return True
@@ -66,7 +95,7 @@ class GitTree:
             if not target.startswith(path + "/"):
                 continue
             if path not in self.children:
-                repository = self.repository / path
+                repository = self.submodule_repository(path)
                 # An uninitialized submodule directory otherwise makes git inspect its parent.
                 if not (repository / ".git").exists():
                     raise SubmoduleTreeUnavailable(

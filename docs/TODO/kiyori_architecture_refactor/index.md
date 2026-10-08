@@ -90,6 +90,9 @@ Node 与 JVM 源码合同测试已接入实际目录。修复机械替换误入 
   arm64-v8a、minSdk 26，579804811 字节；2026-10-08 17:56:32（Asia/Shanghai）生成，
   SHA-256 `def8c62322c56b1ce6ca4b79e03e4dd425ad2d93a3d7aa3975095f2608e8c8db`。
 - 架构、正式准备与文档检查通过；既有生产源码只变化包、导入、类型引用和四行尾随空白，资源、Manifest、随包资产保持。
+- 候选级检查补齐子模块迁移支持：Markdown 检查按稳定注册名找到当前 checkout，再验证历史 gitlink，
+  新增回归确认不会用新提交中的文件掩盖历史断链；相关 17 项测试通过。两个 TypeScript 配置只移除 BOM 与一行未启用配置的注释，
+  使迁移后的严格 JSON 检查通过，不改变编译参数。
 - 平台测试恢复它安装的 Application、Json 与启动时间，避免 mock 泄漏影响下载测试；测试路径及已过时的控件断言跟随实际 owner，生产 UI 不变。
 - 已确认基线问题：`BuiltInPackageMetadataContractTest` 要求所有工具描述为双语对象，
   但 `music/help` 等既有描述是字符串。`extensions/music.js` 与随包副本相对起点逐字节不变，

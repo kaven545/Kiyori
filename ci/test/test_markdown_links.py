@@ -99,6 +99,21 @@ class MarkdownSubmoduleLinkTest(unittest.TestCase):
         issues = snapshot_issues(commit, self.root)
         self.assertEqual([issue.target for issue in issues], ["module/docs/missing.md"])
 
+    def test_moved_submodule_uses_registered_name_and_historical_gitlink(self) -> None:
+        self.write(self.root, ".gitmodules", '[submodule "stable-module"]\n\tpath = module\n')
+        self.git(self.root, "add", ".gitmodules")
+        baseline = self.parent_commit("[module](module/README.md) [later](module/later.md)\n")
+        moved = self.root / "libraries" / "module"
+        moved.parent.mkdir()
+        self.child.rename(moved)
+        self.write(moved, "later.md", "# Newer than historical gitlink\n")
+        self.commit(moved)
+        self.write(self.root, ".gitmodules", '[submodule "stable-module"]\n\tpath = libraries/module\n')
+        self.write(self.root, "README.md", "[module](libraries/module/README.md)\n")
+        candidate = self.commit(self.root)
+        self.assertEqual([issue.target for issue in snapshot_issues(baseline, self.root)], ["module/later.md"])
+        self.assertEqual(snapshot_issues(candidate, self.root), [])
+
     def test_target_only_in_working_tree_head_does_not_satisfy_old_gitlink(self) -> None:
         commit = self.parent_commit("[later](module/later.md)\n")
         self.write(self.child, "later.md", "# Added later\n")
