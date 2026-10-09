@@ -73,7 +73,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "SearchOff", "Web", "History" -> KiyoriIconRole.BROWSER
     "Link", "LinkOff", "QrCode2", "QrCodeScanner", "Share" -> KiyoriIconRole.LINK
     "Badge", "AccountCircle", "AssignmentInd", "Contacts", "Face", "Group",
-    "Groups", "People", "Person", "Portrait" -> KiyoriIconRole.ACCOUNT
+    "Groups", "People", "Person", "Portrait", "AccountBox", "PersonOutline" -> KiyoriIconRole.ACCOUNT
     "CloudDownload", "Download", "FileDownload", "SaveAlt" -> KiyoriIconRole.DOWNLOAD
     "CloudUpload", "FileUpload", "Upload", "UploadFile" -> KiyoriIconRole.UPLOAD
     "KiyoriAiSparkle", "Assistant", "AutoAwesome", "Lightbulb", "Psychology",
@@ -93,13 +93,15 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Image", "PhotoCamera", "PhotoLibrary", "Screenshot", "ScreenshotMonitor",
     "Wallpaper" -> KiyoriIconRole.IMAGE
     "PlayCircle", "Slideshow", "VideoFile", "VideoLibrary", "VideoSettings",
-    "Videocam" -> KiyoriIconRole.VIDEO
+    "Videocam", "LiveTv", "Movie", "OndemandVideo", "SmartDisplay" -> KiyoriIconRole.VIDEO
     "AudioFile", "Audiotrack", "Mic", "MicNone", "MicOff",
-    "MusicNote", "RecordVoiceOver", "VolumeOff", "VolumeUp" -> KiyoriIconRole.AUDIO
+    "MusicNote", "RecordVoiceOver", "VolumeOff", "VolumeUp", "Album", "GraphicEq",
+    "Headphones", "LibraryMusic", "QueueMusic" -> KiyoriIconRole.AUDIO
     "AccessibilityNew", "Fingerprint", "Key", "Lock", "LockOpen",
     "Policy", "PrivacyTip", "Security", "Shield", "VpnKey" -> KiyoriIconRole.SECURITY
     "CalendarToday", "DateRange", "HourglassBottom", "HourglassEmpty",
-    "SystemUpdate", "PendingActions", "Schedule", "Update" -> KiyoriIconRole.HISTORY
+    "SystemUpdate", "PendingActions", "Schedule", "Update", "CalendarMonth", "Timer",
+    "WatchLater" -> KiyoriIconRole.HISTORY
     "AutoFixHigh", "Brightness4", "Brightness6", "BrightnessAuto", "Brush",
     "ColorLens", "DarkMode", "FormatSize", "LightMode", "Palette" -> KiyoriIconRole.APPEARANCE
     "Build", "DriveFileRenameOutline", "Edit", "EditNote", "Handyman",
@@ -111,12 +113,13 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "PhoneAndroid", "Router", "Sensors", "SettingsEthernet", "Smartphone",
     "Wifi", "WifiOff" -> KiyoriIconRole.NETWORK
     "FlashOn", "Notifications", "NotificationsActive", "PriorityHigh", "Warning",
-    "WarningAmber", "WbSunny", "Whatshot" -> KiyoriIconRole.WARNING
+    "WarningAmber", "WbSunny", "Whatshot", "LocalFireDepartment", "FlashlightOff",
+    "FlashlightOn" -> KiyoriIconRole.WARNING
     "Block", "Delete", "DeleteForever", "DeleteOutline", "DeleteSweep",
     "Error", "ErrorOutline", "FolderOff", "PictureAsPdf" -> KiyoriIconRole.DANGER
     "Android", "CheckCircle", "CheckCircleOutline", "PlaylistAddCheck", "RestoreFromTrash",
     "TableChart", "TableView", "ThumbUp" -> KiyoriIconRole.SUCCESS
-    "BookmarkAdded", "BookmarkAdd", "Favorite", "PushPin", "Star", "StarOutline" -> KiyoriIconRole.FAVORITE
+    "BookmarkAdded", "BookmarkAdd", "Favorite", "FavoriteBorder", "PushPin", "Star", "StarOutline" -> KiyoriIconRole.FAVORITE
     "Bookmarks", "Bookmark", "BookmarkBorder" -> KiyoriIconRole.BOOKMARK
     "Radar" -> KiyoriIconRole.MEDIA_DISCOVERY
     "BugReport" -> KiyoriIconRole.DIAGNOSTICS
@@ -124,12 +127,12 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "ExitToApp", "Logout" -> KiyoriIconRole.EXIT
     "Settings" -> KiyoriIconRole.SETTINGS
     "Class", "CreditCard", "Inventory2", "Label", "SdCard", "Storage",
-    "Tag", "Token" -> KiyoriIconRole.STORAGE
+    "Tag", "Token", "Paid" -> KiyoriIconRole.STORAGE
     "AddComment", "Book", "Call", "Chat", "ChatBubble",
     "Comment", "Email", "Forum", "MenuBook", "Message",
-    "PermPhoneMsg", "Sms", "Translate" -> KiyoriIconRole.READING
+    "PermPhoneMsg", "Sms", "Translate", "ChatBubbleOutline", "Lyrics", "Subtitles" -> KiyoriIconRole.READING
     "AccountTree", "Analytics", "AutoMode", "BarChart", "Loop",
-    "Reorder", "Repeat", "Segment", "Speed" -> KiyoriIconRole.AUTOMATION
+    "Reorder", "Repeat", "Segment", "Speed", "Leaderboard" -> KiyoriIconRole.AUTOMATION
     "AcUnit", "Add", "AddBox", "AddCircleOutline", "AddToHomeScreen",
     "AppShortcut", "ArrowBack", "ArrowDownward", "ArrowDropDown", "ArrowForward",
     "ArrowUpward", "AttachFile", "BatteryChargingFull", "Cancel", "Check",
@@ -149,6 +152,7 @@ internal fun kiyoriIconRole(name: String): KiyoriIconRole? = when (name.substrin
     "Stop", "SubdirectoryArrowRight", "Summarize", "SwapHoriz", "SwapVert",
     "SyncAlt", "ToggleOn", "Undo", "VerticalAlignBottom", "VerticalAlignTop",
     "ViewList", "Visibility", "VisibilityOff", "WaterDrop", "ZoomIn",
-    "ZoomOut" -> KiyoriIconRole.NEUTRAL
+    "ZoomOut", "FastForward", "FastRewind", "LooksOne", "PlaylistAdd", "PlaylistPlay",
+    "RepeatOne", "ScreenRotation", "Shuffle" -> KiyoriIconRole.NEUTRAL
     else -> null
 }

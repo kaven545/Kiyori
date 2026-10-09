@@ -28,7 +28,8 @@ last_reviewed: 2026-10-08
 源码交付已收束：模板/文档归位、旧发布工具退役、ToolPkg 路径与临时文件修复、
 终端盘点修复；32 项定向测试、WebChat、Java/Flutter 模板、完整架构/文档/正式准备、
 hybrid→native 完整构建与双包审计通过。整体部分完成：60 个已核实垃圾目标约 11.17 GiB
-仍受执行平台删除策略阻止，既有图标分类缺项和独有实验清理保留；不替代设备/远端验收。
+仍受执行平台删除策略阻止，独有实验清理保留；续轮已补齐 31 个图标分类并恢复可重复盘点，
+验收见[图标专项](../icon_color_refinement/index.md)，不替代设备/远端验收。
 
 2026-10-09 新的跨平台目标与实施状态统一进入
 [Flutter/Dart/Rust 重构专项](../kiyori_cross_platform_refactor/index.md)。

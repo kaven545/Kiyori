@@ -4,6 +4,30 @@ status: verification_pending
 
 # 全软件图标语义配色优化
 
+## 2026-10-09 架构整理续轮：补齐已使用图形身份
+
+基线 `85d5188f2`，工作区干净。全目录审计发现图标清单无法重建：音乐、视频、
+哔哩与扫码已有 31 个 Material 图形未登记。将其归入已有语义角色，不新增色值或
+修改布局、回调、状态 owner；Filled/Outlined/AutoMirrored 继续共享身份，调用方显式
+白色/状态色和 authoritative tone 保留。同步根架构专项，原视觉现场状态保持待验收。
+
+计划：核对实际使用 → 补齐唯一角色表和变体/同义图形测试 → 重建可重复清单 →
+定向 JVM、文档与完整 Debug → 实包核对 → 审计后提交推送。回滚为本轮提交的逆向变更，
+无数据迁移。Leaderboard 的非 authoritative 备用色按统计图形统一使用 AUTOMATION；
+显式 authoritative 领域色继续优先。
+
+两个盘点 CLI 的无写入复核通过：345 种 Material 图形、424 个源文件；颜色 1,682 项、
+197 个文件，含此前漏掉的 59 个 terminal 引用；资源 101 项。19 个无静态引用项不能据此
+判定无用，动态与系统加载资源未删除。三份 CSV 重新生成，WebChat 派生色板保持不变。
+
+本轮验收：`KiyoriIconColorsTest` 8 tests、0 failures/errors/skipped，覆盖变体、身份、
+显式 tone 优先级及浅深色对比度；文档检查 570 文件零问题。串行完整 native Debug
+2m7s、239 tasks（23 executed、216 up-to-date）通过，最终 APK 580,128,722 bytes，
+SHA-256 `a382b221f6e24deabafe7e4a72e54f935bdc8eb19e08fc39196734a2e2a6566c`。
+实包审计验证可信证书、V2 签名、身份/唯一 launcher、ARM64、ELF/ZIP 16 KB、JNI/DEX
+及辅助 APK。产物仍在 `build/android/app/outputs/apk/debug/app-debug.apk`；未安装设备，
+浅深色视觉、触摸与无障碍现场仍为 `verification_pending`。
+
 ## 第六轮：浏览器基准顶栏与紧凑搜索框
 
 2026-09-28 以 `main@c8891d7c` 的浏览器顶栏为视觉基准，统一搜索框与两侧操作的尺寸、位置和主题颜色。

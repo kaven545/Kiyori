@@ -55,9 +55,12 @@ QuickJS 的 native 导出与 APK helper 的 `Java.type` 是实际消费者；不
 
 稳定字符串快照的 `com.operit.` 计数从 19 到 13，精确对应 Java 模板三个包声明及
 Gradle 的 group/mainClass/Main-Class，均已同步目录与消费者；未放宽其他稳定身份断言。
-图标全量 CLI 另发现既有色板缺少 31 个 Material glyph 分类，仍明确报错；目录修复的
-离线夹具通过，颜色实际扫描恢复 59 个 terminal 引用。此轮不改产品颜色或伪造分类，
-后续视觉专项须按真实语义补全映射再重建历史 CSV。
+首个交付提交 `85d5188f2` 的图标全量 CLI 另发现既有色板缺少 31 个 Material glyph
+分类，明确报错；目录修复的离线夹具通过，颜色实际扫描恢复 59 个 terminal 引用。
+续轮按实际音乐、视频、哔哩与扫码用途补齐唯一语义角色表，并重建三份历史 CSV；
+345 种 Material 图形、424 个源文件全部可分类，两个盘点入口无写入复核通过。
+没有新增色值或改动布局；Leaderboard 的非 authoritative 备用色由统一统计类身份接管，
+显式白色、状态色及 authoritative 领域色保持。详见[图标专项](../icon_color_refinement/index.md)。
 
 ## 清理执行边界
 
@@ -86,7 +89,7 @@ SHA-256 一致。构建期间第二次 inventory 为 35.617 GiB、401,156 文件
   实际 audit 验证身份、唯一 launcher、独立可信证书、V2、ARM64、ELF/ZIP 16 KB、
   C++/JNI/DEX 与辅助 APK，通过后串行恢复 native。
 - native 完整 Debug 9m52s / 239 tasks（36 executed、8 from cache、195 up-to-date）
-  通过；当前 `build/android/app/outputs/apk/debug/app-debug.apk` 为 579,358,723 bytes，
+  通过；首个交付时 `build/android/app/outputs/apk/debug/app-debug.apk` 为 579,358,723 bytes，
   SHA-256 `d30068800f46f3ecce42b881ce061390fb93ca3e731cac5b4474626edbf265fb`。
 - native 实包 audit 同样通过：70 个 native 库、独立可信 V2 单 signer、ELF/ZIP 16 KB、
   搜索 JNI、唯一 C++ runtime、DEX 模式及辅助 APK，旁车字节/摘要与当前包一致。
@@ -96,8 +99,12 @@ SHA-256 一致。构建期间第二次 inventory 为 35.617 GiB、401,156 文件
   Markdown Git 树链接与 fresh clone，再正常推送并核对 main；结果以 Git 与本轮日记记录。
 - 本地证据不替代其他专项 `verification_pending`；
   本轮未执行设备、Windows runner、Apple/Linux 构建、远端 CI 或发布。
+- 图标续轮 8 项 JVM 测试通过；完整 native Debug 2m7s / 239 tasks 与实包审计通过。
+  最终 APK 更新为 580,128,722 bytes，SHA-256
+  `a382b221f6e24deabafe7e4a72e54f935bdc8eb19e08fc39196734a2e2a6566c`。
+  盘点无写入复核通过；文档 570 文件零问题，现场视觉仍待验收。
 
 本轮源码整理与本地验收已收束，整体仍为**部分完成**：约 11.17 GiB 垃圾删除受平台
-策略阻止；播放器独有实验与其余小文件的最终清理、图标既有分类缺项另有明确边界。
+策略阻止；播放器独有实验与其余小文件的最终清理另有明确边界，图标分类缺项已于续轮修复。
 不能宣称全项目无缺陷或完全脱离所有稳定 Operit 协议。后续继续本清单和迁移阶段，
 不靠批量替换稳定接口或清空不明源码把进度写成完成。

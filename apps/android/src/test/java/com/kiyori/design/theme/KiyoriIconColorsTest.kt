@@ -31,6 +31,12 @@ class KiyoriIconColorsTest {
                 "Download", "Folder", "SmartToy", "Memory", "Extension", "Language", "MusicNote",
                 "History", "Radar", "FindReplace", "Handyman", "Inventory2", "MyLocation",
                 "PanTool", "Print", "SkipNext", "SkipPrevious",
+                "AccountBox", "Album", "CalendarMonth", "ChatBubbleOutline", "FastForward",
+                "FastRewind", "FavoriteBorder", "FlashlightOff", "FlashlightOn", "GraphicEq",
+                "Headphones", "Leaderboard", "LibraryMusic", "LiveTv", "LocalFireDepartment",
+                "LooksOne", "Lyrics", "Movie", "OndemandVideo", "Paid", "PersonOutline",
+                "PlaylistAdd", "PlaylistPlay", "QueueMusic", "RepeatOne", "ScreenRotation",
+                "Shuffle", "SmartDisplay", "Subtitles", "Timer", "WatchLater",
             )
         for (name in names) {
             val expected = kiyoriIconRole(name)
@@ -68,7 +74,10 @@ class KiyoriIconColorsTest {
     fun `related file and content glyphs keep cross surface identities`() {
         listOf("Download" to "FileDownload", "Folder" to "FolderOpen", "AudioFile" to "MusicNote",
             "VideoFile" to "PlayCircle", "Code" to "DataObject", "Description" to "InsertDriveFile",
-            "Bookmark" to "Bookmarks", "BookmarkAdd" to "BookmarkAdded").forEach { (first, second) ->
+            "Bookmark" to "Bookmarks", "BookmarkAdd" to "BookmarkAdded",
+            "Favorite" to "FavoriteBorder", "Person" to "PersonOutline",
+            "MusicNote" to "Headphones", "VideoFile" to "Movie", "CalendarToday" to "CalendarMonth",
+            "ChatBubble" to "ChatBubbleOutline", "SkipNext" to "FastForward").forEach { (first, second) ->
             assertEquals(kiyoriIconRole(first), kiyoriIconRole(second))
         }
         assertEquals(KiyoriIconRole.NEUTRAL, kiyoriIconRole("ArrowBack"))
