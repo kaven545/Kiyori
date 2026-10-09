@@ -30,7 +30,7 @@ internal fun MusicDownloadSettings(workspace: MusicWorkspace) {
     val settings by store.state.collectAsState()
     var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val editable = workspace.canEdit
+    val editable = workspace.canEdit && !workspace.importing
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) try {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -47,7 +47,12 @@ internal fun MusicDownloadSettings(workspace: MusicWorkspace) {
         selection = KiyoriSettingsSelection(title, values.firstOrNull { it.first == current }?.second ?: current,
             values.map { (id, label) -> KiyoriSettingsSelectionOption(label, selected = current == id, onSelect = { action(id) }) })
     }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val quality = workspace.text("download.quality", workspace.text("player.quality", "320k"))
+    val qualities = listOf(
+        "128k" to "标准 · 128k", "320k" to "高品质 · 320k", "flac" to "无损 · FLAC", "flac24bit" to "24 bit · FLAC",
+        "hires" to "Hi-Res", "atmos" to "杜比全景声", "atmos_plus" to "臻品全景声", "master" to "母带 · Master",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         KiyoriSettingsGroupSection("下载与文件", "设置用于新任务；正在下载的歌曲保留原目录和选项") {
             KiyoriSettingsRow("下载路径", if (settings.musicDirectoryUri.isBlank()) "沿用应用下载设置" else settings.musicDirectoryUri.let {
                 runCatching { android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(it)) }.getOrDefault(settings.musicDirectoryName)
@@ -63,11 +68,8 @@ internal fun MusicDownloadSettings(workspace: MusicWorkspace) {
             }
             KiyoriSettingsDivider()
             KiyoriSettingsRow("下载音质", "平台与当前音源需支持所选音质", KiyoriSettingsRowKind.NAVIGATION,
-                value = workspace.text("download.quality", workspace.text("player.quality", "320k")), enabled = editable) {
-                choose("下载音质", workspace.text("download.quality", workspace.text("player.quality", "320k")), listOf(
-                    "128k" to "标准 · 128k", "320k" to "高品质 · 320k", "flac" to "无损 · FLAC", "flac24bit" to "24 bit · FLAC",
-                    "hires" to "Hi-Res", "atmos" to "杜比全景声", "atmos_plus" to "臻品全景声", "master" to "母带 · Master",
-                )) { workspace.setting("download.quality", it) }
+                value = qualities.firstOrNull { it.first == quality }?.second ?: quality, enabled = editable) {
+                choose("下载音质", quality, qualities) { workspace.setting("download.quality", it) }
             }
             KiyoriSettingsDivider()
             val names = listOf("title-artist" to "歌名 - 歌手", "artist-title" to "歌手 - 歌名", "title" to "歌名")
@@ -82,9 +84,9 @@ internal fun MusicDownloadSettings(workspace: MusicWorkspace) {
             DownloadToggle("写入别名", "将平台提供的歌曲别名附加到标题标签", "download.alias", false, workspace,
                 enabled = workspace.flag("download.tags"))
             DownloadToggle("下载歌词文件", "在音频旁保存同名 LRC 文件", "download.lyric", false, workspace)
+            DownloadToggle("写入内嵌歌词", "将歌词保存在音频文件内", "download.embedded", true, workspace)
             DownloadToggle("写入罗马音歌词", "平台提供时合并到 LRC 和内嵌歌词", "download.romanized", false, workspace,
                 enabled = workspace.flag("download.lyric", false) || workspace.flag("download.embedded"))
-            DownloadToggle("写入内嵌歌词", "将歌词保存在音频文件内", "download.embedded", true, workspace)
             DownloadToggle("写入封面", "将专辑封面嵌入音频文件；WAV 不支持", "download.cover", true, workspace, divider = false)
         }
     }
@@ -94,7 +96,7 @@ internal fun MusicDownloadSettings(workspace: MusicWorkspace) {
 @Composable
 private fun DownloadToggle(title: String, description: String, key: String, default: Boolean,
     workspace: MusicWorkspace, enabled: Boolean = true, divider: Boolean = true) {
-    KiyoriSettingsRow(title, description, KiyoriSettingsRowKind.TOGGLE, checked = workspace.flag(key, default), enabled = workspace.canEdit && enabled) {
+    KiyoriSettingsRow(title, description, KiyoriSettingsRowKind.TOGGLE, checked = workspace.flag(key, default), enabled = workspace.canEdit && !workspace.importing && enabled) {
         workspace.setting(key, !workspace.flag(key, default))
     }
     if (divider) KiyoriSettingsDivider()

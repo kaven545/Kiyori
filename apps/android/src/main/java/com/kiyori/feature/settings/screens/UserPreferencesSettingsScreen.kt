@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,8 +73,10 @@ import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 @Suppress("DEPRECATION")
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
@@ -129,6 +133,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     }
 
     fun navigateBackSafely() {
+        if (saving) return
         if (hasUnsavedChanges) showDiscardDialog = true else onNavigateBack()
     }
 
@@ -180,10 +185,10 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         FilterChip(
                             selected = selectedTab == 0,
@@ -195,7 +200,6 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                             onClick = { selectedTab = 1 },
                             label = { Text(stringResource(R.string.user_md_preview_tab)) }
                         )
-                        Spacer(modifier = Modifier.weight(1f))
                         if (hasUnsavedChanges) {
                             Text(
                                 text = stringResource(R.string.workspace_unsaved),
@@ -205,14 +209,17 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                         }
                         FilledTonalButton(
                             onClick = {
+                                if (saving) return@FilledTonalButton
+                                saving = true
                                 scope.launch {
-                                    saving = true
                                     try {
                                         repository.save(draftMarkdown)
                                         savedMarkdown = draftMarkdown
                                         snackbarHostState.showSnackbar(
                                             context.getString(R.string.save_successful)
                                         )
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
                                     } catch (error: Exception) {
                                         snackbarHostState.showSnackbar(
                                             error.message ?: error.javaClass.simpleName
@@ -222,7 +229,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                                     }
                                 }
                             },
-                            enabled = hasUnsavedChanges && !exceedsLimit && !saving
+                            enabled = !loading && hasUnsavedChanges && !exceedsLimit && !saving
                         ) {
                             if (saving) {
                                 CircularProgressIndicator(
@@ -252,6 +259,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                                 if (selectedTab == 0) {
                                     BasicTextField(
+                                        enabled = !saving,
                                         state = draftEditorState,
                                         scrollState = editorScrollState,
                                         modifier = Modifier.fillMaxSize().padding(16.dp),

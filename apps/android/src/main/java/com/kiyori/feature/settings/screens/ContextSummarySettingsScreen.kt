@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -853,6 +854,8 @@ private fun SettingsSwitchRow(
                 .padding(bottom = 4.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(backgroundColor)
+                .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -869,7 +872,7 @@ private fun SettingsSwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

@@ -48,8 +48,9 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
     var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
     val editable = workspace.canEdit && !working && !workspace.importing
     fun run(action: suspend () -> Unit) {
+        if (working) return
+        working = true; error = null
         scope.launch {
-            working = true; error = null
             try { action() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = musicSourceImportError(failure) }
@@ -101,7 +102,7 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
                 listOfNotNull(item.version.takeIf(String::isNotBlank)?.let { "版本 $it" }, item.author.takeIf(String::isNotBlank),
                     if (item.url.isBlank()) "本地脚本" else "在线脚本").joinToString(" · "),
                 KiyoriSettingsRowKind.NAVIGATION, value = if (workspace.sourceLibrary.activeId == item.id) "使用中" else "",
-                enabled = !working) { error = null; showLink = false; detailId = item.id }
+                enabled = editable) { error = null; showLink = false; detailId = item.id }
         }
         if (working || workspace.importing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 18.dp))
         if (detailId == null && url == null) error?.let { SourceMessage(it) }
@@ -138,16 +139,19 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
                 OutlinedButton(enabled = editable, onClick = {
                     replacementId = item.id; showLink = false; url = item.url; detailId = null
                 }, modifier = Modifier.fillMaxWidth()) { Text("修改链接并更新") }
-                TextButton(enabled = editable, onClick = { removeId = item.id }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(enabled = editable, onClick = { error = null; removeId = item.id }, modifier = Modifier.fillMaxWidth()) {
                     Text("移除此音源", color = MaterialTheme.colorScheme.error)
                 }
             }
         }, confirmButton = { TextButton(enabled = !working, onClick = { detailId = null }) { Text("完成") } })
     }
-    removeId?.let { id -> AlertDialog(onDismissRequest = { removeId = null }, title = { Text("移除音源？") },
-        text = { Text("仅移除此音源的脚本和链接，收藏与列表保留。若移除当前音源，需要手动选择其他音源。") },
+    removeId?.let { id -> AlertDialog(onDismissRequest = { if (!working) removeId = null }, title = { Text("移除音源？") },
+        text = { Column {
+            Text("仅移除此音源的脚本和链接，收藏与列表保留。若移除当前音源，需要手动选择其他音源。")
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } },
         confirmButton = { TextButton(enabled = editable, onClick = { run { workspace.removeSource(id); detailId = null; removeId = null } }) { Text("移除") } },
-        dismissButton = { TextButton(onClick = { removeId = null }) { Text("取消") } }) }
+        dismissButton = { TextButton(enabled = !working, onClick = { removeId = null }) { Text("取消") } }) }
     url?.let { input -> AlertDialog(onDismissRequest = { if (!working) url = null }, title = { Text(if (replacementId == null) "在线导入音源" else "更新音源链接") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("输入 HTTPS 脚本链接。链接与脚本加密保存在本机，更新失败会保留原版本。")

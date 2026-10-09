@@ -54,6 +54,7 @@ import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.LocaleUtils
+import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.config.SystemToolPrompts
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
@@ -61,6 +62,7 @@ import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 // 角色卡名片对话框
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,7 +74,9 @@ fun CharacterCardDialog(
     onDismiss: () -> Unit,
     onSave: (CharacterCard) -> Unit,
     onAvatarChange: () -> Unit,
-    onAvatarReset: () -> Unit
+    onAvatarReset: () -> Unit,
+    busy: Boolean = false,
+    operationError: String? = null,
 ) {
     var name by remember(characterCard.id) { mutableStateOf(characterCard.name) }
     var description by remember(characterCard.id) { mutableStateOf(characterCard.description) }
@@ -237,7 +241,7 @@ fun CharacterCardDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false
         )
@@ -261,6 +265,8 @@ fun CharacterCardDialog(
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
+                operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 // 名片头部区域 - 头像 + 基本信息
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -268,9 +274,10 @@ fun CharacterCardDialog(
                 ) {
                     // 紧凑型头像
                     CompactAvatarPicker(
+                        enabled = !busy,
                         avatarUri = avatarUri,
-                        onAvatarChange = onAvatarChange,
-                        onAvatarReset = onAvatarReset
+                        onAvatarChange = { if (!busy) onAvatarChange() },
+                        onAvatarReset = { if (!busy) onAvatarReset() }
                     )
                     
                     Spacer(modifier = Modifier.width(12.dp))
@@ -280,6 +287,7 @@ fun CharacterCardDialog(
                         modifier = Modifier.weight(1f)
                     ) {
                         CompactTextFieldWithExpand(
+                            enabled = !busy,
                             value = name,
                             onValueChange = { name = it },
                             label = stringResource(R.string.character_card_name),
@@ -295,6 +303,7 @@ fun CharacterCardDialog(
                         Spacer(modifier = Modifier.height(6.dp))
                         
                         CompactTextFieldWithExpand(
+                            enabled = !busy,
                             value = description,
                             onValueChange = { description = it },
                             label = stringResource(R.string.character_card_description),
@@ -316,6 +325,7 @@ fun CharacterCardDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -327,6 +337,7 @@ fun CharacterCardDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                     CompactTextFieldWithExpand(
+                        enabled = !busy,
                         value = characterSetting,
                         onValueChange = { characterSetting = it },
                         placeholder = stringResource(R.string.character_card_character_setting_placeholder),
@@ -364,15 +375,18 @@ fun CharacterCardDialog(
                                             val enhancedAIService = EnhancedAIService.getInstance(context)
                                             val translatedText = enhancedAIService.translateText(openingStatement)
                                             openingStatement = translatedText
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
                                         } catch (e: Exception) {
-                                            // 翻译失败，可以显示错误提示
+                                            AppLogger.e("CharacterCardDialog", "Opening translation failed", e)
+                                            Toast.makeText(context, context.getString(R.string.kiyori_settings_operation_failed), Toast.LENGTH_SHORT).show()
                                         } finally {
                                             isTranslating = false
                                         }
                                     }
                                 }
                             },
-                            enabled = openingStatement.isNotBlank() && !isTranslating,
+                            enabled = !busy && openingStatement.isNotBlank() && !isTranslating,
                             modifier = Modifier.size(28.dp)
                         ) {
                             if (isTranslating) {
@@ -392,6 +406,7 @@ fun CharacterCardDialog(
                     }
                     
                     CompactTextFieldWithExpand(
+                        enabled = !busy,
                         value = openingStatement,
                         onValueChange = { openingStatement = it },
                         placeholder = stringResource(R.string.character_card_opening_statement_placeholder),
@@ -413,6 +428,7 @@ fun CharacterCardDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                     CompactTextFieldWithExpand(
+                        enabled = !busy,
                         value = otherContentChat,
                         onValueChange = { otherContentChat = it },
                         placeholder = stringResource(R.string.character_card_other_content_chat_placeholder),
@@ -434,6 +450,7 @@ fun CharacterCardDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                     CompactTextFieldWithExpand(
+                        enabled = !busy,
                         value = otherContentVoice,
                         onValueChange = { otherContentVoice = it },
                         placeholder = stringResource(R.string.character_card_other_content_voice_placeholder),
@@ -463,6 +480,7 @@ fun CharacterCardDialog(
                             availableTags.forEach { tag ->
                                 val isSelected = attachedTagIds.contains(tag.id)
                                 FilterChip(
+                                    enabled = !busy,
                                     selected = isSelected,
                                     onClick = {
                                         attachedTagIds = if (isSelected) {
@@ -492,7 +510,7 @@ fun CharacterCardDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showAdvanced = !showAdvanced }
+                            .clickable(enabled = !busy) { showAdvanced = !showAdvanced }
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -557,7 +575,7 @@ fun CharacterCardDialog(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .clickable(enabled = !busy) {
                                     chatModelBindingMode =
                                         if (chatModelBindingMode == CharacterCardChatModelBindingMode.FIXED_CONFIG) {
                                             CharacterCardChatModelBindingMode.FOLLOW_GLOBAL
@@ -592,6 +610,7 @@ fun CharacterCardDialog(
                                 }
 
                                 Switch(
+                                    enabled = !busy,
                                     checked = chatModelBindingMode == CharacterCardChatModelBindingMode.FIXED_CONFIG,
                                     onCheckedChange = null
                                 )
@@ -602,7 +621,7 @@ fun CharacterCardDialog(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = configSummaries.isNotEmpty()) {
+                                    .clickable(enabled = !busy && configSummaries.isNotEmpty()) {
                                         showFixedConfigPickerDialog = true
                                     },
                                 shape = RoundedCornerShape(8.dp),
@@ -685,7 +704,7 @@ fun CharacterCardDialog(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .clickable(enabled = !busy) {
                                     memoryProfileBindingMode =
                                         if (memoryProfileBindingMode == CharacterCardMemoryProfileBindingMode.FIXED_PROFILE) {
                                             CharacterCardMemoryProfileBindingMode.FOLLOW_GLOBAL
@@ -720,6 +739,7 @@ fun CharacterCardDialog(
                                 }
 
                                 Switch(
+                                    enabled = !busy,
                                     checked = memoryProfileBindingMode == CharacterCardMemoryProfileBindingMode.FIXED_PROFILE,
                                     onCheckedChange = null
                                 )
@@ -730,7 +750,7 @@ fun CharacterCardDialog(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = preferenceProfiles.isNotEmpty()) {
+                                    .clickable(enabled = !busy && preferenceProfiles.isNotEmpty()) {
                                         showFixedMemoryProfilePickerDialog = true
                                     },
                                 shape = RoundedCornerShape(8.dp),
@@ -795,7 +815,7 @@ fun CharacterCardDialog(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .clickable(enabled = !busy) {
                                     toolAccessConfig = normalizedToolAccessConfig.copy(
                                         enabled = !normalizedToolAccessConfig.enabled
                                     )
@@ -827,6 +847,7 @@ fun CharacterCardDialog(
                                 }
 
                                 Switch(
+                                    enabled = !busy,
                                     checked = normalizedToolAccessConfig.enabled,
                                     onCheckedChange = null
                                 )
@@ -836,7 +857,7 @@ fun CharacterCardDialog(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showToolAccessDialog = true },
+                                .clickable(enabled = !busy) { showToolAccessDialog = true },
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             border = BorderStroke(
@@ -874,6 +895,7 @@ fun CharacterCardDialog(
 
                         // 高级自定义提示词
                         CompactTextFieldWithExpand(
+                            enabled = !busy,
                             value = advancedCustomPrompt,
                             onValueChange = { advancedCustomPrompt = it },
                             label = stringResource(R.string.character_card_custom_prompt),
@@ -892,6 +914,7 @@ fun CharacterCardDialog(
 
                         // 备注
                         CompactTextFieldWithExpand(
+                            enabled = !busy,
                             value = marks,
                             onValueChange = { marks = it },
                             label = stringResource(R.string.character_card_marks),
@@ -917,6 +940,7 @@ fun CharacterCardDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
+                        enabled = !busy,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
@@ -924,6 +948,7 @@ fun CharacterCardDialog(
                     }
                     
                     Button(
+                        enabled = !busy && !isTranslating && name.isNotBlank(),
                         onClick = {
                             val selectedFixedConfig = configSummaries.find { it.id == fixedChatModelConfigId }
                             val normalizedFixedModelIndex = if (selectedFixedConfig != null) {
@@ -946,7 +971,7 @@ fun CharacterCardDialog(
                             }
                             onSave(
                                 characterCard.copy(
-                                    name = name,
+                                    name = name.trim(),
                                     description = description,
                                     characterSetting = characterSetting,
                                     openingStatement = openingStatement, // 新增
@@ -1669,19 +1694,21 @@ fun CompactTextFieldWithExpand(
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = Int.MAX_VALUE,
-    onExpandClick: () -> Unit
+    enabled: Boolean = true,
+    onExpandClick: (() -> Unit)? = null
 ) {
     Box(
         modifier = Modifier.fillMaxWidth()
     ) {
         OutlinedTextField(
+            enabled = enabled,
             value = value,
             onValueChange = onValueChange,
             label = label?.let { { Text(it, fontSize = 11.sp) } },
             placeholder = placeholder?.let { { Text(it, fontSize = 11.sp) } },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = 32.dp), // 为右上角按钮留空间
+                .padding(end = if (onExpandClick != null) 44.dp else 0.dp),
             textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
             singleLine = singleLine,
             minLines = minLines,
@@ -1690,7 +1717,8 @@ fun CompactTextFieldWithExpand(
         )
         
         // 右上角展开按钮
-        IconButton(
+        if (onExpandClick != null) IconButton(
+            enabled = enabled,
             onClick = onExpandClick,
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -1803,7 +1831,8 @@ fun FullScreenEditDialog(
 fun CompactAvatarPicker(
     avatarUri: String?,
     onAvatarChange: () -> Unit,
-    onAvatarReset: () -> Unit
+    onAvatarReset: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1815,7 +1844,7 @@ fun CompactAvatarPicker(
                 .size(48.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(onClick = onAvatarChange)
+                .clickable(enabled = enabled, onClick = onAvatarChange)
                 .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -1839,6 +1868,7 @@ fun CompactAvatarPicker(
         // 重置按钮
         if (avatarUri != null) {
             TextButton(
+                enabled = enabled,
                 onClick = onAvatarReset,
                 modifier = Modifier.heightIn(min = 40.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
@@ -1853,6 +1883,7 @@ fun CompactAvatarPicker(
             }
         } else {
             TextButton(
+                enabled = enabled,
                 onClick = onAvatarChange,
                 modifier = Modifier.heightIn(min = 40.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)

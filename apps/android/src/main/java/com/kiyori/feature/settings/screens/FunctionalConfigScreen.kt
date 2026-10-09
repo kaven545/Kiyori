@@ -149,7 +149,7 @@ fun FunctionalConfigScreen(
                                     ),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(bottom = 8.dp)
@@ -182,6 +182,7 @@ fun FunctionalConfigScreen(
                             Row(
                                     modifier =
                                             Modifier.fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
                                                     .clickable { onNavigateToModelConfig() }
                                                     .padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -383,11 +384,11 @@ fun FunctionConfigCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 功能标题和描述
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Text(
                         text = getFunctionDisplayName(functionType),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
                 )
 
                 Text(
@@ -509,9 +510,11 @@ fun FunctionConfigCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // 测试按钮
                             OutlinedButton(
+                                enabled = !isTestingConnection,
                                 onClick = {
+                                    if (isTestingConnection) return@OutlinedButton
+                                    isTestingConnection = true
                                     scope.launch {
-                                        isTestingConnection = true
                                         testResult = null
                                         val cleanupTasks = mutableListOf<() -> Unit>()
                                         try {
@@ -794,6 +797,7 @@ fun FunctionConfigCard(
                                                         )
                                                 )
                                         } finally {
+                                            isTestingConnection = false
                                             cleanupTasks.forEach { task ->
                                                 try {
                                                     task()
@@ -806,7 +810,6 @@ fun FunctionConfigCard(
                                                 }
                                             }
                                         }
-                                        isTestingConnection = false
                                     }
                                 },
                                 modifier = Modifier.heightIn(min = 40.dp),
@@ -846,7 +849,7 @@ fun FunctionConfigCard(
             // 配置列表
             Box(modifier = Modifier.fillMaxWidth()) {
                 androidx.compose.animation.AnimatedVisibility(visible = expanded) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text(
                                 text = stringResource(id = R.string.select_config),
                                 style = MaterialTheme.typography.labelMedium,

@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +29,6 @@ import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.ui.features.player.*
 import com.kiyori.feature.player.*
 import com.kiyori.feature.player.PlayerAudioSettings
-import com.kiyori.feature.player.PlayerCompactTheme
 import com.kiyori.feature.player.PlayerControlSettingsContent
 import com.kiyori.feature.player.PlayerDanmakuSettingsContent
 import com.kiyori.feature.player.PlayerSubtitleSettings
@@ -241,6 +242,17 @@ internal val kiyoriPlayerSettingsGroups =
                 ),
         ),
         KiyoriPlayerSettingsGroupSpec(
+            title = "网络与缓存",
+            description = "新视频生效；完整缓存可能增加流量和存储占用",
+            entries = listOf(
+                    playerNavigationSpec(
+                        "在线播放缓存",
+                        "省流、均衡、流畅优先或完整缓存",
+                        KiyoriPlayerSettingsAction.SELECT_NETWORK_CACHE_POLICY,
+                    ),
+            ),
+        ),
+        KiyoriPlayerSettingsGroupSpec(
             title = "保存与下载",
             description = "默认跟随文件下载器，也可以为播放器分别指定独立目录",
             entries =
@@ -258,8 +270,8 @@ internal val kiyoriPlayerSettingsGroups =
                 ),
         ),
         KiyoriPlayerSettingsGroupSpec(
-            title = "窗口与在线",
-            description = "协调屏幕方向、全屏退出、后台播放和在线播放缓存",
+            title = "窗口与后台",
+            description = "屏幕方向、全屏退出与后台行为",
             entries =
                 listOf(
                     playerToggleSpec(
@@ -277,11 +289,7 @@ internal val kiyoriPlayerSettingsGroups =
                         "决定全屏播放器进入后台时暂停还是继续播放",
                         KiyoriPlayerSettingsAction.SELECT_BACKGROUND_BEHAVIOR,
                     ),
-                    playerNavigationSpec(
-                        "在线播放缓存",
-                        "选择省流、均衡、流畅优先或完整缓存策略；新视频生效",
-                        KiyoriPlayerSettingsAction.SELECT_NETWORK_CACHE_POLICY,
-                    ),
+
                 ),
         ),
     )
@@ -346,27 +354,22 @@ internal fun KiyoriPlayerSettingsPage(
             }
         }
 
+    val rootScroll = rememberLazyListState()
+    val detailScroll = rememberLazyListState()
+    LaunchedEffect(detail) { if (detail != null) detailScroll.scrollToItem(0) }
     KiyoriCollapsingSettingsPage(
         title = detail ?: KIYORI_PLAYER_SETTINGS_PAGE_TITLE,
         onBack = { if (detail != null) detail = null else onBack() },
         modifier = modifier,
+        listState = if (detail == null) rootScroll else detailScroll,
     ) {
         if (detail != null) item {
-            PlayerCompactTheme { Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (detail) {
-                    "字幕样式" -> PlayerSubtitleSettings(settings, store)
-                    "声音处理" -> PlayerAudioSettings(settings, store)
-                    "弹幕设置" -> PlayerDanmakuSettingsContent(settings, store)
-                    "界面与播放" -> PlayerControlSettingsContent(settings, store)
-                }
-            } }
-        }
-        if (detail == null) item {
-            KiyoriSettingsGroupSection(title = "播放体验", description = "与播放面板实时同步的显示与声音偏好") {
-                listOf("字幕样式" to "大小、位置、颜色、样式覆盖与语言优先", "声音处理" to "输出声道、响度均衡与音量增强",
-                    "弹幕设置" to "显示区域、类型、去重与屏蔽词", "界面与播放" to "状态信息、控制栏隐藏与片头片尾").forEachIndexed { index, (title, description) ->
-                    KiyoriSettingsRow(title = title, description = description, kind = KiyoriSettingsRowKind.NAVIGATION, onClick = { detail = title })
-                    if (index < 3) KiyoriSettingsDivider()
+                    "字幕样式" -> PlayerSubtitleSettings(settings, store, settingsPage = true)
+                    "声音处理" -> PlayerAudioSettings(settings, store, settingsPage = true)
+                    "弹幕设置" -> PlayerDanmakuSettingsContent(settings, store, settingsPage = true)
+                    "界面与播放" -> PlayerControlSettingsContent(settings, store, settingsPage = true)
                 }
             }
         }
@@ -415,6 +418,15 @@ internal fun KiyoriPlayerSettingsPage(
                     if (index != group.entries.lastIndex) {
                         KiyoriSettingsDivider()
                     }
+                }
+            }
+        }
+        if (detail == null) item {
+            KiyoriSettingsGroupSection(title = "播放体验", description = "与播放面板实时同步的显示与声音偏好") {
+                listOf("字幕样式" to "大小、位置、颜色、样式覆盖与语言优先", "声音处理" to "输出声道、响度均衡与音量增强",
+                    "弹幕设置" to "显示区域、类型、去重与屏蔽词", "界面与播放" to "状态信息、控制栏隐藏与片头片尾").forEachIndexed { index, (title, description) ->
+                    KiyoriSettingsRow(title = title, description = description, kind = KiyoriSettingsRowKind.NAVIGATION, onClick = { detail = title })
+                    if (index < 3) KiyoriSettingsDivider()
                 }
             }
         }

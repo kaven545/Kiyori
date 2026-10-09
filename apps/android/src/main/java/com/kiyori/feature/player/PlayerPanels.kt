@@ -316,7 +316,7 @@ internal fun PlayerValueSlider(title: String, value: Int, range: IntRange, unit:
     var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
             Text("${draft.toInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         Slider(draft, { draft = it }, valueRange = range.first.toFloat()..range.last.toFloat(), onValueChangeFinished = { onChange(draft.toInt()) })

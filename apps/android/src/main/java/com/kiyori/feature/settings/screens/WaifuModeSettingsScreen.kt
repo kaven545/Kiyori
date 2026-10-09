@@ -32,6 +32,10 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.kiyori.platform.util.AppLogger
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,34 +73,44 @@ fun WaifuModeSettingsScreen(
     // 状态
     var showSaveSuccess by remember { mutableStateOf(false) }
     val isWaifuModeEnabled = waifuPreferences.enableWaifuModeFlow.collectAsState(initial = false).value
-    val charDelay = waifuPreferences.waifuCharDelayFlow.collectAsState(initial = 250).value
+    val savedCharDelay = waifuPreferences.waifuCharDelayFlow.collectAsState(initial = 250).value
     val removePunctuation = waifuPreferences.waifuRemovePunctuationFlow.collectAsState(initial = false).value
     val enableEmoticons = waifuPreferences.waifuEnableEmoticonsFlow.collectAsState(initial = false).value
     val enableSelfie = waifuPreferences.waifuEnableSelfieFlow.collectAsState(initial = false).value
     val enableMergeSend = waifuPreferences.waifuEnableMergeSendFlow.collectAsState(initial = false).value
-    val mergeSendDelayMs =
+    val savedMergeSendDelayMs =
         waifuPreferences.waifuMergeSendDelayMsFlow.collectAsState(
             initial = WaifuPreferences.DEFAULT_WAIFU_MERGE_SEND_DELAY_MS
         ).value
     val waifuCustomPrompt = waifuPreferences.waifuCustomPromptFlow.collectAsState(initial = "").value
     val selfiePrompt = waifuPreferences.waifuSelfiePromptFlow.collectAsState(initial = "").value
     
-    // 辅助保存函数，同时保存到角色卡
+    var characterDelayDraft by remember { mutableStateOf<Float?>(null) }
+    var mergeDelayDraft by remember { mutableStateOf<Float?>(null) }
+    val charDelay = characterDelayDraft?.toInt() ?: savedCharDelay
+    val mergeSendDelayMs = mergeDelayDraft?.toInt() ?: savedMergeSendDelayMs
+    val saveMutex = remember { Mutex() }
+    // 滑块松手才持久化；文本与开关写入串行，绑定的是点击时的目标，避免中途换卡写错对象。
     val saveSettings: (suspend () -> Unit) -> Unit = { saveAction ->
+        val targetSnapshot = activePrompt
         scope.launch {
-            saveAction()
-            when (activePrompt) {
-                is ActivePrompt.CharacterGroup -> {
-                    activeCharacterGroup?.id?.let { waifuPreferences.saveCurrentWaifuSettingsToCharacterGroup(it) }
+            try {
+                saveMutex.withLock {
+                    saveAction()
+                    when (targetSnapshot) {
+                        is ActivePrompt.CharacterGroup -> waifuPreferences.saveCurrentWaifuSettingsToCharacterGroup(targetSnapshot.id)
+                        is ActivePrompt.CharacterCard -> waifuPreferences.saveCurrentWaifuSettingsToCharacterCard(targetSnapshot.id)
+                    }
                 }
-                is ActivePrompt.CharacterCard -> {
-                    activeCharacterCard?.id?.let { waifuPreferences.saveCurrentWaifuSettingsToCharacterCard(it) }
-                }
+                showSaveSuccess = true
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                AppLogger.e("WaifuModeSettings", "Unable to save reply settings", error)
+                snackbarHostState.showSnackbar(context.getString(R.string.kiyori_settings_operation_failed))
             }
-            showSaveSuccess = true
         }
     }
-    
+
     // 显示保存成功的提示
     LaunchedEffect(showSaveSuccess) {
         if (showSaveSuccess) {
@@ -114,9 +128,9 @@ fun WaifuModeSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
+                .padding(12.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // 页面标题和说明
             Card(
@@ -126,7 +140,7 @@ fun WaifuModeSettingsScreen(
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(12.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically
@@ -140,7 +154,7 @@ fun WaifuModeSettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.waifu_mode),
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -164,7 +178,7 @@ fun WaifuModeSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -195,7 +209,7 @@ fun WaifuModeSettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -234,7 +248,7 @@ fun WaifuModeSettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -267,7 +281,7 @@ fun WaifuModeSettingsScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.waifu_merge_send_delay),
                         style = MaterialTheme.typography.titleSmall,
@@ -289,10 +303,12 @@ fun WaifuModeSettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Slider(
                         value = mergeSendDelayMs.toFloat(),
-                        onValueChange = { newDelay ->
-                            saveSettings {
-                                waifuPreferences.saveWaifuMergeSendDelayMs(newDelay.toInt())
+                        onValueChange = { mergeDelayDraft = it },
+                        onValueChangeFinished = {
+                            mergeDelayDraft?.toInt()?.let { delay ->
+                                saveSettings { waifuPreferences.saveWaifuMergeSendDelayMs(delay) }
                             }
+                            mergeDelayDraft = null
                         },
                         valueRange = 500f..10000f,
                         steps = 94,
@@ -306,7 +322,7 @@ fun WaifuModeSettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(12.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.typing_speed_settings),
@@ -330,7 +346,7 @@ fun WaifuModeSettingsScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         )
                         
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         
                         // 延迟时间滑块
                         Row(
@@ -344,10 +360,12 @@ fun WaifuModeSettingsScreen(
                             )
                             Slider(
                                 value = charDelay.toFloat(),
-                                onValueChange = { newDelay ->
-                                    saveSettings {
-                                        waifuPreferences.saveWaifuCharDelay(newDelay.toInt())
+                                onValueChange = { characterDelayDraft = it },
+                                onValueChangeFinished = {
+                                    characterDelayDraft?.toInt()?.let { delay ->
+                                        saveSettings { waifuPreferences.saveWaifuCharDelay(delay) }
                                     }
+                                    characterDelayDraft = null
                                 },
                                 valueRange = 200f..1000f, // 200ms-1000ms per character (5-1字符/秒)
                                 steps = 39, // 20ms步长
@@ -374,7 +392,7 @@ fun WaifuModeSettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -422,7 +440,7 @@ fun WaifuModeSettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(12.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.waifu_custom_prompt),
@@ -471,7 +489,7 @@ fun WaifuModeSettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -523,7 +541,7 @@ fun WaifuModeSettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -556,7 +574,7 @@ fun WaifuModeSettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -591,7 +609,7 @@ fun WaifuModeSettingsScreen(
                         
                         // 如果启用了自拍功能，显示外貌提示词输入框
                         if (enableSelfie) {
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = stringResource(R.string.appearance_prompt),
                                 style = MaterialTheme.typography.titleSmall,
@@ -645,7 +663,7 @@ fun WaifuModeSettingsScreen(
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(12.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically
@@ -683,7 +701,7 @@ fun WaifuModeSettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(

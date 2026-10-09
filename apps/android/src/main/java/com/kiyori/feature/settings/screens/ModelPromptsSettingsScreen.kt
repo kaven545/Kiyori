@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -624,7 +627,7 @@ fun ModelPromptsSettingsScreen(
     val allTags by promptTagManager.allTagsFlow.collectAsState(initial = emptyList())
     val customTagsForExport by remember(allTags) {
         derivedStateOf {
-            allTags.sortedBy { it.name.lowercase(Locale.getDefault()) }
+            allTags.sortedBy { it.name.lowercase(Locale.ROOT) }
         }
     }
     var showAddTagDialog by remember { mutableStateOf(false) }
@@ -652,6 +655,25 @@ fun ModelPromptsSettingsScreen(
     }
     val allCharacterGroups by characterGroupCardManager.allCharacterGroupCardsFlow.collectAsState(initial = emptyList())
 
+    var promptMutationBusy by remember { mutableStateOf(false) }
+    var promptMutationError by remember { mutableStateOf<String?>(null) }
+
+    fun runPromptMutation(action: suspend () -> Unit) {
+        if (promptMutationBusy) return
+        promptMutationBusy = true
+        promptMutationError = null
+        scope.launch {
+            try { action() }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                AppLogger.e("ModelPromptsSettings", "Prompt mutation failed", error)
+                promptMutationError = context.getString(R.string.kiyori_settings_operation_failed)
+                showMessage(requireNotNull(promptMutationError))
+            } finally { promptMutationBusy = false }
+        }
+    }
+    BackHandler(enabled = promptMutationBusy) {}
+
     // 保存角色卡
     fun saveCharacterCard() {
         editingCharacterCard?.let { card ->
@@ -661,9 +683,11 @@ fun ModelPromptsSettingsScreen(
                     !originalNameSnapshot.isNullOrEmpty() &&
                     originalNameSnapshot != card.name
 
-            scope.launch {
+            runPromptMutation {
                 if (!isExistingCard) {
                     val newCardId = characterCardManager.createCharacterCard(card)
+                    // 后续标题保存失败时重试更新已创建对象，不能再次创建一张卡片。
+                    editingCharacterCard = card.copy(id = newCardId)
                     userPreferencesManager.saveCustomChatTitleForCharacterCard(newCardId, card.name.ifEmpty { null })
                 } else {
                     characterCardManager.updateCharacterCard(card)
@@ -685,7 +709,7 @@ fun ModelPromptsSettingsScreen(
     // 保存标签
     fun saveTag() {
         editingTag?.let { tag ->
-            scope.launch {
+            runPromptMutation {
                 if (tag.id.isEmpty()) {
                     // 新建
                     promptTagManager.createPromptTag(
@@ -715,7 +739,7 @@ fun ModelPromptsSettingsScreen(
 
     // 删除角色卡
     fun deleteCharacterCard(id: String) {
-        scope.launch {
+        runPromptMutation {
             characterCardManager.deleteCharacterCard(id)
             refreshTrigger++
         }
@@ -723,6 +747,7 @@ fun ModelPromptsSettingsScreen(
 
     // 显示删除角色卡确认对话框
     fun showDeleteCharacterCardConfirm(id: String, name: String) {
+        promptMutationError = null
         deletingCharacterCardId = id
         deletingCharacterCardName = name
         showDeleteCharacterCardConfirm = true
@@ -730,7 +755,7 @@ fun ModelPromptsSettingsScreen(
 
     // 确认删除角色卡
     fun confirmDeleteCharacterCard() {
-        scope.launch {
+        runPromptMutation {
             characterCardManager.deleteCharacterCard(deletingCharacterCardId)
             showDeleteCharacterCardConfirm = false
             deletingCharacterCardId = ""
@@ -742,7 +767,7 @@ fun ModelPromptsSettingsScreen(
 
     // 确认重置默认角色卡
     fun confirmResetDefaultCharacterCard() {
-        scope.launch {
+        runPromptMutation {
             characterCardManager.resetDefaultCharacterCard()
             showResetDefaultConfirm = false
             refreshTrigger++
@@ -752,7 +777,7 @@ fun ModelPromptsSettingsScreen(
 
     // 复制角色卡
     fun duplicateCharacterCard(card: CharacterCard) {
-        scope.launch {
+        runPromptMutation {
             val duplicatedCard = card.copy(
                 id = "", // 将由createCharacterCard生成新ID
                 name = "${card.name}" + context.getString(R.string.card_copy_suffix),
@@ -769,10 +794,11 @@ fun ModelPromptsSettingsScreen(
     // 保存群组角色卡
     fun saveGroupCard() {
         editingGroupCard?.let { group ->
-            scope.launch {
+            runPromptMutation {
                 val isNew = group.id.isBlank()
                 if (isNew) {
                     val newGroupId = characterGroupCardManager.createCharacterGroupCard(group)
+                    editingGroupCard = group.copy(id = newGroupId)
                     userPreferencesManager.saveCustomChatTitleForCharacterGroup(
                         newGroupId,
                         group.name.ifEmpty { null }
@@ -794,7 +820,7 @@ fun ModelPromptsSettingsScreen(
     }
 
     fun duplicateGroupCard(group: CharacterGroupCard) {
-        scope.launch {
+        runPromptMutation {
             val duplicatedName = group.name + context.getString(R.string.card_copy_suffix)
             val newGroupId = characterGroupCardManager.duplicateCharacterGroupCard(group.id, duplicatedName)
             if (!newGroupId.isNullOrBlank()) {
@@ -810,7 +836,7 @@ fun ModelPromptsSettingsScreen(
 
     fun confirmDeleteGroupCard() {
         val group = deletingGroupCard ?: return
-        scope.launch {
+        runPromptMutation {
             characterGroupCardManager.deleteCharacterGroupCard(group.id)
             val currentPrompt = activePrompt
             if (currentPrompt is ActivePrompt.CharacterGroup && currentPrompt.id == group.id) {
@@ -826,13 +852,14 @@ fun ModelPromptsSettingsScreen(
 
     // 删除标签
     fun deleteTag(id: String) {
-        scope.launch {
+        runPromptMutation {
             promptTagManager.deletePromptTag(id)
             }
         }
 
     // 显示删除标签确认对话框
     fun showDeleteTagConfirm(id: String, name: String) {
+        promptMutationError = null
         deletingTagId = id
         deletingTagName = name
         showDeleteTagConfirm = true
@@ -840,7 +867,7 @@ fun ModelPromptsSettingsScreen(
 
     // 确认删除标签
     fun confirmDeleteTag() {
-        scope.launch {
+        runPromptMutation {
             promptTagManager.deletePromptTag(deletingTagId)
             showDeleteTagConfirm = false
             deletingTagId = ""
@@ -850,7 +877,7 @@ fun ModelPromptsSettingsScreen(
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_prompts_roles),
-        onBack = onBackPressed,
+        onBack = { if (!promptMutationBusy) onBackPressed() },
         snackbarHostState = snackbarHostState,
     ) { paddingValues ->
         Box(
@@ -862,7 +889,7 @@ fun ModelPromptsSettingsScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 // 三项目标切换使用中性表面承载，选中态仅通过蓝色语义容器表达，避免旧白底
-                // 旧标签容器与页面背景形成突兀色块；这里保留稳定的 42dp 触摸高度。
+                // 标签按内容测量，不能 fillMaxHeight 抢占正文的可用视口。
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -875,7 +902,8 @@ fun ModelPromptsSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(4.dp)
-                            .heightIn(min = 40.dp),
+                            .heightIn(min = 48.dp)
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -904,124 +932,127 @@ fun ModelPromptsSettingsScreen(
                 }
 
                 // 内容区域
-                when (currentTab) {
-                    0 -> CharacterCardTab(
-                        characterCards = allCharacterCards,
-                        activePrompt = activePrompt,
-                        allTags = allTags,
-                        onAddCharacterCard = {
-                            editingOriginalName = null
-                            editingCharacterCard = CharacterCard(
-                                id = "",
-                                name = "",
-                                description = "",
-                                characterSetting = CharacterCardBilingualData.getDefaultCharacterSetting(context),
-                                otherContentChat = CharacterCardBilingualData.getDefaultOtherContentChat(context),
-                                otherContentVoice = "",
-                                attachedTagIds = emptyList(),
-                                advancedCustomPrompt = "",
-                                marks = ""
-                            )
-                            showAddCharacterCardDialog = true
-                        },
-                        onEditCharacterCard = { card ->
-                            editingOriginalName = card.name
-                            editingCharacterCard = card.copy()
-                            showEditCharacterCardDialog = true
-                        },
-                        onDeleteCharacterCard = { card -> showDeleteCharacterCardConfirm(card.id, card.name) },
-                        onDuplicateCharacterCard = { card -> duplicateCharacterCard(card) },
-                        onResetDefaultCharacterCard = { showResetDefaultConfirm = true },
-                        onSetActiveCharacterCard = { cardId ->
-                            scope.launch {
-                                activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(cardId))
-                                refreshTrigger++
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (currentTab) {
+                        0 -> CharacterCardTab(
+                            characterCards = allCharacterCards,
+                            activePrompt = activePrompt,
+                            allTags = allTags,
+                            onAddCharacterCard = {
+                                editingOriginalName = null
+                                editingCharacterCard = CharacterCard(
+                                    id = "",
+                                    name = "",
+                                    description = "",
+                                    characterSetting = CharacterCardBilingualData.getDefaultCharacterSetting(context),
+                                    otherContentChat = CharacterCardBilingualData.getDefaultOtherContentChat(context),
+                                    otherContentVoice = "",
+                                    attachedTagIds = emptyList(),
+                                    advancedCustomPrompt = "",
+                                    marks = ""
+                                )
+                                promptMutationError = null; showAddCharacterCardDialog = true
+                            },
+                            onEditCharacterCard = { card ->
+                                editingOriginalName = card.name
+                                editingCharacterCard = card.copy()
+                                promptMutationError = null; showEditCharacterCardDialog = true
+                            },
+                            onDeleteCharacterCard = { card -> showDeleteCharacterCardConfirm(card.id, card.name) },
+                            onDuplicateCharacterCard = { card -> duplicateCharacterCard(card) },
+                            onResetDefaultCharacterCard = { promptMutationError = null; showResetDefaultConfirm = true },
+                            onSetActiveCharacterCard = { cardId ->
+                                scope.launch {
+                                    activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(cardId))
+                                    refreshTrigger++
+                                }
+                            },
+                            onNavigateToPersonaGeneration = onNavigateToPersonaGeneration,
+                            onImportTavernCard = {
+                                filePickerLauncher.launch("*/*")
+                            },
+                            onImportColorQrCode = {
+                                colorQrImagePickerLauncher.launch("image/*")
+                            },
+                            onScanColorQrCode = {
+                                val uri = getTmpCameraUri(context)
+                                tempColorQrCameraUri = uri
+                                takeColorQrPictureLauncher.launch(uri)
+                            },
+                            onExportCharacterCard = { cardId, cardName ->
+                                exportCharacterCardId = cardId
+                                exportCharacterCardName = cardName
+                                exportMode = ExportMode.COLOR_QR
+                                exportTavernJson = ""
+                                exportColorCount = 8
+                                exportQrBitmap = null
+                                exportTavernPngBytes = null
+                                exportErrorMessage = ""
+                                showExportModeDialog = true
                             }
-                        },
-                        onNavigateToPersonaGeneration = onNavigateToPersonaGeneration,
-                        onImportTavernCard = {
-                            filePickerLauncher.launch("*/*")
-                        },
-                        onImportColorQrCode = {
-                            colorQrImagePickerLauncher.launch("image/*")
-                        },
-                        onScanColorQrCode = {
-                            val uri = getTmpCameraUri(context)
-                            tempColorQrCameraUri = uri
-                            takeColorQrPictureLauncher.launch(uri)
-                        },
-                        onExportCharacterCard = { cardId, cardName ->
-                            exportCharacterCardId = cardId
-                            exportCharacterCardName = cardName
-                            exportMode = ExportMode.COLOR_QR
-                            exportTavernJson = ""
-                            exportColorCount = 8
-                            exportQrBitmap = null
-                            exportTavernPngBytes = null
-                            exportErrorMessage = ""
-                            showExportModeDialog = true
-                        }
-                    )
-                    1 -> TagTab(
-                        tags = allTags,
-                        onAddTag = {
-                            editingTag = PromptTag(
-                                id = "",
-                                name = "",
-                                description = "",
-                                promptContent = "",
-                                tagType = TagType.CUSTOM
-                            )
-                            showAddTagDialog = true
-                        },
-                        onEditTag = { tag ->
-                            editingTag = tag.copy()
-                            showEditTagDialog = true
-                        },
-                        onDeleteTag = { tag -> showDeleteTagConfirm(tag.id, tag.name) },
-                        onImportTags = { tagImportFilePickerLauncher.launch("*/*") },
-                        onExportTags = {
-                            if (customTagsForExport.isEmpty()) {
-                                showMessage(context.getString(R.string.tag_export_no_custom_tags))
-                            } else {
-                                selectedTagExportIds = customTagsForExport.map { it.id }.toSet()
-                                showTagExportSelectionDialog = true
+                        )
+                        1 -> TagTab(
+                            tags = allTags,
+                            onAddTag = {
+                                editingTag = PromptTag(
+                                    id = "",
+                                    name = "",
+                                    description = "",
+                                    promptContent = "",
+                                    tagType = TagType.CUSTOM
+                                )
+                                promptMutationError = null; showAddTagDialog = true
+                            },
+                            onEditTag = { tag ->
+                                editingTag = tag.copy()
+                                promptMutationError = null; showEditTagDialog = true
+                            },
+                            onDeleteTag = { tag -> showDeleteTagConfirm(tag.id, tag.name) },
+                            onImportTags = { tagImportFilePickerLauncher.launch("*/*") },
+                            onExportTags = {
+                                if (customTagsForExport.isEmpty()) {
+                                    showMessage(context.getString(R.string.tag_export_no_custom_tags))
+                                } else {
+                                    selectedTagExportIds = customTagsForExport.map { it.id }.toSet()
+                                    showTagExportSelectionDialog = true
+                                }
+                            },
+                            isImporting = isTagImporting,
+                            isExporting = isTagExporting,
+                            onNavigateToMarket = onNavigateToMarket
+                        )
+                        2 -> GroupCardTab(
+                            groups = allCharacterGroups,
+                            characterCards = allCharacterCards,
+                            activePrompt = activePrompt,
+                            onAddGroup = {
+                                editingGroupCard = CharacterGroupCard(
+                                    id = "",
+                                    name = "",
+                                    description = ""
+                                )
+                                promptMutationError = null; showAddGroupCardDialog = true
+                            },
+                            onEditGroup = { group ->
+                                editingGroupCard = group
+                                promptMutationError = null; showEditGroupCardDialog = true
+                            },
+                            onDeleteGroup = { group ->
+                                promptMutationError = null
+                                deletingGroupCard = group
+                                showDeleteGroupCardConfirm = true
+                            },
+                            onDuplicateGroup = { group ->
+                                duplicateGroupCard(group)
+                            },
+                            onSetActiveGroup = { groupId ->
+                                scope.launch {
+                                    activePromptManager.setActivePrompt(ActivePrompt.CharacterGroup(groupId))
+                                    refreshTrigger++
+                                }
                             }
-                        },
-                        isImporting = isTagImporting,
-                        isExporting = isTagExporting,
-                        onNavigateToMarket = onNavigateToMarket
-                    )
-                    2 -> GroupCardTab(
-                        groups = allCharacterGroups,
-                        characterCards = allCharacterCards,
-                        activePrompt = activePrompt,
-                        onAddGroup = {
-                            editingGroupCard = CharacterGroupCard(
-                                id = "",
-                                name = "",
-                                description = ""
-                            )
-                            showAddGroupCardDialog = true
-                        },
-                        onEditGroup = { group ->
-                            editingGroupCard = group
-                            showEditGroupCardDialog = true
-                        },
-                        onDeleteGroup = { group ->
-                            deletingGroupCard = group
-                            showDeleteGroupCardConfirm = true
-                        },
-                        onDuplicateGroup = { group ->
-                            duplicateGroupCard(group)
-                        },
-                        onSetActiveGroup = { groupId ->
-                            scope.launch {
-                                activePromptManager.setActivePrompt(ActivePrompt.CharacterGroup(groupId))
-                                refreshTrigger++
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
@@ -1191,6 +1222,8 @@ fun ModelPromptsSettingsScreen(
     // 新建角色卡对话框
     if (showAddCharacterCardDialog) {
         CharacterCardDialog(
+            busy = promptMutationBusy,
+            operationError = promptMutationError,
             characterCard = editingCharacterCard ?: CharacterCard(
                 id = "",
                 name = "",
@@ -1212,7 +1245,7 @@ fun ModelPromptsSettingsScreen(
                 saveCharacterCard()
             },
             onAvatarChange = {
-                avatarImagePicker.launch("image/*")
+                if (!promptMutationBusy) avatarImagePicker.launch("image/*")
             },
             onAvatarReset = {
                 scope.launch {
@@ -1228,6 +1261,8 @@ fun ModelPromptsSettingsScreen(
     // 编辑角色卡对话框
     if (showEditCharacterCardDialog) {
         CharacterCardDialog(
+            busy = promptMutationBusy,
+            operationError = promptMutationError,
             characterCard = editingCharacterCard ?: CharacterCard(
                 id = "",
                 name = "",
@@ -1250,7 +1285,7 @@ fun ModelPromptsSettingsScreen(
                 saveCharacterCard()
                                 },
             onAvatarChange = {
-                avatarImagePicker.launch("image/*")
+                if (!promptMutationBusy) avatarImagePicker.launch("image/*")
             },
             onAvatarReset = {
                 scope.launch {
@@ -1266,6 +1301,8 @@ fun ModelPromptsSettingsScreen(
     // 新建标签对话框
     if (showAddTagDialog) {
         TagDialog(
+            busy = promptMutationBusy,
+            operationError = promptMutationError,
             tag = editingTag ?: PromptTag(
                 id = "",
                 name = "",
@@ -1287,6 +1324,8 @@ fun ModelPromptsSettingsScreen(
     // 编辑标签对话框
     if (showEditTagDialog) {
         TagDialog(
+            busy = promptMutationBusy,
+            operationError = promptMutationError,
             tag = editingTag ?: PromptTag(
                 id = "",
                 name = "",
@@ -1307,6 +1346,8 @@ fun ModelPromptsSettingsScreen(
 
     if (showAddGroupCardDialog) {
         GroupCardDialog(
+            busy = promptMutationBusy,
+            operationError = promptMutationError,
             group = editingGroupCard ?: CharacterGroupCard(id = "", name = ""),
             allCharacterCards = allCharacterCards,
             userPreferencesManager = userPreferencesManager,
@@ -1319,7 +1360,7 @@ fun ModelPromptsSettingsScreen(
                 saveGroupCard()
             },
             onAvatarChange = {
-                groupAvatarImagePicker.launch("image/*")
+                if (!promptMutationBusy) groupAvatarImagePicker.launch("image/*")
             },
             onAvatarReset = {
                 scope.launch {
@@ -1335,6 +1376,8 @@ fun ModelPromptsSettingsScreen(
 
     if (showEditGroupCardDialog) {
         GroupCardDialog(
+            busy = promptMutationBusy,
+            operationError = promptMutationError,
             group = editingGroupCard ?: CharacterGroupCard(id = "", name = ""),
             allCharacterCards = allCharacterCards,
             userPreferencesManager = userPreferencesManager,
@@ -1347,7 +1390,7 @@ fun ModelPromptsSettingsScreen(
                 saveGroupCard()
             },
             onAvatarChange = {
-                groupAvatarImagePicker.launch("image/*")
+                if (!promptMutationBusy) groupAvatarImagePicker.launch("image/*")
             },
             onAvatarReset = {
                 scope.launch {
@@ -1364,25 +1407,31 @@ fun ModelPromptsSettingsScreen(
     if (showDeleteGroupCardConfirm && deletingGroupCard != null) {
         AlertDialog(
             onDismissRequest = {
-                showDeleteGroupCardConfirm = false
-                deletingGroupCard = null
+                if (!promptMutationBusy) {
+                    showDeleteGroupCardConfirm = false
+                    deletingGroupCard = null
+                }
             },
             title = { Text(stringResource(R.string.delete_character_group)) },
             text = {
+                Column {
+                promptMutationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text(
                     stringResource(
                         R.string.delete_character_group_confirm,
                         deletingGroupCard?.name ?: ""
                     )
                 )
+                }
             },
             confirmButton = {
-                Button(onClick = { confirmDeleteGroupCard() }) {
+                Button(enabled = !promptMutationBusy, onClick = { confirmDeleteGroupCard() }) {
                     Text(stringResource(R.string.delete))
                 }
             },
             dismissButton = {
                 TextButton(
+                    enabled = !promptMutationBusy,
                     onClick = {
                         showDeleteGroupCardConfirm = false
                         deletingGroupCard = null
@@ -1398,14 +1447,22 @@ fun ModelPromptsSettingsScreen(
     if (showDeleteCharacterCardConfirm) {
         AlertDialog(
             onDismissRequest = {
-                showDeleteCharacterCardConfirm = false
-                deletingCharacterCardId = ""
-                deletingCharacterCardName = ""
+                if (!promptMutationBusy) {
+                    showDeleteCharacterCardConfirm = false
+                    deletingCharacterCardId = ""
+                    deletingCharacterCardName = ""
+                }
             },
             title = { Text(stringResource(R.string.delete_character_card)) },
-            text = { Text(stringResource(R.string.delete_character_card_confirm, deletingCharacterCardName)) },
+            text = {
+                Column {
+                    promptMutationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Text(stringResource(R.string.delete_character_card_confirm, deletingCharacterCardName))
+                }
+            },
             confirmButton = {
                 Button(
+                    enabled = !promptMutationBusy,
                     onClick = { confirmDeleteCharacterCard() }
                 ) {
                     Text(stringResource(R.string.delete))
@@ -1413,6 +1470,7 @@ fun ModelPromptsSettingsScreen(
             },
             dismissButton = {
                 TextButton(
+                    enabled = !promptMutationBusy,
                     onClick = {
                         showDeleteCharacterCardConfirm = false
                         deletingCharacterCardId = ""
@@ -1452,11 +1510,17 @@ fun ModelPromptsSettingsScreen(
     // 重置默认角色卡确认对话框
     if (showResetDefaultConfirm) {
         AlertDialog(
-            onDismissRequest = { showResetDefaultConfirm = false },
+            onDismissRequest = { if (!promptMutationBusy) showResetDefaultConfirm = false },
             title = { Text(stringResource(R.string.reset_default_character)) },
-            text = { Text(stringResource(R.string.reset_default_character_confirm)) },
+            text = {
+                Column {
+                    promptMutationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Text(stringResource(R.string.reset_default_character_confirm))
+                }
+            },
             confirmButton = {
                 Button(
+                    enabled = !promptMutationBusy,
                     onClick = { confirmResetDefaultCharacterCard() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
@@ -1466,7 +1530,7 @@ fun ModelPromptsSettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetDefaultConfirm = false }) {
+                TextButton(enabled = !promptMutationBusy, onClick = { showResetDefaultConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -1477,14 +1541,22 @@ fun ModelPromptsSettingsScreen(
     if (showDeleteTagConfirm) {
         AlertDialog(
             onDismissRequest = {
-                showDeleteTagConfirm = false
-                deletingTagId = ""
-                deletingTagName = ""
+                if (!promptMutationBusy) {
+                    showDeleteTagConfirm = false
+                    deletingTagId = ""
+                    deletingTagName = ""
+                }
             },
             title = { Text(stringResource(R.string.delete_tag)) },
-            text = { Text(stringResource(R.string.delete_tag_confirm, deletingTagName)) },
+            text = {
+                Column {
+                    promptMutationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Text(stringResource(R.string.delete_tag_confirm, deletingTagName))
+                }
+            },
             confirmButton = {
                 Button(
+                    enabled = !promptMutationBusy,
                     onClick = { confirmDeleteTag() }
                 ) {
                     Text(stringResource(R.string.delete))
@@ -1492,6 +1564,7 @@ fun ModelPromptsSettingsScreen(
             },
             dismissButton = {
                 TextButton(
+                    enabled = !promptMutationBusy,
                     onClick = {
                         showDeleteTagConfirm = false
                         deletingTagId = ""
@@ -2025,16 +2098,16 @@ private fun PromptTargetTab(
 
     Surface(
         modifier = modifier
-            .fillMaxHeight()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
+            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2675,7 +2748,7 @@ fun TagTab(
             }
         }
 
-        val sortedTags = tags.sortedBy { it.name.lowercase(Locale.getDefault()) }
+        val sortedTags = tags.sortedBy { it.name.lowercase(Locale.ROOT) }
         if (sortedTags.isNotEmpty()) {
             item {
                 Text(
@@ -2976,7 +3049,9 @@ private fun GroupCardDialog(
     onDismiss: () -> Unit,
     onSave: (CharacterGroupCard) -> Unit,
     onAvatarChange: () -> Unit,
-    onAvatarReset: () -> Unit
+    onAvatarReset: () -> Unit,
+    busy: Boolean = false,
+    operationError: String? = null,
 ) {
     var name by remember(group.id) { mutableStateOf(group.name) }
     var description by remember(group.id) { mutableStateOf(group.description) }
@@ -3000,7 +3075,7 @@ private fun GroupCardDialog(
         .collectAsState(initial = null)
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false
         )
@@ -3024,6 +3099,8 @@ private fun GroupCardDialog(
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
+                operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 // 头部区域 - 头像 + 基本信息
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -3031,6 +3108,7 @@ private fun GroupCardDialog(
                 ) {
                     // 紧凑型头像
                     CompactAvatarPicker(
+                        enabled = !busy,
                         avatarUri = avatarUri,
                         onAvatarChange = onAvatarChange,
                         onAvatarReset = onAvatarReset
@@ -3043,21 +3121,21 @@ private fun GroupCardDialog(
                         modifier = Modifier.weight(1f)
                     ) {
                         CompactTextFieldWithExpand(
+                            enabled = !busy,
                             value = name,
                             onValueChange = { name = it },
                             label = stringResource(R.string.group_name),
-                            singleLine = true,
-                            onExpandClick = { /* 可选：添加全屏编辑 */ }
+                            singleLine = true
                         )
 
                         Spacer(modifier = Modifier.height(6.dp))
 
                         CompactTextFieldWithExpand(
+                            enabled = !busy,
                             value = description,
                             onValueChange = { description = it },
                             label = stringResource(R.string.description_optional),
-                            maxLines = 2,
-                            onExpandClick = { /* 可选：添加全屏编辑 */ }
+                            maxLines = 2
                         )
                     }
                 }
@@ -3069,6 +3147,7 @@ private fun GroupCardDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -3107,7 +3186,7 @@ private fun GroupCardDialog(
                             Box(
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .clickable { addMemberMenuExpanded = !addMemberMenuExpanded }
+                                    .clickable(enabled = !busy) { addMemberMenuExpanded = !addMemberMenuExpanded }
                             )
                             DropdownMenu(
                                 expanded = addMemberMenuExpanded,
@@ -3128,6 +3207,7 @@ private fun GroupCardDialog(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         OutlinedButton(
+                            enabled = !busy,
                             onClick = {
                                 val selected = selectedAddMemberId ?: return@OutlinedButton
                                 members = (members + GroupMemberConfig(
@@ -3188,6 +3268,7 @@ private fun GroupCardDialog(
                                             modifier = Modifier.weight(1f)
                                         )
                                         IconButton(
+                                            enabled = !busy,
                                             onClick = {
                                                 members = members.toMutableList().also { it.removeAt(index) }
                                                     .mapIndexed { orderIndex, it -> it.copy(orderIndex = orderIndex) }
@@ -3196,7 +3277,7 @@ private fun GroupCardDialog(
                                         ) {
                                             Icon(
                                                 Icons.Outlined.Delete,
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.delete),
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -3216,6 +3297,7 @@ private fun GroupCardDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
+                        enabled = !busy,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
@@ -3223,6 +3305,7 @@ private fun GroupCardDialog(
                     }
 
                     Button(
+                        enabled = !busy && name.isNotBlank(),
                         onClick = {
                             val normalizedName = name.trim()
                             if (normalizedName.isBlank()) return@Button
@@ -3321,14 +3404,16 @@ fun TagItem(
 fun TagDialog(
     tag: PromptTag,
     onDismiss: () -> Unit,
-    onSave: (PromptTag) -> Unit
+    onSave: (PromptTag) -> Unit,
+    busy: Boolean = false,
+    operationError: String? = null,
 ) {
     var name by remember { mutableStateOf(tag.name) }
     var description by remember { mutableStateOf(tag.description) }
     var promptContent by remember { mutableStateOf(tag.promptContent) }
 
         AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
             title = {
                 Text(
                 if (tag.id.isEmpty()) stringResource(R.string.create_tag) else stringResource(R.string.edit_tag),
@@ -3344,7 +3429,10 @@ fun TagDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 OutlinedTextField(
+                    enabled = !busy,
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.tag_name)) },
@@ -3354,6 +3442,7 @@ fun TagDialog(
                 )
 
                 OutlinedTextField(
+                    enabled = !busy,
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.description_optional)) },
@@ -3363,6 +3452,7 @@ fun TagDialog(
                 )
 
                 OutlinedTextField(
+                    enabled = !busy,
                     value = promptContent,
                     onValueChange = { promptContent = it },
                     label = { Text(stringResource(R.string.prompt_content)) },
@@ -3378,10 +3468,11 @@ fun TagDialog(
             },
             confirmButton = {
                 Button(
+                    enabled = !busy && name.isNotBlank(),
                     onClick = {
                     onSave(
                         tag.copy(
-                            name = name,
+                            name = name.trim(),
                             description = description,
                             promptContent = promptContent,
                             tagType = tag.tagType
@@ -3393,7 +3484,7 @@ fun TagDialog(
             }
             },
             dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(enabled = !busy, onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -3442,7 +3533,7 @@ private suspend fun importPromptTagsFromJsonContent(
 
     val existingCustomTagsByName = promptTagManager.getAllTags()
         .associateBy(
-            keySelector = { it.name.trim().lowercase(Locale.getDefault()) },
+            keySelector = { it.name.trim().lowercase(Locale.ROOT) },
             valueTransform = { it.id }
         )
         .toMutableMap()
@@ -3469,7 +3560,7 @@ private suspend fun importPromptTagsFromJsonContent(
         val tagType = runCatching {
             TagType.valueOf(obj.optString("tagType", TagType.CUSTOM.name))
         }.getOrDefault(TagType.CUSTOM)
-        val nameKey = name.lowercase(Locale.getDefault())
+        val nameKey = name.lowercase(Locale.ROOT)
         val existingTagId = existingCustomTagsByName[nameKey]
 
         if (existingTagId != null) {

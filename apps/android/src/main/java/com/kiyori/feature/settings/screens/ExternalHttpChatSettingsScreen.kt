@@ -96,6 +96,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
     var bearerTokenText by remember { mutableStateOf(bearerToken) }
     var isTokenVisible by remember { mutableStateOf(false) }
     var showResetTokenDialog by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var resettingToken by remember { mutableStateOf(false) }
     var resetTokenFailed by remember { mutableStateOf(false) }
     LaunchedEffect(bearerToken) {
@@ -167,37 +168,42 @@ adb shell am broadcast \
         showMessage(successMessage)
     }
 
-    fun savePort() {
+    // 持久化与服务重启共用一个动作锁，首次点击即锁定，失败保留输入草稿。
+    fun runSettingAction(action: suspend () -> Unit) {
+        if (saving || resettingToken) return
+        saving = true
         scope.launch {
-            val parsedPort = portText.toIntOrNull()
-            if (parsedPort == null || !ExternalHttpApiPreferences.isValidPort(parsedPort)) {
-                snackbarHostState.showSnackbar(
-                    context.getString(R.string.external_http_chat_invalid_port)
-                )
-                return@launch
-            }
+            try { action() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                AppLogger.e("ExternalHttpChatSettings", "Settings action failed", error)
+                showMessage(context.getString(R.string.kiyori_settings_operation_failed))
+            } finally { saving = false }
+        }
+    }
+
+    fun savePort() {
+        val parsedPort = portText.toIntOrNull()
+        if (parsedPort == null || !ExternalHttpApiPreferences.isValidPort(parsedPort)) {
+            showMessage(context.getString(R.string.external_http_chat_invalid_port))
+            return
+        }
+        runSettingAction {
             preferences.setPort(parsedPort)
-            if (enabled) {
-                AIForegroundService.ensureRunningForExternalHttp(context)
-            }
-            snackbarHostState.showSnackbar(
-                context.getString(R.string.external_http_chat_port_saved)
-            )
+            if (enabled) AIForegroundService.ensureRunningForExternalHttp(context)
+            showMessage(context.getString(R.string.external_http_chat_port_saved))
         }
     }
 
     fun saveToken() {
-        scope.launch {
-            if (bearerTokenText.length < 6) {
-                snackbarHostState.showSnackbar(
-                    context.getString(R.string.external_http_chat_token_length_error)
-                )
-                return@launch
-            }
-            preferences.setBearerToken(bearerTokenText)
-            snackbarHostState.showSnackbar(
-                context.getString(R.string.external_http_chat_token_saved)
-            )
+        val tokenSnapshot = bearerTokenText
+        if (tokenSnapshot.length < 6) {
+            showMessage(context.getString(R.string.external_http_chat_token_length_error))
+            return
+        }
+        runSettingAction {
+            preferences.setBearerToken(tokenSnapshot)
+            showMessage(context.getString(R.string.external_http_chat_token_saved))
         }
     }
 
@@ -210,9 +216,9 @@ adb shell am broadcast \
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SettingsCard(
                 title = stringResource(R.string.external_http_chat_enable),
@@ -237,9 +243,10 @@ adb shell am broadcast \
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Switch(
+                        enabled = !saving && !resettingToken,
                         checked = enabled,
                         onCheckedChange = { checked ->
-                            scope.launch {
+                            runSettingAction {
                                 if (checked) {
                                     preferences.ensureBearerToken()
                                     preferences.setEnabled(true)
@@ -270,6 +277,7 @@ adb shell am broadcast \
                 }
             ) {
                 OutlinedTextField(
+                    enabled = !saving && !resettingToken,
                     value = portText,
                     onValueChange = { newValue ->
                         portText = newValue.filter { it.isDigit() }.take(5)
@@ -286,11 +294,11 @@ adb shell am broadcast \
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(onClick = ::savePort) {
+                    Button(enabled = !saving && !resettingToken && portText != savedPort.toString(), onClick = ::savePort) {
                         Text(stringResource(R.string.external_http_chat_save_port))
                     }
                     if (enabled) {
-                        TextButton(onClick = { AIForegroundService.ensureRunningForExternalHttp(context) }) {
+                        TextButton(enabled = !saving && !resettingToken, onClick = { runSettingAction { AIForegroundService.ensureRunningForExternalHttp(context) } }) {
                             Icon(Icons.Outlined.Refresh, contentDescription = null)
                             Text(stringResource(R.string.external_http_chat_restart_service))
                         }
@@ -308,6 +316,7 @@ adb shell am broadcast \
                 }
             ) {
                 OutlinedTextField(
+                    enabled = !saving && !resettingToken,
                     value = bearerTokenText,
                     onValueChange = { bearerTokenText = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -347,7 +356,7 @@ adb shell am broadcast \
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(onClick = ::saveToken) {
+                    Button(enabled = !saving && !resettingToken && bearerTokenText != bearerToken, onClick = ::saveToken) {
                         Text(stringResource(R.string.external_http_chat_save_token))
                     }
                     TextButton(
@@ -371,7 +380,8 @@ adb shell am broadcast \
                         Text(stringResource(R.string.external_http_chat_copy_token))
                     }
                     TextButton(
-                        onClick = { showResetTokenDialog = true }
+                        enabled = !saving && !resettingToken,
+                        onClick = { resetTokenFailed = false; showResetTokenDialog = true }
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null)
                         Text(stringResource(R.string.external_http_chat_reset_token))
@@ -565,7 +575,7 @@ adb shell am broadcast \
             },
             confirmButton = {
                 TextButton(
-                    enabled = !resettingToken,
+                    enabled = !saving && !resettingToken,
                     onClick = {
                         resettingToken = true
                         resetTokenFailed = false

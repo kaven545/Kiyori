@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -105,6 +104,8 @@ internal enum class KiyoriSettingsQuickTheme {
 }
 
 internal const val KIYORI_SETTINGS_THEME_MENU_WIDTH_DP = 156
+// 用户明确固定：首页入口原几何 34dp 图标 + 上下各 10dp。不得随详情密度调整。
+internal const val KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP = 54
 
 internal fun resolveKiyoriSettingsQuickTheme(
     useSystemTheme: Boolean,
@@ -547,15 +548,15 @@ private fun KiyoriSettingsHomeRow(
                         disabled()
                     }
                 }
-                // 根设置页保持 40dp 以上的整体触摸高度，同时给 12 个入口让出更多纵向空间。
-                .heightIn(min = 48.dp)
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                // 首页几何按用户约定固定，详情页密度与系统字号不得改变入口行高。
+                .height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)
+                .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(32.dp)
+                    .size(34.dp)
                     .background(iconColors.container, KiyoriUiShapes.control),
             contentAlignment = Alignment.Center,
         ) {
@@ -569,10 +570,10 @@ private fun KiyoriSettingsHomeRow(
         Spacer(modifier = Modifier.width(13.dp))
         Text(
             text = entry.title,
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             fontWeight = FontWeight.Medium,
             color = colors.primaryText,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

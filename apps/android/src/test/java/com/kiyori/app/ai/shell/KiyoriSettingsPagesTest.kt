@@ -364,8 +364,10 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt",
             ).readText()
-        assertTrue(settingsHomeSource.contains("top = 8.dp, bottom = 8.dp"))
-        assertTrue(settingsHomeSource.contains(".size(32.dp)"))
+        assertEquals(54, KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP)
+        assertTrue(settingsHomeSource.contains(".height(KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP.dp)"))
+        assertTrue(settingsHomeSource.contains("top = 10.dp, bottom = 10.dp"))
+        assertTrue(settingsHomeSource.contains(".size(34.dp)"))
         assertTrue(settingsHomeSource.contains("modifier = Modifier.size(17.dp)"))
 
         val chatHeaderSource =
@@ -998,7 +1000,7 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `player settings expose only capabilities owned by PlayerSettingsStore`() {
         assertEquals(
-            listOf(5, 7, 6, 2, 4),
+            listOf(5, 7, 6, 1, 2, 3),
             kiyoriPlayerSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
@@ -1021,12 +1023,12 @@ class KiyoriSettingsPagesTest {
                 "渲染预设",
                 "GPU Next 渲染",
                 "Vulkan 渲染上下文",
+                "在线播放缓存",
                 "截图保存位置",
                 "视频下载位置",
                 "跟随重力自动旋转",
                 "退出全屏后",
                 "切到后台时",
-                "在线播放缓存",
             ),
             kiyoriPlayerSettingsGroups
                 .flatMap(KiyoriPlayerSettingsGroupSpec::entries)
@@ -1076,8 +1078,9 @@ class KiyoriSettingsPagesTest {
                 "播放与连播",
                 "手势与进度",
                 "画面与超分",
+                "网络与缓存",
                 "保存与下载",
-                "窗口与在线",
+                "窗口与后台",
             ),
             kiyoriPlayerSettingsGroups.map(KiyoriPlayerSettingsGroupSpec::title),
         )

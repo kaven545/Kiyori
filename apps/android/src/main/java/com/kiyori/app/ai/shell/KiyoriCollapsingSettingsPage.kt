@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -117,6 +118,7 @@ internal fun KiyoriCollapsingSettingsPage(
     collapseOnScroll: Boolean = true,
     headerAction: (@Composable () -> Unit)? = null,
     headerActionWidth: Dp = KiyoriTopBarGeometry.action.dp,
+    listState: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     KiyoriSettingsTheme {
@@ -129,6 +131,7 @@ internal fun KiyoriCollapsingSettingsPage(
             headerAction = headerAction,
             headerActionWidth = headerActionWidth,
             modifier = modifier,
+            listState = listState,
             content = content,
         )
     }
@@ -144,6 +147,7 @@ private fun KiyoriCollapsingSettingsPageContent(
     headerAction: (@Composable () -> Unit)?,
     headerActionWidth: Dp,
     modifier: Modifier,
+    listState: LazyListState,
     content: LazyListScope.() -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
@@ -152,7 +156,6 @@ private fun KiyoriCollapsingSettingsPageContent(
     val collapseDistancePx = with(density) {
         KIYORI_SETTINGS_HEADER_COLLAPSE_DISTANCE_DP.dp.toPx()
     }
-    val listState = rememberLazyListState()
     val collapseProgress =
         remember(listState, collapseDistancePx, collapseOnScroll) {
             derivedStateOf {

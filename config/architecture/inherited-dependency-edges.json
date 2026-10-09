@@ -1596,12 +1596,6 @@
     {
       "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
-      "import": "com.kiyori.feature.player.PlayerCompactTheme",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
       "import": "com.kiyori.feature.player.PlayerControlSettingsContent",
       "count": 1
     },

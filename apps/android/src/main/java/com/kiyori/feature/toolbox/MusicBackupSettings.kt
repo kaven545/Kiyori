@@ -34,10 +34,17 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
     var exportConfirm by remember { mutableStateOf(false) }
     var exportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    fun runBackup(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        message = null
+        scope.launch {
+            try { action() } finally { busy = false }
+        }
+    }
     val enabled = workspace.canEdit && !workspace.importing && !busy && exportBytes == null
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            busy = true; message = null
+        if (uri != null) runBackup {
             try {
                 preview = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use {
@@ -46,15 +53,13 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { message = "备份读取失败：请检查格式、平台、重复歌曲及容量限制。原资料未修改。" }
-            finally { busy = false }
         }
     }
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val bytes = exportBytes
         exportBytes = null
         if (uri != null && bytes == null) message = "页面已重建，导出内容已释放，请重新选择导出。"
-        if (uri != null && bytes != null) scope.launch {
-            busy = true; message = null
+        if (uri != null && bytes != null) runBackup {
             try {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); it.flush() }
@@ -63,7 +68,6 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
                 message = "LX 列表已导出"
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { message = "导出失败，请检查所选位置和存储空间；目标文件可能不完整。" }
-            finally { busy = false }
         }
     }
     KiyoriSettingsGroupSection("列表备份", "通过系统文件选择器迁移 LX 在线收藏和自建列表") {
@@ -75,12 +79,10 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
         if (workspace.canUndoListImport) {
             KiyoriSettingsDivider()
             KiyoriSettingsRow("撤销上次导入", "本次会话有效；修改资料或新增历史后撤销记录失效", KiyoriSettingsRowKind.NAVIGATION,
-                enabled = enabled) { scope.launch {
-                    busy = true; message = null
+                enabled = enabled) { runBackup {
                     try { workspace.undoListImport(); message = "已撤销上次导入" }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { message = "撤销未保存，请检查存储空间后重试" }
-                    finally { busy = false }
                 } }
         }
         if (busy || workspace.restoringLists) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -91,6 +93,7 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
         AlertDialog(onDismissRequest = { if (!busy) preview = null }, title = { Text("导入列表预览") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("格式：${backup.format}\n${backup.lists.size} 个列表 · ${backup.trackCount} 首在线歌曲\n$conflicts 个列表 ID 与本机相同")
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("本地文件记录 ${backup.omittedLocalTracks} 首不导入。账户、设置、历史、下载状态、音源脚本、歌词附件、音质缓存、带参数地址和列表云关联均不导入；歌曲播放地址需重新解析。")
                 Text("合并按平台歌曲身份去重，保留本机顺序；替换只覆盖同 ID 列表内容。其他本机列表保留。确认后可在本次会话撤销，修改资料或新增历史后撤销失效。")
                 backup.lists.forEach { Text("${it.name} · ${it.tracks.size} 首", style = MaterialTheme.typography.bodySmall) }
@@ -99,12 +102,10 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
         }, confirmButton = {
             Row {
                 listOf(false to "合并", true to "替换同 ID").forEach { (replace, label) ->
-                    TextButton(enabled = enabled, onClick = { scope.launch {
-                        busy = true; message = null
+                    TextButton(enabled = enabled, onClick = { runBackup {
                         try { workspace.importLists(backup, replace); preview = null; message = "列表导入完成" }
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { message = "导入未保存，请检查列表容量和存储空间。原资料已保留。" }
-                        finally { busy = false }
                     } }) { Text(label) }
                 }
             }
@@ -116,8 +117,7 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
             Text("此为 LX 兼容列表子集，不含账户、脚本、设置、历史、下载记录、歌词附件、音质缓存或列表云关联。含本地文件或直链时整批拒绝，不静默漏掉歌曲。")
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { TextButton(enabled = enabled, onClick = { scope.launch {
-        busy = true; message = null
+    }, confirmButton = { TextButton(enabled = enabled, onClick = { runBackup {
         val favorites = workspace.favorites
         val lists = workspace.playlists
         try {
@@ -126,6 +126,5 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
             exportPicker.launch("kiyori-lx-lists.json")
         } catch (cancelled: CancellationException) { exportBytes = null; throw cancelled }
         catch (_: Exception) { exportBytes = null; message = "无法完整导出：请检查是否含本地文件、直链或超出 12 MiB。" }
-        finally { busy = false }
     } }) { Text("选择保存位置") } }, dismissButton = { TextButton(enabled = !busy, onClick = { exportConfirm = false }) { Text("取消") } })
 }
