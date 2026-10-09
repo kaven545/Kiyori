@@ -4,6 +4,10 @@
 类型化平台端口、Rust AI 编译/投影已有实现；真实 HTTP、Room writer、工具执行账本、主 UI
 parity 与旧数据覆盖升级尚未接管。双 APK 构建通过只证明本机工程基线。
 
+本轮限定工程整理与主代码交付已完成：`a23d914152ca1f513924362b04a4fe7bf3fc9cce`
+经候选树/仓库卫生/新鲜克隆验证后已推送 main，观察时本地/跟踪/远端一致、工作区干净。
+本页随后归档收尾结果，不改变已审计构建输入；后续业务重构须新请求。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>
@@ -43,7 +47,7 @@ parity 与旧数据覆盖升级尚未接管。双 APK 构建通过只证明本�
 | 产物与目录 | 保留真实迁移基线、清理中间 APK/空 src | 精确路径/摘要清单先存档，干运行与可重复删除 | 已清理并重复验证 |
 | 文档 | 本页当前事实，分阶段保留历史来源/失败/摘要 | 同步 catalog/链接，不新增第二状态源 | 已整理，结构/链接通过 |
 | 验证构建 | 定向/架构/正式准备，hybrid→native 完整构建与导出审计 | 标准 APK 最后恢复 native；metadata/checksum/latest 一致 | 通过，hybrid→native 已恢复 |
-| Git 交付 | 审计全部候选、提交 main、fresh-clone、推送 | 子模块不变，凭据/产物排除，远端 refs 相等、工作区干净 | 候选提交与推送收尾 |
+| Git 交付 | 审计全部候选、提交 main、fresh-clone、推送 | 子模块不变，凭据/产物排除，远端 refs 相等、工作区干净 | 主交付已推送并核对 0/0 |
 
 限定影响 `tools/cross_platform`、定向测试/CI、正式构建/验证文档及本专项；保留已完成的
 workspace、共享 crates/packages 与原生适配改动，一并验证后提交。不继续 HTTP/Room/tool

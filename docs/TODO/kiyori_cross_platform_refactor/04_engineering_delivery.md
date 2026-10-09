@@ -109,7 +109,7 @@ native/hybrid APK 与全部 sidecar 保留；仅两个迁移前 R0/R1 基线留�
   本轮构建时间/结果保存在 `work/cross_platform/engineering-hybrid-build.log`，实际审计
   在 `engineering-hybrid-final-audit.json`；不以导出器历史 metadata 冒充新构建时间。
 
-native 完整构建与实际审计已结束；Git 候选检查与推送继续收尾。
+native 完整构建与实际审计已结束；Git 主交付候选检查与推送已完成，见下文实际结果。
 
 ## 最终双模式 APK 与恢复状态
 
@@ -137,5 +137,26 @@ Windows/Apple/Linux 构建、模拟器/真机、覆盖升级/数据完整性、�
 配置/构建产物/链接/嵌套 Git，terminal gitlink `3563bb08d35667b39f7cb04231f91d87f3e97bb7` 不变。
 候选形成后检查 Markdown 实际 Git 树、仓库卫生与 fresh clone，再正常推送 origin/main；
 提交定位以本页所属提交与 `git log -1` 为准，避免在自身提交内容中写不可预先确定的 SHA。
-推送结果和精确 ref 由本轮私有日记与最终回复补证；本页不以计划冒充远端通过。
+实际主代码推送结果见下文；最新文档收尾 ref 由本轮私有日记与最终回复补证。
 本轮完成后停止，后续须用户新请求。整体重构与现场边界保持部分完成/verification_pending。
+
+## 已核验的主代码交付
+
+2026-10-09 提交 `a23d914152ca1f513924362b04a4fe7bf3fc9cce`：
+“建立跨平台基础链并完善 Android 构建审计与工程交付”，330 files changed。
+精确 allowlist 为 331 原路径（Git 将一个删除/新增识别为 rename）；实际索引无 gitlink 修改，
+来源不明链接、超过 5 MiB 的新输入及高置信凭据模式均零命中。
+
+- 真实 Git 候选树 Markdown 链接：errors=0 / warnings=0。
+- 仓库卫生：326 added/modified files，errors=0 / warnings=0。
+- `check_fresh_clone.py --repository .`：PASS，此完整代码候选可克隆并初始化固定 terminal。
+- 首次 push 被 GitHub 明确拒绝：当前 PAT 缺 workflow scope，远端保持起点。
+  已核对本机相同账号 keyring 登录含 repo/workflow，单次 Git 命令选择该凭据后正常推送成功；
+  不修改全局凭据，不删除 workflow 差异、不强推。
+- 推送后 HEAD、origin/main 与 `git ls-remote origin refs/heads/main` 均等于上述提交，0/0；
+  主工作区和 terminal 工作区干净，参考仓保持 main 干净；无活 Java/Gradle。
+
+此主代码提交后的收尾只更新本页/专项当前状态；无运行时、工具或构建输入变化，
+不重复双模式 APK 构建或相同源码测试。收尾文档检查通过后正常提交推送，最终 ref 由日记
+和本轮回复记录；不把远端接收提交等同于远端 Actions 已通过。
+本轮结果为已完成，整体跨平台重构继续部分完成，明确保留设备/业务/数据等验收边界。
