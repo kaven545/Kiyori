@@ -244,10 +244,11 @@ Markdown 样式、链接与定位映射按显示区间裁剪，物理章节与�
 保留至少半屏或 80dp 正文；纸色变化不触发字符重定位。正文缓存最多六片，并预取相邻片段；
 逐段组合使用同序索引，避免短段落密集时的平方级查找。高频字符坐标只由信息行消费，不重组整个查看页。
 预设长按可按日/夜分别设置背景、正文及次要文字色并预览，原书不变；正文宽度分别扣除左、右边距。
-`DocumentNovelStyleDialog` 对照 Legado `ReadStyleDialog` 使用不变暗、底部按内容高度展开的专用窗口；
-朗读、阅读设置与 AI 面板复用 `DocumentNovelBottomDialog`，不以抽屉拖动竞争内部滑杆或改变正文视口。
-面板自身保留滚动以适应窄窗和大字体。偏好仍由 Workspace 唯一持有，滑条取消恢复原值。
-阅读设置的分组在同一底部面板内导航，Back 先回设置列表；长滑杆标签、窄窗和大字体改为标签独立行。
+TXT/EPUB 的朗读、AI 助手、界面和阅读设置统一复用浏览器历史/下载的三态底部抽屉，
+通过 `KiyoriModalBottomDrawer` 处理全屏遮罩、拖柄、半展开/全展开、退出动画和系统安全区。
+正文尺寸不受面板影响；滑杆拥有从自身开始的完整触摸，抽屉拖动由拖柄处理，面板内部独立滚动。设置行最低 44dp，
+标题/说明使用 bodyMedium/bodySmall 与紧凑间距，长文案允许增高。偏好仍由 Workspace 唯一持有，滑条取消恢复原值。
+阅读设置分组在同一抽屉内导航，窗口 Back 先回设置列表；常规长标签使用同一行，窄窗和大字体改为独立标签行。
 界面主面板提供两端对齐、退出阅读、恢复默认和完成；信息子页只维护标题与页眉页脚相关配置。
 内置六个预设及最多 26 个自建预设共享同一持久配置；`DocumentNovelPresetLayout` 只保存排版投影，
 共享槽与各预设槽分离，切换时保存离开槽并读取目标槽。旧 JSON 缺少共享字段时保留原来的共享行为。
@@ -403,7 +404,7 @@ close 失败保留当前会话引用和输入快照；已修改办公内容即�
 | `model/localBook/EpubFile.kt` 的 spine、资源与 fragment 定位 | 目录和正文顺序分离，支持一份资源内多个章节锚点、包内插图 | 复用 `DocumentEpubNavigation`；正文由 SAX 写入磁盘，图片仅在可见区域采样解码；不复制阅读数据库或脚本引擎 |
 | `ui/book/read/ReadMenu.kt` | 目录、朗读、页面与设置职责分离，进度与前后章结合 | 保留 Kiyori 的五格含 AI 布局；阅读设置在同一模态内，亮度只作用于该窗口 |
 | `ui/book/read/config/ReadStyleDialog.kt` 与 `help/config/ReadBookConfig.kt` | 行距、段距、首行缩进、字距、字体和纸色 | 复用 Workspace 偏好与 Compose Text；样式不改写原文，查找/书签/朗读共享原文字符坐标 |
-| `res/layout/dialog_read_book_style.xml`、`view_detail_seek_bar.xml`、`item_read_style.xml` | 首行设置入口、四行滑条右侧数值、五列动画、48dp 圆形预设、共享排版 | `DocumentNovelStyleDrawer` / `DocumentNovelStyleDialog`，仍采用本地纸色主题；窄窗可滚动，触摸目标保持可操作 |
+| `res/layout/dialog_read_book_style.xml`、`view_detail_seek_bar.xml`、`item_read_style.xml` | 首行设置入口、四行滑条右侧数值、五列动画、48dp 圆形预设、共享排版 | `DocumentNovelStyleDrawer`，采用本地纸色主题与共享三态抽屉；窄窗可滚动，触摸目标保持可操作 |
 | `config/TipConfigDialog.kt`、`PaddingConfigDialog.kt` | 页眉页脚三位置、显示方式、分隔线和独立边距 | `DocumentNovelInfo` 消费原有阅读位置；连续坐标引擎显示真实章节序号，不把物理分片伪装成全书页数 |
 
 上述为设计与行为迁移，未引入 Legado 的网络书源、脚本、数据库或独立阅读运行时。

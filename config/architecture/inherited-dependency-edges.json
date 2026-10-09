@@ -1535,24 +1535,6 @@
     },
     {
       "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriHistoryDrawerHost.kt",
-      "import": "com.kiyori.feature.browser.WebSessionHistorySheet",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriHistoryDrawerHost.kt",
-      "import": "com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriHistoryDrawerHost.kt",
-      "import": "com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMinusOnePage.kt",
       "import": "com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge",
       "count": 1

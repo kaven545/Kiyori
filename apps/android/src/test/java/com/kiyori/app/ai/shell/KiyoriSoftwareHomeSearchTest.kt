@@ -222,7 +222,7 @@ class KiyoriSoftwareHomeSearchTest {
             ).readText()
         val historyHostSource =
             repositoryFile(
-                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriHistoryDrawerHost.kt",
+                "apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt",
             ).readText()
         val bookmarkHostSource =
             repositoryFile(

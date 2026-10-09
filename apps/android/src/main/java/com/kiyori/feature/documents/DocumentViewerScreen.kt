@@ -399,27 +399,59 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         } }
     }
     if (panel == DocumentViewerPanel.PAGE_LAYOUT && novel) DocumentReaderTheme(paper) {
-        DocumentNovelStyleDialog(workspace,
-            onExit = { panel = DocumentViewerPanel.NONE; requested = DocumentViewerMode.PREVIEW },
-            onDismiss = { panel = DocumentViewerPanel.NONE })
+        var exitAfterClose by remember { mutableStateOf(false) }
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { panel = DocumentViewerPanel.NONE; if (exitAfterClose) requested = DocumentViewerMode.PREVIEW },
+            modifier = Modifier.fillMaxSize(),
+        ) { dismiss ->
+            DocumentReaderDialogStyle(workspace)
+            DocumentNovelStyleDrawer(
+                workspace = workspace,
+                onExit = { exitAfterClose = true; dismiss() },
+                onDismiss = dismiss,
+            )
+        }
     }
     val readingBottomPanel = novel && panel in setOf(DocumentViewerPanel.READING_SETTINGS, DocumentViewerPanel.NARRATION, DocumentViewerPanel.AI) &&
         (panel != DocumentViewerPanel.AI || mode == DocumentViewerMode.READ)
     if (readingBottomPanel) DocumentReaderTheme(paper) {
-        val dismiss = { if (panel == DocumentViewerPanel.AI) workspace.cancelAi(); panel = DocumentViewerPanel.NONE }
-        DocumentNovelBottomDialog(workspace, dismiss) {
+        var settingsGroup by rememberSaveable { mutableStateOf<String?>(null) }
+        var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
+        val dismiss: () -> Unit = {
+            if (panel == DocumentViewerPanel.AI) workspace.cancelAi()
+            panel = DocumentViewerPanel.NONE
+            afterClose?.invoke()
+        }
+        KiyoriModalBottomDrawer(
+            onDismissRequest = dismiss,
+            confirmDismiss = {
+                if (panel == DocumentViewerPanel.READING_SETTINGS && settingsGroup != null) {
+                    workspace.cancelEditorPreferencePreview(); settingsGroup = null; false
+                } else true
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { closeDrawer ->
+            DocumentReaderDialogStyle(workspace)
             when (panel) {
                 DocumentViewerPanel.READING_SETTINGS -> DocumentNovelSettings(workspace,
                     onAppearance = { panel = DocumentViewerPanel.PAGE_LAYOUT },
                     onSearch = { directoryTab = 2; panel = DocumentViewerPanel.OUTLINE },
-                    onVoice = { narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
-                    onWorkbenchSettings = onSettings, onDismiss = dismiss)
+                    onVoice = {
+                        afterClose = { narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true }
+                        settingsGroup = null; closeDrawer()
+                    },
+                    onWorkbenchSettings = { afterClose = onSettings; settingsGroup = null; closeDrawer() },
+                    onDismiss = { settingsGroup = null; closeDrawer() },
+                    group = settingsGroup, onGroupChange = { settingsGroup = it })
                 DocumentViewerPanel.NARRATION -> DocumentNovelNarrationDrawer(workspace, sections, narration,
                     onDirectory = { directoryTab = 0; panel = DocumentViewerPanel.OUTLINE },
-                    onSettings = { dismiss(); narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true },
-                    onDismiss = dismiss)
+                    onSettings = {
+                        afterClose = { narration.stop(); if (onOpenVoiceSettings != null) onOpenVoiceSettings() else voiceSetup = true }
+                        closeDrawer()
+                    },
+                    onDismiss = closeDrawer)
                 DocumentViewerPanel.AI -> DocumentAiPanel(workspace, sectionText, interaction,
-                    onClose = dismiss, modifier = Modifier.fillMaxHeight(),
+                    onClose = closeDrawer, modifier = Modifier.fillMaxHeight(),
                     novelReading = mode == DocumentViewerMode.READ, readingChapter = aiChapter, readingAnchor = aiAnchor)
                 else -> Unit
             }

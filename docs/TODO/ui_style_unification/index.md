@@ -234,3 +234,36 @@ Provider、ToolPkg、浏览器/播放器 runtime 或兼容标识。
   播放器 runtime packaging 门禁通过。Debug APK 为 `apps/android/build/outputs/apk/debug/app-debug.apk`，
   `com.kiyori / versionCode 45 / versionName 0.1.0`，V2 单 signer；真实设备 IME、根页密度和 cropper
   按钮可见性仍待现场验收。
+
+## 2026-10-09 设置、阅读与个人数据抽屉
+
+- 目标：修复设置顶栏点击穿透、扫码缩放取消误报；四图标采用既有功能色；撤销三个 launcher 静态快捷项。
+- 范围：TXT/EPUB 朗读、AI、界面、设置统一共享三态抽屉；紧凑设置行、滑杆和输入区；负一屏收藏与历史接通文档和音乐原 owner。
+- 非目标：不改版本，不复制资料库，不改播放器/文档引擎，不操作设备或启用远端 CI。
+- 计划：先修复输入与取消生命周期，再统一阅读面板，接入数据及删除/收藏/打开流程，最后定向回归、串行 Debug、Git 与 Release 核验。
+- 风险：旧缩放回调覆盖新请求、关闭动画卸载过早、文档来源身份冲突、收藏随历史被误清除、加载失败覆盖数据。
+- 回滚：以基线 `9f5dcb86814a7ec8b42e87226989ecfee21d0bfe` 及发布前保存的旧 Release 文案/附件为恢复依据；不回退用户资料。
+- 验证：源码差异与定向 JVM 回归，文档/正式准备检查，完整 Debug APK；触控、实际相机和 launcher 更新保持 `verification_pending`。
+- 当前阶段：实现、本地回归及完整 APK 核验完成；设备现场为 `verification_pending`。用户已授权本轮全部提交推送及更新 `v0.1.0-internal` 文案与安装包。
+
+### 本轮实现与边界
+
+- 设置顶栏建立完整触摸命中层，子按钮保留原操作；搜索蓝、扫描绿、更新橙、主题玫红复用已有语义色。
+- 扫码缩放按请求序号和相机身份处理最新回调，正常取消不报错；滑杆拖动预览不被异步状态回报打断。
+- 删除三个应用快捷项的 Manifest 注册及失效资源，保留外部 Intent 兼容入口；系统 launcher 的卸载/应用信息选项不受应用控制。
+- 四个阅读面板统一共享三态抽屉和关闭动画，保留阅读窗口样式；设置子组返回、语音/工作台导航按关闭生命周期处理。
+- 设置行最低 44dp、上下 4dp，说明间隔 2dp；界面滑杆和 AI 输入区同步收紧，窄屏/大字体的滑杆仍可分行。
+- 负一屏收藏/历史直接投影文档与音乐原 owner，支持搜索、打开、长按收藏及批量管理；文档历史移除保留收藏，下一次打开恢复历史。
+- 聚合 Host 与纯投影位于产品 Shell，按精确文件登记依赖，撤销旧 AI UI Host 的继承边；无第二资料库。
+- 权威入口同步到产品 Shell 契约、文档工作台架构及文档/音乐用户指南；根 README 无需改动。
+
+### 本轮自动验证（2026-10-09）
+
+- 定向 JVM：13 类 265 项，0 failures / errors / skipped；覆盖扫码取消、资料投影、Shell、文档收藏/历史及阅读控制。
+- Python：Android 共存规则 7 项、日志消费者与精确归属 2 项通过。
+- `check_architecture_boundaries.py --repository . --phase auto --require-main --json`：`phase=m03`、`errors=[]`；正式开发准备通过。
+- `build_android.py --foundation` 串行完整 hybrid Debug：`BUILD SUCCESSFUL in 2m 53s`；实际 Manifest 无 `android.app.shortcuts`。
+- `audit_android.py`：包名 `com.kiyori`、版本 `0.1.0 / 1`、ARM64、API 26/target 36、唯一原生 launcher；73 个 native 库的 ELF/ZIP 16KB 对齐、C++/JNI/DEX、主签名及辅助 APK 审计通过。
+- APK：`build/android/app/outputs/apk/debug/app-debug.apk`，623,040,462 bytes；SHA-256 `fdea6819799c62691ddd29921288f0360d08c9ef939141eeee503b5be7e268e5`。
+- 本地证据保留于忽略的 `work/ui-refinement-final-tests.log`、`work/ui-refinement-build-final.log`、`work/ui-architecture-final-pass.json`、`work/ui-apk-final-audit.json`。
+- 后续现场验收：顶栏空白与按钮触控、连续缩放/切后台、OEM 桌面刷新、四抽屉拖动/系统返回/大字体/旋转、真实资料打开与覆盖安装。未操作设备，未启用远端 CI。

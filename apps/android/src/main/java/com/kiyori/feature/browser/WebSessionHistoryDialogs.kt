@@ -226,6 +226,8 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
     selectedCount: Int,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    titleOverride: String? = null,
+    messageOverride: String? = null,
 ) {
     val deleteColors = KiyoriSemanticTone.RED.resolveColors()
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
@@ -233,7 +235,7 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
             icon = Icons.Filled.Warning,
             tone = WebSessionBrowserMenuTone.HISTORY,
             title =
-                stringResource(
+                titleOverride ?: stringResource(
                     if (entryTitle == null) {
                         R.string.web_session_history_batch_delete_confirm_title
                     } else {
@@ -248,7 +250,7 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
             ) {
                 Text(
                     text =
-                        if (entryTitle == null) {
+                        messageOverride ?: if (entryTitle == null) {
                             pluralStringResource(
                                 R.plurals.web_session_history_batch_delete_confirm_message,
                                 selectedCount,
@@ -272,7 +274,7 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
                     }
                     TextButton(onClick = onConfirm) {
                         Text(
-                            text = stringResource(R.string.web_session_history_delete_confirm),
+                            text = titleOverride ?: stringResource(R.string.web_session_history_delete_confirm),
                             color = deleteColors.content,
                         )
                     }

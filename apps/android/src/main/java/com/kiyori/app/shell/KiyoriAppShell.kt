@@ -55,7 +55,6 @@ import com.kiyori.app.ai.shell.KiyoriBrowserSettingsPage
 import com.kiyori.app.ai.shell.KiyoriDownloadDrawerHost
 import com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage
 import com.kiyori.app.ai.shell.KiyoriFileManagerSettingsPage
-import com.kiyori.app.ai.shell.KiyoriHistoryDrawerHost
 import com.kiyori.app.ai.shell.KiyoriMinusOnePage
 import com.kiyori.app.ai.shell.KiyoriMoreFeaturesSettingsPage
 import com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage
@@ -363,8 +362,15 @@ internal fun KiyoriAppShell(
             key = { page -> page },
         ) { page ->
             when (SoftwareHomePage.fromPagerIndex(page)) {
-                SoftwareHomePage.MINUS_ONE ->
+                SoftwareHomePage.MINUS_ONE -> {
+                    val musicWorkspace = remember(documentContext) { com.kiyori.runtime.player.MusicWorkspace.getInstance(documentContext) }
+                    LaunchedEffect(documentWorkspace) { documentWorkspace.prepareSettings() }
                     KiyoriMinusOnePage(
+                        favoriteCount = documentWorkspace.recent.count { it.favorite } + musicWorkspace.favorites.size,
+                        localHistoryCount = documentWorkspace.recent.count { !it.historyRemoved } + musicWorkspace.history.size,
+                        onOpenFavoritesDrawer = {
+                            latestOnStateChange(latestState.openHistoryDrawer(favorites = true))
+                        },
                         onOpenBookmarkDrawer = {
                             latestOnStateChange(latestState.openBookmarkDrawer())
                         },
@@ -380,6 +386,7 @@ internal fun KiyoriAppShell(
                             )
                         },
                     )
+                }
                 SoftwareHomePage.HOME ->
                     KiyoriSoftwareHomePage(
                         browserWindowCount = browserWindowCount,
@@ -930,6 +937,17 @@ internal fun KiyoriAppShell(
         )
 
         KiyoriHistoryDrawerHost(
+            favoritesOnly = state.historyDrawerFavorites,
+            onOpenMusic = { track ->
+                val music = com.kiyori.runtime.player.MusicWorkspace.getInstance(documentContext)
+                val player = com.kiyori.runtime.player.PlayerSession.getInstance(documentContext)
+                player.playMusic(music.requests(listOf(track)), repeat = player.music.value.repeat, volume = player.music.value.volume)
+                latestOnStateChange(latestState.closeHistoryDrawer().openExternalDestination(KiyoriShellExternalDestination.MUSIC))
+            },
+            onOpenDocument = { row ->
+                documentWorkspace.open(row.source, row.name, row.environment)
+                latestOnStateChange(latestState.closeHistoryDrawer())
+            },
             isVisible =
                 shouldPresentKiyoriHistoryDrawer(
                     isHistoryDrawerOpen = state.isHistoryDrawerOpen,

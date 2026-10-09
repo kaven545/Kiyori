@@ -1,6 +1,7 @@
 package com.kiyori.app.ai.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
@@ -255,7 +257,10 @@ internal fun KiyoriCollapsingSettingsHeader(
                 .fillMaxWidth()
                 .height(statusBarHeight + frame.contentHeightDp.dp)
                 .background(colors.pageBackground)
-                .clipToBounds(),
+                .clipToBounds()
+                // 顶栏必须是完整的命中层。仅设置 zIndex 只能覆盖绘制，空白处仍会把触摸
+                // 交给下方 LazyColumn，导致点击顶栏空白触发“我的账户”等设置行。
+                .pointerInput(Unit) { detectTapGestures(onTap = {}) },
     ) {
         if (navigationIconVisible) {
             IconButton(

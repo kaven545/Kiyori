@@ -107,7 +107,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                         containerColor = Color.Transparent, divider = {}) {
                         listOf(false, true).forEach { favoriteTab ->
                             Tab(favorites == favoriteTab, { favorites = favoriteTab }, text = {
-                                Text(if (favoriteTab) "收藏 ${workspace.recent.count { it.favorite }}" else "最近 ${workspace.recent.size}",
+                                Text(if (favoriteTab) "收藏 ${workspace.recent.count { it.favorite }}" else "最近 ${workspace.recent.count { !it.historyRemoved }}",
                                     maxLines = 1, style = MaterialTheme.typography.bodySmall,
                                     fontWeight = if (favorites == favoriteTab) FontWeight.SemiBold else FontWeight.Normal)
                             })

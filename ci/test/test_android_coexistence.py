@@ -18,9 +18,9 @@ class AndroidCoexistenceTest(unittest.TestCase):
             for provider in tree.findall('.//provider'):
                 authority = provider.get(ANDROID + 'authorities')
                 self.assertTrue(authority.startswith('${applicationId}.'), authority)
-        shortcuts = ET.parse(ROOT / 'apps/android/src/main/res/xml/shortcuts.xml')
-        for intent in shortcuts.findall('.//intent'):
-            self.assertEqual('@string/host_application_id', intent.get(ANDROID + 'targetPackage'))
+        manifest = ET.parse(ROOT / 'apps/android/src/main/AndroidManifest.xml')
+        self.assertFalse(any(node.get(ANDROID + 'name') == 'android.app.shortcuts'
+                             for node in manifest.findall('.//meta-data')))
         self.assertIn('resValue("string", "host_application_id", "com.kiyori.clone")', build)
         self.assertIn('applicationIdSuffix = ".clone"', build)
 

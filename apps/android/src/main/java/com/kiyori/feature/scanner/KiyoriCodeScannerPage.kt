@@ -81,6 +81,24 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
     var linearZoom by remember { mutableFloatStateOf(0f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
     var controlError by remember { mutableStateOf<String?>(null) }
+    var zoomRequest by remember { mutableLongStateOf(0L) }
+    var zoomDragging by remember { mutableStateOf(false) }
+    var zoomPreview by remember { mutableFloatStateOf(0f) }
+    val latestScanning by rememberUpdatedState(permission && resumed && result == null && !imageBusy && error == null)
+    fun observeZoom(current: Camera, future: com.google.common.util.concurrent.ListenableFuture<Void>) {
+        val request = ++zoomRequest
+        future.addListener({
+            if (camera === current && latestScanning && request == zoomRequest) {
+                try { future.get(); controlError = null }
+                catch (failure: Exception) {
+                    if (!scannerControlWasCancelled(failure)) {
+                        KiyoriLogger.e("CodeScanner", "缩放失败：${(failure.cause ?: failure).javaClass.simpleName}")
+                        controlError = "无法调整缩放，请重试"
+                    }
+                }
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
     fun scanAgain() { result = null; error = null; controlError = null; attempt++ }
     BackHandler(enabled = result != null) { scanAgain() }
     val preview = remember(context) { PreviewView(context).apply {
@@ -129,6 +147,8 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
     }
     DisposableEffect(camera, owner) {
         controlError = null
+        zoomRequest++
+        zoomDragging = false
         val info = camera?.cameraInfo
         val torchObserver = Observer<Int> { torch = it == TorchState.ON }
         val zoomObserver = Observer<ZoomState> { linearZoom = it.linearZoom; maxZoom = it.maxZoomRatio }
@@ -144,6 +164,7 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
     val scanning = permission && resumed && result == null && !imageBusy && error == null
     if (scanning) key(attempt) {
         CodeScannerCamera(context, preview, owner, onCamera = { camera = it },
+            onZoom = { current, ratio -> observeZoom(current, current.cameraControl.setZoomRatio(ratio)) },
             onResult = { if (!imageBusy && result == null) accept(it) }, onError = { error = it })
     }
     // 与全屏浏览器相同：页面背景延伸到物理边缘，顶栏和底部按钮留在系统安全区内。
@@ -210,17 +231,13 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                 controlError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (camera != null && maxZoom > 1f) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.ZoomIn, "缩放", Modifier.size(20.dp))
-                    Slider(linearZoom, { value ->
+                    Slider(if (zoomDragging) zoomPreview else linearZoom, { value ->
                         val current = camera ?: return@Slider
-                        val future = current.cameraControl.setLinearZoom(value)
-                        future.addListener({
-                            // CameraX 在离页/重绑定时取消旧命令；旧代际不能覆盖当前控件状态。
-                            if (camera === current && scanning) {
-                                try { future.get(); controlError = null }
-                                catch (_: Exception) { controlError = "无法调整缩放，请重试" }
-                            }
-                        }, ContextCompat.getMainExecutor(context))
-                    }, Modifier.weight(1f).padding(start = 12.dp), enabled = scanning)
+                        zoomDragging = true
+                        zoomPreview = value
+                        observeZoom(current, current.cameraControl.setLinearZoom(value.coerceIn(0f, 1f)))
+                    }, Modifier.weight(1f).padding(start = 12.dp), enabled = scanning,
+                        onValueChangeFinished = { zoomDragging = false })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = {

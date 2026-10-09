@@ -57,6 +57,7 @@ import com.kiyori.ui.common.icons.KiyoriActionIcons
 
 internal enum class KiyoriMinusOneDataAction {
     NONE,
+    OPEN_FAVORITES_DRAWER,
     OPEN_BOOKMARK_DRAWER,
     OPEN_HISTORY_DRAWER,
     OPEN_DOWNLOAD_DRAWER,
@@ -83,6 +84,7 @@ internal val kiyoriMinusOneDataItems =
             count = 0,
             icon = Icons.Default.Favorite,
             tone = WebSessionBrowserMenuTone.ADD_BOOKMARK,
+            action = KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER,
         ),
         KiyoriMinusOneDataItem(
             title = "书签",
@@ -153,6 +155,9 @@ internal val kiyoriMinusOneQuickTools =
 
 @Composable
 internal fun KiyoriMinusOnePage(
+    favoriteCount: Int,
+    localHistoryCount: Int,
+    onOpenFavoritesDrawer: () -> Unit,
     onOpenBookmarkDrawer: () -> Unit,
     onOpenHistoryDrawer: () -> Unit,
     onOpenDownloadDrawer: () -> Unit,
@@ -179,7 +184,12 @@ internal fun KiyoriMinusOnePage(
         ) {
             KiyoriMinusOneDataSection(
                 bookmarkCount = bookmarks.count { bookmark -> !bookmark.secret },
-                historyCount = history.size,
+                historyCount = history.count { it.category in setOf(
+                    com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory.WEB,
+                    com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory.VIDEO,
+                ) } + localHistoryCount,
+                favoriteCount = favoriteCount,
+                onOpenFavoritesDrawer = onOpenFavoritesDrawer,
                 downloadCount = downloadTasks.size,
                 onOpenBookmarkDrawer = onOpenBookmarkDrawer,
                 onOpenHistoryDrawer = onOpenHistoryDrawer,
@@ -221,6 +231,8 @@ private fun KiyoriMinusOneTopBar(onClose: () -> Unit) {
 
 @Composable
 private fun KiyoriMinusOneDataSection(
+    favoriteCount: Int,
+    onOpenFavoritesDrawer: () -> Unit,
     bookmarkCount: Int,
     historyCount: Int,
     downloadCount: Int,
@@ -261,6 +273,7 @@ private fun KiyoriMinusOneDataSection(
                             .clickable {
                                 when (item.action) {
                                     KiyoriMinusOneDataAction.NONE -> Unit
+                                    KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> onOpenFavoritesDrawer()
                                     KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER ->
                                         onOpenBookmarkDrawer()
                                     KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER ->
@@ -297,6 +310,7 @@ private fun KiyoriMinusOneDataSection(
                         Text(
                             text =
                                 when (item.action) {
+                                    KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> favoriteCount.toString()
                                     KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER -> bookmarkCount.toString()
                                     KiyoriMinusOneDataAction.OPEN_HISTORY_DRAWER -> historyCount.toString()
                                     KiyoriMinusOneDataAction.OPEN_DOWNLOAD_DRAWER -> downloadCount.toString()

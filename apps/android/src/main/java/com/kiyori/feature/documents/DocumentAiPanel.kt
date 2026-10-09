@@ -60,7 +60,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
             Text(if (novelReading) "阅读 AI 助手" else "文档 AI", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
             DocumentIconButton("关闭 AI 面板", Icons.Outlined.Close, onClick = onClose)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (novelReading) 6.dp else 12.dp)) {
             Text(if (novelReading) "理解当前选段、梳理人物和情节；发送前可以核对引用的原文。" else "围绕当前内容提问，或生成可审阅的修改建议。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (document.editable && !novelReading) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!revise, { revise = false }, label = { Text("问答") }, enabled = !workspace.aiBusy)
@@ -105,7 +105,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
             if (text.length > DOCUMENT_AI_LIMIT) Text("超过 $DOCUMENT_AI_LIMIT 字符，请使用较短选区或章节。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             if (rangeKind == "选区" && range == null) Text(if (novelReading) "请先从当前片段选择原文。" else "先返回编辑区选择文字，再打开 AI。", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(instruction, { instruction = it }, Modifier.fillMaxWidth(), label = { Text(if (revise) "描述希望如何修改" else "输入问题") },
-                minLines = 3, maxLines = 6, enabled = !workspace.aiBusy)
+                minLines = if (novelReading) 2 else 3, maxLines = 6, enabled = !workspace.aiBusy)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(if (novelReading) listOf("概括所选内容，不猜测后续情节", "梳理人物关系并引用依据", "解释难懂的句子", "整理时间线", "提出三个阅读问题") else if (revise) listOf("润色表达", "修正错误", "补充注释") else listOf("总结要点", "解释内容", "检查问题")) { value ->
                 SuggestionChip(onClick = { instruction = value }, label = { Text(value) }, enabled = !workspace.aiBusy)
             } }
@@ -151,7 +151,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
             Spacer(Modifier.height(12.dp))
         }
         Surface(shadowElevation = 2.dp) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.End) {
                 if (workspace.aiBusy) OutlinedButton(onClick = workspace::cancelAi) { Text("取消请求") }
                 else Button(onClick = { workspace.askAi(instruction, revise, text, if (rangeKind == "选区" && !novelReading) range else null,
                     DocumentAiSource(document.id, document.revision, document.name,

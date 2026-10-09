@@ -45,7 +45,7 @@ internal data class WorkspaceDocument(
 }
 
 internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false,
-    val character: Int? = null)
+    val character: Int? = null, val historyRemoved: Boolean = false)
 internal enum class DocumentReadingCoordinate { CHARACTER, PIXEL }
 internal data class DocumentReadingTarget(val sequence: Long, val section: Int, val offset: Int,
     val coordinate: DocumentReadingCoordinate = DocumentReadingCoordinate.CHARACTER)
@@ -186,7 +186,7 @@ internal class DocumentWorkspace internal constructor(
                     DocumentNovelStyle.fromJson(state.optJSONObject("novelStyle")))
                 val rows = state.optJSONArray("recent") ?: JSONArray()
                 recent = (0 until minOf(rows.length(), 20)).map { index -> rows.getJSONObject(index).let {
-                    RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0), it.optBoolean("favorite", false), it.optInt("character", -1).takeIf { value -> value >= 0 })
+                    RecentDocument(it.getString("name"), it.getString("source"), it.optString("environment").takeIf(String::isNotBlank), it.optInt("section", 0).coerceAtLeast(0), it.optInt("offset", 0).coerceAtLeast(0), it.optBoolean("favorite", false), it.optInt("character", -1).takeIf { value -> value >= 0 }, it.optBoolean("historyRemoved", false))
                 } }
                 val savedBookmarks = state.optJSONArray("bookmarks") ?: JSONArray()
                 bookmarks = (0 until minOf(savedBookmarks.length(), 100)).map { savedBookmarks.getJSONObject(it).let { row ->
@@ -460,7 +460,11 @@ internal class DocumentWorkspace internal constructor(
     fun open(source: String, name: String? = null, environment: String? = null, forceText: Boolean = false) {
         if (!visible) show() else prepareSettings()
         if (busy) { error = "请等待当前文档操作完成"; return }
-        if (document?.source == source && document?.environment == environment) { presentationRequest = ++presentationSequence; return }
+        if (document?.source == source && document?.environment == environment) {
+            rememberRecent(document!!)
+            presentationRequest = ++presentationSequence
+            return
+        }
         if (operationInProgress) return
         if (needsRecovery) { error = "当前文档有未保存修改或保存结果待确认，请先处理或明确关闭当前文档"; return }
         val resumed = parked.firstOrNull { it.document.source == source && it.document.environment == environment }
@@ -1043,6 +1047,7 @@ internal class DocumentWorkspace internal constructor(
     fun toggleFavorite(row: RecentDocument) {
         if (!settingsReady) return
         recent = recent.map { if (it.source == row.source && it.environment == row.environment) it.copy(favorite = !it.favorite) else it }
+            .filterNot { it.historyRemoved && !it.favorite }
         persistState()
     }
 
@@ -1050,6 +1055,7 @@ internal class DocumentWorkspace internal constructor(
         if (!settingsReady) return
         val identities = rows.map { it.recordKey() }.toSet()
         recent = recent.map { if (it.recordKey() in identities) it.copy(favorite = favorite) else it }
+            .filterNot { it.historyRemoved && !it.favorite }
         persistState()
     }
 
@@ -1065,7 +1071,18 @@ internal class DocumentWorkspace internal constructor(
         persistState()
     }
 
-    fun clearRecent() { if (!settingsReady) return; recent = recent.filter { it.favorite }; persistState() }
+    fun clearRecent() { if (!settingsReady) return; removeHistoryRecords(recent) }
+
+    /** 负一屏删除访问记录不撤销收藏；仍用同一条资料保存进度，下一次打开重新加入历史。 */
+    fun removeHistoryRecords(rows: List<RecentDocument>) {
+        if (!settingsReady) return
+        val identities = rows.map { it.source to it.environment }.toSet()
+        recent = recent.mapNotNull { row ->
+            if ((row.source to row.environment) !in identities) row
+            else if (row.favorite) row.copy(historyRemoved = true) else null
+        }
+        persistState()
+    }
 
     fun addBookmark() {
         val current = document ?: return
@@ -1122,7 +1139,7 @@ internal class DocumentWorkspace internal constructor(
                 put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty())
                     .put("section", it.section).put("offset", it.offset).put("character", it.character ?: -1))
             } }).put("recent", JSONArray().apply {
-            recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("favorite", it.favorite).put("character", it.character ?: -1)) }
+            recent.forEach { put(JSONObject().put("name", it.name).put("source", it.source).put("environment", it.environment.orEmpty()).put("section", it.section).put("offset", it.offset).put("favorite", it.favorite).put("character", it.character ?: -1).put("historyRemoved", it.historyRemoved)) }
         }).put("editorFontSize", editorPreferences.fontSize).put("lineNumbers", editorPreferences.lineNumbers).put("symbolBar", editorPreferences.symbolBar)
             .put("lineSpacing", editorPreferences.lineSpacing.toDouble()).put("readingWidth", editorPreferences.readingWidth)
             .put("paperTheme", editorPreferences.paper.name).put("readingMargin", editorPreferences.readingMargin)

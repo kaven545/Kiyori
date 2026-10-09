@@ -75,6 +75,7 @@ data class KiyoriShellState(
     val isAiDrawerOpen: Boolean = false,
     val isBookmarkDrawerOpen: Boolean = false,
     val isHistoryDrawerOpen: Boolean = false,
+    val historyDrawerFavorites: Boolean = false,
     val isDownloadDrawerOpen: Boolean = false,
     val toolboxReturnToAi: Boolean = false,
     val toolboxSearching: Boolean = false,
@@ -425,13 +426,14 @@ data class KiyoriShellState(
 
     fun closeBookmarkDrawer(): KiyoriShellState = copy(isBookmarkDrawerOpen = false)
 
-    fun openHistoryDrawer(): KiyoriShellState =
+    fun openHistoryDrawer(favorites: Boolean = false): KiyoriShellState =
         copy(
             child = null,
             settingsNavigation = null,
             isAiDrawerOpen = false,
             isBookmarkDrawerOpen = false,
             isHistoryDrawerOpen = true,
+            historyDrawerFavorites = favorites,
             isDownloadDrawerOpen = false,
         )
 
@@ -546,10 +548,12 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         fileHomePage.orEmpty(),
         musicVisible,
         musicSessionOpen,
+        historyDrawerFavorites,
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
     KiyoriShellState(
+        historyDrawerFavorites = values.getOrNull(25) as? Boolean ?: false,
         musicVisible = values.getOrNull(23) as? Boolean ?: false,
         musicSessionOpen = values.getOrNull(24) as? Boolean ?: false,
         toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,

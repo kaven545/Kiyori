@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -121,6 +122,15 @@ internal fun WebSessionHistorySheet(
     onDeleteHistory: (WebSessionHistoryCategory?, Long?) -> Unit,
     onDeleteHistoryEntries: (Set<WebSessionHistoryEntryKey>) -> Unit,
     modifier: Modifier = Modifier,
+    title: String? = null,
+    filters: List<WebSessionHistoryFilter> = WebSessionHistoryFilter.entries,
+    filterLabels: Map<WebSessionHistoryFilter, String> = emptyMap(),
+    entryDescriptions: Map<String, String> = emptyMap(),
+    onCustomEntryAction: ((WebSessionHistoryEntry) -> Unit)? = null,
+    deleteBySelectionOnly: Boolean = false,
+    removalLabel: String? = null,
+    removalMessage: String? = null,
+    statusContent: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val linkCopiedMessage = stringResource(R.string.web_session_history_link_copied)
@@ -137,10 +147,18 @@ internal fun WebSessionHistorySheet(
     var batchMode by rememberSaveable { mutableStateOf(false) }
     var selectedEntryKeys by remember { mutableStateOf(emptySet<WebSessionHistoryEntryKey>()) }
     // 搜索范围改变立即撤下旧结果，后台排序被取消后不能把旧条目重新变成可操作目标。
-    val presentation by key(ReferentialKey(entries), selectedFilter, query) {
+    val presentation by key(ReferentialKey(entries), selectedFilter, query, entryDescriptions) {
         produceState<HistoryPresentation?>(null) {
             value = withContext(Dispatchers.Default) {
-                val filtered = filterWebSessionHistoryEntries(entries, selectedFilter, query) { ensureActive() }
+                val filtered = filterWebSessionHistoryEntries(entries, selectedFilter,
+                    if (entryDescriptions.isEmpty()) query else "") { ensureActive() }.let { rows ->
+                    if (entryDescriptions.isEmpty() || query.isBlank()) rows else rows.filter { entry ->
+                        ensureActive()
+                        entry.title.contains(query.trim(), true) ||
+                            (entryDescriptions[entry.url] ?: entry.url).contains(query.trim(), true) ||
+                            entry.sourcePageUrl.contains(query.trim(), true)
+                    }
+                }
                 val counts = mutableMapOf<WebSessionHistoryCategory, Int>()
                 val allKeys = HashSet<WebSessionHistoryEntryKey>(entries.size)
                 entries.forEachIndexed { index, entry ->
@@ -209,9 +227,9 @@ internal fun WebSessionHistorySheet(
                         selectedEntryKeys.size,
                     )
                 } else {
-                    stringResource(R.string.web_session_history_title)
+                    title ?: stringResource(R.string.web_session_history_title)
                 },
-            leadingIcon = KiyoriActionIcons.history,
+            leadingIcon = if (title == "收藏") Icons.Filled.Favorite else KiyoriActionIcons.history,
             tone = WebSessionBrowserMenuTone.HISTORY,
             keepActionsWithTitle = true,
             navigationIcon =
@@ -252,7 +270,7 @@ internal fun WebSessionHistorySheet(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     WebSessionHeaderOutlinedActionButton(
-                        title = stringResource(R.string.web_session_history_delete),
+                        title = removalLabel ?: stringResource(R.string.web_session_history_delete),
                         enabled = presentation != null && selectedEntryKeys.any(filteredEntryKeys::contains),
                         tone = KiyoriSemanticTone.RED,
                         onClick = {
@@ -264,21 +282,32 @@ internal fun WebSessionHistorySheet(
                         },
                     )
                 } else {
+                    if (deleteBySelectionOnly) {
+                        WebSessionHeaderOutlinedActionButton(title = "选择", enabled = filteredEntryKeys.isNotEmpty(),
+                            onClick = { batchMode = true; selectedEntryKeys = emptySet() })
+                        Spacer(Modifier.width(6.dp))
+                    }
                     WebSessionHeaderOutlinedActionButton(
-                        title = stringResource(R.string.web_session_history_delete),
-                        enabled = selectedCategoryCount > 0,
+                        title = removalLabel ?: stringResource(R.string.web_session_history_delete),
+                        enabled = if (deleteBySelectionOnly) filteredEntryKeys.isNotEmpty() else selectedCategoryCount > 0,
                         tone = KiyoriSemanticTone.RED,
-                        onClick = { showDeleteRangeSheet = true },
+                        onClick = {
+                            if (deleteBySelectionOnly) {
+                                deleteRequest = HistoryDeleteRequest(null, filteredEntryKeys)
+                            } else showDeleteRangeSheet = true
+                        },
                     )
                 }
             },
         )
 
+        statusContent?.invoke()
         HistorySearchField(
             value = query,
             onValueChange = { query = it },
             onClear = { query = "" },
             modifier = Modifier.padding(horizontal = 12.dp),
+            hint = title?.let { "搜索$it" },
         )
 
         Row(
@@ -289,9 +318,9 @@ internal fun WebSessionHistorySheet(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            WebSessionHistoryFilter.entries.forEach { filter ->
+            filters.forEach { filter ->
                 HistoryFilterChip(
-                    label = historyFilterLabel(filter),
+                    label = filterLabels[filter] ?: historyFilterLabel(filter),
                     count = if (filter.category == null) entries.size else presentation?.counts?.get(filter.category) ?: 0,
                     selected = selectedFilter == filter,
                     onClick = { selectedFilter = filter },
@@ -314,7 +343,7 @@ internal fun WebSessionHistorySheet(
                 Text(
                     text =
                         if (entries.isEmpty()) {
-                            stringResource(R.string.web_session_history_empty)
+                            title?.let { "暂无${it}记录" } ?: stringResource(R.string.web_session_history_empty)
                         } else {
                             stringResource(R.string.web_session_history_empty_filter)
                         },
@@ -343,6 +372,8 @@ internal fun WebSessionHistorySheet(
                 ) { entry ->
                     HistoryEntryRow(
                         entry = entry,
+                        description = entryDescriptions[entry.url],
+                        categoryLabel = filters.firstOrNull { it.category == entry.category }?.let(filterLabels::get),
                         batchMode = batchMode,
                         selected = entry.entryKey() in selectedEntryKeys,
                         onClick = {
@@ -358,14 +389,13 @@ internal fun WebSessionHistorySheet(
                                 onOpenEntry(entry)
                             }
                         },
-                        onLongClick =
-                            entry.actionKind()?.let {
-                                {
-                                    if (!batchMode) {
-                                        actionEntry = entry
-                                    }
-                                }
-                            },
+                        onLongClick = {
+                            if (!batchMode) {
+                                if (onCustomEntryAction != null && entry.url in entryDescriptions) onCustomEntryAction(entry)
+                                else if (entry.actionKind() != null) actionEntry = entry
+                                else enterBatchMode(entry)
+                            }
+                        },
                     )
                 }
             }
@@ -477,6 +507,8 @@ internal fun WebSessionHistorySheet(
 
     deleteRequest?.let { request ->
         WebSessionHistoryDeleteConfirmationDialog(
+            titleOverride = removalLabel,
+            messageOverride = removalMessage,
             entryTitle = request.entryTitle,
             selectedCount = request.entryKeys.size,
             onDismiss = { deleteRequest = null },
@@ -497,10 +529,11 @@ private fun HistorySearchField(
     onValueChange: (String) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    hint: String? = null,
 ) {
     KiyoriSearchField(
         value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(stringResource(R.string.web_session_history_search_hint)) },
+        placeholder = { Text(hint ?: stringResource(R.string.web_session_history_search_hint)) },
         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
         trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
             Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))
@@ -550,6 +583,8 @@ private fun HistoryEntryRow(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    description: String? = null,
+    categoryLabel: String? = null,
 ) {
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
     Surface(
@@ -591,7 +626,7 @@ private fun HistoryEntryRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = entry.url,
+                    text = description ?: entry.url,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.5.sp,
                     maxLines = 1,
@@ -602,7 +637,7 @@ private fun HistoryEntryRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = historyEntryKindLabel(entry),
+                        text = categoryLabel ?: historyEntryKindLabel(entry),
                         color = historyCategoryTone(entry.category).resolveColors().icon,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -618,7 +653,7 @@ private fun HistoryEntryRow(
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    Text(
+                    if (entry.visitedAt > 0) Text(
                         text = dateFormat.format(Date(entry.visitedAt)),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 9.5.sp,

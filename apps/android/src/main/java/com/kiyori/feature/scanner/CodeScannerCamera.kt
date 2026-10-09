@@ -33,10 +33,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal fun CodeScannerCamera(
     context: Context, view: PreviewView, lifecycleOwner: LifecycleOwner,
     onCamera: (Camera?) -> Unit, onResult: (CodeScannerResult) -> Unit, onError: (String) -> Unit,
+    onZoom: (Camera, Float) -> Unit,
 ) {
     val latestResult = rememberUpdatedState(onResult)
     val latestError = rememberUpdatedState(onError)
     val latestCamera = rememberUpdatedState(onCamera)
+    val latestZoom = rememberUpdatedState(onZoom)
     DisposableEffect(view, lifecycleOwner) {
         val alive = AtomicBoolean(true)
         val published = AtomicBoolean(false)
@@ -93,7 +95,7 @@ internal fun CodeScannerCamera(
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 val current = camera ?: return false
                 val zoom = current.cameraInfo.zoomState.value ?: return false
-                current.cameraControl.setZoomRatio((zoom.zoomRatio * detector.scaleFactor).coerceIn(zoom.minZoomRatio, zoom.maxZoomRatio))
+                latestZoom.value(current, (zoom.zoomRatio * detector.scaleFactor).coerceIn(zoom.minZoomRatio, zoom.maxZoomRatio))
                 return true
             }
         })

@@ -21,6 +21,19 @@ import org.mockito.kotlin.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentWorkspaceTest {
+    @Test fun `removing history preserves favorites and persists its independent visibility`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        workspace.toggleFavorite(workspace.recent.single())
+        workspace.removeHistoryRecords(workspace.recent)
+        scheduler.runCurrent()
+        val restored = workspace(); restored.show(); scheduler.runCurrent()
+        assertTrue(restored.recent.single().favorite)
+        assertTrue(restored.recent.single().historyRemoved)
+        assertTrue(projectDocumentRecords(restored.recent, "", false, DocumentListFilter.ALL, DocumentListSort.RECENT).isEmpty())
+        assertEquals(1, projectDocumentRecords(restored.recent, "", true, DocumentListFilter.ALL, DocumentListSort.RECENT).size)
+        restored.toggleFavorite(restored.recent.single())
+        assertTrue(restored.recent.isEmpty())
+    }
     private val scheduler = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(scheduler)
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)

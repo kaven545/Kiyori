@@ -41,7 +41,7 @@ internal fun projectDocumentRecords(records: List<RecentDocument>, query: String
     filter: DocumentListFilter, sort: DocumentListSort, source: DocumentListSource = DocumentListSource.ALL,
     reverse: Boolean = false): List<RecentDocument> {
     val matched = records.filter {
-        (!favorites || it.favorite) && it.name.contains(query.trim(), ignoreCase = true) &&
+        (if (favorites) it.favorite else !it.historyRemoved) && it.name.contains(query.trim(), ignoreCase = true) &&
             filter.matches(DocumentKind.detect(it.name)) && source.matches(it)
     }
     val ordered = when (sort) {

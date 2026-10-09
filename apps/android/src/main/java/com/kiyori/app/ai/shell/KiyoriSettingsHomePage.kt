@@ -270,9 +270,9 @@ internal fun KiyoriSettingsHomePage(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索设置", onOpenSearch)
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", onOpenScanner)
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "更新", {})
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索设置", KiyoriSettingsHomeIconPalette.BROWSER, onOpenSearch)
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", KiyoriSettingsHomeIconPalette.FILE_MANAGER, onOpenScanner)
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "更新", KiyoriSettingsHomeIconPalette.AD_BLOCKER, {})
                     KiyoriSettingsThemeShortcut(
                         effectiveDarkTheme = effectiveDarkTheme,
                         selectedQuickTheme = selectedQuickTheme,
@@ -424,6 +424,7 @@ private val KiyoriSettingsQuickTheme.icon: ImageVector
 private fun KiyoriSettingsHeaderAction(
     iconResId: Int,
     contentDescription: String,
+    palette: KiyoriSettingsHomeIconPalette,
     onClick: (() -> Unit)? = null,
 ) {
     val interactionModifier =
@@ -439,7 +440,7 @@ private fun KiyoriSettingsHeaderAction(
         Icon(
             painter = painterResource(iconResId),
             contentDescription = contentDescription,
-            tint = LocalKiyoriSettingsColors.current.secondaryText,
+            tint = palette.resolveSettingsHomeIconColors().icon,
             modifier = Modifier.size(22.dp),
         )
     }

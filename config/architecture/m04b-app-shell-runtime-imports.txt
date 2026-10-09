@@ -23,7 +23,6 @@ com.kiyori.app.ai.shell.KiyoriBrowserSettingsPage
 com.kiyori.app.ai.shell.KiyoriDownloadDrawerHost
 com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage
 com.kiyori.app.ai.shell.KiyoriFileManagerSettingsPage
-com.kiyori.app.ai.shell.KiyoriHistoryDrawerHost
 com.kiyori.app.ai.shell.KiyoriMinusOnePage
 com.kiyori.app.ai.shell.KiyoriMoreFeaturesSettingsPage
 com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage

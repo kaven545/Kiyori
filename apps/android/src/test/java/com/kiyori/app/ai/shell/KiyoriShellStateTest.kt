@@ -1,5 +1,8 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.app.shell.shouldComposeKiyoriHistoryDrawer
+import com.kiyori.app.shell.shouldDismissKiyoriHistoryDrawerAfterEntryOpen
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.ui.unit.LayoutDirection

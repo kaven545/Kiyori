@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -306,22 +307,21 @@ private fun DocumentNovelDirectoryHandle(list: LazyListState, entries: List<Docu
 
 @Composable
 internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: () -> Unit, onSearch: () -> Unit, onVoice: () -> Unit,
-    onWorkbenchSettings: () -> Unit, onDismiss: () -> Unit) {
+    onWorkbenchSettings: () -> Unit, onDismiss: () -> Unit, group: String?, onGroupChange: (String?) -> Unit) {
     val prefs = workspace.editorPreferences
     val style = prefs.novel
-    var group by rememberSaveable { mutableStateOf<String?>(null) }
     fun change(value: DocumentNovelStyle) = workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = value))
-    fun back() { workspace.cancelEditorPreferencePreview(); group = null }
-    BackHandler(group != null) { back() }
+    fun back() { workspace.cancelEditorPreferencePreview(); onGroupChange(null) }
     DisposableEffect(workspace) { onDispose { workspace.cancelEditorPreferencePreview() } }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             if (group != null) DocumentIconButton("返回阅读设置", Icons.AutoMirrored.Outlined.ArrowBack) { back() }
             Text(group ?: "阅读设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             DocumentIconButton("返回阅读", Icons.Outlined.Close, onClick = onDismiss)
         }
         if (group == null) {
-        ListItem(headlineContent = { Text("界面与排版") },
+        DocumentReaderSettingRow(headlineContent = { Text("界面与排版") },
             supportingContent = { Text("字体、行段距、左右边距、纸色和翻页动画") },
             leadingContent = { Icon(Icons.Outlined.FormatSize, null) },
             modifier = Modifier.clickable { onAppearance() })
@@ -329,15 +329,15 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
         listOf("手势与翻页" to "点击区域、方向、滑动灵敏度", "屏幕与系统栏" to "亮度、常亮、状态栏与导航栏",
             "排版与阅读信息" to "对齐、信息行和进度范围", "选择与图片" to "长按选字、书内图片缩放",
             "输入设备" to "音量键、方向键与翻页键").forEach { (title, subtitle) ->
-            ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) },
-                trailingContent = { Icon(Icons.Outlined.ChevronRight, null) }, modifier = Modifier.clickable { group = title })
+            DocumentReaderSettingRow(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) },
+                trailingContent = { Icon(Icons.Outlined.ChevronRight, null) }, modifier = Modifier.clickable { onGroupChange(title) })
         }
         HorizontalDivider()
-        ListItem(headlineContent = { Text("搜索全书") }, leadingContent = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.clickable(onClick = onSearch))
-        ListItem(headlineContent = { Text("语音引擎设置") }, leadingContent = { Icon(Icons.Outlined.RecordVoiceOver, null) },
-            modifier = Modifier.clickable { onDismiss(); onVoice() })
-        ListItem(headlineContent = { Text("工作台设置") }, leadingContent = { Icon(Icons.Outlined.Settings, null) },
-            modifier = Modifier.clickable { onDismiss(); onWorkbenchSettings() })
+        DocumentReaderSettingRow(headlineContent = { Text("搜索全书") }, leadingContent = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.clickable(onClick = onSearch))
+        DocumentReaderSettingRow(headlineContent = { Text("语音引擎设置") }, leadingContent = { Icon(Icons.Outlined.RecordVoiceOver, null) },
+            modifier = Modifier.clickable(onClick = onVoice))
+        DocumentReaderSettingRow(headlineContent = { Text("工作台设置") }, leadingContent = { Icon(Icons.Outlined.Settings, null) },
+            modifier = Modifier.clickable(onClick = onWorkbenchSettings))
         } else {
             Column(Modifier.padding(horizontal = 16.dp)) {
                 when (group) {
@@ -372,7 +372,7 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
                             workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = it))
                         }
                         DocumentNovelSwitch("底部阅读信息", "收起菜单后显示章节和进度", style.showInfo) { change(style.copy(showInfo = it)) }
-                        Text("进度条范围", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                        Text("进度条范围", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge)
                         DocumentNovelChoice("当前章节", !style.bookProgress) { change(style.copy(bookProgress = false)) }
                         DocumentNovelChoice("全书字符进度", style.bookProgress) { change(style.copy(bookProgress = true)) }
                         Text("进度按正文字符计算；字号改变不会让全书进度重新分页。", style = MaterialTheme.typography.bodySmall)
@@ -390,11 +390,12 @@ internal fun DocumentNovelSettings(workspace: DocumentWorkspace, onAppearance: (
             }
         }
     }
+    }
 }
 
 @Composable
 internal fun DocumentNovelSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(headlineContent = { Text(title) }, supportingContent = { Text(subtitle) },
+    DocumentReaderSettingRow(headlineContent = { Text(title) }, supportingContent = subtitle.takeIf { it.isNotBlank() }?.let { { Text(it) } },
         modifier = Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange),
         trailingContent = { Switch(checked, onCheckedChange = null) })
 }
@@ -408,7 +409,8 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
     val anchor = documentNarrationAnchor(state, document.section, document.readingCharacter ?: 0)
     val index = documentChapterAt(chapters, anchor.first, anchor.second)
     val prefs = workspace.editorPreferences.novel
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("朗读", style = MaterialTheme.typography.titleMedium)
@@ -455,12 +457,12 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
         }
         Text("语速与播放选项用于后续合成的句子；收起面板会继续朗读。", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ListItem(headlineContent = { Text("快节奏播放") }, supportingContent = { Text(if (state.http)
+        DocumentReaderSettingRow(headlineContent = { Text("快节奏播放") }, supportingContent = { Text(if (state.http)
             "跳过音频中的静音和长停顿" else "适用于 HTTP 语音；系统 TTS 使用引擎自身停顿") },
             trailingContent = { Switch(prefs.narrationSkipSilence, {
                 workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = prefs.copy(narrationSkipSilence = it)))
             }, enabled = state.http) })
-        ListItem(headlineContent = { Text("流式播放") }, supportingContent = { Text(if (state.streamingSupported)
+        DocumentReaderSettingRow(headlineContent = { Text("流式播放") }, supportingContent = { Text(if (state.streamingSupported)
             "边接收边播放；需要稳定网络和可流式解码的音频" else "需要直接返回音频的 HTTP 配置；响应处理链不支持") },
             trailingContent = { Switch(prefs.narrationStreaming, {
                 workspace.updateEditorPreferences(workspace.editorPreferences.copy(novel = prefs.copy(narrationStreaming = it)))
@@ -478,5 +480,6 @@ internal fun DocumentNovelNarrationDrawer(workspace: DocumentWorkspace, sections
             TextButton(onDismiss) { Text("返回阅读") }
             TextButton(onSettings) { Text("朗读设置") }
         }
+    }
     }
 }

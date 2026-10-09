@@ -1,5 +1,46 @@
 schema_version = 1
 
+# 跨文档/音乐/浏览器的数据抽屉只做 Shell 装配，不持久化资料或接管领域运行时。
+# 精确到文件和依赖；不扩大整个 app 或 AI UI 的历史实现访问权限。
+[[ownership]]
+id = "kiyori-personal-data-host"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt"
+owner = "kiyori-personal-data-composition"
+sync_zone = "C"
+phase = "personal-data"
+allowed_import_roots = [
+  "com.ai.assistance.operit.core.tools.defaultTool.websession.browser",
+  "com.kiyori.feature.browser.WebSessionHistorySheet",
+  "com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer",
+  "com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout",
+  "com.kiyori.feature.documents.DocumentWorkspace",
+  "com.kiyori.feature.documents.RecentDocument",
+  "com.kiyori.runtime.browser.browser.BrowserHistoryMediaLaunchMode",
+  "com.kiyori.runtime.browser.browser.WebSessionHistoryStore",
+  "com.kiyori.runtime.browser.browser.playHistoryMedia",
+  "com.kiyori.runtime.player.MusicTrack",
+  "com.kiyori.runtime.player.MusicWorkspace",
+  "com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools",
+  "com.kiyori.platform.logging.KiyoriLogger",
+]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-personal-data-projection"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriPersonalDataProjection.kt"
+owner = "kiyori-personal-data-composition"
+sync_zone = "C"
+phase = "personal-data"
+allowed_import_roots = [
+  "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory",
+  "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntry",
+  "com.kiyori.feature.documents.RecentDocument",
+  "com.kiyori.runtime.player.MusicTrack",
+]
+forbidden_import_roots = ["android", "androidx", "com.kiyori.data"]
+forbid_inherited_runtime = false
+
 [[ownership]]
 id = "kiyori-native-code-search"
 path = "apps/android/src/main/java/com/kiyori/platform/search/**"

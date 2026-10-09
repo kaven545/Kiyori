@@ -53,7 +53,7 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
     }
     DisposableEffect(workspace) { onDispose { workspace.cancelEditorPreferencePreview() } }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
         // ReadStyleDialog 的首行入口；窄窗可水平滚动，不能压缩文字或让触摸目标相互重叠。
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -227,7 +227,7 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     // 主面板的短标签维持紧凑行；设置中的长标签和大字体不能被固定 44dp 截成半句。
-    val separateLabel = label.length > 3 || maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f
+    val separateLabel = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f
     Column {
     if (separateLabel) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -235,7 +235,7 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!separateLabel) {
-            Text(label, Modifier.width(44.dp), fontSize = 14.sp, maxLines = 1)
+            Text(label, Modifier.width(if (label.length > 3) 100.dp else 44.dp), fontSize = 14.sp, maxLines = 1)
         }
         IconButton({ set(value - 1, false) }, enabled = value > bounds.first, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Outlined.Remove, "减小$label", modifier = Modifier.size(18.dp))
@@ -255,7 +255,7 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
 
 @Composable
 internal fun DocumentNovelChoice(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 40.dp).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         RadioButton(selected, onClick = null)
         Text(label, Modifier.padding(start = 8.dp))

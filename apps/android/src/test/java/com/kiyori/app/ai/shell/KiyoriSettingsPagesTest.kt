@@ -1407,7 +1407,7 @@ class KiyoriSettingsPagesTest {
         assertEquals(
             listOf("收藏"),
             kiyoriMinusOneDataItems
-                .filter { item -> item.action == KiyoriMinusOneDataAction.NONE }
+                .filter { item -> item.action == KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER }
                 .map(KiyoriMinusOneDataItem::title),
         )
         assertEquals(

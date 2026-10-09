@@ -1,5 +1,11 @@
 # 架构边界控制面
 
+2026-10-09 个人数据抽屉：文档/音乐/浏览器聚合从 AI UI 移至产品 Shell 的独立装配文件，
+为 Host 与纯投影分别登记精确文件、依赖和无持久化职责，撤销旧 Host 的三条继承依赖。
+原 `DocumentWorkspace`、`MusicWorkspace`、`PlayerSession` 和浏览器 store 仍为唯一 owner。
+Manifest 仅移除 launcher 静态快捷项，Shell 增加可恢复的收藏显示模式和原领域打开回调；
+核对这些差异后更新对应 hash/import 快照及脱敏日志消费者，不扩大包级访问权限。
+
 2026-10-09 第二轮目录整理：脚本指南随实现迁入 `com/kiyori/runtime/tools/javascript`，
 同步精确生命周期消费者路径；Java 模板的三个包声明与三个 Gradle 身份改为 Kiyori，
 `com.operit.` 字符串快照 19 → 13。稳定组件、JNI/AIDL、数据及真实扩展身份未改变；
