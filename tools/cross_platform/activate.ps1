@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$EnvironmentRoot = 'D:\01_Environment',
+    [string]$EnvironmentRoot = $(if ($env:KIYORI_ENVIRONMENT_ROOT) { $env:KIYORI_ENVIRONMENT_ROOT } else { 'D:\01_Environment' }),
     [ValidateSet('Shared', 'Android', 'Windows')][string]$Platform = 'Shared'
 )
 
@@ -27,7 +27,8 @@ $selectedDirectories += Join-Path $cmakeRoot 'bin'
 $requiredFiles += $env:KIYORI_CMAKE
 
 if ($Platform -eq 'Android') {
-    $javaRoot = Join-Path $EnvironmentRoot "Toolchains\Java\$($contract.jdk.directory)"
+    $javaRoot = & (Join-Path $PSScriptRoot 'select_gradle_jdk.ps1') -EnvironmentRoot $EnvironmentRoot -ManagedOnly
+    if ($LASTEXITCODE -ne 0 -or -not $javaRoot) { throw 'Pinned Android JDK selection failed.' }
     $commandLineBin = Join-Path $env:ANDROID_HOME "cmdline-tools\$($contract.android.commandLineTools)\bin"
     $nodeRoot = Join-Path $EnvironmentRoot "Toolchains\NodeJS\node-v$($contract.node.version)-win-x64"
     $goRoot = Join-Path $EnvironmentRoot "Toolchains\Go\go$($contract.go.version)\go"

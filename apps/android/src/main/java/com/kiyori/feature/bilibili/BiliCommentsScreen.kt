@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.platform.bilibili.*
 import com.kiyori.platform.bilibili.BiliComment
 import com.kiyori.platform.bilibili.BiliCommentOrder
@@ -75,7 +76,7 @@ internal fun BiliCommentsScreen(part: BiliPart, title: String, api: BiliLibraryA
     }
     Scaffold(topBar = {
         BiliTopBar(if (root == null) "评论" else "评论回复", ::back) {
-            IconButton(onClick = controller::refresh, enabled = !state.loading) {
+            KiyoriTopBarIconButton(onClick = controller::refresh, enabled = !state.loading) {
                 Icon(Icons.Outlined.Refresh, "刷新评论", Modifier.size(22.dp), tint = kiyoriIconColor(Icons.Outlined.Refresh))
             }
         }

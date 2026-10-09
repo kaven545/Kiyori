@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriIconRole
@@ -267,7 +268,7 @@ internal fun KiyoriSettingsHomePage(
             onBack = onBack ?: {},
             navigationIconVisible = onBack != null,
             collapseOnScroll = false,
-            headerActionWidth = 160.dp,
+            headerActionWidth = (KiyoriTopBarGeometry.action * 4).dp,
             headerAction = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -342,7 +343,7 @@ private fun KiyoriSettingsThemeShortcut(
         Box(
             modifier =
                 Modifier
-                    .size(40.dp)
+                    .size(KiyoriTopBarGeometry.action.dp)
                     .clickable { onExpandedChange(!expanded) }
                     .padding(2.dp),
             contentAlignment = Alignment.Center,
@@ -356,7 +357,7 @@ private fun KiyoriSettingsThemeShortcut(
                     },
                 contentDescription = if (effectiveDarkTheme) "深色主题" else "浅色主题",
                 tint = shortcutColor,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
             )
         }
         DropdownMenu(
@@ -438,14 +439,14 @@ private fun KiyoriSettingsHeaderAction(
             Modifier.clickable(onClick = onClick)
         }
     Box(
-        modifier = Modifier.size(40.dp).then(interactionModifier).padding(2.dp),
+        modifier = Modifier.size(KiyoriTopBarGeometry.action.dp).then(interactionModifier).padding(2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconResId),
             contentDescription = contentDescription,
             tint = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f).icon,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
         )
     }
 }

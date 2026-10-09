@@ -27,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 
@@ -146,7 +147,7 @@ internal fun KiyoriSettingsWorkspacePage(
                 onBack = onBack,
                 navigationIcon = navigationIcon,
                 headerAction = headerAction,
-                headerActionWidth = 48.dp,
+                headerActionWidth = KiyoriTopBarGeometry.action.dp,
                 statusBarHeight = statusBarHeight,
                 frame = headerFrame,
                 modifier = Modifier.zIndex(1f),

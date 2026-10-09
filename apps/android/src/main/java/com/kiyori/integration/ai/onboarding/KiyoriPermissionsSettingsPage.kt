@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsDivider
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupCard
@@ -288,7 +289,7 @@ internal fun KiyoriPermissionsSettingsPage(
         onBack = onBack,
         modifier = modifier,
         headerAction = {
-            IconButton(
+            KiyoriTopBarIconButton(
                 onClick = ::requestRefresh,
                 enabled = !refreshing && !operationActive,
                 modifier = Modifier.size(40.dp),

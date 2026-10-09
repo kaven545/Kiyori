@@ -31,6 +31,8 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.kiyori.ui.components.LocalKiyoriCompactTopBar
+import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriBrowserTheme
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.kiyori.ui.components.KiyoriBottomBarItem
@@ -130,7 +132,7 @@ internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: (
                     DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.fillMaxWidth())
                 } }
             } else DocumentTopBar(title = title, onBack = onBack, backEnabled = backEnabled, subtitle = subtitle, inheritTheme = true, actions = {
-                actions.forEach { item -> DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.width(48.dp)) }
+                actions.forEach { item -> DocumentViewerChromeButton(item, openedCount, onAction, onBlocked, Modifier.width(KiyoriTopBarGeometry.action.dp)) }
             })
             secondRow?.invoke()
             findBar?.invoke()
@@ -179,12 +181,14 @@ private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount:
         item.selected -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Box(modifier.height(48.dp).semantics { contentDescription = description }
+    val compact = LocalKiyoriCompactTopBar.current
+    Box(modifier.height(if (compact) KiyoriTopBarGeometry.action.dp else 48.dp).semantics { contentDescription = description }
         .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount)
-            else Icon(documentViewerIcon(item.action), null, Modifier.alpha(if (item.enabled) 1f else .38f), tint = tint)
+            if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount,
+                if (compact) Modifier.size(KiyoriTopBarGeometry.icon.dp) else Modifier)
+            else Icon(documentViewerIcon(item.action), null, Modifier.size(if (compact) KiyoriTopBarGeometry.icon.dp else 24.dp).alpha(if (item.enabled) 1f else .38f), tint = tint)
         }
     }
 }

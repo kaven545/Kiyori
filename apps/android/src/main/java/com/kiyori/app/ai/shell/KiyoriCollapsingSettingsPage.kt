@@ -28,6 +28,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.ui.components.LocalKiyoriCompactTopBar
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -109,7 +114,7 @@ internal fun KiyoriCollapsingSettingsPage(
     navigationIconVisible: Boolean = true,
     collapseOnScroll: Boolean = true,
     headerAction: (@Composable () -> Unit)? = null,
-    headerActionWidth: Dp = 48.dp,
+    headerActionWidth: Dp = KiyoriTopBarGeometry.action.dp,
     content: LazyListScope.() -> Unit,
 ) {
     KiyoriSettingsTheme {
@@ -238,6 +243,7 @@ internal fun KiyoriSettingsGroupCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KiyoriCollapsingSettingsHeader(
     title: String,
@@ -318,11 +324,14 @@ internal fun KiyoriCollapsingSettingsHeader(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-8).dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
+                        .offset(x = (-KiyoriTopBarGeometry.endPadding).dp, y = statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp)
                         .size(width = headerActionWidth, height = 48.dp),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                headerAction()
+                CompositionLocalProvider(
+                    LocalKiyoriCompactTopBar provides true,
+                    LocalMinimumInteractiveComponentSize provides KiyoriTopBarGeometry.action.dp,
+                ) { headerAction() }
             }
         }
     }

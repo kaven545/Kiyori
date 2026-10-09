@@ -32,6 +32,15 @@ object KiyoriSearchGeometry {
     const val barHeight = trailingAction + verticalPadding * 2
 }
 
+/** 普通标题顶栏沿用设置首页四个动作的几何；搜索顶栏继续使用独立布局。 */
+object KiyoriTopBarGeometry {
+    const val action = 40
+    const val icon = 22
+    const val endPadding = 8
+    // Material TopAppBar 自带 4dp 末端留白，动作容器只补足差额。
+    const val materialEndPadding = endPadding - 4
+}
+
 /** AI 对话与文件管理器第二栏：36dp 内容，上下各 2dp；系统栏不计入内容高度。 */
 const val KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP = 36
 const val KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP = 2

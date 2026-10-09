@@ -77,6 +77,8 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.runtime.browser.browser.BROWSER_READER_EXTRACTION_SCRIPT
 import com.kiyori.runtime.browser.browser.BROWSER_READER_FONT_SCALES
 import com.kiyori.runtime.browser.browser.BROWSER_READER_MAX_CHARACTERS
@@ -344,7 +346,7 @@ private fun BrowserReaderTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(READER_TOP_BAR_HEIGHT)
-            .padding(start = 4.dp, end = 4.dp),
+            .padding(start = 4.dp, end = KiyoriTopBarGeometry.endPadding.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
@@ -374,18 +376,17 @@ private fun BrowserReaderTopBar(
                 )
             }
         }
-        IconButton(onClick = onToggleFontPanel, modifier = Modifier.size(44.dp)) {
+        KiyoriTopBarIconButton(onClick = onToggleFontPanel) {
             Icon(
                 imageVector = Icons.Outlined.FormatSize,
                 contentDescription = stringResource(R.string.web_session_reader_font_size),
                 tint = if (fontPanelVisible) READER_ACCENT else READER_TEXT,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
             )
         }
-        IconButton(
+        KiyoriTopBarIconButton(
             onClick = onToggleSpeech,
             enabled = speakEnabled,
-            modifier = Modifier.size(44.dp),
         ) {
             Icon(
                 imageVector = if (speaking) Icons.Outlined.Stop else Icons.Outlined.RecordVoiceOver,
@@ -401,7 +402,7 @@ private fun BrowserReaderTopBar(
                     speaking -> READER_ACCENT
                     else -> READER_TEXT
                 },
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
             )
         }
     }

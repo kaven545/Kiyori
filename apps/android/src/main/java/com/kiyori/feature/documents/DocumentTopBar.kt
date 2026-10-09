@@ -35,7 +35,7 @@ internal fun DocumentTopBar(title: String, onBack: () -> Unit, backEnabled: Bool
                     overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } },
             navigationIcon = { IconButton(onClick = onBack, enabled = backEnabled) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
-            actions = actions)
+            actions = { com.kiyori.ui.components.KiyoriTopBarActions(content = actions) })
     }
     if (inheritTheme) bar() else KiyoriBrowserTheme(content = bar)
 }

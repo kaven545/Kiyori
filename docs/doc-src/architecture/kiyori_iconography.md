@@ -24,6 +24,13 @@
 
 ## 搜索与顶栏基准
 
+普通标题顶栏的右侧动作以设置首页四个图标为基准，由 `KiyoriTopBarGeometry` 持有：
+40dp 连续动作槽位、22dp 图形、8dp 右边距，垂直居中。Material 顶栏通过
+`KiyoriTopBarActions` 补足其自带末端留白；设置固定/折叠标题保持原高度与安全区。
+`KiyoriToolbarAction` 仅在普通顶栏作用域收紧，搜索、正文和底栏继续使用各自几何。
+搜索标题显式标记为搜索态，不因自定义标题而误用普通动作区；文字动作、选择态与沉浸式
+等分工具栏不套用右侧图标排列。颜色、排序、回调、徽标、禁用和加载语义保持。
+
 普通搜索框以浏览器地址栏为统一基准，由 `KiyoriSearchGeometry` 和 `KiyoriSearchField`
 持有样式：默认高度 42dp、`KiyoriUiShapes.field` 圆角、1dp `outline` 描边、`background`
 底色、`onSurface` 输入文字与 `onSurfaceVariant` 提示/内部图标。不能用正文 `onSurface`

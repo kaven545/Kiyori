@@ -38,6 +38,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.token.model.NavDestination
 import com.ai.assistance.operit.ui.features.token.model.getIconForIndex
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.components.LocalAppBarContentColor
 import com.kiyori.app.ai.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
@@ -193,7 +194,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
         if (isCurrentScreen) {
             setTopBarActions {
                 // 设置按钮
-                IconButton(
+                KiyoriTopBarIconButton(
                     onClick = { showConfigDialog = true }
                 ) {
                     Icon(

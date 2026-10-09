@@ -3,6 +3,46 @@
 状态：`LOCAL SETTINGS TITLE IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项针对 Kiyori 未发布版本，统一现有用户界面的视觉语言和高频交互表达，
 不改变协议、数据格式、导航兼容标识或既有状态所有权。本轮固定底栏增量见下节。
 
+## 2026-10-10 普通顶栏右侧图标微调
+
+状态：`IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。
+基线 `main@adc0fc9963b20e07c8fe235a4e564e2487dafaf9`，工作树与终端子模块干净。
+本轮授权完成后提交并推送 `origin/main`。
+
+### 范围与实施计划
+
+- 以设置首页四个右侧动作的源码几何为基准：40dp 连续槽位、22dp 图形、8dp 右边距、垂直居中。
+- 复用设计层与通用 UI 组件，迁移 AI 宿主、文件首页/双栏/分类、工具箱、设置子页、记忆与扩展、
+  哔哩哔哩、文档标题栏、音乐详情、网页阅读、负一屏与 GitHub 登录的普通右侧动作。
+- 搜索框顶栏继续采用 `KiyoriSearchGeometry`；市场搜索态显式标记，保留原搜索布局。
+  无右侧图标的顶栏、文字/选择态操作、文档沉浸等分工具栏、媒体覆盖控件、正文和底栏按各自合同保留。
+- 不改变页面高度、状态栏消费、标题样式、图标字形/颜色/顺序、回调、徽标、禁用和加载语义。
+- 阶段：盘点 → 共用几何与迁移 → 实际 Compose 测量和触摸检查 → 串行 Debug APK → 精确审计与提交推送。
+- 风险：Material 默认最小槽位将布局撑回 48dp、动作区外的组件被误改、搜索态布局跳变。
+  定向测试覆盖 280/320/600dp、1×/2×字体与浅深主题，对照设置基准测量坐标和高度，并检查独立点击及状态。
+- 回滚点为本轮独立提交；无数据或持久化变更。设备与用户现场视觉保留 `verification_pending`。
+
+### 本轮证据
+
+- 首次未激活环境的编译因缺少可发现的 JDK 27 停止；使用仓库 `activate.ps1 -Platform Android`
+  选择受管工具链后，`:app:compileDebugKotlin` 通过。
+- 3 项真实 Compose 测量/触摸测试通过：设置、普通标题栏与文件双栏右侧动作在
+  280/320/600dp、1×/2×字体、浅深主题下均为 40dp 连续槽位、22dp 图形、8dp 右边距；
+  标准顶栏高度 64dp 不变，选中/禁用/加载和边缘点击正确，搜索/正文保持独立几何。
+- 文档检查 570 文件零问题，正式开发准备检查通过；文档/底栏回归 25 项通过。
+- 完整架构检查发现基线已有 `KiyoriHistoryDrawerHost` 语义色 import 快照遗漏，源码未被本轮修改；
+  联合收尾补齐真实消费者快照与准确计数，不放宽边界检查。
+- 补齐后完整 `check_architecture_boundaries.py --phase m03 --base adc0fc9963b20e07c8fe235a4e564e2487dafaf9 --require-main`
+  通过；对应快照的正反向回归 2 项通过。
+- 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，1分50秒，
+  239 项任务（24执行、215最新）；单启动入口、脚本代理与播放器打包校验通过。
+- 实际 APK：`build/android/app/outputs/apk/debug/app-debug.apk`，623,039,249 字节，
+  `com.kiyori / 0.1.0 / 1 / arm64-v8a`，2026-10-10 00:33:16（Asia/Shanghai）。
+  SHA-256 `0c05874b5590a53bede9795154d3baddb24f7eb5cc72162c6e7cd45f3dde9510`。
+  正式导出/审计确认 V2 签名、4字节与16KiB ZIP对齐、运行时模式和内置辅助 APK 一致性；
+  旁车已刷新。真实设备/OEM栏、TalkBack和用户视觉保留 `verification_pending`。
+- 当前交付包含用户转交的 Windows JDK 自动选择修复，详见[跨平台专项](../kiyori_cross_platform_refactor/index.md)。
+
 ## 2026-10-08 全软件固定底栏规范统一
 
 状态：`IMPLEMENTATION VERIFIED / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。

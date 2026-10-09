@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.core.player.*
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.*
+import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
@@ -165,15 +167,15 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
         }
         Text(track?.artist ?: request?.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
     } }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.KeyboardArrowDown, if (listening) "返回来源页面" else "返回音乐列表") } },
-        actions = {
+        actions = { KiyoriTopBarActions {
             if (listening) {
                 val context = LocalContext.current
-                IconButton(enabled = !state.listeningTransition && state.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED,
+                KiyoriTopBarIconButton(enabled = !state.listeningTransition && state.surfaceLease.nativeState == PlayerNativeSurfaceState.DETACHED,
                     onClick = { com.kiyori.feature.player.returnFromVideoListening(context, session, onVideoOpened) }) { Icon(Icons.Outlined.OndemandVideo, "返回视频") }
             }
-            IconButton(onClick = { timer = true }) { Icon(Icons.Outlined.Timer, "定时停止", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            IconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Tune, "播放器设置", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        })
+            KiyoriTopBarIconButton(onClick = { timer = true }) { Icon(Icons.Outlined.Timer, "定时停止", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            KiyoriTopBarIconButton(onClick = { settings = true }) { Icon(Icons.Outlined.Tune, "播放器设置", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } })
     HorizontalPager(pager, if (compact) Modifier.height(280.dp).fillMaxWidth() else Modifier.weight(1f)) { index ->
         if (index == 0) BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val coverSize = minOf(maxWidth * 0.72f, maxHeight * 0.72f, 340.dp)

@@ -66,14 +66,14 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
         expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
         title = { Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) },
         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
-        actions = {
+        actions = { com.kiyori.ui.components.KiyoriTopBarActions {
             KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
             KiyoriToolbarAction(Icons.Outlined.Tune, "筛选${label}", KiyoriActionRole.ORGANIZE, selected = hasFilter, badge = hasFilter, onClick = onFilter)
             KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序${label}", KiyoriActionRole.ARRANGE, onClick = onSort)
             // 刷新交给下拉手势；扫描只在下拉指示器上体现，不占用动作位也不禁用视图切换。
             KiyoriToolbarAction(if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                 if (grid) "切换详细列表" else "切换四列图标", KiyoriActionRole.CONFIGURE, onClick = onToggleView)
-        },
+        } },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             scrolledContainerColor = MaterialTheme.colorScheme.background,

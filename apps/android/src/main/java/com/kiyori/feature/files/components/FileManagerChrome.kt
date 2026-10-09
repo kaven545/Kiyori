@@ -60,6 +60,7 @@ import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriToolbarAction
+import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.withContext
 
@@ -81,7 +82,7 @@ fun FileManagerTopBar(
                 navigationIcon = {
                     IconButton(onClick = onExitFileManager) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp)) }
                 },
-                actions = {
+                actions = { KiyoriTopBarActions {
                     KiyoriToolbarAction(Icons.Outlined.Search, "搜索当前列", KiyoriActionRole.NAVIGATE,
                         badge = isSearching, onClick = onShowSearchDialog)
                     KiyoriToolbarAction(Icons.Outlined.Tune, "筛选当前列", KiyoriActionRole.ORGANIZE,
@@ -89,7 +90,7 @@ fun FileManagerTopBar(
                     KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Sort, "排序当前列", KiyoriActionRole.ARRANGE, onClick = onShowSort)
                     KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新当前列", KiyoriActionRole.EXECUTE,
                         loading = refreshing, onClick = onRefresh)
-                },
+                } },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background,

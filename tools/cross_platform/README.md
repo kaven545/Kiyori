@@ -22,6 +22,13 @@
 
 ## 基础构建
 
+Windows 根 `gradlew.bat` 会通过 `select_gradle_jdk.ps1` 在每次启动前校验并选择
+`toolchains.json` 的准确 JDK，不要求先在新终端激活。已符合合同的显式 `JAVA_HOME` 可直接使用；
+未设置或版本不符时选择受管目录。受管根默认 `D:\01_Environment`，可用
+`KIYORI_ENVIRONMENT_ROOT` 指定；`activate.ps1` 的显式 `-EnvironmentRoot` 优先。
+选择只传给 Gradle 进程树，不改变调用终端和全局 Java。缺准确版本明确失败，不使用 PATH 旧 Java。
+`activate.ps1 -Platform Android` 复用同一 JDK 校验，继续负责完整 Flutter/Rust/SDK 等环境选择。
+
 ```powershell
 . .\tools\cross_platform\activate.ps1 -Platform Android
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
@@ -35,6 +42,13 @@
 .\.venv\Scripts\python.exe -B tools/cross_platform/run_windows_probe.py --report work/cross_platform/windows_core_probe.json
 # 报告路径必须是新路径，保留先前证据；普通 runner 用下列命令重新构建。
 .\.venv\Scripts\python.exe -B tools/cross_platform/build_windows.py
+```
+
+Windows JDK 入口回归通过实际 JVM 与隔离的参数探针运行，覆盖未激活进程、准确版本缺失、
+参数与路径空格、失败退出及调用终端隔离；不运行产品 Gradle 任务：
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest ci.test.test_gradle_jdk_selection ci.test.test_cross_platform_toolchains
 ```
 
 Windows 构建显式选择新 Build Tools、SDK 和独立 CMake，避免 Flutter 默认优先旧 IDE/旧 CMake。

@@ -47,7 +47,7 @@ internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable 
             title = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp))
-            } }, actions = actions,
+            } }, actions = { KiyoriTopBarActions(content = actions) },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background,
                 titleContentColor = MaterialTheme.colorScheme.onBackground, navigationIconContentColor = MaterialTheme.colorScheme.onBackground))
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -58,11 +58,11 @@ internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable 
 @Composable
 internal fun BiliBrowseActions(searchLabel: String, onSearch: () -> Unit) {
     val downloads = LocalOpenDownloadDrawer.current
-    IconButton(onClick = downloads, modifier = Modifier.size(48.dp)) {
-        Icon(Icons.Outlined.Download, "下载", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Download))
+    KiyoriTopBarIconButton(onClick = downloads) {
+        Icon(Icons.Outlined.Download, "下载", tint = kiyoriIconColor(Icons.Outlined.Download))
     }
-    IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
-        Icon(Icons.Outlined.Search, searchLabel, Modifier.size(KiyoriSearchGeometry.icon.dp), tint = kiyoriIconColor(Icons.Outlined.Search))
+    KiyoriTopBarIconButton(onClick = onSearch) {
+        Icon(Icons.Outlined.Search, searchLabel, tint = kiyoriIconColor(Icons.Outlined.Search))
     }
 }
 

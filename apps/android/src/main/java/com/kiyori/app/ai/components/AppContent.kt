@@ -90,6 +90,7 @@ import com.kiyori.ui.common.NavItem
 import com.kiyori.ui.common.composedsl.ToolPkgComposeDslToolScreen
 import com.kiyori.ui.common.displays.FpsCounter
 import com.kiyori.ui.components.CustomScaffold
+import com.kiyori.ui.components.KiyoriTopBarActions
 
 // 定义一个 CompositionLocal，用于向下传递当前屏幕是否可见的状态
 val LocalIsCurrentScreen = compositionLocalOf { true }
@@ -346,7 +347,10 @@ fun AppContent(
                             )
                         }
                     },
-                    actions = currentTopBarActions ?: {},
+                    actions = {
+                        if (currentTopBarTitleContent?.isSearch != true) KiyoriTopBarActions { currentTopBarActions?.invoke(this) }
+                        else currentTopBarActions?.invoke(this)
+                    },
                     colors =
                     TopAppBarDefaults.topAppBarColors(
                         containerColor = appBarContainerColor,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
@@ -209,7 +212,8 @@ private fun KiyoriMinusOneTopBar(onClose: () -> Unit) {
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
-                .padding(start = 20.dp, top = 12.dp, end = 14.dp, bottom = 12.dp),
+                .padding(start = 20.dp, top = 12.dp, end = KiyoriTopBarGeometry.endPadding.dp, bottom = 12.dp)
+                .heightIn(min = 48.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -219,12 +223,12 @@ private fun KiyoriMinusOneTopBar(onClose: () -> Unit) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+        KiyoriTopBarIconButton(onClick = onClose) {
             Icon(
                 imageVector = Icons.Outlined.Close,
                 contentDescription = "关闭负一屏",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
             )
         }
     }

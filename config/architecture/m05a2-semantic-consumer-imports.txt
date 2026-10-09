@@ -10,6 +10,7 @@ apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPag
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriAiDrawer.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriPrimaryNavigation.kt	com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/app/shell/KiyoriSoftwareHome.kt	com.kiyori.design.theme.kiyoriWeatherSunColor

@@ -58,6 +58,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
+import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.AppLogger
@@ -307,14 +309,14 @@ private fun GitHubEmbeddedLoginWebViewDialog(
                                 Icon(Icons.Outlined.Close, contentDescription = "关闭", modifier = Modifier.size(KiyoriSearchGeometry.icon.dp))
                             }
                         },
-                        actions = {
-                            IconButton(
+                        actions = { KiyoriTopBarActions {
+                            KiyoriTopBarIconButton(
                                 onClick = { webView.reload() },
                                 enabled = !isCompletingLogin
                             ) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "刷新", modifier = Modifier.size(KiyoriSearchGeometry.icon.dp))
+                                Icon(Icons.Outlined.Refresh, contentDescription = "刷新")
                             }
-                        }
+                        } }
                     )
                 },
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) }

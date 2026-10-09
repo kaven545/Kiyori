@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 
@@ -43,7 +44,7 @@ internal fun KiyoriToolbarAction(
     loading: Boolean = false,
     showSelectionBackground: Boolean = true,
     contentColor: Color? = null,
-    iconSize: Dp = KiyoriSearchGeometry.icon.dp,
+    iconSize: Dp = if (LocalKiyoriCompactTopBar.current) KiyoriTopBarGeometry.icon.dp else KiyoriSearchGeometry.icon.dp,
     onClick: () -> Unit,
 ) {
     val ink = contentColor ?: if (role == KiyoriActionRole.ERROR) MaterialTheme.colorScheme.error else kiyoriIconColors(icon, role.tone).icon
@@ -56,7 +57,7 @@ internal fun KiyoriToolbarAction(
         IconButton(
             onClick = onClick,
             enabled = enabled && !loading,
-            modifier = Modifier.size(48.dp).clip(KiyoriUiShapes.control).semantics {
+            modifier = Modifier.size(if (LocalKiyoriCompactTopBar.current) KiyoriTopBarGeometry.action.dp else 48.dp).clip(KiyoriUiShapes.control).semantics {
                 this.selected = selected
                 if (loading) stateDescription = busyDescription
             },

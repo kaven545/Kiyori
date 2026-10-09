@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.BillingMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
 import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
@@ -220,7 +221,7 @@ fun TokenUsageStatisticsScreen(
         onBack = onBackPressed,
         snackbarHostState = snackbarHostState,
         headerAction = {
-            IconButton(
+            KiyoriTopBarIconButton(
                 onClick = { showResetDialog = true },
             ) {
                 Icon(

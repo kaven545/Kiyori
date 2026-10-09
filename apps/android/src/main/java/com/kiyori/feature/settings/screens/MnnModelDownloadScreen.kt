@@ -31,6 +31,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mnn.DownloadState
 import com.ai.assistance.operit.data.mnn.MnnModel
 import com.ai.assistance.operit.data.mnn.MnnModelDownloadManager
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
 import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
@@ -99,7 +100,7 @@ fun MnnModelDownloadScreen(
         onBack = onBackPressed,
         snackbarHostState = snackbarHostState,
         headerAction = {
-            IconButton(
+            KiyoriTopBarIconButton(
                 onClick = {
                     if (!isLoading) {
                         scope.launch { refreshModels() }

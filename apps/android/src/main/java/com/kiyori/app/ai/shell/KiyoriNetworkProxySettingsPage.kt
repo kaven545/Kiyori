@@ -87,6 +87,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.extensions.screens.ScriptPackageCatalogEntry
@@ -138,7 +140,7 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "KiyoriNetworkProxyPage"
 internal const val NETWORK_PROXY_NODE_SELECTION_TITLE = "节点选择"
-internal const val NETWORK_PROXY_HEADER_ACTION_WIDTH_DP = 96
+internal const val NETWORK_PROXY_HEADER_ACTION_WIDTH_DP = KiyoriTopBarGeometry.action * 2
 
 private enum class NetworkProxyPageSection(
     val title: String,
@@ -501,7 +503,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                     val headerSubscription = sectionSubscription
                     val headerGroup = selectedGroupTab
                     Row {
-                        IconButton(
+                        KiyoriTopBarIconButton(
                             enabled = controlsEnabled,
                             onClick = {
                                 runOperation(
@@ -517,7 +519,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                             }
                         }
                         Box {
-                            IconButton(
+                            KiyoriTopBarIconButton(
                                 enabled = controlsEnabled,
                                 onClick = { nodeSortMenuVisible = true },
                             ) {
@@ -547,7 +549,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                 }
                 if (pageSection == NetworkProxyPageSection.LOGS) {
                     Row {
-                        IconButton(
+                        KiyoriTopBarIconButton(
                             enabled = proxyLogs.isNotEmpty() && activeOperation == null,
                             onClick = {
                                 runOperation(
@@ -560,7 +562,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = "复制全部代理日志")
                         }
-                        IconButton(
+                        KiyoriTopBarIconButton(
                             enabled = proxyLogs.isNotEmpty() && activeOperation == null,
                             onClick = {
                                 pendingLogExportText = manager.exportLogText()
@@ -574,7 +576,7 @@ internal fun KiyoriNetworkProxySettingsPage(
                     }
                 }
                 if (pageSection == NetworkProxyPageSection.SCRIPTS) {
-                    IconButton(
+                    KiyoriTopBarIconButton(
                         enabled = controlsEnabled && !scriptCatalogRefreshing,
                         onClick = { refreshScriptCatalog() },
                     ) {

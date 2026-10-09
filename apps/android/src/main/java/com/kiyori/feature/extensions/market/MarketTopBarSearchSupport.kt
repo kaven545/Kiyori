@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.components.LocalAppBarContentColor
 import com.kiyori.app.ai.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
@@ -98,7 +99,7 @@ fun BindMarketSearchToTopBar(
 
         setTopBarActions {
             if (!isSearchActive) {
-                IconButton(onClick = { isSearchExpanded = true }) {
+                KiyoriTopBarIconButton(onClick = { isSearchExpanded = true }) {
                     Icon(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = stringResource(R.string.search),
@@ -110,7 +111,7 @@ fun BindMarketSearchToTopBar(
 
         setTopBarTitleContent(
             if (isSearchActive) {
-                TopBarTitleContent {
+                TopBarTitleContent(isSearch = true) {
                     MarketTopBarSearchField(
                         searchQuery = latestSearchQuery.value,
                         onSearchQueryChanged = latestOnSearchQueryChanged.value,

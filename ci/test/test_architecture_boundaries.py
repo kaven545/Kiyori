@@ -2654,6 +2654,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             for name in ("KiyoriFileHomePage.kt", "KiyoriFileHomeManager.kt", "KiyoriFileSearchPage.kt")
         ]
         color_text_paths = {
+            "apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt": ["KiyoriSemanticTone"],
             "apps/android/src/main/java/com/kiyori/feature/chat/components/part/ToolDisplayComponents.kt": ["KiyoriSemanticTone", "resolveColors"],
             "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt": ["KiyoriSemanticTone", "resolveColors"],
             "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt": ["KiyoriSemanticTone"],

@@ -1,0 +1,178 @@
+package com.kiyori.ui.components
+
+import android.app.Application
+import android.content.res.Resources
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.kiyori.app.ai.shell.*
+import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.feature.files.components.FileManagerTopBar
+import java.time.Duration
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+
+/** 实际测量设置基准与生产文件顶栏，防止 Material 最小尺寸把40dp重新撑回48dp。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [28], application = Application::class)
+@LooperMode(LooperMode.Mode.PAUSED)
+@OptIn(ExperimentalMaterial3Api::class)
+class KiyoriTopBarLayoutTest {
+    @Test fun ordinaryBarsMatchSettingsPositionsAndKeepTheirHeightAcrossWidthsAndThemes() {
+        for (width in listOf(280, 320, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+            val icons = mutableListOf<Rect>()
+            render(width, font, dark) {
+                Column {
+                    KiyoriSettingsTheme { KiyoriCollapsingSettingsHeader("设置", {}, KiyoriSettingsNavigationIcon.BACK,
+                        headerAction = { Row { repeat(4) { index ->
+                            KiyoriTopBarIconButton({}) {
+                                Icon(Icons.Outlined.Search, "设置$index", Modifier.onGloballyPositioned { icons += it.boundsInRoot() })
+                            }
+                        } } }, headerActionWidth = 160.dp, statusBarHeight = 0.dp,
+                        frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false) }
+                    TopAppBar(title = { Text("AI") }, windowInsets = WindowInsets(0), actions = {
+                        KiyoriTopBarActions { repeat(4) { index ->
+                            KiyoriToolbarAction(Icons.Outlined.Search, "AI$index", KiyoriActionRole.NAVIGATE, onClick = {})
+                        } }
+                    })
+                    FileManagerTopBar("/", 0, 0, 0, "", false, false, false, 0,
+                        {}, {}, {}, {}, {}, {}, {})
+                }
+            }.use { rendered ->
+                val settings = rendered.actions().filter { it.label().startsWith("设置") }
+                val ai = rendered.actions().filter { it.label().startsWith("AI") }
+                val files = rendered.actions().filter { it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "刷新当前列") }
+                assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(4, files.size)
+                for (group in listOf(settings, ai, files)) {
+                    group.forEachIndexed { index, node ->
+                        assertEquals(40f, node.boundsInRoot.width, .1f)
+                        assertEquals(40f, node.boundsInRoot.height, .1f)
+                        assertEquals((width - 168 + index * 40).toFloat(), node.boundsInRoot.left, .1f)
+                        if (index > 0) assertEquals(group[index - 1].boundsInRoot.right, node.boundsInRoot.left, .1f)
+                    }
+                }
+                assertEquals(32f, settings.first().boundsInRoot.center.y, .1f)
+                assertEquals(96f, ai.first().boundsInRoot.center.y, .1f)
+                assertEquals(160f, files.first().boundsInRoot.center.y, .1f)
+                assertTrue(icons.isNotEmpty())
+                icons.forEach { assertEquals(22f, it.width, .1f); assertEquals(22f, it.height, .1f) }
+            }
+        }
+    }
+
+    @Test fun denseButtonsKeepIndependentTouchAndDisabledSelectedLoadingSemantics() {
+        val clicked = mutableListOf<Int>()
+        render(280) {
+            TopAppBar(title = {}, windowInsets = WindowInsets(0), actions = {
+                KiyoriTopBarActions { repeat(4) { index ->
+                    KiyoriToolbarAction(Icons.Outlined.Search, "动作$index", KiyoriActionRole.NAVIGATE,
+                        enabled = index != 1, selected = index == 0, loading = index == 2, onClick = { clicked += index })
+                } }
+            })
+        }.use { rendered ->
+            val actions = rendered.actions()
+            assertEquals(4, actions.size)
+            assertEquals(true, actions[0].config[SemanticsProperties.Selected])
+            assertNotNull(actions[1].config.getOrNull(SemanticsProperties.Disabled))
+            assertNotNull(actions[2].config.getOrNull(SemanticsProperties.Disabled))
+            assertNotNull(actions[2].config.getOrNull(SemanticsProperties.StateDescription))
+            actions.forEach { rendered.tap(it.boundsInRoot.left + 1, it.boundsInRoot.center.y) }
+            assertEquals(listOf(0, 3), clicked)
+        }
+    }
+
+    @Test fun searchAndBodyActionsRetainTheirIndependentGeometry() {
+        render(320) {
+            Column {
+                KiyoriSearchTopBar(leading = {}, trailing = {
+                    KiyoriToolbarAction(Icons.Outlined.Search, "搜索", KiyoriActionRole.NAVIGATE, onClick = {})
+                }) { Box(Modifier.weight(1f).height(42.dp)) }
+                KiyoriToolbarAction(Icons.Outlined.Search, "正文", KiyoriActionRole.NAVIGATE, onClick = {})
+            }
+        }.use { rendered ->
+            val actions = rendered.actions()
+            assertEquals(48f, actions[0].boundsInRoot.width, .1f)
+            assertEquals(264f, actions[0].boundsInRoot.left, .1f)
+            assertEquals(32f, actions[0].boundsInRoot.center.y, .1f)
+            assertEquals(48f, actions[1].boundsInRoot.width, .1f)
+        }
+    }
+
+    private fun SemanticsNode.label(): String = config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
+
+    private fun render(width: Int, font: Float = 1f, dark: Boolean = false, content: @Composable () -> Unit): Rendered {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val view = ComposeView(controller.get())
+        val baseResources = controller.get().resources
+        // 此纯布局宿主不装载应用资源；仅提供动作加载和 Material tooltip 的语义文字。
+        val resources = object : Resources(baseResources.assets, baseResources.displayMetrics, baseResources.configuration) {
+            override fun getText(id: Int): CharSequence = when (id) {
+                R.string.processing -> "处理中"
+                androidx.compose.foundation.R.string.tooltip_label -> "显示提示"
+                androidx.compose.foundation.R.string.tooltip_description -> "提示"
+                else -> super.getText(id)
+            }
+        }
+        view.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, font), LocalResources provides resources) {
+                MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme(), content = content)
+            }
+        }
+        controller.get().setContentView(view)
+        controller.visible()
+        repeat(4) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, 300)
+        }
+        return Rendered(view) { view.disposeComposition(); controller.pause().stop().destroy() }
+    }
+
+    private class Rendered(val view: ComposeView, val dispose: () -> Unit) : java.io.Closeable {
+        fun actions(): List<SemanticsNode> {
+            val result = mutableListOf<SemanticsNode>()
+            fun visit(node: SemanticsNode) {
+                if (node.config.getOrNull(SemanticsActions.OnClick) != null) result += node
+                node.children.forEach(::visit)
+            }
+            visit((view.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)
+            return result
+        }
+        fun tap(x: Float, y: Float) {
+            val time = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(time, SystemClock.uptimeMillis(), action, x, y, 0)
+                event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue(view.getChildAt(0).dispatchTouchEvent(event))
+                event.recycle()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            }
+        }
+        override fun close() = dispose()
+    }
+}

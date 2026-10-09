@@ -32,6 +32,8 @@ import com.ai.assistance.operit.data.preferences.FileManagerHomeShortcut
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
 import com.ai.assistance.operit.data.preferences.homeLayout
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.data.preferences.*
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -215,10 +217,10 @@ internal fun KiyoriFileManagementPage(
                     else -> {
                         KiyoriCollapsingSettingsHeader("文件管理", {}, KiyoriSettingsNavigationIcon.BACK,
                             headerAction = { Row {
-                                IconButton({ onPage("search") }) { Icon(Icons.Outlined.Search, "搜索文件", tint = kiyoriIconColor(Icons.Outlined.Search)) }
-                                IconButton(onOpenSettings) { Icon(Icons.Outlined.Settings, "文件管理器设置",
+                                KiyoriTopBarIconButton({ onPage("search") }) { Icon(Icons.Outlined.Search, "搜索文件", tint = kiyoriIconColor(Icons.Outlined.Search)) }
+                                KiyoriTopBarIconButton(onOpenSettings) { Icon(Icons.Outlined.Settings, "文件管理器设置",
                                     tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon) }
-                            } }, headerActionWidth = 96.dp, statusBarHeight = 0.dp,
+                            } }, headerActionWidth = (KiyoriTopBarGeometry.action * 2).dp, statusBarHeight = 0.dp,
                             frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false)
                         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {

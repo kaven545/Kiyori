@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsHeader
@@ -183,13 +185,13 @@ internal fun ToolboxPage(
                     // 外层已消费安全区；复用设置首页的固定标题几何，避免二次状态栏留白。
                     statusBarHeight = 0.dp,
                     frame = calculateKiyoriSettingsHeaderFrame(1f),
-                    headerActionWidth = 96.dp,
+                    headerActionWidth = (KiyoriTopBarGeometry.action * 2).dp,
                     headerAction = {
                         Row {
-                            IconButton(onClick = { onSearchChange(true) }) {
+                            KiyoriTopBarIconButton(onClick = { onSearchChange(true) }) {
                                 Icon(Icons.Outlined.Search, "搜索工具", tint = kiyoriIconColor(Icons.Outlined.Search))
                             }
-                            IconButton(onClick = onOpenSettings) {
+                            KiyoriTopBarIconButton(onClick = onOpenSettings) {
                                 Icon(Icons.Outlined.Settings, "工具箱设置",
                                     tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon)
                             }

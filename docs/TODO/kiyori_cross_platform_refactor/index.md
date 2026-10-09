@@ -56,6 +56,28 @@ Debug 密钥重新签名，需重装旧辅助应用；回滚采用修复提交�
 
 ## 当前事实与授权
 
+2026-10-10 新增 Windows Gradle JDK 自动选择修复，基线
+`main / adc0fc9963b20e07c8fe235a4e564e2487dafaf9`。用户要求消除新终端未激活 JDK 导致的首次构建
+停止。范围为根 `gradlew.bat`、共用 JDK 选择/激活脚本、入口回归和构建说明；已有 UI 改动保留，
+不修改全局 Java、工具版本、产品运行时。用户随后终止另一会话并授权由顶栏任务接管，
+本轮完成验证后与顶栏修改一起提交推送；该当前授权取代原会话“不提交推送”的范围。
+计划：按唯一版本合同选择准确 JDK → 新进程和错误路径回归 → 等待已有 Gradle 后串行 Debug 构建
+并核验 APK。准确 JDK 缺失仍明确失败；Linux/macOS 与 IDE JVM 配置不在本次 Windows 入口范围。
+回滚只撤回本轮入口/文档差异，不触及已有 UI 工作。
+
+- 2026-10-10 接管复核：9 项真实 JVM/批处理入口回归与 5 项工具链合同测试通过（14 项、0失败）。
+  覆盖缺失/错误/带引号 `JAVA_HOME`、路径空格、准确版本与 build、不依赖 PATH 旧 Java、缺失合同/入口、
+  Gradle 参数/失败码保真，以及调用进程环境保持。
+- 原会话直接构建已成功自动选择 JDK，随后因未选择完整 Android 环境而缺少 CMake 4.4.4 停止。
+  JDK 自动选择不替代 Flutter/Rust/SDK/CMake 的完整环境激活，后者继续由既有 `activate.ps1` 管理。
+- 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，239项任务，
+  JDK、native CMake、单启动入口、脚本代理与播放器打包校验通过。
+  实际 APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，`com.kiyori / 0.1.0 / 1`，
+  SHA-256 `0c05874b5590a53bede9795154d3baddb24f7eb5cc72162c6e7cd45f3dde9510`；
+  V2签名、4字节/16KiB ZIP对齐与内置辅助 APK 一致性通过。
+  [联合顶栏专项](../ui_style_unification/index.md#2026-10-10-普通顶栏右侧图标微调)记录完整本地产物证据；
+  设备、IDE/Linux/macOS JVM 和远端 Actions 未以本次 Windows 入口验证替代。
+
 2026-10-09 本轮接手基线：`main` / `854662b42a4d8cbefefdab4b92c50a84b9b7c098`，
 已有跨平台重构代码、工具链与文档未提交。用户本轮明确授权工程整理、清理、双模式完整
 构建，验收后**全部提交推送**；此授权覆盖附件旧“不提交推送”文字。

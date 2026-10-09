@@ -463,6 +463,14 @@ Windows：
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
+Windows 根 `gradlew.bat` 在启动 JVM 前按 `toolchains.json` 校验 `JAVA_HOME` 的实际
+`java.runtime.version` 和 JDK 编译器。若准确版本已选中则直接使用；否则自动选择
+`D:\01_Environment\Toolchains\Java\<jdk.directory>`，无需每次在新终端手动激活。
+受管根目录可通过 `KIYORI_ENVIRONMENT_ROOT` 指定。选择仅作用于本次 Gradle 及其子进程，
+不改调用终端、注册表或全局 `current`。准确 JDK 缺失或版本不符时明确失败，不从 PATH
+启动旧 Java。完整 Flutter/Rust/SDK 环境选择仍使用
+`tools/cross_platform/activate.ps1 -Platform Android`；IDE 直接启动 Gradle 的 JVM 需在 IDE 中配置。
+
 Linux / macOS：
 
 ```bash
@@ -504,7 +512,8 @@ APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 
 
 | 现象 | 检查方向 |
 | --- | --- |
-| `JAVA_HOME` 或 Java 版本错误 | 确认 JDK 27 实际路径及 `java -version` |
+| Windows `Pinned JDK ... is missing or mismatched` | 按 `toolchains.json` 准备准确 JDK；核对 `KIYORI_ENVIRONMENT_ROOT` 或显式 `JAVA_HOME`，无需重复激活终端 |
+| Linux/macOS 或 IDE 的 Java 版本错误 | 确认实际 Gradle JVM 与 `toolchains.json` 一致；IDE 直接启动 JVM 不经过 Windows wrapper |
 | `sdkmanager` 不存在 | 把 Android Command-line Tools 的 `latest/bin` 加入 `PATH` |
 | Android 许可证错误 | 重新运行 `sdkmanager --licenses` |
 | NDK/CMake 不存在 | 安装本文件锁定版本，并核对 `ANDROID_HOME` |
