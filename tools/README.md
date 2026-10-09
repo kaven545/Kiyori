@@ -11,14 +11,14 @@
 | `adb/` | [ADB 脚本执行](adb/JS_ADB_README_zh.md) | 连接设备并运行脚本，需明确目标与授权 |
 | `compose_dsl/` | [Compose DSL 生成与调试](compose_dsl/README.md) | 生成绑定或从授权设备读取 UI |
 | `cross_platform/` | [稳定版本选择与环境预检](cross_platform/README.md) | 只选择当前进程；检查实际工具与声明，显式 report 写入忽略目录 |
-| `environment/` | `sync_submodule_symlinks.py` | 默认检查；`--apply` 才修复已核对的子模块链接 |
+| `environment/` | `repository_inventory.py`、`sync_submodule_symlinks.py` | 前者只读统计全目录/大小/链接；后者默认检查，`--apply` 才修复已核对的子模块链接 |
 | `example_packages/` | `sync_example_packages.py`、离线测试与 `*.live.mjs` | 同步脚本可能构建并改写 assets；live 入口连接外部服务 |
 | `ffmpegkit_native_build/` | source lock、闭包 manifest、补丁和 overlay | 受审计的 native 构建输入；构建编排在 `ci/script/` |
 | `github/` | Issue 查询、提交辅助与 Skill 导入 | 可能读取私密 `.env`、调用模型或 GitHub；运行前核对具体命令 |
 | `hotbuild/` | 补丁生成、应用、安装与夜间工具 | 可选私有子模块独立管理；不属于常规 Debug 准备 |
 | `localization/` | 字符串查询、统计、补齐与翻译 | 查询只读；写入和翻译入口会修改资源或调用外部模型 |
 | `mcp_bridge/` | [终端 MCP 桥](mcp_bridge/README.md) | Node.js 子工程；运行时连接按配置建立 |
-| `mihomo_parent_launcher/` | parent-death launcher C++ 源码 | 由 Gradle 编译，输出进入 apps/android/build |
+| `mihomo_parent_launcher/` | parent-death launcher C++ 源码 | 由 Gradle 编译，输出进入 build/android/app |
 | `mihomo_runtime/` | [固定核心源码、splice 修复与回归](mihomo_runtime/README.md) | Gradle 获取校验过的模块并构建；回归只连接本机测试服务 |
 | `office_native_build/` | [LibreOffice 源码与工具链预检](office_native_build/README.md) | 默认只读；显式 `--configure` 在独立源码目录配置，不安装依赖或打包 |
 | `player_native_build/` | 播放器闭包 manifest、pkg-config 与 Meson 辅助 | 由播放器依赖准备与 native 构建脚本消费 |
@@ -37,6 +37,7 @@
 .\.venv\Scripts\python.exe -B tools/localization/check_strings.py --simple
 .\.venv\Scripts\python.exe -B tools/localization/fill_missing_translations.py --report-only
 .\.venv\Scripts\python.exe -B tools/environment/sync_submodule_symlinks.py --help
+.\.venv\Scripts\python.exe -B tools/environment/repository_inventory.py --report work/repository-inventory.json
 ```
 
 `fill_missing_translations.py --report-only` 只报告资源差异；默认翻译模式会使用

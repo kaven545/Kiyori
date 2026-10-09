@@ -436,7 +436,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            apps/android/build/native-ripgrep/cargo-target
+            build/android/app/native-ripgrep/cargo-target
           key: kiyori-search-arm64-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kiyori_search/Cargo.toml', 'crates/kiyori_search_jni/Cargo.toml') }}
 
       - name: Prepare native ripgrep toolchain
@@ -494,7 +494,7 @@ jobs:
           "$JAVA_HOME/bin/keytool" -exportcert -keystore "$HOME/.android/debug.keystore" \
             -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/kiyori-debug-certificate.der"
           signer_sha=$(sha256sum "$RUNNER_TEMP/kiyori-debug-certificate.der" | cut -d ' ' -f 1)
-          python3 -B tools/cross_platform/audit_android.py apps/android/build/outputs/apk/debug/app-debug.apk \
+          python3 -B tools/cross_platform/audit_android.py build/android/app/outputs/apk/debug/app-debug.apk \
             --expected-certificate-sha256 "$signer_sha" --report build/reports/android/apk-audit.json
 
       - name: Verify Mihomo interrupted TCP transfers

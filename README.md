@@ -347,7 +347,7 @@ git submodule update --init --recursive libraries/terminal
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
-Linux/macOS 使用 `./gradlew`。标准产物为 `apps/android/build/outputs/apk/debug/app-debug.apk`。
+Linux/macOS 使用 `./gradlew`。标准产物为 `build/android/app/outputs/apk/debug/app-debug.apk`。
 安装前核对应用标识、版本、ABI、签名与打包结果，步骤见 [APK 核验](docs/doc-src/dev-core/BUILDING.md#9-独立核验-apk)。
 处理签名冲突前先备份数据；Debug 构建不代替真机或正式发行验收。
 

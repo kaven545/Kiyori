@@ -113,6 +113,8 @@ Rust 提交确认 decoder 与 Dart 持久化端口只投影唯一 writer 的真�
 - `src/compatibility/java` 与 `src/compatibility/aidl` 保留系统组件、JNI/AIDL、插件 Java 桥及持久化类型的稳定身份；库中的 native 绑定也保持原协议名称。Gradle namespace 仍为 `com.ai.assistance.operit`。
 - `com.kiyori.capability` 定义跨领域能力，`com.kiyori.integration.ai` 适配 AI 运行时；目录和包名不决定状态所有权，既有实现边界与后续计划见 [架构专项](docs/TODO/kiyori_architecture_refactor/index.md)。
 - 九个 Android 模块仍由根 settings 声明；`buildSrc` 只持有 Gradle 任务实现，不进入 APK。app 注册任务并提供 Variant 输入；宿主工具统一由 `tools/` 按职责管理，详细边界见 [仓库与源码架构](docs/doc-src/architecture/repository_architecture.md)。
+- 平台产物统一进入根 `build/<平台>/`；Android 模块以 Gradle ID 隔离，主 Debug APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`。核验脚本只写旁车信息，同变体包原位覆盖，不复制历史安装包；五平台接线边界见[产物布局](docs/doc-src/dev-core/cross_platform_validation.md#产物模式与命名)。
+- Android native staging 与源码下载缓存归根 `.cxx/android/<模块ID>`，编译树按配置/ABI 隔离；受保护的办公输入归 `apps/android/libs/office-runtime-arm64`，`work` 只承载临时实验与报告。
 - Gradle namespace、AIDL/JNI、稳定组件、数据库、偏好、备份、工作区、ToolPkg/MCP 和 `.operit/config.json` 保持兼容；当前自有 action 使用 `com.kiyori.*`，OAuth scheme 使用 `kiyori://`，不同时注册旧 Android 对照版路由。
 - 新内置脚本采用 Kiyori 展示名与约定的 `com.kiyori.*`、`remote_kiyori`、`kiyori-pc-agent` 标识；历史 Operit 输入只按显式兼容契约导入。
 - Windows 工具包保持 `windows_control` / `WINDOWS_AGENT_*` 兼容；手机配置与执行共用现有环境变量所有者，电脑管理与远程执行分端口、共用服务状态。连接与文件限制见扩展契约。

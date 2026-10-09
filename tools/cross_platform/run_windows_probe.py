@@ -19,7 +19,7 @@ def main() -> int:
     report = args.report.resolve()
     if not report.is_relative_to(root / "work/cross_platform") or report.exists():
         raise ValueError("Use a new report path below ignored work/cross_platform, matching --probe-report at build time")
-    bundle = root / "apps/kiyori/build/windows/x64/runner/Debug"
+    bundle = root / "build/windows/x64/runner/Debug"
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = subprocess.SW_HIDE

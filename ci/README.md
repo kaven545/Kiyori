@@ -145,12 +145,12 @@ Android lint 使用 `apps/android/lint-baseline.xml` 记录启用 PR 检查前�
 历史生成基准、条目数和摘要见 [基线历史](../docs/TODO/documentation_system_refinement/02_lint_baseline_history.md)。
 当前 baseline 与归一化脚本中的摘要共同定义已审阅输入；实际新增诊断以本轮 Lint 报告为准。
 
-baseline 维护必须把完整结果写入 `apps/android/build/`，再用结构化 XML 交集脚本只删除失效记录：
+baseline 维护必须把完整结果写入 `build/android/app/`，再用结构化 XML 交集脚本只删除失效记录：
 
 ```powershell
-.\gradlew.bat ":app:updateLintBaseline" "-Pkiyori.lintBaseline=build/lint-baseline-current.xml" --no-daemon --console=plain
-.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --prune-against apps\android\build\lint-baseline-current.xml apps\android\lint-baseline.xml
-.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --check --prune-against apps\android\build\lint-baseline-current.xml
+.\gradlew.bat ":app:updateLintBaseline" "-Pkiyori.lintBaseline=../../build/android/app/lint-baseline-current.xml" --no-daemon --console=plain
+.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --prune-against build\android\app\lint-baseline-current.xml apps\android\lint-baseline.xml
+.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --check --prune-against build\android\app\lint-baseline-current.xml
 ```
 
 交集脚本以问题 ID、message 和 location file 计数匹配，原样保留已审阅 XML 块。当前新问题只计数报告，不会进入 baseline。更新后必须记录生成基准、依赖环境与新校验和，并同步脚本中的 `EXPECTED_SHA256`。

@@ -2,7 +2,8 @@
 
 此目录保存 Kiyori 内嵌 Mihomo 的可审阅构建输入。任务实现位于
 [`PrepareMihomoRuntimeTask`](../../buildSrc/src/main/kotlin/com/kiyori/buildlogic/tasks/PrepareMihomoRuntimeTask.kt)，
-`apps/android/build.gradle.kts` 只提供输入并连接生成的 JNI 目录。不会运行第二核心或覆盖共享 Go 模块缓存。
+`apps/android/build.gradle.kts` 只提供输入并连接生成的 JNI 目录；生成物位于根 `build/android/app`。
+不会运行第二核心或覆盖共享 Go 模块缓存。
 
 ## 来源与修复
 
@@ -42,7 +43,7 @@ Kiyori 保留 `with_gvisor`、CGO、Android API 34、ARM64 与嵌入 CA，使用
 
 需要 PATH 中可用的 Go（或 `-Pkiyori.go.executable=<绝对路径>`），Go 工具链自动选择固定版本，
 Android SDK/NDK 使用项目配置。首次构建会获取锁定 Go 工具链与模块，后续复用 Go 缓存。
-源码副本、二进制、测试产物均进入 `apps/android/build/`，不提交。
+源码副本、二进制、测试产物均进入 `build/android/app/`，不提交。
 
 ```powershell
 .\gradlew.bat :app:prepareMihomoRuntime --no-daemon --console=plain

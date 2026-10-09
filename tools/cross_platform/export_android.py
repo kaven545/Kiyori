@@ -1,4 +1,4 @@
-"""Export a verified Debug APK without changing Gradle's standard output layout."""
+"""Record identity and checksums beside the current APK without copying or archiving it."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -79,7 +78,10 @@ def _atomic_json(path: Path, value: dict[str, object]) -> None:
 def export_apk(repository: Path, *, foundation: bool, aapt: Path,
                build: dict[str, object] | None = None) -> dict[str, object]:
     repository = repository.resolve()
-    source = repository / "apps/android/build/outputs/apk/debug/app-debug.apk"
+    source = repository / "build/android/app/outputs/apk/debug/app-debug.apk"
+    # 在读取任何身份之前锁定摘要；并发重建不能把旧身份写到新包的旁车中。
+    source.resolve(strict=True).relative_to(repository)
+    digest = sha256(source)
     metadata = json.loads(source.with_name("output-metadata.json").read_text(encoding="utf-8"))
     if metadata.get("variantName") != "debug" or metadata.get("artifactType", {}).get("type") != "APK":
         raise ValueError("Export requires standard Debug APK metadata")
@@ -100,48 +102,35 @@ def export_apk(repository: Path, *, foundation: bool, aapt: Path,
         raise ValueError("Unpublished Kiyori builds must retain version 0.1.0 / 1")
     companions = inspect_companions(source, aapt)
     mode = "hybrid" if foundation else "native"
-    filename = f"Kiyori-{version}+{code}-android-arm64-debug-{mode}.apk"
-    parent = repository / "build/artifacts/android" / f"{version}+{code}" / mode
-    # 导出只写仓库生成目录，不能跟随意外链接写入外部目录。
+    filename = source.name
+    parent = source.parent
+    # 元数据只写仓库生成目录，不能跟随意外链接写入外部目录。
     parent.resolve().relative_to(repository)
-    parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".export-", dir=parent) as staging_name:
-        staging = Path(staging_name)
-        copied = staging / filename
-        shutil.copyfile(source, copied)
-        digest = sha256(copied)
-        if digest != sha256(source):
-            raise ValueError("Source APK changed while exporting")
-        mode_report = verify_android_mode(copied, foundation=foundation)
-        if inspect_identity(copied, aapt) != identity:
-            raise ValueError("Copied APK identity changed")
-        destination = parent / digest[:12]
-        report = {
-            "schemaVersion": 1, "product": "Kiyori", **identity, "companions": companions,
-            "platform": "android", "configuration": "debug", "mode": mode,
-            "filename": filename, "bytes": copied.stat().st_size, "sha256": digest,
-            "compressedEntryBytes": mode_report["compressedEntryBytes"],
-            "source": source.relative_to(repository).as_posix(),
-            "exportedAtUtc": datetime.now(timezone.utc).isoformat(),
-            "git": git_state(repository), "build": build,
-            "verification": {"identity": True, "runtimeMode": True, "copiedBytes": True,
-                             "signature": "not_checked_by_exporter", "device": "not_checked"},
-        }
-        checksum = f"{digest}  {filename}\n"
-        (staging / (filename + ".sha256")).write_text(checksum, encoding="utf-8", newline="\n")
-        _atomic_json(staging / "build-info.json", report)
-        if destination.exists():
-            # 相同摘要重用已验证导出；不同构建/损坏文件绝不覆盖历史证据。
-            previous = json.loads((destination / "build-info.json").read_text(encoding="utf-8"))
-            if previous.get("sha256") != digest or sha256(destination / filename) != digest or (
-                destination / (filename + ".sha256")
-            ).read_text(encoding="utf-8") != checksum:
-                raise ValueError("Existing export is corrupt or has a digest prefix conflict")
-            report = previous
-        else:
-            staging.rename(destination)
-    result = {"apk": str(destination / filename), "buildInfo": str(destination / "build-info.json"), **report}
-    _atomic_json(parent / "latest.json", result)
+    mode_report = verify_android_mode(source, foundation=foundation)
+    report = {
+        "schemaVersion": 1, "product": "Kiyori", **identity, "companions": companions,
+        "platform": "android", "configuration": "debug", "mode": mode,
+        "filename": filename, "bytes": source.stat().st_size, "sha256": digest,
+        "compressedEntryBytes": mode_report["compressedEntryBytes"],
+        "source": source.relative_to(repository).as_posix(),
+        "exportedAtUtc": datetime.now(timezone.utc).isoformat(),
+        "git": git_state(repository), "build": build,
+        "verification": {"identity": True, "runtimeMode": True, "stableBytes": True,
+                         "signature": "not_checked_by_exporter", "device": "not_checked"},
+    }
+    if sha256(source) != digest:
+        raise ValueError("Source APK changed while recording build information")
+    checksum = f"{digest}  {filename}\n"
+    # 同一变体由 Gradle 原位覆盖；只记录旁车，不复制 APK 或建立历史目录。
+    with tempfile.NamedTemporaryFile(dir=parent, suffix=".tmp", delete=False) as output:
+        temporary = Path(output.name)
+        output.write(checksum.encode("utf-8"))
+    try:
+        os.replace(temporary, source.with_name(filename + ".sha256"))
+    finally:
+        temporary.unlink(missing_ok=True)
+    result = {"apk": str(source), "buildInfo": str(parent / "build-info.json"), **report}
+    _atomic_json(parent / "build-info.json", result)
     return result
 
 

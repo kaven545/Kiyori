@@ -61,6 +61,9 @@ apps/android/src/
 
 - 版本与依赖坐标由 version catalog、Wrapper、Gradle properties 和已提交 lockfile 定义。
 - app 的自定义任务类型来自 `buildSrc`，实例仍由 app 注册；Android SDK/NDK 和生成源通过公开 Variant API 连接。
+- 根构建约定集中 Android 模块输出到 `build/android/<模块ID>`；CMake staging 与下载源码进入
+  根 `.cxx/android/<模块ID>`。依赖源码按模块复用，编译树归当前 CMake 配置与 ABI，不能在
+  下载源码目录共享 Debug/Release 或不同 ABI 的对象文件。
 - AAR、models、subpack、JNI 等被忽略的本机输入有真实消费者，不能与缓存一起清理。
 - 生成 ToolPkg、ripgrep、shell launcher、Mihomo 和 WebChat assets 使用既有生成入口，不新增源码目录里的预编译副本。
 - 构建成功只证明本机输入与任务图可用；外部制品完整内容寻址、冷缓存重建、设备及发布仍有各自验收。

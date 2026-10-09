@@ -44,12 +44,12 @@ def main() -> int:
         "--apk",
         type=Path,
         default=None,
-        help="APK to inspect (defaults to apps/android/build/outputs/apk/debug/app-debug.apk)",
+        help="APK to inspect (defaults to build/android/app/outputs/apk/debug/app-debug.apk)",
     )
     args = parser.parse_args()
 
     repository = args.repository.resolve()
-    apk = (args.apk or repository / "apps/android" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk").resolve()
+    apk = (args.apk or repository / "build/android/app" / "outputs" / "apk" / "debug" / "app-debug.apk").resolve()
     source_asset = repository / "libraries/terminal" / "src" / "main" / "assets" / CURRENT_NAME
     manifest = repository / "libraries/terminal" / "src" / "main" / "assets" / MANIFEST_NAME
 

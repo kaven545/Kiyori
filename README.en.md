@@ -354,7 +354,7 @@ Build from the repository root after setup:
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
-Use `./gradlew` on Linux/macOS. The output is `apps/android/build/outputs/apk/debug/app-debug.apk`.
+Use `./gradlew` on Linux/macOS. The output is `build/android/app/outputs/apk/debug/app-debug.apk`.
 Verify package identity, ABI, signature, and packaging before installing; see
 [APK verification](docs/doc-src/dev-core/BUILDING.md#9-独立核验-apk).
 Back up data before resolving a signing conflict. A Debug build does not establish device or release acceptance.

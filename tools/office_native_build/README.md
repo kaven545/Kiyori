@@ -135,7 +135,7 @@ bootstrap 必需导出包含 `libreofficekit_set_javavm`：宿主使用 `dlopen`
   --output work/office-runtime-candidate
 .\gradlew.bat :app:assembleDebug '-Pkiyori.office.runtimeDirectory=work/office-runtime-candidate' --no-daemon --console=plain
 .\.venv\Scripts\python.exe -B tools/office_native_build/audit_apk.py `
-  --apk apps/android/build/outputs/apk/debug/app-debug.apk --runtime work/office-runtime-candidate
+  --apk build/android/app/outputs/apk/debug/app-debug.apk --runtime work/office-runtime-candidate
 ```
 
 输出含 `assets` 与 13 个 `jniLibs/arm64-v8a/*.so`；第 14 个 C++ 库仅消费播放器 AAR，

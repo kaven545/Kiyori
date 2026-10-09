@@ -77,13 +77,19 @@ function(kiyori_declare_git_source dependency_name repository git_ref)
     kiyori_github_archive_url(archive_url "${repository}" "${resolved_sha}")
     kiyori_normalize_source_token(source_token "${dependency_name}-${resolved_sha}")
 
-    set(deps_root "${CMAKE_SOURCE_DIR}/.cxx/kiyori_deps")
+    if(NOT DEFINED KIYORI_NATIVE_SOURCE_CACHE OR "${KIYORI_NATIVE_SOURCE_CACHE}" STREQUAL "")
+        message(FATAL_ERROR "KIYORI_NATIVE_SOURCE_CACHE must be supplied by the host build")
+    endif()
+    set(deps_root "${KIYORI_NATIVE_SOURCE_CACHE}")
     set(source_dir "${deps_root}/${source_token}-src")
-    set(binary_dir "${deps_root}/${source_token}-build")
+    # 下载源码可按模块复用；编译树必须跟随本次配置/ABI，不能共享 CMakeCache 和对象文件。
+    # FetchContent 名称在单次配置中唯一；binary 不重复完整 SHA，给 Windows 对象路径留空间。
+    set(binary_dir "${CMAKE_BINARY_DIR}/kiyori_deps/${dependency_name}")
 
     FetchContent_Declare(
         ${dependency_name}
         URL "${archive_url}"
+        DOWNLOAD_DIR "${deps_root}/${source_token}-download"
         SOURCE_DIR "${source_dir}"
         BINARY_DIR "${binary_dir}"
         ${ARGN}

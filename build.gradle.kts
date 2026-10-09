@@ -24,6 +24,9 @@ plugins {
 // 单一版本来源也约束固定 gitlink 的 terminal 和 Flutter 生成模块。
 // finalizeDsl 在模块自己的配置之后执行，避免生成目录或子模块出现未记录修改。
 subprojects {
+    // 集中输出但按完整模块 ID 隔离，避免各模块覆盖彼此的中间产物。
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("android/${path.removePrefix(":").replace(':', '/')}"))
+    val nativeStateDirectory = rootProject.layout.projectDirectory.dir(".cxx/android/${path.removePrefix(":").replace(':', '/')}")
     val selectedNdk = providers.gradleProperty("kiyori.android.ndkVersion")
     val selectedCmake = providers.gradleProperty("kiyori.android.cmakeVersion")
     plugins.withId("com.android.application") {
@@ -31,6 +34,11 @@ subprojects {
             finalizeDsl { dsl ->
                 dsl.ndkVersion = selectedNdk.get()
                 dsl.externalNativeBuild.cmake.version = selectedCmake.get()
+                // AGP 要求 staging 在临时 build 之外；集中到根 .cxx，避免污染源码目录。
+                dsl.externalNativeBuild.cmake.buildStagingDirectory = nativeStateDirectory.dir("staging").asFile
+                dsl.defaultConfig.externalNativeBuild.cmake.arguments.add(
+                    "-DKIYORI_NATIVE_SOURCE_CACHE=${nativeStateDirectory.dir("sources").asFile.invariantSeparatorsPath}"
+                )
             }
         }
     }
@@ -39,6 +47,10 @@ subprojects {
             finalizeDsl { dsl ->
                 dsl.ndkVersion = selectedNdk.get()
                 dsl.externalNativeBuild.cmake.version = selectedCmake.get()
+                dsl.externalNativeBuild.cmake.buildStagingDirectory = nativeStateDirectory.dir("staging").asFile
+                dsl.defaultConfig.externalNativeBuild.cmake.arguments.add(
+                    "-DKIYORI_NATIVE_SOURCE_CACHE=${nativeStateDirectory.dir("sources").asFile.invariantSeparatorsPath}"
+                )
             }
         }
     }

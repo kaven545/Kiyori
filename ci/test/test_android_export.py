@@ -1,4 +1,4 @@
-"""Artifact identity, mode isolation, immutable export and corruption regressions."""
+"""Current APK identity, mode validation and sidecar replacement regressions."""
 from __future__ import annotations
 
 import importlib.util
@@ -24,7 +24,7 @@ class AndroidExportTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.source = self.root / "apps/android/build/outputs/apk/debug/app-debug.apk"
+        self.source = self.root / "build/android/app/outputs/apk/debug/app-debug.apk"
         self.source.parent.mkdir(parents=True)
         self.identity = {"applicationId": "com.kiyori", "versionCode": 1, "versionName": "0.1.0", "abi": "arm64-v8a"}
         self.source.with_name("output-metadata.json").write_text(json.dumps({
@@ -82,34 +82,36 @@ class AndroidExportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must retain version"):
             self.export()
 
-    def test_exact_copy_named_by_actual_version_and_dirty_metadata(self):
+    def test_current_apk_keeps_its_path_and_records_dirty_metadata(self):
         report = self.export()
         apk = Path(report["apk"])
-        self.assertEqual(apk.name, "Kiyori-0.1.0+1-android-arm64-debug-native.apk")
+        self.assertEqual(apk, self.source)
         self.assertEqual(apk.read_bytes(), self.source.read_bytes())
-        self.assertEqual(apk.parent.name, report["sha256"][:12])
+        self.assertFalse((self.root / "build/artifacts").exists())
         self.assertTrue(report["git"]["dirty"])
         self.assertEqual(apk.with_name(apk.name + ".sha256").read_text(), f'{report["sha256"]}  {apk.name}\n')
 
-    def test_new_digest_preserves_previous_export_and_repeat_reuses_it(self):
+    def test_new_build_overwrites_same_path_without_retaining_history(self):
         first = self.export()
         self.write(content="second")
         second = self.export()
-        self.assertNotEqual(first["apk"], second["apk"])
-        self.assertTrue(Path(first["apk"]).exists())
+        self.assertEqual(first["apk"], second["apk"])
+        self.assertNotEqual(first["sha256"], second["sha256"])
+        self.assertEqual(list(self.root.rglob("*.apk")), [self.source])
         self.assertEqual(second["apk"], self.export()["apk"])
-        latest = Path(second["apk"]).parents[1] / "latest.json"
+        latest = Path(second["buildInfo"])
         self.assertEqual(json.loads(latest.read_text())["sha256"], second["sha256"])
 
-    def test_modes_export_separately_and_wrong_mode_cannot_update_latest(self):
+    def test_modes_share_path_and_wrong_mode_cannot_update_metadata(self):
         native = self.export()
         self.write(hybrid=True)
         with self.assertRaisesRegex(ValueError, "Native APK contains"):
             self.export()
+        self.assertEqual(json.loads(Path(native["buildInfo"]).read_text())["sha256"], native["sha256"])
         hybrid = self.export(True)
         self.assertEqual(hybrid["mode"], "hybrid")
-        self.assertNotEqual(Path(native["apk"]).parents[1], Path(hybrid["apk"]).parents[1])
-        self.assertEqual(json.loads((Path(native["apk"]).parents[1] / "latest.json").read_text())["sha256"], native["sha256"])
+        self.assertEqual(native["apk"], hybrid["apk"])
+        self.assertEqual(json.loads(Path(hybrid["buildInfo"]).read_text())["mode"], "hybrid")
 
     def test_actual_identity_mismatch_and_unsafe_version_rejected(self):
         self.identity["versionCode"] = 2
@@ -123,12 +125,25 @@ class AndroidExportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid version"):
             self.export()
 
-    def test_existing_export_corruption_is_not_overwritten(self):
+    def test_corrupt_apk_cannot_update_metadata(self):
         report = self.export()
         Path(report["apk"]).write_bytes(b"corrupt")
-        with self.assertRaisesRegex(ValueError, "corrupt"):
+        with self.assertRaises(zipfile.BadZipFile):
             self.export()
         self.assertEqual(Path(report["apk"]).read_bytes(), b"corrupt")
+        self.assertEqual(json.loads(Path(report["buildInfo"]).read_text())["sha256"], report["sha256"])
+
+    def test_concurrent_rebuild_cannot_publish_mixed_identity_and_digest(self):
+        report = self.export()
+        verify = MODULE.verify_android_mode
+        def rebuild(apk, *, foundation):
+            result = verify(apk, foundation=foundation)
+            self.write(content="concurrent-build")
+            return result
+        with patch.object(MODULE, "verify_android_mode", side_effect=rebuild):
+            with self.assertRaisesRegex(ValueError, "Source APK changed"):
+                self.export()
+        self.assertEqual(json.loads(Path(report["buildInfo"]).read_text())["sha256"], report["sha256"])
 
 
 if __name__ == "__main__":

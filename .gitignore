@@ -38,6 +38,7 @@ build/
 __pycache__/
 *.py[cod]
 .venv/
+.pytest_cache/
 
 # JavaScript package and generated web state
 node_modules/

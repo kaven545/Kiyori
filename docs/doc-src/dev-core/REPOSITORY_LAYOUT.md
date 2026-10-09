@@ -14,10 +14,13 @@ Kiyori/
 ├── .github/              GitHub Actions、Issue 与 PR 模板
 ├── apps/
 │   ├── android/          Android 主应用
+│   ├── flutter_module/   显式 Add-to-app 过渡入口
+│   ├── kiyori/           Flutter 五平台 runner，当前优先 Windows
 │   └── web-chat/         React、Vite 与 TypeScript WebChat
 ├── buildSrc/             Gradle 自定义任务实现与行为测试，不进入 APK
 ├── ci/                   可复现检查、脚本与测试
 ├── config/               机器可读架构与工程合同
+├── crates/               Rust workspace，领域核心、FFI 与共享搜索
 ├── docs/                 正式文档、任务计划、资源与许可证
 ├── extensions/           内置扩展、脚本与 ToolPkg 示例
 ├── gradle/               Gradle Wrapper 与版本目录
@@ -30,10 +33,16 @@ Kiyori/
 │   ├── quickjs/          QuickJS Android/JNI 模块
 │   ├── shower/           Shower 虚拟显示客户端模块
 │   └── terminal/         KiyoriTerminalCore Git 子模块
+├── packages/             Dart workspace 的共享展示、FFI 与平台协议
 └── tools/
     ├── cmake/            跨模块 CMake 支持
     └── …                 开发、构建与诊断工具
 ```
+
+本机生成区与源码区分开：`build/<平台>/` 保存当前编译/安装产物，根 `.cxx/android/<模块ID>/`
+保存 native staging 与下载源码，`work/` 只保存显式实验和短期报告。
+使用 `tools/environment/repository_inventory.py` 可递归统计全部文件夹、文件字节与链接；
+它不跟随 Junction/符号链接、不包含 Git 对象、不删除内容，读取错误会非零退出。
 
 根 `settings.gradle.kts` 当前声明九个 Android 模块：
 
@@ -137,12 +146,19 @@ React、Vite 和 TypeScript 前端。源码位于 `apps/web-chat/`，生成的 `
 以下内容通常被 Git 忽略并可由工具重新生成：
 
 - `.gradle/`、`.gradle-user-home-*/`、`.kotlin/`
-- 根与各模块的 `build/`
-- 各 native 模块的 `.cxx/`
+- 根 `build/android/<Gradle模块ID>/` 与 `build/windows/` 是当前平台编译/产物入口；
+  安装包位置与其他平台的接线边界见[平台输出合同](cross_platform_validation.md#产物模式与命名)
+- 构建逻辑 `buildSrc/build/`、Flutter 工具内部 `apps/kiyori/build/` 和独立工具工程的 `build/`
+- 根 `.cxx/android/<Gradle模块ID>/staging/`：CMake/Ninja 配置，必须在 Gradle 临时 build 之外
+- 根 `.cxx/android/<Gradle模块ID>/sources/`：固定下载源码与归档；编译目录另按配置/ABI 隔离
 - `node_modules/`、`apps/web-chat/node_modules/`、`apps/web-chat/dist/`
 - Python `__pycache__/` 与 `*.pyc`
 - `target/`（根 Cargo workspace；代码搜索位于 `crates/`）
 - `work/` 中经确认无恢复价值的临时审计产物
+
+迁移前的 `apps/android/build/`、`libraries/*/build/`、模块 `.cxx/`、
+`apps/android/src/main/cpp/.cxx/` 和 `build/artifacts/` 是旧生成路径，当前主构建不再消费。
+先核对输入与进程后按精确清单清理；它们存在不表示仍是有效构建入口。
 
 清理前必须确认没有 Gradle、Kotlin、CMake、Node、Python 或 IDE 进程正在使用目标。Windows 下还要检查 Junction、符号链接和其他 reparse point，避免递归操作越过仓库边界。
 
@@ -151,6 +167,7 @@ React、Vite 和 TypeScript 前端。源码位于 `apps/web-chat/`，生成的 `
 以下路径虽然通常被 Git 忽略，但可能是构建所需的本机输入，不能通过通用清理命令删除：
 
 - `apps/android/libs/`：固定 AAR/JAR 输入。
+- `apps/android/libs/office-runtime-arm64/`：默认的已验证办公运行时，不能存放在临时 `work/`。
 - `apps/android/src/main/assets/models/`：本地语音或推理模型。
 - `apps/android/src/main/assets/subpack/`：Android/Windows 子包。
 - `apps/android/src/main/jniLibs/`：由依赖准备流程物化的 native 库。

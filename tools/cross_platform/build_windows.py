@@ -95,7 +95,7 @@ def main() -> int:
     generated = runner / "windows/flutter/ephemeral/generated_config.cmake"
     generated.parent.mkdir(parents=True, exist_ok=True)
     generated.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    build = runner / "build/windows/x64"
+    build = root / "build/windows/x64"
     run([str(cmake), "-S", str(runner / "windows"), "-B", str(build), "-G", "Visual Studio 18 2026", "-A", f"x64,version={contract['windows']['sdkPlatformVersion']}", f"-DCMAKE_GENERATOR_INSTANCE={vs}", "-DFLUTTER_TARGET_PLATFORM=windows-x64"], runner)
     run([str(cmake), "--build", str(build), "--config", "Debug", "--target", "INSTALL"], runner)
     print(f"Windows Debug bundle: {build / 'runner/Debug'}")

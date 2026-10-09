@@ -45,7 +45,7 @@ Gradle 源码声明读取。证书锚点须来自可信基线或 keystore 公钥
 
 - 串行执行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`，等待原进程完成，
   不能在超时后重开并发 Gradle。
-- 核对标准产物 `apps/android/build/outputs/apk/debug/app-debug.apk` 的时间、大小、SHA-256。
+- 核对标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 的时间、大小、SHA-256。
 - `aapt dump badging` / `apkanalyzer` 核对应用 ID、版本、min/target SDK、ABI 和 Manifest。
 - `apksigner verify --verbose --print-certs` 检查实际签名，只记录公开证书摘要。
 - `zipalign -c -P 16 -v 4` 检查最终 APK；对全部 `.so` 使用 NDK `llvm-readelf` 检查 LOAD 对齐。
@@ -68,24 +68,39 @@ Android 当前只有一个产品安装身份 `com.kiyori`。标准原生模式�
 标准模式用于验证未迁移功能与默认构建入口；双模式检查只在影响混合接线的开发阶段保留。
 最终 Android 主入口接管后收敛为单一产品构建，删除失效的过渡模块与模式。
 
-当前 Gradle 标准输出统一为 `apps/android/build/outputs/apk/debug/app-debug.apk`。
-两种模式串行构建时后者覆盖前者；少量 `work/cross_platform/` 基线是本机迁移/升级证据，
+当前 Gradle 标准输出统一为 `build/android/app/outputs/apk/debug/app-debug.apk`。
+两种模式串行构建时后者覆盖前者；正在验收的 `work/cross_platform/` 基线是临时迁移/升级证据，
 不参与正式构建输入，也不是不同发布渠道。中间历史 APK 按已审阅路径/摘要清单清理，
 保留摘要和原观察，不将被清理历史链接宣称仍存在。收尾将默认输出恢复为标准原生模式。
-Windows 当前输出为 `apps/kiyori/build/windows/x64/runner/Debug/`，需保留 exe、DLL 与 data
+Windows 当前输出为 `build/windows/x64/runner/Debug/`，需保留 exe、DLL 与 data
 整个 bundle；尚无正式安装器，也不以单个 exe 作为可移植发行包。
 
-`build_android.py [--foundation]` 成功后自动调用 `export_android.py`，保留标准 build 目录，
-统一导出至 `build/artifacts/android/<versionName>+<versionCode>/<native|hybrid>/<sha256前12位>/`。
-APK 名称为 `Kiyori-<versionName>+<versionCode>-android-arm64-debug-<native|hybrid>.apk`；
-实际 aapt 应用 ID/版本/ABI 与 Gradle metadata 核对，再校验导出复制及 runtime 模式。
-每包附 `.apk.sha256` 与 `build-info.json`，记录完整 SHA-256、字节数、HEAD/dirty 和构建命令/
-时间；模式下 `latest.json` 指向最新成功导出。相同摘要复用，损坏与摘要前缀冲突拒绝覆盖，
-不同摘要保留独立目录；失败不更新 latest。标准路径仍会被后续模式构建覆盖，导出不受影响。
+`build_android.py [--foundation]` 成功后调用 `export_android.py` 核验原位 APK，
+不复制包、不建立版本/日期/摘要归档、也不写 `latest.json`。
+`app-debug.apk.sha256` 与 `build-info.json` 位于 APK 旁，记录实际 aapt 身份、ABI、runtime 模式、
+完整 SHA-256、字节数、HEAD/dirty 和构建命令/时间。两模式共用固定路径，后构建覆盖前构建。
+失败不更新核验信息；直接 Gradle 重建后旁车可能过期，必须重新生成并核对摘要。
 签名/16 KB/设备验收由独立审计负责，metadata 明确标记 exporter 不验证签名或设备。
-发布主产物最终去掉迁移模式后缀，保留版本/架构/渠道信息；历史 work 证据不批量重命名。
+开发安装包采用工具链固定名称；正式发布命名在发布合同中单独确定。
 工作区存在未提交修改时，摘要与导出 metadata 必须记录 dirty 状态和实际 APK SHA-256，
 不能只用 HEAD 命名而暗示该提交已完全覆盖构建输入。
+
+各平台遵循同一根输出布局，尚未具备构建入口的平台不创建空占位目录：
+
+| 平台 | 安装包或完整运行目录 | 接线状态 |
+| --- | --- | --- |
+| Android | `build/android/app/outputs/apk/<variant>/`；AAB 为 `outputs/bundle/<variant>/` | 根 Gradle、受管包装、核验和 CI 均使用该路径；AAB 发布未验收 |
+| Windows | `build/windows/x64/runner/<configuration>/` | 受管 CMake 构建；exe、DLL、data 组成完整 bundle，尚无安装器 |
+| Linux | `build/linux/<arch>/<configuration>/bundle/` | 路径合同，正式构建入口待接线 |
+| macOS | `build/macos/Build/Products/<configuration>/` | 路径合同，需 macOS 宿主接线与验收 |
+| iOS | `build/ios/ipa/` | 路径合同，需 macOS、签名及 IPA 导出接线与验收 |
+
+每个变体/配置/架构只保留当前产物；这些维度用于区分实际构建目标，不是历史版本目录。
+Android 各 library 的 AAR/中间产物保留在 `build/android/<module>/`，不能混入主安装包目录。
+Gradle `clean` 清理根 `build/`。`buildSrc/build`、native `.cxx`、Cargo `target`、Flutter
+`apps/kiyori/build` 的内部资产与工具缓存仍遵循各生态契约；Windows 可运行 bundle 已移入根目录。
+缓存不作为安装包交付入口，普通构建不清空缓存。已审阅的迁移恢复基线保留独立用途，
+旧 `build/artifacts/android` 的复制归档退出当前构建链。
 
 ## Windows 运行与包体
 

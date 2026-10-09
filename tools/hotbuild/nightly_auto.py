@@ -233,12 +233,12 @@ def main() -> int:
         if allow_nonplus:
             build_variant = "release"
             gradle_task = ":app:assembleRelease"
-            apk_dir = root_dir / "apps/android" / "build" / "outputs" / "apk" / "release"
+            apk_dir = root_dir / "build/android/app" / "outputs" / "apk" / "release"
             apk_out = apk_dir / "app-release.apk"
         else:
             build_variant = "nightly"
             gradle_task = ":app:assembleNightly"
-            apk_dir = root_dir / "apps/android" / "build" / "outputs" / "apk" / "nightly"
+            apk_dir = root_dir / "build/android/app" / "outputs" / "apk" / "nightly"
             apk_out = apk_dir / "app-nightly.apk"
 
         from_apk = hotbuild_dir / "from.apk"

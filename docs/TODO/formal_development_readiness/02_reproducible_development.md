@@ -49,7 +49,7 @@ git submodule update --init --recursive libraries/terminal
 
 ## Native ripgrep 构建
 
-- `buildNativeRipgrep` 将 Cargo 产物写入 `apps/android/build/generated/nativeRipgrep/jniLibs/arm64-v8a/`
+- `buildNativeRipgrep` 将 Cargo 产物写入 `build/android/app/generated/nativeRipgrep/jniLibs/arm64-v8a/`
 - Android Variant Sources API 把该生成目录接入每个 APK 变体，`assembleDebug` 和 CI 不再向 `apps/android/src/main/jniLibs` 复制 ripgrep 产物
 - 开发机和 CI 在构建前准备合同 Rust 与 Android target；Cargo 编译、NDK linker 选择、输出存在性检查和 APK 打包由 Gradle 统一持有。
 - `KiyoriNativeSearch` 没有替代搜索路径，缺少库时构建链必须在交付前暴露问题。
@@ -61,7 +61,7 @@ git submodule update --init --recursive libraries/terminal
 - formal readiness 确认 llama.cpp 与 MNN 的精确 commit，CMake 单元测试确认 SHA 判断边界
 - 根 `package.json` 为私有工具包，不可被 npm 误发布
 - 资源、JSON、Markdown 和现有 CI 单元检查通过
-- `assembleDebug` 通过并生成 `apps/android/build/outputs/apk/debug/app-debug.apk`
+- `assembleDebug` 通过并生成 `build/android/app/outputs/apk/debug/app-debug.apk`
 - APK 包含 `lib/arm64-v8a/libkiyori_search_jni.so`，该文件为 AArch64 ELF 且 `PT_LOAD` 对齐不低于 16 KB。
 - APK 包含 `assets/operit_shell_exec`，该文件为 AArch64 ELF、所有 `PT_LOAD` 对齐不低于 16 KB，且不依赖 `libc++_shared.so`
 - APK 不包含 `libsudo.so`，源码树也不包含预编译 `apps/android/src/main/assets/operit_shell_exec`

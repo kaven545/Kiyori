@@ -378,6 +378,7 @@
 | [21_quality_debt_and_stage4_readiness_manifest.md](TODO/kiyori_architecture_refactor/21_quality_debt_and_stage4_readiness_manifest.md) | Stage 4 前质量债务与开发就绪精确清单 |
 | [22_full_project_design_and_execution.md](TODO/kiyori_architecture_refactor/22_full_project_design_and_execution.md) | 全项目重构 v4 设计与实施契约 |
 | [23_repository_structure_and_build_logic.md](TODO/kiyori_architecture_refactor/23_repository_structure_and_build_logic.md) | 仓库结构与构建职责规范化 |
+| [24_repository_layout_and_cleanup.md](TODO/kiyori_architecture_refactor/24_repository_layout_and_cleanup.md) | 全项目目录架构与磁盘清理审计 |
 | [index.md](TODO/kiyori_architecture_refactor/index.md) | Kiyori 项目架构与 Operit 命名重构 |
 
 ## docs/TODO/kiyori_brand_assets_and_device_paths

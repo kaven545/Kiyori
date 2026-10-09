@@ -21,6 +21,51 @@ last_reviewed: 2026-08-14
 
 ## 目标
 
+### 2026-10-09 平台产物集中与取消历史复制
+
+本节记录当天前一轮的产物接线与验证。后续用户授权全仓目录整理及全部提交推送，
+当前 native 目录归位、输入迁移、磁盘审计/删除阻塞与最终 Git 交付统一见
+[全项目目录审计](../kiyori_architecture_refactor/24_repository_layout_and_cleanup.md)。
+下述“无提交/推送”及产物摘要只描述前一轮观察，不作为后续交付状态。
+
+- 本轮基线：`main` / `d8ce128a88ca92b657b1495e3bd0b1ff48e5f942`，起点工作区干净。
+- 目标：Android 与 Windows 可安装产物进入根 `build/<平台>/`，同目标覆盖；取消 APK
+  摘要归档和第二份包，明确 Linux/macOS/iOS 的后续路径合同。
+- 范围：根 Gradle 模块输出约定、Android 核验旁车、Windows CMake/探针、脚本/CI 消费路径、
+  构建与布局权威文档；不改变业务、版本、签名、设备、远端或 libraries/terminal gitlink。
+- 计划与风险：先集中模块输出与路径消费方，再行为测试和串行 Android/Windows 实构建，
+  最后核对并清理旧生成 APK；保留源码输入、缓存和具有独立用途的恢复基线。目录移动可能
+  触发一次缓存重物化；使用标准 layout.buildDirectory，避免复制任务与第二产物 owner。
+- 回滚：还原本轮源码路径约定后可重建旧位置；被清理生成包不做历史备份。
+- 验收：主 APK 新路径与身份/摘要/签名一致；无摘要目录/复制 APK；Windows 完整 bundle
+  生成在新路径；相关测试、文档与 CI 路径接线核对通过。
+- 实际验证：41 项定向行为测试通过；正式准备 PASS；568 份文档零问题，双语变更段落
+  宽屏/窄屏预览正常。新路径 native 构建 6m15s/239 tasks；hybrid 8m14s/292 tasks；
+  最终恢复 native 1m46s/239 tasks。两模式均通过身份、V2 签名、ZIP/ELF 16 KiB、
+  C++ 符号闭合与辅助 APK 审计；最终 Ubuntu 打包检查通过。
+- 最终主 APK：`build/android/app/outputs/apk/debug/app-debug.apk`，579358843 bytes，
+  SHA-256 `0664b7ed5b2f3f7af802d186d1dc8aa64a8865c7b88aa1f0c8433bf9a0bf9ab3`，
+  `com.kiyori / 0.1.0 / 1 / arm64-v8a`；核验旁车同目录，工作区 dirty 如实记录。
+- Windows 完整 bundle 已实构建至 `build/windows/x64/runner/Debug/`，核对 EXE、
+  Flutter Engine、FFI DLL 和 data/assets。未运行产品 UI、设备安装或远端 Actions；
+  Linux/macOS/iOS 为路径合同，尚未接入真实打包入口。
+- 清理受阻：旧 `apps/android/build`、`build/artifacts/android` 和
+  `apps/kiyori/build/windows` 共 6532589142 bytes，均无跟踪文件/重解析点，
+  但递归删除以及缩小到三份精确旧 APK 的删除均被工具策略拒绝（`blocked by policy`）。
+  它们当前仍在磁盘，构建链已不再生成/消费；不能声称历史包已清理。
+- 本轮状态：实现与本地构建核验完成，旧生成目录清理待用户本机执行，因此任务部分完成。
+  无提交、推送、部署；libraries/terminal 源码/gitlink 不变。新鲜克隆检查仅适用于候选提交，
+  本轮未创建候选提交；本机没有 actionlint/Ruby/PyYAML，不宣称 YAML 专项/远端 CI 通过。
+
+#### 本轮 README 变更说明
+
+- 目标读者：从源码构建并查找安装包的用户和贡献者。
+- 变更理由：构建输出路径改变，根上手命令旁的旧 APK 位置需要同步。
+- 权威来源：根 build.gradle.kts 的 layout.buildDirectory 与 BUILDING/平台输出合同。
+- 排版验证：只替换两种语言各一处代码路径；568 文件结构检查零问题。两版变更段落均以
+  1280/390 px 视口渲染并查看，代码路径正常换行，无横向溢出。
+- 双语核对：中英文均指向同一 build/android/app/outputs/apk/debug/app-debug.apk；其余说明不变。
+
 仓库需要为 JavaScript assets、外部二进制、Android 模块、APK 变体和补丁发布建立唯一且可审计的构建输入。
 
 用户可见能力、数据和对外接口保持稳定。内部构建入口完成迁移后，旧 npm 命令、旧 Gradle build type、目录扫描和过期说明会被删除。

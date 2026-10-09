@@ -33,7 +33,7 @@ def main() -> int:
              "gitAtStart": git_state(repository), "command": command[3:]}
     result = subprocess.run(command, cwd=repository).returncode
     if result == 0:
-        apk = repository / "apps/android/build/outputs/apk/debug/app-debug.apk"
+        apk = repository / "build/android/app/outputs/apk/debug/app-debug.apk"
         print(verify_android_mode(apk, foundation=args.foundation))
         build["finishedAtUtc"] = datetime.now(timezone.utc).isoformat()
         contract = json.loads((repository / "toolchains.json").read_text(encoding="utf-8"))

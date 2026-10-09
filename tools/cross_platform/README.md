@@ -46,18 +46,18 @@ Android 混合入口显式附加 `-Pandroid.newDsl.optOut=:app,:flutter`；当�
 完整 Debug kernel/snapshot 与仅 Android ARM64 的 Native Assets 清单。可单独执行
 `check_android_mode.py <apk> [--foundation]`；产品内 Flutter 项目模板不属于 runtime。
 增量 ZIP 空隙会影响文件大小，核验同时报告实际压缩条目字节数，不能由包体大小猜测 runtime。
-两个 `build_android.py` 模式成功后均自动导出到
-`build/artifacts/android/<versionName>+<versionCode>/<native|hybrid>/<sha256前12位>/`。
-文件名例如 `Kiyori-0.1.0+1-android-arm64-debug-hybrid.apk`，旁边保存 `.apk.sha256` 与
-`build-info.json`；模式目录的 `latest.json` 指向最新成功导出，失败不更新该指针。
+两个 `build_android.py` 模式成功后均原位核验
+`build/android/app/outputs/apk/debug/app-debug.apk`，旁边保存 `.apk.sha256` 与
+`build-info.json`。不复制安装包，不创建版本/摘要历史目录；后续同变体构建覆盖当前包。
 未发布开发期的自有产品版本固定为 `0.1.0 / 1`，不因构建、导出或更新内测附件递增；
 导出器读取主 APK 和内置无障碍/Desktop APK 的真实清单，拒绝版本偏离或标记不一致。
 以完整 SHA-256 与源码提交识别同名构建；详细安装限制见[安装合同](../../docs/doc-src/dev-core/cross_platform_android_upgrade.md)。
-标准 Gradle 输出不改，历史摘要目录不覆盖；目录已由 `build/` 忽略规则排除。
-导出从实际 aapt 身份核对 Gradle 元数据、ARM64 ABI 和实际 runtime 模式，再校验复制摘要；
+所有 Android 模块集中在根 `build/android/<模块ID>/`；目录由 `build/` 忽略规则排除。
+核验从实际 aapt 身份核对 Gradle 元数据、ARM64 ABI 和实际 runtime 模式，再检查包体稳定摘要；
 metadata 记录 Git HEAD/dirty、构建命令与时间，签名/设备验收仍需独立执行。
-已完成的标准 Gradle 构建也可用 `export_android.py [--foundation]` 单独导出；该入口不构建，
-metadata 的 build 为 null，不把导出时间冒充构建时间。单独导出须先激活 Android 环境。
+已完成的标准 Gradle 构建也可用 `export_android.py [--foundation]` 单独记录核验信息；该入口不构建，
+metadata 的 build 为 null，不把记录时间冒充构建时间。须先激活 Android 环境；直接重建后
+旧旁车可能过期，重新核验后才使用。各平台目录见[布局合同](../../docs/doc-src/dev-core/cross_platform_validation.md#产物模式与命名)。
 
 ## APK 审计与历史保留
 
@@ -81,8 +81,9 @@ C++ runtime/可见动态符号闭合、搜索 JNI/DEX、两模式 runtime 与 ch
 完整摘要是观察值，不设硬编码数量。已有报告拒绝覆盖；错误非零退出，不冒充设备验收。
 原 work 审计脚本已退出；CI 的 native 完整构建复用相同入口，签名锚点从 runner keystore 公钥读取。
 
-开发导出留在 `build/artifacts/android`，build 清理后不保证存在。真正具有迁移/升级恢复
-意义的少量基线在 work 中单独标明用途与摘要，不把所有构建包长期归档。
+当前开发安装包仅在 `build/android/app/outputs/apk`，build 清理后不保证存在。
+旧安装包只有正在执行、具备明确验收用途的实验才临时保留；实验关闭后清理，
+正式历史证据进入专项文档与 Git，不把所有构建包长期归档到 work。
 历史清理只处理已逐文件审阅的 manifest，不扫描或清理 libs、资源、缓存、子模块和导出：
 
 ```powershell
@@ -128,8 +129,8 @@ Windows 内部页可人工创建真实 ConPTY 并显示 VT 屏幕，通过独立
 
 ```powershell
 . .\tools\cross_platform\activate.ps1 -Platform Windows
-& $env:KIYORI_CMAKE --build apps/kiyori/build/windows/x64 --config Debug --target kiyori_pty_tests
-& apps/kiyori/build/windows/x64/runner/Debug/kiyori_pty_tests.exe
+& $env:KIYORI_CMAKE --build build/windows/x64 --config Debug --target kiyori_pty_tests
+& build/windows/x64/runner/Debug/kiyori_pty_tests.exe
 .venv/Scripts/python.exe tools/cross_platform/build_windows.py --pty-probe-report work/cross_platform/windows_pty_protocol.json
 .venv/Scripts/python.exe tools/cross_platform/run_windows_probe.py --pty --report work/cross_platform/windows_pty_protocol.json
 # 引擎验证后恢复普通内部入口。
@@ -151,8 +152,8 @@ Windows 文件端口定向验证（在已激活的 Windows 工具环境中执行
 .venv/Scripts/python.exe tools/cross_platform/build_windows.py --file-access-probe-report work/cross_platform/windows_file_protocol.json
 .venv/Scripts/python.exe tools/cross_platform/run_windows_probe.py --report work/cross_platform/windows_file_protocol.json --file-access
 # 真实 Win32 reader 使用测试自身的临时文件；目标不进入产品安装包。
-& 'D:/01_Environment/Toolchains/CMake/4.4.4/cmake-4.4.4-windows-x86_64/bin/cmake.exe' --build apps/kiyori/build/windows/x64 --config Debug --target kiyori_file_access_tests
-& apps/kiyori/build/windows/x64/runner/Debug/kiyori_file_access_tests.exe
+& 'D:/01_Environment/Toolchains/CMake/4.4.4/cmake-4.4.4-windows-x86_64/bin/cmake.exe' --build build/windows/x64 --config Debug --target kiyori_file_access_tests
+& build/windows/x64/runner/Debug/kiyori_file_access_tests.exe
 # 验证后恢复普通入口。
 .venv/Scripts/python.exe tools/cross_platform/build_windows.py
 ```

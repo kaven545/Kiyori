@@ -82,7 +82,7 @@ TypeScript 额外规则：
   ./gradlew :app:assembleDebug --no-daemon --console=plain
   ```
 
-- Windows 可使用对应的 `./gradlew.bat` 入口；标准产物为 `apps/android/build/outputs/apk/debug/app-debug.apk`。
+- Windows 可使用对应的 `./gradlew.bat` 入口；标准产物为 `build/android/app/outputs/apk/debug/app-debug.apk`。
 - 除生成 Debug APK 所需任务外，单元测试、Lint、Release 构建或专项检查仅在用户明确要求或当前改动风险确有必要时执行。
 - 正式准备检查：`python -B ci/script/check_formal_readiness.py --repository . --require-main`。
 - 新鲜克隆检查：`python -B ci/script/check_fresh_clone.py --repository .`；该命令验证已形成的候选提交，不验证未提交工作区。

@@ -32,22 +32,28 @@ Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB �
 根目录、运行时包与构建代码职责分别见 [仓库布局](REPOSITORY_LAYOUT.md)、
 [仓库与源码架构](../architecture/repository_architecture.md) 和
 [`buildSrc`](../../../buildSrc/README.md)。Gradle 会自动构建 `buildSrc`，无须单独安装或手动
-复制任务类；正常应用构建命令与 APK 路径保持不变。
+复制任务类。构建命令保持不变，平台产物统一进入根 `build/<平台>/`。
+Android 模块按完整 Gradle ID 隔离，主模块为 `build/android/app/`。
+native staging 与下载源码独立归根 `.cxx/android/<模块ID>/`，避免生成文件进入源码树；
+依赖编译目录跟随配置与 ABI，不能与共享下载目录混用。Gradle `clean` 清理 `build`，
+不删除 `.cxx`、受保护输入或本机配置。
 
 | 变体 | 命令 | 输出 |
 | --- | --- | --- |
-| Debug | `:app:assembleDebug` | `apps/android/build/outputs/apk/debug/app-debug.apk` |
-| Clone | `assembleDebugClone` | `apps/android/build/outputs/apk/clone/app-clone.apk` |
+| Debug | `:app:assembleDebug` | `build/android/app/outputs/apk/debug/app-debug.apk` |
+| Clone | `assembleDebugClone` | `build/android/app/outputs/apk/clone/app-clone.apk` |
 
 当前应用 APK 只打包 `arm64-v8a`。Debug 构建、静态 APK 审计和自动化测试不能替代真机、
 Release 签名、商店发布或用户验收。
 
 Windows 受管构建入口 `tools/cross_platform/build_android.py [--foundation]` 在完整构建成功后
-自动导出安装包至 `build/artifacts/android/<版本+构建号>/<native|hybrid>/<摘要前12位>/`，
-名称为 `Kiyori-<版本+构建号>-android-arm64-debug-<模式>.apk`，附摘要和构建信息。
+核验标准 APK，并在同一目录写入 `app-debug.apk.sha256` 与 `build-info.json`。
+不复制第二份安装包，不建立版本、日期或摘要历史目录；同一变体后续构建覆盖原包。
 默认模式为 native；`--foundation` 仅显式接入迁移中的 Flutter/Rust。两者同安装身份，
 详见[产物模式与命名](cross_platform_validation.md#产物模式与命名)。直接 Gradle 构建只生成
-标准输出，可在激活 Android 环境后用 `tools/cross_platform/export_android.py` 单独导出。
+标准输出，可在激活 Android 环境后用 `tools/cross_platform/export_android.py` 更新核验信息。
+旁车信息以 SHA-256 绑定包体，直接 Gradle 重建后须重新核验，旧旁车不能证明新包已验收。
+完整平台布局与尚未接线的平台见[产物模式与命名](cross_platform_validation.md#产物模式与命名)。
 
 办公运行时是所有 Variant 的必需本地输入。按 [原生办公构建入口](../../../tools/office_native_build/README.md)
 准备固定源码与资源产物，使用 `-Pkiyori.office.runtimeDirectory=<目录>` 或在本机 `local.properties`
@@ -395,7 +401,7 @@ npm --prefix extensions/toolpkg_wasm_demo ci --no-audit --no-fund
 npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
 ```
 
-Android 构建会从生产白名单生成目录型 ToolPkg 到 `apps/android/build/generated/`，不把生成的
+Android 构建会从生产白名单生成目录型 ToolPkg 到 `build/android/app/generated/`，不把生成的
 `.toolpkg` 写回源码目录。需要核对生产脚本包同步时运行：
 
 Windows：
@@ -476,9 +482,9 @@ hybrid 必须加 `--foundation`。工具消费当前源码身份与 `toolchains.
 不能只凭 Gradle 退出码判断产物正确。至少检查：
 
 ```text
-aapt dump badging apps/android/build/outputs/apk/debug/app-debug.apk
-apksigner verify --verbose --print-certs apps/android/build/outputs/apk/debug/app-debug.apk
-zipalign -c -P 16 -v 4 apps/android/build/outputs/apk/debug/app-debug.apk
+aapt dump badging build/android/app/outputs/apk/debug/app-debug.apk
+apksigner verify --verbose --print-certs build/android/app/outputs/apk/debug/app-debug.apk
+zipalign -c -P 16 -v 4 build/android/app/outputs/apk/debug/app-debug.apk
 ```
 
 16 KB ZIP alignment 不等于 ELF segment alignment。native 产物还需要使用 NDK
