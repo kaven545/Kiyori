@@ -640,7 +640,7 @@ private fun KiyoriBrowserSettingsDetailPage(
         items(kiyoriBrowserSettingsGroups, key = KiyoriBrowserSettingsGroupSpec::title) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = group.description,
+                description = "",
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     val enabled =

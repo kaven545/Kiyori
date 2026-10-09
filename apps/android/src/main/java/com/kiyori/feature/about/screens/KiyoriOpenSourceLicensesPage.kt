@@ -1,6 +1,8 @@
 package com.kiyori.feature.about.screens
 
 import android.content.Intent
+import android.widget.Toast
+import com.kiyori.platform.util.AppLogger
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,21 +66,25 @@ internal fun KiyoriOpenSourceLicensesPage(
             }
         }
 
-    fun openProject(url: String) {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
+    fun openLink(url: String) {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        } catch (error: android.content.ActivityNotFoundException) {
+            AppLogger.e("OpenSourceLicenses", "No browser handles the selected link", error)
+            Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show()
+        } catch (error: SecurityException) {
+            AppLogger.e("OpenSourceLicenses", "System rejected opening the selected link", error)
+            Toast.makeText(context, "系统不允许打开此链接", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    fun openLicense(url: String) {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
-    }
+    fun openProject(url: String) = openLink(url)
+
+    fun openLicense(url: String) = openLink(url)
 
     KiyoriCollapsingSettingsPage(
         title = KIYORI_OPEN_SOURCE_LICENSES_PAGE_TITLE,

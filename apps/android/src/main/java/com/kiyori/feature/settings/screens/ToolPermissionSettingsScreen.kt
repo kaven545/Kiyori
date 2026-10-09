@@ -3,6 +3,8 @@ package com.kiyori.feature.settings.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -280,14 +282,15 @@ private fun ToolChip(toolName: String, onRemove: () -> Unit) {
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSecondaryContainer
         )
-        Icon(
-            imageVector = Icons.Outlined.Close,
-            contentDescription = stringResource(R.string.remove_tool),
-            modifier = Modifier
-                .size(18.dp)
-                .clickable { onRemove() },
-            tint = MaterialTheme.colorScheme.onSecondaryContainer
-        )
+        IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.remove_tool),
+                modifier = Modifier
+                    .size(18.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
     }
 }
 
@@ -367,13 +370,14 @@ private fun ToolSelectorDialog(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .clickable { onToolToggled(toolName) }
-                                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                                        .toggleable(value = isSelected, role = Role.Checkbox, onValueChange = { onToolToggled(toolName) })
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 20.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(
                                     checked = isSelected,
-                                    onCheckedChange = { onToolToggled(toolName) },
+                                    onCheckedChange = null,
                                 )
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Column(modifier = Modifier.weight(1f)) {

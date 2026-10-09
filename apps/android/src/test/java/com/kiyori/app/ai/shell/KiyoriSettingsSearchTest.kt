@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriSettingsSearchTest {
+    @Test fun `speech converters are unique toolbox results and wakeup stays with the assistant`() {
+        val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
+        for (entry in kiyoriToolboxSpeechSettings) {
+            val results = catalog.filter { it.target == KiyoriSettingsSearchTarget.Detail(entry.detail) }
+            assertEquals(1, results.size)
+            assertEquals("设置 › 工具箱 › 语音转换", results.single().path)
+            val alias = entry.keywords.substringBefore(' ')
+            assertEquals(results, searchKiyoriSettings(catalog, alias))
+        }
+        assertTrue(catalog.single {
+            it.target == KiyoriSettingsSearchTarget.Detail(com.kiyori.capability.settings.navigation.KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS)
+        }.path.contains("AI 助手"))
+    }
     @Test fun `removed global document settings cannot be reached through search`() {
         val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
         assertTrue(catalog.none { it.id == "toolbox.documents" || it.id.startsWith("documents.") })

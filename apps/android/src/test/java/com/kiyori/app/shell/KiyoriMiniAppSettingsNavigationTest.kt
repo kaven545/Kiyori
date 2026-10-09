@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriMiniAppSettingsNavigationTest {
+    @Test fun `toolbox speech details restore original session before returning to their source`() {
+        for (origin in listOf(KiyoriSettingsOrigin.BOTTOM_NAVIGATION, KiyoriSettingsOrigin.MINI_APP_HOME,
+            KiyoriSettingsOrigin.AI_HOST, KiyoriSettingsOrigin.BROWSER_HOME)) {
+            val settings = KiyoriShellState().openSettings(origin, KiyoriSettingsRoute.MINI_APPS)
+            val detail = settings.showSettingsOperitRoute()
+            assertEquals(settings.settingsNavigation!!.sessionId, detail.settingsNavigation!!.sessionId)
+            assertEquals(KiyoriSettingsRoute.MINI_APPS, detail.settingsNavigation!!.currentRoute)
+            assertFalse(isKiyoriSettingsBackOwnedByShell(detail.settingsNavigation))
+            assertEquals(settings, detail.restoreSettingsAfterOperitRoute())
+            assertEquals(settings, restoreKiyoriShellState(detail.toKiyoriShellSaveableValues()).restoreSettingsAfterOperitRoute())
+        }
+    }
     @Test fun `mini app preferences return through app settings to the original home`() {
         val home = KiyoriShellState().selectPrimary(PrimaryDestination.MINI_APP_HOME)
         val settings = home.openSettings(KiyoriSettingsOrigin.MINI_APP_HOME, KiyoriSettingsRoute.MINI_APPS)

@@ -139,12 +139,12 @@ class KiyoriSettingsPagesTest {
         assertEquals(16.dp, calculateKiyoriSettingsHeaderTitleEndPadding(null))
         assertEquals(64.dp, calculateKiyoriSettingsHeaderTitleEndPadding(48.dp))
         assertEquals(112.dp, calculateKiyoriSettingsHeaderTitleEndPadding(96.dp))
-        assertEquals(16, KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP)
+        assertEquals(10, KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP)
         assertEquals(26, KIYORI_SETTINGS_SELECTION_CORNER_RADIUS_DP)
-        assertEquals(56, KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP)
-        assertEquals(13, KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP)
+        assertEquals(48, KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP)
+        assertEquals(10, KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP)
         assertEquals(21, KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP)
-        assertEquals(17, KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP)
+        assertEquals(12, KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP)
         assertEquals(14, KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP)
         assertEquals(18, KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP)
         assertEquals(56, KIYORI_SETTINGS_WORKSPACE_TOP_BAR_HEIGHT_DP)
@@ -183,6 +183,8 @@ class KiyoriSettingsPagesTest {
         assertTrue(workspaceSource.contains("nestedScroll(nestedScrollConnection)"))
         assertTrue(workspaceSource.contains("override fun onPostScroll("))
         assertTrue(workspaceSource.contains("KiyoriCollapsingSettingsHeader("))
+        assertEquals(2, workspaceSource.split("source != NestedScrollSource.UserInput").size - 1)
+        assertFalse(workspaceSource.contains("contentWindowInsets = WindowInsets.safeDrawing"))
         listOf("ModelConfigScreen.kt", "FunctionalConfigScreen.kt").forEach { fileName ->
             assertTrue(
                 repositoryFile(
@@ -362,8 +364,8 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt",
             ).readText()
-        assertTrue(settingsHomeSource.contains("top = 10.dp, bottom = 10.dp"))
-        assertTrue(settingsHomeSource.contains(".size(34.dp)"))
+        assertTrue(settingsHomeSource.contains("top = 8.dp, bottom = 8.dp"))
+        assertTrue(settingsHomeSource.contains(".size(32.dp)"))
         assertTrue(settingsHomeSource.contains("modifier = Modifier.size(17.dp)"))
 
         val chatHeaderSource =
@@ -435,7 +437,7 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `more features exposes legal documents and the native permission center`() {
         assertEquals(
-            listOf("系统能力", "网络能力", "开源与法律", "使用引导"),
+            listOf("系统与网络", "开源与法律", "使用引导"),
             kiyoriMoreFeaturesSettingsGroups.map(KiyoriMoreFeaturesSettingsGroupSpec::title),
         )
         assertEquals(
@@ -523,14 +525,13 @@ class KiyoriSettingsPagesTest {
             KIYORI_VOICE_WAKEUP_SETTINGS_PAGE_TITLE_RES,
         )
         assertEquals(
-            listOf(3, 3, 3, 2, 3),
+            listOf(3, 4, 3, 2),
             kiyoriAiAssistantSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
             listOf(
                 R.string.kiyori_ai_settings_group_model_generation,
                 R.string.kiyori_ai_settings_group_personalization,
-                R.string.kiyori_ai_settings_group_voice,
                 R.string.kiyori_ai_settings_group_context_tools,
                 R.string.kiyori_ai_settings_group_service_usage,
             ),
@@ -544,14 +545,12 @@ class KiyoriSettingsPagesTest {
                 R.string.kiyori_ai_settings_user_profile,
                 R.string.kiyori_ai_settings_avatar,
                 R.string.kiyori_ai_settings_reply_expression,
-                R.string.kiyori_ai_settings_tts,
-                R.string.kiyori_ai_settings_stt,
                 R.string.kiyori_ai_settings_voice_wakeup,
                 R.string.kiyori_ai_settings_context_summary,
                 R.string.kiyori_ai_settings_tool_permissions,
+                R.string.kiyori_ai_settings_artifact_storage,
                 R.string.kiyori_ai_settings_usage_cost,
                 R.string.kiyori_ai_settings_lan_automation,
-                R.string.kiyori_ai_settings_artifact_storage,
             ),
             kiyoriAiAssistantSettingsGroups
                 .flatMap { group -> group.entries }

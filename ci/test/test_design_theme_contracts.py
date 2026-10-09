@@ -50,6 +50,17 @@ class DesignThemeContractsTest(unittest.TestCase):
     def test_actual_theme_contracts_pass(self) -> None:
         self.assertEqual(self.check(), [])
 
+    def test_settings_density_must_inherit_the_parent_font_and_keep_reviewed_sizes(self) -> None:
+        for before, after in (
+            ("settingsTypography = parentTypography.copy(", "settingsTypography = KiyoriTypography.copy("),
+            ("bodyMedium = parentTypography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp)",
+             "bodyMedium = parentTypography.bodyMedium.copy(fontSize = 11.sp, lineHeight = 16.sp)"),
+            ("typography = settingsTypography,", "typography = parentTypography,"),
+        ):
+            with self.subTest(before=before):
+                errors = self.mutated(M05A1_SETTINGS_THEME_PATH, before, after)
+                self.assertTrue(any("ARCH050" in error for error in errors))
+
     def test_source_comments_spacing_and_xml_order_are_not_frozen(self) -> None:
         changes = {}
         for path in ADAPTERS:

@@ -6097,4 +6097,7 @@
     <string name="chat_history_locked_state">잠김</string>
     <string name="chat_history_streaming_state">생성 중</string>
     <string name="message_output_token_limit">출력 토큰 또는 컨텍스트 길이 한도에 도달했습니다. 추론도 출력 토큰을 사용하며 연결 시간 초과가 아닙니다. 모델 설정에서 최대 출력 토큰을 늘리거나 컨텍스트 또는 추론 강도를 줄인 후 계속하세요. 완성되지 않은 도구 호출은 실행되지 않습니다.</string>
+    <string name="kiyori_display_reset_confirm">전체 표시 및 Root 실행 설정을 초기화합니다. 해당 설정은 덮어쓰지만 채팅, 파일 및 계정은 유지됩니다.</string>
+    <string name="kiyori_theme_reset_confirm">기본 외관을 복원하고 현재 캐릭터 또는 그룹 테마를 지웁니다. 채팅, 파일 및 계정 데이터는 유지됩니다.</string>
+    <string name="kiyori_settings_operation_failed">작업에 실패했습니다. 다시 시도해 주세요.</string>
 </resources>

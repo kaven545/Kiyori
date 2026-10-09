@@ -64,7 +64,7 @@ internal fun KiyoriBilibiliAccountSection() {
     }
     KiyoriSettingsGroupSection(
         title = "哔哩哔哩账号",
-        description = "哔哩哔哩五个栏目与 AI 哔哩工具包默认共用此账号。凭据仅在本机加密保存。",
+        description = "影音栏目与 AI 工具共用账号，凭据在本机加密保存。",
     ) {
         val current = account
         KiyoriSettingsRow(

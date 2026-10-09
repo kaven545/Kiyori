@@ -1,6 +1,9 @@
 package com.kiyori.feature.settings.screens
 
 import android.annotation.SuppressLint
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,6 +128,34 @@ internal fun SpeechServicesSettingsScreen(
     val currentSttProfile by profilePrefs.currentSttProfileOrNullFlow.collectAsState(initial = null)
     var showCreateProfileDialog by remember { mutableStateOf(false) }
     var profileAction by remember { mutableStateOf<SpeechProfileAction?>(null) }
+    var profileOperationBusy by remember { mutableStateOf(false) }
+    var profileOperationFailed by remember { mutableStateOf(false) }
+
+    fun runProfileOperation(operation: suspend () -> Unit, onSuccess: () -> Unit) {
+        if (profileOperationBusy) return
+        profileOperationBusy = true
+        profileOperationFailed = false
+        scope.launch {
+            try {
+                operation()
+                onSuccess()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e("SpeechServicesSettings", "Speech profile operation failed", error)
+                profileOperationFailed = true
+            } finally {
+                profileOperationBusy = false
+            }
+        }
+    }
+
+    LaunchedEffect(showCreateProfileDialog, profileAction) {
+        if (!profileOperationBusy) profileOperationFailed = false
+    }
+
+    // 配置保存期间阻止整页 Back，弹窗自身的按钮和遮罩也遵守同一 busy 状态。
+    BackHandler(enabled = profileOperationBusy) {}
 
     // --- State for TTS Settings ---
     val ttsServiceType by prefs.ttsServiceTypeFlow.collectAsState(initial = VoiceServiceFactory.VoiceServiceType.SIMPLE_TTS)
@@ -409,7 +440,7 @@ internal fun SpeechServicesSettingsScreen(
                 SpeechSettingsSection.SPEECH_TO_TEXT ->
                     stringResource(R.string.screen_title_speech_to_text)
             },
-        onBack = onBackPressed,
+        onBack = { if (!profileOperationBusy) onBackPressed() },
     ) {
         if (autoSaveFailed) {
             item(key = "speech_auto_save_error") {
@@ -2707,41 +2738,40 @@ internal fun SpeechServicesSettingsScreen(
     if (showCreateProfileDialog) {
         var profileName by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { showCreateProfileDialog = false },
+            onDismissRequest = { if (!profileOperationBusy) showCreateProfileDialog = false },
             title = { Text(stringResource(R.string.speech_services_profile_create)) },
             text = {
-                OutlinedTextField(
-                    value = profileName,
-                    onValueChange = { profileName = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.profile_name)) },
-                    placeholder = { Text(stringResource(R.string.profile_name_placeholder)) },
-                )
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (profileOperationFailed) Text(stringResource(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
+                    OutlinedTextField(
+                        value = profileName,
+                        onValueChange = { profileName = it; profileOperationFailed = false },
+                        enabled = !profileOperationBusy,
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.profile_name)) },
+                        placeholder = { Text(stringResource(R.string.profile_name_placeholder)) },
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        scope.launch {
-                            try {
+                        runProfileOperation(operation = {
                                 if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
                                     profilePrefs.createTtsProfile(profileName, currentTtsProfile)
                                 } else {
                                     profilePrefs.createSttProfile(profileName, currentSttProfile)
                                 }
-                                showCreateProfileDialog = false
-                            } catch (error: Exception) {
-                                AppLogger.e("SpeechServicesSettings", "Failed to create speech profile", error)
-                            }
-                        }
+                            }, onSuccess = { showCreateProfileDialog = false })
                     },
-                    enabled = profileName.isNotBlank() &&
+                    enabled = !profileOperationBusy && profileName.isNotBlank() &&
                         if (section == SpeechSettingsSection.TEXT_TO_SPEECH) currentTtsProfile != null else currentSttProfile != null,
                 ) {
                     Text(stringResource(R.string.create))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateProfileDialog = false }) {
+                TextButton(enabled = !profileOperationBusy, onClick = { showCreateProfileDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -2752,39 +2782,38 @@ internal fun SpeechServicesSettingsScreen(
         is SpeechProfileAction.Rename -> {
             var profileName by remember(action.id) { mutableStateOf(action.name) }
             AlertDialog(
-                onDismissRequest = { profileAction = null },
+                onDismissRequest = { if (!profileOperationBusy) profileAction = null },
                 title = { Text(stringResource(R.string.speech_services_profile_rename)) },
                 text = {
-                    OutlinedTextField(
-                        value = profileName,
-                        onValueChange = { profileName = it },
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.profile_name)) },
-                    )
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        if (profileOperationFailed) Text(stringResource(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
+                        OutlinedTextField(
+                            value = profileName,
+                            onValueChange = { profileName = it; profileOperationFailed = false },
+                            enabled = !profileOperationBusy,
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.profile_name)) },
+                        )
+                    }
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            scope.launch {
-                                try {
+                            runProfileOperation(operation = {
                                     if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
                                         profilePrefs.renameTtsProfile(action.id, profileName)
                                     } else {
                                         profilePrefs.renameSttProfile(action.id, profileName)
                                     }
-                                    profileAction = null
-                                } catch (error: Exception) {
-                                    AppLogger.e("SpeechServicesSettings", "Failed to rename speech profile", error)
-                                }
-                            }
+                            }, onSuccess = { profileAction = null })
                         },
-                        enabled = profileName.isNotBlank(),
+                        enabled = !profileOperationBusy && profileName.isNotBlank(),
                     ) {
                         Text(stringResource(R.string.save))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { profileAction = null }) {
+                    TextButton(enabled = !profileOperationBusy, onClick = { profileAction = null }) {
                         Text(stringResource(R.string.cancel))
                     }
                 },
@@ -2792,33 +2821,32 @@ internal fun SpeechServicesSettingsScreen(
         }
         is SpeechProfileAction.Delete -> {
             AlertDialog(
-                onDismissRequest = { profileAction = null },
+                onDismissRequest = { if (!profileOperationBusy) profileAction = null },
                 title = { Text(stringResource(R.string.speech_services_profile_delete)) },
                 text = {
-                    Text(stringResource(R.string.speech_services_profile_delete_message, action.name))
+                    Column {
+                        Text(stringResource(R.string.speech_services_profile_delete_message, action.name))
+                        if (profileOperationFailed) Text(stringResource(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
+                    }
                 },
                 confirmButton = {
                     TextButton(
+                        enabled = !profileOperationBusy,
                         onClick = {
-                            scope.launch {
-                                try {
+                            runProfileOperation(operation = {
                                     if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
                                         profilePrefs.deleteTtsProfile(action.id)
                                     } else {
                                         profilePrefs.deleteSttProfile(action.id)
                                     }
-                                    profileAction = null
-                                } catch (error: Exception) {
-                                    AppLogger.e("SpeechServicesSettings", "Failed to delete speech profile", error)
-                                }
-                            }
+                            }, onSuccess = { profileAction = null })
                         },
                     ) {
                         Text(stringResource(R.string.delete))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { profileAction = null }) {
+                    TextButton(enabled = !profileOperationBusy, onClick = { profileAction = null }) {
                         Text(stringResource(R.string.cancel))
                     }
                 },

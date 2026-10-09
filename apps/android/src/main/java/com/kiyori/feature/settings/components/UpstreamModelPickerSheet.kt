@@ -1,12 +1,15 @@
 package com.kiyori.feature.settings.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -132,7 +135,7 @@ internal fun UpstreamModelPickerSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 360.dp, max = 720.dp)
+                    .fillMaxHeight()
         ) {
             Row(
                 modifier =
@@ -198,7 +201,7 @@ internal fun UpstreamModelPickerSheet(
                     Modifier
                         .fillMaxWidth()
                         .padding(start = 20.dp, top = 14.dp, end = 20.dp)
-                        .heightIn(min = 56.dp),
+                        .heightIn(min = 40.dp),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.search_models),
@@ -336,13 +339,11 @@ internal fun UpstreamModelPickerSheet(
                             }
 
                         Surface(
-                            onClick = {
-                                updateSelection(
-                                    modelIds = setOf(model.id),
-                                    selected = !isSelected
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().toggleable(
+                                value = isSelected,
+                                role = Role.Checkbox,
+                                onValueChange = { checked -> updateSelection(setOf(model.id), checked) },
+                            ),
                             shape = KiyoriUiShapes.control,
                             color = containerColor,
                             border =
@@ -366,12 +367,7 @@ internal fun UpstreamModelPickerSheet(
                             ) {
                                 Checkbox(
                                     checked = isSelected,
-                                    onCheckedChange = { checked ->
-                                        updateSelection(
-                                            modelIds = setOf(model.id),
-                                            selected = checked
-                                        )
-                                    },
+                                    onCheckedChange = null,
                                     colors =
                                         CheckboxDefaults.colors(
                                             checkedColor = MaterialTheme.colorScheme.primary

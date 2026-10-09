@@ -6958,4 +6958,7 @@
     <string name="chat_history_locked_state">Locked</string>
     <string name="chat_history_streaming_state">Generating</string>
     <string name="message_output_token_limit">Generation reached the output token or context length limit. Reasoning also uses output tokens; this is not a connection timeout. Increase maximum output tokens in model settings, shorten the context, or reduce reasoning effort before continuing. Incomplete tools will not execute.</string>
+    <string name="kiyori_display_reset_confirm">Restore global display and Root execution settings? These preferences will be replaced. Chats, files and accounts are kept.</string>
+    <string name="kiyori_theme_reset_confirm">Restore the default appearance and clear the current character or group theme. Chats, files and account data are retained.</string>
+    <string name="kiyori_settings_operation_failed">Operation failed. Please retry.</string>
 </resources>

@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Settings
@@ -49,8 +48,6 @@ internal enum class KiyoriAiAssistantSettingsAction {
     OPEN_USER_PREFERENCES,
     OPEN_AVATAR_SETTINGS,
     OPEN_WAIFU_MODE,
-    OPEN_TEXT_TO_SPEECH_SETTINGS,
-    OPEN_SPEECH_TO_TEXT_SETTINGS,
     OPEN_VOICE_WAKEUP_SETTINGS,
     OPEN_CONTEXT_SUMMARY,
     OPEN_TOOL_PERMISSIONS,
@@ -143,27 +140,6 @@ internal val kiyoriAiAssistantSettingsGroups =
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE,
                     ),
-                ),
-        ),
-        KiyoriAiAssistantSettingsGroupSpec(
-            titleRes = R.string.kiyori_ai_settings_group_voice,
-            descriptionRes = R.string.kiyori_ai_settings_group_voice_desc,
-            entries =
-                listOf(
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_tts,
-                        descriptionRes = R.string.kiyori_ai_settings_tts_desc,
-                        icon = Icons.Default.RecordVoiceOver,
-                        iconTone = KiyoriSemanticTone.ORANGE,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_TEXT_TO_SPEECH_SETTINGS,
-                    ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_stt,
-                        descriptionRes = R.string.kiyori_ai_settings_stt_desc,
-                        icon = Icons.Default.Mic,
-                        iconTone = KiyoriSemanticTone.CYAN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_SPEECH_TO_TEXT_SETTINGS,
-                    ),
                     KiyoriAiAssistantSettingsEntrySpec(
                         titleRes = R.string.kiyori_ai_settings_voice_wakeup,
                         descriptionRes = R.string.kiyori_ai_settings_voice_wakeup_desc,
@@ -192,6 +168,13 @@ internal val kiyoriAiAssistantSettingsGroups =
                         iconTone = KiyoriSemanticTone.RED,
                         action = KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS,
                     ),
+                    KiyoriAiAssistantSettingsEntrySpec(
+                        titleRes = R.string.kiyori_ai_settings_artifact_storage,
+                        descriptionRes = R.string.kiyori_ai_settings_artifact_storage_desc,
+                        icon = Icons.Default.Dashboard,
+                        iconTone = KiyoriSemanticTone.GREEN,
+                        action = KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE,
+                    ),
                 ),
         ),
         KiyoriAiAssistantSettingsGroupSpec(
@@ -213,13 +196,6 @@ internal val kiyoriAiAssistantSettingsGroups =
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT,
                     ),
-                    KiyoriAiAssistantSettingsEntrySpec(
-                        titleRes = R.string.kiyori_ai_settings_artifact_storage,
-                        descriptionRes = R.string.kiyori_ai_settings_artifact_storage_desc,
-                        icon = Icons.Default.Dashboard,
-                        iconTone = KiyoriSemanticTone.GREEN,
-                        action = KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE,
-                    ),
                 ),
         ),
     )
@@ -235,7 +211,7 @@ internal val kiyoriAppearanceSettingsGroups =
     listOf(
         KiyoriNavigationSettingsGroupSpec(
             title = "界面与语言",
-            description = "调整 Kiyori 的界面语言、主题、全局显示和 AI 对话布局",
+            description = "语言、外观与布局",
             entries =
                 listOf(
                     KiyoriNavigationSettingsEntrySpec(
@@ -247,14 +223,14 @@ internal val kiyoriAppearanceSettingsGroups =
                     ),
                     KiyoriNavigationSettingsEntrySpec(
                         title = "主题与外观",
-                        description = "配置固定亮暗主题，并个性化 AI 对话背景、消息、头像和输入区",
+                        description = "浅深主题与 AI 对话外观",
                         icon = Icons.Default.Palette,
                         iconTone = KiyoriSemanticTone.PINK,
                         action = KiyoriAppearanceSettingsAction.OPEN_THEME,
                     ),
                     KiyoriNavigationSettingsEntrySpec(
                         title = "全局显示",
-                        description = "管理独立于角色卡和主题的全局显示行为",
+                        description = "显示、通知与运行行为",
                         icon = Icons.Default.Visibility,
                         iconTone = KiyoriSemanticTone.GREEN,
                         action = KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY,
@@ -281,8 +257,8 @@ internal const val KIYORI_DATA_SETTINGS_PAGE_TITLE = "数据备份"
 internal val kiyoriDataSettingsGroups =
     listOf(
         KiyoriNavigationSettingsGroupSpec(
-            title = "聊天与记忆数据",
-            description = "备份、恢复和整理 AI 对话、记忆库及相关数据",
+            title = "数据管理",
+            description = "聊天与记忆数据",
             entries =
                 listOf(
                     KiyoriNavigationSettingsEntrySpec(
@@ -294,7 +270,7 @@ internal val kiyoriDataSettingsGroups =
                     ),
                     KiyoriNavigationSettingsEntrySpec(
                         title = "聊天历史管理",
-                        description = "查看统计并批量整理、导入或导出聊天记录",
+                        description = "统计、批量整理与导入导出",
                         icon = Icons.Default.History,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriDataSettingsAction.OPEN_CHAT_HISTORY,
@@ -321,7 +297,7 @@ internal fun KiyoriAiAssistantSettingsPage(
         ) { group ->
             KiyoriSettingsGroupSection(
                 title = stringResource(group.titleRes),
-                description = stringResource(group.descriptionRes),
+                description = "",
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     KiyoriSettingsRow(
@@ -396,15 +372,15 @@ internal fun KiyoriAccountConnectionsSettingsPage(
         item(key = "github_account") {
             KiyoriSettingsGroupSection(
                 title = "GitHub 账号",
-                description = "连接 GitHub 后可使用市场发布、管理和其他需要身份的功能",
+                description = "",
             ) {
                 KiyoriSettingsRow(
                     title = if (isLoggedIn) "GitHub 已连接" else "登录 GitHub",
                     description =
                         if (isLoggedIn) {
-                            "当前账号 $githubAccountLabel，点击可退出登录"
+                            "点击退出当前账号"
                         } else {
-                            "使用 GitHub 登录以启用需要账号身份的服务"
+                            "用于市场发布和管理"
                         },
                     kind = KiyoriSettingsRowKind.NAVIGATION,
                     icon = Icons.Default.AccountCircle,
@@ -470,7 +446,7 @@ private fun <T> KiyoriNavigationSettingsPage(
         items(groups, key = KiyoriNavigationSettingsGroupSpec<T>::title) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = group.description,
+                description = "",
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     KiyoriSettingsRow(

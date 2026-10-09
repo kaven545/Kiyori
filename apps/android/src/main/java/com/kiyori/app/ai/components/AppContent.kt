@@ -182,6 +182,7 @@ fun AppContent(
         onGoBack: () -> Unit,
         onOpenKiyoriNetworkProxy: () -> Unit = {},
         isNavigatingBack: Boolean = false,
+        settingsSurfaceActive: Boolean = false,
 ) {
     // Get background image state
     val context = LocalContext.current
@@ -232,10 +233,15 @@ fun AppContent(
         }
     var currentScreenSoftInputMode by remember(currentScreenKey) { mutableStateOf<Int?>(null) }
     var currentScreenUsesImePadding by remember(currentScreenKey) { mutableStateOf(false) }
-    val effectiveSoftInputMode =
-        currentScreenSoftInputMode
-            ?: manifestSoftInputMode
-            ?: WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+    // 设置表单首次组成时就确定窗口策略，不能等字段聚焦后由子页发布。
+    // adjustPan 与表单底部安全区并用会让窗口平移和 Compose 滚动重复避让键盘。
+    val settingsOwnsIme = currentScreen.usesEmbeddedSettingsTopBar
+    val effectiveSoftInputMode = resolveKiyoriRouteSoftInputMode(
+        screen = currentScreen,
+        requestedMode = currentScreenSoftInputMode,
+        manifestMode = manifestSoftInputMode,
+        settingsSurfaceActive = settingsSurfaceActive,
+    )
 
     SideEffect {
         hostActivity?.window?.setSoftInputMode(effectiveSoftInputMode)
@@ -377,7 +383,7 @@ fun AppContent(
                     .consumeWindowInsets(innerPadding)
                     .navigationBarsPadding()
                     .then(
-                        if (currentScreenUsesImePadding) {
+                        if (settingsOwnsIme || currentScreenUsesImePadding) {
                             Modifier.imePadding()
                         } else {
                             Modifier

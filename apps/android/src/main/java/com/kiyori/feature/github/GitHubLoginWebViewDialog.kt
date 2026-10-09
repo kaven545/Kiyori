@@ -9,6 +9,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -138,14 +141,15 @@ private fun GitHubLoginMethodDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (!isLaunchingExternal) onDismissRequest() },
         title = { Text(stringResource(R.string.login_github)) },
         text = {
-            Column {
+            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.github_login_method_description))
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = onUseEmbeddedLogin,
+                    enabled = !isLaunchingExternal,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Language, contentDescription = null)
@@ -170,7 +174,7 @@ private fun GitHubLoginMethodDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            TextButton(enabled = !isLaunchingExternal, onClick = onDismissRequest) {
                 Text(stringResource(R.string.cancel))
             }
         }

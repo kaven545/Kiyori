@@ -411,7 +411,7 @@ fun ModelConfigScreen(
                                     modifier =
                                         Modifier
                                             .weight(0.92f)
-                                            .height(ModelSettingsActionHeight),
+                                            .heightIn(min = ModelSettingsActionHeight),
                                     shape = ModelSettingsActionShape
                                 ) {
                                     Icon(
@@ -459,7 +459,7 @@ fun ModelConfigScreen(
                                     modifier =
                                         Modifier
                                             .weight(0.82f)
-                                            .height(ModelSettingsActionHeight),
+                                            .heightIn(min = ModelSettingsActionHeight),
                                     shape = ModelSettingsActionShape
                                 ) {
                                     Icon(
@@ -561,7 +561,7 @@ fun ModelConfigScreen(
                                                 1.16f
                                             }
                                         )
-                                        .height(ModelSettingsActionHeight),
+                                        .heightIn(min = ModelSettingsActionHeight),
                                 contentPadding =
                                     PaddingValues(
                                         horizontal =

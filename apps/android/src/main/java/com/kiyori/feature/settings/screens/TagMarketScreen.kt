@@ -2,6 +2,8 @@ package com.kiyori.feature.settings.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,6 +37,8 @@ import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.kiyori.platform.util.AppLogger
 
 // Import bilingual preset tags
 // Note: presetTags list has been moved to TagMarketBilingualData.kt for better bilingual support
@@ -51,6 +55,8 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var selectedPreset by remember { mutableStateOf<PresetTagBilingual?>(null) }
     var newTagName by remember { mutableStateOf("") }
+    var creatingTag by remember { mutableStateOf(false) }
+    var createFailed by remember { mutableStateOf(false) }
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_tag_market),
@@ -82,6 +88,7 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
                         context = context,
                         onUseClick = {
                             selectedPreset = it
+                            createFailed = false
                             newTagName = it.getLocalizedName(context) // 默认使用预设名称 (Use preset name by default)
                             showCreateDialog = true
                         }
@@ -93,15 +100,17 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
 
     if (showCreateDialog && selectedPreset != null) {
         AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
+            onDismissRequest = { if (!creatingTag) showCreateDialog = false },
             title = { Text(stringResource(R.string.add_tag)) },
             text = {
-                Column {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (createFailed) Text(stringResource(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
                     Text(stringResource(R.string.add_to_tag_library, selectedPreset?.getLocalizedName(context) ?: ""))
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedTextField(
                         value = newTagName,
-                        onValueChange = { newTagName = it },
+                        onValueChange = { newTagName = it; createFailed = false },
+                        enabled = !creatingTag,
                         label = { Text(stringResource(R.string.tag_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -112,26 +121,39 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
             },
             confirmButton = {
                 Button(
+                    enabled = !creatingTag && newTagName.isNotBlank(),
                     onClick = {
-                        if (newTagName.isNotBlank()) {
+                        if (!creatingTag && newTagName.isNotBlank()) {
+                            val preset = requireNotNull(selectedPreset)
+                            creatingTag = true
+                            createFailed = false
                             scope.launch {
-                                promptTagManager.createPromptTag(
-                                    name = newTagName,
-                                    description = selectedPreset!!.getLocalizedDescription(context),
-                                    promptContent = selectedPreset!!.getLocalizedPromptContent(context),
-                                    tagType = selectedPreset!!.tagType
-                                )
-                                showCreateDialog = false
-                                snackbarHostState.showSnackbar(
-                                    context.getString(R.string.save_successful)
-                                )
+                                try {
+                                    promptTagManager.createPromptTag(
+                                        name = newTagName.trim(),
+                                        description = preset.getLocalizedDescription(context),
+                                        promptContent = preset.getLocalizedPromptContent(context),
+                                        tagType = preset.tagType
+                                    )
+                                    showCreateDialog = false
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.save_successful)
+                                    )
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    AppLogger.e("TagMarket", "Preset tag creation failed", error)
+                                    createFailed = true
+                                } finally {
+                                    creatingTag = false
+                                }
                             }
                         }
                     }
                 ) { Text(stringResource(R.string.add)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(enabled = !creatingTag, onClick = { showCreateDialog = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -182,7 +204,8 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                 text = preset.getLocalizedDescription(context),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.height(40.dp) // 保证差不多两行的高度 (Ensure about two lines height)
+                // 描述按真实文字高度排版，避免大字体被固定的两行高度裁切。
+                modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider()

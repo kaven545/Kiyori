@@ -11,6 +11,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
+import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.feature.toolbox.ToolboxFavoritesEditor
 import com.kiyori.feature.toolbox.ToolboxGroupManager
@@ -20,7 +23,11 @@ import com.kiyori.feature.toolbox.rememberToolboxPreferences
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun KiyoriToolboxSettingsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun KiyoriToolboxSettingsPage(
+    onBack: () -> Unit,
+    onOpenDetail: (KiyoriSettingsDetail) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val preferences = rememberToolboxPreferences()
     val tools = rememberToolboxCatalog()
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -28,23 +35,40 @@ internal fun KiyoriToolboxSettingsPage(onBack: () -> Unit, modifier: Modifier = 
     var groups by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onBack)
-    KiyoriCollapsingSettingsPage(title = "工具箱设置", onBack = onBack, modifier = modifier) {
+    KiyoriCollapsingSettingsPage(title = "工具箱", onBack = onBack, modifier = modifier) {
         item { ToolboxPreferenceNotice(preferences) }
         item {
             KiyoriSettingsGroupSection("页面布局", "") {
                 KiyoriSettingsRow(title = "常用工具", description = "添加、移除与调整顺序",
                     kind = KiyoriSettingsRowKind.NAVIGATION, icon = Icons.Outlined.StarOutline,
                     iconTone = KiyoriSemanticTone.ORANGE, onClick = { editing = true })
-                KiyoriSettingsRow(title = "清除自定义颜色", description = "恢复中性灰；也可长按单个工具设置颜色",
-                    kind = KiyoriSettingsRowKind.NAVIGATION,
-                    enabled = preferences.value?.colors?.isNotEmpty() == true && !preferences.saving,
-                    onClick = { clearColors = true })
+                KiyoriSettingsDivider()
                 KiyoriSettingsRow(title = "管理分组", description = "新建、重命名、排序与批量移动工具",
                     kind = KiyoriSettingsRowKind.NAVIGATION, enabled = preferences.value != null && !preferences.saving,
                     onClick = { groups = true })
             }
         }
-        item { Spacer(Modifier.navigationBarsPadding().height(24.dp)) }
+        item {
+            KiyoriSettingsGroupSection("语音转换", "") {
+                kiyoriToolboxSpeechSettings.forEachIndexed { index, entry ->
+                    KiyoriSettingsRow(
+                        title = stringResource(entry.titleRes),
+                        description = stringResource(entry.descriptionRes),
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        onClick = { onOpenDetail(entry.detail) },
+                    )
+                    if (index != kiyoriToolboxSpeechSettings.lastIndex) KiyoriSettingsDivider()
+                }
+            }
+        }
+        item {
+            KiyoriSettingsGroupSection("外观", "") {
+                KiyoriSettingsRow(title = "恢复工具颜色", description = "恢复默认功能配色；可长按单个工具设置颜色",
+                    kind = KiyoriSettingsRowKind.NAVIGATION,
+                    enabled = preferences.value?.colors?.isNotEmpty() == true && !preferences.saving,
+                    onClick = { clearColors = true })
+            }
+        }
     }
     if (editing) ToolboxFavoritesEditor(tools, preferences, onDismiss = { editing = false })
     if (groups) ToolboxGroupManager(tools, preferences, onDismiss = { groups = false })
@@ -61,3 +85,18 @@ internal fun KiyoriToolboxSettingsPage(onBack: () -> Unit, modifier: Modifier = 
         dismissButton = { TextButton(enabled = !preferences.saving, onClick = { clearColors = false }) { Text("取消") } },
     )
 }
+
+/** 页面和设置搜索共用目录，导航仍复用原 SpeechServicesSettingsScreen 与设置会话。 */
+internal data class KiyoriToolboxSpeechSetting(
+    val titleRes: Int,
+    val descriptionRes: Int,
+    val detail: KiyoriSettingsDetail,
+    val keywords: String,
+)
+
+internal val kiyoriToolboxSpeechSettings = listOf(
+    KiyoriToolboxSpeechSetting(R.string.kiyori_ai_settings_tts, R.string.kiyori_ai_settings_tts_desc,
+        KiyoriSettingsDetail.TEXT_TO_SPEECH_SETTINGS, "TTS 朗读 语音合成"),
+    KiyoriToolboxSpeechSetting(R.string.kiyori_ai_settings_stt, R.string.kiyori_ai_settings_stt_desc,
+        KiyoriSettingsDetail.SPEECH_TO_TEXT_SETTINGS, "STT ASR 语音识别"),
+)

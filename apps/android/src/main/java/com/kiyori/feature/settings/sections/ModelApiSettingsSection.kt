@@ -74,7 +74,6 @@ import com.kiyori.runtime.api.chat.llmprovider.EndpointCompleter
 import com.kiyori.runtime.api.chat.llmprovider.LlamaProvider
 import com.kiyori.runtime.api.chat.llmprovider.ModelListFetcher
 import com.kiyori.runtime.extensions.plugins.toolpkg.ToolPkgAiProviderRegistry
-import com.kiyori.ui.common.input.bringIntoViewOnImeFocus
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
@@ -1479,7 +1478,7 @@ internal fun SettingsSectionHeader(
                 imageVector = icon,
                 contentDescription = null,
                 tint = kiyoriIconColor(icon),
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -1545,7 +1544,6 @@ internal fun SettingsTextField(
     unitText: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val focusManager = LocalFocusManager.current
     val backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val inputEnabled = enabled && !readOnly
@@ -1555,7 +1553,7 @@ internal fun SettingsTextField(
                 .fillMaxWidth()
                 .then(
                     if (onClick != null) {
-                        Modifier.clickable { onClick() }
+                        Modifier.clickable(enabled = enabled) { onClick() }
                     } else {
                         Modifier
                     }
@@ -1563,13 +1561,13 @@ internal fun SettingsTextField(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
             )
-            subtitle?.let {
+            subtitle?.takeIf { it.isNotBlank() }?.let {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                         text = it,
@@ -1596,24 +1594,27 @@ internal fun SettingsTextField(
                                 onValueChange(filtered)
                             },
                             singleLine = singleLine,
-                            enabled = inputEnabled,
+                            enabled = enabled,
+                            readOnly = readOnly,
                             keyboardOptions = keyboardOptions,
                             keyboardActions = keyboardActions,
                             visualTransformation = visualTransformation,
                             interactionSource = resolvedInteractionSource,
-                            modifier = Modifier.fillMaxWidth().bringIntoViewOnImeFocus(),
+                            // BasicTextField 自身跟随宿主 IME 视口滚动；额外的聚焦请求会抢先滚动旧视口。
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                             textStyle =
                                     TextStyle(
-                                            color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Normal
                                     ),
                             decorationBox = { innerTextField ->
                                 Row(
                                         modifier =
                                                 Modifier
                                                         .fillMaxWidth()
-                                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(modifier = Modifier.weight(1f)) {
@@ -1671,7 +1672,7 @@ private fun SettingsSelectorRow(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     ) {
         Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -2001,7 +2002,7 @@ private fun ApiProtocolSelectionSheet(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 280.dp, max = 620.dp)
+                    .heightIn(max = 620.dp)
                     .padding(horizontal = 16.dp),
         ) {
             Text(
@@ -2104,7 +2105,7 @@ private fun ApiProviderSelectionSheet(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 360.dp, max = 720.dp)
+                        .heightIn(max = 720.dp)
                         .padding(horizontal = 16.dp)
             ) {
                 // 标题和搜索框

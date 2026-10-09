@@ -280,7 +280,8 @@ private fun CompactEditableFloatSettingItem(
     valueRange: ClosedFloatingPointRange<Float> = 0f..50f
 ) {
     val focusManager = LocalFocusManager.current
-    val decimalFormat = remember { DecimalFormat("0.##") }
+    // 持久化解析使用 toFloatOrNull，展示和输入必须同用小数点，避免逗号小数地区保存失败。
+    val decimalFormat = remember { DecimalFormat("0.##", java.text.DecimalFormatSymbols(java.util.Locale.ROOT)) }
 
     var textValue by remember { mutableStateOf(decimalFormat.format(currentValue)) }
     var isError by remember { mutableStateOf(false) }

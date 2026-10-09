@@ -525,8 +525,9 @@ private fun CreateCategoryDialog(
                 OutlinedTextField(
                     value = categoryName,
                     onValueChange = {
-                        categoryName = it.lowercase()
-                        isError = !it.matches(Regex("^[a-z0-9_]*$"))
+                        // 目录标识固定为 ASCII；地区大小写和未归一化输入不能影响校验。
+                        categoryName = it.lowercase(java.util.Locale.ROOT)
+                        isError = !categoryName.matches(Regex("^[a-z0-9_]*$"))
                     },
                     label = { Text(stringResource(R.string.category_name)) },
                     isError = isError,

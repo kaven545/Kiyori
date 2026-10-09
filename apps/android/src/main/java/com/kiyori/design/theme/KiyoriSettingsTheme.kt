@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.sp
 
 @Immutable
 data class KiyoriSettingsColors(
@@ -58,6 +59,13 @@ private val DarkSettingsColors =
 fun KiyoriSettingsTheme(content: @Composable () -> Unit) {
     val parentColorScheme = MaterialTheme.colorScheme
     val parentTypography = MaterialTheme.typography
+    // 沿用全局字体与字重，仅收紧设置域的默认字号；sp 随系统字体缩放，控件允许自然增高。
+    val settingsTypography = parentTypography.copy(
+        titleMedium = parentTypography.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
+        bodyLarge = parentTypography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 21.sp),
+        bodyMedium = parentTypography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        labelLarge = parentTypography.labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp),
+    )
     val isDark = parentColorScheme.background.luminance() < 0.5f
     val settingsColors = resolveKiyoriSettingsColors(isDark)
     val colorScheme =
@@ -94,7 +102,7 @@ fun KiyoriSettingsTheme(content: @Composable () -> Unit) {
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = parentTypography,
+        typography = settingsTypography,
         shapes = KiyoriMaterialShapes,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(

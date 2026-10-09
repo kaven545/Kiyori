@@ -10,3 +10,4 @@ com.kiyori.app.ai.shell.KiyoriFileManagementPage
 com.kiyori.app.ai.shell.KiyoriSettingsHomePage
 com.kiyori.capability.files.FileManagerCategory
 com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
+com.kiyori.design.theme.KiyoriBottomBarGeometry

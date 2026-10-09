@@ -4,10 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -79,6 +78,8 @@ internal fun KiyoriSettingsWorkspacePage(
                     available: Offset,
                     source: NestedScrollSource,
                 ): Offset {
+                    // 输入框 bringIntoView / IME 自动滚动不能改变标题及内容起点。
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
                     if (available.y >= 0f) return Offset.Zero
                     val previousOffset = headerOffsetPx
                     val nextOffset = calculateKiyoriSettingsWorkspaceHeaderOffset(
@@ -95,6 +96,7 @@ internal fun KiyoriSettingsWorkspacePage(
                     available: Offset,
                     source: NestedScrollSource,
                 ): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
                     if (available.y <= 0f) return Offset.Zero
                     val previousOffset = headerOffsetPx
                     val nextOffset = calculateKiyoriSettingsWorkspaceHeaderOffset(
@@ -118,6 +120,8 @@ internal fun KiyoriSettingsWorkspacePage(
                 modifier
                     .fillMaxSize()
                     .background(colors.pageBackground)
+                    .navigationBarsPadding()
+                    .imePadding()
                     .nestedScroll(nestedScrollConnection),
         ) {
             Scaffold(
@@ -133,7 +137,9 @@ internal fun KiyoriSettingsWorkspacePage(
                 },
                 containerColor = colors.pageBackground,
                 contentColor = colors.primaryText,
-                contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
+                // AppContent 已通过 inset modifier 消费导航栏和 IME。这里不能再把
+                // safeDrawing（包含 IME）转成未消费的普通 padding，制造第二块空白。
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) { innerPadding ->
                 content(
                     PaddingValues(

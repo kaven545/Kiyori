@@ -6,13 +6,14 @@ import android.os.Build
 import android.os.LocaleList
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -101,7 +102,7 @@ fun LanguageSettingsScreen(
                     )
                 }
             } else {
-                LazyColumn {
+                LazyColumn(modifier = Modifier.weight(1f)) {
                     items(supportedLanguages) { language ->
                         LanguageItem(
                             language = language,
@@ -167,8 +168,9 @@ fun LanguageItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .selectable(selected = isSelected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 10.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -186,7 +188,7 @@ fun LanguageItem(
                 text = language.displayName,
                 style = MaterialTheme.typography.bodyLarge
             )
-            Text(
+            if (language.nativeName != language.displayName) Text(
                 text = language.nativeName,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

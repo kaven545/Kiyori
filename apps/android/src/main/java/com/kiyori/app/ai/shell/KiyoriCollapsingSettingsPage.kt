@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -175,8 +177,9 @@ private fun KiyoriCollapsingSettingsPageContent(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            // inset modifier 会扣除父宿主已消费的部分；Shell 页面也必须保护最后一项。
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "kiyori_settings_collapsing_header_space") {
                 Spacer(

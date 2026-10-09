@@ -264,7 +264,7 @@ internal fun KiyoriDownloadSettingsPage(
         items(kiyoriDownloadSettingsGroups, key = KiyoriDownloadSettingsGroupSpec::title) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = group.description,
+                description = "",
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     val enabled = isDownloadSettingEnabled(entry, settings)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -317,14 +318,13 @@ internal fun KiyoriSettingsHomePage(
                     onOpenBrowserSettings = onOpenBrowserSettings,
                     onOpenDownloadSettings = onOpenDownloadSettings,
                     onOpenPlayerSettings = onOpenPlayerSettings,
-                onOpenMusicSettings = onOpenMusicSettings,
+                    onOpenMusicSettings = onOpenMusicSettings,
                     onOpenFileManagerSettings = onOpenFileManagerSettings,
                     onOpenAppearanceSettings = onOpenAppearanceSettings,
                     onOpenDataSettings = onOpenDataSettings,
                     onOpenMoreFeatures = onOpenMoreFeatures,
                 )
             }
-            item { Spacer(modifier = Modifier.height(56.dp)) }
         }
     }
 }
@@ -468,7 +468,7 @@ private fun KiyoriSettingsHomeGroupCard(
     onOpenMoreFeatures: () -> Unit,
 ) {
     KiyoriSettingsGroupCard(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
     ) {
         entries.forEachIndexed { index, entry ->
             KiyoriSettingsHomeRow(
@@ -548,13 +548,14 @@ private fun KiyoriSettingsHomeRow(
                     }
                 }
                 // 根设置页保持 40dp 以上的整体触摸高度，同时给 12 个入口让出更多纵向空间。
-                .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                .heightIn(min = 48.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(34.dp)
+                    .size(32.dp)
                     .background(iconColors.container, KiyoriUiShapes.control),
             contentAlignment = Alignment.Center,
         ) {
@@ -568,10 +569,10 @@ private fun KiyoriSettingsHomeRow(
         Spacer(modifier = Modifier.width(13.dp))
         Text(
             text = entry.title,
-            fontSize = 15.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             color = colors.primaryText,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

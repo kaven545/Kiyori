@@ -3,8 +3,11 @@ package com.kiyori.feature.settings.screens.theme
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -87,31 +90,25 @@ internal fun ThemeSettingsTabbedContent(
             edgePadding = 0.dp,
             containerColor = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             ThemeSettingsTab.values().forEach { tab ->
                 val iconColors = tab.iconTone.resolveColors()
                 Tab(
                     selected = selectedTab == tab,
                     onClick = { onSelectedTabChange(tab) },
-                    modifier = Modifier.height(56.dp),
-                    icon = {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = null,
-                            tint = iconColors.icon,
-                        )
-                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
                     text = {
-                        Text(
-                            text = stringResource(id = tab.titleRes),
-                            color =
-                                if (selectedTab == tab) {
-                                    settingsColors.primaryText
-                                } else {
-                                    settingsColors.secondaryText
-                                },
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(tab.icon, contentDescription = null, tint = iconColors.icon, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = stringResource(id = tab.titleRes),
+                                color = if (selectedTab == tab) settingsColors.primaryText else settingsColors.secondaryText,
+                            )
+                        }
                     },
                 )
             }

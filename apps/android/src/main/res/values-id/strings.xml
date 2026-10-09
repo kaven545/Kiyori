@@ -6251,4 +6251,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_history_locked_state">Dikunci</string>
     <string name="chat_history_streaming_state">Sedang menghasilkan</string>
     <string name="message_output_token_limit">Generasi mencapai batas token keluaran atau panjang konteks. Penalaran juga memakai token keluaran; ini bukan batas waktu koneksi. Naikkan token keluaran maksimum di pengaturan model, persingkat konteks, atau kurangi tingkat penalaran sebelum melanjutkan. Alat yang belum lengkap tidak akan dijalankan.</string>
+    <string name="kiyori_display_reset_confirm">Pulihkan pengaturan tampilan global dan eksekusi Root? Preferensi ini akan diganti. Obrolan, berkas, dan akun tetap disimpan.</string>
+    <string name="kiyori_theme_reset_confirm">Pulihkan tampilan default dan hapus tema karakter atau grup aktif. Chat, file, dan data akun tetap disimpan.</string>
+    <string name="kiyori_settings_operation_failed">Operasi gagal. Silakan coba lagi.</string>
 </resources>

@@ -45,7 +45,7 @@ fun ThemeModeOption(
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Box(
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -80,7 +80,7 @@ fun MediaTypeOption(
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Column(
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
@@ -126,7 +126,7 @@ fun ColorSelectionItem(
         )
 
         Box(
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(40.dp)
                 .clip(CircleShape)
                 .background(color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.5f))
                 .border(

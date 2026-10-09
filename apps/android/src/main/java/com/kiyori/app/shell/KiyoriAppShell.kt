@@ -136,7 +136,7 @@ internal fun KiyoriAppShell(
     onOpenBrowserSettingsFromKiyoriSettings: () -> Unit,
     onOpenAppearanceSettingsFromKiyoriSettings: () -> Unit,
     onOpenDataSettingsFromKiyoriSettings: () -> Unit,
-    onOpenSearchSettingsDetail: (KiyoriSettingsDetail) -> Unit,
+    onOpenSettingsDetail: (KiyoriSettingsDetail) -> Unit,
     onOpenBrowserWorkspace: (KiyoriBrowserWorkspaceRoute) -> Unit,
     onSubmitWebSearch: (KiyoriWebSearchRequest) -> Unit,
     onRequestExit: () -> Unit,
@@ -696,7 +696,7 @@ internal fun KiyoriAppShell(
                                     onOpen = { target ->
                                         when (target) {
                                             is KiyoriSettingsSearchTarget.Page -> onStateChange(state.openSettingsRoute(target.route))
-                                            is KiyoriSettingsSearchTarget.Detail -> onOpenSearchSettingsDetail(target.detail)
+                                            is KiyoriSettingsSearchTarget.Detail -> onOpenSettingsDetail(target.detail)
                                         }
                                     },
                                 )
@@ -712,6 +712,7 @@ internal fun KiyoriAppShell(
                         KiyoriSettingsRoute.MINI_APPS ->
                             KiyoriToolboxSettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
+                                onOpenDetail = onOpenSettingsDetail,
                             )
                         KiyoriSettingsRoute.MORE_FEATURES ->
                             KiyoriMoreFeaturesSettingsPage(

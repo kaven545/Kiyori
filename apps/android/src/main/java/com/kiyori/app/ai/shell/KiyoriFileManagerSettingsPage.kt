@@ -2,6 +2,8 @@ package com.kiyori.app.ai.shell
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -308,7 +310,7 @@ private fun FileSettingsPathDialog(panel: FileSettingsPanel, settings: FileManag
     var value by rememberSaveable(panel) { mutableStateOf(when (panel) { FileSettingsPanel.LEFT_PATH -> settings.leftStartPath; FileSettingsPanel.RIGHT_PATH -> settings.rightStartPath; FileSettingsPanel.ANDROID_WORKSPACE -> settings.defaultWorkspacePath; else -> settings.linuxWorkspacePath }) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(panel.title) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val workspace = panel in setOf(FileSettingsPanel.ANDROID_WORKSPACE, FileSettingsPanel.LINUX_WORKSPACE)
             Text(if (workspace) "留空恢复默认工作区路径；保存后入口立即更新，不会迁移文件，也不改变已打开的位置。" else
                 "留空使用手机内部存储。只在下次新建文件会话时生效，不会移动文件。", style = MaterialTheme.typography.bodySmall)
@@ -352,7 +354,7 @@ private fun FileSettingsHiddenSheet(locations: Boolean, settings: FileManagerSet
 
 @Composable
 private fun FileSettingsHelpDialog(onDismiss: () -> Unit) = AlertDialog(onDismissRequest = onDismiss, title = { Text("回收与恢复说明") }, text = {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("本地删除会先移到源存储卷的回收目录，保留原始位置；回收失败会显示原因，不会静默改为永久删除。")
         Text("恢复时若原位置已有同名文件会停止操作，不覆盖现有文件。永久删除需再次确认，且无法恢复。")
         Text("网络和授权目录的能力由存储后端决定，未支持的操作会明确提示。")

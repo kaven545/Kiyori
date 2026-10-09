@@ -2,6 +2,9 @@ package com.kiyori.feature.settings.components
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +58,7 @@ fun CharacterCardAssignDialog(
 ) {
     val context = LocalContext.current
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!inProgress) onDismiss() },
         title = { Text(context.getString(R.string.assign_to_character_card_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -74,13 +77,15 @@ fun CharacterCardAssignDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 360.dp)
+                            .selectableGroup()
                             .verticalScroll(rememberScrollState())
                     ) {
                         characterCards.forEach { card ->
                             CharacterCardAssignOption(
                                 card = card,
                                 selected = selectedCardId == card.id,
-                                onSelect = { onCardSelected(card.id) }
+                                enabled = !inProgress,
+                                onSelect = { if (!inProgress) onCardSelected(card.id) }
                             )
                         }
                     }
@@ -114,6 +119,7 @@ fun CharacterCardAssignDialog(
 private fun CharacterCardAssignOption(
     card: CharacterCard,
     selected: Boolean,
+    enabled: Boolean,
     onSelect: () -> Unit
 ) {
     val context = LocalContext.current
@@ -125,8 +131,8 @@ private fun CharacterCardAssignOption(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        onClick = onSelect,
+            .padding(vertical = 4.dp)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
@@ -148,7 +154,8 @@ private fun CharacterCardAssignOption(
         ) {
             RadioButton(
                 selected = selected,
-                onClick = onSelect
+                onClick = null,
+                enabled = enabled,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Box(

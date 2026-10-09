@@ -1,6 +1,10 @@
 package com.kiyori.feature.settings.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -92,7 +96,7 @@ fun MemoryImportStrategyDialog(
                     modifier = Modifier.padding(bottom = 16.dp)
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StrategyOption(
                         title = texts.skipTitle,
                         description = texts.skipDesc,
@@ -135,8 +139,7 @@ fun StrategyOption(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = if (selected)
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
@@ -156,7 +159,7 @@ fun StrategyOption(
         ) {
             RadioButton(
                 selected = selected,
-                onClick = onClick
+                onClick = null
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column {
@@ -197,8 +200,8 @@ fun ProfileSelectionDialog(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        onClick = { onProfileSelected(profile.id) },
+                            .padding(vertical = 4.dp)
+                            .selectable(selected = selectedProfileId == profile.id, role = Role.RadioButton, onClick = { onProfileSelected(profile.id) }),
                         colors = CardDefaults.cardColors(
                             containerColor = if (selectedProfileId == profile.id)
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
@@ -218,7 +221,7 @@ fun ProfileSelectionDialog(
                         ) {
                             RadioButton(
                                 selected = selectedProfileId == profile.id,
-                                onClick = { onProfileSelected(profile.id) }
+                                onClick = null
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -344,8 +347,8 @@ private fun ChatHistoryExportOption(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        onClick = { onSelectionChange(!selected) },
+            .padding(vertical = 4.dp)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = onSelectionChange),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
@@ -367,7 +370,7 @@ private fun ChatHistoryExportOption(
         ) {
             Checkbox(
                 checked = selected,
-                onCheckedChange = onSelectionChange,
+                onCheckedChange = null,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -569,8 +572,8 @@ fun ImportFormatOption(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        onClick = onClick,
+            .padding(vertical = 4.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = if (selected)
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
@@ -590,7 +593,7 @@ fun ImportFormatOption(
         ) {
             RadioButton(
                 selected = selected,
-                onClick = onClick
+                onClick = null
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column {
@@ -620,8 +623,8 @@ fun FormatOption(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        onClick = onClick,
+            .padding(vertical = 4.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = if (selected)
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
@@ -641,7 +644,7 @@ fun FormatOption(
         ) {
             RadioButton(
                 selected = selected,
-                onClick = onClick
+                onClick = null
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column {

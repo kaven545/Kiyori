@@ -6357,4 +6357,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_history_locked_state">Bloqueada</string>
     <string name="chat_history_streaming_state">Generando</string>
     <string name="message_output_token_limit">La generación alcanzó el límite de tokens de salida o de contexto. El razonamiento también consume tokens de salida; no es un tiempo de espera de conexión. Aumenta el máximo de tokens en los ajustes del modelo, acorta el contexto o reduce el esfuerzo de razonamiento antes de continuar. Las herramientas incompletas no se ejecutarán.</string>
+    <string name="kiyori_display_reset_confirm">¿Restaurar la visualización global y los ajustes de ejecución Root? Se reemplazarán estas preferencias. Se conservarán chats, archivos y cuentas.</string>
+    <string name="kiyori_theme_reset_confirm">Restaurar la apariencia y borrar el tema del personaje o grupo actual. Se conservan los chats, archivos y datos de la cuenta.</string>
+    <string name="kiyori_settings_operation_failed">La operación falló. Inténtalo de nuevo.</string>
 </resources>

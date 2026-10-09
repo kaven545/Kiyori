@@ -43,6 +43,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,12 +57,12 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 
-internal const val KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP = 16
+internal const val KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP = 10
 internal const val KIYORI_SETTINGS_SELECTION_CORNER_RADIUS_DP = 26
-internal const val KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP = 56
-internal const val KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP = 13
+internal const val KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP = 48
+internal const val KIYORI_SETTINGS_SELECTION_OPTION_VERTICAL_PADDING_DP = 10
 internal const val KIYORI_SETTINGS_SELECTION_CHECK_ICON_SIZE_DP = 21
-internal const val KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP = 17
+internal const val KIYORI_SETTINGS_SELECTION_CANCEL_VERTICAL_PADDING_DP = 12
 internal const val KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP = 14
 internal const val KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP = 18
 
@@ -102,15 +104,15 @@ internal fun KiyoriSettingsGroupSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    Column(modifier = modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)) {
+    Column(modifier = modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
         Text(
             text = title,
             color = colors.primaryText,
-            fontSize = 15.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).semantics { heading() },
         )
-        Text(
+        if (description.isNotBlank()) Text(
             text = description,
             color = colors.secondaryText,
             fontSize = 12.sp,
@@ -118,7 +120,7 @@ internal fun KiyoriSettingsGroupSection(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp),
         )
         KiyoriSettingsGroupCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             content = content,
         )
     }
@@ -148,11 +150,12 @@ internal fun KiyoriSettingsRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .alpha(if (enabled) 1f else 0.42f)
                 .then(interaction)
                 .padding(
-                    start = 18.dp,
-                    end = 14.dp,
+                    start = 16.dp,
+                    end = 16.dp,
                     top = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
                     bottom = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
                 ),
@@ -169,13 +172,12 @@ internal fun KiyoriSettingsRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (description.isNotBlank()) Text(
                 text = description,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
                 color = colors.secondaryText,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+                // 重要依赖与风险说明允许随字体自然增高，不为紧凑而截断。
                 modifier = Modifier.padding(top = 4.dp),
             )
         }

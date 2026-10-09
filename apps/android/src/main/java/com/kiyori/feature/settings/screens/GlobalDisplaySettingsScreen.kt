@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.*
@@ -84,6 +85,9 @@ fun GlobalDisplaySettingsScreen(
 
     var userNameInput by remember { mutableStateOf(globalUserName ?: "") }
     var customSuCommandInput by remember { mutableStateOf(customSuCommand) }
+    var showResetConfirmation by remember { mutableStateOf(false) }
+    var resetBusy by remember { mutableStateOf(false) }
+    var resetFailed by remember { mutableStateOf(false) }
     val collapseModeOptions = remember {
         listOf(ToolCollapseMode.READ_ONLY, ToolCollapseMode.ALL, ToolCollapseMode.FULL)
     }
@@ -896,12 +900,7 @@ fun GlobalDisplaySettingsScreen(
 
             // ======= 重置按钮 =======
             Button(
-                onClick = {
-                    scope.launch {
-                        displayPreferencesManager.resetDisplaySettings()
-                        androidPermissionPreferences.resetRootExecutionSettings()
-                    }
-                },
+                onClick = { resetFailed = false; showResetConfirmation = true },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
@@ -927,6 +926,35 @@ fun GlobalDisplaySettingsScreen(
         }
         }
 
+    }
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!resetBusy) showResetConfirmation = false },
+            title = { Text(stringResource(R.string.reset_all_display_settings)) },
+            text = { Text(stringResource(if (resetFailed) R.string.kiyori_settings_operation_failed else R.string.kiyori_display_reset_confirm)) },
+            confirmButton = {
+                TextButton(enabled = !resetBusy, onClick = {
+                    resetBusy = true
+                    scope.launch {
+                        try {
+                            displayPreferencesManager.resetDisplaySettings()
+                            androidPermissionPreferences.resetRootExecutionSettings()
+                            showResetConfirmation = false
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            com.kiyori.platform.util.AppLogger.e("GlobalDisplaySettings", "Display reset failed", error)
+                            resetFailed = true
+                        } finally {
+                            resetBusy = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.reset_to_default)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !resetBusy, onClick = { showResetConfirmation = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 
@@ -966,6 +994,8 @@ private fun DisplayToggleItem(
             .padding(bottom = 4.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(backgroundColor)
+            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -984,7 +1014,8 @@ private fun DisplayToggleItem(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange
+            // 整行只有一个 Switch 语义和动作，点击文案也能切换，不重复触发保存。
+            onCheckedChange = null
         )
     }
 }

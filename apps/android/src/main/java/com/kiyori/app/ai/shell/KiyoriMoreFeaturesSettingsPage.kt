@@ -43,7 +43,7 @@ internal data class KiyoriMoreFeaturesSettingsGroupSpec(
 internal val kiyoriMoreFeaturesSettingsGroups =
     listOf(
         KiyoriMoreFeaturesSettingsGroupSpec(
-            title = "系统能力",
+            title = "系统与网络",
             description = "管理 Kiyori 在设备上运行所需的授权和系统访问能力",
             entries =
                 listOf(
@@ -61,16 +61,9 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                         iconTone = KiyoriSemanticTone.PURPLE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS,
                     ),
-                ),
-        ),
-        KiyoriMoreFeaturesSettingsGroupSpec(
-            title = "网络能力",
-            description = "为 Kiyori 内部模块管理代理订阅、策略组和路由规则",
-            entries =
-                listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "网络代理",
-                        description = "配置直连或内嵌 Mihomo 代理，并查看当前连接策略",
+                        description = "代理订阅、策略组与路由规则",
                         icon = Icons.Default.VpnKey,
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY,
@@ -84,21 +77,21 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "开源协议",
-                        description = "查看随 Kiyori 分发的开源组件、许可证和项目地址",
+                        description = "组件、许可证与项目来源",
                         icon = Icons.Default.Code,
                         iconTone = KiyoriSemanticTone.ORANGE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "用户协议",
-                        description = "查看 Kiyori 的服务边界、使用规则和责任说明",
+                        description = "服务边界、使用规则与责任",
                         icon = Icons.Default.Description,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "隐私政策",
-                        description = "查看设备端数据、联网场景、权限用途和删除方式",
+                        description = "数据处理、权限用途与删除方式",
                         icon = Icons.Default.PrivacyTip,
                         iconTone = KiyoriSemanticTone.PURPLE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,
@@ -112,7 +105,7 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "重新查看首次引导",
-                        description = "从第一页重新了解功能与使用方式，完成后返回此页；保留已有数据与授权",
+                        description = "从第一页回顾功能；保留已有数据与授权",
                         icon = Icons.Default.AutoAwesome,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW,
@@ -144,7 +137,7 @@ internal fun KiyoriMoreFeaturesSettingsPage(
         ) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = group.description,
+                description = "",
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     KiyoriSettingsRow(

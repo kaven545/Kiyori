@@ -5,6 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
@@ -15,6 +18,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
+import com.kiyori.platform.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.CharacterCard
 import com.ai.assistance.operit.data.model.CharacterGroupCard
@@ -105,23 +112,24 @@ internal fun ThemeSettingsContentEditor(
         )
     var selectedThemeTab by remember { mutableStateOf(ThemeSettingsTab.BASIC) }
     var showSaveSuccessMessage by remember { mutableStateOf(false) }
+    var showResetConfirmation by remember { mutableStateOf(false) }
+    var resetInProgress by remember { mutableStateOf(false) }
+    var resetFailed by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val activeThemeTargetName = activeCharacterGroup?.name ?: activeCharacterCard?.name
     val activeThemeTargetAvatarUri = activeGroupAvatarUri ?: activeCardAvatarUri
     val isGroupThemeTarget = activePrompt is ActivePrompt.CharacterGroup
 
-    fun saveThemeToActiveTarget() {
-        scope.launch {
-            when (activePrompt) {
-                is ActivePrompt.CharacterGroup -> {
-                    activeCharacterGroup?.id?.let {
-                        preferencesManager.saveCurrentThemeToCharacterGroup(it)
-                    }
+    suspend fun saveThemeToActiveTarget() {
+        when (activePrompt) {
+            is ActivePrompt.CharacterGroup -> {
+                activeCharacterGroup?.id?.let {
+                    preferencesManager.saveCurrentThemeToCharacterGroup(it)
                 }
-                is ActivePrompt.CharacterCard -> {
-                    activeCharacterCard?.id?.let {
-                        preferencesManager.saveCurrentThemeToCharacterCard(it)
-                    }
+            }
+            is ActivePrompt.CharacterCard -> {
+                activeCharacterCard?.id?.let {
+                    preferencesManager.saveCurrentThemeToCharacterCard(it)
                 }
             }
         }
@@ -192,18 +200,46 @@ internal fun ThemeSettingsContentEditor(
             ThemeSettingsFooter(
                 showSaveSuccessMessage = showSaveSuccessMessage,
                 onShowSaveSuccessMessageChange = { showSaveSuccessMessage = it },
-                onReset = {
-                    scope.launch {
-                        preferencesManager.resetThemeSettings()
-                        if (isGroupThemeTarget) {
-                            activeCharacterGroup?.id?.let { preferencesManager.deleteCharacterGroupTheme(it) }
-                        } else {
-                            activeCharacterCard?.id?.let { preferencesManager.deleteCharacterCardTheme(it) }
-                        }
-                        showSaveSuccessMessage = true
-                    }
-                },
+                onReset = { resetFailed = false; showResetConfirmation = true },
             )
         },
     )
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!resetInProgress) showResetConfirmation = false },
+            title = { Text(stringResource(R.string.theme_reset)) },
+            text = {
+                Text(stringResource(if (resetFailed) R.string.kiyori_settings_operation_failed else R.string.kiyori_theme_reset_confirm))
+            },
+            confirmButton = {
+                TextButton(enabled = !resetInProgress, onClick = {
+                    resetInProgress = true
+                    scope.launch {
+                        try {
+                            preferencesManager.resetThemeSettings()
+                            if (isGroupThemeTarget) {
+                                activeCharacterGroup?.id?.let { preferencesManager.deleteCharacterGroupTheme(it) }
+                            } else {
+                                activeCharacterCard?.id?.let { preferencesManager.deleteCharacterCardTheme(it) }
+                            }
+                            showSaveSuccessMessage = true
+                            showResetConfirmation = false
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            AppLogger.e("ThemeSettings", "Theme reset failed", error)
+                            resetFailed = true
+                        } finally {
+                            resetInProgress = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.reset)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !resetInProgress, onClick = { showResetConfirmation = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }

@@ -1364,7 +1364,7 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
     """Protect theme data flow and Android style semantics without byte snapshots."""
     adapters = {
         M05A1_BROWSER_THEME_PATH: ("KiyoriBrowserTheme", "browserColorScheme", "parentTypography"),
-        M05A1_SETTINGS_THEME_PATH: ("KiyoriSettingsTheme", "colorScheme", "parentTypography"),
+        M05A1_SETTINGS_THEME_PATH: ("KiyoriSettingsTheme", "colorScheme", "settingsTypography"),
         M05A3_DESIGN_THEME_PATH: ("KiyoriTheme", "colorScheme", "typography"),
         M05A3_UTILITY_THEME_PATH: ("KiyoriUtilityTheme", "resolveThemeColorScheme(darkTheme)", "KiyoriTypography"),
         M05A3_FLOATING_THEME_PATH: ("FloatingWindowTheme", "finalColorScheme", "finalTypography"),
@@ -1404,6 +1404,11 @@ def check_design_theme_contracts(root: Path, errors: list[str]) -> None:
     if "if(parentColorScheme.background.luminance()<0.5f){KiyoriBrowserDarkColorScheme}else{KiyoriBrowserLightColorScheme}" not in browser:
         errors.append("ARCH050 browser must select its neutral dark and light palettes")
     if any(part not in settings for part in (
+        "valsettingsTypography=parentTypography.copy(",
+        "titleMedium=parentTypography.titleMedium.copy(fontSize=16.sp,lineHeight=22.sp)",
+        "bodyLarge=parentTypography.bodyLarge.copy(fontSize=15.sp,lineHeight=21.sp)",
+        "bodyMedium=parentTypography.bodyMedium.copy(fontSize=14.sp,lineHeight=20.sp)",
+        "labelLarge=parentTypography.labelLarge.copy(fontSize=13.sp,lineHeight=18.sp)",
         "valisDark=parentColorScheme.background.luminance()<0.5f",
         "valsettingsColors=resolveKiyoriSettingsColors(isDark)",
         "(if(isDark)KiyoriDarkColorSchemeelseKiyoriLightColorScheme).copy(",

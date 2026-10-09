@@ -51,8 +51,6 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES -> KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS
             KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS -> KiyoriSettingsDetail.AVATAR_SETTINGS
             KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> KiyoriSettingsDetail.WAIFU_MODE_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_TEXT_TO_SPEECH_SETTINGS -> KiyoriSettingsDetail.TEXT_TO_SPEECH_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_SPEECH_TO_TEXT_SETTINGS -> KiyoriSettingsDetail.SPEECH_TO_TEXT_SETTINGS
             KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS -> KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS
             KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY -> KiyoriSettingsDetail.CONTEXT_SUMMARY_SETTINGS
             KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> KiyoriSettingsDetail.TOOL_PERMISSION
@@ -63,11 +61,16 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         addEntry("ai.${entry.action}", resolveString(entry.titleRes), "设置 › AI 助手 › ${resolveString(group.titleRes)}",
             resolveString(entry.descriptionRes), detail(screen), when (entry.action) {
                 KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> "API Key APIKEY 密钥 接口 模型 地址 token"
-                KiyoriAiAssistantSettingsAction.OPEN_TEXT_TO_SPEECH_SETTINGS -> "TTS 朗读 语音合成"
-                KiyoriAiAssistantSettingsAction.OPEN_SPEECH_TO_TEXT_SETTINGS -> "STT ASR 语音识别"
                 else -> ""
             })
     } }
+    kiyoriToolboxSpeechSettings.forEach { entry ->
+        addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "设置 › 工具箱 › 语音转换",
+            resolveString(entry.descriptionRes), detail(entry.detail), entry.keywords)
+    }
+    listOf("常用工具", "管理分组", "恢复工具颜色").forEachIndexed { index, title ->
+        addEntry("toolbox.layout.$index", title, "设置 › 工具箱", "管理工具箱布局与外观", page(KiyoriSettingsRoute.MINI_APPS))
+    }
     kiyoriAppearanceSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
             KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> KiyoriSettingsDetail.LANGUAGE_SETTINGS

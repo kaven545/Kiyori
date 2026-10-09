@@ -444,7 +444,7 @@ fun ModelParametersSection(
                             contentColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(40.dp)
+                                    .heightIn(min = 40.dp)
                                     .padding(vertical = 2.dp),
                             indicator = {
                                 TabRowDefaults.SecondaryIndicator(
@@ -457,7 +457,7 @@ fun ModelParametersSection(
                             Tab(
                                     selected = selectedTabIndex == index,
                                     onClick = { selectedTabIndex = index },
-                                    modifier = Modifier.height(40.dp),
+                                    modifier = Modifier.heightIn(min = 40.dp),
                                     text = {
                                         Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -786,7 +786,7 @@ private fun AddCustomParameterDialog(
                         name = it
                         // 如果是创建模式，自动设置 apiName
                         if (!isEditing) {
-                            apiName = it.replace(" ", "_").lowercase()
+                            apiName = it.replace(" ", "_").lowercase(java.util.Locale.ROOT)
                         }
                     },
                     label = { Text(parameterNameText) },

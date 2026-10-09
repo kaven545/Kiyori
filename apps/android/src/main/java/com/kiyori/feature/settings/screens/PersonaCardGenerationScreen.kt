@@ -171,7 +171,33 @@ fun PersonaCardGenerationScreen(
     var showClearHistoryConfirm by remember { mutableStateOf(false) }
     var showMessageLimitWarning by remember { mutableStateOf(false) }
     var newCardName by remember { mutableStateOf("") }
+    var cardOperationBusy by remember { mutableStateOf(false) }
+    var cardOperationFailed by remember { mutableStateOf(false) }
     
+    val cardFieldSaver = remember(characterCardManager) {
+        CharacterCardFieldSaveCoordinator(
+            load = { id -> withContext(Dispatchers.IO) { characterCardManager.getCharacterCard(id) } },
+            save = { card -> withContext(Dispatchers.IO) { characterCardManager.updateCharacterCard(card) } },
+        )
+    }
+
+    fun saveCardField(update: (CharacterCard) -> CharacterCard) {
+        val cardId = activeCard?.id ?: return
+        scope.launch {
+            try {
+                // 每个字段写入都基于 owner 的最新卡片；旧 activeCard.copy 会覆盖其他字段刚保存的值。
+                // 在主线程按输入事件顺序取得/排队锁，避免先切到 IO 后调度重排同一字段的写入。
+                val saved = cardFieldSaver.update(cardId, update)
+                if (activeCardId == cardId) activeCard = saved
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e(TAG, "Character field save failed", error)
+                snackbarHostState.showSnackbar(context.getString(R.string.kiyori_settings_operation_failed))
+            }
+        }
+    }
+
     // 对话数量限制
     val MESSAGE_LIMIT = 40
 
@@ -587,6 +613,7 @@ fun PersonaCardGenerationScreen(
                                 text = { Text(context.getString(R.string.create_new_character_card)) },
                                 onClick = {
                                     expanded = false
+                                    cardOperationFailed = false
                                     showCreateDialog = true
                                 }
                             )
@@ -597,7 +624,7 @@ fun PersonaCardGenerationScreen(
                     if (activeCard?.isDefault == false) {
                         Spacer(Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { showDeleteConfirm = true }) {
+                            TextButton(enabled = !cardOperationBusy, onClick = { cardOperationFailed = false; showDeleteConfirm = true }) {
                                 Icon(Icons.Outlined.Delete, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(context.getString(R.string.delete_current_character_card))
@@ -608,13 +635,15 @@ fun PersonaCardGenerationScreen(
                     // 新建角色卡弹窗
                     if (showCreateDialog) {
                         AlertDialog(
-                            onDismissRequest = { showCreateDialog = false },
+                            onDismissRequest = { if (!cardOperationBusy) showCreateDialog = false },
                             title = { Text(context.getString(R.string.new_character_card)) },
                             text = {
-                                Column {
+                                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                                    if (cardOperationFailed) Text(context.getString(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
                                     OutlinedTextField(
                                         value = newCardName,
-                                        onValueChange = { newCardName = it },
+                                        onValueChange = { newCardName = it; cardOperationFailed = false },
+                                        enabled = !cardOperationBusy,
                                         singleLine = true,
                                         label = { Text(context.getString(R.string.character_card_name)) },
                                         placeholder = { Text(context.getString(R.string.character_card_name_example)) },
@@ -623,32 +652,40 @@ fun PersonaCardGenerationScreen(
                                 }
                             },
                             confirmButton = {
-                                TextButton(onClick = {
+                                TextButton(enabled = !cardOperationBusy, onClick = {
                                     val name = newCardName.trim().ifBlank { context.getString(R.string.new_character) }
-                                    showCreateDialog = false
-                                    newCardName = ""
+                                    cardOperationBusy = true
+                                    cardOperationFailed = false
                                     scope.launch {
-                                        withContext(Dispatchers.IO) {
-                                            val newCard = CharacterCard(
-                                                id = "",
-                                                name = name,
-                                                description = "",
-                                                characterSetting = CharacterCardBilingualData.getDefaultCharacterSetting(context),
-                                                otherContentChat = CharacterCardBilingualData.getDefaultOtherContentChat(context),
-                                                otherContentVoice = "",
-                                                attachedTagIds = emptyList(),
-                                                advancedCustomPrompt = "",
-                                                isDefault = false
-                                            )
-                                            val newId = characterCardManager.createCharacterCard(newCard)
-                                            activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(newId))
-                                        }
-                                        refreshData()
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                val newCard = CharacterCard(
+                                                    id = "",
+                                                    name = name,
+                                                    description = "",
+                                                    characterSetting = CharacterCardBilingualData.getDefaultCharacterSetting(context),
+                                                    otherContentChat = CharacterCardBilingualData.getDefaultOtherContentChat(context),
+                                                    otherContentVoice = "",
+                                                    attachedTagIds = emptyList(),
+                                                    advancedCustomPrompt = "",
+                                                    isDefault = false
+                                                )
+                                                val newId = characterCardManager.createCharacterCard(newCard)
+                                                activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(newId))
+                                            }
+                                            refreshData()
+                                            showCreateDialog = false
+                                            newCardName = ""
+                                        } catch (cancelled: CancellationException) { throw cancelled
+                                        } catch (error: Exception) {
+                                            AppLogger.e(TAG, "Character creation failed", error)
+                                            cardOperationFailed = true
+                                        } finally { cardOperationBusy = false }
                                     }
                                 }) { Text(context.getString(R.string.create)) }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showCreateDialog = false }) { Text(context.getString(R.string.cancel)) }
+                                TextButton(enabled = !cardOperationBusy, onClick = { showCreateDialog = false }) { Text(context.getString(R.string.cancel)) }
                             }
                         )
                     }
@@ -656,25 +693,35 @@ fun PersonaCardGenerationScreen(
                     // 删除角色卡确认对话框
                     if (showDeleteConfirm) {
                         AlertDialog(
-                            onDismissRequest = { showDeleteConfirm = false },
+                            onDismissRequest = { if (!cardOperationBusy) showDeleteConfirm = false },
                             title = { Text(context.getString(R.string.delete_character_card)) },
-                            text = { Text(context.getString(R.string.confirm_delete_character_card)) },
+                            text = { Column {
+                                Text(context.getString(R.string.confirm_delete_character_card))
+                                if (cardOperationFailed) Text(context.getString(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
+                            } },
                             confirmButton = {
-                                TextButton(onClick = {
-                                    showDeleteConfirm = false
+                                TextButton(enabled = !cardOperationBusy && activeCard != null, onClick = {
+                                    val card = requireNotNull(activeCard)
+                                    cardOperationBusy = true
+                                    cardOperationFailed = false
                                     scope.launch {
-                                        activeCard?.let { card ->
+                                        try {
                                             withContext(Dispatchers.IO) {
                                                 characterCardManager.deleteCharacterCard(card.id)
                                                 // 删除后，如果没有活跃角色卡，则会回退到列表中的第一项
                                             }
                                             refreshData()
-                                        }
+                                            showDeleteConfirm = false
+                                        } catch (cancelled: CancellationException) { throw cancelled
+                                        } catch (error: Exception) {
+                                            AppLogger.e(TAG, "Character deletion failed", error)
+                                            cardOperationFailed = true
+                                        } finally { cardOperationBusy = false }
                                     }
                                 }) { Text(context.getString(R.string.delete)) }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showDeleteConfirm = false }) { Text(context.getString(R.string.cancel)) }
+                                TextButton(enabled = !cardOperationBusy, onClick = { showDeleteConfirm = false }) { Text(context.getString(R.string.cancel)) }
                             }
                         )
                     }
@@ -688,13 +735,7 @@ fun PersonaCardGenerationScreen(
                         value = editName,
                         onValueChange = { newValue ->
                             editName = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(name = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(name = newValue) }
                         },
                         label = { Text(context.getString(R.string.character_name)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -709,13 +750,7 @@ fun PersonaCardGenerationScreen(
                         value = editDescription,
                         onValueChange = { newValue ->
                             editDescription = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(description = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(description = newValue) }
                         },
                         label = { Text(context.getString(R.string.character_description)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -730,13 +765,7 @@ fun PersonaCardGenerationScreen(
                         value = editCharacterSetting,
                         onValueChange = { newValue ->
                             editCharacterSetting = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(characterSetting = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(characterSetting = newValue) }
                         },
                         label = { Text(context.getString(R.string.character_setting)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -751,13 +780,7 @@ fun PersonaCardGenerationScreen(
                         value = editOpeningStatement,
                         onValueChange = { newValue ->
                             editOpeningStatement = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(openingStatement = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(openingStatement = newValue) }
                         },
                         label = { Text(context.getString(R.string.opening_statement)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -772,13 +795,7 @@ fun PersonaCardGenerationScreen(
                         value = editOtherContentChat,
                         onValueChange = { newValue ->
                             editOtherContentChat = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(otherContentChat = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(otherContentChat = newValue) }
                         },
                         label = { Text(context.getString(R.string.other_content_chat)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -793,13 +810,7 @@ fun PersonaCardGenerationScreen(
                         value = editOtherContentVoice,
                         onValueChange = { newValue ->
                             editOtherContentVoice = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(otherContentVoice = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(otherContentVoice = newValue) }
                         },
                         label = { Text(context.getString(R.string.other_content_voice)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -814,13 +825,7 @@ fun PersonaCardGenerationScreen(
                         value = editAdvancedCustomPrompt,
                         onValueChange = { newValue ->
                             editAdvancedCustomPrompt = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(advancedCustomPrompt = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(advancedCustomPrompt = newValue) }
                         },
                         label = { Text(context.getString(R.string.advanced_custom_prompt)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -835,13 +840,7 @@ fun PersonaCardGenerationScreen(
                         value = editMarks,
                         onValueChange = { newValue ->
                             editMarks = newValue
-                            scope.launch {
-                                activeCard?.let { card ->
-                                    withContext(Dispatchers.IO) {
-                                        characterCardManager.updateCharacterCard(card.copy(marks = newValue))
-                                    }
-                                }
-                            }
+                            saveCardField { it.copy(marks = newValue) }
                         },
                         label = { Text(context.getString(R.string.character_marks)) },
                         modifier = Modifier.fillMaxWidth(),

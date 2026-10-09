@@ -3,6 +3,20 @@ package com.kiyori.app.ai.components
 import com.kiyori.app.ai.navigation.RouteEntry
 import com.kiyori.app.ai.navigation.RouteEntrySource
 import com.kiyori.app.ai.screens.Screen
+import android.view.WindowManager
+
+/** 设置首帧采用 resize；其他路由继续尊重页面显式策略和 Manifest。 */
+internal fun resolveKiyoriRouteSoftInputMode(
+    screen: Screen,
+    requestedMode: Int?,
+    manifestMode: Int?,
+    settingsSurfaceActive: Boolean = false,
+): Int = when {
+    settingsSurfaceActive || screen.usesEmbeddedSettingsTopBar -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+    requestedMode != null -> requestedMode
+    manifestMode != null -> manifestMode
+    else -> WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+}
 
 /**
  * Settings-owned routes render an opaque Settings surface over the retained AI host.

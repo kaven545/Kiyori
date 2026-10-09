@@ -875,7 +875,7 @@ fun ModelPromptsSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(4.dp)
-                            .height(42.dp),
+                            .heightIn(min = 40.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

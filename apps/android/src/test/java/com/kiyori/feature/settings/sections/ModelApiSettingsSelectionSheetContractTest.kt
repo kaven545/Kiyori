@@ -28,7 +28,7 @@ class ModelApiSettingsSelectionSheetContractTest {
 
         assertTrue(protocolSheet.contains("KiyoriModalBottomDrawer("))
         assertFalse(protocolSheet.contains("ModalBottomSheet("))
-        assertTrue(protocolSheet.contains(".heightIn(min = 280.dp, max = 620.dp)"))
+        assertTrue(protocolSheet.contains(".heightIn(max = 620.dp)"))
         assertTrue(protocolSheet.contains(".weight(1f, fill = false)"))
         assertFalse(protocolSheet.contains("Dialog("))
         assertFalse(protocolSheet.contains("onAutoDetect"))

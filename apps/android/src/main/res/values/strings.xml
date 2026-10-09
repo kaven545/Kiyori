@@ -7023,4 +7023,7 @@
     <string name="chat_history_locked_state">已锁定</string>
     <string name="chat_history_streaming_state">正在生成</string>
     <string name="message_output_token_limit">本次生成达到输出 token 或上下文长度上限。思考也会占用输出额度，这不是连接超时。请在模型设置中提高最大输出 tokens，或缩短上下文、降低思考强度后继续；未完整生成的工具不会执行。</string>
+    <string name="kiyori_display_reset_confirm">将恢复全局显示和 Root 执行设置。此操作会覆盖这些偏好，聊天、文件和账号数据保留。</string>
+    <string name="kiyori_theme_reset_confirm">将恢复外观主题，并清除当前角色或群组的专属主题。聊天、文件和账号数据保留。</string>
+    <string name="kiyori_settings_operation_failed">操作失败，请重试。</string>
 </resources>

@@ -1013,8 +1013,8 @@ fun KiyoriApp(
                     )
                 },
                 onOpenBrowserWorkspace = ::openBrowserWorkspaceFromSettings,
-                onOpenSearchSettingsDetail = { detail ->
-                    openKiyoriSettingsRoot(screen = resolveKiyoriSettingsSearchDetail(detail), rootId = "search")
+                onOpenSettingsDetail = { detail ->
+                    openKiyoriSettingsRoot(screen = resolveKiyoriSettingsSearchDetail(detail), rootId = "detail")
                 },
                 onSubmitWebSearch = ::submitWebSearch,
                 onRequestExit = {
@@ -1122,6 +1122,12 @@ fun KiyoriApp(
                             )
                         },
                         isNavigatingBack = isNavigatingBack,
+                        // 保留的 AI 路由不能在 Shell 设置输入框上继续施加 adjustPan。
+                        settingsSurfaceActive = shellState.settingsNavigation?.presentation in setOf(
+                            KiyoriSettingsPresentation.PRIMARY_ROOT,
+                            KiyoriSettingsPresentation.SOURCE_OVERLAY,
+                            KiyoriSettingsPresentation.OPERIT_ROUTE_DETAIL,
+                        ),
                     )
                 },
             )

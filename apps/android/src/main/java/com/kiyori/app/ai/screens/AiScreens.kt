@@ -599,10 +599,6 @@ sealed class Screen(
                                 AvatarSettings
                             KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS ->
                                 VoiceWakeupSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_TEXT_TO_SPEECH_SETTINGS ->
-                                TextToSpeechSettings
-                            KiyoriAiAssistantSettingsAction.OPEN_SPEECH_TO_TEXT_SETTINGS ->
-                                SpeechToTextSettings
                             KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES ->
                                 UserPreferencesSettings
                             KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> ModelConfig

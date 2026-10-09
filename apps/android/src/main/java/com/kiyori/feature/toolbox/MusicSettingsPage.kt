@@ -125,7 +125,6 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
                 enabled = editable && workspace.history.isNotEmpty()) { confirmation = "清空播放历史" }
         } }
         item { MusicBackupSettings(workspace) }
-        item { Spacer(Modifier.navigationBarsPadding().height(12.dp)) }
     }
     selection?.let { value -> KiyoriSettingsSelectionSheet(value, onDismiss = { selection = null }, onSelect = { it.onSelect() }) }
     confirmation?.let { action -> AlertDialog(onDismissRequest = { confirmation = null }, title = { Text("$action？") },
@@ -151,7 +150,7 @@ internal fun MusicSettingsSlider(title: String, value: Float, range: ClosedFloat
     enabled: Boolean = true, label: (Float) -> String, onValue: (Float) -> Unit) {
     var draft by remember(value) { mutableStateOf<Float?>(null) }
     val shown = draft ?: value.coerceIn(range)
-    Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text("$title · ${label(shown)}", style = MaterialTheme.typography.titleSmall)
         MusicThinSlider(shown, { draft = it }, range, enabled) { draft?.let(onValue); draft = null }
     }

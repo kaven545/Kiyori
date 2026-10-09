@@ -71,6 +71,8 @@ import com.kiyori.data.preferences.ExternalHttpApiPreferences
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.integration.http.ExternalChatHttpNetworkInfo
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import com.kiyori.platform.util.AppLogger
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,6 +96,8 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
     var bearerTokenText by remember { mutableStateOf(bearerToken) }
     var isTokenVisible by remember { mutableStateOf(false) }
     var showResetTokenDialog by remember { mutableStateOf(false) }
+    var resettingToken by remember { mutableStateOf(false) }
+    var resetTokenFailed by remember { mutableStateOf(false) }
     LaunchedEffect(bearerToken) {
         if (bearerTokenText != bearerToken) {
             bearerTokenText = bearerToken
@@ -551,22 +555,39 @@ adb shell am broadcast \
 
     if (showResetTokenDialog) {
         AlertDialog(
-            onDismissRequest = { showResetTokenDialog = false },
+            onDismissRequest = { if (!resettingToken) showResetTokenDialog = false },
             title = { Text(stringResource(R.string.external_http_chat_reset_token_title)) },
-            text = { Text(stringResource(R.string.external_http_chat_reset_token_message)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.external_http_chat_reset_token_message))
+                    if (resetTokenFailed) Text(stringResource(R.string.kiyori_settings_operation_failed), color = MaterialTheme.colorScheme.error)
+                }
+            },
             confirmButton = {
                 TextButton(
+                    enabled = !resettingToken,
                     onClick = {
-                        showResetTokenDialog = false
+                        resettingToken = true
+                        resetTokenFailed = false
                         scope.launch {
-                            val newToken = preferences.resetBearerToken()
-                            bearerTokenText = newToken
-                            copyText(
-                                text = newToken,
-                                label = "external-http-bearer-token",
-                                successMessage =
-                                    context.getString(R.string.external_http_chat_token_reset),
-                            )
+                            try {
+                                val newToken = preferences.resetBearerToken()
+                                bearerTokenText = newToken
+                                copyText(
+                                    text = newToken,
+                                    label = "external-http-bearer-token",
+                                    successMessage =
+                                        context.getString(R.string.external_http_chat_token_reset),
+                                )
+                                showResetTokenDialog = false
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                AppLogger.e("ExternalHttpChatSettings", "Token reset failed", error)
+                                resetTokenFailed = true
+                            } finally {
+                                resettingToken = false
+                            }
                         }
                     },
                     colors =
@@ -578,7 +599,7 @@ adb shell am broadcast \
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetTokenDialog = false }) {
+                TextButton(enabled = !resettingToken, onClick = { showResetTokenDialog = false }) {
                     Text(stringResource(R.string.cancel_action))
                 }
             },

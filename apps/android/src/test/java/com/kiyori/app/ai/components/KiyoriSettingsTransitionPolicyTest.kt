@@ -10,6 +10,29 @@ import org.junit.Test
 
 class KiyoriSettingsTransitionPolicyTest {
     @Test
+    fun `shell settings own the window while the AI route remains retained`() {
+        val pan = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        val nothing = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        val resize = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        assertEquals(resize, resolveKiyoriRouteSoftInputMode(Screen.AiChat, nothing, pan, settingsSurfaceActive = true))
+        assertEquals(nothing, resolveKiyoriRouteSoftInputMode(Screen.AiChat, nothing, pan, settingsSurfaceActive = false))
+        assertEquals(pan, resolveKiyoriRouteSoftInputMode(Screen.AiChat, null, pan, settingsSurfaceActive = false))
+    }
+    @Test
+    fun `settings choose resize before a field can publish its input policy`() {
+        val pan = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        val resize = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        for (screen in listOf(Screen.ModelConfig, Screen.TextToSpeechSettings, Screen.SpeechToTextSettings,
+            Screen.UserPreferencesSettings, Screen.GlobalDisplaySettings, Screen.ThemeSettings)) {
+            assertEquals(resize, resolveKiyoriRouteSoftInputMode(screen, null, pan))
+            assertEquals(resize, resolveKiyoriRouteSoftInputMode(screen, pan, pan))
+        }
+        assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING,
+            resolveKiyoriRouteSoftInputMode(Screen.AiChat, android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING, pan))
+        assertEquals(pan, resolveKiyoriRouteSoftInputMode(Screen.AiChat, null, pan))
+        assertEquals(pan, resolveKiyoriRouteSoftInputMode(Screen.AiChat, null, null))
+    }
+    @Test
     fun `entering Settings disables retained AI crossfade`() {
         assertFalse(
             shouldCrossfadeKiyoriRouteTransition(

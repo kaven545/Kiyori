@@ -39,6 +39,7 @@ import com.kiyori.app.ai.shell.KiyoriFileManagementPage
 import com.kiyori.app.ai.shell.KiyoriSettingsHomePage
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor
+import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_CENTER_ICON_SIZE_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
@@ -212,7 +213,8 @@ internal fun KiyoriPrimaryRootPage(
                 onOpenAppearanceSettings = onOpenAppearanceSettings,
                 onOpenDataSettings = onOpenDataSettings,
                 onOpenMoreFeatures = onOpenMoreFeatures,
-                modifier = modifier,
+                // 仅底栏主目的地保留软件栏高度；来源覆盖式首页没有底栏。
+                modifier = modifier.padding(bottom = KiyoriBottomBarGeometry.contentHeight.dp),
             )
             return
         }
