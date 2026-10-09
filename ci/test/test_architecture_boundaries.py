@@ -6541,7 +6541,7 @@ class KiyoriPathsTest {
                 b"kiyori-icon",
             )
         support_version = root / KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH
-        support_version.write_text("1.7\n", encoding="utf-8")
+        support_version.write_text("0.1.0\n", encoding="utf-8")
         support_hash = root / KIYORI_ACCESSIBILITY_SUPPORT_HASH_PATH
         support_hash.parent.mkdir(parents=True, exist_ok=True)
         support_hash.write_text(

@@ -5489,8 +5489,9 @@
 
     <!-- AccessibilityWizardCard -->
     <string name="a11y_wizard_risk_acknowledgment">I understand and acknowledge the risks of other apps banning or restricting account functions due to accessibility permissions, and I accept the consequences</string>
-    <string name="a11y_wizard_new_version_detected">New version detected</string>
-    <string name="a11y_wizard_installed_version">Installed: %1$s</string>
+    <string name="a11y_wizard_new_version_detected">Sync the bundled build</string>
+    <string name="a11y_wizard_installed_version">Installed: %1$s; bundled: %2$s</string>
+    <string name="a11y_wizard_reset_installation_notice">The development version stays at 0.1.0; builds with the same version may differ. Uninstall the old 1.7 support app, install the bundled build, then enable its accessibility service again.</string>
 
     <!-- UrlConfig -->
     <string name="url_config_api_key">API Key</string>

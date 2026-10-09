@@ -5892,8 +5892,9 @@
 
     <!-- AccessibilityWizardCard -->
     <string name="a11y_wizard_risk_acknowledgment">我已明确并知晓无障碍权限导致的其他应用封号、限制账号功能风险，并后果自己承担</string>
-    <string name="a11y_wizard_new_version_detected">检测到新版本</string>
-    <string name="a11y_wizard_installed_version">已安装: %1$s</string>
+    <string name="a11y_wizard_new_version_detected">需要同步内置构建</string>
+    <string name="a11y_wizard_installed_version">已安装: %1$s；内置: %2$s</string>
+    <string name="a11y_wizard_reset_installation_notice">开发版本固定为 0.1.0。同版本的内容也可能不同。旧 1.7 支持应用需先卸载，再安装内置版本并重新启用无障碍服务。</string>
 
     <!-- UrlConfig -->
     <string name="url_config_api_key">API 密钥</string>

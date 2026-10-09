@@ -5736,10 +5736,10 @@ def check_kiyori_first_run_flow(
     support_version = (
         root / KIYORI_ACCESSIBILITY_SUPPORT_VERSION_PATH
     ).read_text(encoding="utf-8").strip()
-    if support_version != "1.7":
+    if support_version != "0.1.0":
         errors.append(
             "ARCH045 bundled Kiyori accessibility support version differs: "
-            f"expected 1.7, found {support_version or '<empty>'}"
+            f"expected 0.1.0, found {support_version or '<empty>'}"
         )
 
     support_apk_path = root / KIYORI_ACCESSIBILITY_SUPPORT_APK_PATH

@@ -4658,8 +4658,9 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="attachment_location_full_screen_simple">【Lokasi】full_screen</string>
     <string name="attachment_current_time">【Waktu saat ini】\n%1$s</string>
     <string name="a11y_wizard_risk_acknowledgment">Saya telah memahami dan menyadari risiko pemblokiran aplikasi lain dan pembatasan fungsi akun yang disebabkan oleh izin aksesibilitas, dan akan menanggung konsekuensinya sendiri</string>
-    <string name="a11y_wizard_new_version_detected">Versi baru terdeteksi</string>
-    <string name="a11y_wizard_installed_version">Terpasang: %1$s</string>
+    <string name="a11y_wizard_new_version_detected">Sinkronkan build bawaan</string>
+    <string name="a11y_wizard_installed_version">Terpasang: %1$s; bawaan: %2$s</string>
+    <string name="a11y_wizard_reset_installation_notice">Versi pengembangan tetap 0.1.0; isi build dapat berbeda. Hapus aplikasi dukungan 1.7, pasang build bawaan, lalu aktifkan kembali layanan aksesibilitasnya.</string>
     <string name="url_config_api_key">Kunci API</string>
     <string name="url_config_usage">Penggunaan</string>
     <string name="url_config_top_up">Isi ulang</string>

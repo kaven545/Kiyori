@@ -4741,8 +4741,9 @@
     <string name="attachment_location_full_screen_simple">[Location] full_screen</string>
     <string name="attachment_current_time">[현재 시간]\n%1$s</string>
     <string name="a11y_wizard_risk_acknowledgment">접근성 권한으로 인해 다른 앱이 계정을 정지하거나 계정 기능을 제한할 위험이 있음을 이해하고 인정하며 그 결과는 본인이 부담합니다</string>
-    <string name="a11y_wizard_new_version_detected">새 버전이 감지되었습니다.</string>
-    <string name="a11y_wizard_installed_version">설치됨: %1$s</string>
+    <string name="a11y_wizard_new_version_detected">내장 빌드 동기화 필요</string>
+    <string name="a11y_wizard_installed_version">설치됨: %1$s; 내장: %2$s</string>
+    <string name="a11y_wizard_reset_installation_notice">개발 버전은 0.1.0으로 유지되며 같은 버전의 내용도 다를 수 있습니다. 기존 1.7 지원 앱을 제거하고 내장 빌드를 설치한 뒤 접근성 서비스를 다시 활성화하세요.</string>
     <string name="url_config_api_key">API 키</string>
     <string name="url_config_usage">사용법</string>
     <string name="url_config_top_up">충전</string>

@@ -4643,8 +4643,9 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="web_session_user_agent_site_unavailable">Halaman semasa tiada domain untuk peraturan UA</string>
 
     <string name="a11y_wizard_risk_acknowledgment">Saya telah memahami dan mengetahui risiko sekatan akaun atau had fungsi akaun aplikasi lain yang disebabkan oleh kebenaran aksesibilitas, dan saya akan menanggung akibatnya sendiri</string>
-    <string name="a11y_wizard_new_version_detected">Versi baru dikesan</string>
-    <string name="a11y_wizard_installed_version">Telah dipasang: %1$s</string>
+    <string name="a11y_wizard_new_version_detected">Segerakkan binaan terbina dalam</string>
+    <string name="a11y_wizard_installed_version">Dipasang: %1$s; terbina dalam: %2$s</string>
+    <string name="a11y_wizard_reset_installation_notice">Versi pembangunan kekal 0.1.0; kandungan binaan boleh berbeza. Nyahpasang aplikasi sokongan 1.7, pasang binaan terbina dalam dan aktifkan semula perkhidmatan kebolehaksesannya.</string>
     <string name="url_config_api_key">Kunci API</string>
     <string name="url_config_usage">Penggunaan</string>
     <string name="url_config_top_up">Isi semula</string>

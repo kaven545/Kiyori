@@ -207,3 +207,40 @@ README 本轮变更前说明：
 本次版本重置、构建审计、提交推送与内测附件更新已完成；本页收尾只补证，不改变构建输入，
 最终文档 ref 由本轮私有日记与交付回复核对。整体业务重构仍部分完成；
 真机安装、备份导入/数据恢复、真实网络与远端 CI 保持 `verification_pending`。
+
+## 2026-10-09 固定自有开发版本与辅助 APK 重置
+
+用户后续明确要求自有应用/辅助 APK 全部重置为 `0.1.0 / 1`，后续开发构建保持不变，完成构建后
+全部提交推送并更新同一内测条目。本轮基线为干净 `main / f180c70ac`；无关数据、第三方版本、协议、
+schema 与 Ubuntu/rootfs 修订号保留，terminal 固定 `3563bb08` 不改。终端为库，无独立 APK 版本。
+
+- 无障碍支持从 `1.7 / 6`、Desktop 从 `1.0 / 1` 重置，Shower 改为 `0.1.0 / 1`；原生、Flutter
+  与 Dart/Rust 已有版本符合策略。项目规则和正式准备检查禁止开发期独立递增；导出读取真实辅助
+  APK 清单与标记，实际包审计核验内置版本、签名、对齐及与源码资产一致。
+- 辅助 APK 仅重打包版本清单并重新签名；去除失效旧签名元数据，所有 DEX 和业务资源逐条字节
+  对比保持一致，IPC 包名、组件与 authority 保留。当前采用可信宿主 Debug 证书
+  `e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902`；旧辅助证书不同，
+  无障碍旧版本还存在 `6 → 1` 降级限制，不能普通覆盖安装。安装合同、中英文 README 和 7 种语言
+  无障碍更新提示说明重装/重新授权；本轮不卸载应用或操作设备。
+- 无障碍安装器从版本大小比较改为已安装 base APK / 内置 APK 的 SHA-256 比较，同版本不同内容
+  仍可识别；原安装、权限与缓存 owner 保持。定向 JVM suite：4 tests，0 failures/errors/skips；
+  分块读取、相同版本/大小不同内容、标准摘要/截断与读取失败均有回归。
+- Python 导出/审计/正式准备回归 33 tests，首启架构回归 12 tests，全部通过。完整架构检查
+  `phase=m03` PASS；修复稳定标识快照中上轮遗留 `versionCode = 45`，并按真实自有声明同步计数。
+  文档检查 568 文件零问题；中英文 GFM 的 1280/390 像素视口预览通过。
+- 串行完整 hybrid 构建 `BUILD SUCCESSFUL in 1m 6s`，292 tasks；实际主 APK 为
+  `com.kiyori / 0.1.0 / 1`，626990049 bytes，SHA-256
+  `cafe7c4f6fdf6e020fea413aeb3402976b0f7e1c0278ba453dd961b31e37c808`。
+  71 个 ARM64 native 库、ELF/ZIP 16 KB 对齐、单 C++ runtime/动态符号闭合、搜索 JNI/DEX、
+  hybrid runtime 和可信 V2 单 signer 审计全部通过。
+- 内置无障碍 APK 摘要为 `084ebf00f9bca91186c242813ac5768d62cbae5398faa43228fc445d766501d4`，
+  Desktop 为 `fdd67207de3e1b61ebae83e829f5da708b7be2608679e682eec4fda204889157`；实际内置
+  两包均为 `0.1.0 / 1`，同可信证书。Shower 使用其现有 Gradle 9.5.0 / AGP 9.3.0 与 JDK
+  21.0.12.1+1 独立构建，48 秒/37 tasks，通过 aapt 与签名核验；不升级该工具的依赖或构建合同。
+- 主 APK 导出至 `build/artifacts/android/0.1.0+1/hybrid/cafe7c4f6fdf/`，附 SHA-256 与真实构建
+  信息。源码资产两个 APK 为已审阅的分发输入；生成的主包、Shower 产物、密钥、报告和备份均不入 Git。
+
+实现、本地自动验证与构建完成；候选提交检查、推送和 Release 读回核验结果待本轮收尾记录。
+2026-10-09 重新读取仓库 Actions 权限为 `enabled=false`，不启用 Actions，不宣称远端 CI 通过。
+真实安装/IPC 交互、辅助重装与授权恢复、主应用降级后的数据恢复、真实服务及设备视觉继续
+`verification_pending`；上述构建与静态 APK 核验不替代这些现场证据。

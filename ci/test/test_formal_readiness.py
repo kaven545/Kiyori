@@ -14,6 +14,7 @@ from check_formal_readiness import (  # noqa: E402
     LEGAL_ATTRIBUTION_LINES,
     check_ci_android_toolchain,
     check_generated_native_inputs,
+    check_git_identity,
     check_native_source_pins,
     check_package_metadata,
     check_runtime_urls,
@@ -24,6 +25,41 @@ from check_formal_readiness import (  # noqa: E402
 
 
 class FormalReadinessTest(unittest.TestCase):
+    def test_fixed_development_version_rejects_independent_increment(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixtures = {
+                "settings.gradle.kts": 'rootProject.name = "Kiyori"',
+                "apps/android/build.gradle.kts": 'applicationId = "com.kiyori"\nversionName = "0.1.0"\nversionCode = 1',
+                "apps/kiyori/pubspec.yaml": "version: 0.1.0+1\n",
+                "apps/flutter_module/pubspec.yaml": "version: 0.1.0+1\n",
+                "apps/android/src/main/assets/accessibility_version.txt": "0.1.0\n",
+                "apps/android/src/main/assets/desktop_version.txt": "0.1.0\n",
+                "tools/shower/app/build.gradle.kts": 'versionName = "0.1.0"\nversionCode = 1',
+            }
+            for relative, text in fixtures.items():
+                file = root / relative
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text, encoding="utf-8")
+            errors: list[str] = []
+            check_git_identity(root, errors, False)
+            self.assertEqual(errors, [])
+            for relative in fixtures:
+                if relative == "settings.gradle.kts":
+                    continue
+                file = root / relative
+                original = file.read_text(encoding="utf-8")
+                file.write_text(original.replace("0.1.0", "0.2.0"), encoding="utf-8")
+                errors = []
+                check_git_identity(root, errors, False)
+                self.assertTrue(errors, relative)
+                file.write_text(original, encoding="utf-8")
+            app = root / "apps/android/build.gradle.kts"
+            app.write_text(fixtures["apps/android/build.gradle.kts"].replace("versionCode = 1", "versionCode = 2"))
+            errors = []
+            check_git_identity(root, errors, False)
+            self.assertIn("unpublished Kiyori must retain versionCode = 1", errors)
+
     def test_tracked_python_bytecode_is_rejected_at_any_depth(self) -> None:
         paths = "tools/github/__pycache__/helper.pyc\0examples/deep/helper.pyo\0tools/helper.py\0"
         with tempfile.TemporaryDirectory() as directory, patch("check_formal_readiness.git", return_value=paths):

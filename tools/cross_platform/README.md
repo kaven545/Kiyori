@@ -50,6 +50,9 @@ Android 混合入口显式附加 `-Pandroid.newDsl.optOut=:app,:flutter`；当�
 `build/artifacts/android/<versionName>+<versionCode>/<native|hybrid>/<sha256前12位>/`。
 文件名例如 `Kiyori-0.1.0+1-android-arm64-debug-hybrid.apk`，旁边保存 `.apk.sha256` 与
 `build-info.json`；模式目录的 `latest.json` 指向最新成功导出，失败不更新该指针。
+未发布开发期的自有产品版本固定为 `0.1.0 / 1`，不因构建、导出或更新内测附件递增；
+导出器读取主 APK 和内置无障碍/Desktop APK 的真实清单，拒绝版本偏离或标记不一致。
+以完整 SHA-256 与源码提交识别同名构建；详细安装限制见[安装合同](../../docs/doc-src/dev-core/cross_platform_android_upgrade.md)。
 标准 Gradle 输出不改，历史摘要目录不覆盖；目录已由 `build/` 忽略规则排除。
 导出从实际 aapt 身份核对 Gradle 元数据、ARM64 ABI 和实际 runtime 模式，再校验复制摘要；
 metadata 记录 Git HEAD/dirty、构建命令与时间，签名/设备验收仍需独立执行。
@@ -61,6 +64,9 @@ metadata 的 build 为 null，不把导出时间冒充构建时间。单独导�
 完整构建/导出后使用正式审计入口，签名锚点来自已可信的基线或 keystore 公共证书，
 不能取待审计包本身的证书代替。工具读取 `toolchains.json` 和已选择的 `ANDROID_HOME` /
 `JAVA_HOME`，不会从 PATH 猜测旧版本，不依赖 work 中的源码。
+审计还核对无障碍/Desktop 的实际版本、版本标记、签名、ZIP 对齐及与源码资产的字节一致性。
+预置辅助 APK 使用已审阅的固定公共证书锚点；主 APK 的证书由参数指定，两者独立核验，
+不会要求其他开发机新生成的主应用 Debug 密钥等于仓库预置辅助 APK 的密钥。
 
 ```powershell
 . .\tools\cross_platform\activate.ps1 -Platform Android

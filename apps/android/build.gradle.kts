@@ -462,6 +462,7 @@ android {
         resValue("string", "host_application_id", "com.kiyori")
         minSdk = 26
         targetSdk = 36
+        // 未发布开发期固定版本；构建由导出 SHA-256 区分，不按构建次数递增。
         versionCode = 1
         versionName = "0.1.0"
 

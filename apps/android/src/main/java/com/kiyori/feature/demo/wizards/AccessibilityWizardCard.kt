@@ -387,6 +387,12 @@ private fun UpdateAvailableInfo(
                 color = MaterialTheme.colorScheme.onSecondaryContainer
             )
             Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.a11y_wizard_reset_installation_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             Button(
                 onClick = onUpdate,
                 modifier = Modifier.fillMaxWidth(),

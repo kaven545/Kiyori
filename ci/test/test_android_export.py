@@ -34,11 +34,17 @@ class AndroidExportTest(unittest.TestCase):
         self.addCleanup(patch.stopall)
         patch.object(MODULE, "inspect_identity", side_effect=lambda *args: self.identity).start()
         patch.object(MODULE, "git_state", return_value={"head": "a" * 40, "branch": "main", "dirty": True}).start()
+        patch.object(MODULE.subprocess, "check_output", side_effect=lambda args, **kwargs:
+            f"package: name='com.ai.assistance.operit.{('provider' if Path(args[-1]).stem == 'accessibility' else 'desktop')}' versionCode='1' versionName='0.1.0'\n"
+        ).start()
         self.write()
 
     def write(self, *, hybrid=False, content="first"):
         with zipfile.ZipFile(self.source, "w") as package:
             package.writestr("classes.dex", content)
+            for name in ("accessibility", "desktop"):
+                package.writestr(f"assets/{name}.apk", name)
+                package.writestr(f"assets/{name}_version.txt", "0.1.0\n")
             if hybrid:
                 package.writestr("lib/arm64-v8a/libflutter.so", "engine")
                 package.writestr("lib/arm64-v8a/libkiyori_ffi.so", "ffi")
@@ -52,6 +58,29 @@ class AndroidExportTest(unittest.TestCase):
 
     def export(self, hybrid=False):
         return MODULE.export_apk(self.root, foundation=hybrid, aapt=Path("aapt"))
+
+    def test_bundled_manifest_rejects_old_version_despite_current_marker(self):
+        with patch.object(MODULE.subprocess, "check_output", return_value=
+                          "package: name='com.ai.assistance.operit.provider' versionCode='6' versionName='1.7'\n"):
+            with self.assertRaisesRegex(ValueError, "Bundled accessibility APK"):
+                self.export()
+        self.assertFalse((self.root / "build/artifacts").exists())
+
+    def test_marker_cannot_claim_another_version_than_apk(self):
+        with zipfile.ZipFile(self.source, "w") as package:
+            package.writestr("assets/accessibility.apk", "fixture")
+            package.writestr("assets/accessibility_version.txt", "1.7")
+        with self.assertRaisesRegex(ValueError, "marker differs"):
+            MODULE.inspect_companions(self.source, Path("aapt"))
+
+    def test_development_version_cannot_increment_even_with_matching_metadata(self):
+        self.identity["versionCode"] = 2
+        path = self.source.with_name("output-metadata.json")
+        metadata = json.loads(path.read_text())
+        metadata["elements"][0]["versionCode"] = 2
+        path.write_text(json.dumps(metadata))
+        with self.assertRaisesRegex(ValueError, "must retain version"):
+            self.export()
 
     def test_exact_copy_named_by_actual_version_and_dirty_metadata(self):
         report = self.export()

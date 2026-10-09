@@ -62,6 +62,7 @@ class AndroidAuditTest(unittest.TestCase):
         digest = "a" * 64
         valid = f"Number of signers: 1\nV2 Signer: certificate SHA-256 digest: {digest}\nVerified using v2 scheme (APK Signature Scheme v2): true\n"
         self.assertEqual(audit.verify_signing(valid, digest), digest)
+        self.assertEqual(audit.verify_signing(valid.replace("V2 Signer:", "V3.0 Signer:"), digest), digest)
         for text, expected in ((valid, "b" * 64), (valid.replace("true", "false"), digest),
                                (valid + f"Signer #2 certificate SHA-256 digest: {digest}\n", digest),
                                (valid, "short")):

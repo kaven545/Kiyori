@@ -4371,8 +4371,9 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="attachment_location_full_screen_simple">【Posição】tela cheia</string>
     <string name="attachment_current_time">【Hora atual】\n%1$s</string>
     <string name="a11y_wizard_risk_acknowledgment">Deixei claro e ciente dos riscos de banir outros aplicativos e limitar as funções da conta causados ​​pelas permissões de acessibilidade, e eu mesmo suportarei as consequências.</string>
-    <string name="a11y_wizard_new_version_detected">Nova versão detectada</string>
-    <string name="a11y_wizard_installed_version">Instalado: %1$s</string>
+    <string name="a11y_wizard_new_version_detected">Sincronizar a compilação incluída</string>
+    <string name="a11y_wizard_installed_version">Instalado: %1$s; incluído: %2$s</string>
+    <string name="a11y_wizard_reset_installation_notice">A versão de desenvolvimento permanece em 0.1.0; o conteúdo pode variar. Desinstale o aplicativo de suporte 1.7, instale a compilação incluída e reative seu serviço de acessibilidade.</string>
     <string name="url_config_api_key">Chave de API</string>
     <string name="url_config_usage">Dosagem</string>
     <string name="url_config_top_up">recarregar</string>

@@ -29,7 +29,7 @@
 这里的 **AGI 是长期研发方向，“全球最强”是项目追求的目标**。当前 Kiyori 是基于 Operit 演进的独立 Android 应用，已经具备 AI、浏览器、终端、文件与媒体等能力底座，正在持续完善跨模块协作与设备体验。
 
 > [!IMPORTANT]
-> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 提供当前 `com.kiyori / 0.1.0+1` 的 Debug hybrid 安装包，也可从源码构建。安装前核对包名、签名与 SHA-256；旧 `versionCode 45` 安装不能普通覆盖降级，卸载会删除应用私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
+> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 提供当前 `com.kiyori / 0.1.0+1` 的 Debug hybrid 安装包，也可从源码构建。开发期自有应用与辅助 APK 的版本固定为 `0.1.0 / 1`，不同构建以 SHA-256 区分。安装前核对包名、签名与摘要；旧 `versionCode 45` 主应用不能普通覆盖降级，旧无障碍支持和 Desktop 也需重装，详见[安装限制](docs/doc-src/dev-core/cross_platform_android_upgrade.md)。卸载会删除对应应用的私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
 
 ## 目录
 

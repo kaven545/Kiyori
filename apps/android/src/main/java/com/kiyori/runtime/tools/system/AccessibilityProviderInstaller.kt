@@ -7,7 +7,7 @@ import android.os.Build
 import com.ai.assistance.operit.R
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
-import kotlin.math.min
+import java.io.File
 
 /**
  * 用于管理内置无障碍服务提供者应用的安装和更新
@@ -76,7 +76,7 @@ class AccessibilityProviderInstaller {
         }
 
         /**
-         * 检查是否需要更新无障碍服务
+         * 检查已安装 APK 是否与当前内置构建一致。
          */
         fun isUpdateNeeded(context: Context): Boolean {
             if (cachedUpdateNeeded != null && !isCacheExpired()) {
@@ -99,34 +99,18 @@ class AccessibilityProviderInstaller {
             }
 
             try {
-                val installed = installedVersion.split(".").map { it.toIntOrNull() ?: 0 }
-                val bundled = bundledVersion.split(".").map { it.toIntOrNull() ?: 0 }
-
-                val commonPartLength = min(installed.size, bundled.size)
-                for (i in 0 until commonPartLength) {
-                    if (bundled[i] > installed[i]) {
-                        cachedUpdateNeeded = true
-                        updateCacheTimestamp()
-                        return true
-                    }
-                    if (bundled[i] < installed[i]) {
-                        cachedUpdateNeeded = false
-                        updateCacheTimestamp()
-                        return false
-                    }
-                }
-
-                if (bundled.size > installed.size) {
-                    cachedUpdateNeeded = true
-                    updateCacheTimestamp()
-                    return true
-                }
-                
-                cachedUpdateNeeded = false
+                // 开发版本固定为 0.1.0/1；版本大小无法识别同版本不同构建或旧 1.7。
+                // 系统安装保留 base APK，比较实际内容，不把展示版本当作能力兼容证明。
+                val installedApk = File(context.packageManager.getApplicationInfo(
+                    ACCESSIBILITY_PACKAGE_NAME, 0
+                ).sourceDir)
+                val bundledDigest = context.assets.open("accessibility.apk").use(BundledApkIdentity::sha256)
+                val installedDigest = installedApk.inputStream().use(BundledApkIdentity::sha256)
+                cachedUpdateNeeded = !bundledDigest.contentEquals(installedDigest)
                 updateCacheTimestamp()
-                return false
+                return cachedUpdateNeeded!!
             } catch (e: Exception) {
-                AppLogger.e(TAG, "比较无障碍服务版本时出错", e)
+                AppLogger.e(TAG, "比较无障碍支持 APK 内容时出错", e)
                 cachedUpdateNeeded = false
                 updateCacheTimestamp()
                 return false

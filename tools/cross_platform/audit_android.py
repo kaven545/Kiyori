@@ -8,17 +8,20 @@ import os
 from pathlib import Path
 import re
 import struct
+import tempfile
 import subprocess
 import zipfile
 
 from check_android_mode import verify_android_mode
-from export_android import inspect_identity, sha256
+from export_android import inspect_companions, inspect_identity, sha256
 
 
 PAGE_SIZE = 16384
 SEARCH_LIBRARY = "lib/arm64-v8a/libkiyori_search_jni.so"
 SEARCH_SYMBOL = "Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson"
 LAUNCHER = "com.ai.assistance.operit.ui.main.MainActivity"
+# 已审阅预置输入的公共证书锚点；其他开发机的主应用 Debug 密钥可能不同。
+COMPANION_CERTIFICATE_SHA256 = "e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902"
 COMMON_CLASSES = (
     "com/kiyori/platform/search/KiyoriNativeSearch",
     "com/kiyori/runtime/tools/builtin/standard/TerminalCommandRunner",
@@ -89,7 +92,7 @@ def verify_signing(output: str, expected_certificate: str) -> str:
     if re.fullmatch(r"[a-fA-F0-9]{64}", expected_certificate) is None:
         raise ValueError("Expected certificate must be a full SHA-256 digest")
     certificates = [digest.lower() for digest in re.findall(
-        r"^(?:Signer #\d+|V2 Signer):? certificate SHA-256 digest: ([a-fA-F0-9]{64})$", output, re.MULTILINE)]
+        r"^(?:Signer #\d+|V[23](?:\.\d+)? Signer):? certificate SHA-256 digest: ([a-fA-F0-9]{64})$", output, re.MULTILINE)]
     if certificates != [expected_certificate.lower()] or "Number of signers: 1" not in output.splitlines() or not re.search(
         r"^Verified using v2 scheme \(APK Signature Scheme v2\): true$", output, re.MULTILINE
     ):
@@ -217,11 +220,24 @@ def audit_apk(repository: Path, apk: Path, *, foundation: bool,
     ]), expected_certificate)
     execute([tools["zipalign"], "-c", "-P", "16", "4", apk])
     contents = verify_native_contents(apk, foundation=foundation)
+    companions = inspect_companions(apk, tools["aapt"])
+    with zipfile.ZipFile(apk) as package, tempfile.TemporaryDirectory(prefix="kiyori-companion-audit-") as directory:
+        for name, companion_identity in companions.items():
+            bundled = package.read(f"assets/{name}.apk")
+            source = repository / f"apps/android/src/main/assets/{name}.apk"
+            if bundled != source.read_bytes():
+                raise ValueError(f"Packaged {name} APK differs from the reviewed source asset")
+            companion = Path(directory) / f"{name}.apk"
+            companion.write_bytes(bundled)
+            companion_identity["certificateSha256"] = verify_signing(execute([
+                tools["java"], "-jar", tools["apksigner"], "verify", "--verbose", "--print-certs", companion,
+            ]), COMPANION_CERTIFICATE_SHA256)
+            execute([tools["zipalign"], "-c", "-P", "16", "4", companion])
     if sha256(apk) != before:
         raise ValueError("APK changed during audit")
     return {"schemaVersion": 1, "observedAtUtc": datetime.now(timezone.utc).isoformat(),
             "apk": str(apk), "bytes": apk.stat().st_size, "sha256": before, **identity, **contents,
-            "certificateSha256": certificate, "signatureV2": True, "zip16KB": True,
+            "certificateSha256": certificate, "signatureV2": True, "zip16KB": True, "companions": companions,
             "tools": {name: str(path) for name, path in tools.items()}, "deviceVerified": False}
 
 

@@ -662,7 +662,9 @@ Settings 权限页只重新读取该集成的真实 snapshot，不拥有第二�
 占位符由 `AgreementPreferences.CURRENT_AGREEMENT_VERSION` 格式化，不维护第二个版本字面量。
 
 内置 `accessibility.apk` 的用户可见应用名、服务名、说明、主题名和启动图标使用 Kiyori 品牌，
-当前版本为 `1.7`。包名 `com.ai.assistance.operit.provider`、服务类、authority 和
+未发布开发期版本固定为 `0.1.0 / 1`；安装器通过已安装 base APK 与内置 APK 的 SHA-256
+判断是否需要同步构建，不按展示版本排序。旧 `1.7 / 6` 的重装与签名限制见
+[安装合同](../dev-core/cross_platform_android_upgrade.md)。包名 `com.ai.assistance.operit.provider`、服务类、authority 和
 `com.ai.assistance.operit.provider.IAccessibilityProvider` action 保持不变，因为这些是主应用
 与独立支持应用之间的 IPC 合同。ARCH045 同时锁定支持 APK 的版本标记、SHA-256、Kiyori 文案、
 品牌图标入口和旧 `Accessibility Operit Support` 文案的缺失。

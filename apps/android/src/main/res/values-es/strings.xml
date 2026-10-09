@@ -4871,8 +4871,9 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="attachment_location_full_screen_simple">【Ubicación】full_screen</string>
     <string name="attachment_current_time">【Hora actual】\n%1$s</string>
     <string name="a11y_wizard_risk_acknowledgment">He comprendido y acepto los riesgos de suspensión de cuenta o restricción de funciones en otras aplicaciones debido al permiso de accesibilidad, y asumo las consecuencias</string>
-    <string name="a11y_wizard_new_version_detected">Nueva versión detectada</string>
-    <string name="a11y_wizard_installed_version">Instalado: %1$s</string>
+    <string name="a11y_wizard_new_version_detected">Sincronizar la compilación incluida</string>
+    <string name="a11y_wizard_installed_version">Instalado: %1$s; incluido: %2$s</string>
+    <string name="a11y_wizard_reset_installation_notice">La versión de desarrollo permanece en 0.1.0; las compilaciones pueden diferir. Desinstala la aplicación de soporte 1.7, instala la incluida y vuelve a activar su servicio de accesibilidad.</string>
     <string name="url_config_api_key">Clave API</string>
     <string name="url_config_usage">Uso</string>
     <string name="url_config_top_up">Recargar</string>

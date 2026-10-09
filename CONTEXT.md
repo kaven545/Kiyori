@@ -9,7 +9,7 @@
 | Kiyori | 面向 Android 的人机协作应用；当前由产品壳、共享浏览器、文件/媒体及 Operit AI 运行时组成，AGI 是长期研发方向 |
 | Operit AI | 内置 AI 子系统，负责对话、模型、工具、工作流、记忆与扩展运行时 |
 | Android application ID | `com.kiyori` |
-| 产品版本 | 由 `apps/android/build.gradle.kts` 声明；与市场兼容版本独立 |
+| 产品版本 | 未发布开发期固定 `0.1.0 / 1`，自有辅助 APK 同样固定，Flutter 为 `0.1.0+1`；构建以 Git/SHA-256 区分，与市场兼容版本独立 |
 | 仓库 | `Kiyori-CN/Kiyori`；持续开发分支为 `main` |
 | 终端 | `libraries/terminal/` 是 KiyoriTerminalCore 子模块，父仓库锁定 gitlink |
 | 当前发行状态 | 开发阶段，尚未正式发行；历史预发布仍为迁移前包名，当前身份从源码构建；不接收 Operit 更新、补丁或远程公告 |
