@@ -1,4 +1,4 @@
-package com.example.operit_flutter_project
+package com.example.kiyori_flutter_project
 
 import io.flutter.embedding.android.FlutterActivity
 

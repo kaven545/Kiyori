@@ -10,7 +10,7 @@
 
 2. 将下载的 APK 文件重命名为 `shizuku.apk`
 
-3. 将 `shizuku.apk` 文件复制到此目录 (`app/src/main/assets/`)
+3. 将 `shizuku.apk` 文件复制到此目录 (`apps/android/src/main/assets/`)
 
 4. 更新 `shizuku_version.txt` 文件中的版本号，使其与复制的 APK 版本一致
 

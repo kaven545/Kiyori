@@ -117,6 +117,7 @@ Rust 提交确认 decoder 与 Dart 持久化端口只投影唯一 writer 的真�
 - Android native staging 与源码下载缓存归根 `.cxx/android/<模块ID>`，编译树按配置/ABI 隔离；受保护的办公输入归 `apps/android/libs/office-runtime-arm64`，`work` 只承载临时实验与报告。
 - Gradle namespace、AIDL/JNI、稳定组件、数据库、偏好、备份、工作区、ToolPkg/MCP 和 `.operit/config.json` 保持兼容；当前自有 action 使用 `com.kiyori.*`，OAuth scheme 使用 `kiyori://`，不同时注册旧 Android 对照版路由。
 - 新内置脚本采用 Kiyori 展示名与约定的 `com.kiyori.*`、`remote_kiyori`、`kiyori-pc-agent` 标识；历史 Operit 输入只按显式兼容契约导入。
+- 新建 Java/Go/Node/TypeScript/Flutter 模板采用 Kiyori 工程名与对应包目录，已有工作区不自动改名；旧夜间发布工具已退出，构建与实包审计统一使用自有跨平台入口。
 - Windows 工具包保持 `windows_control` / `WINDOWS_AGENT_*` 兼容；手机配置与执行共用现有环境变量所有者，电脑管理与远程执行分端口、共用服务状态。连接与文件限制见扩展契约。
 - `BuildConfig.OPERIT_MARKET_COMPAT_VERSION` 服务市场 `minAppVer/maxAppVer` 判断，不能用 Kiyori 的 `versionName` 替代。
 - Kiyori 是独立 application ID，不能覆盖旧 Operit 安装；迁移通过用户明确选择的备份或文件入口。

@@ -1,5 +1,5 @@
 # Format: expected occurrence count<TAB>exact literal.
-# Counts cover app/, examples/, and tools/ source-like files while excluding generated build trees.
+# Counts cover apps/android/, extensions/, and tools/ source-like files while excluding generated build trees.
 1	applicationId = "com.kiyori"
 1	namespace = "com.ai.assistance.operit"
 3	versionCode = 1
@@ -11,4 +11,4 @@
 8	"__type"
 5	".operit/config.json"
 1	"OPERIT_MARKET_COMPAT_VERSION"
-19	com.operit.
+13	com.operit.

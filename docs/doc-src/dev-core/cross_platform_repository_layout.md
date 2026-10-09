@@ -117,6 +117,20 @@ Kotlin/Java 的新代码使用 `com.kiyori` 和按职责的 package；C/C++ 使�
 
 ## 生成物、资源与私有状态
 
+| 生成物所有者 | 当前唯一位置 | 命名与清理边界 |
+| --- | --- | --- |
+| Android Gradle | `build/android/<完整模块ID>/` | Debug APK 原位 `app/outputs/apk/debug/app-debug.apk`；同变体覆盖，摘要/构建信息用旁车 |
+| Android CMake | `.cxx/android/<完整模块ID>/{sources,staging}/` | sources 内容寻址；编译树按配置/ABI隔离，staging 不进入 Gradle clean 的临时 build |
+| Windows runner | `build/windows/x64/` | CMake 配置继续以 Debug/Release 隔离，不另建历史安装包目录 |
+| Cargo CLI | 根 `target/` | Cargo 标准 workspace 缓存，非可分发安装包；目标 triple/profile 由 Cargo 隔离 |
+| Flutter Native Assets | Flutter 管理的 `.dart_tool/` 与 build 资产目录 | 由 hook 依赖图失效，不与 Cargo CLI target 手动合并或复制 |
+| Apple/Linux runner | 对应宿主接线后使用 `build/<平台>/` | 目前未验证，不创建空产物目录或伪造 bundle |
+| 独立工具/生成器 | `buildSrc/build/`、工具工程自身 build/dist | 遵守所属工具生态；已跟踪的扩展 dist 可能是正式分发输入 |
+
+归一化的是产物职责和消费者，不强迫所有生态缓存改成一个根目录。历史 APK、下载与
+试验副本只在明确实验期间保存到 work；源仓内不得重新引入按版本/摘要复制的长期包仓。
+本机完整目录审计与源码职责清单结合使用，保留有效 AAR、模型、办公运行时和开发环境。
+
 - `.android/`、`.ios/`、`.dart_tool/`、`build/`、Cargo `target/` 与平台 ephemeral 目录忽略。
   `.android` 只能由 Flutter 生成，不能复制为人工维护的宿主。
 - FFI 生成文件采用固定生成器并集中在 bridge `src/generated/` 和 FFI 生成模块；

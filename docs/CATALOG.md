@@ -99,24 +99,24 @@
 | [README.md](../apps/android/src/main/cpp/streamnative/README.md) | Native 流处理模块 |
 | [kmpREADME.md](../apps/android/src/main/cpp/streamnative/kmpREADME.md) | Native KMP 匹配模块 |
 
-## apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript
+## apps/android/src/main/java/com/kiyori/feature/chat/components/lazy
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md) | Script 开发指南 |
+| [README.md](../apps/android/src/main/java/com/kiyori/feature/chat/components/lazy/README.md) | 本地 LazyColumn 实现 |
 
-## apps/android/src/main/java/com/ai/assistance/operit/ui/features/chat/components/lazy
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [README.md](../apps/android/src/main/java/com/ai/assistance/operit/ui/features/chat/components/lazy/README.md) | 本地 LazyColumn 实现 |
-
-## apps/android/src/main/java/com/ai/assistance/operit/util/stream
+## apps/android/src/main/java/com/kiyori/platform/util/stream
 
 | 文档 | 用途或标题 |
 | --- | --- |
-| [README.md](../apps/android/src/main/java/com/ai/assistance/operit/util/stream/README.md) | Stream 库 - 综合应用指南 |
-| [kmpREADME.md](../apps/android/src/main/java/com/ai/assistance/operit/util/stream/kmpREADME.md) | StreamKmpGraph: 强大的流式模式匹配库 |
+| [README.md](../apps/android/src/main/java/com/kiyori/platform/util/stream/README.md) | Stream 库 - 综合应用指南 |
+| [kmp_matching.md](../apps/android/src/main/java/com/kiyori/platform/util/stream/kmp_matching.md) | StreamKmpGraph: 强大的流式模式匹配库 |
+
+## apps/android/src/main/java/com/kiyori/runtime/tools/javascript
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md) | Script 开发指南 |
 
 ## apps/flutter_module
 
@@ -379,6 +379,7 @@
 | [22_full_project_design_and_execution.md](TODO/kiyori_architecture_refactor/22_full_project_design_and_execution.md) | 全项目重构 v4 设计与实施契约 |
 | [23_repository_structure_and_build_logic.md](TODO/kiyori_architecture_refactor/23_repository_structure_and_build_logic.md) | 仓库结构与构建职责规范化 |
 | [24_repository_layout_and_cleanup.md](TODO/kiyori_architecture_refactor/24_repository_layout_and_cleanup.md) | 全项目目录架构与磁盘清理审计 |
+| [25_repository_naming_and_cleanup.md](TODO/kiyori_architecture_refactor/25_repository_naming_and_cleanup.md) | 第二轮目录与命名整理 |
 | [index.md](TODO/kiyori_architecture_refactor/index.md) | Kiyori 项目架构与 Operit 命名重构 |
 
 ## docs/TODO/kiyori_brand_assets_and_device_paths

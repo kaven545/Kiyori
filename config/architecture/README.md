@@ -1,5 +1,10 @@
 # 架构边界控制面
 
+2026-10-09 第二轮目录整理：脚本指南随实现迁入 `com/kiyori/runtime/tools/javascript`，
+同步精确生命周期消费者路径；Java 模板的三个包声明与三个 Gradle 身份改为 Kiyori，
+`com.operit.` 字符串快照 19 → 13。稳定组件、JNI/AIDL、数据及真实扩展身份未改变；
+完整检查与交付证据见[第二轮整理](../../docs/TODO/kiyori_architecture_refactor/25_repository_naming_and_cleanup.md)。
+
 2026-10-09 设置搜索与扫码：搜索目录只生成 capability 层的类型化设置导航意图，
 实际 AI 页面解析与返回仍由原 `KiyoriApp` 路由 owner 负责；扫码作为独立 feature 登记，
 只允许读取已有浏览器搜索引擎偏好和调用唯一 `KiyoriLogger`，浏览器打开仍交给 Shell。

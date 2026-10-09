@@ -13,7 +13,7 @@ import tempfile
 import time
 import zipfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 APP_PACKAGE = "com.kiyori"
 ACTION_DEBUG_INSTALL_TOOLPKG = "com.ai.assistance.operit.DEBUG_INSTALL_TOOLPKG"
@@ -100,12 +100,24 @@ def parse_manifest_text(text: str, manifest_path: Path) -> tuple[str, str]:
     if not main_entry:
         raise ToolPkgDebugError(f"manifest.main is required: {manifest_path}")
 
-    return package_id, main_entry.replace("\\", "/").lstrip("/")
+    normalized = main_entry.replace("\\", "/")
+    # A manifest names an archive member, never a host path. Stripping a leading
+    # slash hid invalid input and allowed parent traversal in folder inspection.
+    if (
+        PurePosixPath(normalized).is_absolute()
+        or PureWindowsPath(normalized).drive
+        or ".." in PurePosixPath(normalized).parts
+        or normalized in {"", "."}
+    ):
+        raise ToolPkgDebugError(f"manifest.main must stay inside the package: {manifest_path}")
+    return package_id, PurePosixPath(normalized).as_posix()
 
 
 def load_manifest_from_folder(folder: Path) -> tuple[Path, str, str]:
     for file_name in MANIFEST_FILENAMES:
         manifest_path = folder / file_name
+        if manifest_path.is_symlink():
+            raise ToolPkgDebugError(f"Package contains a linked manifest: {manifest_path}")
         if manifest_path.is_file():
             text = manifest_path.read_text(encoding="utf-8")
             package_id, main_entry = parse_manifest_text(text, manifest_path)
@@ -119,12 +131,12 @@ def load_manifest_from_archive(archive_path: Path) -> tuple[str, str]:
     with zipfile.ZipFile(archive_path, "r") as archive:
         names = archive.namelist()
         manifest_name = next(
-            (name for name in names if Path(name).name in MANIFEST_FILENAMES),
+            (name for name in MANIFEST_FILENAMES if name in names),
             None,
         )
         if manifest_name is None:
             raise ToolPkgDebugError(
-                f"Archive does not contain manifest.json or manifest.hjson: {archive_path}"
+                f"Archive does not contain a root manifest.json or manifest.hjson: {archive_path}"
             )
         text = archive.read(manifest_name).decode("utf-8")
         package_id, main_entry = parse_manifest_text(text, archive_path / manifest_name)
@@ -146,6 +158,8 @@ def resolve_source(raw_path: str) -> ToolPkgSource:
     if source_path.is_dir():
         manifest_path, package_id, main_entry = load_manifest_from_folder(source_path)
         main_file = source_path / main_entry
+        if not main_file.resolve().is_relative_to(source_path):
+            raise ToolPkgDebugError(f"manifest.main resolves outside the package: {manifest_path}")
         if not main_file.is_file():
             raise ToolPkgDebugError(
                 f"manifest.main file does not exist: {manifest_path} -> {main_entry}"
@@ -173,16 +187,25 @@ def resolve_source(raw_path: str) -> ToolPkgSource:
 
 def iter_folder_files(source_dir: Path) -> list[Path]:
     files: list[Path] = []
-    for candidate in sorted(source_dir.rglob("*")):
-        if not candidate.is_file():
-            continue
-        relative_parts = candidate.relative_to(source_dir).parts
-        if any(part in SKIP_DIR_NAMES for part in relative_parts[:-1]):
-            continue
-        if candidate.name in SKIP_FILE_NAMES:
-            continue
-        files.append(candidate)
-    return files
+
+    def fail_read(error: OSError) -> None:
+        raise ToolPkgDebugError(f"Cannot read package tree: {error}") from error
+
+    for base, children, names in os.walk(source_dir, followlinks=False, onerror=fail_read):
+        children[:] = [name for name in children if name not in SKIP_DIR_NAMES]
+        # Reject directory links before traversal, including Windows Junctions.
+        for name in children:
+            child = Path(base) / name
+            if child.is_symlink() or child.is_junction():
+                raise ToolPkgDebugError(f"Package contains a linked entry: {child}")
+        for name in names:
+            if name in SKIP_FILE_NAMES or name == ".git":
+                continue
+            candidate = Path(base) / name
+            if candidate.is_symlink():
+                raise ToolPkgDebugError(f"Package contains a linked entry: {candidate}")
+            files.append(candidate)
+    return sorted(files)
 
 
 def safe_remote_file_name(package_id: str) -> str:
@@ -193,13 +216,19 @@ def safe_remote_file_name(package_id: str) -> str:
 
 
 def build_temp_archive(source: ToolPkgSource) -> Path:
+    files = iter_folder_files(source.source_path)
     archive_name = safe_remote_file_name(source.package_id)
-    temp_dir = tempfile.mkdtemp(prefix="operit-toolpkg-debug-")
+    temp_dir = tempfile.mkdtemp(prefix="kiyori-toolpkg-debug-")
     archive_path = Path(temp_dir) / archive_name
 
-    with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for file_path in iter_folder_files(source.source_path):
-            archive.write(file_path, file_path.relative_to(source.source_path).as_posix())
+    try:
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for file_path in files:
+                archive.write(file_path, file_path.relative_to(source.source_path).as_posix())
+    except Exception:
+        # main() does not receive the temporary path when archive creation fails.
+        shutil.rmtree(temp_dir)
+        raise
 
     return archive_path
 
@@ -321,7 +350,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Package a ToolPkg folder or use an existing .toolpkg archive, push it to the "
-            "device external packages directory, and trigger Operit's debug install flow."
+            "device external packages directory, and trigger Kiyori's debug install flow."
         )
     )
     parser.add_argument(
@@ -342,10 +371,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--log-wait-seconds",
         type=int,
-        default=int(os.environ.get("OPERIT_LOG_WAIT_SECONDS", DEFAULT_LOG_WAIT_SECONDS)),
+        default=int(os.environ.get("KIYORI_LOG_WAIT_SECONDS", DEFAULT_LOG_WAIT_SECONDS)),
         help=(
             "Seconds to wait after sending the install broadcast before dumping logcat. "
-            "Defaults to OPERIT_LOG_WAIT_SECONDS or 6."
+            "Defaults to KIYORI_LOG_WAIT_SECONDS or 6."
         ),
     )
     return parser.parse_args()

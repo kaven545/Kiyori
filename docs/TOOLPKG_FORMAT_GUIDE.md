@@ -1136,7 +1136,7 @@ items[0];     // 对
 
 详细规则见：
 
-- [README.md](../apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md)
+- [README.md](../apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md)
 
 ## 6. UI 模块开发
 
@@ -1653,7 +1653,10 @@ bash tools/toolpkg/debug_toolpkg.sh extensions/windows_control/manifest.json
 
 - `--device <serial>`：指定 adb 设备；不传时，若只连了一台设备则自动选中
 - `--no-reset-subpackage-states`：保留本机已有的 subpackage 开关状态，而不是按 manifest 默认值重置
-- `--log-wait-seconds <n>`：发送广播后等待多少秒再抓取日志；默认读取 `OPERIT_LOG_WAIT_SECONDS`，否则为 `6`
+- `--log-wait-seconds <n>`：发送广播后等待多少秒再抓取日志；默认读取 `KIYORI_LOG_WAIT_SECONDS`，否则为 `6`。旧开发环境的 `OPERIT_LOG_WAIT_SECONDS` 请改用新名称或显式参数。
+
+调试打包要求根目录 manifest；`main` 必须是包内相对文件路径，拒绝绝对路径和父目录跳转。
+文件夹中的符号链接/Junction 明确报错，避免把包外文件打入上传归档；打包失败会清除本次临时目录。
 
 #### 10.3.3 日志查看
 

@@ -78,6 +78,7 @@ temp/
 .temp/
 temp.json
 kls_database.db
+# Historical downloads remain ignored; this does not create a legacy output path.
 operit-pc-agent.zip
 kiyori-pc-agent.zip
 

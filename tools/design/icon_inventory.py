@@ -47,7 +47,7 @@ def tracked_files(directory: Path, include_new: bool = True):
 def inventory(roles):
     files = [(ROOT / p, p) for p in tracked_files(ROOT)]
     # The terminal is a separately owned runtime, recorded but never modified by this tool.
-    terminal = ROOT / 'terminal'
+    terminal = ROOT / 'libraries/terminal'
     if (terminal / '.git').exists():
         files += [(terminal / p, 'libraries/terminal/' + p) for p in tracked_files(terminal, False)]
     rows = []

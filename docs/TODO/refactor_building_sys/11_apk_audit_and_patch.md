@@ -17,6 +17,10 @@ last_reviewed: 2026-07-14
 
 ## 旧实现情况
 
+2026-10-09 更新：下述 hotbuild 已因无当前消费者且默认发布至旧上游而退役，
+不再执行第 7 项原工具改造。当前原位 APK 与审计由 `tools/cross_platform/` 提供；
+未来补丁分发须另行设计、授权与验收，本页其余内容保留为未实施草稿。
+
 - `nightly_auto.py` 自行选择 `assembleRelease` 或 `assembleNightly` 并推断 APK 文件名
 - 补丁元数据包含 APK hash，但没有统一关联 JS、制品、工具链和变体清单
 - `nightly` 的 debug 签名不能与正式 release 构成同一更新链

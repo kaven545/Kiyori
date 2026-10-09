@@ -12,7 +12,9 @@ import sys
 
 def inventory(repository: Path) -> dict[str, object]:
     root = repository.resolve(strict=True)
-    tracked_output = subprocess.check_output(["git", "ls-files", "-z"], cwd=root)
+    # The parent records a gitlink, not the terminal's source files. Include the
+    # initialized submodule index so its source is never labelled disposable data.
+    tracked_output = subprocess.check_output(["git", "ls-files", "--recurse-submodules", "-z"], cwd=root)
     tracked = {os.fsdecode(path).replace("\\", "/") for path in tracked_output.split(b"\0") if path}
     directories: dict[str, dict[str, int]] = defaultdict(
         lambda: {"bytes": 0, "files": 0, "trackedBytes": 0, "trackedFiles": 0}

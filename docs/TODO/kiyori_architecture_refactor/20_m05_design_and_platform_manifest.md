@@ -844,7 +844,7 @@ tag/message、`2500L` 麦克风节流、`FLAG_KEEP_SCREEN_ON` 请求计数、最
 还出现在：
 
 ```text
-apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md
+apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md
 extensions/java_bridge.js
 extensions/java_bridge.ts
 ```

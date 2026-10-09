@@ -15,6 +15,17 @@ SPEC.loader.exec_module(MODULE)
 
 
 class RepositoryInventoryTest(unittest.TestCase):
+    def test_initialized_submodule_sources_are_tracked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "libraries/terminal/src").mkdir(parents=True)
+            (root / "libraries/terminal/src/Entry.kt").write_bytes(b"source")
+            with patch.object(MODULE.subprocess, "check_output",
+                              return_value=b"libraries/terminal/src/Entry.kt\0") as git:
+                report = MODULE.inventory(root)
+            self.assertIn("--recurse-submodules", git.call_args.args[0])
+            self.assertEqual(report["directories"]["libraries/terminal"]["trackedBytes"], 6)
+
     def test_directory_totals_empty_folders_and_tracked_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

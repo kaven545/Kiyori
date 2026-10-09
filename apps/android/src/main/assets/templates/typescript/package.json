@@ -1,5 +1,5 @@
 {
-    "name": "operit-typescript-project",
+    "name": "kiyori-typescript-project",
     "version": "1.0.0",
     "description": "TypeScript project created with Kiyori",
     "main": "dist/index.js",
@@ -10,7 +10,7 @@
         "clean": "rm -rf dist"
     },
     "keywords": [
-        "operit",
+        "kiyori",
         "typescript"
     ],
     "author": "",

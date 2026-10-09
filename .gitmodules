@@ -1,6 +1,3 @@
 [submodule "terminal"]
 	path = libraries/terminal
 	url = https://github.com/Kiyori-CN/KiyoriTerminalCore.git
-[submodule "tools/hotbuild/upstream-release"]
-	path = tools/hotbuild/upstream-release
-	url = git@github.com:AAswordman/OperitNightlyRelease.git

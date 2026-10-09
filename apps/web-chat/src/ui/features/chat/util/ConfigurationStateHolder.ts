@@ -1,3 +1,4 @@
+// Keep the storage key stable for existing local sessions; the package identity is Kiyori-owned.
 const TOKEN_KEY = 'operit-web-chat-token';
 
 export function readStoredToken() {

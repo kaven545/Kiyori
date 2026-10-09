@@ -10,8 +10,8 @@ git submodule sync -- libraries/terminal
 git submodule update --init --recursive libraries/terminal
 ```
 
-不要对整个仓库使用 `--recurse-submodules`：`libraries/terminal` 是常规构建需要的固定子模块；
-`tools/hotbuild/upstream-release` 是独立的可选私有子模块，不属于 Debug 构建入口。
+`libraries/terminal` 是当前唯一固定子模块。旧 Operit 夜间发布工具与可选私有
+release gitlink 已退役；当前构建不读取上游发布仓库。
 
 父仓库只使用 `main` 作为持续开发分支。`libraries/terminal` 子模块固定到父仓库 gitlink 指定的提交，子模块自身也只使用 Kiyori 远端的 `main` 发布。
 

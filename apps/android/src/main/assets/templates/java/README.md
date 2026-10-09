@@ -5,20 +5,20 @@
 ## 项目结构
 
 ```
-operit-java-project/
+kiyori-java-project/
 ├── build.gradle.kts          # Gradle 构建配置
 ├── settings.gradle.kts       # Gradle 项目配置
 ├── src/
 │   ├── main/
 │   │   ├── java/
-│   │   │   └── com/operit/app/
+│   │   │   └── com/kiyori/app/
 │   │   │       ├── Main.java           # 主程序入口
 │   │   │       └── Calculator.java     # 示例类
 │   │   └── resources/
 │   │       └── application.properties  # 配置文件
 │   └── test/
 │       └── java/
-│           └── com/operit/app/
+│           └── com/kiyori/app/
 │               └── CalculatorTest.java # 单元测试
 └── .gitignore                # Git 忽略文件
 ```
@@ -57,7 +57,7 @@ gradle run
 ### 生成可执行 JAR
 ```bash
 ./gradlew jar
-java -jar build/libs/operit-java-project-1.0.0.jar
+java -jar build/libs/kiyori-java-project-1.0.0.jar
 ```
 
 ## 功能特性

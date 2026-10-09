@@ -759,7 +759,7 @@ M05C_LEGACY_CONSUMER_PATHS = (
     'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt',
     M04_MAIN_ACTIVITY_PATH,
     'apps/android/src/main/java/com/kiyori/platform/util/crash/PlayerCrashCoordinator.kt',
-    'apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md',
+    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md',
     "extensions/java_bridge.js",
     "extensions/java_bridge.ts",
 )

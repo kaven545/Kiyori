@@ -6,7 +6,7 @@ apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupp
 apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/WebSessionPermissionRequestActivity.kt
 apps/android/src/main/java/com/kiyori/runtime/browser/userscript/install/UserscriptImportCoordinator.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt
-apps/android/src/main/java/com/ai/assistance/operit/core/tools/javascript/README.md
+apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md
 apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt
 apps/android/src/main/java/com/kiyori/platform/util/crash/PlayerCrashCoordinator.kt
 apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt

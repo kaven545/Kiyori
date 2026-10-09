@@ -45,7 +45,7 @@ flowchart TD
 | --- | --- |
 | 主入口与节点生命周期 | [StreamMarkdownRenderer.kt](../../../apps/android/src/main/java/com/kiyori/ui/common/markdown/StreamMarkdownRenderer.kt) |
 | JNI session 与分块接口 | [NativeMarkdownSplitter.kt](../../../apps/android/src/compatibility/java/com/ai/assistance/operit/util/streamnative/NativeMarkdownSplitter.kt) |
-| 旧 Kotlin 流工具 | [工具说明](../../../apps/android/src/main/java/com/ai/assistance/operit/util/stream/README.md) |
+| 旧 Kotlin 流工具 | [工具说明](../../../apps/android/src/main/java/com/kiyori/platform/util/stream/README.md) |
 | 公式兼容与样例 | [Markdown/LaTeX 专项](../../TODO/markdown_latex_rendering_compatibility/index.md) |
 | 流式渲染与结束边界 | [渲染可靠性专项](../../TODO/ai_chat_rendering_reliability/index.md) |
 

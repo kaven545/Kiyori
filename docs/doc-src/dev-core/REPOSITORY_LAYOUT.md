@@ -134,10 +134,9 @@ React、Vite 和 TypeScript 前端。源码位于 `apps/web-chat/`，生成的 `
 
 ## Git 子模块
 
-根 `.gitmodules` 当前声明：
-
-- `libraries/terminal/`：常规 Android 构建所需的 KiyoriTerminalCore。
-- `tools/hotbuild/upstream-release/`：独立夜间构建工具子模块；未初始化状态不代表垃圾，也不属于常规 Debug 构建。
+根 `.gitmodules` 只声明 `libraries/terminal/`：常规 Android 构建所需的 KiyoriTerminalCore。
+旧 Operit 夜间补丁工具及其未初始化的 release gitlink 已退役；当前 APK 构建与审计
+使用 `tools/cross_platform/`，不维护上游自动发布链。
 
 不得直接删除 gitlink 路径或把未初始化子模块误判为无用空目录。
 

@@ -28,7 +28,7 @@ TEXT_TYPES = {'.kt', '.java', '.xml', '.css', '.ts', '.tsx', '.html', '.js', '.c
 def ownership(path: str) -> str:
     if path.startswith('libraries/terminal/'):
         return 'terminal_owner'
-    if '/assets/templates/' in path or '/assets/operit-web/' in path:
+    if '/assets/templates/' in path or '/assets/web-chat/' in path:
         return 'bundled_content'
     if '/design/theme/' in path or '/ui/theme/' in path or 'chatTheme' in path or 'iconPalette' in path:
         return 'theme_owner'
@@ -55,7 +55,7 @@ def csv_text(header, rows):
 
 def reports():
     files = [(ROOT / p, p) for p in tracked_files(ROOT)]
-    terminal = ROOT / 'terminal'
+    terminal = ROOT / 'libraries/terminal'
     if (terminal / '.git').exists():
         files += [(terminal / p, 'libraries/terminal/' + p) for p in tracked_files(terminal, False)]
     runtime = [(p, rel) for p, rel in files if p.is_file() and (

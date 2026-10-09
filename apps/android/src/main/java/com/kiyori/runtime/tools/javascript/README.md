@@ -13,7 +13,7 @@
 
 ## 1. 先建立正确心智模型
 
-Operit 当前脚本运行时不是 Node.js，也不是浏览器原生 ESM 运行时。
+Kiyori 当前脚本运行时不是 Node.js，也不是浏览器原生 ESM 运行时。
 
 它更接近：
 
@@ -451,7 +451,7 @@ await toolCall('default', 'http_request', { url: 'https://example.com', method: 
 
 ## 5. Java / Kotlin Bridge
 
-如果你只想看**给脚本开发者承诺的接口**，优先阅读 [docs/doc-src/dev-core/JAVA_BRIDGE_INTERFACE.md](../../../../../../../../../../../../docs/doc-src/dev-core/JAVA_BRIDGE_INTERFACE.md)。
+如果你只想看**给脚本开发者承诺的接口**，优先阅读 [docs/doc-src/dev-core/JAVA_BRIDGE_INTERFACE.md](../../../../../../../../../../docs/doc-src/dev-core/JAVA_BRIDGE_INTERFACE.md)。
 
 ### 5.1 入口对象
 
@@ -1230,7 +1230,7 @@ let cache = null;
 
 建议同时参考：
 
-- `examples/types/java-bridge.d.ts`
-- `examples/types/compose-dsl.d.ts`
+- `extensions/types/java-bridge.d.ts`
+- `extensions/types/compose-dsl.d.ts`
 
 这两份定义是理解当前脚本运行时边界最直接的入口。
