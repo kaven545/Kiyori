@@ -275,3 +275,5 @@ Provider、ToolPkg、浏览器/播放器 runtime 或兼容标识。
 - 方案：扫一扫独立功能色；收藏显式传递红色强调到标题徽标、分类选中和勾选状态，不通过标题猜色；书签只混合现有色板增强渐变。
 - 验证计划：差异审阅、文档检查、串行完整 hybrid Debug 构建和实际 APK 核验；浅/深色现场为 `verification_pending`。沿用本任务提交推送及更新内测附件授权。
 - 实际验证：共享功能色板回归 8 项通过、0 failures/errors/skipped；精确依赖归属 `errors=[]`、正式准备通过、文档 570 文件 0 问题；串行完整 hybrid Debug 构建 `BUILD SUCCESSFUL in 2m 13s`，实际 APK 的身份/签名/73 个 native 库及 16KB/JNI/DEX/辅助包审计通过。证据位于忽略的 `work/ui-color-refinement-build-final.log` 和 `work/ui-color-apk-audit.json`。
+- 用户续调：书签左侧图标去掉独立徽标底色，保留 38dp 槽位和 20dp 图标；书签渐变混色从 12%/55% 降为 5%/25%，降低与历史的色差。重新串行构建核验后更新最终内测附件。
+- 续调验证：文档 570 文件 0 问题，最终串行 hybrid Debug 构建 `BUILD SUCCESSFUL in 1m 55s`、实际 APK 审计通过；最终证据位于 `work/ui-color-bookmark-final-build.log`、`work/ui-color-bookmark-final-audit.json`。视觉现场仍为 `verification_pending`。

@@ -267,9 +267,9 @@ private fun KiyoriMinusOneDataSection(
                                 Brush.horizontalGradient(
                                     listOf(
                                         if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER)
-                                            lerp(colors.container, colors.icon, 0.12f) else colors.container,
+                                            lerp(colors.container, colors.icon, 0.05f) else colors.container,
                                         if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER)
-                                            lerp(MaterialTheme.colorScheme.surfaceContainerLow, colors.container, 0.55f)
+                                            lerp(MaterialTheme.colorScheme.surfaceContainerLow, colors.container, 0.25f)
                                         else MaterialTheme.colorScheme.surfaceContainerLow,
                                     ),
                                 ),
@@ -297,7 +297,11 @@ private fun KiyoriMinusOneDataSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            WebSessionBrowserMenuIconBadge(
+                            if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER) {
+                                Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                                    Icon(item.icon, null, Modifier.size(20.dp), tint = colors.icon)
+                                }
+                            } else WebSessionBrowserMenuIconBadge(
                                 imageVector = item.icon,
                                 tone = item.tone,
                                 contentDescription = null,
