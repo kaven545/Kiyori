@@ -1,4 +1,5 @@
 # Format: expected occurrence count<TAB>exact quoted persistence literal.
+1	"settings_search_history"
 1	"agreement_preferences"
 1	"android_permission_preferences"
 9	"api_settings"

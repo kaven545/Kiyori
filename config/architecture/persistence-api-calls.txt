@@ -1,5 +1,6 @@
 # Format: source path<TAB>persistence API<TAB>canonical contract argument.
 # Duplicate rows preserve exact call-site multiplicity.
+apps/android/src/main/java/com/kiyori/data/preferences/SettingsSearchHistoryStore.kt	preferencesDataStore	"settings_search_history"
 apps/android/src/main/java/com/kiyori/runtime/player/PlayerSettingsStore.kt	getSharedPreferences	PREFERENCES_NAME
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardChatManagerTool.kt	getSharedPreferences	"floating_chat_prefs"
 apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSettingsStore.kt	getSharedPreferences	PREFERENCES_NAME

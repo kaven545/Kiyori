@@ -1,0 +1,196 @@
+package com.kiyori.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
+
+// 原浏览器全屏搜索的共同呈现；各领域继续持有自己的历史和编辑事务。
+@Composable
+internal fun CompactHistoryAction(
+    text: String,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = text,
+        color = color,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
+        fontWeight = FontWeight.Medium,
+        modifier =
+            Modifier
+                .clip(KiyoriUiShapes.control)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+internal fun SearchHistoryClearConfirmationDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val destructiveColors = KiyoriSemanticTone.RED.resolveColors()
+
+    KiyoriModalDialog(
+        onDismissRequest = onDismiss,
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
+            shape = KiyoriUiShapes.card,
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 8.dp,
+        ) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.web_session_clear_search_history_confirmation,
+                        ),
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Surface(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clickable(role = Role.Button, onClick = onConfirm),
+                    shape = KiyoriUiShapes.control,
+                    color = destructiveColors.container,
+                    border = BorderStroke(1.5.dp, destructiveColors.icon),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.web_session_clear_search_history_confirm,
+                                ),
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = destructiveColors.content,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .clip(KiyoriUiShapes.control)
+                            .clickable(role = Role.Button, onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.cancel_action),
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = destructiveColors.content,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SearchHistoryTag(
+    text: String,
+    isEditing: Boolean,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    reserveDeleteSpace: Boolean = false,
+) {
+    val deleteColors = KiyoriSemanticTone.RED.resolveColors()
+    Box(
+        modifier =
+            Modifier.padding(
+                top = if (isEditing || reserveDeleteSpace) 4.dp else 0.dp,
+                end = if (isEditing || reserveDeleteSpace) 4.dp else 0.dp,
+            ),
+    ) {
+        Surface(
+            modifier =
+                Modifier
+                    .clip(KiyoriUiShapes.field)
+                    .clickable(
+                        enabled = !isEditing,
+                        role = Role.Button,
+                        onClick = onOpen,
+                    ),
+            shape = KiyoriUiShapes.field,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Text(
+                text = text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .widthIn(max = 250.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
+        if (isEditing) {
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 4.dp, y = (-4).dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(deleteColors.container)
+                        .clickable(role = Role.Button, onClick = onDelete),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription =
+                        stringResource(R.string.web_session_delete_search_history_item),
+                    tint = deleteColors.icon,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+    }
+}

@@ -152,39 +152,4 @@ internal fun WebSessionBrowserModalDialog(
     onDismissRequest: () -> Unit,
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
-) = com.kiyori.design.theme.KiyoriAccentTheme {
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
-    ) {
-        com.kiyori.ui.components.KiyoriDialogOwnsScrim()
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(kiyoriSurfaceColors().modalScrim)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismissRequest,
-                    )
-                    .safeDrawingPadding()
-                    .padding(20.dp),
-            contentAlignment = contentAlignment,
-        ) {
-            Box(
-                modifier =
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
-                content = content,
-            )
-        }
-    }
-}
+) = com.kiyori.ui.components.KiyoriModalDialog(onDismissRequest, contentAlignment, content)

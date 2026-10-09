@@ -10,6 +10,20 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 
 ## 当前进度
 
+### 2026-10-09 崩溃与搜索扫码页面修复
+
+- 目标：修复 ObjectBox `DB's last entity ID 11 is higher than 6 from model`；搜索与扫码内容避让状态栏，搜索删除预设词并对齐浏览器全屏历史管理。
+- 基线：`main@8330b78ab7a3aa77f627e1902a81fe6298cfd6e7`，开始时工作区干净。仅修改上述功能及必要构建、回归与契约，不清除数据库、不变更首页图标、不升级依赖。用户已授权提交推送；回滚使用新修复提交，不重写历史。
+- 根因：构建目录迁移后处理器默认推断落入 `build/android/objectbox-models/default.json`，生成新的实体和属性 UID；原 `apps/android/objectbox-models/default.json` 的最后实体 ID 仍为 11。两页位于全屏 Shell overlay，原实现均未消费顶部安全区。
+- 阶段：显式绑定原模型与增量输入；对齐搜索历史和扫码交互；真实 native 数据库兼容回归、搜索/导航/识别测试、文档检查；串行 Debug 构建与产物核验；审计候选提交并推送。
+- 实现：kapt 显式固定原模型路径及增量输入，原 schema 文件零改动；公共 UI 层提取浏览器既有历史标签、管理动作和模态宿主，设置/浏览器/音乐共同引用，尺寸配色与浏览器原实现一致。设置历史独立 DataStore，提交/选中结果时记录、最近优先去重、50 条上限、暂存删除/完成/返回取消、清空确认与可见错误；无预设词或输入提示词。
+- 扫码：页面安全区与 56dp 顶栏、结果及操作共同滚动、旋转保留结果、返回先重扫、永久拒绝和无闪光灯提示、相册返回识别互斥，以及图片选择器/缩放/灯光错误反馈；沿用原相机、离线识别及浏览器 owner。
+- 回归（2026-10-09，Asia/Shanghai）：最终 9 个 JVM suite 共 62 项，0 失败/错误/跳过，包含模型全部实体/属性/关系 ID 与 UID、固定旧模型的 native 数据库重开/更新、旧记忆及关联正文/候选保留、搜索历史事务/去重/删除/真实文件重开/损坏保护，以及设置导航、扫码、浏览器/音乐搜索。Windows 的 DataStore 1.0 `File.renameTo` 不支持替换已有文件；事务语义由 DataStore 测试实现验证、文件序列化由真实 DataStore 初写/重开验证，Android 原子覆盖仍待现场验证，不通过修改生产存储绕过该主机限制。
+- 正式准备检查、完整架构检查 `phase=m03`、语义主题/日志边界 4 项正反测试及文档检查（570 文件、0 问题）通过。审阅后移除音乐→浏览器的两条已消失依赖，登记公共历史组件、日志调用和设置历史存储；未扩大跨层例外。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain` 通过。2026-10-09 20:07:48 生成标准 APK，586,156,414 字节，SHA-256 `fa5b2cc302540e233b8161413df6e123054f57386dd2bb6b2d68618fb62f9f66`。独立 `audit_android.py` 核验 `com.kiyori / 0.1.0 / 1`、native/ARM64、V2 签名、70 个 native 库的 ELF/ZIP 16 KiB 对齐、唯一 C++ runtime、符号闭合、搜索 JNI/DEX 和两个辅助 APK；报告位于忽略的 `work/settings-scanner-repair-apk-audit.json`。
+- 实包反编译：`apkanalyzer dex code --class com.ai.assistance.operit.data.model.MyObjectBox --method 'getModel()[B'` 确认 APK 中 `lastEntityId(11, 3712699051976894545)`、index 13、relation 10。分析工具旧启动器误判 JDK 27 时，仅设置该进程 `SKIP_JDK_VERSION_CHECK=1` 后运行同一合同 JDK，未替换工具链；实际反编译成功。
+- 交付：本轮精确清单提交推送 `origin/main`，候选树卫生与新鲜克隆检查后核对远端；终端 gitlink 与工作树不变，不发布安装包。现场状态栏、键盘、大字体、相机与原设备数据库覆盖升级保持 `verification_pending`；本地构建与 native 测试不等于用户设备验收。
+
 ### 2026-10-09 设置全屏搜索与扫码
 
 - 目标：接通设置首页第一搜索与第二扫码入口，搜索某个设置并进入原页面；扫码支持完整全屏交互与共享浏览器接线。第三更新入口保留空点击，原图标顺序、尺寸和间距保留。

@@ -131,6 +131,8 @@ apps/android/src/main/java/com/kiyori/feature/workflows/screens/WorkflowListScre
 apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionPresentation.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriIconColors.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/ui/components/KiyoriSearchHistory.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/ui/components/KiyoriSearchHistory.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriSemanticIconBadge.kt	com.kiyori.design.theme.KiyoriSemanticTone

@@ -29,6 +29,19 @@ plugins {
     id("io.objectbox")
 }
 
+// 构建目录不再位于模块下；处理器的默认路径推断会在 build/android 中新建另一套 UID。
+// 必须读取版本控制中的原模型，否则已有数据库无法打开，且不能靠清库恢复。
+val objectBoxModelFile = layout.projectDirectory.file("objectbox-models/default.json")
+check(objectBoxModelFile.asFile.isFile) { "Missing versioned ObjectBox model: $objectBoxModelFile" }
+kapt {
+    arguments {
+        arg("objectbox.modelPath", objectBoxModelFile.asFile.absolutePath)
+    }
+}
+tasks.matching { it.name.startsWith("kapt") && it.name.endsWith("Kotlin") }.configureEach {
+    inputs.file(objectBoxModelFile).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 val playerFfmpegSourceIdentity =
     "ffmpegkit-maintained/ffmpeg@62b07bf097baf26b416c815aea514e05c9ad6d63 + " +
         "FFmpeg@n9.0.1/bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa + " +

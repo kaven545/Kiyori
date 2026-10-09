@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.*
 import com.kiyori.design.theme.KiyoriSearchGeometry
-import com.kiyori.feature.browser.SearchHistoryClearConfirmationDialog
-import com.kiyori.feature.browser.SearchHistoryTag
+import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
+import com.kiyori.ui.components.SearchHistoryTag
 import com.kiyori.runtime.player.*
 import com.kiyori.runtime.player.MUSIC_SEARCH_SOURCES
 import com.kiyori.runtime.player.MusicCatalogApi

@@ -3672,6 +3672,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyConfigStore.kt',
             'apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt',
             'apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt',
+            'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (

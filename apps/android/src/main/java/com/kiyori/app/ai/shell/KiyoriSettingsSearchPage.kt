@@ -1,16 +1,17 @@
 package com.kiyori.app.ai.shell
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
@@ -20,70 +21,183 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ai.assistance.operit.R
+import com.kiyori.data.preferences.SettingsSearchHistoryStore
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.ui.components.CompactHistoryAction
+import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
+import com.kiyori.ui.components.SearchHistoryTag
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSearchTopBar
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSettingsSearchTarget) -> Unit) {
     val context = LocalContext.current
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val configuration = LocalConfiguration.current
     val entries = remember(context, configuration) { buildKiyoriSettingsSearchCatalog(context::getString) }
+    val store = remember(context) { SettingsSearchHistoryStore(context) }
+    var history by remember { mutableStateOf<List<String>>(emptyList()) }
+    var historyReady by remember { mutableStateOf(false) }
+    var historyError by remember { mutableStateOf<String?>(null) }
+    var historyReload by remember { mutableIntStateOf(0) }
+    var saving by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var pendingDelete by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var entered by rememberSaveable { mutableStateOf(false) }
     val results = remember(entries, query) { searchKiyoriSettings(entries, query) }
+    val listState = rememberLazyListState()
     val requester = remember { FocusRequester() }
     val focus = LocalFocusManager.current
-    LaunchedEffect(Unit) { requester.requestFocus() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+
+    fun hideKeyboard() { focus.clearFocus(); keyboard?.hide() }
+    fun closeSearch() {
+        if (saving) return
+        when {
+            confirmClear -> confirmClear = false
+            editing -> { editing = false; pendingDelete = emptyList() }
+            else -> { hideKeyboard(); onBack() }
+        }
+    }
+    fun updateHistory(action: suspend () -> Unit, onSuccess: () -> Unit = {}) {
+        if (saving || !historyReady) return
+        saving = true
+        scope.launch {
+            try { action(); historyError = null; onSuccess() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                KiyoriLogger.e("SettingsSearch", "历史保存失败：${failure.javaClass.simpleName}")
+                historyError = "搜索历史保存失败，请重试"
+            } finally { saving = false }
+        }
+    }
+    fun submit(value: String = query) {
+        if (value.isBlank() || saving) return
+        query = value
+        editing = false
+        pendingDelete = emptyList()
+        hideKeyboard()
+        updateHistory({ store.record(value) })
+    }
+
+    // 详情返回保留查询和列表位置，不再自动弹出键盘；新会话才自动聚焦。
+    LaunchedEffect(Unit) {
+        if (!entered) { entered = true; requester.requestFocus(); keyboard?.show() }
+    }
+    LaunchedEffect(store, historyReload) {
+        historyReady = false
+        try { store.history.collect { history = it; historyReady = true; historyError = null } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            KiyoriLogger.e("SettingsSearch", "历史读取失败：${failure.javaClass.simpleName}")
+            historyError = "搜索历史读取失败，请重试"
+        }
+    }
+    BackHandler(onBack = ::closeSearch)
     KiyoriBrowserTheme {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-            KiyoriSearchTopBar(
-                leading = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置") } },
-                trailing = { IconButton(onClick = { focus.clearFocus() }) { Icon(Icons.Outlined.Search, "搜索设置") } },
-            ) {
-                KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
-                    .semantics { contentDescription = "搜索设置名称或关键词" },
-                    placeholder = { Text("搜索设置名称或关键词") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }, Modifier.size(30.dp)) {
-                            Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
+        // Shell overlay 从物理顶边开始；背景铺满屏幕，交互内容只消费一次系统安全区。
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+                .widthIn(max = 920.dp).fillMaxSize().align(Alignment.TopCenter)) {
+                KiyoriSearchTopBar(
+                    leading = { IconButton(onClick = ::closeSearch, enabled = !saving) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置") } },
+                    trailing = { IconButton(onClick = { submit() }, enabled = query.isNotBlank() && !saving) { Icon(Icons.Outlined.Search, "搜索设置") } },
+                ) {
+                    KiyoriSearchField(query, {
+                        query = it
+                        editing = false
+                        pendingDelete = emptyList()
+                        scope.launch { listState.scrollToItem(0) }
+                    }, Modifier.weight(1f).focusRequester(requester)
+                        .semantics { contentDescription = "搜索设置" },
+                        enabled = !saving,
+                        // 不显示预设搜索词，也不把示例或推荐词当成用户历史。
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submit() }),
+                        trailingIcon = {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus(); keyboard?.show() }, Modifier.size(30.dp), enabled = !saving) {
+                                Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
+                            }
+                        })
+                }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState,
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item("history") {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.web_session_search_history), fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.weight(1f))
+                                if (history.isNotEmpty() && historyReady && !saving) {
+                                    if (editing) {
+                                        CompactHistoryAction(stringResource(R.string.clear_action), MaterialTheme.colorScheme.onSurfaceVariant) { confirmClear = true }
+                                        Box(Modifier.width(1.dp).height(12.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                        CompactHistoryAction(stringResource(R.string.done), MaterialTheme.colorScheme.primary) {
+                                            updateHistory({ store.delete(pendingDelete.toSet()) }) { pendingDelete = emptyList(); editing = false }
+                                        }
+                                    } else IconButton(onClick = { hideKeyboard(); pendingDelete = emptyList(); editing = true }, Modifier.size(40.dp)) {
+                                        Icon(Icons.Filled.DeleteOutline, stringResource(R.string.web_session_edit_search_history), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                                if (saving) CircularProgressIndicator(Modifier.padding(8.dp).size(20.dp), strokeWidth = 2.dp)
+                            }
+                            historyError?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                if (!historyReady) TextButton(onClick = { historyReload++ }) { Text("重试") }
+                            }
+                            if (historyReady && history.isEmpty()) Text(stringResource(R.string.web_session_no_search_history), fontSize = 14.sp,
+                                lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                history.filterNot(pendingDelete::contains).forEach { term ->
+                                    key(term) { SearchHistoryTag(term, editing && !saving, onOpen = { if (!saving) submit(term) },
+                                        onDelete = { pendingDelete = pendingDelete + term }) }
+                                }
+                            }
                         }
-                    })
-            }
-            if (query.isBlank()) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("快速找到设置", style = MaterialTheme.typography.titleMedium)
-                    Text("输入设置名称或关键词，例如主题、代理、API Key。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    listOf("主题", "网络代理", "模型", "下载", "权限管理").forEach { term ->
-                        Text(term, Modifier.fillMaxWidth().clickable { query = term; focus.clearFocus() }.padding(vertical = 12.dp))
                     }
-                }
-            } else if (results.isEmpty()) {
-                Box(Modifier.fillMaxWidth().weight(1f).padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text("未找到相关设置\n试试其他名称或关键词", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                Text("${results.size} 项相关设置", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(results, key = { it.id }) { entry ->
-                        Column(Modifier.fillMaxWidth().clickable { focus.clearFocus(); onOpen(entry.target) }.padding(horizontal = 20.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(entry.title, style = MaterialTheme.typography.titleSmall)
-                            Text(entry.path, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Text(entry.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (query.isNotBlank()) {
+                        item("result_count") {
+                            Text(if (results.isEmpty()) "未找到相关设置，试试其他名称或关键词" else "${results.size} 项相关设置",
+                                Modifier.padding(top = 12.dp, bottom = 2.dp), style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        items(results, key = { "result:${it.id}" }) { entry ->
+                            Column(Modifier.fillMaxWidth().clickable(enabled = !saving) {
+                                hideKeyboard()
+                                if (historyReady) updateHistory({ store.record(query) }) { onOpen(entry.target) }
+                                else onOpen(entry.target)
+                            }.padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                                Text(entry.path, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(entry.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                     }
                 }
             }
         }
+        if (confirmClear) SearchHistoryClearConfirmationDialog(onDismiss = { if (!saving) confirmClear = false }, onConfirm = {
+            confirmClear = false
+            updateHistory({ store.clear() }) { pendingDelete = emptyList(); editing = false }
+        })
     }
 }

@@ -1673,9 +1673,7 @@ com.kiyori.feature.browser.BrowserToolboxDrawer
 com.kiyori.feature.browser.LocalWebSessionBrowserSystemBackEnabled
 com.kiyori.feature.browser.PageSourceEditorSearchTest
 com.kiyori.feature.browser.PageSourceMatch
-com.kiyori.feature.browser.SearchHistoryClearConfirmationDialog
 com.kiyori.feature.browser.SearchHistoryEditCommit
-com.kiyori.feature.browser.SearchHistoryTag
 com.kiyori.feature.browser.UserscriptInstallFromUrlDialog
 com.kiyori.feature.browser.UserscriptLogCard
 com.kiyori.feature.browser.UserscriptLogExportHelper

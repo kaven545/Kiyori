@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.TorchState
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -64,9 +67,12 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
     val searchEngine by historyStore.searchEngineFlow.collectAsState(initial = WebSessionSearchEngine.DEFAULT)
     fun hasCameraPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var permission by remember { mutableStateOf(hasCameraPermission()) }
-    var denied by remember { mutableStateOf(false) }
+    var denied by rememberSaveable { mutableStateOf(false) }
     var resumed by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    var result by remember { mutableStateOf<CodeScannerResult?>(null) }
+    var result by rememberSaveable(stateSaver = listSaver<CodeScannerResult?, String>(
+        save = { it?.let { value -> listOf(value.text, value.format) }.orEmpty() },
+        restore = { if (it.size == 2) CodeScannerResult(it[0], it[1]) else null },
+    )) { mutableStateOf(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var imageBusy by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -75,6 +81,8 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
     var linearZoom by remember { mutableFloatStateOf(0f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
     var controlError by remember { mutableStateOf<String?>(null) }
+    fun scanAgain() { result = null; error = null; controlError = null; attempt++ }
+    BackHandler(enabled = result != null) { scanAgain() }
     val preview = remember(context) { PreviewView(context).apply {
         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -88,6 +96,8 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
     }
     val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) imageBusy = false else scope.launch {
+            // 选择器期间 Activity 可能重建；收到结果时重新占用识别会话，避免相机抢先发布。
+            imageBusy = true
             try {
                 val decoded = withContext(Dispatchers.IO) { decodeScannerImage(context, uri) }
                 if (decoded == null) error = "图片中未识别到二维码或条形码，请选择更清晰的图片"
@@ -99,6 +109,16 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
             } finally { imageBusy = false }
         }
     }
+    fun pickImage() {
+        error = null
+        imageBusy = true
+        try { imageLauncher.launch("image/*") }
+        catch (failure: Exception) {
+            imageBusy = false
+            KiyoriLogger.e("CodeScanner", "无法启动图片选择器：${failure.javaClass.simpleName}")
+            error = "无法打开图片选择器，请检查系统相册是否可用"
+        }
+    }
     DisposableEffect(owner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) { permission = hasCameraPermission(); resumed = true }
@@ -108,24 +128,33 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     DisposableEffect(camera, owner) {
+        controlError = null
         val info = camera?.cameraInfo
         val torchObserver = Observer<Int> { torch = it == TorchState.ON }
         val zoomObserver = Observer<ZoomState> { linearZoom = it.linearZoom; maxZoom = it.maxZoomRatio }
         info?.torchState?.observe(owner, torchObserver)
         info?.zoomState?.observe(owner, zoomObserver)
-        onDispose { info?.torchState?.removeObserver(torchObserver); info?.zoomState?.removeObserver(zoomObserver); torch = false }
+        onDispose {
+            info?.torchState?.removeObserver(torchObserver)
+            info?.zoomState?.removeObserver(zoomObserver)
+            torch = false; linearZoom = 0f; maxZoom = 1f
+        }
     }
-    LaunchedEffect(Unit) { if (!permission) permissionLauncher.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(Unit) { if (!permission && result == null) permissionLauncher.launch(Manifest.permission.CAMERA) }
     val scanning = permission && resumed && result == null && !imageBusy && error == null
     if (scanning) key(attempt) {
         CodeScannerCamera(context, preview, owner, onCamera = { camera = it },
             onResult = { if (!imageBusy && result == null) accept(it) }, onError = { error = it })
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置") }
+    // 与全屏浏览器相同：页面背景延伸到物理边缘，顶栏和底部按钮留在系统安全区内。
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (result != null) scanAgain() else onBack() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, if (result != null) "返回扫描" else "返回设置")
+            }
             Text(if (result == null) "扫一扫" else "扫码结果", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (result != null) TextButton(onClick = { result = null; error = null; attempt++ }) { Text("重新扫描") }
+            if (result != null) TextButton(onClick = ::scanAgain) { Text("重新扫描") }
         }
         val recognized = result
         if (recognized != null) {
@@ -137,8 +166,7 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                 Text(recognized.format, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SelectionContainer { Text(recognized.text, style = MaterialTheme.typography.bodyLarge) }
                 Text(if (url != null) "打开前请核对网址。" else "可以复制内容，或使用当前搜索引擎搜索。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 结果与操作属于同一滚动面；横屏或大字体不能把正文挤出视口。
                 Button(onClick = { onOpenBrowser(url ?: searchEngine.buildSearchUrl(recognized.text)) }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (url != null) "在浏览器中打开" else "在浏览器中搜索")
                 }
@@ -153,8 +181,6 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                 if (permission && error == null && !imageBusy) AndroidView(factory = { preview }, modifier = Modifier.fillMaxSize())
                 if (scanning) {
                     ScannerViewfinder(Modifier.fillMaxSize())
-                    Text("将二维码或条形码置于框内\n轻点对焦 · 双指缩放", Modifier.align(Alignment.BottomCenter).padding(20.dp),
-                        color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                 } else Column(Modifier.align(Alignment.Center).padding(24.dp).verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (imageBusy) {
@@ -164,17 +190,19 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                         Text(error.orEmpty(), color = Color.White, textAlign = TextAlign.Center)
                         Button(onClick = {
                             error = null
-                            if (permission) attempt++ else { imageBusy = true; imageLauncher.launch("image/*") }
+                            if (permission) attempt++ else pickImage()
                         }) { Text(if (permission) "重试扫描" else "重新选择图片") }
                     } else if (!permission) {
                         Icon(Icons.Outlined.CameraAlt, null, Modifier.size(48.dp), tint = Color.White)
                         Text("需要相机权限才能实时扫码\n也可从相册选择图片识别", color = Color.White, textAlign = TextAlign.Center)
+                        val activity = context.scannerActivity()
+                        val permanentlyDenied = denied && activity != null &&
+                            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
                         Button(onClick = {
-                            val activity = context.scannerActivity()
-                            if (denied && activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)) {
+                            if (permanentlyDenied) {
                                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
                             } else permissionLauncher.launch(Manifest.permission.CAMERA)
-                        }) { Text(if (denied) "允许相机权限" else "开启相机") }
+                        }) { Text(if (permanentlyDenied) "前往系统设置" else "允许相机权限") }
                     }
                 }
             }
@@ -182,7 +210,17 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                 controlError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (camera != null && maxZoom > 1f) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.ZoomIn, "缩放", Modifier.size(20.dp))
-                    Slider(linearZoom, { camera?.cameraControl?.setLinearZoom(it) }, Modifier.weight(1f).padding(start = 12.dp))
+                    Slider(linearZoom, { value ->
+                        val current = camera ?: return@Slider
+                        val future = current.cameraControl.setLinearZoom(value)
+                        future.addListener({
+                            // CameraX 在离页/重绑定时取消旧命令；旧代际不能覆盖当前控件状态。
+                            if (camera === current && scanning) {
+                                try { future.get(); controlError = null }
+                                catch (_: Exception) { controlError = "无法调整缩放，请重试" }
+                            }
+                        }, ContextCompat.getMainExecutor(context))
+                    }, Modifier.weight(1f).padding(start = 12.dp), enabled = scanning)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = {
@@ -196,13 +234,13 @@ internal fun KiyoriCodeScannerPage(onBack: () -> Unit, onOpenBrowser: (String) -
                         }, ContextCompat.getMainExecutor(context))
                     }, enabled = scanning && camera?.cameraInfo?.hasFlashUnit() == true, modifier = Modifier.weight(1f)) {
                         Icon(if (torch) Icons.Outlined.FlashlightOff else Icons.Outlined.FlashlightOn, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp)); Text(if (torch) "关闭灯光" else "手电筒")
+                        Spacer(Modifier.width(6.dp)); Text(if (torch) "关闭灯光" else if (camera?.cameraInfo?.hasFlashUnit() == false) "无闪光灯" else "手电筒")
                     }
-                    OutlinedButton(onClick = { error = null; imageBusy = true; imageLauncher.launch("image/*") }, enabled = !imageBusy, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = ::pickImage, enabled = !imageBusy, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Outlined.PhotoLibrary, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("相册")
                     }
                 }
-                Text("本地识别二维码和条形码", Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall,
+                Text(if (scanning) "将二维码或条形码置于框内 · 轻点对焦 · 双指缩放" else "本地识别二维码和条形码", Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

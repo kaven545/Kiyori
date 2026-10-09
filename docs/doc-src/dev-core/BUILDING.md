@@ -450,6 +450,13 @@ Linux / macOS：
 
 ## 8. 构建 Debug APK
 
+ObjectBox 的持久化身份只来自 `apps/android/objectbox-models/default.json`。app 的 kapt 参数
+显式绑定该文件，并声明为增量输入；不能依赖处理器从构建目录反推模块路径。平台产物
+迁入 `build/android/app` 后，默认推断曾在 `build/android/objectbox-models` 新建另一套 UID，
+导致已有数据库报 `DB's last entity ID 11 is higher than 6 from model`。禁止以清库、重置
+模型或吞异常修复；`ObjectBoxModelIdentityTest` 用迁移前固定模型验证所有身份，并经 native
+库写入、重开和更新记忆、关联正文及候选记录。参数依据 [ObjectBox 官方处理器选项](https://docs.objectbox.io/advanced/advanced-setup)。
+
 Windows：
 
 ```powershell
