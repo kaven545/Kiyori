@@ -75,7 +75,12 @@ class FileManagerCategoryActionsTest {
                     details = if (conflict) "exists" else "done", errorCode = if (conflict) FileCopyErrorCode.CONFLICT else null), if (conflict) "exists" else null)
             }
         }
-    }.also { store.put("manager", it); it.categoryCatalog.refresh(); dispatcher.scheduler.runCurrent(); requests.clear() }
+    }.also {
+        store.put("manager", it)
+        // 操作契约使用微小夹具；显式关闭新的展示过滤，阈值行为由独立套件验证。
+        it.categoryCatalog.updateDisplayPolicy(com.ai.assistance.operit.data.preferences.FileManagerSettings(filterSmallFiles = false))
+        it.categoryCatalog.refresh(); dispatcher.scheduler.runCurrent(); requests.clear()
+    }
     private fun AITool.parameter(name: String) = parameters.single { it.name == name }.value
 
     @Test fun `history save as copies original sources without changing current pane`() = runTest(dispatcher) {

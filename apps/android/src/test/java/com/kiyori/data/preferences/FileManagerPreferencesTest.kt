@@ -25,6 +25,14 @@ import org.mockito.kotlin.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileManagerPreferencesTest {
+    @Test fun `small file filtering is enabled by default and persists opt out`() {
+        val disk = preferences()
+        val store = FileManagerPreferences(disk)
+        assertTrue(store.current.filterSmallFiles)
+        store.update { it.copy(filterSmallFiles = false) }
+        assertFalse(FileManagerPreferences(disk).current.filterSmallFiles)
+        assertTrue(store.current.resetBrowsing().filterSmallFiles)
+    }
     @Test fun `format opening preferences persist and browse reset preserves them`() {
         val disk = preferences()
         val store = FileManagerPreferences(disk)

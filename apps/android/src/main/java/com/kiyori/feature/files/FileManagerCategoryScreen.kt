@@ -276,7 +276,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         if (busyExit) AlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作仍在进行") },
             text = { Text("请等待本次操作完成；复制或移动可在进度窗口选择完成当前项后停止。") },
             confirmButton = { TextButton(onClick = { busyExit = false; manager.showTransferDetails = true }) { Text("查看进度") } })
-        FileManagerActionDialog(manager.actionState, !manager.isWriting, manager::dismissAction, manager::updateActionName,
+        if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !manager.isWriting, manager::dismissAction, manager::updateActionName,
             manager::confirmContextAction, manager::readActionInspection, manager::stopActionAfterCurrent,
             onOpenRecycleBin = { manager.openActionRecycleBin(); manager.showCategoryLocation() },
             onCopyText = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("${label}信息", it)) })
@@ -318,11 +318,11 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                 onOpen = { manager.openIndexedFile(file, preferredKind = it) },
                 onLocate = { manager.locateIndexedFile(file.name) })
         }
-        FileManagerCopyConfirmation(manager.pendingCopy, manager::confirmPaste, manager::dismissPaste)
-        FileManagerTransferDetails(manager.showTransferDetails && manager.copyConflict == null, manager.transferState,
+        if (!manager.imageViewerActive) FileManagerCopyConfirmation(manager.pendingCopy, manager::confirmPaste, manager::dismissPaste)
+        if (!manager.imageViewerActive) FileManagerTransferDetails(manager.showTransferDetails && manager.copyConflict == null, manager.transferState,
             onDismiss = { manager.showTransferDetails = false }, onStop = manager::stopTransferAfterCurrent,
             onOpenDestination = { manager.openTransferDestination(); manager.showCategoryLocation() })
-        FileManagerCopyConflictDialog(manager.copyConflict, manager.transferState.destination, manager::resolveTransferConflict,
+        if (!manager.imageViewerActive) FileManagerCopyConflictDialog(manager.copyConflict, manager.transferState.destination, manager::resolveTransferConflict,
             manager::stopTransferAfterCurrent, manager.transferState.move)
         if (showToolbox) FileManagerToolboxDrawer(manager, { showToolbox = false }, onOpenAiDialogue, onOpenBrowser,
             onHiddenFiles = { showHiddenDrawer = true }, onTasks = { taskPage = it })
@@ -331,8 +331,8 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             manager.actionState, manager.isWriting, manager.copyConflict != null, manager.historyError, { taskPage = null },
             { manager.showTransferDetails = true }, manager::removeTaskRecord,
             { location -> manager.navigateToPath(location.path, location.environment); manager.showCategoryLocation() }) }
-        FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
-        FileManagerContentHost(manager)
+        if (!manager.imageViewerActive) FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
+        FileManagerContentHost(manager, imageFiles = projection?.files.orEmpty())
         }
     }
 }

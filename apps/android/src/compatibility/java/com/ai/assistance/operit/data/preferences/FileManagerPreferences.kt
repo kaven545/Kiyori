@@ -55,6 +55,7 @@ data class FileManagerSettings(
     val imageSort: FileManagerSortMode = FileManagerSortMode.MODIFIED,
     val imageDescending: Boolean = true,
     val openDefaults: Map<String, String> = emptyMap(),
+    val filterSmallFiles: Boolean = true,
 )
 
 /** 只重置浏览偏好；通过 copy 保留入口身份、别名及今后增加的非浏览字段。 */
@@ -65,6 +66,7 @@ internal fun FileManagerSettings.resetBrowsing(): FileManagerSettings {
         itemSize = defaults.itemSize, filenameLines = defaults.filenameLines,
         showSeconds = defaults.showSeconds, showDirectorySizes = defaults.showDirectorySizes,
         showHiddenFiles = defaults.showHiddenFiles, showManuallyHiddenFiles = defaults.showManuallyHiddenFiles,
+        filterSmallFiles = defaults.filterSmallFiles,
         sortMode = defaults.sortMode, sortDescending = defaults.sortDescending,
         folderSorts = defaults.folderSorts,
         refreshIntervalSeconds = defaults.refreshIntervalSeconds,

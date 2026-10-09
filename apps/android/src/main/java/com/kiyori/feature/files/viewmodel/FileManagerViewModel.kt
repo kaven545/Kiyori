@@ -118,6 +118,9 @@ class FileManagerViewModel(
 
     val categoryCatalog = FileManagerCategoryCatalog(initialStoragePath, viewModelScope, directoryDispatcher,
         { settingsStore?.current ?: FileManagerSettings() }, categoryScanner)
+    /** 图库挂载期间由它呈现同一组操作弹窗，后台来源页不得重复挂载。 */
+    var imageViewerActive by mutableStateOf(false)
+        internal set
 
     private fun indexedFiles(items: List<FileItem>, acrossCategories: Boolean = false): List<FileItem> {
         val current = (if (acrossCategories) categoryCatalog.allIndex else categoryCatalog.index).files.associateBy { it.name }
@@ -1153,6 +1156,7 @@ class FileManagerViewModel(
     }
 
     private fun applySettings(settings: FileManagerSettings) {
+        categoryCatalog.updateDisplayPolicy(settings)
         val hiddenChanged = showHiddenFiles != settings.showHiddenFiles ||
             showManuallyHiddenFiles != settings.showManuallyHiddenFiles || manuallyHiddenFiles != settings.manuallyHiddenFiles
         showHiddenFiles = settings.showHiddenFiles

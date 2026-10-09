@@ -33,13 +33,25 @@ class FileManagerCategoryCatalog(
     val label get() = shortcut?.title ?: category.label
     val fileLabel get() = if (shortcut != null) "文件" else category.label
     val baseDirectory get() = shortcut?.baseDirectory.orEmpty()
+    private var filterSmallFiles by mutableStateOf(settings().filterSmallFiles)
+    private val visibleCategories by derivedStateOf {
+        allIndex.byCategory.mapValues { (kind, files) -> kind.visibleFiles(files, filterSmallFiles) }
+    }
+    fun updateDisplayPolicy(preferences: FileManagerSettings) {
+        if (filterSmallFiles == preferences.filterSmallFiles) return
+        filterSmallFiles = preferences.filterSmallFiles
+        sessions.forEach { (kind, state) ->
+            val available = visibleCategories[kind].orEmpty().mapTo(hashSetOf()) { it.name }
+            state.selection = state.selection.copy(names = state.selection.names.intersect(available))
+        }
+    }
     val index by derivedStateOf {
         val scope = shortcut
-        if (scope == null) allIndex.copy(files = allIndex.byCategory[category].orEmpty(), directories = emptyList())
+        if (scope == null) allIndex.copy(files = visibleCategories[category].orEmpty(), directories = emptyList())
         else allIndex.copy(files = allIndex.files.filter { scope.contains(it.name) },
             directories = allIndex.directories.filter { scope.contains(it.name) || it.name in scope.roots })
     }
-    val counts by derivedStateOf { allIndex.byCategory.mapValues { it.value.size } }
+    val counts by derivedStateOf { visibleCategories.mapValues { it.value.size } }
     fun enter(category: FileManagerCategory) { shortcut = null; this.category = category; showingLocation = false }
     fun enterShortcut(scope: FileManagerShortcutScope) {
         val previous = shortcutScopes.put(scope.id, scope)
@@ -116,6 +128,7 @@ class FileManagerCategoryCatalog(
     /** 页面切换只订阅同一快照；仅影响扫描范围的设置和权限变化令它失效。 */
     fun ensureLoaded(permissionKey: String = "") {
         val preferences = settings()
+        updateDisplayPolicy(preferences)
         val policy = Triple(preferences.showHiddenFiles, preferences.showManuallyHiddenFiles, preferences.manuallyHiddenFiles)
         if (requestedPolicy != policy || accessKey != permissionKey) {
             requestedPolicy = policy; accessKey = permissionKey
@@ -155,7 +168,7 @@ class FileManagerCategoryCatalog(
                 if (ticket != generation) return@launch
                 allIndex = result; loaded = true
                 sessions.forEach { (kind, state) ->
-                    val files = result.byCategory[kind].orEmpty()
+                    val files = kind.visibleFiles(result.byCategory[kind].orEmpty(), filterSmallFiles)
                     while (state.directory.isNotEmpty() && files.none { it.name.startsWith("${state.directory}/") }) {
                         state.directory = state.directory.substringBeforeLast('/', "")
                     }

@@ -536,7 +536,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     }
     FileManagerDestinationDialog(viewModel.transferDraft, viewModel::browseTransferDestination,
         viewModel::useOtherTransferDestination, viewModel::dismissTransferDraft)
-    FileManagerActionDialog(viewModel.actionState, !viewModel.isWriting, viewModel::dismissAction,
+    if (!viewModel.imageViewerActive) FileManagerActionDialog(viewModel.actionState, !viewModel.isWriting, viewModel::dismissAction,
         viewModel::updateActionName, viewModel::confirmContextAction, viewModel::readActionInspection,
         viewModel::stopActionAfterCurrent, viewModel::openActionRecycleBin) { value ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -585,16 +585,16 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             }) { Text("完成当前项后停止") } },
         )
     }
-    FileManagerCopyConfirmation(viewModel.pendingCopy, viewModel::confirmPaste, viewModel::dismissPaste)
-    FileManagerRenameDialog(viewModel.renameState, viewModel::updateRenameName, viewModel::confirmRename, viewModel::dismissRename)
-    FileManagerTransferDetails(
+    if (!viewModel.imageViewerActive) FileManagerCopyConfirmation(viewModel.pendingCopy, viewModel::confirmPaste, viewModel::dismissPaste)
+    if (!viewModel.imageViewerActive) FileManagerRenameDialog(viewModel.renameState, viewModel::updateRenameName, viewModel::confirmRename, viewModel::dismissRename)
+    if (!viewModel.imageViewerActive) FileManagerTransferDetails(
         visible = viewModel.showTransferDetails && viewModel.copyConflict == null,
         state = viewModel.transferState,
         onDismiss = { viewModel.showTransferDetails = false },
         onStop = viewModel::stopTransferAfterCurrent,
         onOpenDestination = viewModel::openTransferDestination,
     )
-    FileManagerCopyConflictDialog(
+    if (!viewModel.imageViewerActive) FileManagerCopyConflictDialog(
         conflict = viewModel.copyConflict,
         destination = viewModel.transferState.destination,
         onResolve = viewModel::resolveTransferConflict,

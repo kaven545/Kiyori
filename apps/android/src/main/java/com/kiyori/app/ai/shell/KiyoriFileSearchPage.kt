@@ -326,7 +326,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     }
     if (foreground) {
         FileManagerContentHost(manager, onBrowser)
-        FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction,
+        if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction,
             manager::updateActionName, manager::confirmContextAction, manager::readActionInspection,
             manager::stopActionAfterCurrent, { manager.dismissAction(); onLocation("/回收站", "recycle") }) { value ->
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("文件信息", value))
@@ -334,16 +334,16 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         transfer?.let { (targets, move) -> CategoryDestinationPicker(snapshot.root, move, { transfer = null }) { destination ->
             manager.prepareCategoryTransfer(targets, destination, move, acrossCategories = true); transfer = null
         } }
-        FileManagerCopyConfirmation(manager.pendingCopy, manager::confirmPaste, manager::dismissPaste)
-        FileManagerTransferDetails(manager.showTransferDetails && manager.copyConflict == null, manager.transferState,
+        if (!manager.imageViewerActive) FileManagerCopyConfirmation(manager.pendingCopy, manager::confirmPaste, manager::dismissPaste)
+        if (!manager.imageViewerActive) FileManagerTransferDetails(manager.showTransferDetails && manager.copyConflict == null, manager.transferState,
             onDismiss = { manager.showTransferDetails = false }, onStop = manager::stopTransferAfterCurrent,
             onOpenDestination = { manager.transferState.destination?.let {
                 manager.showTransferDetails = false
                 onLocation(it.path, it.environment)
             } })
-        FileManagerCopyConflictDialog(manager.copyConflict, manager.transferState.destination, manager::resolveTransferConflict,
+        if (!manager.imageViewerActive) FileManagerCopyConflictDialog(manager.copyConflict, manager.transferState.destination, manager::resolveTransferConflict,
             manager::stopTransferAfterCurrent, manager.transferState.move)
-        FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
+        if (!manager.imageViewerActive) FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
         if (moreOpen) FileContextMenu(
             showMenu = true, onDismissRequest = { moreOpen = false },
             contextMenuFile = selection?.firstOrNull(), fullPath = single?.fullPath ?: "当前搜索结果",

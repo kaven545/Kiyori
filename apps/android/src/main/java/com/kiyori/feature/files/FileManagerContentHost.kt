@@ -2,29 +2,13 @@ package com.kiyori.feature.files
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.WrapText
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.ai.assistance.operit.core.player.*
 import com.ai.assistance.operit.ui.features.player.PlayerActivity
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
-import com.kiyori.feature.chat.webview.workspace.WorkspaceImagePreview
 import com.kiyori.feature.chat.webview.workspace.workspaceMimeTypeForPath
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerOpenKind
@@ -50,7 +34,8 @@ import kotlinx.coroutines.withContext
 
 /** 内容页面只消费文件管理会话；媒体交给唯一 PlayerSession，文档交给共享 DocumentWorkspace。 */
 @Composable
-internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrowserUrl: ((String) -> Unit)? = null) {
+internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrowserUrl: ((String) -> Unit)? = null,
+    imageFiles: List<FileItem> = emptyList()) {
     val context = LocalContext.current
     val request = viewModel.pendingOpen
     val share = viewModel.pendingShare
@@ -80,7 +65,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (failure: Exception) { viewModel.finishShare(failure.message ?: "无法分享，请检查文件、权限及可用应用") }
     }
-    FileContentHost(request, onOpenBrowserUrl, onFinished = viewModel::finishOpen)
+    FileContentHost(request, onOpenBrowserUrl, onFinished = viewModel::finishOpen, imageManager = viewModel, imageFiles = imageFiles)
     viewModel.openError?.let { error ->
         AlertDialog(onDismissRequest = viewModel::dismissOpenError,
             title = { Text("无法打开") }, text = { Text(error) },
@@ -90,7 +75,8 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
 
 @Composable
 internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl: ((String) -> Unit)?,
-    onFinished: (Long, String?) -> Unit, resolveDefault: Boolean = false, onOpenMusic: (() -> Unit)? = null) {
+    onFinished: (Long, String?) -> Unit, resolveDefault: Boolean = false, onOpenMusic: (() -> Unit)? = null,
+    imageManager: FileManagerViewModel? = null, imageFiles: List<FileItem> = emptyList()) {
     val context = LocalContext.current
     var resolved by remember { mutableStateOf<FileManagerOpenRequest?>(null) }
     var choosing by remember { mutableStateOf<FileManagerOpenRequest?>(null) }
@@ -117,7 +103,8 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
     }
     choosing?.let { target -> FileOpenWithDialog(target.name, target.mimeType,
         onDismiss = { choosing = null; onFinished(target.id, null) }, onOpen = { resolved = target.copy(kind = it) }) }
-    var imagePreview by remember { mutableStateOf<Pair<String, Uri>?>(null) }
+    var imagePreview by remember { mutableStateOf<GalleryImage?>(null) }
+    var imageQueue by remember { mutableStateOf<List<GalleryImage>>(emptyList()) }
     LaunchedEffect(resolved) {
         val target = resolved ?: return@LaunchedEffect
         if (target.kind == FileManagerOpenKind.TEXT || target.kind == FileManagerOpenKind.DOCUMENT) {
@@ -137,7 +124,7 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
                     .resolveManagedContentPath(target.path, target.environment ?: "android"))
                 check(file.isFile && file.canRead()) { "文件不存在或没有读取权限" }
                 // 应用内直接交给共享浏览器，保留 file 基址以加载同目录 CSS/图片；不经外部 Intent。
-                if (target.kind == FileManagerOpenKind.BROWSER || target.kind == FileManagerOpenKind.MUSIC) Uri.fromFile(file)
+                if (target.kind in setOf(FileManagerOpenKind.BROWSER, FileManagerOpenKind.MUSIC, FileManagerOpenKind.IMAGE)) Uri.fromFile(file)
                 else FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             }
             when (target.kind) {
@@ -164,7 +151,15 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { PlayerDebugLogBuffer.append(PlayerDebugLogLevel.WARN, "FileContentHost", "无法建立同目录视频队列") }
                 }
-                FileManagerOpenKind.IMAGE -> { imagePreview = target.name to uri }
+                FileManagerOpenKind.IMAGE -> {
+                    val modifiedAt = withContext(Dispatchers.IO) { if (uri.scheme == "file") File(uri.path.orEmpty()).lastModified() else 0L }
+                    imageQueue = imageFiles.filter { fileManagerFileKind(it) == FileManagerFileKind.IMAGE }.mapNotNull { file ->
+                        file.fullPath?.let { path -> GalleryImage(file.displayName, Uri.fromFile(File(path)), FileManagerLocation(path, null), file.lastModified) }
+                    }
+                    imagePreview = GalleryImage(target.name, uri,
+                        if (Uri.parse(target.path).scheme == null) FileManagerLocation(target.path, target.environment)
+                        else if (uri.scheme == "file") FileManagerLocation(uri.path.orEmpty(), null) else null, modifiedAt)
+                }
                 FileManagerOpenKind.SYSTEM -> openFileInOtherApp(context, uri, target.name, target.mimeType ?: workspaceMimeTypeForPath(target.path))
                 FileManagerOpenKind.CHOOSE -> error("请先选择打开方式")
                 FileManagerOpenKind.TEXT, FileManagerOpenKind.DOCUMENT -> error("文档由共享工作台加载")
@@ -176,18 +171,7 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
                 "没有可打开此类型的应用" else failure.message ?: "无法打开文件，请检查文件和读取权限")
         }
     }
-    imagePreview?.let { (name, uri) ->
-        Dialog(onDismissRequest = { imagePreview = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize()) {
-                Column {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { imagePreview = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭图片", tint = MaterialTheme.colorScheme.onSurface) }
-                        Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    WorkspaceImagePreview(fileName = name, previewUri = uri, isSourceLoading = false, errorMessage = null,
-                        modifier = Modifier.weight(1f).fillMaxWidth())
-                }
-            }
-        }
+    imagePreview?.let { initial ->
+        FileManagerImageViewer(initial, imageQueue, imageManager, onDismiss = { imagePreview = null })
     }
 }

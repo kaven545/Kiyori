@@ -5,6 +5,14 @@ import com.kiyori.capability.files.FileManagerCategory
 /** 分类只决定索引投影与展示；打开、权限和写操作仍由原文件管理器负责。 */
 fun FileManagerCategory.accepts(file: FileItem): Boolean = FileManagerCategory.from(file) == this
 
+const val FILE_MANAGER_SMALL_FILE_BYTES = 30L * 1024L
+
+/** 仅隐藏分类中的小图片/文档，保留全索引供实际目录、搜索及快捷入口使用。 */
+fun FileManagerCategory.visibleFiles(files: List<FileItem>, filterSmallFiles: Boolean): List<FileItem> =
+    if (filterSmallFiles && this in setOf(FileManagerCategory.IMAGE, FileManagerCategory.DOCUMENT))
+        files.filter { it.size >= FILE_MANAGER_SMALL_FILE_BYTES }
+    else files
+
 fun FileManagerCategory.Companion.from(file: FileItem): FileManagerCategory? = when (fileManagerFileKind(file)) {
     FileManagerFileKind.IMAGE -> FileManagerCategory.IMAGE
     FileManagerFileKind.VIDEO -> FileManagerCategory.VIDEO

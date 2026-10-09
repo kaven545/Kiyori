@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
@@ -50,6 +51,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -241,6 +246,8 @@ internal fun KiyoriSettingsHomePage(
     }
     KiyoriSettingsTheme {
         val context = LocalContext.current
+        val filePreferences = remember(context) { FileManagerPreferences.getInstance(context) }
+        val fileSettings by filePreferences.state.collectAsState()
         val preferencesManager =
             remember(context) { UserPreferencesManager.getInstance(context.applicationContext) }
         val useSystemTheme by preferencesManager.useSystemTheme.collectAsState(initial = false)
@@ -306,7 +313,7 @@ internal fun KiyoriSettingsHomePage(
             },
             modifier = modifier,
         ) {
-            itemsIndexed(kiyoriSettingsHomeGroups) { _, group ->
+            itemsIndexed(kiyoriSettingsHomeGroups) { groupIndex, group ->
                 KiyoriSettingsHomeGroupCard(
                     entries = group,
                     onOpenAccountConnections = onOpenAccountConnections,
@@ -321,10 +328,36 @@ internal fun KiyoriSettingsHomePage(
                     onOpenAppearanceSettings = onOpenAppearanceSettings,
                     onOpenDataSettings = onOpenDataSettings,
                     onOpenMoreFeatures = onOpenMoreFeatures,
+                    footer = {
+                        if (groupIndex == 1) KiyoriSmallFileFilterRow(fileSettings.filterSmallFiles) { enabled ->
+                            filePreferences.update { it.copy(filterSmallFiles = enabled) }
+                        }
+                    },
                 )
             }
             item { Spacer(modifier = Modifier.height(56.dp)) }
         }
+    }
+}
+
+@Composable
+private fun KiyoriSmallFileFilterRow(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalKiyoriSettingsColors.current
+    val iconColors = com.kiyori.ui.components.kiyoriIconColors(Icons.Outlined.FilterAlt)
+    Box(Modifier.fillMaxWidth().height(0.6.dp).background(colors.divider))
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(34.dp).background(iconColors.container, KiyoriUiShapes.control), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.FilterAlt, null, tint = iconColors.icon, modifier = Modifier.size(17.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
+            Text("过滤小文件", fontSize = 15.5.sp, fontWeight = FontWeight.Medium, color = colors.primaryText)
+            Text("图片、文档分类隐藏小于 30 KB 的文件", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+        }
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }
 
@@ -465,6 +498,7 @@ private fun KiyoriSettingsHomeGroupCard(
     onOpenAppearanceSettings: () -> Unit,
     onOpenDataSettings: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
+    footer: @Composable () -> Unit = {},
 ) {
     KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
@@ -495,6 +529,7 @@ private fun KiyoriSettingsHomeGroupCard(
                 )
             }
         }
+        footer()
     }
 }
 

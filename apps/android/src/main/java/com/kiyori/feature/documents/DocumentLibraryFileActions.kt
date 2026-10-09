@@ -75,7 +75,7 @@ internal fun DocumentLibraryFileActions(workspace: DocumentWorkspace, manager: F
     }
     if (manager == null) return
     FileManagerContentHost(manager, onBrowser)
-    FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction,
+    if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction,
         manager::updateActionName, manager::confirmContextAction, manager::readActionInspection,
         manager::stopActionAfterCurrent, { manager.dismissAction(); onLocation("/回收站", "recycle") }) { value ->
         scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("文件信息", value))) }
@@ -85,15 +85,15 @@ internal fun DocumentLibraryFileActions(workspace: DocumentWorkspace, manager: F
             manager.prepareSourceTransfer(targets, destination, move); transfer = null
         }
     }
-    FileManagerCopyConfirmation(manager.pendingCopy, manager::confirmPaste, manager::dismissPaste)
-    FileManagerTransferDetails(manager.showTransferDetails && manager.copyConflict == null, manager.transferState,
+    if (!manager.imageViewerActive) FileManagerCopyConfirmation(manager.pendingCopy, manager::confirmPaste, manager::dismissPaste)
+    if (!manager.imageViewerActive) FileManagerTransferDetails(manager.showTransferDetails && manager.copyConflict == null, manager.transferState,
         onDismiss = { manager.showTransferDetails = false }, onStop = manager::stopTransferAfterCurrent,
         onOpenDestination = { manager.transferState.destination?.let {
             manager.showTransferDetails = false; onLocation(it.path, it.environment)
         } })
-    FileManagerCopyConflictDialog(manager.copyConflict, manager.transferState.destination, manager::resolveTransferConflict,
+    if (!manager.imageViewerActive) FileManagerCopyConflictDialog(manager.copyConflict, manager.transferState.destination, manager::resolveTransferConflict,
         manager::stopTransferAfterCurrent, manager.transferState.move)
-    FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
+    if (!manager.imageViewerActive) FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
     if (more) FileContextMenu(showMenu = true, onDismissRequest = { more = false },
         contextMenuFile = batch?.files?.firstOrNull(), fullPath = single?.source ?: "当前文档记录",
         environmentLabel = single?.sourceLabel() ?: "文档来源", indexedFiles = true, indexedLabel = "文档",

@@ -4884,12 +4884,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-files",
       "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerContentHost.kt",
-      "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceImagePreview",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-files",
-      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerContentHost.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.workspaceMimeTypeForPath",
       "count": 1
     },
@@ -4938,6 +4932,36 @@
     {
       "owner": "operit-ui--com-kiyori-feature-files",
       "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerContentHost.kt",
+      "import": "com.kiyori.feature.files.viewmodel.FileManagerViewModel",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerImageViewer.kt",
+      "import": "com.kiyori.feature.browser.WebSessionBrowserMenuTone",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerImageViewer.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.workspaceMimeTypeForPath",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerImageViewer.kt",
+      "import": "com.kiyori.feature.files.components.",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerImageViewer.kt",
+      "import": "com.kiyori.feature.files.models.",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/FileManagerImageViewer.kt",
       "import": "com.kiyori.feature.files.viewmodel.FileManagerViewModel",
       "count": 1
     },
@@ -5929,6 +5953,18 @@
       "owner": "operit-ui--com-kiyori-feature-files",
       "path": "apps/android/src/main/java/com/kiyori/feature/files/components/NewFolderDialog.kt",
       "import": "com.kiyori.feature.files.models.fileManagerNameError",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/components/OriginalImageView.kt",
+      "import": "com.kiyori.feature.files.models.ImageViewport",
+      "count": 1
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-files",
+      "path": "apps/android/src/main/java/com/kiyori/feature/files/components/OriginalImageView.kt",
+      "import": "com.kiyori.feature.files.models.imageOrientationMatrix",
       "count": 1
     },
     {
