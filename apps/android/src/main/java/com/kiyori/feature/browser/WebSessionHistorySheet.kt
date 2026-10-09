@@ -131,6 +131,7 @@ internal fun WebSessionHistorySheet(
     removalLabel: String? = null,
     removalMessage: String? = null,
     statusContent: (@Composable () -> Unit)? = null,
+    accentTone: KiyoriSemanticTone? = null,
 ) {
     val context = LocalContext.current
     val linkCopiedMessage = stringResource(R.string.web_session_history_link_copied)
@@ -231,6 +232,7 @@ internal fun WebSessionHistorySheet(
                 },
             leadingIcon = if (title == "收藏") Icons.Filled.Favorite else KiyoriActionIcons.history,
             tone = WebSessionBrowserMenuTone.HISTORY,
+            accentTone = accentTone,
             keepActionsWithTitle = true,
             navigationIcon =
                 if (batchMode) {
@@ -323,6 +325,7 @@ internal fun WebSessionHistorySheet(
                     label = filterLabels[filter] ?: historyFilterLabel(filter),
                     count = if (filter.category == null) entries.size else presentation?.counts?.get(filter.category) ?: 0,
                     selected = selectedFilter == filter,
+                    accentTone = accentTone,
                     onClick = { selectedFilter = filter },
                 )
             }
@@ -376,6 +379,7 @@ internal fun WebSessionHistorySheet(
                         categoryLabel = filters.firstOrNull { it.category == entry.category }?.let(filterLabels::get),
                         batchMode = batchMode,
                         selected = entry.entryKey() in selectedEntryKeys,
+                        accentTone = accentTone,
                         onClick = {
                             if (batchMode) {
                                 val key = entry.entryKey()
@@ -547,27 +551,32 @@ private fun HistoryFilterChip(
     count: Int,
     selected: Boolean,
     onClick: () -> Unit,
+    accentTone: KiyoriSemanticTone? = null,
 ) {
-    val orangeColors = WebSessionBrowserMenuTone.HISTORY.resolveColors()
+    val accentColors = accentTone?.resolveColors()
+    val historyColors = WebSessionBrowserMenuTone.HISTORY.resolveColors()
+    val iconColor = accentColors?.icon ?: historyColors.icon
+    val containerColor = accentColors?.container ?: historyColors.container
+    val contentColor = accentColors?.content ?: historyColors.content
     Surface(
         modifier = Modifier.height(36.dp).clickable(role = Role.Button, onClick = onClick),
         shape = KiyoriUiShapes.control,
         color =
             if (selected) {
-                orangeColors.container
+                containerColor
             } else {
                 MaterialTheme.colorScheme.surface
             },
         border =
             androidx.compose.foundation.BorderStroke(
                 1.dp,
-                if (selected) orangeColors.icon else MaterialTheme.colorScheme.outlineVariant,
+                if (selected) iconColor else MaterialTheme.colorScheme.outlineVariant,
             ),
     ) {
         Box(modifier = Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "$label $count",
-                color = if (selected) orangeColors.content else MaterialTheme.colorScheme.onSurface,
+                color = if (selected) contentColor else MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
@@ -585,6 +594,7 @@ private fun HistoryEntryRow(
     onLongClick: (() -> Unit)?,
     description: String? = null,
     categoryLabel: String? = null,
+    accentTone: KiyoriSemanticTone? = null,
 ) {
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
     Surface(
@@ -678,7 +688,7 @@ private fun HistoryEntryRow(
                         ),
                     tint =
                         if (selected) {
-                            WebSessionBrowserMenuTone.HISTORY.resolveColors().icon
+                            accentTone?.resolveColors()?.icon ?: WebSessionBrowserMenuTone.HISTORY.resolveColors().icon
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },

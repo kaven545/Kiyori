@@ -47,6 +47,7 @@ internal enum class KiyoriIconRole(
     SITE_SETTINGS(Color(0xFFAA7952), Color(0xFFF7F3EF), Color(0xFFE8BC94), Color(0xFF39322B)),
     EXIT(Color(0xFFC95181), Color(0xFFFAEFF4), Color(0xFFF799B8), Color(0xFF3C2C31)),
     SETTINGS(Color(0xFF6B7585), Color(0xFFF0F2F5), Color(0xFFB9C1CD), Color(0xFF333840)),
+    SCANNER(Color(0xFF52935F), Color(0xFFEDF7EF), Color(0xFFA4DCA8), Color(0xFF29382C)),
 }
 
 internal fun resolveKiyoriIconColors(role: KiyoriIconRole, isDark: Boolean): KiyoriSemanticColors =

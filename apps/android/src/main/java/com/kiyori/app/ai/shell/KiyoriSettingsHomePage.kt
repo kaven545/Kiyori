@@ -48,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
+import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -270,9 +274,9 @@ internal fun KiyoriSettingsHomePage(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索设置", KiyoriSettingsHomeIconPalette.BROWSER, onOpenSearch)
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", KiyoriSettingsHomeIconPalette.FILE_MANAGER, onOpenScanner)
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "更新", KiyoriSettingsHomeIconPalette.AD_BLOCKER, {})
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索设置", KiyoriIconRole.BROWSER, onOpenSearch)
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", KiyoriIconRole.SCANNER, onOpenScanner)
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "更新", KiyoriIconRole.HISTORY, {})
                     KiyoriSettingsThemeShortcut(
                         effectiveDarkTheme = effectiveDarkTheme,
                         selectedQuickTheme = selectedQuickTheme,
@@ -424,7 +428,7 @@ private val KiyoriSettingsQuickTheme.icon: ImageVector
 private fun KiyoriSettingsHeaderAction(
     iconResId: Int,
     contentDescription: String,
-    palette: KiyoriSettingsHomeIconPalette,
+    role: KiyoriIconRole,
     onClick: (() -> Unit)? = null,
 ) {
     val interactionModifier =
@@ -440,7 +444,7 @@ private fun KiyoriSettingsHeaderAction(
         Icon(
             painter = painterResource(iconResId),
             contentDescription = contentDescription,
-            tint = palette.resolveSettingsHomeIconColors().icon,
+            tint = resolveKiyoriIconColors(role, MaterialTheme.colorScheme.background.luminance() < 0.5f).icon,
             modifier = Modifier.size(22.dp),
         )
     }

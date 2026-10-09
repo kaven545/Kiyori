@@ -22,6 +22,7 @@ allowed_import_roots = [
   "com.kiyori.runtime.player.MusicWorkspace",
   "com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools",
   "com.kiyori.platform.logging.KiyoriLogger",
+  "com.kiyori.design.theme.KiyoriSemanticTone",
 ]
 forbidden_import_roots = []
 forbid_inherited_runtime = false

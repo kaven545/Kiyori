@@ -267,3 +267,11 @@ Provider、ToolPkg、浏览器/播放器 runtime 或兼容标识。
 - APK：`build/android/app/outputs/apk/debug/app-debug.apk`，623,040,462 bytes；SHA-256 `fdea6819799c62691ddd29921288f0360d08c9ef939141eeee503b5be7e268e5`。
 - 本地证据保留于忽略的 `work/ui-refinement-final-tests.log`、`work/ui-refinement-build-final.log`、`work/ui-architecture-final-pass.json`、`work/ui-apk-final-audit.json`。
 - 后续现场验收：顶栏空白与按钮触控、连续缩放/切后台、OEM 桌面刷新、四抽屉拖动/系统返回/大字体/旋转、真实资料打开与覆盖安装。未操作设备，未启用远端 CI。
+
+### 2026-10-09 配色复调
+
+- 目标：扫一扫图标由橄榄绿调整为浅绿色；收藏抽屉采用红色强调；书签卡片增强蓝紫背景以区别历史。
+- 范围：共享图标色板、设置顶栏、负一屏数据卡与收藏抽屉的颜色接线；维持布局、间距、交互、数据和版本。
+- 方案：扫一扫独立功能色；收藏显式传递红色强调到标题徽标、分类选中和勾选状态，不通过标题猜色；书签只混合现有色板增强渐变。
+- 验证计划：差异审阅、文档检查、串行完整 hybrid Debug 构建和实际 APK 核验；浅/深色现场为 `verification_pending`。沿用本任务提交推送及更新内测附件授权。
+- 实际验证：共享功能色板回归 8 项通过、0 failures/errors/skipped；精确依赖归属 `errors=[]`、正式准备通过、文档 570 文件 0 问题；串行完整 hybrid Debug 构建 `BUILD SUCCESSFUL in 2m 13s`，实际 APK 的身份/签名/73 个 native 库及 16KB/JNI/DEX/辅助包审计通过。证据位于忽略的 `work/ui-color-refinement-build-final.log` 和 `work/ui-color-apk-audit.json`。

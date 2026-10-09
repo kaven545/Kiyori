@@ -19,6 +19,7 @@ import com.kiyori.runtime.player.MusicTrack
 import com.kiyori.runtime.player.MusicWorkspace
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.design.theme.KiyoriSemanticTone
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
@@ -104,6 +105,7 @@ internal fun KiyoriHistoryDrawerHost(
                     onBookmarkMutation = { mutation -> scope.launch { store.applyBookmarkMutation(mutation) } },
                     onDeleteHistory = { _, _ -> }, onDeleteHistoryEntries = ::remove,
                     title = if (favoritesOnly) "收藏" else "历史",
+                    accentTone = if (favoritesOnly) KiyoriSemanticTone.RED else null,
                     filters = if (favoritesOnly) listOf(WebSessionHistoryFilter.ALL, WebSessionHistoryFilter.NOVEL, WebSessionHistoryFilter.MUSIC)
                         else listOf(WebSessionHistoryFilter.ALL, WebSessionHistoryFilter.WEB, WebSessionHistoryFilter.VIDEO, WebSessionHistoryFilter.MUSIC, WebSessionHistoryFilter.NOVEL),
                     filterLabels = mapOf(WebSessionHistoryFilter.NOVEL to "文档"),

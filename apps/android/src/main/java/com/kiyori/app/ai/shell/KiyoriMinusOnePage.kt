@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.disabled
@@ -265,8 +266,11 @@ private fun KiyoriMinusOneDataSection(
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
-                                        colors.container,
-                                        MaterialTheme.colorScheme.surfaceContainerLow,
+                                        if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER)
+                                            lerp(colors.container, colors.icon, 0.12f) else colors.container,
+                                        if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER)
+                                            lerp(MaterialTheme.colorScheme.surfaceContainerLow, colors.container, 0.55f)
+                                        else MaterialTheme.colorScheme.surfaceContainerLow,
                                     ),
                                 ),
                             )

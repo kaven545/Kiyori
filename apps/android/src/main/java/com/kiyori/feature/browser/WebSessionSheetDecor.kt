@@ -75,6 +75,7 @@ internal fun WebSessionDrawerHeader(
     countText: String? = null,
     keepActionsWithTitle: Boolean = false,
     navigationIcon: (@Composable () -> Unit)? = null,
+    accentTone: KiyoriSemanticTone? = null,
     titleActions: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -83,7 +84,15 @@ internal fun WebSessionDrawerHeader(
         val actionsMaxWidth = maxWidth * 0.55f
         val titleContent: @Composable RowScope.() -> Unit = {
             navigationIcon?.invoke()
-            WebSessionBrowserMenuIconBadge(
+            if (accentTone != null) KiyoriSemanticIconBadge(
+                imageVector = leadingIcon,
+                tone = accentTone,
+                toneIsAuthoritative = true,
+                contentDescription = null,
+                containerSize = WEB_SESSION_DRAWER_HEADER_ICON_SIZE_DP.dp,
+                iconSize = 18.dp,
+                shape = KiyoriUiShapes.control,
+            ) else WebSessionBrowserMenuIconBadge(
                 imageVector = leadingIcon,
                 tone = tone,
                 contentDescription = null,
