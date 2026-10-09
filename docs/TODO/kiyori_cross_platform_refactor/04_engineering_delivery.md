@@ -191,4 +191,19 @@ README 本轮变更前说明：
 - 构建及审计报告在忽略的 `work/cross_platform/version1-*`；导出器如实记录起点 HEAD
   与 dirty 状态，本次候选提交包含相同运行时输入，后续文档收尾不更改 APK。
 
-本机验证已完成，候选提交/推送与内测附件更新继续执行；远端结果在交付后补证。
+代码与安装文档提交 `8579763d3f3f40eb77da9e8bb0fd6cd47b0d844b` 已正常推送；
+本轮精确 12 文件审计通过，无凭据/私密配置/产物/链接/gitlink 或大文件混入。
+实际 Git 候选树链接和仓库卫生均 errors=0 / warnings=0，fresh clone PASS；
+推送后 HEAD、origin/main、远端 main 一致，ahead/behind 0/0，terminal 不变且干净。
+
+2026-10-09 远端 Release 核验完成：`v0.1.0-internal` 标题为
+“Kiyori 0.1.0+1 内测（Android hybrid）”，保持 prerelease / 非 draft。
+新 APK 大小和 GitHub 服务端 SHA-256 与上述本机审计一致，同名 `.apk.sha256`
+下载回本机逐字节一致；文案读回与提交前准备稿一致。文案说明版本重置、备份/降级限制、
+本次源码提交、实际验证和设备边界；旧 `app-debug.apk` 已从附件移除，旧包与文案在
+忽略的 work 中保留恢复备份。历史 tag 不移动，自动 Source code 压缩包仍对应旧标签；
+新 APK 的源码使用 Release 明列的本次提交链接。
+
+本次版本重置、构建审计、提交推送与内测附件更新已完成；本页收尾只补证，不改变构建输入，
+最终文档 ref 由本轮私有日记与交付回复核对。整体业务重构仍部分完成；
+真机安装、备份导入/数据恢复、真实网络与远端 CI 保持 `verification_pending`。
