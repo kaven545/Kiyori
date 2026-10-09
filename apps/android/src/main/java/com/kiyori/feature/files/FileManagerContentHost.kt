@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 /** 内容页面只消费文件管理会话；媒体交给唯一 PlayerSession，文档交给共享 DocumentWorkspace。 */
 @Composable
 internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrowserUrl: ((String) -> Unit)? = null,
-    imageFiles: List<FileItem> = emptyList()) {
+    imageFiles: List<FileItem> = emptyList(), imageActions: GallerySourceActions) {
     val context = LocalContext.current
     val request = viewModel.pendingOpen
     val share = viewModel.pendingShare
@@ -65,7 +65,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (failure: Exception) { viewModel.finishShare(failure.message ?: "无法分享，请检查文件、权限及可用应用") }
     }
-    FileContentHost(request, onOpenBrowserUrl, onFinished = viewModel::finishOpen, imageManager = viewModel, imageFiles = imageFiles)
+    FileContentHost(request, onOpenBrowserUrl, onFinished = viewModel::finishOpen, imageManager = viewModel, imageFiles = imageFiles, imageActions = imageActions)
     viewModel.openError?.let { error ->
         AlertDialog(onDismissRequest = viewModel::dismissOpenError,
             title = { Text("无法打开") }, text = { Text(error) },
@@ -76,7 +76,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
 @Composable
 internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl: ((String) -> Unit)?,
     onFinished: (Long, String?) -> Unit, resolveDefault: Boolean = false, onOpenMusic: (() -> Unit)? = null,
-    imageManager: FileManagerViewModel? = null, imageFiles: List<FileItem> = emptyList()) {
+    imageManager: FileManagerViewModel? = null, imageFiles: List<FileItem> = emptyList(), imageActions: GallerySourceActions? = null) {
     val context = LocalContext.current
     var resolved by remember { mutableStateOf<FileManagerOpenRequest?>(null) }
     var choosing by remember { mutableStateOf<FileManagerOpenRequest?>(null) }
@@ -154,7 +154,7 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
                 FileManagerOpenKind.IMAGE -> {
                     val modifiedAt = withContext(Dispatchers.IO) { if (uri.scheme == "file") File(uri.path.orEmpty()).lastModified() else 0L }
                     imageQueue = imageFiles.filter { fileManagerFileKind(it) == FileManagerFileKind.IMAGE }.mapNotNull { file ->
-                        file.fullPath?.let { path -> GalleryImage(file.displayName, Uri.fromFile(File(path)), FileManagerLocation(path, null), file.lastModified) }
+                        file.fullPath?.let { path -> GalleryImage(file.displayName, Uri.fromFile(File(path)), FileManagerLocation(path, null), file.lastModified, file.size) }
                     }
                     imagePreview = GalleryImage(target.name, uri,
                         if (Uri.parse(target.path).scheme == null) FileManagerLocation(target.path, target.environment)
@@ -172,6 +172,6 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
         }
     }
     imagePreview?.let { initial ->
-        FileManagerImageViewer(initial, imageQueue, imageManager, onDismiss = { imagePreview = null })
+        FileManagerImageViewer(initial, imageQueue, imageManager, imageActions, onDismiss = { imagePreview = null })
     }
 }

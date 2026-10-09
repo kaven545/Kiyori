@@ -11,6 +11,7 @@ import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.files.CategoryDestinationPicker
 import com.kiyori.feature.files.FileManagerContentHost
+import com.kiyori.feature.files.GallerySourceActions
 import com.kiyori.feature.files.components.*
 import com.kiyori.feature.files.components.FileContextMenu
 import com.kiyori.feature.files.components.FileManagerActionDialog
@@ -74,7 +75,10 @@ internal fun DocumentLibraryFileActions(workspace: DocumentWorkspace, manager: F
         ))
     }
     if (manager == null) return
-    FileManagerContentHost(manager, onBrowser)
+    FileManagerContentHost(manager, onBrowser, imageActions = GallerySourceActions(
+        settings = onSettings, tools = { toolbox = true }, selectAll = ::selectAll,
+        invertSelection = { onSelect(records.map { it.recordKey() }.toSet() - chosen.map { it.recordKey() }.toSet()) },
+    ))
     if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction,
         manager::updateActionName, manager::confirmContextAction, manager::readActionInspection,
         manager::stopActionAfterCurrent, { manager.dismissAction(); onLocation("/回收站", "recycle") }) { value ->

@@ -6,6 +6,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageViewportTest {
+    @Test fun `small images expand to screen edge without cropping in either orientation`() {
+        for ((w, h) in listOf(120 to 80, 80 to 120, 80 to 80, 1 to 1)) {
+            val state = ImageViewport().apply { resize(1080, 2400); setImage(w, h) }
+            val displayedWidth = w * state.scale
+            val displayedHeight = h * state.scale
+            assertTrue(displayedWidth <= 1080.01f && displayedHeight <= 2400.01f)
+            assertTrue(kotlin.math.abs(displayedWidth - 1080) < .01f || kotlin.math.abs(displayedHeight - 2400) < .01f)
+            assertEquals((1080 - displayedWidth) / 2, state.x, .01f)
+            assertEquals((2400 - displayedHeight) / 2, state.y, .01f)
+            state.transform(.001f, 540f, 1200f)
+            assertTrue(state.fitted)
+        }
+    }
     @Test fun `all EXIF orientations map corners to a positive canvas with correct handedness`() {
         val expectedTopLeft = listOf(0f to 0f, 400f to 0f, 400f to 300f, 0f to 300f,
             0f to 0f, 300f to 0f, 300f to 400f, 0f to 400f)

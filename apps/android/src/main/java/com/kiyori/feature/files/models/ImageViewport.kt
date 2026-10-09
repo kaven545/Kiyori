@@ -13,7 +13,7 @@ internal class ImageViewport {
     var x = 0f; private set
     var y = 0f; private set
     val fit get() = if (imageWidth > 0 && imageHeight > 0 && width > 0 && height > 0)
-        min(width / imageWidth, height / imageHeight).coerceAtMost(1f) else 1f
+        min(width / imageWidth, height / imageHeight) else 1f
     val fitted get() = scale <= fit * 1.001f
     fun setImage(w: Int, h: Int) { imageWidth = w.toFloat(); imageHeight = h.toFloat(); reset() }
     fun resize(w: Int, h: Int) { width = w.toFloat(); height = h.toFloat(); reset() }

@@ -434,6 +434,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
     },
     "LocalKiyoriSettingsColors": {
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",

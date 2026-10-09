@@ -508,7 +508,10 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     } }
     // 工作台复用同一文件会话；后台页不能重复消费分享请求或再挂一组操作弹窗。
     if (com.kiyori.feature.documents.DocumentWorkspace.getInstance(context).visible) return
-    FileManagerContentHost(viewModel, onOpenBrowserUrl)
+    FileManagerContentHost(viewModel, onOpenBrowserUrl, imageActions = GallerySourceActions(
+        settings = onOpenSettings, tools = { showToolbox = true },
+        selectAll = viewModel::selectAll, invertSelection = viewModel::invertSelection,
+    ))
     pendingStorageRemoval?.let { entry ->
         AlertDialog(onDismissRequest = { if (!removingStorage) pendingStorageRemoval = null }, title = { Text("移除${entry.title}？") },
             text = { Text("仅移除此存储入口或收藏记录，不删除文件。${if (entry.bookmarkUri != null) "此应用会释放对应的目录授权。" else ""}") },

@@ -23,7 +23,8 @@ import kotlin.math.floor
 /** 区域解码只保留适屏底图和当前可见区域；放大到100%时请求源像素，不放大缩略图冒充原图。 */
 internal class OriginalImageView(context: Context) : View(context) {
     var onTap: () -> Unit = {}
-    var onPage: (Int) -> Unit = {}
+    val fitted get() = viewport.fitted
+    fun resetZoom() { viewport.reset(); changed() }
     var onState: (Boolean, String?) -> Unit = { _, _ -> }
     private val viewport = ImageViewport()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -36,15 +37,11 @@ internal class OriginalImageView(context: Context) : View(context) {
     private var detailRect = Rect()
     private var drawable: Drawable? = null
     private var identity: String? = null
-    private var downX = 0f
-    private var downY = 0f
-    private var transformed = false
     private var gesturesEnabled = true
     private var detailDirty = false
     private var revision = 0
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            transformed = true
             viewport.transform(detector.scaleFactor, detector.focusX, detector.focusY)
             changed(); return true
         }
@@ -53,11 +50,10 @@ internal class OriginalImageView(context: Context) : View(context) {
         override fun onDown(e: MotionEvent) = true
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean { performClick(); return true }
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            viewport.doubleTap(e.x, e.y); transformed = true; changed(); return true
+            viewport.doubleTap(e.x, e.y); changed(); return true
         }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
             if (!scaleDetector.isInProgress && !viewport.fitted) {
-                transformed = true
                 viewport.transform(1f, 0f, 0f, -distanceX, -distanceY); changed()
             }
             return true
@@ -124,16 +120,13 @@ internal class OriginalImageView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!gesturesEnabled) return true
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            downX = event.x; downY = event.y; transformed = false
+            parent?.requestDisallowInterceptTouchEvent(!viewport.fitted)
         }
-        if (event.pointerCount > 1) transformed = true
+        if (event.pointerCount > 1) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
         scaleDetector.onTouchEvent(event); gestureDetector.onTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            val dx = event.x - downX; val dy = event.y - downY
-            if (event.actionMasked == MotionEvent.ACTION_UP && !transformed && viewport.fitted &&
-                kotlin.math.abs(dx) > 64 * resources.displayMetrics.density && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) {
-                onPage(if (dx < 0) 1 else -1)
-            }
             if (detailDirty) requestDetail()
         }
         return true
@@ -190,7 +183,7 @@ internal class OriginalImageView(context: Context) : View(context) {
         canvas.restore()
     }
     override fun verifyDrawable(who: Drawable) = who === drawable || super.verifyDrawable(who)
-    fun release() { scope.cancel(); releaseSource() }
+    fun release() { onTap = {}; onState = { _, _ -> }; scope.cancel(); releaseSource() }
     private fun releaseSource() {
         val old = source; source = null
         // 释放与 decodeRegion 同锁，不允许切图时回收正在解码的 decoder。

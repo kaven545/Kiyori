@@ -37,6 +37,7 @@ import com.kiyori.feature.chat.webview.workspace.editor.EDITOR_QUICK_SYMBOLS
 import com.kiyori.feature.chat.webview.workspace.editor.EditorInteractionState
 import com.kiyori.feature.chat.webview.workspace.editor.NativeCodeEditor
 import com.kiyori.feature.files.FileManagerContentHost
+import com.kiyori.feature.files.GallerySourceActions
 import com.kiyori.feature.files.models.FileManagerLocation
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -521,7 +522,8 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         dismissButton = { TextButton(onClick = { voiceSetup = false }) { Text("暂不设置") } })
     if (info) DocumentInformationDialog(document) { info = false }
     if (goToLine) DocumentGoToLineDialog(document, interaction.cursorLine, { offset -> editor?.selectRange(offset, offset) }) { goToLine = false }
-    fileManager?.let { FileManagerContentHost(it, onOpenWebLink) }
+    fileManager?.let { FileManagerContentHost(it, onOpenWebLink,
+        imageActions = GallerySourceActions(settings = onSettings)) }
     pendingLink?.let { target ->
         val problem = remember(target) { runCatching { documentWebLink(target) }.exceptionOrNull()?.message }
         AlertDialog(onDismissRequest = { pendingLink = null }, title = { Text("打开文档中的链接") }, text = {

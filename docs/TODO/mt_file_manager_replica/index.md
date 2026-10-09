@@ -1,5 +1,20 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-10-09 图片查看器主题与连续翻页补充
+
+状态：实现、定向测试与完整 Debug 验证完成；设备 `verification_pending`。基线 `main@cb2cc8a6addad115c10242a681bc9283dd0d1fe9`，起点干净，沿用本任务提交推送授权。
+
+- 目标：工具栏跟随日夜主题、时间右侧显示大小、双图拼接拖动翻页、所有图片默认等比占满屏幕一边、复用长按文件的四行完整更多抽屉。
+- 方案：复用分类主题与 `FileContextMenu`；三个原图视口只保留当前和相邻两张，平移坐标连续，松手后完成或退回当前页；放大和多指手势由图片视口独占。
+- 范围：图库、原图视口/翻页容器、来源导航回调及相关测试/文档；不改图片文件、文件索引、Flutter、依赖或设备状态。
+- 风险：缩放与翻页争抢、边界回弹、相邻图片资源释放、切图元数据、嵌套菜单和来源导航；使用几何与 Android 视图事件测试、完整 Debug 与 APK 核验。设备主题、画质、触摸和 TalkBack 仍单列验收。
+- 阶段：主题/元数据与共享抽屉 → 相邻视口及手势 → 定向回归和 Debug → 精确提交推送。回滚使用本轮独立提交，不涉及存储迁移。
+- 验证：`ImageViewportTest` 5 项与 `OriginalImagePagerTest` 3 项通过；后者实际派发 Android 视图触摸事件，覆盖双图边界衔接、纵向/禁用手势与进入页复用/远端页释放。两个 M-05A1 架构契约测试通过。
+- 激活 Android 工具链后串行执行 `:app:testDebugUnitTest --tests 'com.kiyori.feature.files.ImageViewportTest' --tests 'com.kiyori.feature.files.OriginalImagePagerTest' :app:assembleDebug --no-daemon --console=plain`，最终 245 tasks 成功；文档 570 文件零问题、正式准备与差异检查通过。
+- 精确登记四条图库依赖并移除旧 MIME helper 依赖；补齐上次设置页 `LocalKiyoriSettingsColors` 消费者及正向夹具。最终全量架构检查仅剩原有 `ARCH041`（`KiyoriHistoryDrawerHost` 的 `KiyoriSemanticTone`），不放宽规则或修改无关快照。
+- 实际 APK 的身份、运行时、V2 签名、16 KB ZIP 对齐与配套 APK 审计通过；包路径仍为 `build/android/app/outputs/apk/debug/app-debug.apk`。未安装或操作设备；真实主题、连续滑动/多指触控、原图画质及 TalkBack 待设备验收。
+  本轮最终包 623,039,249 bytes，SHA-256 `73dc14eda9fb20d4d330481613ac6a378b587ade5bc1eb71f431dc6523b57780`。
+
 ## 2026-10-09 小文件过滤与原图图库
 
 状态：实现、自动回归和完整 Debug APK 验证完成；设备 `verification_pending`。

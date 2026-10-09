@@ -80,6 +80,7 @@ fun FileContextMenu(
     // 分类视图复用完整菜单几何；未接入的操作必须禁用，不能把索引相对路径交给目录操作。
     indexedFiles: Boolean = false,
     indexedLabel: String = "分类",
+    toolsEnabled: Boolean = true,
 ) {
     if (!showMenu) return
     val hasItem = contextMenuFile != null && selectionCount > 0
@@ -109,7 +110,7 @@ fun FileContextMenu(
         MenuAction("解压", Icons.Outlined.Unarchive, KiyoriIconRole.UPLOAD, !writing && localActions && hasItem && allArchives, onExtract),
         MenuAction("分享", Icons.Outlined.Share, KiyoriIconRole.LINK, !writing && localActions && hasItem, onShare),
         MenuAction("属性", Icons.Outlined.Info, KiyoriIconRole.STORAGE, !writing && hasItem && (localActions || recycleBin), onProperties),
-        MenuAction("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.TOOLS, true, onTools),
+        MenuAction("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.TOOLS, toolsEnabled, onTools),
         MenuAction(if (allSelected) "全不选" else "全选", Icons.Outlined.SelectAll, KiyoriIconRole.SECURITY, canSelect, if (allSelected) onClearSelection else onSelectAll),
         MenuAction("反选", Icons.Outlined.FlipToBack, KiyoriIconRole.AUTOMATION, canSelect, onInvertSelection),
         MenuAction("打开方式", Icons.AutoMirrored.Outlined.OpenInNew, KiyoriIconRole.BROWSER, singleItem && !writing && localActions && !contextMenuFile.isDirectory, onOpen),

@@ -332,7 +332,11 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
             { manager.showTransferDetails = true }, manager::removeTaskRecord,
             { location -> manager.navigateToPath(location.path, location.environment); manager.showCategoryLocation() }) }
         if (!manager.imageViewerActive) FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
-        FileManagerContentHost(manager, imageFiles = projection?.files.orEmpty())
+        FileManagerContentHost(manager, imageFiles = projection?.files.orEmpty(), imageActions = GallerySourceActions(
+            settings = onSettings, tools = { showToolbox = true },
+            selectAll = { catalog.select(catalog.matchingFiles(directory)) },
+            invertSelection = { catalog.invert(catalog.matchingFiles(directory)) },
+        ))
         }
     }
 }

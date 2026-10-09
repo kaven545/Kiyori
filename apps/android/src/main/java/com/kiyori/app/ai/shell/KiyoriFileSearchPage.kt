@@ -54,6 +54,7 @@ import com.kiyori.feature.documents.documentSearchFiles
 import com.kiyori.feature.files.CategoryCatalogItem
 import com.kiyori.feature.files.CategoryDestinationPicker
 import com.kiyori.feature.files.FileManagerContentHost
+import com.kiyori.feature.files.GallerySourceActions
 import com.kiyori.feature.files.components.*
 import com.kiyori.feature.files.components.FileContextMenu
 import com.kiyori.feature.files.components.FileManagerActionDialog
@@ -325,7 +326,10 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (selecting) KiyoriBottomBarGeometry.contentHeight.dp else 0.dp))
     }
     if (foreground) {
-        FileManagerContentHost(manager, onBrowser)
+        FileManagerContentHost(manager, onBrowser, imageActions = GallerySourceActions(
+            settings = onSettings, tools = { showToolbox = true },
+            selectAll = ::selectAll, invertSelection = { selected = files.mapTo(linkedSetOf()) { it.name } - selected },
+        ))
         if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction,
             manager::updateActionName, manager::confirmContextAction, manager::readActionInspection,
             manager::stopActionAfterCurrent, { manager.dismissAction(); onLocation("/回收站", "recycle") }) { value ->
