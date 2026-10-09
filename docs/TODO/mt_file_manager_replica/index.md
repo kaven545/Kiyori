@@ -1,5 +1,19 @@
 # Kiyori 内置文件管理器开发
 
+## 2026-10-09 图片切换闪烁与分类快捷页拉链
+
+- 目标：左右切换保持已解码图片连续呈现；六类文件与下载、相机等快捷页直接复用文件管理器右侧拉链。
+- 基线：干净 `main@689c19302590c7cb70ddc706dccdb4161ea43d1d`；用户授权本轮全部提交推送。
+- 计划：修正适屏解码与透明合成、复用网格滚动状态 → 回归与文档 → 串行 Debug 构建 → 精确清单提交和远端核验。
+- 范围：`OriginalImageView/Pager`、`ImageViewport`、分类网格、共享拉链与定向测试；不改文件内容、索引 owner、依赖或设备状态。回滚使用新提交。
+- 实现：底图等待实际视口后按统一采样规则解码，不再固定 1024 像素再叠加细节；适屏不重复解码，进入页不重置，透明细节区域与底图互斥绘制，过期视口结果不发布。原拉链接受列表或网格状态，保持 48dp 双箭头、靠右、700ms 延迟/180ms 淡出和合并拖动请求。
+- 风险与验收：透明 PNG/WebP、大小图片、连续翻页和缩放回退；网格、单列、文件夹混排、首尾拖动与筛选后位置。原图像素绘制和导航/偏好由定向回归验证，真实手势和 GPU 呈现保持 `verification_pending`。
+- 验证：9 套件 63 项全部通过（0 失败/错误/跳过）；`testDebugUnitTest` 定向覆盖原图视图/采样、拉链几何、工具目录/偏好、设置导航/搜索和文档宿主。透明像素用真实 PNG 与 native Canvas 验证；Robolectric 区域 decoder 仅生成空 bitmap，不能代替设备解码。最终定向回归和 `:app:assembleDebug --no-daemon --console=plain` 串行成功，245 tasks、2m42s。工具箱同轮范围见[产品壳专项](../kiyori_product_shell/index.md#2026-10-09-工具箱默认分组与文档设置入口整理)。
+
+- 产物：`build/android/app/outputs/apk/debug/app-debug.apk`，623,039,249 bytes，SHA-256 `48674af506d4dfc7175ae15311010e61fb6f100444af17115634eddfdc104733`。独立 `audit_android.py` 核验身份、运行时、V2 签名、ELF/ZIP 16 KB 对齐与辅助 APK；`com.kiyori / 0.1.0 / 1`。未安装或操作设备。
+- 文档 570 文件零问题、正式准备与差异检查通过；架构本轮增量通过，完整检查仅保留基线已有 `ARCH041`（`KiyoriHistoryDrawerHost` 的 `KiyoriSemanticTone` 消费者快照遗漏）。只更新经审阅的 Shell 路由/迁移哈希、删除的导入及采样依赖，不放宽规则。
+- 交付：本轮全部代码、测试与文档形成独立提交，提交后核验新鲜克隆、固定子模块及远端 `main`；真实 GPU 切图、连续触摸、网格/单列拖柄与大字体仍为 `verification_pending`。
+
 ## 2026-10-09 图片查看器主题与连续翻页补充
 
 状态：实现、定向测试与完整 Debug 验证完成；设备 `verification_pending`。基线 `main@cb2cc8a6addad115c10242a681bc9283dd0d1fe9`，起点干净，沿用本任务提交推送授权。

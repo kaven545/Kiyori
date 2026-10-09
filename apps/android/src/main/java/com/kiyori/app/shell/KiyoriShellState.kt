@@ -572,7 +572,7 @@ internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
         },
         fileManagerParentSettings = (values.getOrNull(15) as? String)?.takeIf { it.isNotBlank() }?.let { id ->
             KiyoriSettingsNavigationState(id, KiyoriSettingsOrigin.valueOf(values[16] as String),
-                (values[17] as String).split(ROUTE_SEPARATOR).map(KiyoriSettingsRoute::valueOf),
+                restoreSettingsRoutes(values[17] as String),
                 KiyoriSettingsPresentation.valueOf(values[18] as String))
         },
         isAiDrawerOpen = values[3] as Boolean,
@@ -591,10 +591,7 @@ internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
                 ?.let { sessionId ->
                     val origin = KiyoriSettingsOrigin.valueOf(values[10] as String)
                     val routes =
-                        (values[11] as String)
-                            .split(ROUTE_SEPARATOR)
-                            .filter(String::isNotEmpty)
-                            .map(KiyoriSettingsRoute::valueOf)
+                        restoreSettingsRoutes(values[11] as String)
                     KiyoriSettingsNavigationState(
                         sessionId = sessionId,
                         origin = origin,
@@ -604,6 +601,10 @@ internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
                     )
                 },
     )
+
+/** 已移除的全局文档设置仅从旧导航栈中退出，其他未知路由仍必须显式报错。 */
+private fun restoreSettingsRoutes(saved: String): List<KiyoriSettingsRoute> = saved.split(ROUTE_SEPARATOR)
+    .filter { it.isNotEmpty() && it != "DOCUMENT_WORKBENCH" }.map(KiyoriSettingsRoute::valueOf)
 
 internal val KiyoriShellStateSaver =
     listSaver<KiyoriShellState, Any>(

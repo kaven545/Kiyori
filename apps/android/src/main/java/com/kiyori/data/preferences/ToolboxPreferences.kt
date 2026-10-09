@@ -21,7 +21,7 @@ import kotlinx.serialization.json.Json
 
 private val Context.toolboxDataStore by preferencesDataStore(name = "kiyori_toolbox")
 
-internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "toolbox.text_to_speech", "toolbox.speech_to_text", "toolbox.terminal")
+internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "kiyori.music")
 
 internal data class ToolboxDisplayPreferences(
     val favorites: List<String> = defaultToolboxFavorites,

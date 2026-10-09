@@ -4,7 +4,6 @@ com.kiyori.feature.about.screens.KiyoriOpenSourceLicensesPage
 com.kiyori.feature.agreement.screens.KiyoriLegalDocument
 com.kiyori.feature.agreement.screens.KiyoriLegalDocumentScreen
 com.kiyori.feature.agreement.screens.KiyoriLegalDocumentsScreen
-com.kiyori.feature.documents.DocumentSettingsScreen
 com.kiyori.feature.documents.DocumentWorkbenchHost
 com.kiyori.feature.documents.DocumentWorkspace
 com.kiyori.feature.toolbox.KiyoriMusicMinimizedIndicator

@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriSettingsSearchTest {
+    @Test fun `removed global document settings cannot be reached through search`() {
+        val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
+        assertTrue(catalog.none { it.id == "toolbox.documents" || it.id.startsWith("documents.") })
+        assertTrue(searchKiyoriSettings(catalog, "文档工作台").isEmpty())
+    }
     @Test fun `catalog covers existing directories and all targets are real settings pages`() {
         val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
         assertEquals(catalog.size, catalog.map { it.id }.distinct().size)

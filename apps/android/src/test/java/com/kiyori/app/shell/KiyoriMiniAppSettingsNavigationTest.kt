@@ -8,20 +8,16 @@ class KiyoriMiniAppSettingsNavigationTest {
     @Test fun `mini app preferences return through app settings to the original home`() {
         val home = KiyoriShellState().selectPrimary(PrimaryDestination.MINI_APP_HOME)
         val settings = home.openSettings(KiyoriSettingsOrigin.MINI_APP_HOME, KiyoriSettingsRoute.MINI_APPS)
-        val document = settings.openSettingsRoute(KiyoriSettingsRoute.DOCUMENT_WORKBENCH)
-        assertEquals(PrimaryDestination.MINI_APP_HOME, document.primaryDestination)
-        assertEquals(KiyoriSettingsPresentation.SOURCE_OVERLAY, document.settingsNavigation?.presentation)
-        assertEquals(0f, resolveKiyoriBottomBarAlpha(document, true, 0f))
-        assertEquals(settings, document.handleBack().state)
+        assertEquals(PrimaryDestination.MINI_APP_HOME, settings.primaryDestination)
+        assertEquals(KiyoriSettingsPresentation.SOURCE_OVERLAY, settings.settingsNavigation?.presentation)
+        assertEquals(0f, resolveKiyoriBottomBarAlpha(settings, true, 0f))
         assertEquals(home, settings.handleBack().state)
         assertEquals(PrimaryDestination.SOFTWARE_HOME, home.handleBack().state.primaryDestination)
     }
 
-    @Test fun `global settings keep their root when leaving document preferences`() {
+    @Test fun `global settings keep their root when leaving toolbox preferences`() {
         val home = KiyoriShellState().selectPrimary(PrimaryDestination.SETTINGS_HOME)
         val settings = home.openSettingsRoute(KiyoriSettingsRoute.MINI_APPS)
-        val document = settings.openSettingsRoute(KiyoriSettingsRoute.DOCUMENT_WORKBENCH)
-        assertEquals(settings, document.closeSettingsRoute())
         assertEquals(home, settings.closeSettingsRoute())
         assertTrue(isKiyoriBottomNavigationSettingsHome(home))
     }
@@ -32,10 +28,9 @@ class KiyoriMiniAppSettingsNavigationTest {
                 KiyoriShellState().showSoftwareHomePage(SoftwareHomePage.AI_HOME)
             else KiyoriShellState().selectPrimary(PrimaryDestination.BROWSER_HOME)
             val home = source.openSettings(origin)
-            val document = home.openSettingsRoute(KiyoriSettingsRoute.MINI_APPS)
-                .openSettingsRoute(KiyoriSettingsRoute.DOCUMENT_WORKBENCH)
-            assertEquals(home, document.closeSettingsRoute().closeSettingsRoute())
-            assertEquals(source, document.closeSettingsRoute().closeSettingsRoute().closeSettingsRoute())
+            val toolbox = home.openSettingsRoute(KiyoriSettingsRoute.MINI_APPS)
+            assertEquals(home, toolbox.closeSettingsRoute())
+            assertEquals(source, toolbox.closeSettingsRoute().closeSettingsRoute())
         }
     }
 
@@ -51,9 +46,19 @@ class KiyoriMiniAppSettingsNavigationTest {
     @Test fun `mini app settings restoration preserves origin and switching destination clears it`() {
         val settings = KiyoriShellState().selectPrimary(PrimaryDestination.MINI_APP_HOME)
             .openSettings(KiyoriSettingsOrigin.MINI_APP_HOME, KiyoriSettingsRoute.MINI_APPS)
-            .openSettingsRoute(KiyoriSettingsRoute.DOCUMENT_WORKBENCH)
         assertEquals(settings, settings.showSettingsOperitRoute().restoreSettingsAfterOperitRoute())
         assertEquals(settings, settings.suspendSettingsForBrowserWorkspace().restoreSettingsFromBrowserWorkspace())
         assertNull(settings.selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME).settingsNavigation)
+    }
+
+    @Test fun `saved removed document route returns to toolbox without losing origin`() {
+        val settings = KiyoriShellState().selectPrimary(PrimaryDestination.MINI_APP_HOME)
+            .openSettings(KiyoriSettingsOrigin.MINI_APP_HOME, KiyoriSettingsRoute.MINI_APPS)
+        val saved = settings.toKiyoriShellSaveableValues().toMutableList()
+        val routes = saved[11] as String
+        saved[11] = routes.replace("MINI_APPS", "MINI_APPS${routes.substringAfter("HOME").substringBefore("MINI_APPS")}DOCUMENT_WORKBENCH")
+        assertEquals(settings, restoreKiyoriShellState(saved))
+        saved[15] = saved[9]; saved[16] = saved[10]; saved[17] = saved[11]; saved[18] = saved[12]
+        assertEquals(settings.settingsNavigation, restoreKiyoriShellState(saved).fileManagerParentSettings)
     }
 }

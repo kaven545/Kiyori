@@ -53,7 +53,9 @@ internal class OriginalImagePager(context: Context) : FrameLayout(context) {
             old.forEach { removeView(it.view); it.view.release() }
             val changed = current != page
             current = page; awaitingPage = false; offset = 0f
-            if (changed) slots[1]?.view?.resetZoom()
+            // 进入页已经按视口预载；重置它会在落页时再次触发区域解码。
+            // 只将离开的页恢复适屏，供反向翻页继续复用同一份已解码图像。
+            if (changed) listOfNotNull(slots[0], slots[2]).forEach { if (!it.view.fitted) it.view.resetZoom() }
             placePages()
         }
         slots.forEach { it?.view?.bind(it.page.uri, it.page.name, gestures) }

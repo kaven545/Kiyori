@@ -2,12 +2,18 @@ package com.kiyori.feature.files
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
 import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
 import org.robolectric.RuntimeEnvironment
 import com.kiyori.feature.files.components.OriginalImagePage
 import com.kiyori.feature.files.components.OriginalImagePager
+import com.kiyori.feature.files.components.OriginalImageView
+import com.kiyori.feature.files.models.ImageViewport
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -15,11 +21,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.Shadows.shadowOf
+import java.time.Duration
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OriginalImagePagerTest {
     @Before fun initializeHostFileSystems() {
         val thread = Thread.currentThread()
@@ -71,9 +81,55 @@ class OriginalImagePagerTest {
     @Test fun `turning a page reuses the decoded incoming view and releases distant page`() = withPager { pager, pages ->
         val incoming = pager.getChildAt(2)
         val outgoing = pager.getChildAt(0)
+        val revision = OriginalImageView::class.java.getDeclaredField("revision").apply { isAccessible = true }
+        val before = revision.get(incoming)
         pager.bind(pages[1], pages[2], pages[3], true)
         assertEquals(3, pager.childCount)
         assertEquals(0f, incoming.translationX, .01f)
         assertNull(outgoing.parent)
+        assertEquals(before, revision.get(incoming))
+    }
+
+    @Test fun `fit frame and zoom detail keep transparent pixels at the same brightness`() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(context.cacheDir, "transparent-large.png")
+        val input = Bitmap.createBitmap(2400, 2400, Bitmap.Config.ARGB_8888)
+        input.eraseColor(Color.argb(128, 255, 0, 0))
+        file.outputStream().use { input.compress(Bitmap.CompressFormat.PNG, 100, it) }; input.recycle()
+        val view = OriginalImageView(context)
+        fun field(name: String) = OriginalImageView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(view)
+        fun awaitReady(condition: () -> Boolean) {
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (!condition() && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40)); Thread.sleep(10)
+            }
+            assertTrue("Timed out waiting for image decode", condition())
+        }
+        fun red(): Int {
+            val frame = Bitmap.createBitmap(1260, 1260, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(frame); canvas.drawColor(Color.BLACK); view.draw(canvas)
+            return Color.red(frame.getPixel(630, 630)).also { frame.recycle() }
+        }
+        try {
+            view.layout(0, 0, 1260, 1260)
+            view.bind(Uri.fromFile(file), file.name, true)
+            awaitReady { field("preview") != null }
+            assertEquals(1, field("previewSample"))
+            assertNull(field("detail"))
+            // Robolectric的区域解码shadow只生成空Bitmap；用真实PNG解码像素验证生产onDraw，
+            // 不把主机shadow当作设备BitmapRegionDecoder。采样参数与异步状态仍走生产路径。
+            OriginalImageView::class.java.getDeclaredField("preview").apply { isAccessible = true }
+                .set(view, BitmapFactory.decodeFile(file.path))
+            val fittedRed = red()
+            assertEquals(128, fittedRed)
+            (field("viewport") as ImageViewport).doubleTap(630f, 630f)
+            OriginalImageView::class.java.getDeclaredMethod("changed").apply { isAccessible = true }.invoke(view)
+            awaitReady { field("detail") != null }
+            (field("detail") as Bitmap).eraseColor(Color.argb(128, 255, 0, 0))
+            assertTrue(kotlin.math.abs(fittedRed - red()) <= 1)
+            view.resetZoom()
+            assertNull(field("detail"))
+            assertTrue(kotlin.math.abs(fittedRed - red()) <= 1)
+        } finally { view.release() }
     }
 }

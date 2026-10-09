@@ -2,10 +2,23 @@ package com.kiyori.feature.files
 
 import com.kiyori.feature.files.models.ImageViewport
 import com.kiyori.feature.files.models.imageOrientationMatrix
+import com.kiyori.feature.files.models.imageSampleSize
 import org.junit.Assert.*
 import org.junit.Test
 
 class ImageViewportTest {
+    @Test fun `fit preview covers screen pixels for large small and panoramic photos`() {
+        for ((w, h) in listOf(8000 to 6000, 4000 to 3000, 3000 to 4000, 120 to 80, 500 to 30000)) {
+            val state = ImageViewport().apply { resize(1260, 2800); setImage(w, h) }
+            val sample = imageSampleSize(state.fit)
+            assertTrue(sample == 1 || sample * state.fit <= 1f)
+            assertTrue(sample * 2f * state.fit > 1f)
+            if (state.fit <= 1f) {
+                assertTrue(w.toFloat() / sample >= w * state.fit)
+                assertTrue(h.toFloat() / sample >= h * state.fit)
+            }
+        }
+    }
     @Test fun `small images expand to screen edge without cropping in either orientation`() {
         for ((w, h) in listOf(120 to 80, 80 to 120, 80 to 80, 1 to 1)) {
             val state = ImageViewport().apply { resize(1080, 2400); setImage(w, h) }

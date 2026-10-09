@@ -250,6 +250,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                 }
                             }
                         }
+                        FileManagerScrollIndicator(gridState, Modifier.fillMaxSize())
                     }
                 }
                 if (manager.transferState.running || manager.actionState?.running == true)

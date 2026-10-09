@@ -3,8 +3,10 @@ package com.kiyori.feature.files.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -18,6 +20,21 @@ import kotlinx.coroutines.delay
 /** 拖柄只投影原列表的位置；合并快速拖动请求，避免积压协程造成松手后继续滚动。 */
 @Composable
 internal fun FileManagerScrollIndicator(listState: LazyListState, modifier: Modifier = Modifier) {
+    FileManagerScrollIndicator(listState, { listState.scrollToItem(it) },
+        { listState.layoutInfo.totalItemsCount }, modifier)
+}
+
+/** 分类和快捷访问即使显示单列也使用网格；两种状态共用同一个拉链及滚动协议。 */
+@Composable
+internal fun FileManagerScrollIndicator(gridState: LazyGridState, modifier: Modifier = Modifier) {
+    FileManagerScrollIndicator(gridState, { gridState.scrollToItem(it) },
+        { gridState.layoutInfo.totalItemsCount }, modifier)
+}
+
+@Composable
+private fun FileManagerScrollIndicator(listState: ScrollableState, scrollToItem: suspend (Int) -> Unit,
+    itemCount: () -> Int, modifier: Modifier,
+) {
     var dragging by remember(listState) { mutableStateOf(false) }
     var visible by remember(listState) { mutableStateOf(false) }
     LaunchedEffect(listState.isScrollInProgress, dragging) {
@@ -34,8 +51,8 @@ internal fun FileManagerScrollIndicator(listState: LazyListState, modifier: Modi
         for (fraction in requests) {
             val indicator = listState.scrollIndicatorState ?: continue
             when {
-                fraction <= 0f -> listState.scrollToItem(0)
-                fraction >= 1f -> listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                fraction <= 0f -> scrollToItem(0)
+                fraction >= 1f -> scrollToItem((itemCount() - 1).coerceAtLeast(0))
                 else -> listState.scrollBy(fraction * (indicator.contentSize.toFloat() - indicator.viewportSize).coerceAtLeast(0f) - indicator.scrollOffset)
             }
         }

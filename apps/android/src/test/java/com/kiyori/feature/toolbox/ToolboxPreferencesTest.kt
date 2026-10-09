@@ -78,6 +78,7 @@ class ToolboxPreferencesTest {
     }
 
     @Test fun `explicitly empty favorites do not reset to defaults`() = runBlocking {
+        assertEquals(listOf("kiyori.document_workbench", "kiyori.music"), preferences.data.first().favorites)
         assertEquals(defaultToolboxFavorites, preferences.data.first().favorites)
         preferences.updateFavorites { emptyList() }
         preferences.updateCategoryOrder("CONTENT") { listOf("a") }
@@ -158,11 +159,24 @@ class ToolboxPreferencesTest {
             assertEquals(original, preferences.data.first())
         }
         rejected { preferences.createGroup("ｐｄｆ") }
-        rejected { preferences.createGroup("内容处理") }
+        rejected { preferences.createGroup("影音阅读") }
         rejected { preferences.createGroup(" ") }
         rejected { preferences.deleteGroup("CONTENT") }
         rejected { preferences.moveToolsToGroup(setOf("a"), "missing", emptyList()) }
         rejected { preferences.updateGroupOrder { it + it.first() } }
+    }
+
+    @Test fun `new built in group names never invalidate saved custom groups or favorites`() = runBlocking {
+        store.edit {
+            it[stringPreferencesKey("layout_v1")] = """{"groups":[{"id":"custom:reading","title":"影音阅读"},{"id":"custom:text","title":"文本处理"}],"assignments":{"toolbox.text_to_speech":"custom:text"}}"""
+            it[stringPreferencesKey("favorites")] = """["toolbox.terminal","toolbox.text_to_speech"]"""
+        }
+        val restored = preferences.data.first()
+        assertEquals(listOf("toolbox.terminal", "toolbox.text_to_speech"), restored.favorites)
+        assertEquals("custom:text", restored.layout.assignments["toolbox.text_to_speech"])
+        assertEquals(2, restored.layout.groups.size)
+        preferences.renameGroup("custom:text", "我的文本")
+        assertEquals("我的文本", preferences.data.first().layout.groups.last().title)
     }
 
     @Test fun `concurrent duplicate group creation commits only one stable identity`() = runBlocking {

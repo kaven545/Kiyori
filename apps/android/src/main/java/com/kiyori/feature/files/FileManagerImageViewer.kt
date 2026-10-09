@@ -64,8 +64,8 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
     var position by rememberSaveable(initial.uri.toString()) { mutableIntStateOf(images.indexOfFirst { it.uri == initial.uri }.coerceAtLeast(0)) }
     val current = images[position]
     var chrome by rememberSaveable { mutableStateOf(true) }
-    var loading by remember(current) { mutableStateOf(true) }
-    var error by remember(current) { mutableStateOf<String?>(null) }
+    // 加载提示只消费视口回报；切页不能先重置为loading，否则已预载图片也会闪一次进度圈。
+    var imageState by remember { mutableStateOf<Triple<Uri, Boolean, String?>?>(null) }
     var more by remember { mutableStateOf(false) }
     var transfer by remember { mutableStateOf<Boolean?>(null) }
     var openWith by remember { mutableStateOf(false) }
@@ -161,12 +161,14 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
                 AndroidView(factory = { OriginalImagePager(it) }, onRelease = { it.release() }, modifier = Modifier.fillMaxSize(), update = { image ->
                     image.onTap = { chrome = !chrome }
                     image.onPage = { delta -> if (!writing && !actionOpen) position = (position + delta).coerceIn(images.indices) }
-                    image.onState = { busy, failure -> loading = busy; error = failure }
+                    image.onState = { busy, failure -> imageState = Triple(current.uri, busy, failure) }
                     fun GalleryImage.page() = OriginalImagePage(uri, name)
                     image.bind(images.getOrNull(position - 1)?.page(), current.page(), images.getOrNull(position + 1)?.page(), !writing && !actionOpen)
                 })
-                if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp), color = Color.White)
-                error?.let { Text(it, Modifier.align(Alignment.Center).padding(32.dp), color = Color.White) }
+                imageState?.takeIf { it.first == current.uri }?.let { (_, loading, error) ->
+                    if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp), color = Color.White)
+                    error?.let { Text(it, Modifier.align(Alignment.Center).padding(32.dp), color = Color.White) }
+                }
                 AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
                     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))

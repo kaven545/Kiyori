@@ -16,9 +16,11 @@ import coil.request.SuccessResult
 import coil.size.Size
 import com.kiyori.feature.files.models.ImageViewport
 import com.kiyori.feature.files.models.imageOrientationMatrix
+import com.kiyori.feature.files.models.imageSampleSize
 import kotlinx.coroutines.*
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.coroutines.resume
 
 /** 区域解码只保留适屏底图和当前可见区域；放大到100%时请求源像素，不放大缩略图冒充原图。 */
 internal class OriginalImageView(context: Context) : View(context) {
@@ -33,6 +35,7 @@ internal class OriginalImageView(context: Context) : View(context) {
     private var detailJob: Job? = null
     private var source: RegionSource? = null
     private var preview: Bitmap? = null
+    private var previewSample = 1
     private var detail: Bitmap? = null
     private var detailRect = Rect()
     private var drawable: Drawable? = null
@@ -84,9 +87,13 @@ internal class OriginalImageView(context: Context) : View(context) {
                 if (uri.scheme !in setOf("http", "https") && !animatedWebp && extension in setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "avif")) {
                     withContext(Dispatchers.IO) { opened = RegionSource.open(context, uri) }
                     val ready = checkNotNull(opened)
-                    withContext(Dispatchers.IO) { pendingBitmap = ready.preview() }
+                    awaitViewport()
+                    val fit = minOf(width.toFloat() / ready.width, height.toFloat() / ready.height)
+                    // 直接生成适屏清晰度，避免每次进入先显示1024底图再换成另一采样层。
+                    withContext(Dispatchers.IO) { pendingBitmap = ready.preview(fit) }
                     ensureActive()
                     source = ready; opened = null; preview = pendingBitmap; pendingBitmap = null
+                    previewSample = imageSampleSize(fit)
                     viewport.setImage(ready.width, ready.height)
                     changed()
                 } else {
@@ -132,10 +139,31 @@ internal class OriginalImageView(context: Context) : View(context) {
         return true
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { viewport.resize(w, h); changed() }
+    private suspend fun awaitViewport() {
+        if (width > 0 && height > 0) return
+        suspendCancellableCoroutine { continuation ->
+            val listener = object : OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, left: Int, top: Int, right: Int, bottom: Int,
+                    oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int) {
+                    if (right > left && bottom > top) {
+                        removeOnLayoutChangeListener(this)
+                        continuation.resume(Unit)
+                    }
+                }
+            }
+            addOnLayoutChangeListener(listener)
+            continuation.invokeOnCancellation { removeOnLayoutChangeListener(listener) }
+        }
+    }
     private fun changed() { revision++; invalidate(); detailDirty = true; requestDetail() }
     private fun requestDetail() {
         val current = source ?: return
         if (width == 0 || height == 0) return
+        // 适屏底图已经覆盖所需像素；仅放大时解码细节，回到适屏即移除细节层。
+        if (viewport.fitted && imageSampleSize(viewport.scale) >= previewSample) {
+            detail = null; detailDirty = false
+            return
+        }
         // 手势期间合并解码：正在处理的区域允许完成，下一帧再追到最新视口。
         if (detailJob?.isActive == true) return
         val ticket = revision
@@ -152,7 +180,7 @@ internal class OriginalImageView(context: Context) : View(context) {
                 ensureActive()
                 val result = checkNotNull(pending)
                 // 已提交给硬件 Canvas 的位图可能仍被 RenderThread 引用，交给 GC，不能主动 recycle。
-                if (source === current) { detail = result.first; detailRect = result.second; invalidate() }
+                if (source === current && revision == ticket) { detail = result.first; detailRect = result.second; invalidate() }
                 else result.first.recycle()
                 pending = null
             } catch (cancelled: CancellationException) { throw cancelled
@@ -176,7 +204,11 @@ internal class OriginalImageView(context: Context) : View(context) {
         canvas.save(); canvas.translate(viewport.x, viewport.y); canvas.scale(viewport.scale, viewport.scale)
         source?.let { src ->
             canvas.concat(src.matrix)
+            canvas.save()
+            // 细节区域替换底图而不是叠加，否则透明PNG/WebP会在细节到达时突然变深。
+            if (detail != null) canvas.clipOutRect(detailRect)
             preview?.let { canvas.drawBitmap(it, null, Rect(0, 0, src.rawWidth, src.rawHeight), paint) }
+            canvas.restore()
             detail?.let { canvas.drawBitmap(it, null, detailRect, paint) }
         }
         drawable?.let { it.setBounds(0, 0, viewport.imageWidth.toInt(), viewport.imageHeight.toInt()); it.draw(canvas) }
@@ -201,18 +233,15 @@ private class RegionSource(private val decoder: BitmapRegionDecoder, orientation
     }
     val width = if (orientation in 5..8) rawHeight else rawWidth
     val height = if (orientation in 5..8) rawWidth else rawHeight
-    @Synchronized fun preview(): Bitmap {
-        var sample = 1
-        while (maxOf(rawWidth, rawHeight) / sample > 1024) sample *= 2
-        return checkNotNull(decoder.decodeRegion(Rect(0, 0, rawWidth, rawHeight), options(sample)))
+    @Synchronized fun preview(scale: Float): Bitmap {
+        return checkNotNull(decoder.decodeRegion(Rect(0, 0, rawWidth, rawHeight), options(imageSampleSize(scale))))
     }
     @Synchronized fun decode(visible: RectF, scale: Float): Pair<Bitmap, Rect> {
         check(!decoder.isRecycled)
         val inverse = Matrix(); check(matrix.invert(inverse)); inverse.mapRect(visible)
         val rect = Rect(floor(visible.left).toInt().coerceIn(0, rawWidth - 1), floor(visible.top).toInt().coerceIn(0, rawHeight - 1),
             ceil(visible.right).toInt().coerceIn(1, rawWidth), ceil(visible.bottom).toInt().coerceIn(1, rawHeight))
-        var sample = 1
-        while (sample * 2f * scale <= 1f) sample *= 2
+        val sample = imageSampleSize(scale)
         // 对齐采样网格，避免平移时边缘像素相位跳动。
         rect.left = rect.left / sample * sample; rect.top = rect.top / sample * sample
         return checkNotNull(decoder.decodeRegion(rect, options(sample))) to rect

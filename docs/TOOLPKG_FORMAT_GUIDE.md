@@ -214,7 +214,7 @@ windows_control.toolpkg (ZIP 压缩包)
 | `main` | string | 是 | ToolPkg 主入口脚本路径（相对于 ZIP 根目录），用于执行注册函数 |
 | `display_name` | LocalizedText | 否 | 包的显示名称，支持多语言 |
 | `description` | LocalizedText | 否 | 包的描述信息，支持多语言 |
-| `category` | string | 否 | 插件用途分类；省略或空白显示“未分类”。建议使用 `content`、`ai`、`development`、`device`，分别对应工具箱的内容处理、AI 助手、开发调试、设备管理 |
+| `category` | string | 否 | 插件用途分类；省略或空白显示“未分类”。建议使用 `content`、`text`、`ai`、`development`、`device`，分别对应工具箱的影音阅读、文本处理、AI 助手、开发调试、设备管理；旧中文“内容处理”仍按 `content` 解析 |
 | `logo` | string | 否 | 指向 `resources[].key` 的包内图片资源；支持 SVG、PNG、JPEG、WebP |
 | `subpackages` | array | 否 | 子包列表，每个子包是一个独立的工具集 |
 | `resources` | array | 否 | 资源文件列表，可以是任意类型的文件 |

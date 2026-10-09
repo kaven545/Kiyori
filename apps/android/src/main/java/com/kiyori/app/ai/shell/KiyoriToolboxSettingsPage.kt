@@ -3,7 +3,6 @@ package com.kiyori.app.ai.shell
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -21,7 +20,7 @@ import com.kiyori.feature.toolbox.rememberToolboxPreferences
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun KiyoriToolboxSettingsPage(onBack: () -> Unit, onOpenDocumentSettings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun KiyoriToolboxSettingsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val preferences = rememberToolboxPreferences()
     val tools = rememberToolboxCatalog()
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -43,13 +42,6 @@ internal fun KiyoriToolboxSettingsPage(onBack: () -> Unit, onOpenDocumentSetting
                 KiyoriSettingsRow(title = "管理分组", description = "新建、重命名、排序与批量移动工具",
                     kind = KiyoriSettingsRowKind.NAVIGATION, enabled = preferences.value != null && !preferences.saving,
                     onClick = { groups = true })
-            }
-        }
-        item {
-            KiyoriSettingsGroupSection("工具偏好", "") {
-                KiyoriSettingsRow(title = "文档工作台", description = "阅读显示、文本编辑与记录管理",
-                    kind = KiyoriSettingsRowKind.NAVIGATION, icon = Icons.Outlined.Description,
-                    iconTone = KiyoriSemanticTone.BLUE, onClick = onOpenDocumentSettings)
             }
         }
         item { Spacer(Modifier.navigationBarsPadding().height(24.dp)) }

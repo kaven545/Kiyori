@@ -11,6 +11,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolboxCatalogTest {
+    @Test fun `initial groups separate reading media text and development with short tool names`() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.text_to_speech"), entry("toolbox.speech_to_text"), entry("toolbox.html_packager")))
+        assertEquals(listOf("文档", "音乐"), tools.take(2).map { it.title })
+        assertTrue(tools[0].matches("文档工作台"))
+        assertTrue(tools[1].matches("音乐播放器"))
+        assertEquals(listOf("影音阅读", "文本处理", "AI 助手", "开发调试", "设备管理", "未分组"),
+            ToolboxLayout().orderedGroups().map { it.title })
+        assertEquals(listOf("toolbox.text_to_speech", "toolbox.speech_to_text"),
+            orderedToolboxGroup(tools, "TEXT", ToolboxDisplayPreferences()).map { it.id })
+        assertEquals(listOf("toolbox.html_packager"), orderedToolboxGroup(tools, "DEVELOPMENT", ToolboxDisplayPreferences()).map { it.id })
+    }
     @Test fun bilibiliLibraryIsSearchableContentTool() {
         val item = buildToolboxCatalog(listOf(entry("toolbox.bilibili"))).single { it.id == "toolbox.bilibili" }
         assertEquals(ToolboxCategory.CONTENT, item.category)

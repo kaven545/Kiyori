@@ -119,9 +119,6 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     addEntry("files.open", "按格式设置默认打开方式", "设置 › 文件管理器", "文件格式、默认应用与每次询问", page(KiyoriSettingsRoute.FILE_MANAGER))
     addEntry("account.bilibili", "哔哩哔哩账号", "设置 › 我的账号", "登录、Cookie 与浏览器导入", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "B站 Bilibili")
     addEntry("account.github", "GitHub 账号", "设置 › 我的账号", "连接或退出 GitHub", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS))
-    addEntry("toolbox.documents", "文档工作台", "设置 › 工具箱", "文档显示与阅读偏好", page(KiyoriSettingsRoute.DOCUMENT_WORKBENCH), "TXT EPUB PDF Word PPT Excel 字号 行距 翻页")
-    listOf("正文字号", "行距", "正文宽度", "编辑字号", "自动换行", "显示行号", "快捷符号栏", "清除最近记录", "草稿与保存", "格式与能力", "AI 文档处理")
-        .forEachIndexed { index, title -> addEntry("documents.$index", title, "设置 › 工具箱 › 文档工作台", "打开文档显示与阅读设置", page(KiyoriSettingsRoute.DOCUMENT_WORKBENCH)) }
     listOf("自动匹配在线歌曲", "资料匹配平台", "播放音质", "播放模式", "音量", "播放速度", "封面旋转", "显示歌词翻译",
         "歌词对齐方式", "允许通过拖拽歌词调整播放进度", "保持屏幕常亮", "歌词字号", "歌词时间偏移", "点击歌曲播放整个列表",
         "显示歌曲封面", "显示歌曲来源", "显示专辑名称", "显示歌曲时长", "显示搜索历史", "清空搜索历史", "清空播放历史")

@@ -73,7 +73,6 @@ import com.kiyori.feature.about.screens.KiyoriOpenSourceLicensesPage
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocument
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocumentScreen
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocumentsScreen
-import com.kiyori.feature.documents.DocumentSettingsScreen
 import com.kiyori.feature.documents.DocumentWorkbenchHost
 import com.kiyori.feature.documents.DocumentWorkspace
 import com.kiyori.feature.files.FileManagerScreen
@@ -713,15 +712,6 @@ internal fun KiyoriAppShell(
                         KiyoriSettingsRoute.MINI_APPS ->
                             KiyoriToolboxSettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
-                                onOpenDocumentSettings = {
-                                    onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.DOCUMENT_WORKBENCH))
-                                },
-                            )
-                        KiyoriSettingsRoute.DOCUMENT_WORKBENCH ->
-                            DocumentSettingsScreen(
-                                workspace = DocumentWorkspace.getInstance(catalogContext),
-                                onBack = { onStateChange(state.closeSettingsRoute()) },
-                                modifier = Modifier.fillMaxSize(),
                             )
                         KiyoriSettingsRoute.MORE_FEATURES ->
                             KiyoriMoreFeaturesSettingsPage(

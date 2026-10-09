@@ -3,6 +3,14 @@ package com.kiyori.feature.files.models
 import kotlin.math.max
 import kotlin.math.min
 
+/** 最大二次幂采样仍须覆盖目标像素；预览和放大区域使用相同采样网格。 */
+internal fun imageSampleSize(scale: Float): Int {
+    require(scale.isFinite() && scale > 0f)
+    var sample = 1
+    while (sample <= Int.MAX_VALUE / 2 && sample * 2f * scale <= 1f) sample *= 2
+    return sample
+}
+
 /** 所有坐标都使用方向校正后的原图像素，1f 表示一个源像素对应一个屏幕像素。 */
 internal class ImageViewport {
     var imageWidth = 0f; private set

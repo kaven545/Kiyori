@@ -15,7 +15,7 @@ internal const val MUSIC_TOOL_ID = "kiyori.music"
 internal const val TOOLBOX_FAVORITES_GROUP = "favorites"
 
 internal enum class ToolboxCategory {
-    CONTENT, AI, DEVELOPMENT, DEVICE, EXTENSION;
+    CONTENT, TEXT, AI, DEVELOPMENT, DEVICE, EXTENSION;
     val title: String get() = defaultToolboxGroups.first { it.id == name }.title
 }
 
@@ -36,10 +36,10 @@ internal data class ToolboxItem(
 private data class ToolPresentation(val title: String, val category: ToolboxCategory, val keywords: String = "")
 private val presentations = mapOf(
     "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载"),
-    "toolbox.text_to_speech" to ToolPresentation("文本转语音", ToolboxCategory.CONTENT, "朗读 TTS"),
-    "toolbox.speech_to_text" to ToolPresentation("语音转文字", ToolboxCategory.CONTENT, "转录 听写 STT"),
+    "toolbox.text_to_speech" to ToolPresentation("文本转语音", ToolboxCategory.TEXT, "朗读 TTS"),
+    "toolbox.speech_to_text" to ToolPresentation("语音转文字", ToolboxCategory.TEXT, "转录 听写 STT"),
     "toolbox.ffmpeg_toolbox" to ToolPresentation("音视频处理", ToolboxCategory.CONTENT, "FFmpeg 视频转换 音频转换 剪辑"),
-    "toolbox.html_packager" to ToolPresentation("HTML 打包", ToolboxCategory.CONTENT, "网页"),
+    "toolbox.html_packager" to ToolPresentation("HTML 打包", ToolboxCategory.DEVELOPMENT, "网页"),
     "toolbox.default_assistant_guide" to ToolPresentation("默认助手设置", ToolboxCategory.AI),
     "toolbox.token_config" to ToolPresentation("API 密钥", ToolboxCategory.AI, "获取密钥 模型配置"),
     "toolbox.auto_glm_one_click" to ToolPresentation("AutoGLM 配置", ToolboxCategory.AI, "手机自动化"),
@@ -57,10 +57,10 @@ private val presentations = mapOf(
 
 /** 注册目录是可用工具的唯一来源；文档入口委托 Shell 现有 Workspace，不构造第二条运行时路由。 */
 internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> =
-    listOf(ToolboxItem(DOCUMENT_TOOL_ID, "文档工作台", "办公预览、文本编辑与阅读", Icons.Outlined.Description,
-        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 电子书 文档"),
-        ToolboxItem(MUSIC_TOOL_ID, "音乐播放器", "本地音乐、直链播放与队列", Icons.Outlined.MusicNote,
-            ToolboxCategory.CONTENT, keywords = "音乐 播放 音频 music")) +
+    listOf(ToolboxItem(DOCUMENT_TOOL_ID, "文档", "办公预览、文本编辑与阅读", Icons.Outlined.Description,
+        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 电子书 文档工作台"),
+        ToolboxItem(MUSIC_TOOL_ID, "音乐", "本地音乐、直链播放与队列", Icons.Outlined.MusicNote,
+            ToolboxCategory.CONTENT, keywords = "音乐播放器 播放 音频 music")) +
         entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID) }
             .distinctBy { it.entryId }.map { entry ->
                 val presentation = presentations[entry.entryId]
@@ -70,7 +70,8 @@ internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<Toolb
 
 /** 仅接受明确的用途声明；未知标签不猜测归属，也不自动创建用户分组。 */
 internal fun declaredToolboxCategory(category: String): ToolboxCategory = when (category.trim().lowercase(Locale.ROOT)) {
-    "content", "内容处理" -> ToolboxCategory.CONTENT
+    "content", "内容处理", "影音阅读" -> ToolboxCategory.CONTENT
+    "text", "文本处理" -> ToolboxCategory.TEXT
     "ai", "ai 助手" -> ToolboxCategory.AI
     "development", "开发调试" -> ToolboxCategory.DEVELOPMENT
     "device", "设备管理" -> ToolboxCategory.DEVICE
