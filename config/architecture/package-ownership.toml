@@ -13,6 +13,25 @@ forbid_inherited_runtime = true
 # Current source ownership; exact inherited cross-layer edges are frozen separately.
 
 [[ownership]]
+id = "kiyori-code-scanner"
+path = "apps/android/src/main/java/com/kiyori/feature/scanner/**"
+owner = "kiyori-code-scanner"
+sync_zone = "C"
+phase = "settings-search-scanner"
+allowed_import_roots = [
+  "com.kiyori.feature.scanner",
+  "com.kiyori.platform.logging",
+  "com.kiyori.runtime.browser.browser.WebSessionHistoryStore",
+  "com.kiyori.runtime.browser.browser.WebSessionSearchEngine",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.data",
+  "com.kiyori.integration",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
 id = "bundled-androidx-compose-compat"
 path = "apps/android/src/main/java/androidx/compose/foundation/internal/**"
 owner = "vendored-compatibility"

@@ -36,3 +36,7 @@ com.kiyori.design.theme.KiyoriBrowserTheme
 com.kiyori.design.theme.KiyoriSettingsTheme
 com.kiyori.integration.ai.onboarding.KiyoriOnboardingScreen
 com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage
+com.kiyori.app.ai.shell.KiyoriSettingsSearchPage
+com.kiyori.app.ai.shell.KiyoriSettingsSearchTarget
+com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
+com.kiyori.feature.scanner.KiyoriCodeScannerPage

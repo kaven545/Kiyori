@@ -58,6 +58,7 @@ import com.kiyori.capability.browser.presentation.KiyoriBrowserExitPresentation
 import com.kiyori.capability.browser.presentation.KiyoriBrowserSearchSource
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
+import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.feature.browser.appshell.KiyoriBrowserHome
 import com.kiyori.feature.documents.DocumentWorkspace
@@ -1012,6 +1013,9 @@ fun KiyoriApp(
                     )
                 },
                 onOpenBrowserWorkspace = ::openBrowserWorkspaceFromSettings,
+                onOpenSearchSettingsDetail = { detail ->
+                    openKiyoriSettingsRoot(screen = resolveKiyoriSettingsSearchDetail(detail), rootId = "search")
+                },
                 onSubmitWebSearch = ::submitWebSearch,
                 onRequestExit = {
                     val now = System.currentTimeMillis()
@@ -1124,4 +1128,31 @@ fun KiyoriApp(
         }
 
     }
+}
+
+internal fun resolveKiyoriSettingsSearchDetail(detail: KiyoriSettingsDetail): Screen = when (detail) {
+    KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS -> Screen.AccountConnectionsSettings
+    KiyoriSettingsDetail.SETTINGS -> Screen.Settings
+    KiyoriSettingsDetail.APPEARANCE_SETTINGS -> Screen.AppearanceSettings
+    KiyoriSettingsDetail.DATA_MANAGEMENT_SETTINGS -> Screen.DataManagementSettings
+    KiyoriSettingsDetail.MODEL_CONFIG -> Screen.ModelConfig
+    KiyoriSettingsDetail.FUNCTIONAL_CONFIG -> Screen.FunctionalConfig
+    KiyoriSettingsDetail.MODEL_PROMPTS_SETTINGS -> Screen.ModelPromptsSettings
+    KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS -> Screen.UserPreferencesSettings
+    KiyoriSettingsDetail.AVATAR_SETTINGS -> Screen.AvatarSettings
+    KiyoriSettingsDetail.WAIFU_MODE_SETTINGS -> Screen.WaifuModeSettings
+    KiyoriSettingsDetail.TEXT_TO_SPEECH_SETTINGS -> Screen.TextToSpeechSettings
+    KiyoriSettingsDetail.SPEECH_TO_TEXT_SETTINGS -> Screen.SpeechToTextSettings
+    KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS -> Screen.VoiceWakeupSettings
+    KiyoriSettingsDetail.CONTEXT_SUMMARY_SETTINGS -> Screen.ContextSummarySettings
+    KiyoriSettingsDetail.TOOL_PERMISSION -> Screen.ToolPermission
+    KiyoriSettingsDetail.TOKEN_USAGE_STATISTICS -> Screen.TokenUsageStatistics
+    KiyoriSettingsDetail.EXTERNAL_HTTP_CHAT_SETTINGS -> Screen.ExternalHttpChatSettings
+    KiyoriSettingsDetail.ARTIFACT_STORAGE_SETTINGS -> Screen.ArtifactStorageSettings
+    KiyoriSettingsDetail.LANGUAGE_SETTINGS -> Screen.LanguageSettings
+    KiyoriSettingsDetail.THEME_SETTINGS -> Screen.ThemeSettings
+    KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS -> Screen.GlobalDisplaySettings
+    KiyoriSettingsDetail.LAYOUT_ADJUSTMENT_SETTINGS -> Screen.LayoutAdjustmentSettings
+    KiyoriSettingsDetail.CHAT_BACKUP_SETTINGS -> Screen.ChatBackupSettings
+    KiyoriSettingsDetail.CHAT_HISTORY_SETTINGS -> Screen.ChatHistorySettings
 }

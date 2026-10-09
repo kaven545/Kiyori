@@ -401,6 +401,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
         "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
         "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt",
         "apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt",
         "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
@@ -703,7 +704,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 12
+M05B_KIYORI_CONSUMER_COUNT = 14
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -9322,6 +9323,10 @@ def check_m05b_platform_logging(
                 and not relative_path.startswith(
                     "apps/android/src/main/java/com/kiyori/platform/"
                 )
+                and relative_path not in {
+                    "apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
+                }
                 and relative_path != M03_APPLICATION_PATH
                 for relative_path in consumer_entries
             )

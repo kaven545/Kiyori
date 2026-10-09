@@ -1288,6 +1288,10 @@ dependencies {
     implementation(libs.mlkit.text.devanagari)
     
     implementation(libs.zxing.core)
+    // 扫码只增加相机预览与生命周期，识别复用已内置的离线 ZXing。
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
     
     // diff
     implementation(libs.java.diff.utils)

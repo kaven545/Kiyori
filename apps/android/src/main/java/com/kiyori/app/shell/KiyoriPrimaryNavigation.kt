@@ -133,6 +133,8 @@ internal fun KiyoriPrimaryRootPage(
     destination: PrimaryDestination,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenSettingsSearch: () -> Unit,
+    onOpenSettingsScanner: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
     onOpenAdBlockSettings: () -> Unit,
     onOpenDocumentWorkbench: () -> Unit,
@@ -196,6 +198,8 @@ internal fun KiyoriPrimaryRootPage(
         }
         PrimaryDestination.SETTINGS_HOME -> {
             KiyoriSettingsHomePage(
+                onOpenSearch = onOpenSettingsSearch,
+                onOpenScanner = onOpenSettingsScanner,
                 onOpenAccountConnections = onOpenAccountConnections,
                 onOpenAiAssistant = onOpenAiAssistant,
                 onOpenMiniAppSettings = onOpenMiniAppSettings,

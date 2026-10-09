@@ -2309,6 +2309,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
                 "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
                 "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt",
                 "apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt",
                 "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
@@ -3669,6 +3670,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt',
             'apps/android/src/main/java/com/kiyori/platform/network/KiyoriMihomoRuntime.kt',
             'apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyConfigStore.kt',
+            'apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt',
+            'apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (

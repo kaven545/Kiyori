@@ -215,6 +215,8 @@ internal val kiyoriSettingsHomeGroups =
 
 @Composable
 internal fun KiyoriSettingsHomePage(
+    onOpenSearch: () -> Unit,
+    onOpenScanner: () -> Unit,
     onOpenAccountConnections: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onOpenMiniAppSettings: () -> Unit,
@@ -268,9 +270,9 @@ internal fun KiyoriSettingsHomePage(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索")
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫描")
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "刷新")
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索设置", onOpenSearch)
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", onOpenScanner)
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "更新", {})
                     KiyoriSettingsThemeShortcut(
                         effectiveDarkTheme = effectiveDarkTheme,
                         selectedQuickTheme = selectedQuickTheme,

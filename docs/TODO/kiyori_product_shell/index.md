@@ -10,6 +10,19 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 
 ## 当前进度
 
+### 2026-10-09 设置全屏搜索与扫码
+
+- 目标：接通设置首页第一搜索与第二扫码入口，搜索某个设置并进入原页面；扫码支持完整全屏交互与共享浏览器接线。第三更新入口保留空点击，原图标顺序、尺寸和间距保留。
+- 基线与授权：实现从干净 `main@7411a0cf89e0dc5ef460338c188e95db12ae6182` 开始，初始不提交、不推送；用户在 2026-10-09 收尾时明确授权本任务全部提交推送至 `origin/main`。不发布、不操作设备；回滚按本轮独立提交处理，不涉及偏好或数据迁移。
+- 阶段计划：核对现有设置/浏览器所有权与全屏搜索模式；实施目录投影、原路由与页面；实现相机/相册离线识别、权限与结果交互；行为测试、架构/文档检查及串行完整 Debug APK 验证。
+- 实现：设置导航新增 `SEARCH` / `SCANNER`，全屏搜索复用 `KiyoriSearchTopBar` / `KiyoriSearchField`，设置条目由现有目录投影。扫码引入 CameraX 1.6.2 的 camera2/lifecycle/view，复用 ZXing 3.5.3；新依赖仅负责相机兼容、对焦、缩放和生命周期，不新增在线识别或浏览器 owner。
+- 设计来源：当前原生全屏网页/文件搜索与共享顶栏为页面参考；扫码参照 Android 官方 CameraX 生命周期与图像分析方案，使用取景遮罩、对焦、缩放、灯光、相册及结果确认模式。官方资料核对日期为 2026-10-09；来源为 [CameraX 稳定版](https://developer.android.com/jetpack/androidx/releases/camera)及[图像分析](https://developer.android.com/media/camera/camerax/analyze)。
+- 风险与现场验收：不同设备后置相机、权限拒绝/撤销、暗光/反光/细小条码、相册大图、横屏/大字体、灯光/缩放、返回与浏览器来源均保持 `verification_pending`。相机初始化失败可重试，识别正文不写日志，非网页协议不执行。
+- 本地验证（2026-10-09，Asia/Shanghai）：加载 `tools/cross_platform/activate.ps1 -Platform Android` 后，`:app:testDebugUnitTest` 定向执行设置目录、搜索排序、设置会话返回、扫码识别与网址安全的 5 个 suite，共 44 项，0 失败、错误或跳过。完整 `check_architecture_boundaries.py --repository .`、主题与日志边界 4 项正反测试、`check_formal_readiness.py --repository . --require-main` 通过。首次未加载受管环境的 Gradle 入口因未发现 JDK 27 停止，随后已由上述成功验证闭合。
+- 最终构建与产物（2026-10-09，Asia/Shanghai）：串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（40s，239 项任务），单启动器、脚本代理和播放器打包检查通过。标准 Debug APK 生成时间为 14:39:55，大小 578,959,479 字节，SHA-256 `bb5ff51e1f1f62267389ece36b7204dc8aa8c36cb29ed51af1cb4c10662390c3`；最终构建复用该最新产物，独立审计确认 `com.kiyori / 0.1.0 / 1`、native 模式、minSdk 26、targetSdk 36、ARM64、V2 签名、70 个 native 库的 ELF 及 ZIP 16 KiB 对齐、唯一 C++ runtime、动态符号闭合、搜索 JNI/DEX 与两个辅助 APK 的版本/签名。审计入口为 `tools/cross_platform/audit_android.py`，报告保留于忽略的 `work/settings-search-scanner-closeout-20261009/apk-audit.json`，不提交安装包或临时报告。
+- 收尾状态：实现与本地验证完成，设备交互保持 `verification_pending`；本轮全部 28 个相关代码、测试、配置与文档路径纳入独立交付，`libraries/terminal` 干净且 gitlink 未变。文档检查以起点 SHA 执行，568 个文件、0 问题；提交后执行候选树卫生与新鲜克隆检查，推送后核对本地、跟踪及远端 ref。未运行全量 Lint、Release、设备或远端 CI，不更新内测 Release 附件。
+
+
 ### 2026-09-28 AI 与音乐左抽屉文案和行距微调
 
 - 目标与范围：AI 抽屉品牌右侧与返回 AI 首页的列表项统一显示“AI助手”，移除“AI功能”分组标题；AI 与音乐共用的单行导航项略增高并缩小间距。

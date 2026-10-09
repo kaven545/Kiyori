@@ -4,6 +4,8 @@ package com.kiyori.capability.settings.navigation
 
 enum class KiyoriSettingsRoute {
     HOME,
+    SEARCH,
+    SCANNER,
     MINI_APPS,
     DOCUMENT_WORKBENCH,
     MORE_FEATURES,

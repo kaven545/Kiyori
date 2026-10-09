@@ -1,5 +1,12 @@
 # 架构边界控制面
 
+2026-10-09 设置搜索与扫码：搜索目录只生成 capability 层的类型化设置导航意图，
+实际 AI 页面解析与返回仍由原 `KiyoriApp` 路由 owner 负责；扫码作为独立 feature 登记，
+只允许读取已有浏览器搜索引擎偏好和调用唯一 `KiyoriLogger`，浏览器打开仍交给 Shell。
+审阅原根组合、Shell 接线与搜索主题消费后同步精确源码/import/主题及日志消费者记录，
+没有新增第二浏览器、设置存储或日志 owner。验证与现场边界见
+[产品壳专项](../../docs/TODO/kiyori_product_shell/index.md#2026-10-09-设置全屏搜索与扫码)。
+
 2026-10-08 目录与内部包迁移：Android/WebChat 归入 `apps/`，库归入 `libraries/`，
 扩展归入 `extensions/`；main 与 compatibility 同时纳入源码归属、依赖及消费者扫描。
 在核对 1861 个生产源码主体与 503 个资源、Manifest、WebChat 输入之后，更新精确路径、

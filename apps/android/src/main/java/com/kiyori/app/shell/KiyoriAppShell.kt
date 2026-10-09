@@ -61,6 +61,10 @@ import com.kiyori.app.ai.shell.KiyoriMoreFeaturesSettingsPage
 import com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage
 import com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage
 import com.kiyori.app.ai.shell.KiyoriSettingsHomePage
+import com.kiyori.app.ai.shell.KiyoriSettingsSearchPage
+import com.kiyori.app.ai.shell.KiyoriSettingsSearchTarget
+import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
+import com.kiyori.feature.scanner.KiyoriCodeScannerPage
 import com.kiyori.app.ai.shell.KiyoriToolboxSettingsPage
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
@@ -134,6 +138,7 @@ internal fun KiyoriAppShell(
     onOpenBrowserSettingsFromKiyoriSettings: () -> Unit,
     onOpenAppearanceSettingsFromKiyoriSettings: () -> Unit,
     onOpenDataSettingsFromKiyoriSettings: () -> Unit,
+    onOpenSearchSettingsDetail: (KiyoriSettingsDetail) -> Unit,
     onOpenBrowserWorkspace: (KiyoriBrowserWorkspaceRoute) -> Unit,
     onSubmitWebSearch: (KiyoriWebSearchRequest) -> Unit,
     onRequestExit: () -> Unit,
@@ -243,6 +248,7 @@ internal fun KiyoriAppShell(
     }
 
     val fileManagerUiState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val settingsSearchUiState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     LaunchedEffect(state.fileManagerSessionOpen) {
         if (!state.fileManagerSessionOpen) fileManagerUiState.removeState("file-manager")
     }
@@ -422,6 +428,8 @@ internal fun KiyoriAppShell(
                         onOpenAdBlockSettings = {
                             onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
                         },
+                        onOpenSettingsSearch = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SEARCH)) },
+                        onOpenSettingsScanner = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SCANNER)) },
                         onOpenBrowserSettings = onOpenBrowserSettingsFromKiyoriSettings,
                         onOpenFileManagerLocation = { path, environment ->
                             onStateChange(state.openFileManager(path, environment))
@@ -632,6 +640,8 @@ internal fun KiyoriAppShell(
                     when (state.settingsNavigation?.currentRoute) {
                         KiyoriSettingsRoute.HOME ->
                             KiyoriSettingsHomePage(
+                                onOpenSearch = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.SEARCH)) },
+                                onOpenScanner = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.SCANNER)) },
                                 onOpenAccountConnections =
                                     onOpenAccountConnectionsFromKiyoriSettings,
                                 onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
@@ -672,6 +682,26 @@ internal fun KiyoriAppShell(
                                 },
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 modifier = Modifier.fillMaxSize(),
+                            )
+                        KiyoriSettingsRoute.SEARCH ->
+                            settingsSearchUiState.SaveableStateProvider(checkNotNull(state.settingsNavigation).sessionId) {
+                                KiyoriSettingsSearchPage(
+                                    onBack = { onStateChange(state.closeSettingsRoute()) },
+                                    onOpen = { target ->
+                                        when (target) {
+                                            is KiyoriSettingsSearchTarget.Page -> onStateChange(state.openSettingsRoute(target.route))
+                                            is KiyoriSettingsSearchTarget.Detail -> onOpenSearchSettingsDetail(target.detail)
+                                        }
+                                    },
+                                )
+                            }
+                        KiyoriSettingsRoute.SCANNER ->
+                            KiyoriCodeScannerPage(
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
+                                onOpenBrowser = { url ->
+                                    onQueueForegroundBrowserUrl(url)
+                                    onStateChange(state.closeSettingsRoute().openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME))
+                                },
                             )
                         KiyoriSettingsRoute.MINI_APPS ->
                             KiyoriToolboxSettingsPage(
