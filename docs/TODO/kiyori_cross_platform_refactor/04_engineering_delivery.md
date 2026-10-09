@@ -240,7 +240,19 @@ schema 与 Ubuntu/rootfs 修订号保留，terminal 固定 `3563bb08` 不改。�
 - 主 APK 导出至 `build/artifacts/android/0.1.0+1/hybrid/cafe7c4f6fdf/`，附 SHA-256 与真实构建
   信息。源码资产两个 APK 为已审阅的分发输入；生成的主包、Shower 产物、密钥、报告和备份均不入 Git。
 
-实现、本地自动验证与构建完成；候选提交检查、推送和 Release 读回核验结果待本轮收尾记录。
+2026-10-09 本轮精确 37 文件暂存审计通过，两个辅助 APK 为已审阅分发输入，无新增凭据、密钥、
+构建输出、链接或 gitlink。源码提交 `62cfda0ef74647d2da5b539c4f00f538312ef3f2` 已推送；
+候选树 Markdown 链接和仓库卫生均 errors=0 / warnings=0，fresh clone PASS；观察时本地、跟踪与
+远端 main 一致，ahead/behind 0/0，主仓与 terminal 干净。
+
+同日 `v0.1.0-internal` 已更新为“Kiyori 0.1.0+1 内测（固定开发版本 / Android hybrid）”，
+保持 prerelease / 非 draft；同名 APK 与 `.apk.sha256` 已替换，GitHub 服务端大小及完整摘要与
+上述本地审计一致，下载校验文件逐字节一致，标题与文案读回一致。原 APK 仍保留在旧不可变摘要
+目录 `build/artifacts/android/0.1.0+1/hybrid/4bc3da56b71a/`，原文案与元数据保存在忽略的工作目录，
+替换前核对旧 APK 与远端摘要一致。历史 tag 不移动，自动 Source code 压缩包仍对应旧标签，
+本次 APK 源码在文案明确指向 `62cfda0ef`。本页最后补充交付证据，不改变已构建运行时输入。
+
+本次版本、构建、提交推送和内测附件更新已完成，整体跨平台业务重构仍部分完成。
 2026-10-09 重新读取仓库 Actions 权限为 `enabled=false`，不启用 Actions，不宣称远端 CI 通过。
 真实安装/IPC 交互、辅助重装与授权恢复、主应用降级后的数据恢复、真实服务及设备视觉继续
 `verification_pending`；上述构建与静态 APK 核验不替代这些现场证据。

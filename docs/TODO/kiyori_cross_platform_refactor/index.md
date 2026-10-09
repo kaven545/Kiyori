@@ -26,9 +26,10 @@ Release。本轮基线为干净 `main / f180c70ac4e322bee21cd16ac963f942a4c13803
 阶段计划：辅助 APK 版本及签名核验 → 更新判断/固定版本负路径 → 定向测试与串行 hybrid 构建 →
 实际包审计与候选检查 → 提交推送及 Release 摘要核验。旧辅助签名不具备本机原密钥，使用当前宿主
 Debug 密钥重新签名，需重装旧辅助应用；回滚采用修复提交和忽略目录中的原 APK/旧 Release 备份。
-现场安装、数据恢复与外部服务保留 `verification_pending`。本轮执行状态：版本/安装器实现、定向测试、
-完整架构检查、hybrid Debug 构建和实际 APK 审计已通过，Shower 独立构建亦通过；提交推送与 Release
-附件核验进行中。证据见[工程交付](04_engineering_delivery.md)。
+现场安装、数据恢复与外部服务保留 `verification_pending`。本轮版本固定与辅助重置、本地测试、完整
+架构检查、hybrid/Shower 构建、实际 APK 审计及远端内测交付已完成：源码提交 `62cfda0ef` 已推送，
+候选树/新鲜克隆验证通过；Release 同名 APK 与校验文件已替换，服务端大小/SHA-256、下载校验文件和
+文案均读回核验一致。证据见[工程交付](04_engineering_delivery.md)。
 
 ## 本轮 README 变更说明
 
