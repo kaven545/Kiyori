@@ -1,14 +1,21 @@
 package com.kiyori.app.ai.shell
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.data.preferences.*
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
@@ -18,6 +25,7 @@ import com.ai.assistance.operit.data.preferences.resetDrawerLayout
 import com.ai.assistance.operit.data.preferences.validFileManagerStartPath
 import com.kiyori.data.preferences.*
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.files.viewmodel.FileManagerHistoryStore
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriSearchField
@@ -100,27 +108,8 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
     KiyoriSettingsTheme {
         Box(modifier.fillMaxSize()) {
             KiyoriCollapsingSettingsPage(title = KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE, onBack = onBack) {
-                item(key = "workspaces") {
-                    KiyoriSettingsGroupSection("默认工作区", "两个入口始终保留，不能删除；修改路径不移动文件，也不改变 AI 对话绑定或工具产物设置。") {
-                        FileSettingsRow("Android工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, value = "编辑") { open(FileSettingsPanel.ANDROID_WORKSPACE) }
-                        KiyoriSettingsDivider()
-                        FileSettingsRow("Linux工作区", settings.linuxWorkspacePath, value = "编辑") { open(FileSettingsPanel.LINUX_WORKSPACE) }
-                    }
-                }
-                item(key = "open-defaults") {
-                    KiyoriSettingsGroupSection("文件打开", "音频与视频分别使用音乐和视频播放器。") {
-                        FileSettingsRow("按格式设置默认打开方式", "可自定义、每次询问或恢复推荐方式", value = "${settings.openDefaults.size} 项") { openDefaults = true }
-                    }
-                }
-                item(key = "startup") {
-                    KiyoriSettingsGroupSection("启动位置", "用于下次新建文件会话；从设置返回时继续浏览原位置。") {
-                        FileSettingsRow("左列启动目录", settings.leftStartPath.ifBlank { "默认打开手机内部存储" }, value = "编辑") { open(FileSettingsPanel.LEFT_PATH) }
-                        KiyoriSettingsDivider()
-                        FileSettingsRow("右列启动目录", settings.rightStartPath.ifBlank { "默认打开手机内部存储" }, value = "编辑") { open(FileSettingsPanel.RIGHT_PATH) }
-                    }
-                }
                 item(key = "display") {
-                    KiyoriSettingsGroupSection("列表显示", "显示偏好立即应用到左右两列。") {
+                    KiyoriSettingsGroupSection("浏览显示", "立即应用于双栏文件列表。") {
                         FileSettingsRow("显示密度", "同时调整文字、图标与行高", value = fileManagerDensityLabel(settings.itemSize)) { open(FileSettingsPanel.DENSITY) }
                         KiyoriSettingsDivider()
                         FileSettingsRow("文件名行数", "超过上限的名称省略显示", value = "最多 ${settings.filenameLines} 行") { open(FileSettingsPanel.FILENAME_LINES) }
@@ -131,7 +120,9 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                     }
                 }
                 item(key = "hidden") {
-                    KiyoriSettingsGroupSection("隐藏项目", "只改变 Kiyori 中的可见性，不修改文件，也不提供加密保护。") {
+                    KiyoriSettingsGroupSection("过滤与隐藏", "只控制显示，不删除或加密文件。") {
+                        FileSettingsRow("过滤小文件", "图片、文档分类隐藏小于 30 KB 的文件；实际目录和搜索仍可找到", checked = settings.filterSmallFiles) { preferences.update { it.copy(filterSmallFiles = !it.filterSmallFiles) } }
+                        KiyoriSettingsDivider()
                         FileSettingsRow("显示系统隐藏项", "名称以点开头的文件和文件夹", checked = settings.showHiddenFiles) { preferences.update { it.copy(showHiddenFiles = !it.showHiddenFiles) } }
                         KiyoriSettingsDivider()
                         FileSettingsRow("显示手动隐藏项", "临时查看隐藏清单中的项目，清单仍保留", checked = settings.showManuallyHiddenFiles) { preferences.update { it.copy(showManuallyHiddenFiles = !it.showManuallyHiddenFiles) } }
@@ -140,7 +131,7 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                     }
                 }
                 item(key = "browsing") {
-                    KiyoriSettingsGroupSection("排序与刷新", "初始排序用于新会话；当前列仍可从文件管理工具栏单独排序。") {
+                    KiyoriSettingsGroupSection("排序与刷新", "初始排序用于新会话，当前列表可单独调整。") {
                         FileSettingsRow("初始排序依据", "文件夹始终优先排列", value = fileManagerSortLabel(settings.sortMode)) { open(FileSettingsPanel.SORT_MODE) }
                         KiyoriSettingsDivider()
                         FileSettingsRow("初始排序方向", "对文件夹和文件分别排序", value = fileManagerSortDirectionLabel(settings.sortMode, settings.sortDescending)) { open(FileSettingsPanel.SORT_DIRECTION) }
@@ -148,8 +139,24 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                         FileSettingsRow("自动刷新间隔", "仅在文件管理器前台检查；网络存储至少间隔 30 秒", value = if (settings.refreshIntervalSeconds == 0) "关闭" else "${settings.refreshIntervalSeconds} 秒") { open(FileSettingsPanel.REFRESH) }
                     }
                 }
+                item(key = "open-defaults") {
+                    KiyoriSettingsGroupSection("文件打开", "音频与视频分别使用音乐和视频播放器。") {
+                        FileSettingsRow("按格式设置默认打开方式", "可自定义、每次询问或恢复推荐方式", value = "${settings.openDefaults.size} 项") { openDefaults = true }
+                    }
+                }
+                item(key = "paths") {
+                    KiyoriSettingsGroupSection("目录与工作区", "启动目录用于新会话；工作区路径只更新入口，不移动文件或更改 AI 绑定。") {
+                        FileSettingsPathRow("左列启动目录", settings.leftStartPath.ifBlank { "默认打开手机内部存储" }) { open(FileSettingsPanel.LEFT_PATH) }
+                        KiyoriSettingsDivider()
+                        FileSettingsPathRow("右列启动目录", settings.rightStartPath.ifBlank { "默认打开手机内部存储" }) { open(FileSettingsPanel.RIGHT_PATH) }
+                        KiyoriSettingsDivider()
+                        FileSettingsPathRow("Android 工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }) { open(FileSettingsPanel.ANDROID_WORKSPACE) }
+                        KiyoriSettingsDivider()
+                        FileSettingsPathRow("Linux 工作区", settings.linuxWorkspacePath) { open(FileSettingsPanel.LINUX_WORKSPACE) }
+                    }
+                }
                 item(key = "drawer") {
-                    KiyoriSettingsGroupSection("侧栏与书签", "长按侧栏入口可管理；根目录与内部存储固定保留。") {
+                    KiyoriSettingsGroupSection("侧栏与书签", "管理常用入口的显示和排列。") {
                         FileSettingsRow("显示书签分类", "关闭不会删除书签或使桌面快捷方式失效", checked = settings.showBookmarks) { preferences.update { it.copy(showBookmarks = !it.showBookmarks) } }
                         KiyoriSettingsDivider()
                         FileSettingsRow("显示工作区分类", "只控制侧栏，不改变 AI 对话绑定的工作区", checked = settings.showWorkspaces) { preferences.update { it.copy(showWorkspaces = !it.showWorkspaces) } }
@@ -157,8 +164,6 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                         FileSettingsRow("新书签放在顶部", "只影响以后添加的书签", checked = settings.newBookmarksOnTop) { preferences.update { it.copy(newBookmarksOnTop = !it.newBookmarksOnTop) } }
                         KiyoriSettingsDivider()
                         FileSettingsRow("隐藏的本地入口", "逐项恢复到侧栏，保留名称与授权", value = "${settings.drawerHidden.size} 项") { open(FileSettingsPanel.HIDDEN_LOCATIONS) }
-                        KiyoriSettingsDivider()
-                        FileSettingsRow("恢复默认侧栏布局", "恢复分类、内置入口与顺序，保留自建入口") { open(FileSettingsPanel.RESET_DRAWER) }
                     }
                 }
                 item(key = "storage") {
@@ -182,7 +187,9 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                         FileSettingsRow("清空已结束的任务记录", if (runningTasks > 0) "保留 $runningTasks 条进行中的任务记录" else "保留实际文件，不影响后续任务",
                             value = if (historyReady) "$endedTasks 条" else "未读取", enabled = historyReady && endedTasks > 0) { open(FileSettingsPanel.CLEAR_TASKS) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("恢复浏览默认设置", "重置启动、显示、排序与刷新；保留侧栏、清单和历史") { open(FileSettingsPanel.RESET_BROWSING) }
+                        FileSettingsRow("恢复浏览默认设置", "重置启动、显示、过滤、排序与刷新；保留侧栏、清单和历史") { open(FileSettingsPanel.RESET_BROWSING) }
+                        KiyoriSettingsDivider()
+                        FileSettingsRow("恢复默认侧栏布局", "恢复分类、内置入口与顺序，保留自建入口") { open(FileSettingsPanel.RESET_DRAWER) }
                     }
                 }
             }
@@ -248,6 +255,23 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FileSettingsPathRow(title: String, path: String, onClick: () -> Unit) {
+    val colors = LocalKiyoriSettingsColors.current
+    // 路径使用整行宽度，避免与右侧“编辑”争抢空间；点击仍进入原路径编辑与校验流程。
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+        .padding(start = 18.dp, end = 14.dp, top = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
+            bottom = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), color = colors.primaryText, fontSize = 15.sp,
+                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "编辑$title", Modifier.size(18.dp), tint = colors.mutedIcon)
+        }
+        Text(path, Modifier.fillMaxWidth().padding(top = 6.dp), color = colors.secondaryText,
+            fontSize = 12.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -342,7 +366,7 @@ private fun FileSettingsConfirmation(panel: FileSettingsPanel, settings: FileMan
         FileSettingsPanel.CLEAR_SEARCH -> "将清空 $searchCount 条搜索记录。当前目录和实际文件不会改变。"
         FileSettingsPanel.CLEAR_TASKS -> "将清空 $endedTasks 条已结束任务记录，进行中的任务和实际文件会保留。"
         FileSettingsPanel.RESET_DRAWER -> "将恢复分类、内置入口和顺序，保留自建入口、别名、授权和书签。"
-        else -> "将恢复启动位置、显示、排序和刷新偏好；侧栏、隐藏清单与历史记录会保留。"
+        else -> "将恢复启动位置、显示、小文件过滤、排序和刷新偏好；侧栏、隐藏清单与历史记录会保留。"
     }
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(panel.title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(message); error?.let { Text(it, color = MaterialTheme.colorScheme.error) } }

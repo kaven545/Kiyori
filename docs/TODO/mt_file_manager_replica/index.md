@@ -5,9 +5,11 @@
 状态：实现、自动回归和完整 Debug APK 验证完成；设备 `verification_pending`。
 基线 `main@501200cc6133627a8f50205653edfdf835b53643`，起点干净，本轮授权提交推送。
 
-- 目标：设置首页提供默认开启的“过滤小文件”，图片和文档分类隐藏小于 30 × 1024 字节的文件；
+- 目标：“设置 → 文件管理器”提供默认开启的“过滤小文件”，图片和文档分类隐藏小于 30 × 1024 字节的文件；
   原图图库提供返回、文件名、修改时间、位置、单击沉浸、双指缩放、双击原图和当前列表滑动浏览。
 - 复用：偏好与分类索引只有原 owner；操作底栏复用长按态五格组件，分享、复制、移动、删除、更多委派原安全文件引擎。
+- 本轮补充要求：过滤开关归属“设置 → 文件管理器 → 过滤与隐藏”，已移除设置首页入口；
+  设置页从九组整理为八组，常用显示/过滤前置，目录与工作区合并，长路径独占整行，清理与重置留在末尾。
 - 非目标：不修改其他媒体、Flutter、文件本体和扫描范围，不安装设备或发布附件。
 - 阶段：偏好及分类投影 → 原图区域解码与手势 → 图库操作与文件变动 → 定向测试、串行 Debug、提交推送。
 - 风险：EXIF 方向、区域解码生命周期、大图内存、弹窗层级、边缘切图与修改后过期文件；以行为测试及构建验证，设备交互保持 `verification_pending`。
@@ -16,11 +18,12 @@
   静态图片区域解码、八向 EXIF、原像素缩放、动画图片、切图取消、显式错误和修改后身份更新已接线。
 - 2026-10-09 验证：激活项目 Android 工具链后执行 `:app:testDebugUnitTest --tests 'com.kiyori.feature.files.*' --tests 'com.kiyori.data.preferences.FileManagerPreferencesTest' :app:assembleDebug --no-daemon --console=plain`；29 套件、282 项，零失败/错误/跳过，245 tasks，构建成功。
   首次未激活环境导致 JDK 27 检测失败；使用项目 `activate.ps1` 解决。旧微小测试夹具显式关闭新增过滤，边界由新套件单独验证。
+- 设置入口及排版修订后执行 `:app:testDebugUnitTest --tests 'com.kiyori.app.ai.shell.KiyoriSettingsPagesTest' --tests 'com.kiyori.data.preferences.FileManagerPreferencesTest' :app:assembleDebug --no-daemon --console=plain`；2 套件、37 项，零失败/错误/跳过，最终 Debug 构建成功（245 tasks）。
 - `check_formal_readiness.py --repository . --require-main`、文档检查（570 文件、零问题）与 `git diff --check` 通过。
   全量架构检查仅剩起点已有的 `ARCH041`：`KiyoriHistoryDrawerHost` 的 `KiyoriSemanticTone` 导入未登记；
   已用基线 Git 对象核实，本轮不修改无关快照。图库新增的七条依赖与删除旧预览依赖逐条审阅，同步精确依赖清单，未放宽检查规则。
-- APK：`build/android/app/outputs/apk/debug/app-debug.apk`，native 模式，623,039,249 bytes；SHA-256
-  `6bbf2ba9e6e54111b5c9e59f6a9f2893f1dc0bf73d9117571b9bb630fa7cdb3a`。
+- 最终设置修订 APK：`build/android/app/outputs/apk/debug/app-debug.apk`，native 模式，623,039,249 bytes；SHA-256
+  `3601b29e8f9e476ed67aa16ae1f01dae678da5bc1bb8af19e6d1b228a582ea64`。
   正式 APK 审计通过：`com.kiyori / 0.1.0 / 1`、arm64、原生运行时完整、单启动器、V2 签名、16 KB ZIP 对齐及配套 APK 与源码资产一致；签名锚点来自本机 Debug keystore 公共证书。
 - 待现场验证：实机八向照片/长图/动态图片画质、快速切图与缩放内存、刘海及横屏系统栏、触控与 TalkBack、真实复制/移动/回收/改名。
   未安装或操作设备，不声明设备或远端 CI 通过；本轮不发布附件。
