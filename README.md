@@ -29,7 +29,7 @@
 这里的 **AGI 是长期研发方向，“全球最强”是项目追求的目标**。当前 Kiyori 是基于 Operit 演进的独立 Android 应用，已经具备 AI、浏览器、终端、文件与媒体等能力底座，正在持续完善跨模块协作与设备体验。
 
 > [!IMPORTANT]
-> **项目尚未正式发行。** [历史内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 的附件使用迁移前 `com.kiyori.android` 包名。当前 `com.kiyori` 请从源码构建并核对包名、签名与 SHA-256。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
+> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 提供当前 `com.kiyori / 0.1.0+1` 的 Debug hybrid 安装包，也可从源码构建。安装前核对包名、签名与 SHA-256；旧 `versionCode 45` 安装不能普通覆盖降级，卸载会删除应用私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
 
 ## 目录
 
@@ -252,7 +252,7 @@ OpenAI 搜索、Brave 搜索和学术工具使用各自的配置；Bilibili 工�
 | 应用标识 | `com.kiyori` |
 | 版本 | 以下载页说明、[构建配置](apps/android/build.gradle.kts) 与实际 APK 为准 |
 | 存储 | 为 APK、终端环境、模型、工作区与下载分别预留空间；需求随使用方式变化 |
-| 获取方式 | 当前身份按下文从源码构建；[历史预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 附件仍为迁移前包名 |
+| 获取方式 | 下载[内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)的 Debug hybrid APK，或按下文从源码构建；安装前核对版本、签名和备份 |
 
 当前 APK 不适用于仅支持 32 位 ARM 或 x86/x86_64 的设备与模拟器。旧 Operit 与 Kiyori 使用不同 application ID，可以作为独立应用安装，数据迁移需显式导入。
 
@@ -426,7 +426,7 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 | 问题 | 说明与下一步 |
 | --- | --- |
 | 已经实现 AGI 或完全自主操作手机了吗？ | AGI 是长期研发方向。当前执行范围取决于工具实现、模型、权限与设备条件。 |
-| 有官方 APK 吗？ | [历史内测附件](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 使用 `com.kiyori.android`；当前 `com.kiyori` 请从源码构建。安装前核对包名、签名与 SHA-256。 |
+| 有官方 APK 吗？ | [内测附件](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)提供 `com.kiyori / 0.1.0+1` 的 Debug hybrid APK，尚非稳定发行；也可从源码构建。安装前核对包名、签名与 SHA-256；旧 `45` 安装先核对备份和降级限制。 |
 | 必须有 API Key、Root 或 Shizuku 吗？ | 普通浏览不需要；云模型需认证，端侧推理需模型，特权按功能启用。 |
 | 能离线或连接电脑上的模型吗？ | 端侧推理与远程服务分别配置；手机上的 `localhost` 指手机本身。联网工具仍需网络。 |
 | 支持 Chrome 扩展与完整 Playwright 吗？ | 当前提供 Kiyori 扩展格式、用户脚本与项目实现的浏览器 API 子集。 |

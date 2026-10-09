@@ -8,6 +8,15 @@ parity 与旧数据覆盖升级尚未接管。双 APK 构建通过只证明本�
 经候选树/仓库卫生/新鲜克隆验证后已推送 main，观察时本地/跟踪/远端一致、工作区干净。
 本页随后归档收尾结果，不改变已审计构建输入；后续业务重构须新请求。
 
+2026-10-09 新增内测交付：用户要求当前 Android `versionCode` 从 `45` 重置为 `1`，
+重建 hybrid Debug APK、提交推送，并更新 `v0.1.0-internal` 文案及安装包。
+本轮基线为干净 `main` / `e14dda2beb82effe2221cb9fa2ccac2f4d720f57`；
+范围限版本声明、有效文档/测试夹具及本次内测交付，不改写历史构建证据，不操作设备。
+计划依次完成版本同步、定向测试、串行完整构建/实际包审计、候选提交检查与推送、远端附件核验。
+风险为旧 `45` 安装不能普通覆盖降级；包名和签名保持，回滚用修复提交及保留的旧附件，
+不能将卸载重装表述为升级通过。验收要求版本/模式/签名/摘要一致、远端 ref 和附件核验成功；
+设备、数据恢复和远端 CI 继续 `verification_pending`。结果记录在[工程交付](04_engineering_delivery.md)。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>
@@ -29,7 +38,7 @@ parity 与旧数据覆盖升级尚未接管。双 APK 构建通过只证明本�
 构建，验收后**全部提交推送**；此授权覆盖附件旧“不提交推送”文字。
 历史 Goal 与无人监管持续开发记录不能授权进入下一阶段。本轮结束后停止。
 
-- 原生 Android 仍是唯一主产品，安装身份 `com.kiyori / 0.1.0 / 45`，ARM64。
+- 原生 Android 仍是唯一主产品，当前安装身份 `com.kiyori / 0.1.0 / 1`，ARM64；历史 `45` 证据保留。
 - 默认 launcher 仍为 `com.ai.assistance.operit.ui.main.MainActivity`；稳定 namespace/JNI/AIDL、
   数据格式和签名保持兼容，不全局替换旧命名。
 - 显式 hybrid 将 Flutter/Rust 内部探针接入同一个完整宿主；native/hybrid 是覆盖关系。

@@ -462,7 +462,7 @@ android {
         resValue("string", "host_application_id", "com.kiyori")
         minSdk = 26
         targetSdk = 36
-        versionCode = 45
+        versionCode = 1
         versionName = "0.1.0"
 
         // Marketplace ranges describe the inherited Operit runtime contract, not Kiyori's product version.

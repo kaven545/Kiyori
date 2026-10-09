@@ -160,3 +160,35 @@ Windows/Apple/Linux 构建、模拟器/真机、覆盖升级/数据完整性、�
 不重复双模式 APK 构建或相同源码测试。收尾文档检查通过后正常提交推送，最终 ref 由日记
 和本轮回复记录；不把远端接收提交等同于远端 Actions 已通过。
 本轮结果为已完成，整体跨平台重构继续部分完成，明确保留设备/业务/数据等验收边界。
+
+## 2026-10-09 内测构建号重置与附件更新
+
+本次独立任务将当前 `versionCode` 从 `45` 重置为 `1`，保持 `versionName=0.1.0`、
+`com.kiyori`、ARM64 和原 Debug 签名；历史证据保留。构建 hybrid 完整主 APK 后，
+通过正式审计、候选提交检查、推送和 GitHub 附件摘要核验完成交付。设备层不在本次执行范围。
+
+README 本轮变更前说明：
+
+- 目标读者：下载内测附件的 Android 用户及从源码构建的开发者。
+- 变更理由：替换旧附件后，根 README 的历史包名和仅可从源码获取说明会失效。
+- 权威来源：实际 APK 审计、版本声明、`v0.1.0-internal` 远端附件及版本降级合同。
+- 排版验证：`check_documentation.py --base e14dda2beb82effe2221cb9fa2ccac2f4d720f57`
+  与 `--write-catalogs` 均为 568 文件零问题，无派生目录差异；GitHub GFM 渲染经本机浏览器
+  1280/390 px 宽屏/窄屏预览，文字换行与链接展示正常，不把本机预览当成远端页面实测。
+- 双语核对：两份 README 的提示、获取方式和 FAQ 均同步，包名、`0.1.0+1`、Debug hybrid、
+  内测链接、签名/摘要核对及旧 `45` 备份/降级限制一致；未宣称稳定发行或设备验收通过。
+
+本轮本机证据：导出/审计 Python 定向 12 tests 全通过，正式准备 PASS；混合完整构建
+`BUILD SUCCESSFUL in 3m 56s`，292 tasks。实际标准 APK 与导出文件摘要相同：
+
+- APK：`build/artifacts/android/0.1.0+1/hybrid/4bc3da56b71a/Kiyori-0.1.0+1-android-arm64-debug-hybrid.apk`。
+- 619381732 bytes；SHA-256 `4bc3da56b71adff07afe66eb9e544d89cc757bf36d384076cd7f5ca0b16ac175`。
+- 实际 `com.kiyori / 0.1.0 / 1`，min26/target36，唯一原生 launcher，hybrid 模式；
+  ARM64、全部 native ELF/ZIP 16 KB、C++ 单 runtime/符号闭合及搜索 JNI/DEX 正式审计通过。
+- V2 签名证书 `e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902`，
+  与已下载并校验的旧 Release APK 一致。旧附件实际为 `com.kiyori / 45`，原 README
+  中 `com.kiyori.android` 描述不准确；旧附件摘要 `897250d95726978d0d25765d99e44577f51d68125237a2cb1b8f2ab7440ba52e`。
+- 构建及审计报告在忽略的 `work/cross_platform/version1-*`；导出器如实记录起点 HEAD
+  与 dirty 状态，本次候选提交包含相同运行时输入，后续文档收尾不更改 APK。
+
+本机验证已完成，候选提交/推送与内测附件更新继续执行；远端结果在交付后补证。

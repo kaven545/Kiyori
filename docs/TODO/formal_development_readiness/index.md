@@ -13,7 +13,7 @@ status: verification_pending
 - 父仓库：`main`，Kiyori 远端只保留 `main`
 - 终端模块：`libraries/terminal` 指向 KiyoriTerminalCore 的固定 gitlink
 - Android application ID：`com.kiyori`
-- 开发版本：`versionCode 45`、`versionName 0.1.0`
+- 开发版本：`versionCode 1`、`versionName 0.1.0`；2026-10-09 重置构建号，旧 `45` 安装不能普通覆盖降级
 - 上游兼容 namespace：`com.ai.assistance.operit` 与 `com.ai.assistance.operit.terminal`
 
 ## 文档树

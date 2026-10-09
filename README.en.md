@@ -29,7 +29,7 @@ We want you to be able to set a goal on your phone, investigate and plan with AI
 **AGI describes the long-term research direction; "the world's most capable" is an ambition.** Today, Kiyori is an independent Android application evolving from Operit. It already has foundations for AI, browsing, terminal execution, files, and media, while integration across these areas and the device experience continue to develop.
 
 > [!IMPORTANT]
-> **There is no stable release yet.** The [historical internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) asset uses the pre-migration `com.kiyori.android` package. Build the current `com.kiyori` APK from source and verify its package, signature and SHA-256. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
+> **There is no stable release yet.** The [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides a Debug hybrid APK for the current `com.kiyori / 0.1.0+1`; building from source is also supported. Verify the package, signature and SHA-256 before installation. An existing `versionCode 45` installation cannot receive this lower version through a normal update; uninstalling deletes private app data, so first make a recoverable backup. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
 
 ## Contents
 
@@ -259,7 +259,7 @@ The toolbox brings together the document workbench, built-in utilities, and tool
 | Application ID | `com.kiyori` |
 | Version | See the download notes, [build configuration](apps/android/build.gradle.kts), and actual APK. |
 | Storage | Reserve space for the APK, terminal environment, models, workspaces, and downloads; requirements vary with usage |
-| Acquisition | Build the current identity from source; the [historical pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) asset retains the pre-migration package |
+| Acquisition | Download the Debug hybrid APK from the [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal), or build from source below; verify the version, signature and backup before installation |
 
 The current APK does not target devices or emulators that support only 32-bit ARM or x86/x86_64. Kiyori and Operit have different application IDs and can be installed as independent apps. Data migration requires explicit import.
 
@@ -436,7 +436,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Question | Answer |
 | --- | --- |
 | Has Kiyori achieved AGI or fully autonomous phone operation? | AGI is a research direction. Execution depends on implemented tools, models, permissions, and device conditions. |
-| Is there an official APK? | The [historical internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) uses `com.kiyori.android`; build the current `com.kiyori` from source. Verify package, signature and SHA-256 before installation. |
+| Is there an official APK? | The [internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides a Debug hybrid APK for `com.kiyori / 0.1.0+1`, not a stable release; building from source is also supported. Verify the package, signature and SHA-256 before installation; check the backup and downgrade restrictions for an existing `45` installation. |
 | Are an API key, Root, or Shizuku required? | Ordinary browsing needs none of them. Configure model authentication, local models, and privileges only for the features you use. |
 | Can I work offline or connect to a desktop model? | Configure local inference and remote services separately. `localhost` on the phone refers to the phone; online tools still need a network. |
 | Are Chrome extensions and all Playwright APIs supported? | Kiyori provides its own extension format, userscripts, and an implemented subset of browser APIs. |

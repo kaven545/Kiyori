@@ -26,10 +26,10 @@ class AndroidExportTest(unittest.TestCase):
         self.root = Path(directory.name)
         self.source = self.root / "apps/android/build/outputs/apk/debug/app-debug.apk"
         self.source.parent.mkdir(parents=True)
-        self.identity = {"applicationId": "com.kiyori", "versionCode": 45, "versionName": "0.1.0", "abi": "arm64-v8a"}
+        self.identity = {"applicationId": "com.kiyori", "versionCode": 1, "versionName": "0.1.0", "abi": "arm64-v8a"}
         self.source.with_name("output-metadata.json").write_text(json.dumps({
             "variantName": "debug", "artifactType": {"type": "APK"}, "applicationId": "com.kiyori",
-            "elements": [{"outputFile": "app-debug.apk", "filters": [], "versionCode": 45, "versionName": "0.1.0"}],
+            "elements": [{"outputFile": "app-debug.apk", "filters": [], "versionCode": 1, "versionName": "0.1.0"}],
         }), encoding="utf-8")
         self.addCleanup(patch.stopall)
         patch.object(MODULE, "inspect_identity", side_effect=lambda *args: self.identity).start()
@@ -56,7 +56,7 @@ class AndroidExportTest(unittest.TestCase):
     def test_exact_copy_named_by_actual_version_and_dirty_metadata(self):
         report = self.export()
         apk = Path(report["apk"])
-        self.assertEqual(apk.name, "Kiyori-0.1.0+45-android-arm64-debug-native.apk")
+        self.assertEqual(apk.name, "Kiyori-0.1.0+1-android-arm64-debug-native.apk")
         self.assertEqual(apk.read_bytes(), self.source.read_bytes())
         self.assertEqual(apk.parent.name, report["sha256"][:12])
         self.assertTrue(report["git"]["dirty"])
@@ -83,10 +83,10 @@ class AndroidExportTest(unittest.TestCase):
         self.assertEqual(json.loads((Path(native["apk"]).parents[1] / "latest.json").read_text())["sha256"], native["sha256"])
 
     def test_actual_identity_mismatch_and_unsafe_version_rejected(self):
-        self.identity["versionCode"] = 46
+        self.identity["versionCode"] = 2
         with self.assertRaisesRegex(ValueError, "identity differs"):
             self.export()
-        self.identity["versionCode"] = 45
+        self.identity["versionCode"] = 1
         self.identity["versionName"] = "../outside"
         metadata = json.loads(self.source.with_name("output-metadata.json").read_text())
         metadata["elements"][0]["versionName"] = "../outside"

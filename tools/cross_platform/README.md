@@ -48,7 +48,7 @@ Android 混合入口显式附加 `-Pandroid.newDsl.optOut=:app,:flutter`；当�
 增量 ZIP 空隙会影响文件大小，核验同时报告实际压缩条目字节数，不能由包体大小猜测 runtime。
 两个 `build_android.py` 模式成功后均自动导出到
 `build/artifacts/android/<versionName>+<versionCode>/<native|hybrid>/<sha256前12位>/`。
-文件名例如 `Kiyori-0.1.0+45-android-arm64-debug-hybrid.apk`，旁边保存 `.apk.sha256` 与
+文件名例如 `Kiyori-0.1.0+1-android-arm64-debug-hybrid.apk`，旁边保存 `.apk.sha256` 与
 `build-info.json`；模式目录的 `latest.json` 指向最新成功导出，失败不更新该指针。
 标准 Gradle 输出不改，历史摘要目录不覆盖；目录已由 `build/` 忽略规则排除。
 导出从实际 aapt 身份核对 Gradle 元数据、ARM64 ABI 和实际 runtime 模式，再校验复制摘要；

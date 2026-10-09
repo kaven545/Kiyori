@@ -69,7 +69,7 @@ class AndroidAuditTest(unittest.TestCase):
                 audit.verify_signing(text, expected)
 
     def test_actual_identity_sdk_launcher_and_debug_contract(self):
-        expected = {"applicationId": "com.kiyori", "versionName": "0.1.0", "versionCode": 45,
+        expected = {"applicationId": "com.kiyori", "versionName": "0.1.0", "versionCode": 1,
                     "minSdk": 26, "targetSdk": 36}
         output = f"sdkVersion:'26'\ntargetSdkVersion:'36'\nlaunchable-activity: name='{audit.LAUNCHER}'\napplication-debuggable\n"
         identity = {key: expected[key] for key in ("applicationId", "versionName", "versionCode")}
@@ -81,7 +81,7 @@ class AndroidAuditTest(unittest.TestCase):
                     audit.verify_identity(self.apk, Path("aapt"), expected)
             with patch.object(audit, "execute", return_value=output):
                 self.assertEqual(audit.verify_identity(self.apk, Path("aapt"), expected)["launcher"], audit.LAUNCHER)
-        with patch.object(audit, "inspect_identity", return_value={**identity, "versionCode": 46}), self.assertRaises(ValueError):
+        with patch.object(audit, "inspect_identity", return_value={**identity, "versionCode": 2}), self.assertRaises(ValueError):
             audit.verify_identity(self.apk, Path("aapt"), expected)
 
     def test_missing_apk_fails_before_tools_or_reports(self):

@@ -59,7 +59,9 @@ companion `com.ai.assistance.operit.provider` 是已有外部共享服务，只�
 
 GitHub 仓库数字 ID 与历史保持，只更名。Flutter 旧 `Kiyori` URL 被原生复用，
 不能再依靠旧重定向访问 Flutter；活动引用必须使用 `Kiyori-flutter`。
-现有 `v0.1.0-internal` 附件仍为历史 `com.kiyori.android`，本次不替换或新发 Release。
+2026-10-08 身份迁移时未替换 `v0.1.0-internal` 附件；2026-10-09 用户另行授权更新为
+当前 `com.kiyori / 0.1.0+1` 的 Debug hybrid APK，实际附件与校验以该预发布说明为准。
+旧 `45` 安装不能普通覆盖降级；卸载会删除应用私有数据，先核对来源、签名与可恢复备份。
 使用者的 GitHub OAuth App 须由所有者登记 `kiyori://github-oauth-callback`，
 Tasker/外部调用方须更新 action 与显式目标包。本次不修改外部 OAuth 或启用 Actions。
 
