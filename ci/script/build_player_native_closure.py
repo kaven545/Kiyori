@@ -595,7 +595,9 @@ fi
             raise RuntimeError("upstream buildall.sh prefix layout changed; inspect before building")
         buildall.write_text(source, encoding="utf-8", newline="\n")
 
-    app_build = workspace / "apps/android" / "build.gradle"
+    # 此 workspace 是固定上游 mpvlibAndroid checkout，必须保留其 app/ 布局。
+    # Kiyori 自有 apps/android/ 迁移不适用于第三方源码或其 NDK/Gradle 产物。
+    app_build = workspace / "app" / "build.gradle"
     app_build_source = app_build.read_text(encoding="utf-8")
     old_android_source_sets = """    buildFeatures {
         buildConfig = true
@@ -619,20 +621,20 @@ fi
     // https://youtrack.jetbrains.com/issue/KT-55947
 """
     if new_android_source_sets not in app_build_source:
-        jni_libs = workspace / "apps/android" / "src" / "main" / "jniLibs"
+        jni_libs = workspace / "app" / "src" / "main" / "jniLibs"
         if jni_libs.is_symlink():
             jni_libs_target = os.readlink(jni_libs).replace("\\", "/")
         elif jni_libs.is_file():
             jni_libs_target = jni_libs.read_text(encoding="utf-8").strip()
         else:
-            raise RuntimeError("upstream apps/android/src/main/jniLibs link changed; inspect before building")
+            raise RuntimeError("upstream app/src/main/jniLibs link changed; inspect before building")
         if jni_libs_target != "libs/":
             raise RuntimeError(
-                "upstream apps/android/src/main/jniLibs target changed: "
+                "upstream app/src/main/jniLibs target changed: "
                 f"expected libs/, got {jni_libs_target}"
             )
         if old_android_source_sets not in app_build_source:
-            raise RuntimeError("upstream apps/android/build.gradle Android block changed; inspect before building")
+            raise RuntimeError("upstream app/build.gradle Android block changed; inspect before building")
         app_build.write_text(
             app_build_source.replace(
                 old_android_source_sets,
@@ -865,11 +867,11 @@ ninja -C $build -j$cores
     mpv_android = workspace / "buildscripts" / "scripts" / "mpv-android.sh"
     mpv_android_source = mpv_android.read_text(encoding="utf-8")
     old_mpv_android_ndk_build = """PREFIX32=$prefix32 PREFIX64=$prefix64 PREFIX_X64=$prefix_x64 PREFIX_X86=$prefix_x86 \\
-ndk-build -C apps/android/src/main -j$cores
+ndk-build -C app/src/main -j$cores
 """
     new_mpv_android_ndk_build = """ndk_build=$(command -v ndk-build.cmd)
 PREFIX32=$prefix32 PREFIX64=$prefix64 PREFIX_X64=$prefix_x64 PREFIX_X86=$prefix_x86 \\
-"$ndk_build" -C apps/android/src/main -j$cores
+"$ndk_build" -C app/src/main -j$cores
 """
     if new_mpv_android_ndk_build not in mpv_android_source:
         if old_mpv_android_ndk_build not in mpv_android_source:
@@ -1330,7 +1332,7 @@ def build_workspace(
         cwd=buildscripts,
         env=env,
     )
-    source_aar = generated / "apps/android" / "build" / "outputs" / "aar" / "app-release.aar"
+    source_aar = generated / "app" / "build" / "outputs" / "aar" / "app-release.aar"
     if not source_aar.is_file():
         raise FileNotFoundError(f"native source build did not produce {source_aar}")
     readelf = find_ndk_llvm_tool(android_ndk, "llvm-readelf")

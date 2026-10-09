@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT / "ci" / "script"))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "player_native_build"))
 
 import prepare_mpv_player_dependency as player_dependency  # noqa: E402
+import build_player_native_closure as player_builder  # noqa: E402
 import build_ffmpegkit_native_closure as ffmpegkit_builder  # noqa: E402
 from audit_player_native_closure import (  # noqa: E402
     SOURCE_DIRECTORY_MEMBERS,
@@ -146,6 +147,36 @@ def write_ffmpegkit_output_contract(
 
 
 class AndroidDependencyArchiveTest(unittest.TestCase):
+    def test_source_build_collects_upstream_app_aar_not_host_module(self) -> None:
+        # 模拟外部编译命令，真实执行产物定位/复制；错误套用宿主布局会取到诱饵 AAR。
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = root / "upstream"
+            ndk = generated / "buildscripts/sdk/android-ndk-r29"
+            sdk = generated / "buildscripts/sdk/android-sdk-linux"
+            ndk.mkdir(parents=True)
+            sdk.mkdir(parents=True)
+            upstream_aar = generated / "app/build/outputs/aar/app-release.aar"
+            host_layout_aar = generated / "apps/android/build/outputs/aar/app-release.aar"
+            for path, payload in ((upstream_aar, b"upstream-aar"), (host_layout_aar, b"wrong-host-layout")):
+                path.parent.mkdir(parents=True)
+                path.write_bytes(payload)
+            with (
+                mock.patch.object(player_builder, "os", wraps=player_builder.os) as host_os,
+                mock.patch.object(player_builder, "run") as run,
+                mock.patch.object(player_builder, "find_ndk_llvm_tool", return_value=root / "llvm-readelf"),
+            ):
+                # 产物定位对所有宿主一致；此用例隔离 Windows 工具链准备及外部编译。
+                host_os.name = "posix"
+                output = player_builder.build_workspace(
+                    generated, root, {}, "test-profile", ndk, sdk, 1,
+                    root / "bash", None, None,
+                )
+            self.assertEqual(b"upstream-aar", output.read_bytes())
+            self.assertEqual(str(upstream_aar), run.call_args.args[0][3])
+            digest = hashlib.sha256(b"upstream-aar").hexdigest()
+            self.assertEqual(f"{digest}  {output.name}\n", output.with_name("sha256.txt").read_text())
+
     def test_sha256_normalization_accepts_only_full_hex_digest(self) -> None:
         digest = "A1" * 32
         self.assertEqual(normalize_sha256(f"  {digest}\n"), digest.lower())
