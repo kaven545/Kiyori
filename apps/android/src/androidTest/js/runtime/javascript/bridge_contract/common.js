@@ -1,6 +1,6 @@
 'use strict';
 
-const { assert, assertEq, test, runTests } = require('../../../../../../../../lib/harness');
+const { assert, assertEq, test, runTests } = require('../../../lib/harness');
 
 const File = Java.type('java.io.File');
 const Thread = Java.type('java.lang.Thread');

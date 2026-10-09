@@ -123,8 +123,9 @@ JVM lane 只下载 `libs.zip`，完整 Android lane 下载四个固定归档。`
 
 ## 第三方 JAR 净化
 
-`app: sanitizePoiOoxml`、`app:sanitizeBcpkix` 和 `libraries/terminal:sanitizeMinaCore` 从固定的
-非传递 Maven 输入生成 `build/generated/sanitized-dependencies/` 下的本地 JAR。每个任务
+`:app:sanitizePoiOoxml`、`:app:sanitizeBcpkix` 和 `:terminal:sanitizeMinaCore` 从固定的
+非传递 Maven 输入生成 `build/android/<Gradle模块ID>/generated/sanitized-dependencies/`
+下的本地 JAR；模块物理路径与 Gradle ID 是不同合同。每个任务
 都必须：
 
 - 先确认预期的不安全入口仍存在；上游布局变化时立即失败

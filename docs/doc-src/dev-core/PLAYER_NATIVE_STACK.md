@@ -46,7 +46,9 @@
 
 ## 构建与提升边界
 
-播放器固定 mpv `2339eb727`、FFmpeg `n9.0.1`、Mbed TLS `3.6.7`、arm64/API 24+、NDK `29.0.14206865`。这个 native 制品工具链与应用 JNI 构建的 NDK 28 是不同边界。
+播放器固定 mpv `2339eb727`、FFmpeg `n9.0.1`、Mbed TLS `3.6.7`、arm64/API 24+、NDK
+`29.0.14206865`。固定 native 制品工具链与根 `toolchains.json` 声明的应用 JNI 工具链
+是不同边界；不因宿主升级而改写已审计制品身份。
 
 Windows 构建修正规范受控：FFmpeg 大写 .S、GNU Make response file 与长头文件安装、libass 单 job、Lua 参数转换、NDK Shaderc 短路径、mpv JNI 根、Meson 生成 RPATH。未知、多处或不匹配形式直接失败，不能任意改写。
 
@@ -70,6 +72,26 @@ M8 与 2026-06-25 二进制路径仅能在 work 中重现历史，不是运行�
 ## 可复现命令
 
 先准备清单要求的工具链，将下列尖括号替换为本机明确路径。构建与提升会写制品，应限定在当前任务授权范围。
+
+### 宿主 sanitizer 复现入口
+
+有效宿主复现源码归 `tools/ffmpegkit_native_build/`，不依赖历史 `work` 脚本。
+`run_host_openh264_sanitizer_matrix.sh` 运行 OpenH264 20 案例矩阵；
+`run_host_scheduler_sanitizer.sh` 与 `host_scheduler_main.c` 在隔离副本运行 FFmpegKit
+scheduler 的 stream-copy、audio-extract、video-transcode 三案例。后者保留从实验归位的
+r3 复现条件，overlay 路径必须显式选定；不能把它的历史结果当作当前 r6 或 Android/JNI 验收。
+
+在已准备 sanitizer FFmpeg、固定 OpenH264 与选定 fftools overlay 的 Linux 宿主执行：
+
+```bash
+bash tools/ffmpegkit_native_build/run_host_scheduler_sanitizer.sh \
+  <sanitized-build> <fftools-overlay> \
+  "$PWD/tools/ffmpegkit_native_build/host_scheduler_main.c" <new-output-root>
+```
+
+所有输入与输出使用绝对路径；输出必须尚不存在。脚本保留原 sanitizer 库、在独立副本
+重建工具源，失败直接返回并保留诊断。本机只做归位、语法与离线边界验证，完整 Linux
+sanitizer 执行需要对应环境，不由 Android APK 构建替代。
 
 ### 验证已选择的产品 AAR（默认不下载、不重建历史产品）
 

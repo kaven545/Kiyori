@@ -4,8 +4,8 @@
 Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB 发布流程。
 
 > [!IMPORTANT]
-> 常规构建只初始化 `libraries/terminal` 子模块。不要使用 `git clone --recurse-submodules`，
-> 否则 Git 还会尝试访问不属于常规 Debug 构建的可选私有夜间构建子模块。
+> 当前唯一固定子模块是 `libraries/terminal`，按下文显式初始化即可。
+> 旧夜间发布工具及其私有 gitlink 已退役，当前构建不读取上游发布仓库。
 
 <!-- doc-toc:start -->
 <details>

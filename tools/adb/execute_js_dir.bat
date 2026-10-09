@@ -7,8 +7,8 @@ REM Usage:
 REM   execute_js_dir.bat <suite_dir> [entry_js_rel_path] [function_name] [parameters_JSON|@params_file] [env_file_path]
 REM
 REM Examples:
-REM   execute_js_dir.bat app\\src\\androidTest\\js com\\ai\\assistance\\operit\\util\\ttscleaner\\main.js run "{}"
-REM   execute_js_dir.bat app\\src\\androidTest\\js com\\ai\\assistance\\operit\\util\\ttscleaner\\main.js run @params.json
+REM   execute_js_dir.bat apps\\android\\src\\androidTest\\js platform\\tts_cleaner\\ttscleaner.js run "{}"
+REM   execute_js_dir.bat apps\\android\\src\\androidTest\\js platform\\tts_cleaner\\ttscleaner.js run @params.json
 REM
 REM Notes:
 REM - Inline JSON is written into a temp file then pushed to device (avoids quoting issues).

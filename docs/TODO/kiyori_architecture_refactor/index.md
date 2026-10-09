@@ -1,7 +1,7 @@
 ---
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
-status: paused
+status: partial
 document_type: architecture-refactor-plan
 plan_version: 4
 baseline: 65d12a65dd7cb350b7589a7dbf99ede4e450280d
@@ -9,10 +9,32 @@ local_upstream_snapshot: f323d6c50fa661837fad06d4618462861779b562
 backup_scope: repository_only
 device_scope: excluded
 approved_at: 2026-07-31
-last_reviewed: 2026-10-08
+last_reviewed: 2026-10-09
 ---
 
 # Kiyori 项目架构与 Operit 命名重构
+
+## 2026-10-09 清理验收与实验归位续轮
+
+基线为干净 `main / 6984b294e7cf29a99995e7f45b5842fdc132df01`，terminal 固定
+`3563bb08` 且干净。用户已亲自执行第二批 60 项清理，本轮现场全部不存在；此前
+`blocked by policy` 是删除前的历史，不再作为当前阻塞。清理后正式 inventory 为
+25,446 目录、280,374 文件、24.724 GiB，31 链接、零读取错误，当前 APK 摘要保持。
+
+计划：清理后统计与受保护输入 → 剩余实验源码/生成物/独有差异取证 → 有效宿主复现工具归位、
+设备 JS 套件按领域迁移并修复失效消费者 → 精确垃圾清理与路径反查 → 定向验证、串行 native
+Debug/实包审计 → 精确候选提交与正常推送 main。影响设备测试资产、ADB 说明、native 复现
+工具及正式文档；不修改稳定 JNI/AIDL/Java 桥身份，不接管 Flutter/Rust 业务 owner。
+回滚使用本轮基线和仓库外保存的实验差异；设备、发布、远端附件及全平台验收不在授权范围。
+详细账目与本轮完成条件继续由 [24 号](24_repository_layout_and_cleanup.md) 和
+[25 号](25_repository_naming_and_cleanup.md) 持有，不建立平行专项。
+
+本轮落实 26 个 JS 测试资产和应用身份测试归位、真实类/包身份修复、独有 FFmpegKit 宿主
+复现工具归位；三份重复播放器实验树经全部普通文件比对与不同文件恢复保存后实际清理，
+逻辑长度 1.014 GiB。42 Python、29 JS 语法/18 实际 bundle/7 DEX 类型、4 宿主编排离线
+检查、AndroidTest 编译、完整 native Debug 和实包/办公审计通过。受保护 211 输入摘要不变。
+整体仍部分完成：空目录与两份旧宿主源码小副本删除被策略拒绝，保留手动处理入口；
+build4/固定 framework/候选输出及其他 work 材料仍按真实恢复用途继续审查。
 
 ## 2026-10-09 第二轮全目录整理
 
@@ -27,8 +49,9 @@ last_reviewed: 2026-10-08
 
 源码交付已收束：模板/文档归位、旧发布工具退役、ToolPkg 路径与临时文件修复、
 终端盘点修复；32 项定向测试、WebChat、Java/Flutter 模板、完整架构/文档/正式准备、
-hybrid→native 完整构建与双包审计通过。整体部分完成：60 个已核实垃圾目标约 11.17 GiB
-仍受执行平台删除策略阻止，独有实验清理保留；续轮已补齐 31 个图标分类并恢复可重复盘点，
+hybrid→native 完整构建与双包审计通过。该阶段结束时整体部分完成：60 个已核实垃圾目标约
+11.17 GiB 当时受执行平台删除策略阻止，随后用户已完成删除，见本页续轮；独有实验继续审查。
+续轮已补齐 31 个图标分类并恢复可重复盘点，
 验收见[图标专项](../icon_color_refinement/index.md)，不替代设备/远端验收。
 
 后续实验审查发现第三方 mpvlibAndroid 构建脚本误套用宿主布局，恢复上游 `app/` 的
@@ -55,8 +78,8 @@ Gradle/JNI/NDK/AAR 路径；真实上游补丁幂等核对、38 项依赖测试�
 本轮目录与构建整理已实施：Android 当前输出统一为根 `build/android/<模块ID>/`，
 native 下载和 staging 归根 `.cxx`，依赖编译树按配置/ABI 隔离，APK 原位覆盖而不复制归档。
 51 项定向测试、architecture/formal/docs、native/hybrid 完整构建及实际 APK 审计通过，
-最终默认模式恢复 native。整体部分完成：精确垃圾删除被执行平台 `blocked by policy` 拒绝，
-实际删除为 0；12 个旧生成目录约 14.16 GiB 仍待允许删除的执行环境处理。
+最终默认模式恢复 native。该阶段删除被执行平台 `blocked by policy` 拒绝，实际删除为 0；
+随后用户已完成首批 12 个旧生成目录约 14.16 GiB 清理，24 号记录保留前后复核证据。
 
 后续观察（2026-10-09）：用户已在本机执行首批 12 目录清理，全部不存在且有效 APK、
 办公输入与 terminal 保持完整；同口径占用从 49.727 GiB 降至 35.567 GiB。
@@ -161,6 +184,7 @@ Node 与 JVM 源码合同测试已接入实际目录。修复机械替换误入 
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-09 清理验收与实验归位续轮](#2026-10-09-清理验收与实验归位续轮)
 - [2026-10-09 第二轮全目录整理](#2026-10-09-第二轮全目录整理)
 - [2026-10-09 全项目目录与磁盘整理](#2026-10-09-全项目目录与磁盘整理)
 - [2026-10-09 README 构建入口核对](#2026-10-09-readme-构建入口核对)

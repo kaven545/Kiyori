@@ -8,8 +8,8 @@ set -euo pipefail
 #   ./execute_js_dir.sh <suite_dir> [entry_js_rel_path] [function_name] [parameters_JSON|@params_file] [env_file_path]
 #
 # Examples:
-#   ./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js com/ai/assistance/operit/util/ttscleaner/ttscleaner.js run '{}'
-#   ./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js com/ai/assistance/operit/util/ttscleaner/ttscleaner.js run @params.json
+#   ./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js platform/tts_cleaner/ttscleaner.js run '{}'
+#   ./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js platform/tts_cleaner/ttscleaner.js run @params.json
 #
 # Notes:
 # - Inline JSON is written into a temp file then pushed to device.

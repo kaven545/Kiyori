@@ -68,6 +68,12 @@ Kiyori/
 `:showerclient` 对应 `libraries/shower/`；其他库的逻辑名称与目录末级名称一致。
 移动目录不会改变既有 Gradle 任务名称。
 
+设备 JS 合同资产位于 `src/androidTest/js/`，按 `runtime/browser`、`runtime/ffmpeg`、
+`runtime/javascript` 与 `platform/tts_cleaner`、`platform/waifu_splitter` 划分，
+共享测试 harness 只有 `lib/harness.js`。这不是 JVM 包树，也不是 APK 生产 assets；
+ADB runner 显式选择入口并先 bundle，文档示例与相对依赖必须随路径迁移闭合。
+探针反射当前类或保留的兼容类，不靠测试目录名称推断 Java 身份或 application ID。
+
 主源码位于 `src/main/java/com/kiyori/`，按已有职责归入 `app`、`feature`、`runtime`、
 `data`、`ui`、`design`、`capability`、`integration` 和 `platform`。
 `src/compatibility/java/` 与 `src/compatibility/aidl/` 保存仍受 Android 系统组件、

@@ -1,6 +1,6 @@
 'use strict';
 
-const { assert, assertEq, test, runTests } = require('../../../../../../lib/harness');
+const { assert, assertEq, test, runTests } = require('../../lib/harness');
 
 function getWaifuMessageProcessorInstance() {
   return Java.type('com.ai.assistance.operit.util.WaifuMessageProcessor').INSTANCE;

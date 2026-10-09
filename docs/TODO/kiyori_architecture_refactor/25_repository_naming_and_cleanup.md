@@ -8,7 +8,7 @@
 
 ## 全目录分析
 
-正式 inventory 递归覆盖 38,981 目录、401,048 文件，35.567 GiB，隔离 64 链接，
+第二轮清理前的正式 inventory 递归覆盖 38,981 目录、401,048 文件，35.567 GiB，隔离 64 链接，
 零读取错误；不统计 Git 对象。仓库外完整 JSON 保存每个目录的累计大小与文件数。
 目录不能按名称判断可删；父仓跟踪统计也不能代表子模块内容没有源码。
 
@@ -127,7 +127,95 @@ SHA-256 一致。构建期间第二次 inventory 为 35.617 GiB、401,156 文件
   `a382b221f6e24deabafe7e4a72e54f935bdc8eb19e08fc39196734a2e2a6566c`。
   盘点无写入复核通过；文档 570 文件零问题，现场视觉仍待验收。
 
-本轮源码整理与本地验收已收束，整体仍为**部分完成**：约 11.17 GiB 垃圾删除受平台
-策略阻止；播放器独有实验与其余小文件的最终清理另有明确边界，图标分类缺项已于续轮修复。
+该阶段源码整理与本地验收已收束，当时整体仍为**部分完成**：约 11.17 GiB 垃圾删除受平台
+策略阻止；随后用户已完成删除，新的现场结果见下节。播放器独有实验与其余小文件的最终
+清理另有明确边界，图标分类缺项已于续轮修复。
 不能宣称全项目无缺陷或完全脱离所有稳定 Operit 协议。后续继续本清单和迁移阶段，
 不靠批量替换稳定接口或清空不明源码把进度写成完成。
+
+## 清理验收与实验归位续轮
+
+2026-10-09 基线 `6984b294e7cf29a99995e7f45b5842fdc132df01`，main 与 terminal 干净。
+用户完成第二批 60 项清理后，本轮再次逐项确认全部不存在；清理后统计、有效输入和
+净变化口径见 [24 号现场验收](24_repository_layout_and_cleanup.md#2026-10-09-第二批用户清理后的现场验收)。
+历史阻塞与原观察值保留，不以旧日记状态覆盖新现场。
+
+1. 审查 65 个实验 checkout 的固定身份、diff、未跟踪文件和生成树；与正式物化函数核对，
+   独有源码先归位或保存精确恢复证据，再清理无活动消费者的旧树。
+2. `work/ffmpegkit-host-repro` 的 C harness 与 scheduler sanitizer 脚本是独有有效工具，
+   迁入 `tools/ffmpegkit_native_build`，同步工具索引与 native 契约，不将它们作为垃圾删除。
+3. 设备 JS 测试资产按 runtime/platform 领域归位，闭合相对 harness、ADB 示例与真实 Java
+   类型；修复已经迁移的类引用和把 namespace 误当 application ID 的断言。
+4. 纠正构建指南残留的退役夜间 gitlink 警告、默认工具架构的旧实现路径与 native 栈旧 NDK
+   描述；第三方布局、稳定桥类、历史证据继续保持真实。
+5. 验证 JS bundling/实际类可用性、宿主复现入口离线错误分支、必要 Python/架构/文档检查，
+   串行 native Debug 与实包审计，再审阅精确允许清单提交推送 main。
+
+本轮设备执行、Android/JNI 现场、完整播放器源码重建及 Apple/Linux/Windows 现场均不纳入
+本地通过声明；根 README 与跨平台业务状态不因工程整理扩大。
+
+### 实施与实验分类
+
+- 26 个 JS 资产迁入 `runtime/browser`、`runtime/ffmpeg`、`runtime/javascript`、
+  `platform/tts_cleaner` 和 `platform/waifu_splitter`，共享 harness 的相对导入全部闭合。
+  TTS、Shell、ActionListener、StreamBuilders 指向当前 Kiyori 实现；WaifuMessageProcessor
+  及其 StreamingSession 保持实际兼容身份。ADB 文档与批处理/Bash 示例同步，两个不存在
+  或执行模式不符的 `bridge_contract_runner.js` / `return_object.js` 示例改为真实模块入口。
+- 三处 JS application Context 断言纠正为 ADB runner 实际选择的 `com.kiyori`；原 Android
+  示例测试归位为 `KiyoriApplicationIdentityAndroidTest`，通过 Variant 的
+  `BuildConfig.APPLICATION_ID` 验证目标 Context，不把 namespace 当安装身份，Clone 同样适用。
+- 独有 `ffmpegkit_host_main.c` / `run_repro.sh` 归入正式工具目录为
+  `host_scheduler_main.c` / `run_host_scheduler_sanitizer.sh`。脚本在改变 cwd 前拒绝相对路径，
+  避免复制输入与运行输入指向不同目录；保留 r3 复现条件，不改当前 overlay/native 产品。
+- 65 个嵌套 checkout 实地重核：54 干净、11 有差异，Git 命令零错误。33 处上游绑定修改
+  中 29 处与正式物化一致；4 处历史差异是 build3 的 buildall、M8 的 FFmpeg 宿主参数，以及
+  M8/M9 的 Utils 构建版本填充。另有 FFmpeg library.mak 的正式 Windows 补丁及生成树。
+  所有修改文件、精确 binary diff、独有包装文件和 source-lock 已保存到仓库外恢复目录，
+  不把 dirty 状态直接判为垃圾。
+- build/build2/build3 每个普通非 Git 文件与保留的 build4 逐字节比较：58,121 文件完全相同，
+  107 个不同文件另外保存并核对 SHA-256。预览后实际移除三树及其中四个 SDK junction 本身，
+  文件逻辑长度减少 1,088,207,226 bytes（1.014 GiB）；没有遍历或删除外部 SDK。
+- `work/player-native-build4` 继续保存选定 M9 与历史 M8 的固定源码、已审计来源和隔离编译树；
+  `work/ffmpeg-kit-native-build` 的干净 framework checkout 为固定第三方源码，
+  `work/ffmpegkit-native-outputs` / `work/player-native-outputs` 保留 source/candidate 及摘要。
+  它们不由应用 Gradle直接消费，也未被宣称为垃圾；后续完整 native 重建与候选恢复契约
+  确认后才能进一步收束，不为本轮表面清空而删除唯一基线。
+
+### 本轮验证与剩余边界
+
+- 42 项 Python（inventory 与 Android 依赖）通过；已选 mpv/FFmpegKit AAR 的实际闭包校验
+  通过，SHA-256 分别为 `f52aca6f35c651be7aab55f2efe6b5f40180d1ebaeb1404cc446470bf8deb6a4`、
+  `7e6b4c20a93dfb3b90bc7f3c5d724cf657b70e2469ea4f2b1110396a8d345394`。
+- 29 个 JS 文件中 18 个模块实际 esbuild bundle 并通过 Node 语法检查，11 个 script-mode
+  入口在异步包装中语法通过；7 个真实 Java 类身份在 APK DEX 全部存在。
+- 宿主复现工具与 ADB Bash 语法通过；控制命令夹具验证隔离副本、输出和原输入保留、
+  相对路径拒绝、已存在输出拒绝、缺失输入拒绝，共 4 项。未运行真实 FFmpeg sanitizer，
+  不能把夹具生成的输出当 native/media 通过。
+- 架构 `phase=m03`、formal readiness、文档 570 文件零问题通过。根 README 未改，
+  catalogs 及自动页内导航已刷新审阅；保护快照、依赖版本、terminal gitlink 均未修改。
+- 三份旧实验树实际删除后，inventory 为 22,946 目录、222,150 文件、25,459,232,990 bytes
+  （23.711 GiB），27 链接、零错误。相较本轮起点 work 恰好减少 1,088,207,226 bytes；
+  全仓净减少 1,088,198,475 bytes，差异是期间工具/源码生成变化。该观察与 AndroidTest
+  编译并行，最终构建后统计另行回填，不解释为磁盘可用空间。
+- 有效 AAR/模型/subpack/jniLibs/办公输入共 211 文件、523,741,704 bytes，清理前后逐个
+  SHA-256 完全一致；办公为 192 文件，local.properties 指向正式 libs 目录。
+- 移除迁移后的空测试包树及两份 `work/ffmpegkit-host-repro` 旧副本的独立命令被执行平台
+  `blocked by policy` 拒绝，未执行、不绕过。旧副本合计 5,135 bytes；小目标的手动 PowerShell
+  脚本保存在仓库外，默认预览，等待用户操作。三份已经删除的实验树不会重新列为待删。
+- `:app:compileDebugAndroidTestKotlin` 2m46s / 149 tasks（8 executed、3 from cache、
+  138 up-to-date）通过；规定完整 native Debug 1m58s / 239 tasks（20 executed、
+  219 up-to-date）通过。最终 APK 580,128,722 bytes，SHA-256
+  `a382b221f6e24deabafe7e4a72e54f935bdc8eb19e08fc39196734a2e2a6566c`。
+  实际 audit 验证 `com.kiyori / 0.1.0 / 1`、native 模式、唯一 launcher、70 native、可信
+  V2 单 signer、ELF/ZIP 16 KB、C++/搜索 JNI/DEX 与两个辅助 APK；办公实际包审计验证
+  14 native 库与 177 资源逐个摘要。AndroidTest 只是编译，没有设备测试结果。
+- 构建后的最终 inventory 数字与准确净变化记录在 24 号清理账目；当前构建不读取已删除的
+  三份实验或第二批 60 项。69 个精确 Git 路径审阅通过，26 JS 文件的迁移差异逐一证明只含
+  批准的路径、harness 与身份修正；无新链接、异常大文件、私密配置或子模块改动。
+  既有 FFmpeg probe 的 BOM 保留，不进行范围外格式化；根 README 保持不变。
+  候选树 hygiene、Markdown links、新鲜克隆与正常 push/ref 核对在形成提交后执行，
+  最终提交身份由 Git 与日记记录，避免提交自身 SHA 循环写回树。
+
+本轮工程实现、构建和实包验收已完成；全项目整理仍为**部分完成**。剩余小清理受策略拒绝，
+build4/固定框架和候选输出有明确恢复/重建用途，其他 `work` 材料还需按消费者继续审查；
+不能从已扫描全部目录推导全部实验已经退役，也不进入跨平台业务 owner 接管。

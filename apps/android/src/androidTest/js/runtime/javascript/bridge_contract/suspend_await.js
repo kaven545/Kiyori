@@ -7,9 +7,9 @@ const {
   runSuite,
 } = require('./common');
 
-const AndroidShellExecutor = Java.com.ai.assistance.operit.core.tools.system.AndroidShellExecutor;
-const StandardActionListener = Java.com.ai.assistance.operit.core.tools.system.action.StandardActionListener;
-const StreamBuildersKt = Java.type('com.ai.assistance.operit.util.stream.StreamBuildersKt');
+const AndroidShellExecutor = Java.com.kiyori.runtime.tools.system.AndroidShellExecutor;
+const StandardActionListener = Java.com.kiyori.runtime.tools.system.action.StandardActionListener;
+const StreamBuildersKt = Java.type('com.kiyori.platform.util.stream.StreamBuildersKt');
 
 const SUSPEND_TIMEOUT_MS = 2000;
 
@@ -28,7 +28,7 @@ function assertCommandResultProxy(result, label) {
   assert(result && typeof result === 'object', (label || 'result') + ' should be an object');
   assertEq(
     String(result.className),
-    'com.ai.assistance.operit.core.tools.system.AndroidShellExecutor$CommandResult',
+    'com.kiyori.runtime.tools.system.AndroidShellExecutor$CommandResult',
     (label || 'result') + ' className mismatch'
   );
   assertEq(typeof result.success, 'boolean', (label || 'result') + ' success should be boolean');
@@ -51,7 +51,7 @@ exports.run = async function run() {
     test('Java.callSuspend awaits companion suspend method and returns proxy result', async () => {
       const result = await withTimeout(
         Java.callSuspend(
-          'com.ai.assistance.operit.core.tools.system.AndroidShellExecutor',
+          'com.kiyori.runtime.tools.system.AndroidShellExecutor',
           'executeShellCommand',
           'echo bridge-contract-suspend-top-level'
         ),
@@ -128,7 +128,7 @@ exports.run = async function run() {
       });
       assert(
         message.indexOf(
-          "instance suspend method 'missingSuspendMethod' not found on com.ai.assistance.operit.core.tools.system.action.StandardActionListener"
+          "instance suspend method 'missingSuspendMethod' not found on com.kiyori.runtime.tools.system.action.StandardActionListener"
         ) >= 0,
         'missing instance rejection detail: ' + message
       );

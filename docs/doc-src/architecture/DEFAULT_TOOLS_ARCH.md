@@ -52,11 +52,11 @@
 ### 2.3 必改：Kotlin 执行实现（参数读取与校验）
 
 - **常见目录**：
-  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/standard/*`
-  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/debugger/*`
-  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/admin/*`
-  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/root/*`
-  - `apps/android/src/main/java/com/ai/assistance/operit/core/tools/defaultTool/accessbility/*`
+  - `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/`
+  - `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/debugger/`
+  - `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/admin/`
+  - `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/root/`
+  - `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/accessbility/`（现有拼写）
   - `apps/android/src/main/java/com/kiyori/runtime/tools/builtin/ToolGetter.kt`（按权限级别选择具体实现）
 - **你要做的事**：
   - 将旧参数的读取逻辑替换为新参数（`tool.parameters.find { it.name == "..." }`）

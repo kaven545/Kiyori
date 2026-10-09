@@ -16,7 +16,7 @@
 | `design/` | `icon_inventory.py`、`color_inventory.py` | 读取父仓与终端子模块；显式写入才重建清单或共享色板 |
 | `environment/` | `repository_inventory.py`、`sync_submodule_symlinks.py` | 前者只读统计全目录/大小/链接；后者默认检查，`--apply` 才修复已核对的子模块链接 |
 | `example_packages/` | `sync_example_packages.py`、离线测试与 `*.live.mjs` | 同步脚本可能构建并改写 assets；live 入口连接外部服务 |
-| `ffmpegkit_native_build/` | source lock、闭包 manifest、补丁和 overlay | 受审计的 native 构建输入；构建编排在 `ci/script/` |
+| `ffmpegkit_native_build/` | source lock、闭包 manifest、补丁、overlay 与宿主 sanitizer 复现 | native 构建编排在 `ci/script/`；`run_host_scheduler_sanitizer.sh` 及 `host_scheduler_main.c` 显式读取选定源码，在新隔离目录重建，不修改当前 AAR，见 [native 栈](../docs/doc-src/dev-core/PLAYER_NATIVE_STACK.md#宿主-sanitizer-复现入口) |
 | `github/` | Issue 查询、提交辅助与 Skill 导入 | 可能读取私密 `.env`、调用模型或 GitHub；运行前核对具体命令 |
 | `localization/` | 字符串查询、统计、补齐与翻译 | 查询只读；写入和翻译入口会修改资源或调用外部模型 |
 | `mcp_bridge/` | [终端 MCP 桥](mcp_bridge/README.md) | Node.js 子工程；运行时连接按配置建立 |

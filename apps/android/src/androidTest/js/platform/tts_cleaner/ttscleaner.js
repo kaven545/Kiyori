@@ -1,9 +1,9 @@
 'use strict';
 
-const { assert, assertEq, test, runTests } = require('../../../../../../lib/harness');
+const { assert, assertEq, test, runTests } = require('../../lib/harness');
 
 function getTtsCleanerInstance() {
-  return Java.type('com.ai.assistance.operit.util.TtsCleaner').INSTANCE;
+  return Java.type('com.kiyori.platform.util.TtsCleaner').INSTANCE;
 }
 
 function getWaifuMessageProcessorInstance() {

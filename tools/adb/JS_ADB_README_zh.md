@@ -78,11 +78,11 @@
 
 典型目录：
 
-- [bridge_contract](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_contract)
-- [bridge_edges](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/bridge_edges)
-- [script_mode_contract](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/javascript/script_mode_contract)
-- [browser main.js](../../apps/android/src/androidTest/js/com/ai/assistance/operit/core/tools/defaultTool/standard/browser/main.js)
-- [ttscleaner.js](../../apps/android/src/androidTest/js/com/ai/assistance/operit/util/ttscleaner/ttscleaner.js)
+- [bridge_contract](../../apps/android/src/androidTest/js/runtime/javascript/bridge_contract)
+- [bridge_edges](../../apps/android/src/androidTest/js/runtime/javascript/bridge_edges)
+- [script_mode_contract](../../apps/android/src/androidTest/js/runtime/javascript/script_mode_contract)
+- [browser main.js](../../apps/android/src/androidTest/js/runtime/browser/main.js)
+- [ttscleaner.js](../../apps/android/src/androidTest/js/platform/tts_cleaner/ttscleaner.js)
 
 ## 先记结论
 
@@ -119,14 +119,14 @@ tools\adb\execute_js.bat examples\kiyori_editor.js debug_install_toolpkg @params
 Windows：
 
 ```cmd
-tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
-tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\defaultTool\standard\browser\main.js run "{}"
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js runtime\javascript\bridge_contract\bridge_contract.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js runtime\browser\main.js run "{}"
 ```
 
 Linux/macOS：
 
 ```bash
-./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js com/ai/assistance/operit/core/tools/javascript/bridge_contract/bridge_contract_runner.js run @params.json
+./tools/adb/execute_js_dir.sh apps/android/src/androidTest/js runtime/javascript/bridge_contract/bridge_contract.js run @params.json
 ```
 
 ### 执行顶层 sandbox script
@@ -224,7 +224,7 @@ exports.main = main;
 最常见调用：
 
 ```cmd
-tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js runtime\javascript\bridge_contract\bridge_contract.js run @params.json
 ```
 
 调用格式：
@@ -444,7 +444,7 @@ tools\adb\execute_js.bat examples\my_script.js main @params.json
 ### 2. 跑一个 `androidTest/js` 目录测试入口
 
 ```cmd
-tools\adb\execute_js_dir.bat apps\android\src\androidTest\js com\ai\assistance\operit\core\tools\javascript\bridge_contract\bridge_contract_runner.js run @params.json
+tools\adb\execute_js_dir.bat apps\android\src\androidTest\js runtime\javascript\bridge_contract\bridge_contract.js run @params.json
 ```
 
 ### 3. 跑一个顶层 script mode 探针
