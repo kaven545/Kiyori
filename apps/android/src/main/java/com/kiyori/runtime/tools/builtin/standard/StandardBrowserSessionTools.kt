@@ -208,6 +208,10 @@ class StandardBrowserSessionTools private constructor(
 
         @Volatile private var sharedInstance: StandardBrowserSessionTools? = null
 
+        /** 只观察实际存在的 owner，能力检查不能隐式创建引擎或启动订阅。 */
+        internal val existingInstance: StandardBrowserSessionTools?
+            get() = sharedInstance
+
         // Session records and runtime resources must share one lifetime. A page-local instance
         // would replace download listeners and retain another adblock collector after disposal.
         fun getSharedInstance(context: Context): StandardBrowserSessionTools =

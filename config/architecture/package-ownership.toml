@@ -1,5 +1,15 @@
 schema_version = 1
 
+[[ownership]]
+id = "kiyori-native-code-search"
+path = "apps/android/src/main/java/com/kiyori/platform/search/**"
+owner = "kiyori-file-search-adapter"
+sync_zone = "C"
+phase = "cross-platform-r2"
+allowed_import_roots = ["com.kiyori.platform.search"]
+forbidden_import_roots = ["com.ai.assistance.operit", "android", "androidx"]
+forbid_inherited_runtime = true
+
 # Current source ownership; exact inherited cross-layer edges are frozen separately.
 
 [[ownership]]

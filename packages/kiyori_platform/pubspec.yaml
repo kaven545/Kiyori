@@ -1,0 +1,13 @@
+name: kiyori_platform
+description: Typed Kiyori host capability and lifecycle boundaries.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+environment:
+  sdk: '>=3.13.5 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

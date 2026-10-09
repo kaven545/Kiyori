@@ -44,7 +44,11 @@ fun ComputerScreen(
     }
     
     // Create a TerminalManager and TerminalEnv instance for the terminal
-    val terminalManager = remember { TerminalManager.getInstance(context) }
+    val terminalManager = remember {
+        TerminalManager.getInstance(context).also {
+            com.kiyori.runtime.tools.system.Terminal.attachExisting(context, it)
+        }
+    }
     val terminalEnv = rememberTerminalEnv(terminalManager)
     
     Box(

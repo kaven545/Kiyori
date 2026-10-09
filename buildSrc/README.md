@@ -11,7 +11,7 @@
 | 类型 | 输入与职责 | 输出 |
 | --- | --- | --- |
 | `GenerateBundledToolPkgAssetsTask` | 生产白名单、已构建示例；验证路径、敏感文件、大小与重名 | 每个 Variant 的生成 assets |
-| `BuildNativeRipgrepTask` | Cargo manifest/lock、Rust 源码、固定 Rust/NDK/API | arm64 ripgrep JNI 库 |
+| `BuildNativeRipgrepTask` | 根 Cargo workspace/lock/toolchain、搜索算法及 JNI manifest/source、固定 NDK/API | arm64 `libkiyori_search_jni.so` |
 | `BuildShellIdentityLauncherTask` | 指定 C++ 源码、固定 NDK/API；验证 linker、ABI 与 16 KB 对齐 | shell asset 或 Mihomo parent-death launcher |
 | `PrepareMihomoRuntimeTask` | 固定 Go 模块/工具链、源码补丁、CA 与 NDK；验证源码和 ELF | arm64 Mihomo JNI 输入 |
 | `VerifySingleDebugLauncherTask` | AGP 提供的合并 Manifest | 只读验证唯一 launcher，无输出文件 |
@@ -32,7 +32,7 @@ manifest 的 `distribution.include` 写了一个新目录就自动收集。随�
 ## 工具链与测试
 
 `kotlin-dsl` 使用当前 Gradle Wrapper 对应的 Kotlin 编译器，不使用 Android 应用的 Kotlin
-插件版本。JDK 为 21；JUnit 版本复用根 `gradle/libs.versions.toml`，没有第二份测试版本。
+插件版本。编译器 JDK 为 27，Java/Kotlin 字节码为 JVM 17；JUnit 版本复用根 `gradle/libs.versions.toml`，没有第二份测试版本。
 
 在仓库根目录执行：
 

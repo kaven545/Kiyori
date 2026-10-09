@@ -1,0 +1,141 @@
+# 工程整理与提交交付证据
+
+本页记录 2026-10-09 本轮限定整理的验收，不授权后续业务接管。整体阶段以
+[专项入口](index.md)为准。起点 `main / 854662b42a4d8cbefefdab4b92c50a84b9b7c098`；
+用户授权保留所有既有重构改动，完成双 APK 构建后审计、全部提交推送。
+
+## 实现与目录职责
+
+- `tools/cross_platform/audit_android.py` 是唯一正式 APK 审计实现，直接消费当前 Gradle
+  身份与 `toolchains.json`、已选择的 SDK/JDK；不会从 work 读取源码或固定本机工具路径。
+- 签名证书锚点必须显式输入，不能用待审计包自证可信。公开证书摘要与版本/库数量分别记录。
+  当前本机原 Debug V2 证书为
+  `e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902`。
+- 实际检查身份/min/target/launcher/debug、单 signer/V2、ARM64、ELF/ZIP 16 KB、唯一 C++
+  runtime、可见动态 C++ 符号闭合、新搜索 JNI/DEX 与旧搜索退出、两模式引擎/资产/channel。
+  bash/busybox/loader 为静态 ET_EXEC，无 PT_DYNAMIC，允许无动态表；动态库不允许缺表。
+- 原 work 临时脚本在正式入口与现有双包审计通过后退出，不长期保留两个实现。
+  原导出路径、文件名、复制校验与 mode 检查保持；两模式最后以 native 恢复标准输出。
+- CI 的 native lane 使用同一审计实现，证书锚点来自该 runner 已生成的 Debug keystore 公钥；
+  本机签名不固化为跨机器通用 Debug 证书。远端实际执行独立待验证。
+- tools 中旧搜索源码已迁入 crates；仅清理确认空且无重解析的 src/父目录。
+  apps/packages/crates/libraries 顶层职责不变，不建立空模块或第二事实源。
+- 本轮不新增根 README 修改。既有未提交 README 双语变更及其五项核对证据保留在
+  [R0/R1 历史页](01_r0_r1_evidence.md#2026-10-09-持续重构增量)，候选树按本轮基线检查。
+
+## 保留与清理规则
+
+开发导出 `build/artifacts/android` 可由 build 清理，不能作为长期恢复归档。当前 latest 的
+native/hybrid APK 与全部 sidecar 保留；仅两个迁移前 R0/R1 基线留在忽略的 work 中，
+明确受保留清单保护，不将所有历史 APK 复制到新目录。
+需要长期恢复时从已审阅基线制品和源码提交选择少量档案；不把普通构建产物自动晋级。
+
+清理入口 `prune_android_history.ps1` 只接受人工已审阅 manifest 的直接历史 APK，默认干运行。
+计划包含 repository、每文件路径/字节数/SHA-256、keep/delete 与理由；首先核验全部保留文件
+和删除目标，拒绝链接、越界、改动/损坏和重复条目，之后原生 PowerShell 精确删除。
+重复执行允许已删除目标缺失，保留基线必须存在；新文件不自动进入删除清单。
+本轮机器清单 `work/cross_platform/apk-retention-plan.json` 和执行 JSON 保留，不提交。
+历史证据继续保存原观察日期、摘要和失败原因；表中已清理路径不表示制品仍存在。
+
+删除只针对可再构建的本机中间制品，不进入回收站；不能恢复原 ZIP 字节布局，原摘要和
+审计记录可追溯。所保留基线及当前双模式导出继续提供对比/恢复点。
+
+## 保留但不当作垃圾的内容
+
+- ObjectBox `default.json.bak` 是 Git 跟踪的不同模型快照，Memory 的 lastPropertyId 为 18，
+  当前 default.json 为 23，保留 schema ID/兼容调查价值；不因 .bak 后缀删除。
+- 原生 libs/jniLibs、模型/资源、office 输入、vendor 与 terminal 均为活动构建/兼容输入。
+- flutter_module、android/foundation 是实际混合消费者；不清理活动宿主适配。
+- `.gradle`、Cargo target、node_modules、.dart_tool、.venv 保留缓存/环境价值，不用可重建性作删除理由。
+- 旧 namespace、launcher、持久化和许可证按真实兼容合同保留。
+
+## 验证与最终产物
+
+当前先通过正式入口审计上一轮 native/hybrid 导出，随后执行本轮定向检查与串行完整构建。
+实际双包、清理与定向验证见下文；候选提交检查和推送按收尾顺序执行。
+真实设备、覆盖升级、旧数据、UI/PTY/WebView、模型网络与远端 CI 保持 `verification_pending`。
+
+## 2026-10-09 实际清理账目
+
+原 30 个历史 APK：18,251,704,964 bytes；实际删除 28 个，释放 17,057,357,043 bytes（15.89 GiB）。
+两个保护基线共 1,194,347,921 bytes；最新双模式开发导出保持。
+仅另外删除空 `tools/native_ripgrep/src` 与其父目录，以及正式迁移完成的临时审计源码（不计入 APK 释放量）。
+
+| 历史 APK（work/cross_platform 下） | 操作 | 字节数 | 原 SHA-256 |
+| --- | --- | --- | --- |
+| `kiyori-hybrid-debug.apk` | 保留基线 | 618051789 | `1de6003bdc1cbff1205b8b1d9baa04f166167348c053bc42323885d11088f973` |
+| `native-latest-debug.apk` | 保留基线 | 576296132 | `b8789559749e8e38757225bba1dfd7fe2b518e5d9fe859373c70ed2139d0bdfc` |
+| `r2-browser-hybrid-debug.apk` | 已清理 | 618936833 | `1beb5720c6cc17d818c91eca8e50ba5d7f9dd3ad6722db4c8e62fd9bbe3a18d2` |
+| `r2-browser-native-debug.apk` | 已清理 | 579341273 | `9ad33109548cf3f75cf2a722fa4b41830723da8a1baa84d041854f408ddc300a` |
+| `r2-file-access-hybrid-debug.apk` | 已清理 | 618746362 | `f5304269fb9632f6819da7d9ababea4d47a0b63a9ecb932026f1bd50c287db53` |
+| `r2-file-access-native-debug.apk` | 已清理 | 579341273 | `7c99d2a756513dd7e71e1e8004e8c772136ab0b3f1d268b6d8031eca093718f6` |
+| `r2-hybrid-debug.apk` | 已清理 | 619904586 | `a334d00741486171b9e84d0f02f43f86c7fbd09a1c29579505d267f4cb04a167` |
+| `r2-pty-hybrid-debug.apk` | 已清理 | 619430995 | `bb85e467d269d676191f1d3dd29a9b62f5d11da99fe6fb43612379631d7fce92` |
+| `r2-pty-native-debug.apk` | 已清理 | 578715528 | `b992414687f91b0a19d5d898a28455766b343eea856155f52b68f46fa4298e28` |
+| `r2-search-cancel-hybrid-debug.apk` | 已清理 | 618581748 | `e1e2a11d2a44bf248832700b2f39341a904e06addee15549789bf7fae3e3d945` |
+| `r2-search-final-native-debug.apk` | 已清理 | 576710661 | `98c7d9d1cae98f3fa1b57c4cd0bf32cb99a7a84b8d2f9bb50cc7f261800b1dd1` |
+| `r2-search-initial-native-debug.apk` | 已清理 | 576311203 | `353c691f61abd34f9327539e2dfc910f36f7e06278089bce2b94864a317334ae` |
+| `r2-terminal-hybrid-debug.apk` | 已清理 | 618814729 | `572bd29d965ec92f8b58a0160559080c665a2346a2423055b38c5839cf762556` |
+| `r2-terminal-native-debug.apk` | 已清理 | 579341273 | `29fb5c096f6d3c0375f29b6438876f878d7a95240f65b6b72e72b39236992e9d` |
+| `r2-tool-lifecycle-hybrid-debug.apk` | 已清理 | 618920923 | `380ed7f896e0456c98a03edfcf86ecfc6743c4a35ffeb79ee569c7d59f6efa44` |
+| `r2-tool-lifecycle-native-debug.apk` | 已清理 | 578715528 | `2f575c7f6a7962ac2dea5fedfdea63bb275d4ca69d8805202a9d090a23e3ffd8` |
+| `r3-responses-commit-hybrid-debug.apk` | 已清理 | 619382968 | `de01685ce427f7ce3095ed96218f7a7d98044c81fcec50df850c435adca690c1` |
+| `r3-responses-commit-native-debug.apk` | 已清理 | 619381755 | `5bdf9c3bee8e1333e54b9a33a952e9fa38e8b12cf27665b74caa5b51f2f05dee` |
+| `r3-responses-compiler-hybrid-debug.apk` | 已清理 | 635090641 | `dabe07f19c10640c4f6a2ce20562701775f947715b890df1efa44694634c478e` |
+| `r3-responses-compiler-native-debug.apk` | 已清理 | 619275535 | `5467f3c04bc0b33ff2a6eb4a571e21e1d8215907f0437f1c084ad47a5357e73b` |
+| `r3-responses-delta-hybrid-debug.apk` | 已清理 | 622089372 | `a0e9f710be5aedabeb36ec24b640bbff900b9236a253e26180d10585cca722e0` |
+| `r3-responses-projection-hybrid-debug.apk` | 已清理 | 637890028 | `9fdcb58164965ccdcbc3f91ddcd968905368db00aa06b24a1949cd0c7f089760` |
+| `r3-responses-projection-native-pre-final.apk` | 已清理 | 622088159 | `6bf76b51ee62743afa3aa1a7679d854601a00abe2957032509011d44661e1b0e` |
+| `r3-responses-projection-parity-hybrid-debug.apk` | 已清理 | 622089372 | `6523547b14fab513fe8a5c192f6ea0c9d1779a930e01694e2a1d76eb06a920b1` |
+| `r3-responses-projection-parity-native-debug.apk` | 已清理 | 622088159 | `6bf76b51ee62743afa3aa1a7679d854601a00abe2957032509011d44661e1b0e` |
+| `r3-responses-request-hybrid-debug.apk` | 已清理 | 619276748 | `bcb83af1badb505673667e90341ae56313cf7859b6cba949ab746d55100f56de` |
+| `r3-responses-request-native-debug.apk` | 已清理 | 619275535 | `02aed1d0b785c9f6f1b96a938be9a7a04961ac436b90cfe83d828d40b4d86c2f` |
+| `r3-responses-tools-hybrid-debug.apk` | 已清理 | 619454762 | `ff8f7fa13f3c87428cec1afd088328d822eda47827c30e14393ae6a0b0a77cc5` |
+| `r3-sse-hybrid-debug.apk` | 已清理 | 619445566 | `ce4405b3d2242376a98760607f2b6780f027a01d44d0f06e8204961c1f2795e2` |
+| `r3-sse-native-debug.apk` | 已清理 | 578715528 | `b992414687f91b0a19d5d898a28455766b343eea856155f52b68f46fa4298e28` |
+
+## 本轮定向回归与构建观察
+
+2026-10-09 本机已验证：
+
+- Python 导出/模式/审计/清理/CI 分流/工具链 45 tests，全部通过。
+- Rust `cargo test --locked --workspace`：core 62、FFI 7、search 16，合计 85 tests 全通过。
+- Dart 全共享 packages 及 module/runner lib 定向 analyze 无问题；平台 45 tests 全通过。
+- 原生 JVM 24 suites / 133 tests，零失败、错误或跳过；覆盖权限、文件/终端/取消与
+  Responses 请求/故障注入/工具组/提交回执/共享编译 parity。Gradle 1m36s / 162 tasks。
+- 文档检查 568 文件零问题，架构 `PASS (phase=m03)` 与正式准备 PASS。
+- hybrid 完整构建 1m58s / 292 tasks；正式审计全部通过，71 ARM64 SO；实际摘要与此前
+  `99d98037e657...` 导出相同，复用既有摘要目录，不重写首次 build-info 来源。
+  本轮构建时间/结果保存在 `work/cross_platform/engineering-hybrid-build.log`，实际审计
+  在 `engineering-hybrid-final-audit.json`；不以导出器历史 metadata 冒充新构建时间。
+
+native 完整构建与实际审计已结束；Git 候选检查与推送继续收尾。
+
+## 最终双模式 APK 与恢复状态
+
+2026-10-09 native 完整构建 `BUILD SUCCESSFUL in 1m 21s`，239 tasks；最后无活 Java/Gradle。
+实际 native/hybrid 签名 V2/单 signer、ARM64、全部 SO ELF/ZIP 16 KB、C++ runtime/可见符号闭合、
+搜索 JNI/DEX 与两种模式均经本轮正式入口通过；设备层未运行。
+两模式 latest.json/build-info.json/.apk.sha256 与实际文件重新核验一致；同摘要复用首次导出记录，
+本轮构建日志与新审计报告独立保留。默认 app-debug.apk 已恢复 native，与原生导出 SHA-256 相同。
+
+| 模式 | APK 路径（仓库根相对） | 字节数 | SHA-256 | SO |
+| --- | --- | --- | --- | --- |
+| hybrid | `build/artifacts/android/0.1.0+45/hybrid/99d98037e657/Kiyori-0.1.0+45-android-arm64-debug-hybrid.apk` | 635210956 | `99d98037e6576aae8980e533ebdc122a888dc0df6064e89c7be1eab60fae819c` | 71 |
+| native | `build/artifacts/android/0.1.0+45/native/5bdf9c3bee8e/Kiyori-0.1.0+45-android-arm64-debug-native.apk` | 619381755 | `5bdf9c3bee8e1333e54b9a33a952e9fa38e8b12cf27665b74caa5b51f2f05dee` | 68 |
+
+两包保持 `com.kiyori / 0.1.0 / 45`、min26/target36、唯一原生 launcher 和原公开证书摘要。
+保留的 R0/R1 两基线经本轮重新核对身份/公开证书，同安装身份且实际携带旧搜索 JNI、没有新搜索 JNI，
+因此具有迁移前对比价值；不能把这些基线用作现行搜索接管验收。
+CI 两 YAML 使用现有 Dart workspace 的 yaml parser 本机解析通过；未安装额外库。
+Windows/Apple/Linux 构建、模拟器/真机、覆盖升级/数据完整性、完整 UI parity、真实模型网络与
+远端 CI/发行签名均不属于本轮新增验收；历史证据不改写为本轮实测。
+
+## Git 交付合同
+
+本次将起点以来的全部既有重构与本轮工程整理合并为可审阅候选：精确暂存清单、无新凭据/私密
+配置/构建产物/链接/嵌套 Git，terminal gitlink `3563bb08d35667b39f7cb04231f91d87f3e97bb7` 不变。
+候选形成后检查 Markdown 实际 Git 树、仓库卫生与 fresh clone，再正常推送 origin/main；
+提交定位以本页所属提交与 `git log -1` 为准，避免在自身提交内容中写不可预先确定的 SHA。
+推送结果和精确 ref 由本轮私有日记与最终回复补证；本页不以计划冒充远端通过。
+本轮完成后停止，后续须用户新请求。整体重构与现场边界保持部分完成/verification_pending。

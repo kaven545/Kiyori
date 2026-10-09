@@ -17,17 +17,21 @@ git submodule update --init --recursive libraries/terminal
 
 ## 版本和工具链
 
-- JDK 21 是运行 Gradle 的本地与 CI 基线；Java/Kotlin 字节码目标保持 JVM 17
-- Gradle Wrapper 为 9.7.1，Android Gradle Plugin 为 9.3.1，Kotlin 编译器插件为 2.4.10
-- Android compile SDK 为 37，target SDK 为 36，CI Build Tools 为 36.0.0，CMake 为 3.22.1
-- 所有 Android native 模块通过 `gradle.properties` 固定使用 NDK 28.2.13676358；该版本属于 NDK r28，源码构建的 ELF 默认支持 16 KB segment 对齐
+- 2026-10-09 构建输入已统一至根 `toolchains.json`，准确版本与准备状态见
+  [工具链合同](../../doc-src/dev-core/cross_platform_toolchains.md)；不要使用历史证据中的旧版本启动当前构建。
+- JDK 27 运行 Gradle；Java/Kotlin 字节码目标保持 JVM 17。
+- Gradle Wrapper 9.8.1、Android Gradle Plugin 9.4.1、Kotlin 2.4.20。
+- Android compile SDK 37、target SDK 36、Build Tools 37.0.0、CMake 4.4.4。
+- 所有 Android native 模块通过根公共约定使用 NDK 30.0.16248370 与固定 CMake；
+  16 KB 能力仍需检查实际 APK 中所有源码和预编译库。
 - JNI API 敏感的 llama.cpp 与 MNN 分别锁定到精确 commit
   `885c5bbe8e04dc78db25beb911a2715312ad7b54` 与
   `ea44a3ebd5dd6348eea501047b17c43aa3ecccb6`；不得改回会随时间漂移的 `master`/`main`
 - `tools/cmake/kiyori-git-source.cmake` 对 40 位十六进制 commit 直接进行内容寻址，不执行远端 ref
   解析；长度错误或非十六进制 token 不得伪装成固定 commit
-- native ripgrep 固定使用 rustup 管理的 Rust 1.88.0 与 `aarch64-linux-android` target；Gradle 以 Cargo 锁文件、Rust 源码和固定 NDK 为输入生成 arm64 JNI 库
-- shell identity launcher 固定从 `tools/shell_identity_launcher/native-lib.cpp` 生成；Gradle 使用 NDK 28、API 26、`-nostdlib++` 和 16 KB linker 对齐参数构建并验证 ELF，源码 assets 不保留预编译副本
+- 代码搜索由 `crates/kiyori_search` 唯一算法、`kiyori_search_jni` Kotlin 适配与 `kiyori_ffi`
+  Dart 桥组成；使用根 Cargo workspace/lock 和 Rust 1.99.0，Android Gradle 构建 arm64 JNI 库。
+- shell identity launcher 固定从 `tools/shell_identity_launcher/native-lib.cpp` 生成；Gradle 使用合同 NDK、API 26、`-nostdlib++` 和 16 KB linker 对齐参数构建并验证 ELF，源码 assets 不保留预编译副本。
 - libraries/terminal 的 `sudo` 命令由唯一 `TerminalManager` 在私有 bin 目录生成 `/system/bin/sh` shim；仓库不保留伪装成 native library 的 `libsudo.so`
 - Node.js、npm 和 Python 版本以 `.github/workflows/`、已提交 lockfile 和现有脚本为准
 - 本地凭据仅放在未跟踪的 `local.properties`，不得写入仓库或 CI 日志
@@ -47,8 +51,8 @@ git submodule update --init --recursive libraries/terminal
 
 - `buildNativeRipgrep` 将 Cargo 产物写入 `apps/android/build/generated/nativeRipgrep/jniLibs/arm64-v8a/`
 - Android Variant Sources API 把该生成目录接入每个 APK 变体，`assembleDebug` 和 CI 不再向 `apps/android/src/main/jniLibs` 复制 ripgrep 产物
-- 开发机和 CI 在构建前准备 Rust 1.88.0 与 Android target；Cargo 编译、NDK linker 选择、输出存在性检查和 APK 打包由 Gradle 统一持有
-- `NativeRipgrep` 没有替代搜索路径，缺少库时构建链必须在交付前暴露问题
+- 开发机和 CI 在构建前准备合同 Rust 与 Android target；Cargo 编译、NDK linker 选择、输出存在性检查和 APK 打包由 Gradle 统一持有。
+- `KiyoriNativeSearch` 没有替代搜索路径，缺少库时构建链必须在交付前暴露问题。
 
 ## 必须验证的内容
 
@@ -58,7 +62,7 @@ git submodule update --init --recursive libraries/terminal
 - 根 `package.json` 为私有工具包，不可被 npm 误发布
 - 资源、JSON、Markdown 和现有 CI 单元检查通过
 - `assembleDebug` 通过并生成 `apps/android/build/outputs/apk/debug/app-debug.apk`
-- APK 包含 `lib/arm64-v8a/liboperit_ripgrep.so`，该文件为 AArch64 ELF 且 `PT_LOAD` 对齐不低于 16 KB
+- APK 包含 `lib/arm64-v8a/libkiyori_search_jni.so`，该文件为 AArch64 ELF 且 `PT_LOAD` 对齐不低于 16 KB。
 - APK 包含 `assets/operit_shell_exec`，该文件为 AArch64 ELF、所有 `PT_LOAD` 对齐不低于 16 KB，且不依赖 `libc++_shared.so`
 - APK 不包含 `libsudo.so`，源码树也不包含预编译 `apps/android/src/main/assets/operit_shell_exec`
 - APK 的 `assets/packages/` 包含生产白名单中的预置 ToolPkg

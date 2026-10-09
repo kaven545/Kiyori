@@ -3,8 +3,12 @@ package com.kiyori.runtime.api.chat.llmprovider
 import com.ai.assistance.operit.data.model.MessageProviderStateEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionStatus
+import com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome
 import com.kiyori.platform.util.stream.MessageFailureDiagnosticSource
 import java.io.IOException
+import java.security.MessageDigest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +36,7 @@ internal class OpenAIResponsesExecutionState private constructor(
     initialLastErrorCode: String?,
     initialLastErrorMessage: String?,
 ) {
+    private val commitMutex = Mutex()
     var remoteResponseId: String? = initialRemoteResponseId
         private set
     var lastAppliedSequence: Long = initialLastAppliedSequence
@@ -54,6 +59,51 @@ internal class OpenAIResponsesExecutionState private constructor(
                 status == ProviderExecutionStatus.CANCELLED ||
                 status == ProviderExecutionStatus.EXPIRED
 
+    /**
+     * 先在隔离候选投影上编译，再等待唯一 Room writer 成功。数据库失败/unknown/取消时，
+     * 当前已提交游标和 output 保持原状；下一次必须读取该 writer 的实际提交事实。
+     * 新事件被 writer 判为 Duplicate 时对齐已存事实但不再次发布正文/工具。
+     */
+    suspend fun commitEvent(
+        payload: JSONObject,
+        append: suspend (OpenAIResponsesStreamEvent, OpenAIResponsesExecutionState) -> ProviderEventAppendOutcome,
+    ): Boolean = commitMutex.withLock {
+        val event = parseEvent(payload)
+        val previousSequence = lastAppliedSequence
+        val candidate = OpenAIResponsesExecutionState(
+            localExecutionId, chatId, messageTimestamp, variantIndex, provider, modelName, createdAt,
+            // 未修改的 item 共享只读引用；写入路径对受影响 item 复制，避免每个 delta 深拷贝整组。
+            outputItems.toMutableMap(),
+            remoteResponseId, lastAppliedSequence, status, terminalEventType, usageJson, lastErrorCode, lastErrorMessage,
+        )
+        if (event.sequenceNumber > previousSequence) candidate.applyNewEvent(event, payload)
+        val outcome = append(event, candidate)
+        val committed = outcome.event
+        val payloadSha256 = MessageDigest.getInstance("SHA-256").digest(event.payloadJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        require(committed.localExecutionId == localExecutionId && committed.remoteResponseId == event.remoteResponseId &&
+            committed.sequenceNumber == event.sequenceNumber && committed.eventType == event.type &&
+            committed.payloadJson == event.payloadJson && committed.payloadSha256 == payloadSha256) {
+            "Responses writer returned a different committed event"
+        }
+        require(event.sequenceNumber > previousSequence || outcome is ProviderEventAppendOutcome.Duplicate) {
+            "Responses writer appended an already committed sequence"
+        }
+        require(lastAppliedSequence == previousSequence) { "Responses projection changed while commit was pending" }
+        if (event.sequenceNumber > previousSequence) {
+            outputItems.clear()
+            outputItems.putAll(candidate.outputItems)
+            remoteResponseId = candidate.remoteResponseId
+            lastAppliedSequence = candidate.lastAppliedSequence
+            status = candidate.status
+            terminalEventType = candidate.terminalEventType
+            usageJson = candidate.usageJson
+            lastErrorCode = candidate.lastErrorCode
+            lastErrorMessage = candidate.lastErrorMessage
+        }
+        outcome is ProviderEventAppendOutcome.Appended
+    }
+
     fun parseEvent(payload: JSONObject): OpenAIResponsesStreamEvent {
         val type = payload.optString("type", "").trim()
         if (type.isEmpty()) {
@@ -64,7 +114,12 @@ internal class OpenAIResponsesExecutionState private constructor(
                 "Responses stream event $type has no sequence_number"
             )
         }
-        val sequenceNumber = payload.optLong("sequence_number", Long.MIN_VALUE)
+        // optLong 会截断小数并把超范围值饱和为 Long；游标不能接受这种伪造整数。
+        val rawSequence = payload.opt("sequence_number")
+        val sequenceNumber = if (rawSequence is Number) {
+            try { rawSequence.toString().toBigDecimalOrNull()?.longValueExact() ?: Long.MIN_VALUE }
+            catch (_: ArithmeticException) { Long.MIN_VALUE }
+        } else Long.MIN_VALUE
         if (sequenceNumber < 0L) {
             throw OpenAIResponsesProtocolException(
                 "Responses stream event $type has invalid sequence_number=$sequenceNumber"
@@ -166,7 +221,7 @@ internal class OpenAIResponsesExecutionState private constructor(
                 if (outputIndex < 0) {
                     return
                 }
-                val item = outputItems[outputIndex] ?: JSONObject().apply {
+                val item = outputItems[outputIndex]?.let { JSONObject(it.toString()) } ?: JSONObject().apply {
                     put("type", "function_call")
                     payload.optString("item_id", "").takeIf { it.isNotBlank() }?.let {
                         put("id", it)
@@ -194,7 +249,7 @@ internal class OpenAIResponsesExecutionState private constructor(
                 }
                 val arguments = payload.optString("arguments", "")
                 if (arguments.isNotEmpty()) {
-                    val item = outputItems[outputIndex] ?: JSONObject().apply {
+                    val item = outputItems[outputIndex]?.let { JSONObject(it.toString()) } ?: JSONObject().apply {
                         put("type", "function_call")
                     }
                     item.put("arguments", arguments)
@@ -287,9 +342,9 @@ internal class OpenAIResponsesExecutionState private constructor(
     }
 
     private fun mergeArguments(existing: String, incoming: String): String {
-        if (incoming.isEmpty()) return existing
-        if (existing.isEmpty()) return incoming
-        return if (incoming.startsWith(existing)) incoming else existing + incoming
+        // sequence 已在 applyNewEvent 验证；delta 是追加片段，重复文本也可能是合法参数。
+        // 以前缀猜测快照会让 Room 恢复内容偏离实时工具解析器，导致中断后参数丢失。
+        return existing + incoming
     }
 
     companion object {

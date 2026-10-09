@@ -6,7 +6,6 @@ import android.util.Base64
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
-import com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome
 import com.ai.assistance.operit.data.model.ApiProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ConversationAuditCompletenessStatus
@@ -2619,29 +2618,26 @@ open class OpenAIProvider(
         streamingState: StreamingState,
     ): Boolean {
         val executionState = session.executionState
-        val event = executionState.parseEvent(payload)
-        if (event.sequenceNumber > executionState.lastAppliedSequence) {
-            executionState.applyNewEvent(event, payload)
-        }
-        val now = System.currentTimeMillis()
-        val outcome =
+        val appended = executionState.commitEvent(payload) { event, candidate ->
+            val now = System.currentTimeMillis()
             session.repository.appendEvent(
                 localExecutionId = executionState.localExecutionId,
                 remoteResponseId = event.remoteResponseId,
                 sequenceNumber = event.sequenceNumber,
                 eventType = event.type,
                 payloadJson = event.payloadJson,
-                nextMessageState = executionState.toMessageProviderState(now),
-                terminalEventType = executionState.terminalEventType,
-                lastErrorCode = executionState.lastErrorCode,
-                lastErrorMessage = executionState.lastErrorMessage,
-                completedAt = now.takeIf { executionState.isTerminal },
+                nextMessageState = candidate.toMessageProviderState(now),
+                terminalEventType = candidate.terminalEventType,
+                lastErrorCode = candidate.lastErrorCode,
+                lastErrorMessage = candidate.lastErrorMessage,
+                completedAt = now.takeIf { candidate.isTerminal },
                 receivedAt = now,
             )
-        if (outcome is ProviderEventAppendOutcome.Duplicate) {
+        }
+        if (!appended) {
             return false
         }
-        streamingState.providerResponseId = event.remoteResponseId
+        streamingState.providerResponseId = executionState.remoteResponseId
         return true
     }
 

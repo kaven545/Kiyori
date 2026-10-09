@@ -48,6 +48,13 @@ file 基址以访问同目录资源；本地 Linux 通过既有挂载映射交�
 `read_file_full` 的显式 `read_mode=bounded_utf8` 限制为应用身份可读的 Android 普通路径，
 最多读取 1 MiB 加一字节判断超限，严格 UTF-8 解码，拒绝直接链接、二进制和观察到的读取中变化；
 本地 Linux 适配后复用此模式；SAF 与 SSH 明确拒绝。未传模式的旧工具调用保持兼容。
+该本地 reader 已委派 `com.kiyori.platform.files` 的共享严格 UTF-8 reader，大小/编码/正文规则
+保持一致，零字节无进展输入明确失败。内部 Flutter 的人工 SAF 入口也消费同一 reader，
+但它不改变原工具 `bounded_utf8` 对 SAF/SSH 的限制，权限及生命周期见
+[跨语言文件端口](cross_platform_runtime_boundary.md#适用范围)。
+Windows 内部基础页同样消费该类型化端口；系统选择后原生持有只读文件句柄，独立偏移
+读取和严格 UTF-8/大小检查在 Win32 适配中完成。它不接管 Android 路径映射、工具权限
+或文件工作区，网络路径与直接重解析资源明确拒绝，释放不建立持久文件许可。
 文本另存使用 `create_file` 的 `create_mode=no_replace_text`，只接受同一大小上限的 UTF-8 内容，
 写入目标父目录的 `.kiyori-text-*` 暂存并刷盘，再复用原子不覆盖提交；原文件不写入。
 同名、清理失败与未知结果必须可见，不自动重试。该增量不承诺断电事务、进程恢复或原地编辑保存。
@@ -160,6 +167,10 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 - venv/探针在稳定 `$HOME` 子 shell 执行；用户相对文件路径保持调用方 cwd 语义。Go/Rust 临时构建使用每调用唯一目录；带引号 here-document 在独立 LF 行关闭。
 - 文件型工具共享 Ubuntu 文件系统，Android 文件必须先复制或挂载；ES5 最终表达式与显式 return 继续按各自执行语义处理。
 - 随机 OSC 命令 marker 解析真实退出码，FIFO 事件派发保证输出先于完成；超时作用于目标 session，不切用户标签；writer 失败清状态。
+- 原终端工具委派共用 `TerminalCommandRunner`，只投影本操作输出，不复制会话 owner。
+  runner 按 session/command 身份过滤事件；超时继续收集真实取消完成，调用方取消、流错误或
+  消费者关闭则先停止提交流，再向原 owner 取消精确命令。清理在有界 NonCancellable 阶段执行，
+  清理失败附加到原错误，不把首错替换成成功或普通取消；实际 PTY/SSH 现场仍单独验收。
 - hidden executor 是独立无 PTY 诊断面，限制输出并在超时清理进程组；环境安装捕获一个可见目标 PTY，逐步执行，失败停止，重复确认不重复提交。
 - 环境配置展示实际本地/SSH provider、目标身份及工具路径/诊断，分批独立限时检查，缺失、需配置与未知分开；单项超时不会覆盖其他有效结果，用户可以重新检测。
 - SSH hidden probe 读取目标登录交互 Bash 初始化，不复制当前 PTY 临时 export 或虚拟环境。自动安装只支持 APT Linux arm64/x64 和 root/免交互 sudo；每一步比对目标系统、架构、UID、HOME、主机和 machine-id 指纹，SSH 断线不得进入本地 Shell，远端负责发出就绪标记。

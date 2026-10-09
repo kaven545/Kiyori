@@ -14,11 +14,10 @@ permissions:
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  JAVA_VERSION: '21'
-  NODE_VERSION: '22'
-  ANDROID_BUILD_TOOLS_VERSION: '36.0.0'
-  ANDROID_NDK_VERSION: '28.2.13676358'
-  ANDROID_CMAKE_VERSION: '3.22.1'
+  JAVA_VERSION: '27'
+  NODE_VERSION: '26.11.1'
+  ANDROID_BUILD_TOOLS_VERSION: '37.0.0'
+  ANDROID_NDK_VERSION: '30.0.16248370'
   MANUAL_DEPS_DIR: manual-deps
 
 jobs:
@@ -39,7 +38,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.12'
+          python-version: '3.14.8'
 
       - name: Plan candidate checks
         id: plan
@@ -315,7 +314,7 @@ jobs:
         if: steps.plan.outputs.android_jvm == 'true' || steps.plan.outputs.android_full == 'true'
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
-          go-version: '1.26.6'
+          go-version: '1.27.2'
           cache: false
 
       - name: Set up JDK
@@ -348,9 +347,14 @@ jobs:
             packages+=("platform-tools" "platforms;android-34" "platforms;android-37")
           fi
           if [[ "$FULL_REQUIRED" == "true" ]]; then
-            packages+=("ndk;$ANDROID_NDK_VERSION" "cmake;$ANDROID_CMAKE_VERSION")
+            packages+=("ndk;$ANDROID_NDK_VERSION" "cmdline-tools;23.0")
           fi
           sdkmanager --install "${packages[@]}"
+          if [[ "$FULL_REQUIRED" == "true" ]]; then echo "$ANDROID_HOME/cmdline-tools/23.0/bin" >> "$GITHUB_PATH"; fi
+
+      - name: Prepare pinned CMake and Ninja
+        if: steps.plan.outputs.android_full == 'true'
+        run: python3 -B tools/cross_platform/prepare_ci_native.py
 
       - name: Compile changed Android resources
         if: steps.plan.outputs.android_resources == 'true'
@@ -379,6 +383,7 @@ jobs:
           set -euo pipefail
           {
             echo "sdk.dir=$ANDROID_HOME"
+            if [[ -n "${KIYORI_CMAKE_ROOT:-}" ]]; then echo "cmake.dir=$KIYORI_CMAKE_ROOT"; fi
             echo 'GITHUB_CLIENT_ID='
             echo 'GITHUB_CLIENT_SECRET='
           } > local.properties
@@ -432,15 +437,26 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/android/build/native-ripgrep/cargo-target
-          key: native-ripgrep-arm64-${{ runner.os }}-${{ hashFiles('tools/native_ripgrep/Cargo.lock') }}
+          key: kiyori-search-arm64-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kiyori_search/Cargo.toml', 'crates/kiyori_search_jni/Cargo.toml') }}
 
       - name: Prepare native ripgrep toolchain
         if: steps.plan.outputs.android_full == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup target add --toolchain 1.88.0 aarch64-linux-android
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup target add --toolchain 1.99.0 aarch64-linux-android
+
+      - name: Verify shared code search and host JNI
+        if: steps.plan.outputs.android_full == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.99.0 test --locked -p kiyori_search
+          cargo +1.99.0 build --locked -p kiyori_search_jni
+          java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
+            tools/cross_platform/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java \
+            target/debug/libkiyori_search_jni.so
 
       - name: Run Android JVM checks
         if: steps.plan.outputs.android_jvm == 'true'
@@ -469,6 +485,17 @@ jobs:
             tasks+=(":app:compileDebugAndroidTestKotlin" ":app:compileDebugAndroidTestJavaWithJavac")
           fi
           ./gradlew "${tasks[@]}" --stacktrace --no-build-cache --no-daemon
+
+      - name: Audit complete Debug APK
+        if: steps.plan.outputs.android_full == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$JAVA_HOME/bin/keytool" -exportcert -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/kiyori-debug-certificate.der"
+          signer_sha=$(sha256sum "$RUNNER_TEMP/kiyori-debug-certificate.der" | cut -d ' ' -f 1)
+          python3 -B tools/cross_platform/audit_android.py apps/android/build/outputs/apk/debug/app-debug.apk \
+            --expected-certificate-sha256 "$signer_sha" --report build/reports/android/apk-audit.json
 
       - name: Verify Mihomo interrupted TCP transfers
         if: steps.plan.outputs.android_full == 'true'

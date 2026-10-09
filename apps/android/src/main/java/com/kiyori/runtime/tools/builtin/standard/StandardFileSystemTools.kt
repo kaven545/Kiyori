@@ -32,7 +32,7 @@ import com.ai.assistance.operit.terminal.provider.filesystem.LocalFileSystemProv
 import com.ai.assistance.operit.terminal.provider.filesystem.PRootMountMapping
 import com.ai.assistance.operit.terminal.utils.SSHFileConnectionManager
 import com.ai.assistance.operit.util.ripgrep.NativeGrepTarget
-import com.ai.assistance.operit.util.ripgrep.NativeRipgrep
+import com.kiyori.platform.search.KiyoriNativeSearch
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.platform.network.KiyoriNetworkErrorCode
 import com.kiyori.platform.network.KiyoriNetworkException
@@ -353,7 +353,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         withContext(Dispatchers.IO) {
             validateNativeGrepTarget(target, environment)
             val rawResult =
-                NativeRipgrep.searchJson(
+                KiyoriNativeSearch.searchJson(
                     path = target.searchPath,
                     patterns = patterns.toTypedArray(),
                     filePattern = filePattern,

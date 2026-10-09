@@ -6,6 +6,7 @@
 
 | 任务涉及 | 先读 | 继续阅读 |
 | --- | --- | --- |
+| Flutter/Rust 桥接、领域接管、取消与资源交接 | [跨语言运行时边界](cross_platform_runtime_boundary.md) | [跨平台目标架构](../architecture/kiyori_cross_platform_architecture.md) |
 | 首页、首启、抽屉、设置、Back、主题 | [应用壳与导航](product_shell.md) | [产品壳架构](../architecture/kiyori_product_shell_and_navigation.md) |
 | 哔哩哔哩扫码、Cookie、浏览器账号导入 | [产品账号](bilibili_account.md) | [账号与工具包专项](../../TODO/bilibili_toolkit/index.md) |
 | 哔哩番剧、搜索、索引、选集播放 | [哔哩番剧](bilibili_bangumi.md) | [播放器架构](../dev-core/PLAYER_ARCHITECTURE.md) |

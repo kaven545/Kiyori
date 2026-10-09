@@ -40,17 +40,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
         // Terminal state is observed before creation; serialize that check/create
         // pair so concurrent tool calls cannot create duplicate named sessions.
         private val sessionCreationMutex = Mutex()
-        private const val COMMAND_CANCEL_SETTLE_TIMEOUT_MS = 3_000L
-        private const val COMMAND_EVENT_DRAIN_TIMEOUT_MS = 1_000L
     }
-
-    private data class TerminalCommandCollection(
-        val capture: TerminalCommandCaptureSnapshot,
-        val timedOut: Boolean,
-        val sessionHealthy: Boolean,
-        val sessionRecovered: Boolean,
-        val contextPreserved: Boolean,
-    )
 
 
     /** 创建或获取一个终端会话 */
@@ -184,6 +174,11 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                     ),
                     error = errorMessage
                 )
+            } catch (cancelled: CancellationException) {
+                if (cancelled.suppressed.isNotEmpty()) {
+                    AppLogger.w(TAG, "Terminal cancellation cleanup could not be confirmed")
+                }
+                throw cancelled
             } catch (e: Exception) {
                 AppLogger.e(TAG, "执行终端命令时出错", e)
                 ToolResult(
@@ -299,6 +294,11 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                     error = errorMessage
                 )
             )
+        } catch (cancelled: CancellationException) {
+            if (cancelled.suppressed.isNotEmpty()) {
+                AppLogger.w(TAG, "Terminal streaming cancellation cleanup could not be confirmed")
+            }
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "流式执行终端命令时出错", e)
             send(
@@ -318,74 +318,8 @@ class StandardTerminalCommandExecutor(private val context: Context) {
         command: String,
         timeoutMs: Long?,
         onChunk: suspend (CapturedTerminalChunk) -> Unit = {},
-    ): TerminalCommandCollection = coroutineScope {
-        val commandId = java.util.UUID.randomUUID().toString()
-        val startingGeneration = terminal.getSessionShellGeneration(sessionId)
-        val capture = TerminalCommandEventCapture()
-        val collectorJob = launch {
-            terminal.executeCommandFlow(sessionId, command, commandId).collect { event ->
-                capture.accept(event)?.let { chunk -> onChunk(chunk) }
-            }
-        }
-
-        val completedWithinDeadline = if (timeoutMs == null) {
-            collectorJob.join()
-            true
-        } else {
-            withTimeoutOrNull(timeoutMs) {
-                collectorJob.join()
-                true
-            } ?: false
-        }
-
-        var cancellationContextPreserved = true
-        var cancellationRecovered = false
-        val completionObservedAtDeadline = capture.snapshot().hasCompleted
-        var cancellationCommandFound: Boolean? = null
-        if (timeoutMs != null && !completedWithinDeadline) {
-            AppLogger.w(TAG, "Command execution timed out after ${timeoutMs}ms")
-            if (!completionObservedAtDeadline) {
-                val cancellation = terminal.cancelCommand(
-                    sessionId = sessionId,
-                    commandId = commandId,
-                    settleTimeoutMs = COMMAND_CANCEL_SETTLE_TIMEOUT_MS,
-                )
-                cancellationCommandFound = cancellation.commandFound
-                cancellationContextPreserved = cancellation.contextPreserved
-                cancellationRecovered = cancellation.sessionRecovered
-                withTimeoutOrNull(COMMAND_EVENT_DRAIN_TIMEOUT_MS) {
-                    collectorJob.join()
-                }
-            }
-        }
-
-        if (collectorJob.isActive) {
-            collectorJob.cancelAndJoin()
-        }
-
-        val sessionReady = terminal.ensureSessionReady(sessionId)
-        val endingGeneration = terminal.getSessionShellGeneration(sessionId)
-        val generationChanged = startingGeneration != null && endingGeneration != null &&
-            endingGeneration != startingGeneration
-        val sessionHealthy = sessionReady && terminal.isSessionHealthy(sessionId)
-        val sessionRecovered = sessionHealthy && (cancellationRecovered || generationChanged)
-
-        val finalCapture = capture.snapshot()
-        val timedOut = shouldReportCommandTimeout(
-            deadlineExpired = !completedWithinDeadline,
-            completionObservedAtDeadline = completionObservedAtDeadline,
-            cancellationCommandFound = cancellationCommandFound,
-            completionObservedAfterDrain = finalCapture.hasCompleted,
-        )
-
-        TerminalCommandCollection(
-            capture = finalCapture,
-            timedOut = timedOut,
-            sessionHealthy = sessionHealthy,
-            sessionRecovered = sessionRecovered,
-            contextPreserved = sessionHealthy && cancellationContextPreserved && !generationChanged,
-        )
-    }
+    ): TerminalCommandCollection = TerminalCommandRunner(NativeTerminalCommandBackend(terminal))
+        .run(sessionId, command, timeoutMs, onChunk = onChunk)
 
     /**
      * Resolves the command deadline without conflating an explicitly unbounded execution with

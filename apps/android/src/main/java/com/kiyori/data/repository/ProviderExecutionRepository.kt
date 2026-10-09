@@ -341,7 +341,9 @@ class ProviderExecutionRepository private constructor(
         remoteResponseId: String,
         callId: String,
         startedAt: Long = System.currentTimeMillis(),
-    ): ToolInvocationClaim {
+    ): ToolInvocationClaim = database.withTransaction {
+        // CAS 与返回身份读取在同一事务；超时/读取异常不能留下本次半领取的 RUNNING。
+        // 事务提交后的取消仍不能证明未执行，调用方必须保留拒绝重放和有界收尾合同。
         val updated =
             toolLedgerDao.markRunning(
                 provider = provider,
@@ -354,13 +356,13 @@ class ProviderExecutionRepository private constructor(
                 requireNotNull(
                     toolLedgerDao.getInvocation(provider, remoteResponseId, callId)
                 )
-            return ToolInvocationClaim.Claimed(running)
+            return@withTransaction ToolInvocationClaim.Claimed(running)
         }
 
         val existing =
             toolLedgerDao.getInvocation(provider, remoteResponseId, callId)
                 ?: error("Tool invocation not found: $provider/$remoteResponseId/$callId")
-        return when (existing.status) {
+        when (existing.status) {
             ToolInvocationStatus.COMPLETED.name -> ToolInvocationClaim.Completed(existing)
             ToolInvocationStatus.RUNNING.name -> ToolInvocationClaim.AlreadyRunning(existing)
             ToolInvocationStatus.FAILED.name -> ToolInvocationClaim.Failed(existing)

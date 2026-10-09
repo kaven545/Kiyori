@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | `adb/` | [ADB 脚本执行](adb/JS_ADB_README_zh.md) | 连接设备并运行脚本，需明确目标与授权 |
 | `compose_dsl/` | [Compose DSL 生成与调试](compose_dsl/README.md) | 生成绑定或从授权设备读取 UI |
+| `cross_platform/` | [稳定版本选择与环境预检](cross_platform/README.md) | 只选择当前进程；检查实际工具与声明，显式 report 写入忽略目录 |
 | `environment/` | `sync_submodule_symlinks.py` | 默认检查；`--apply` 才修复已核对的子模块链接 |
 | `example_packages/` | `sync_example_packages.py`、离线测试与 `*.live.mjs` | 同步脚本可能构建并改写 assets；live 入口连接外部服务 |
 | `ffmpegkit_native_build/` | source lock、闭包 manifest、补丁和 overlay | 受审计的 native 构建输入；构建编排在 `ci/script/` |
@@ -19,7 +20,6 @@
 | `mcp_bridge/` | [终端 MCP 桥](mcp_bridge/README.md) | Node.js 子工程；运行时连接按配置建立 |
 | `mihomo_parent_launcher/` | parent-death launcher C++ 源码 | 由 Gradle 编译，输出进入 apps/android/build |
 | `mihomo_runtime/` | [固定核心源码、splice 修复与回归](mihomo_runtime/README.md) | Gradle 获取校验过的模块并构建；回归只连接本机测试服务 |
-| `native_ripgrep/` | 固定 Cargo lock 与 Rust JNI 源码 | 由 Gradle 构建 arm64 运行库 |
 | `office_native_build/` | [LibreOffice 源码与工具链预检](office_native_build/README.md) | 默认只读；显式 `--configure` 在独立源码目录配置，不安装依赖或打包 |
 | `player_native_build/` | 播放器闭包 manifest、pkg-config 与 Meson 辅助 | 由播放器依赖准备与 native 构建脚本消费 |
 | `search_packages/` | `live_verify.mjs` | 真实搜索服务验证，不作为默认离线测试 |

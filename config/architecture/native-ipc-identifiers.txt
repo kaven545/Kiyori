@@ -17,8 +17,9 @@
 3	System.loadLibrary("sherpa-mnn-jni")
 2	System.loadLibrary("streamnative")
 1	System.loadLibrary("toolpkgwasm")
-1	System.loadLibrary("operit_ripgrep")
-2	liboperit_ripgrep.so
+1	System.loadLibrary("kiyori_search_jni")
+2	libkiyori_search_jni.so
+1	Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson
 1	Java_com_ai_assistance_operit_core_tools_defaultTool_standard_NativeNoReplaceCommit_renameNoReplace
 1	System.loadLibrary("kiyori_fileops")
 1	System.loadLibrary("kiyori_office_bridge")

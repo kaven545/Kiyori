@@ -122,7 +122,7 @@ val playerRequiredLibcxxSymbols =
     )
 val playerNativeZipAlignment = 16 * 1024L
 val scriptProxyLauncherSha256 =
-    "93399232fa7a6b786a142e45dd1658ea0690aeb9ac9ebaa4a656a77d8c1e2c67"
+    "9fa0461cea1b28d0e8492b98489e90993caf91e8f62197efa328c7e80f4a7f8c"
 
 private fun File.sha256Hex(): String {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -453,7 +453,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+            version = providers.gradleProperty("kiyori.android.cmakeVersion").get()
         }
     }
 
@@ -547,6 +547,13 @@ android {
         resValues = true
     }
     sourceSets {
+        if (providers.gradleProperty("kiyori.flutter.foundation").orNull == "true") {
+            // 探针必须在宿主模块委派已有 owner；独立 library 无法消费宿主的内部边界。
+            getByName("debug") {
+                java.directories += "foundation/src/main/java"
+                kotlin.directories += "foundation/src/main/java"
+            }
+        }
         getByName("main") {
             // Keep persisted, native and external class identities in one explicit boundary.
             // Both roots compile into the same module, so this introduces no second runtime.
@@ -1078,11 +1085,15 @@ val prepareOfficeRuntime =
 val buildNativeRipgrep =
     tasks.register<BuildNativeRipgrepTask>("buildNativeRipgrep") {
         description = "Builds the arm64 native ripgrep library packaged by every Android variant."
-        cargoManifestFile.set(rootProject.layout.projectDirectory.file("tools/native_ripgrep/Cargo.toml"))
-        cargoLockFile.set(rootProject.layout.projectDirectory.file("tools/native_ripgrep/Cargo.lock"))
-        rustSourceDirectory.set(rootProject.layout.projectDirectory.dir("tools/native_ripgrep/src"))
+        cargoManifestFile.set(rootProject.layout.projectDirectory.file("crates/kiyori_search_jni/Cargo.toml"))
+        cargoLockFile.set(rootProject.layout.projectDirectory.file("Cargo.lock"))
+        cargoWorkspaceFile.set(rootProject.layout.projectDirectory.file("Cargo.toml"))
+        cargoToolchainFile.set(rootProject.layout.projectDirectory.file("rust-toolchain.toml"))
+        rustSourceDirectory.set(rootProject.layout.projectDirectory.dir("crates/kiyori_search_jni/src"))
+        searchManifestFile.set(rootProject.layout.projectDirectory.file("crates/kiyori_search/Cargo.toml"))
+        searchSourceDirectory.set(rootProject.layout.projectDirectory.dir("crates/kiyori_search/src"))
         rustTarget.set("aarch64-linux-android")
-        rustToolchain.set("1.88.0")
+        rustToolchain.set("1.99.0")
         androidApiLevel.set(26)
         ndkVersion.set(providers.gradleProperty("kiyori.android.ndkVersion"))
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
@@ -1231,6 +1242,10 @@ val sanitizeBcpkix =
             ),
     )
 dependencies {
+    // R1 只接入内部基础探针，未接管任何旧业务 owner，也不改变默认 APK 的入口。
+    if (providers.gradleProperty("kiyori.flutter.foundation").orNull == "true") {
+        debugImplementation(project(":flutterFoundation"))
+    }
     add(poiOoxmlSanitizerInput.name, libs.poi.ooxml)
     add(bcpkixSanitizerInput.name, libs.bouncycastle.bcpkix)
 
@@ -1421,6 +1436,13 @@ dependencies {
     testImplementation(libs.junit)
     // 阅读排版需要真实 Android 字体度量；普通 JVM 的 android.jar 桩不能验证段距和行宽。
     testImplementation(libs.robolectric)
+    // 固定 JDK 27 的标准库为 class major 71，Robolectric 旧传递 ASM 无法读取。
+    // 仅对测试类路径升级同一版本族，保持 APK 及 AGP/buildSrc 依赖边界不变。
+    testImplementation(libs.asm.test.core)
+    testImplementation(libs.asm.test.tree)
+    testImplementation(libs.asm.test.commons)
+    testImplementation(libs.asm.test.util)
+    testImplementation(libs.asm.test.analysis)
     testImplementation(libs.org.json)
     testImplementation(libs.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
@@ -1476,6 +1498,10 @@ dependencies {
     // 模拟测试框架 - 保留现有的 mockito 并新增 mockk
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.kotlin)
+    // 原 Mockito 传递 Byte Buddy 1.14.x 只能识别 JDK 21；测试限定修复 JDK 27 instrumentation。
+    // core/agent 保持同一正式版本，不开启 experimental，也不改变 APK 或 androidTest。
+    testImplementation(libs.byte.buddy.test.core)
+    testImplementation(libs.byte.buddy.test.agent)
     androidTestImplementation(libs.mockito.android)
     
     // // 新增的测试依赖 - mockk 和 kotlin-test

@@ -11,12 +11,17 @@
 `android-build.yml` 在构建前执行同一正式开发门禁。Debug 构建用于持续验证；release bundle、签名和商店上传仍需单独授权。
 
 app 的 compile SDK 为 37，因此 Android Build 与 PR Check 均显式安装
-`platforms;android-37`。target SDK 为 36，Build Tools 仍固定为 36.0.0；这三者是不同
+`platforms;android-37`。target SDK 为 36，Build Tools 固定为根 `toolchains.json` 的 37.0.0；这三者是不同
 合同，不能因版本号不同而把 CI 平台回退到 36。
 
 生产 ToolPkg 不再由 workflow 同步到 `apps/android/src/main/assets/packages/`。Android 构建和完整 Android PR 检查统一由 Gradle 从生产白名单生成资产；测试专用 ToolPkg 仍可由测试同步流程准备，不能混入生产源码 assets。
 
 ## 远端状态与验证边界
+
+2026-10-09 共享搜索纳入 Android Build 与完整 Android PR 检查：固定 Rust 工具链下执行
+`kiyori_search` 行为测试，再编译宿主 JNI 库并以 `-Xcheck:jni` 调用真实 Java 夹具。
+根 `Cargo.lock` 与共享 crates 进入构建缓存/路径范围；Dart/Windows 引擎仍由本机专用入口验证。
+此接线不代表未启用的远端 Actions 已运行。
 
 2026-07-23 核对 `Kiyori-CN/Kiyori` 时，三个 workflow 文件均为 active，但仓库级 GitHub Actions 权限为 `enabled=false`。`main` 的推送事件已经到达 GitHub，Actions run 与 commit check 仍为 0；这属于远端仓库设置问题，不是 workflow 的 branch 或 path 条件未命中。
 

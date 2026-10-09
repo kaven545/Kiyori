@@ -283,10 +283,12 @@ class ToolPermissionSystem private constructor(private val context: Context) {
                         if (!permissionRequestOverlay.hasOverlayPermission()) {
                             AppLogger.w(TAG, "No overlay permission, requesting...")
                             permissionRequestOverlay.requestOverlayPermission()
-                            currentPermissionCallback?.invoke(PermissionRequestResult.DENY)
+                            permissionCallback(PermissionRequestResult.DENY)
                         } else {
+                            // 捕获创建此 Overlay 的请求；旧弹窗迟到结果不能读取新请求的 callback。
+                            // permissionCallback 内已有引用身份检查，通用 handlePermissionResult 会绕开它。
                             permissionRequestOverlay.show(tool, operationDescription) { result ->
-                                handlePermissionResult(result)
+                                permissionCallback(result)
                             }
                         }
                     }

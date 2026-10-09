@@ -1,0 +1,379 @@
+//! 跨平台代码搜索算法。调用方负责资源授权与 Linux/Android 路径映射。
+//!
+//! 本 crate 不持有会话、数据库或授权副本；所有读取失败显式返回，不能伪装为无匹配。
+
+use globset::{Glob, GlobSet, GlobSetBuilder};
+use grep_matcher::Matcher;
+use grep_regex::{RegexMatcher, RegexMatcherBuilder};
+use ignore::WalkBuilder;
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// 每次操作独享；clone 仅共享该操作的取消信号，不复制文件或授权事实。
+#[derive(Clone, Default)]
+pub struct SearchCancellation(Arc<AtomicBool>);
+
+impl SearchCancellation {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.0.load(Ordering::Relaxed) {
+            Err("code search cancelled".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+pub const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_CONTEXT_LINES: usize = 4096;
+const MAX_RESULT_FILES: usize = 10_000;
+pub const MAX_PATTERNS: usize = 1024;
+pub const MAX_PATTERN_BYTES: usize = 1024 * 1024;
+
+#[derive(Debug, Clone)]
+pub struct SearchRequest {
+    pub path: PathBuf,
+    pub patterns: Vec<String>,
+    pub file_pattern: String,
+    pub case_insensitive: bool,
+    pub literal: bool,
+    pub context_lines: usize,
+    pub max_results: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchResponse {
+    pub files_searched: usize,
+    pub blocks: Vec<SearchBlock>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchBlock {
+    pub file_path: String,
+    pub first_match_line: usize,
+    pub line_content: String,
+    pub match_context: String,
+    pub match_count: usize,
+}
+
+/// 保持现有逐文件结果与预览语义，扫描内存不随文件行数或匹配数增长。
+pub fn search(request: &SearchRequest) -> Result<SearchResponse, String> {
+    search_with_cancellation(request, &SearchCancellation::default())
+}
+
+pub fn search_with_cancellation(
+    request: &SearchRequest,
+    cancellation: &SearchCancellation,
+) -> Result<SearchResponse, String> {
+    cancellation.check()?;
+    validate_request(request)?;
+    let matchers = build_matchers(request)?;
+    let include_globs = build_include_globs(&request.file_pattern)?;
+    let exclude_globs = build_exclude_globs()?;
+    let mut response = SearchResponse {
+        files_searched: 0,
+        blocks: Vec::new(),
+    };
+    if request.max_results == 0 {
+        return Ok(response);
+    }
+    let mut walker = WalkBuilder::new(&request.path);
+    walker
+        .hidden(false)
+        .git_ignore(true)
+        .git_global(true)
+        .git_exclude(true)
+        .parents(true);
+    for entry in walker.build() {
+        cancellation.check()?;
+        let entry = entry.map_err(|error| error.to_string())?;
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !path_matches(path, &request.path, include_globs.as_ref(), &exclude_globs) {
+            continue;
+        }
+        // 同一打开句柄用于二进制判断与搜索，避免重新打开造成的替换竞态。
+        let file = File::open(path)
+            .map_err(|error| format!("failed to open {}: {error}", path.display()))?;
+        let mut reader = BufReader::with_capacity(8192, file);
+        let prefix = reader
+            .fill_buf()
+            .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+        if prefix.contains(&0) {
+            continue;
+        }
+        response.files_searched += 1;
+        if let Some(block) = search_reader(
+            path,
+            &mut reader,
+            &matchers,
+            request.context_lines,
+            cancellation,
+        )? {
+            response.blocks.push(block);
+            if response.blocks.len() >= request.max_results {
+                break;
+            }
+        }
+    }
+    cancellation.check()?;
+    Ok(response)
+}
+
+fn validate_request(request: &SearchRequest) -> Result<(), String> {
+    if request.path.as_os_str().is_empty() {
+        return Err("path is required".into());
+    }
+    if request.patterns.is_empty()
+        || request
+            .patterns
+            .iter()
+            .all(|pattern| pattern.trim().is_empty())
+    {
+        return Err("pattern is required".into());
+    }
+    if request.patterns.len() > MAX_PATTERNS
+        || request
+            .patterns
+            .iter()
+            .try_fold(0usize, |total, value| total.checked_add(value.len()))
+            .is_none_or(|total| total > MAX_PATTERN_BYTES)
+    {
+        return Err("search pattern input exceeds supported limits".into());
+    }
+    if request.context_lines > MAX_CONTEXT_LINES {
+        return Err("context_lines exceeds 4096".into());
+    }
+    if request.max_results > MAX_RESULT_FILES {
+        return Err("max_results exceeds 10000".into());
+    }
+    Ok(())
+}
+
+fn build_matchers(request: &SearchRequest) -> Result<Vec<RegexMatcher>, String> {
+    request
+        .patterns
+        .iter()
+        .filter(|pattern| !pattern.trim().is_empty())
+        .map(|pattern| {
+            let mut builder = RegexMatcherBuilder::new();
+            builder
+                .case_insensitive(request.case_insensitive)
+                .fixed_strings(request.literal);
+            builder
+                .build(pattern)
+                .map_err(|error| format!("invalid regex `{pattern}`: {error}"))
+        })
+        .collect()
+}
+
+fn build_include_globs(file_pattern: &str) -> Result<Option<GlobSet>, String> {
+    let pattern = file_pattern.trim();
+    if pattern.is_empty() || pattern == "*" {
+        return Ok(None);
+    }
+    let mut builder = GlobSetBuilder::new();
+    builder.add(Glob::new(pattern).map_err(|error| error.to_string())?);
+    if !pattern.contains('/') && !pattern.contains('\\') {
+        builder.add(Glob::new(&format!("**/{pattern}")).map_err(|error| error.to_string())?);
+    }
+    builder.build().map(Some).map_err(|error| error.to_string())
+}
+
+fn build_exclude_globs() -> Result<GlobSet, String> {
+    let mut builder = GlobSetBuilder::new();
+    // .operit 仅为旧工作区控制目录的读取排除，不创建或写入历史路径。
+    for pattern in [
+        ".backup/**",
+        "**/.backup/**",
+        ".operit/**",
+        "**/.operit/**",
+        "backup/**",
+        "**/backup/**",
+    ] {
+        builder.add(Glob::new(pattern).map_err(|error| error.to_string())?);
+    }
+    builder.build().map_err(|error| error.to_string())
+}
+
+fn path_matches(
+    path: &Path,
+    root: &Path,
+    include_globs: Option<&GlobSet>,
+    exclude_globs: &GlobSet,
+) -> bool {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    if exclude_globs.is_match(relative) || exclude_globs.is_match(path) {
+        return false;
+    }
+    include_globs.is_none_or(|globs| globs.is_match(relative) || globs.is_match(path))
+}
+
+/// 从 fill_buf 分段读取；单行超过明确上限就失败，不能静默截断后继续匹配。
+fn read_line(
+    reader: &mut impl BufRead,
+    bytes: &mut Vec<u8>,
+    cancellation: &SearchCancellation,
+) -> Result<bool, String> {
+    bytes.clear();
+    loop {
+        cancellation.check()?;
+        let available = reader.fill_buf().map_err(|error| error.to_string())?;
+        if available.is_empty() {
+            return Ok(!bytes.is_empty());
+        }
+        let newline = available.iter().position(|byte| *byte == b'\n');
+        let count = newline.unwrap_or(available.len());
+        if bytes.len().saturating_add(count) > MAX_LINE_BYTES {
+            return Err(format!(
+                "search line exceeds {MAX_LINE_BYTES} bytes; no partial result was returned"
+            ));
+        }
+        bytes.extend_from_slice(&available[..count]);
+        reader.consume(count + usize::from(newline.is_some()));
+        if newline.is_some() {
+            return Ok(true);
+        }
+    }
+}
+
+fn search_reader(
+    path: &Path,
+    reader: &mut impl BufRead,
+    matchers: &[RegexMatcher],
+    context_lines: usize,
+    cancellation: &SearchCancellation,
+) -> Result<Option<SearchBlock>, String> {
+    let mut bytes = Vec::new();
+    let mut previous = VecDeque::<(usize, String)>::new();
+    let mut context = ContextPreview::default();
+    let mut last_context_line = 0;
+    let mut following_until = 0;
+    let mut line_number = 0usize;
+    let mut match_count = 0usize;
+    let mut first_match_line = 0;
+    let mut first_preview = String::new();
+    let mut digest = Vec::with_capacity(5);
+    while read_line(reader, &mut bytes, cancellation)
+        .map_err(|error| format!("failed to read {}: {error}", path.display()))?
+    {
+        line_number += 1;
+        let text = String::from_utf8_lossy(&bytes);
+        let text = text.trim_end_matches('\r');
+        let mut matched = false;
+        for matcher in matchers {
+            if matcher
+                .is_match(text.as_bytes())
+                .map_err(|error| format!("search matcher failed: {error}"))?
+            {
+                matched = true;
+                break;
+            }
+        }
+        if matched {
+            match_count += 1;
+            if first_match_line == 0 {
+                first_match_line = line_number;
+                first_preview = clip_text(text, 300);
+            }
+            if digest.len() < 5 {
+                digest.push(clip_text(text, 80));
+            }
+            for (number, preview) in &previous {
+                if *number > last_context_line {
+                    context.push_line(preview);
+                    last_context_line = *number;
+                }
+            }
+            following_until = line_number.saturating_add(context_lines);
+        }
+        let preview = clip_text(text, 400);
+        if line_number <= following_until {
+            context.push_line(&preview);
+            last_context_line = line_number;
+        }
+        if context_lines > 0 {
+            if previous.len() == context_lines {
+                previous.pop_front();
+            }
+            previous.push_back((line_number, preview));
+        }
+    }
+    cancellation.check()?;
+    if match_count == 0 {
+        return Ok(None);
+    }
+    let line_content = if match_count == 1 {
+        first_preview
+    } else {
+        format!(
+            "{match_count} matches: {}...",
+            clip_text(&digest.join(" | "), 200)
+        )
+    };
+    Ok(Some(SearchBlock {
+        file_path: path.to_string_lossy().into_owned(),
+        first_match_line,
+        line_content,
+        match_context: context.finish(),
+        match_count,
+    }))
+}
+
+#[derive(Default)]
+struct ContextPreview {
+    text: String,
+    chars: usize,
+    lines: usize,
+    overflow: bool,
+}
+
+impl ContextPreview {
+    fn push_line(&mut self, line: &str) {
+        if self.lines > 0 {
+            self.push("\n");
+        }
+        self.lines += 1;
+        self.push(line);
+    }
+    fn push(&mut self, text: &str) {
+        if self.overflow {
+            return;
+        }
+        for character in text.chars() {
+            if self.chars == 4000 {
+                self.overflow = true;
+                return;
+            }
+            self.text.push(character);
+            self.chars += 1;
+        }
+    }
+    fn finish(mut self) -> String {
+        if self.overflow {
+            self.text.push_str("...");
+        }
+        self.text
+    }
+}
+
+fn clip_text(text: &str, max_chars: usize) -> String {
+    let mut characters = text.chars();
+    let mut result: String = characters.by_ref().take(max_chars).collect();
+    if characters.next().is_some() {
+        result.push_str("...");
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests;

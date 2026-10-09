@@ -26,6 +26,14 @@ def git(repository: Path, *args: str) -> str:
 
 
 class ScopeClassificationTest(unittest.TestCase):
+    def test_shared_toolchain_contract_selects_full_android_checks(self) -> None:
+        for path in (
+            "toolchains.json", "tools/cross_platform/prepare_ci_native.py", "tools/cross_platform/audit_android.py", "Cargo.toml", "Cargo.lock",
+            "rust-toolchain.toml", "crates/kiyori_search/src/lib.rs", "packages/kiyori_platform/lib/kiyori_platform.dart",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(classify_paths([path]).android_full)
+
     def test_relocated_terminal_gitlink_and_sources_use_full_android_lane(self) -> None:
         for path in ("libraries/terminal", "libraries/terminal/src/main/java/Entry.kt"):
             with self.subTest(path=path):

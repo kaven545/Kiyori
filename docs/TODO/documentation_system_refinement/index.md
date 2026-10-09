@@ -22,7 +22,7 @@ updated: 2026-10-08
 | --- | --- | --- | --- |
 | 01 基线与审计 | 入口规则、九模块、main/compatibility、唯一 owner、构建与 CI、文档结构/引用、GitHub 元数据及凭据 | 源码和命令对照；自动检查不能证明设备交互或零缺陷 | 已完成 |
 | 02 问题修复 | 根据实际失败修复路径、README 双语与指南漂移；必要的源码根因修复与回归 | 不降低断言或扩大 baseline；保持现有接口与功能 | 实现与本地复验完成 |
-| 03 暂停项目清理 | Flutter 生成物、过期恢复输出；核对迁移 bundles 和未跟踪输入 | 路径清单、字节统计、清理前后 tracked blob/状态不变；不能删除唯一恢复材料 | 审核完成，删除受阻 |
+| 03 暂停项目清理 | Flutter 生成物、过期恢复输出；核对迁移 bundles 和未跟踪输入 | 路径清单、字节统计、清理前后 tracked blob/状态不变；不能删除唯一恢复材料 | 接续实际删除与核验已完成 |
 | 04 本地验证 | Python/Node/类型/构建逻辑检查、按风险 JVM/Lint、串行 Debug 与 APK | 实际报告、APK 元数据、签名及 16 KiB；现场边界保持待验证 | 已完成；现场待验证 |
 | 05 Git 与远端交付 | 审计本轮及两个既有提交、fresh clone、普通 push、数字 ID/ref/清洁状态复验 | 精确候选树、子模块可获取、本地/跟踪/远端一致；不强推或更改全局认证 | 已完成；记录随收尾提交 |
 
@@ -84,14 +84,40 @@ Browser、Player、Download、DocumentWorkspace、账号、权限和产物路径
 - 备份共 `28037755186` bytes（约 26.11 GiB）。三 bundle 的 49/9/3 refs 完整对象图在本地可读，
   Codex checkpoint 是 tree；20 个固定 native 输入全部与当前 SHA-256 相同，本地配置和受管理签名一致。
   没有发现唯一恢复材料；删除的最后条件是原生成功推送和三仓 ref/候选复验。
-- 批量清理、精确 `.dart_tool` 单目标递归删除，以及不递归的单个 ignored `Generated.xcconfig`
+- 前轮批量清理、精确 `.dart_tool` 单目标递归删除，以及不递归的单个 ignored `Generated.xcconfig`
   删除均被自动审批拒绝，返回 `blocked by policy`，未提供更细原因。更低风险的单文件操作仍被拒绝后
-  停止删除尝试，当前实际删除数为 0，磁盘空间尚未释放。已将精确清单和默认预览的
+  停止删除尝试，当时实际删除数为 0，磁盘空间尚未释放。已将精确清单和默认预览的
   `work/health-audit-20261008/cleanup-reviewed.ps1` 留在本地；脚本检查 HEAD、Git 内容、路径祖先、
   活动进程、nested Git 和签名/输入，逐节点删除且不跟随链接。该入口通过 PowerShell 解析检查，
   且在最终安全提交推送后实际运行默认预览（含备份），成功核对 214388 个节点，输出
-  `Preview only`。未执行 `-Apply`、未测试实际删除、不进入 Git；用户本机执行前仍需复核
-  本轮后是否出现新的文件或活动进程。两个目标合计逻辑体积约 102.53 GiB，不能当作已经释放的空间。
+  `Preview only`。前轮未执行 `-Apply`、未测试实际删除，脚本不进入 Git；接续执行须重新核对
+  文件和活动进程。两个目标合计逻辑体积约 102.53 GiB，不等于实际释放的空间。
+
+#### 2026-10-08 接续清理验收
+
+- 目标：按用户的接续请求完成上述 26 个 Flutter 生成目标和审核备份的实际删除；保留源码、
+  Git 历史、锁文件、本地配置、签名及全局缓存，不扩展至原生构建缓存或设备数据。
+- 基线：原生 `main@854662b42a4d8cbefefdab4b92c50a84b9b7c098`，Flutter 与 terminal
+  保持本节固定提交。含备份默认预览再次退出 0，214388 个节点、路径/链接/活动进程、
+  三仓远端与完整对象图、20 个固定输入、两份配置和签名核对通过。
+- 实际执行 `cleanup-reviewed.ps1 -Apply -IncludeMigrationBackup` 退出 0；按后序逐节点
+  删除，不跟随链接。23:27:49（Asia/Shanghai）确认 26 个目标和整个迁移备份均不存在；
+  Flutter 剩余 ignored 内容只有 `apps/kiyori/android/local.properties`，无未跟踪文件。
+- D 盘可用空间由 `93593673728` 增至 `197988884480` bytes，即 87.17 → 184.39 GiB；
+  实测增加 `104395210752` bytes（97.23 GiB）。这是清理前后磁盘观察，不以逻辑大小代替。
+- 删除后三仓 HEAD、tracked 路径数量和索引摘要不变，工作区干净，领先/落后均 0/0，
+  本地/跟踪/远端 main 一致。两份本地配置、受管理 Debug 签名与原生 APK 摘要不变，
+  五个外部 Pub 插件缓存仍存在且 `pubspec.yaml` 摘要不变；目录链接没有删除外部目标。
+- 原始基线与验收 JSON 位于 ignored 的 `work/health-audit-20261008/cleanup-execution-*.json`。
+  本次只同步本专项状态，产品源码和根 README 无变更；记录保留为本地文档差异，未新增提交或推送。
+  删除范围已闭合，设备、真实服务、Apple/Linux 与发行验收保持各自 `verification_pending`。
+- 收尾：项目 `.venv` 的 `check_documentation.py --repository . --base 854662b42a4d8cbefefdab4b92c50a84b9b7c098`
+  为 552 文件、0 问题；`check_formal_readiness.py --repository . --require-main` 通过，
+  `git diff --check` 通过。串行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`
+  为 `BUILD SUCCESSFUL in 1m 8s`，239 tasks（20 executed、219 up-to-date）；实际 APK
+  仍为 `587392521` bytes，SHA-256 仍为本节安全接续记录的 `4d30fa0c…a11159`。
+  构建的 Gradle 10 弃用提示仍存在；本次没有产品逻辑变化，不重复前轮单元测试、Lint、
+  Release、设备或远端 Actions 检查，也不运行只验证已提交候选树的 fresh clone。
 
 ### 当前事实与待解决项
 
@@ -103,8 +129,8 @@ Browser、Player、Download、DocumentWorkspace、账号、权限和产物路径
 2026-10-08：正式准备与完整架构复验通过；GitHub 原生仓库 private、默认 `main`、Actions 禁用。
 本轮已补简介、文档主页与主题，Flutter 简介明确暂停并指向唯一主项目，数字 ID 保持。
 环境 Token 仅有 `repo`，同账号既有 keyring 包含 `workflow`；本轮推送使用单次进程的既有凭据，保持全局认证配置。
-Flutter `main@825b43c` 干净且同步，保持暂停；迁移备份含 Git bundle、配置和签名，唯一内容核对已完成，
-原生主体与安全接续已推送、三仓 ref 同步，删除保全条件已满足；执行平台删除拒绝仍未解除。
+Flutter `main@825b43c` 干净且同步，保持暂停；迁移备份的 Git bundle、配置和签名唯一内容核对通过，
+原生主体与安全接续已推送、三仓 ref 同步。接续清理已实际删除该备份和 Flutter 生成物，验收见上节。
 此前迁移的设备并存、外部 OAuth 登记和 Apple/Linux 运行验收仍保持原边界。
 
 ### 本轮本地验证与制品
@@ -189,10 +215,10 @@ APK 生成时间 `2026-10-08 22:50:40 +08:00`，`587392521` bytes，SHA-256：
   领先/落后 0/0、工作区干净。terminal 与 Flutter 分别保持本节基线固定提交和
   `825b43c7101bf2827724f8c141bfd8f52492a74f`，本地/远端一致、tracked 工作区干净。
   最终收尾 SHA 以 Git 与用户交付报告为准，不以文档自引用固定。
-- 原生本地实现、文档、验证和 Git 交付已闭合；本轮整体为 `partial`，唯一未执行的清理范围
-  是 Flutter 生成物和迁移备份的实际删除。手工入口默认预览，复核后使用 `-Apply`，需要删除
-  已审核备份时加 `-IncludeMigrationBackup`；恢复开发前重跑 `npm ci`、Flutter/Rust 构建即可
-  再生成缓存。源码、历史、锁文件、本地配置与全局工具缓存不属于清理目标。
+- 前轮原生本地实现、文档、验证和 Git 交付已闭合；接续已完成剩余 Flutter 生成物与迁移备份
+  的实际删除和验收，清理范围已无未完成项。本次状态同步是否提交以实际 Git 交付为准，
+  不将未提交记录表述为远端已有。Flutter 恢复开发前先按正式入口重新获取依赖，再构建以
+  生成缓存；源码、历史、锁文件、本地配置与全局工具缓存均已保留。
 - 下一优先级仍是现场冲突不覆盖、SAF、账号/媒体/文档/OEM 与无障碍验收；历史 Lint 和
   翻译按独立问题处理。启用 Actions、发行或 Apple/Linux 实测各自需要对应授权与证据。
 

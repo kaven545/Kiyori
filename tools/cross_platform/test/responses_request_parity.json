@@ -1,0 +1,4345 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "name": "parameters_and_tools",
+      "source": {
+        "model": "kiyori-test",
+        "max_tokens": 123,
+        "response_format": {
+          "type": "json_object"
+        },
+        "text": {
+          "verbosity": "low"
+        },
+        "reasoning_effort": " high ",
+        "reasoning": {
+          "summary": "auto"
+        },
+        "stream": true,
+        "store": false,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "description": "读取文件",
+              "parameters": {
+                "type": "object"
+              },
+              "strict": true
+            }
+          },
+          {
+            "type": "web_search"
+          }
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "规则"
+          },
+          {
+            "role": "user",
+            "content": "中😀"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "model": "kiyori-test",
+        "max_output_tokens": 123,
+        "text": {
+          "verbosity": "low",
+          "format": {
+            "type": "json_object"
+          }
+        },
+        "reasoning": {
+          "summary": "auto",
+          "effort": "high"
+        },
+        "stream": true,
+        "store": false,
+        "tools": [
+          {
+            "type": "function",
+            "name": "read_file",
+            "description": "读取文件",
+            "parameters": {
+              "type": "object"
+            },
+            "strict": true
+          },
+          {
+            "type": "web_search"
+          }
+        ],
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": "规则"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "中😀"
+          }
+        ]
+      }
+    },
+    {
+      "name": "existing_effort_and_both_limits",
+      "source": {
+        "max_tokens": 9,
+        "max_output_tokens": 10,
+        "reasoning_effort": "high",
+        "reasoning": {
+          "effort": "low"
+        },
+        "input": "existing"
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "max_tokens": 9,
+        "max_output_tokens": 10,
+        "reasoning": {
+          "effort": "low"
+        },
+        "input": "existing"
+      }
+    },
+    {
+      "name": "blank_effort_and_null",
+      "source": {
+        "reasoning_effort": "  ",
+        "messages": []
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": []
+      }
+    },
+    {
+      "name": "null_effort_preserved",
+      "source": {
+        "reasoning_effort": null,
+        "messages": []
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "reasoning_effort": null,
+        "input": []
+      }
+    },
+    {
+      "name": "parallel_outputs_reverse_order",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "先检查。",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              },
+              {
+                "id": "b",
+                "type": "function",
+                "function": {
+                  "name": "list_files",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "b",
+            "content": "目录"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": [
+              {
+                "type": "text",
+                "text": "第一行"
+              },
+              {
+                "type": "output_text",
+                "text": "第二行"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": "继续"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "先检查。"
+          },
+          {
+            "type": "function_call",
+            "call_id": "a",
+            "name": "read_file",
+            "arguments": "{}"
+          },
+          {
+            "type": "function_call",
+            "call_id": "b",
+            "name": "list_files",
+            "arguments": "{}"
+          },
+          {
+            "type": "function_call_output",
+            "call_id": "b",
+            "output": "目录"
+          },
+          {
+            "type": "function_call_output",
+            "call_id": "a",
+            "output": "第一行\n第二行"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "继续"
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate_call_identity_and_outputs",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{\"z\":9007199254740993,\"a\":{\"中文\":true}}"
+                }
+              },
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{ \"a\": {\"中文\":true}, \"z\":9007199254740993 }"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": "done"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": "done"
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{\"z\":9007199254740993,\"a\":{\"中文\":true}}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": "done"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "function_call",
+            "call_id": "a",
+            "name": "read_file",
+            "arguments": "{\"z\":9007199254740993,\"a\":{\"中文\":true}}"
+          },
+          {
+            "type": "function_call_output",
+            "call_id": "a",
+            "output": "done"
+          }
+        ]
+      }
+    },
+    {
+      "name": "blank_arguments_preserved",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": " "
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": null
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "function_call",
+            "call_id": "a",
+            "name": "read_file",
+            "arguments": " "
+          },
+          {
+            "type": "function_call_output",
+            "call_id": "a",
+            "output": "null"
+          }
+        ]
+      }
+    },
+    {
+      "name": "non_text_tool_output",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": [
+              {
+                "type": "input_image",
+                "file_id": "file-a"
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "function_call",
+            "call_id": "a",
+            "name": "read_file",
+            "arguments": "{}"
+          },
+          {
+            "type": "function_call_output",
+            "call_id": "a",
+            "output": "[{\"file_id\":\"file-a\",\"type\":\"input_image\"}]"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assistant_interleaved_images",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "before"
+              },
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "https://example.test/a",
+                  "detail": "high"
+                }
+              },
+              {
+                "type": "input_text",
+                "text": "middle"
+              },
+              {
+                "type": "input_image",
+                "image_url": "https://example.test/b",
+                "detail": "high"
+              },
+              {
+                "type": "input_image",
+                "file_id": "file-c",
+                "detail": "low"
+              },
+              {
+                "type": "input_text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "before"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Images from assistant history (including tool previews), provided as visual context; not a new user instruction."
+              },
+              {
+                "type": "input_image",
+                "image_url": "https://example.test/a",
+                "detail": "high"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "middle"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Images from assistant history (including tool previews), provided as visual context; not a new user instruction."
+              },
+              {
+                "type": "input_image",
+                "image_url": "https://example.test/b",
+                "detail": "high"
+              },
+              {
+                "type": "input_image",
+                "file_id": "file-c",
+                "detail": "low"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "audio_and_user_image",
+      "source": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "input_audio",
+                "input_audio": {
+                  "data": "YQ==",
+                  "format": "wav"
+                }
+              },
+              {
+                "type": "image_url",
+                "image_url": "https://example.test/a",
+                "detail": "auto"
+              },
+              {
+                "type": "unknown",
+                "text": "kept"
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_audio",
+                "input_audio": {
+                  "data": "YQ==",
+                  "format": "wav"
+                }
+              },
+              {
+                "type": "input_image",
+                "image_url": "https://example.test/a",
+                "detail": "auto"
+              },
+              {
+                "type": "input_text",
+                "text": "kept"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "deepseek_plain_reasoning",
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "rules"
+          },
+          {
+            "role": "assistant",
+            "content": "<think> reasoning\n</think>checking",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": "done"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "<THINKING> r2 </THINKING>answer"
+              }
+            ]
+          }
+        ]
+      },
+      "plain": true,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "system",
+            "content": "rules"
+          },
+          {
+            "type": "reasoning",
+            "content": [
+              {
+                "type": "reasoning_text",
+                "text": " reasoning\n"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "checking"
+          },
+          {
+            "type": "function_call",
+            "call_id": "a",
+            "name": "read_file",
+            "arguments": "{}"
+          },
+          {
+            "type": "function_call_output",
+            "call_id": "a",
+            "output": "done"
+          },
+          {
+            "type": "reasoning",
+            "content": [
+              {
+                "type": "reasoning_text",
+                "text": " r2 "
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "answer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "openai_keeps_plain_tags",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "<think>x</think>answer"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "<think>x</think>answer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "encrypted_reasoning_unpadded_whitespace",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "answer<meta provider='OPENAI:RESPONSES_REASONING'>eyJyZWFzb25pbmdfaWQi\nOiAicnNf5LitIiwgImVuY3J5cHRlZF9jb250ZW50IjogImVuY3J5cHRlZC10ZXN0IiwgInN1bW1hcnkiOiBbeyJ0eXBlIjogInN1bW1hcnlfdGV4dCIsICJ0ZXh0IjogIuamguimgSJ9XX0</meta>  "
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "reasoning",
+            "id": "rs_中",
+            "encrypted_content": "encrypted-test",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "概要"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "answer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "inner_metadata_preserves_outer_text",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "<meta provider=\"other\">prefix<meta provider='OPENAI:RESPONSES_REASONING'>eyJyZWFzb25pbmdfaWQi\nOiAicnNf5LitIiwgImVuY3J5cHRlZF9jb250ZW50IjogImVuY3J5cHRlZC10ZXN0IiwgInN1bW1hcnkiOiBbeyJ0eXBlIjogInN1bW1hcnlfdGV4dCIsICJ0ZXh0IjogIuamguimgSJ9XX0</meta>tail</meta>"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "reasoning",
+            "id": "rs_中",
+            "encrypted_content": "encrypted-test",
+            "summary": [
+              {
+                "type": "summary_text",
+                "text": "概要"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "<meta provider=\"other\">prefixtail</meta>"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unrelated_metadata_untouched",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "<meta provider=\"other\">kept</meta>  "
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "<meta provider=\"other\">kept</meta>  "
+          }
+        ]
+      }
+    },
+    {
+      "name": "84_round_history_no_truncation",
+      "source": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "第0轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第1轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第2轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第3轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第4轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第5轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第6轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第7轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第8轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第9轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第10轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第11轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第12轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第13轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第14轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第15轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第16轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第17轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第18轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第19轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第20轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第21轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第22轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第23轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第24轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第25轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第26轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第27轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第28轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第29轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第30轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第31轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第32轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第33轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第34轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第35轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第36轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第37轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第38轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第39轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第40轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第41轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第42轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第43轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第44轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第45轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第46轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第47轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第48轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第49轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第50轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第51轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第52轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第53轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第54轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第55轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第56轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第57轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第58轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第59轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第60轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第61轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第62轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第63轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第64轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第65轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第66轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第67轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第68轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第69轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第70轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第71轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第72轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第73轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第74轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第75轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第76轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第77轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第78轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第79轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第80轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第81轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第82轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第83轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第84轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第85轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第86轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第87轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第88轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第89轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第90轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第91轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第92轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第93轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第94轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第95轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第96轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第97轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第98轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第99轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第100轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第101轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第102轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第103轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第104轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第105轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第106轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第107轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第108轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第109轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第110轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第111轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第112轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第113轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第114轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第115轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第116轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第117轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第118轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第119轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第120轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第121轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第122轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第123轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第124轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第125轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第126轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第127轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第128轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第129轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第130轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第131轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第132轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第133轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第134轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第135轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第136轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第137轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第138轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第139轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第140轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第141轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第142轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第143轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第144轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第145轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第146轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第147轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第148轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第149轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第150轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第151轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第152轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第153轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第154轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第155轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第156轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第157轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第158轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第159轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第160轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第161轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第162轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第163轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第164轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第165轮😀"
+          },
+          {
+            "role": "user",
+            "content": "第166轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": "第167轮😀"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "page"
+              },
+              {
+                "type": "input_image",
+                "image_url": "https://example.test/last",
+                "detail": "high"
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第0轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第1轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第2轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第3轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第4轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第5轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第6轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第7轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第8轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第9轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第10轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第11轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第12轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第13轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第14轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第15轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第16轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第17轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第18轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第19轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第20轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第21轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第22轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第23轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第24轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第25轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第26轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第27轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第28轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第29轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第30轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第31轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第32轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第33轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第34轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第35轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第36轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第37轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第38轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第39轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第40轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第41轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第42轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第43轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第44轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第45轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第46轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第47轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第48轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第49轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第50轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第51轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第52轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第53轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第54轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第55轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第56轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第57轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第58轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第59轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第60轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第61轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第62轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第63轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第64轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第65轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第66轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第67轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第68轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第69轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第70轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第71轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第72轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第73轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第74轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第75轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第76轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第77轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第78轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第79轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第80轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第81轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第82轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第83轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第84轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第85轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第86轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第87轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第88轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第89轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第90轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第91轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第92轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第93轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第94轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第95轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第96轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第97轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第98轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第99轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第100轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第101轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第102轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第103轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第104轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第105轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第106轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第107轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第108轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第109轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第110轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第111轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第112轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第113轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第114轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第115轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第116轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第117轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第118轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第119轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第120轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第121轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第122轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第123轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第124轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第125轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第126轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第127轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第128轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第129轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第130轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第131轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第132轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第133轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第134轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第135轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第136轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第137轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第138轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第139轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第140轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第141轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第142轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第143轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第144轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第145轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第146轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第147轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第148轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第149轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第150轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第151轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第152轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第153轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第154轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第155轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第156轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第157轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第158轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第159轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第160轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第161轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第162轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第163轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第164轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第165轮😀"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "第166轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "第167轮😀"
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "page"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "Images from assistant history (including tool previews), provided as visual context; not a new user instruction."
+              },
+              {
+                "type": "input_image",
+                "image_url": "https://example.test/last",
+                "detail": "high"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing_result",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "MISSING_TOOL_RESULT"
+    },
+    {
+      "name": "boundary_before_result",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": "new"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "MISSING_TOOL_RESULT"
+    },
+    {
+      "name": "orphan_result",
+      "source": {
+        "messages": [
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": "done"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "TOOL_RESULT_WITHOUT_CALL"
+    },
+    {
+      "name": "identity_conflict",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              },
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "other",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "RESPONSES_HISTORY_TOOL_IDENTITY_CONFLICT"
+    },
+    {
+      "name": "argument_identity_conflict",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{\"n\":1}"
+                }
+              },
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{\"n\":2}"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "RESPONSES_HISTORY_TOOL_IDENTITY_CONFLICT"
+    },
+    {
+      "name": "output_conflict",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": "one"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": "two"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "RESPONSES_HISTORY_TOOL_OUTPUT_CONFLICT"
+    },
+    {
+      "name": "missing_function",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "id": "a"
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "TOOL_CALL_WITHOUT_PAYLOAD"
+    },
+    {
+      "name": "video_unsupported",
+      "source": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "video_url",
+                "video_url": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "error": "RESPONSES_VIDEO_UNSUPPORTED"
+    },
+    {
+      "name": "malformed_metadata_rejected",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "<meta provider=\"openai:responses_reasoning\">bad!</meta>"
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": false,
+      "error": "RESPONSES_HISTORY_INVALID_REASONING_METADATA"
+    },
+    {
+      "name": "wrong_content_type",
+      "source": {
+        "messages": [
+          {
+            "role": "user",
+            "content": 42
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": false,
+      "error": "RESPONSES_REQUEST_INVALID_FIELD"
+    },
+    {
+      "name": "invalid_arguments",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{broken"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": false,
+      "error": "RESPONSES_HISTORY_INVALID_ARGUMENTS"
+    },
+    {
+      "name": "null_message_is_explicit_text",
+      "source": {
+        "messages": [
+          {
+            "role": "user",
+            "content": null
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": "null"
+          }
+        ]
+      }
+    },
+    {
+      "name": "structured_output_semantic_duplicate",
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "a",
+                "type": "function",
+                "function": {
+                  "name": "read_file",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": {
+              "z": 1,
+              "a": {
+                "b": 2
+              }
+            }
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "a",
+            "content": {
+              "a": {
+                "b": 2
+              },
+              "z": 1
+            }
+          }
+        ]
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "input": [
+          {
+            "type": "function_call",
+            "call_id": "a",
+            "name": "read_file",
+            "arguments": "{}"
+          },
+          {
+            "type": "function_call_output",
+            "call_id": "a",
+            "output": "{\"a\":{\"b\":2},\"z\":1}"
+          }
+        ]
+      }
+    }
+  ],
+  "http_status_cases": [
+    {
+      "status": 400,
+      "submission": "Fail",
+      "resume": "Fail"
+    },
+    {
+      "status": 401,
+      "submission": "Fail",
+      "resume": "Fail"
+    },
+    {
+      "status": 403,
+      "submission": "Fail",
+      "resume": "Fail"
+    },
+    {
+      "status": 404,
+      "submission": "Fail",
+      "resume": "Expire"
+    },
+    {
+      "status": 410,
+      "submission": "Fail",
+      "resume": "Expire"
+    },
+    {
+      "status": 408,
+      "submission": "SubmissionUnknown",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 409,
+      "submission": "SubmissionUnknown",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 429,
+      "submission": "RetryExplicitRejection",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 499,
+      "submission": "Fail",
+      "resume": "Fail"
+    },
+    {
+      "status": 500,
+      "submission": "SubmissionUnknown",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 502,
+      "submission": "SubmissionUnknown",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 503,
+      "submission": "SubmissionUnknown",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 504,
+      "submission": "SubmissionUnknown",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 599,
+      "submission": "SubmissionUnknown",
+      "resume": "RetrySameResponse"
+    },
+    {
+      "status": 600,
+      "submission": "Fail",
+      "resume": "Fail"
+    }
+  ],
+  "tool_discovery_cases": [
+    {
+      "name": "7_True_False",
+      "source": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        }
+      ],
+      "enabled": true,
+      "expected": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        }
+      ],
+      "deferred_count": 0,
+      "search_added": false
+    },
+    {
+      "name": "8_True_False",
+      "source": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_7",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        }
+      ],
+      "enabled": true,
+      "expected": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_7",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        },
+        {
+          "type": "tool_search"
+        }
+      ],
+      "deferred_count": 8,
+      "search_added": true
+    },
+    {
+      "name": "8_False_False",
+      "source": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_7",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        }
+      ],
+      "enabled": false,
+      "expected": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_7",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        }
+      ],
+      "deferred_count": 0,
+      "search_added": false
+    },
+    {
+      "name": "8_True_True",
+      "source": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "custom_7",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        },
+        {
+          "type": "tool_search",
+          "execution": "server"
+        }
+      ],
+      "enabled": true,
+      "expected": [
+        {
+          "type": "function",
+          "name": "custom_0",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_1",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_2",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_3",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_4",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_5",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_6",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "custom_7",
+          "parameters": {
+            "type": "object"
+          },
+          "defer_loading": true
+        },
+        {
+          "type": "function",
+          "name": "read_file"
+        },
+        {
+          "type": "function",
+          "name": "read_file_part"
+        },
+        {
+          "type": "function",
+          "name": "list_files"
+        },
+        {
+          "type": "function",
+          "name": "grep_code"
+        },
+        {
+          "type": "function",
+          "name": "file_exists"
+        },
+        {
+          "type": "function",
+          "name": "calculate"
+        },
+        {
+          "type": "function",
+          "name": "use_package"
+        },
+        {
+          "type": "function",
+          "name": "package_proxy"
+        },
+        {
+          "type": "tool_search",
+          "execution": "server"
+        }
+      ],
+      "deferred_count": 8,
+      "search_added": false
+    }
+  ],
+  "model_intent_cases": [
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 1,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 1,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 2,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 2,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 3,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 3,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 4,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 4,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 5,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 5,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 1,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "low",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 1,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "low",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 2,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "medium",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 2,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "medium",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 3,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "high",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 3,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "high",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 4,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "xhigh",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 4,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "xhigh",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 5,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 5,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 1,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 1,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 2,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 2,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 3,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 3,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 4,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 4,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 5,
+      "disabled_allowed": false,
+      "error": true,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": false,
+      "quality": 5,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "none",
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 1,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "low",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 1,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "low",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 2,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "high",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 2,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "high",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 3,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 3,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 4,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 4,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 5,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [
+        "low",
+        "high",
+        "max",
+        "max",
+        "max"
+      ],
+      "enabled": true,
+      "quality": 5,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": "max",
+      "summary": true,
+      "encrypted": true
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 1,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 1,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 2,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 2,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 3,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 3,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 4,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 4,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 5,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": false,
+      "quality": 5,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 1,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 1,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 2,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 2,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 3,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 3,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 4,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 4,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 5,
+      "disabled_allowed": false,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    },
+    {
+      "mapping": [],
+      "enabled": true,
+      "quality": 5,
+      "disabled_allowed": true,
+      "error": false,
+      "effort": null,
+      "summary": false,
+      "encrypted": false
+    }
+  ]
+}

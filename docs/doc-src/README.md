@@ -33,6 +33,8 @@
 
 ## 关键入口
 
+- [跨平台目标架构](architecture/kiyori_cross_platform_architecture.md) · [目录设计](dev-core/cross_platform_repository_layout.md)
+- [最新稳定工具链准备](dev-core/cross_platform_toolchains.md) · [覆盖升级](dev-core/cross_platform_android_upgrade.md)
 - [运行时契约索引](contracts/README.md)
 - [全部正式文档与专项目录](../CATALOG.md)
 - [Kiyori 产品壳与导航架构](architecture/kiyori_product_shell_and_navigation.md)

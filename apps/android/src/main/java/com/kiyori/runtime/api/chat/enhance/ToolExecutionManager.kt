@@ -38,6 +38,7 @@ import com.kiyori.runtime.tools.climode.ToolExposureMode
 import com.kiyori.ui.common.displays.MessageContentParser
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -524,6 +525,9 @@ object ToolExecutionManager {
         }
 
         return executor.invokeAndStream(invocation.tool).catch { e ->
+            // 工具主动抛出取消时，Flow.catch 在调用 Job 仍活跃的情形也可能捕获它。
+            // 取消必须回到统一账本收尾，不能伪造成正常结束的失败结果。
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Tool execution error: ${invocation.tool.name}", e)
             toolHandler?.notifyToolExecutionError(invocation.tool, e)
             emit(
@@ -548,6 +552,21 @@ object ToolExecutionManager {
         toolHandler: AIToolHandler,
         invocation: ToolInvocation,
         toolExposureMode: ToolExposureMode = ToolExposureMode.FULL
+    ): Pair<Boolean, ToolResult?> = checkInvocationPermission(
+        invocation,
+        toolExposureMode,
+        checker = { toolHandler.getToolPermissionSystem().checkToolPermission(it) },
+        observed = { tool, granted, reason ->
+            toolHandler.notifyToolPermissionChecked(tool, granted = granted, reason = reason)
+        },
+    )
+
+    // 注入实际批准/事件函数，允许 JVM 直接验证生产分支而不创建 Android 全局 owner。
+    internal suspend fun checkInvocationPermission(
+        invocation: ToolInvocation,
+        toolExposureMode: ToolExposureMode = ToolExposureMode.FULL,
+        checker: suspend (AITool) -> Boolean,
+        observed: (AITool, Boolean, String?) -> Unit = { _, _, _ -> },
     ): Pair<Boolean, ToolResult?> {
         val resolvedTarget = resolveToolTarget(invocation.tool)
         resolvedTarget.resolutionError?.let { errorMessage ->
@@ -558,10 +577,10 @@ object ToolExecutionManager {
                     result = StringResultData(""),
                     error = errorMessage,
                 )
-            toolHandler.notifyToolPermissionChecked(
+            observed(
                 resolvedTarget.tool,
-                granted = false,
-                reason = errorMessage,
+                false,
+                errorMessage,
             )
             return Pair(false, errorResult)
         }
@@ -578,48 +597,35 @@ object ToolExecutionManager {
             (invocation.tool.name == CliToolModeSupport.SEARCH_TOOL_NAME ||
                 invocation.tool.name == CliToolModeSupport.PROXY_TOOL_NAME)
         ) {
-            toolHandler.notifyToolPermissionChecked(
+            observed(
                 permissionTool,
-                granted = true,
-                reason = "CLI public tool"
+                true,
+                "CLI public tool"
             )
             return Pair(true, null)
         }
 
-        // 检查是否强制拒绝权限（deny_tool标记）
-        val hasPromptForPermission = !invocation.rawText.contains("deny_tool")
+        // 模型正文/参数不是授权事实。deny_tool 或同名文件不能覆盖用户 ASK/FORBID。
+        val hasPermission = checker(permissionTool)
 
-        if (hasPromptForPermission) {
-            // 检查权限，如果需要则弹出权限请求界面
-            val toolPermissionSystem = toolHandler.getToolPermissionSystem()
-            val hasPermission = toolPermissionSystem.checkToolPermission(permissionTool)
-
-            // 如果权限被拒绝，创建错误结果
-            if (!hasPermission) {
-                val errorResult =
-                    ToolResult(
-                        toolName = resolvedTarget.displayName,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "User cancelled the tool execution."
-                    )
-                toolHandler.notifyToolPermissionChecked(
-                    permissionTool,
-                    granted = false,
-                    reason = errorResult.error
+        // 如果权限被拒绝，创建错误结果
+        if (!hasPermission) {
+            val errorResult =
+                ToolResult(
+                    toolName = resolvedTarget.displayName,
+                    success = false,
+                    result = StringResultData(""),
+                    error = "User cancelled the tool execution."
                 )
-                return Pair(false, errorResult)
-            }
-
-            toolHandler.notifyToolPermissionChecked(permissionTool, granted = true)
-            return Pair(true, null)
+            observed(
+                permissionTool,
+                false,
+                errorResult.error
+            )
+            return Pair(false, errorResult)
         }
 
-        toolHandler.notifyToolPermissionChecked(
-            permissionTool,
-            granted = true,
-            reason = "Permission check bypassed by deny_tool tag."
-        )
+        observed(permissionTool, true, null)
         return Pair(true, null)
     }
 
@@ -891,9 +897,16 @@ object ToolExecutionManager {
             var ledgerSettled = false
             try {
                 val ledgerClaim =
-                    prepareToolLedgerClaim(
-                        invocation = invocation,
-                        repository = providerExecutionRepository,
+                    ToolExecutionLifecycle.acquire(
+                        claim = {
+                            prepareToolLedgerClaim(
+                                invocation = invocation,
+                                repository = providerExecutionRepository,
+                            )
+                        },
+                        received = { claim ->
+                            if (claim is ToolLedgerClaim.Execute) ledgerIdentity = claim.identity
+                        },
                     )
                 when (ledgerClaim) {
                     null -> Unit
@@ -1058,42 +1071,45 @@ object ToolExecutionManager {
                 ledgerSettled = ledgerIdentity != null
                 return@withContext providerResultForInvocation(finalResult, invocation)
             } catch (error: Exception) {
-                if (!ledgerSettled) {
-                    failToolLedger(
-                        repository = providerExecutionRepository,
-                        identity = ledgerIdentity,
-                        error = error,
-                    )
-                }
-                if (conversationAuditRepository != null && !callerChatId.isNullOrBlank()) {
-                    try {
-                        conversationAuditRepository.appendEvent(
-                            ConversationAuditEventRequest(
-                                chatId = callerChatId,
-                                category = "TOOL",
-                                eventType = "TOOL_CALL_FAILED",
-                                actor = "KIYORI",
-                                summary = "工具执行抛出异常：$displayToolName",
-                                providerCallId = invocation.providerCallId,
-                                terminalState = "FAILED",
-                                completeness =
-                                    ConversationAuditCompletenessStatus.IN_PROGRESS,
-                                payloads =
-                                    listOf(
+                ToolExecutionLifecycle.settleFailure(
+                    original = error,
+                    ledger = {
+                        if (!ledgerSettled) {
+                            failToolLedger(
+                                repository = providerExecutionRepository,
+                                identity = ledgerIdentity,
+                                error = error,
+                            )
+                        }
+                    },
+                    audit = {
+                        if (conversationAuditRepository != null && !callerChatId.isNullOrBlank()) {
+                            conversationAuditRepository.appendEvent(
+                                ConversationAuditEventRequest(
+                                    chatId = callerChatId,
+                                    category = "TOOL",
+                                    eventType = "TOOL_CALL_FAILED",
+                                    actor = "KIYORI",
+                                    summary = "工具执行抛出异常：$displayToolName",
+                                    providerCallId = invocation.providerCallId,
+                                    terminalState = "FAILED",
+                                    completeness = ConversationAuditCompletenessStatus.IN_PROGRESS,
+                                    payloads = listOf(
                                         ConversationAuditPayloadInput.text(
                                             label = "tool_error",
                                             role = "error",
                                             value = error.stackTraceToString(),
                                             mediaType = "text/x-java-stacktrace",
-                                        )
+                                        ),
+                                    ),
                                 ),
                             )
-                        )
-                    } catch (auditError: Exception) {
-                        error.addSuppressed(auditError)
-                        AppLogger.e(TAG, "工具异常审计写入失败", auditError)
-                    }
-                }
+                        }
+                    },
+                    failed = { stage, cleanup ->
+                        AppLogger.e(TAG, "工具异常收尾失败: $stage", cleanup)
+                    },
+                )
                 throw error
             } finally {
                 toolHandler.notifyToolExecutionFinished(invocation.tool)

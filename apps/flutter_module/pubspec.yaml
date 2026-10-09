@@ -1,0 +1,18 @@
+name: kiyori_flutter_module
+description: Transitional Android entry; shares all presentation code.
+version: 0.1.0+1
+publish_to: none
+resolution: workspace
+environment:
+  sdk: '>=3.13.5 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  kiyori_app:
+    path: ../../packages/kiyori_app
+flutter:
+  uses-material-design: true
+  module:
+    androidX: true
+    androidPackage: com.kiyori.embedding.kiyori_flutter_module
+    iosBundleIdentifier: com.kiyori.embedding.kiyoriFlutterModule

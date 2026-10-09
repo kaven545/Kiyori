@@ -6,6 +6,8 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.runtime.tools.builtin.PathValidator
 import java.nio.ByteBuffer
+import com.kiyori.platform.files.KIYORI_TEXT_DOCUMENT_LIMIT
+import com.kiyori.platform.files.readKiyoriUtf8Document
 import java.nio.CharBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -14,29 +16,17 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.*
 import java.nio.file.attribute.BasicFileAttributes
 
-internal const val FILE_MANAGER_TEXT_LIMIT = 1024 * 1024
+internal const val FILE_MANAGER_TEXT_LIMIT = KIYORI_TEXT_DOCUMENT_LIMIT
 
 /** 有界、严格 UTF-8 读取。不能将替换字符解码或截断文本交给可保存的编辑器。 */
 internal fun readLocalUtf8Document(path: Path): String {
     val before = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
     require(before.isRegularFile && before.size() <= FILE_MANAGER_TEXT_LIMIT) { "仅支持不超过 1 MiB 的普通文本文件" }
-    val bytes = Files.newInputStream(path, READ, NOFOLLOW_LINKS).use { input ->
-        val buffer = ByteArray(FILE_MANAGER_TEXT_LIMIT + 1)
-        var count = 0
-        while (count < buffer.size) {
-            val read = input.read(buffer, count, buffer.size - count)
-            if (read < 0) break
-            count += read
-        }
-        require(count <= FILE_MANAGER_TEXT_LIMIT) { "文件超过 1 MiB，无法在此编辑" }
-        buffer.copyOf(count)
-    }
+    val document = Files.newInputStream(path, READ, NOFOLLOW_LINKS).use { readKiyoriUtf8Document(it) }
     val after = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
     check(before.fileKey() == after.fileKey() && before.size() == after.size() &&
         before.lastModifiedTime() == after.lastModifiedTime()) { "读取时文件发生变化，请重新打开" }
-    val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-    require('\u0000' !in text) { "包含二进制内容，无法作为文本编辑" }
-    return text
+    return document.content
 }
 
 internal fun executeBoundedTextRead(tool: AITool, backendEnvironment: String = "android"): ToolResult {

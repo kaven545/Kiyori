@@ -55,6 +55,7 @@ TEXT_SUFFIXES = {
     ".kts",
     ".pro",
     ".properties",
+    ".rs",
     ".toml",
     ".ts",
     ".xml",
@@ -1677,6 +1678,7 @@ def repository_text(root: Path) -> str:
             "buildSrc",
             "extensions",
             "tools",
+            "crates",
         ).split("\0")
         if value
     )

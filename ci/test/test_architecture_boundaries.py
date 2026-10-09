@@ -8258,6 +8258,28 @@ class KiyoriPathsTest {
             self.assertEqual(text.count('"stable"'), 1)
             self.assertIn('"untracked-contract"', text)
 
+    def test_repository_text_includes_rust_native_contracts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-b", "main")
+            tracked = root / "crates/native/src/lib.rs"
+            tracked.parent.mkdir(parents=True)
+            tracked.write_text("fn tracked_native_contract() {}\n", encoding="utf-8")
+            git(root, "add", "crates/native/src/lib.rs")
+            pending = root / "crates/new_native/src/lib.rs"
+            pending.parent.mkdir(parents=True)
+            pending.write_text("fn pending_native_contract() {}\n", encoding="utf-8")
+            cache = root / "crates/native/target/generated.rs"
+            cache.parent.mkdir(parents=True)
+            cache.write_text("fn ignored_native_contract() {}\n", encoding="utf-8")
+            (root / ".gitignore").write_text("target/\n", encoding="utf-8")
+
+            text = repository_text(root)
+
+            self.assertIn("tracked_native_contract", text)
+            self.assertIn("pending_native_contract", text)
+            self.assertNotIn("ignored_native_contract", text)
+
     def test_unmanaged_source_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -118,6 +118,24 @@
 | [README.md](../apps/android/src/main/java/com/ai/assistance/operit/util/stream/README.md) | Stream 库 - 综合应用指南 |
 | [kmpREADME.md](../apps/android/src/main/java/com/ai/assistance/operit/util/stream/kmpREADME.md) | StreamKmpGraph: 强大的流式模式匹配库 |
 
+## apps/flutter_module
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/flutter_module/README.md) | Kiyori 过渡 Flutter module |
+
+## apps/kiyori
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/kiyori/README.md) | Kiyori Flutter runner |
+
+## apps/kiyori/ios/Runner/Assets.xcassets/LaunchImage.imageset
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../apps/kiyori/ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md) | iOS 启动图资源 |
+
 ## buildSrc
 
 | 文档 | 用途或标题 |
@@ -454,6 +472,16 @@
 | [03_drawer_tabs_motion_and_back.md](TODO/kiyori_browser_ui_refactor/03_drawer_tabs_motion_and_back.md) | 抽屉、标签、转场与 Back |
 | [04_runtime_ai_validation_and_handoff.md](TODO/kiyori_browser_ui_refactor/04_runtime_ai_validation_and_handoff.md) | 共享运行时、验证与交付 |
 | [index.md](TODO/kiyori_browser_ui_refactor/index.md) | 浏览器沉浸式 UI 重构 |
+
+## docs/TODO/kiyori_cross_platform_refactor
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [01_r0_r1_evidence.md](TODO/kiyori_cross_platform_refactor/01_r0_r1_evidence.md) | R0/R1 环境与基础链历史证据 |
+| [02_r2_evidence.md](TODO/kiyori_cross_platform_refactor/02_r2_evidence.md) | R2 平台与原生能力历史证据 |
+| [03_r3_evidence.md](TODO/kiyori_cross_platform_refactor/03_r3_evidence.md) | R3 AI 核心与导出历史证据 |
+| [04_engineering_delivery.md](TODO/kiyori_cross_platform_refactor/04_engineering_delivery.md) | 工程整理与提交交付证据 |
+| [index.md](TODO/kiyori_cross_platform_refactor/index.md) | Kiyori 跨平台重构实施与验收 |
 
 ## docs/TODO/kiyori_extension_script_brand_migration
 
@@ -848,6 +876,7 @@
 | [chat_runtime_foreground_service_plan.md](doc-src/architecture/chat_runtime_foreground_service_plan.md) | 双 Session 聊天 Runtime 上移到前台服务方案 |
 | [document_engine_integration.md](doc-src/architecture/document_engine_integration.md) | 原生办公引擎集成边界 |
 | [document_workbench.md](doc-src/architecture/document_workbench.md) | 文档工作台架构 |
+| [kiyori_cross_platform_architecture.md](doc-src/architecture/kiyori_cross_platform_architecture.md) | Kiyori 跨平台目标架构 |
 | [kiyori_file_manager.md](doc-src/architecture/kiyori_file_manager.md) | Kiyori 内置文件管理器设计 |
 | [kiyori_iconography.md](doc-src/architecture/kiyori_iconography.md) | Kiyori 图标用途与配色规范 |
 | [kiyori_material_surfaces.md](doc-src/architecture/kiyori_material_surfaces.md) | Kiyori Material 3 材质与表面规范 |
@@ -873,6 +902,7 @@
 | [bilibili_bangumi.md](doc-src/contracts/bilibili_bangumi.md) | 哔哩番剧 |
 | [bilibili_library.md](doc-src/contracts/bilibili_library.md) | 哔哩哔哩模块与账号内容 |
 | [browser.md](doc-src/contracts/browser.md) | 浏览器运行时契约 |
+| [cross_platform_runtime_boundary.md](doc-src/contracts/cross_platform_runtime_boundary.md) | 跨语言运行时与领域接管契约 |
 | [extensions_workspace.md](doc-src/contracts/extensions_workspace.md) | 扩展、工具与工作区契约 |
 | [media_downloads.md](doc-src/contracts/media_downloads.md) | 媒体、资源目录与下载契约 |
 | [network_proxy.md](doc-src/contracts/network_proxy.md) | 应用网络路由契约 |
@@ -890,6 +920,7 @@
 | [0005_browser_home_immersive_chrome.md](doc-src/decisions/0005_browser_home_immersive_chrome.md) | Browser Home 使用沉浸式浏览器 chrome |
 | [0006_browser_topbar_search_toolbox_windows.md](doc-src/decisions/0006_browser_topbar_search_toolbox_windows.md) | 浏览器顶栏、全屏搜索、浏览器菜单与窗口重构决策 |
 | [0007_professional_browser_theme.md](doc-src/decisions/0007_professional_browser_theme.md) | 固定 Kiyori 主题、设置视觉与浏览器保护色域 |
+| [0008_kiyori_flutter_rust_migration.md](doc-src/decisions/0008_kiyori_flutter_rust_migration.md) | ADR 0008：Kiyori 跨平台架构与渐进迁移 |
 
 ## docs/doc-src/dev-core
 
@@ -904,6 +935,10 @@
 | [PLAYER_NATIVE_STACK.md](doc-src/dev-core/PLAYER_NATIVE_STACK.md) | 播放器与 FFmpegKit 原生依赖栈 |
 | [QUALITY_VALIDATION.md](doc-src/dev-core/QUALITY_VALIDATION.md) | 全仓质量验证 |
 | [REPOSITORY_LAYOUT.md](doc-src/dev-core/REPOSITORY_LAYOUT.md) | Kiyori 仓库布局 |
+| [cross_platform_android_upgrade.md](doc-src/dev-core/cross_platform_android_upgrade.md) | Android 连续构建、覆盖升级与数据迁移 |
+| [cross_platform_repository_layout.md](doc-src/dev-core/cross_platform_repository_layout.md) | 跨平台仓库目录与依赖规范 |
+| [cross_platform_toolchains.md](doc-src/dev-core/cross_platform_toolchains.md) | 跨平台工具链准备与稳定版本策略 |
+| [cross_platform_validation.md](doc-src/dev-core/cross_platform_validation.md) | 跨平台重构验证与交付矩阵 |
 
 ## docs/doc-src/feature-protocol
 
@@ -1086,6 +1121,12 @@
 | --- | --- |
 | [COMPOSE_DSL_DEBUG_README.md](../tools/compose_dsl/COMPOSE_DSL_DEBUG_README.md) | Compose DSL 界面转储 |
 | [README.md](../tools/compose_dsl/README.md) | Compose DSL 制品生成器 |
+
+## tools/cross_platform
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../tools/cross_platform/README.md) | 跨平台开发入口 |
 
 ## tools/mcp_bridge
 

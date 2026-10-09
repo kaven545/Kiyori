@@ -30,6 +30,22 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val cargoLockFile: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val cargoWorkspaceFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val cargoToolchainFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val searchManifestFile: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val searchSourceDirectory: DirectoryProperty
+
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val rustSourceDirectory: DirectoryProperty
@@ -101,7 +117,7 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
         }.assertNormalExitValue()
 
         val builtLibrary =
-            cargoTargetRoot.resolve("$target/release/liboperit_ripgrep.so")
+            cargoTargetRoot.resolve("$target/release/libkiyori_search_jni.so")
         check(builtLibrary.isFile && builtLibrary.length() > 0L) {
             "Cargo did not produce native ripgrep: $builtLibrary"
         }
@@ -114,6 +130,6 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
         check(abiDirectory.mkdirs() || abiDirectory.isDirectory) {
             "Unable to create generated native ripgrep ABI directory: $abiDirectory"
         }
-        builtLibrary.copyTo(abiDirectory.resolve("liboperit_ripgrep.so"), overwrite = true)
+        builtLibrary.copyTo(abiDirectory.resolve("libkiyori_search_jni.so"), overwrite = true)
     }
 }

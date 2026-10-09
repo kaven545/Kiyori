@@ -1,3 +1,6 @@
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
+
 buildscript {
     val objectboxVersion by extra("5.3.0")
     repositories {
@@ -16,6 +19,29 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.legacy.kapt) apply false
     alias(libs.plugins.kotlin.parcelize) apply false
+}
+
+// 单一版本来源也约束固定 gitlink 的 terminal 和 Flutter 生成模块。
+// finalizeDsl 在模块自己的配置之后执行，避免生成目录或子模块出现未记录修改。
+subprojects {
+    val selectedNdk = providers.gradleProperty("kiyori.android.ndkVersion")
+    val selectedCmake = providers.gradleProperty("kiyori.android.cmakeVersion")
+    plugins.withId("com.android.application") {
+        extensions.configure<ApplicationAndroidComponentsExtension> {
+            finalizeDsl { dsl ->
+                dsl.ndkVersion = selectedNdk.get()
+                dsl.externalNativeBuild.cmake.version = selectedCmake.get()
+            }
+        }
+    }
+    plugins.withId("com.android.library") {
+        extensions.configure<LibraryAndroidComponentsExtension> {
+            finalizeDsl { dsl ->
+                dsl.ndkVersion = selectedNdk.get()
+                dsl.externalNativeBuild.cmake.version = selectedCmake.get()
+            }
+        }
+    }
 }
 
 tasks.register("clean", Delete::class) {

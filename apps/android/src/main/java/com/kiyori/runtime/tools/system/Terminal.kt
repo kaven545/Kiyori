@@ -35,22 +35,34 @@ import kotlinx.coroutines.withTimeout
  * 提供应用程序级别的终端服务管理和访问
  */
 @RequiresApi(Build.VERSION_CODES.O)
-class Terminal private constructor(private val context: Context) {
+class Terminal private constructor(private val context: Context, private val terminalManager: TerminalManager) {
 
     companion object {
         @Volatile
         private var INSTANCE: Terminal? = null
 
+        /** 能力观察不调用 getInstance，避免检查本身初始化终端环境或默认会话。 */
+        internal val existingInstance: Terminal?
+            get() = INSTANCE
+
         fun getInstance(context: Context): Terminal {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Terminal(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: Terminal(context.applicationContext, TerminalManager.getInstance(context)).also { INSTANCE = it }
             }
+        }
+
+        /** 人工终端 UI 已取得真实 manager 时注册同一外观；不再次构造/初始化 manager。 */
+        fun attachExisting(context: Context, manager: TerminalManager): Terminal = synchronized(this) {
+            val existing = INSTANCE
+            if (existing != null) {
+                check(existing.terminalManager === manager) { "Terminal manager ownership changed" }
+                existing
+            } else Terminal(context.applicationContext, manager).also { INSTANCE = it }
         }
 
         private const val TAG = "Terminal"
     }
 
-    private val terminalManager = TerminalManager.getInstance(context)
     private val scope = CoroutineScope(Dispatchers.Main)
 
     // 从 TerminalManager 暴露状态和事件流

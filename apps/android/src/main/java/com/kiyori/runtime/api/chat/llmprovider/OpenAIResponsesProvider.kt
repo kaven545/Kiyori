@@ -160,18 +160,19 @@ class OpenAIResponsesProvider(
             val message = messagesArray.optJSONObject(i) ?: continue
             val role = message.optString("role", "")
             if (role != "system" && role != "developer") break
-            anchorParts.add("$role:${canonicalJsonValue(message.opt("content"))}")
+            anchorParts.add("$role:${PromptCacheCanonical.value(message.opt("content"))}")
         }
         // 用户消息从首轮动态输入变为后续历史时，缓存路由键仍须一致。
         // 键只分组稳定前缀；供应商仍按精确输入前缀判断命中，不能用键替代正文匹配。
 
         val digestInput =
             buildString {
+                append(PromptCacheCanonical.VERSION)
                 append(namespace)
                 append("|model=").append(modelName)
                 append("|toolCall=").append(enableToolCall)
                 if (!toolsJson.isNullOrBlank()) {
-                    append("|tools=").append(canonicalJsonText(toolsJson))
+                    append("|tools=").append(PromptCacheCanonical.text(toolsJson))
                 }
                 anchorParts.forEach { part ->
                     append("|anchor=").append(part)
@@ -183,43 +184,10 @@ class OpenAIResponsesProvider(
                 .digest(digestInput.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
 
-        return "operit_resp_${digest.take(48)}"
+        // v2 仅是远端稳定前缀分组，不是持久化/恢复身份；两端使用同一 Kiyori 摘要合同。
+        return "kiyori_resp_${digest.take(48)}"
     }
 
-    private fun canonicalJsonText(json: String): String {
-        val trimmed = json.trim()
-        return when {
-            trimmed.startsWith("[") -> canonicalJsonValue(JSONArray(trimmed))
-            trimmed.startsWith("{") -> canonicalJsonValue(JSONObject(trimmed))
-            else -> JSONObject.quote(trimmed)
-        }
-    }
-
-    private fun canonicalJsonValue(value: Any?): String =
-        when (value) {
-            null,
-            JSONObject.NULL,
-            -> "null"
-
-            is JSONObject -> {
-                val keys = value.keys().asSequence().toList().sorted()
-                keys.joinToString(prefix = "{", postfix = "}") { key ->
-                    "${JSONObject.quote(key)}:${canonicalJsonValue(value.opt(key))}"
-                }
-            }
-
-            is JSONArray ->
-                (0 until value.length()).joinToString(prefix = "[", postfix = "]") { index ->
-                    canonicalJsonValue(value.opt(index))
-                }
-
-            is String -> JSONObject.quote(value)
-            is Number,
-            is Boolean,
-            -> value.toString()
-
-            else -> JSONObject.quote(value.toString())
-    }
 }
 
 internal object OpenAIResponsesRequestFeatureCompiler {
@@ -897,9 +865,13 @@ object OpenAIResponsesPayloadAdapter {
                         }
                     }
                 }
-                if (parts.isNotEmpty()) parts.joinToString("\n") else content.toString()
+                // 非文本结果也进入精确输出去重身份；不能依赖 JSONObject 的 HashMap 顺序。
+                // 与共享核心使用同一 canonical JSON 规则，防止键序变化造成伪冲突。
+                if (parts.isNotEmpty()) parts.joinToString("\n")
+                else ProviderToolCallIdentityContract.canonicalJsonText(content.toString())
             }
 
+            is JSONObject -> ProviderToolCallIdentityContract.canonicalJsonText(content.toString())
             else -> content.toString()
         }
     }

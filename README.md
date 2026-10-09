@@ -20,7 +20,7 @@
   </p>
 </div>
 
-> 本仓库是唯一 **Kiyori 主项目**，面向 Android，安装包为 `com.kiyori`。[Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) 暂停开发，源码与历史保留。已有 `com.kiyori` 安装可能来自历史原生或 Flutter，安装前需核对来源、签名和数据，详见 [身份与数据契约](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md)。
+> 本仓库是唯一 **Kiyori 主项目**，正在同仓迁向 Flutter/Dart/Rust 自有架构，优先 Android 与 Windows。完整 Android 宿主仍使用 Kotlin，安装包为 `com.kiyori`；Windows 当前为基础接入验证入口。[Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) 停止独立开发，源码与历史只读参考。已有 `com.kiyori` 安装可能来自历史原生或 Flutter，安装前需核对来源、签名和数据，详见 [身份与数据契约](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md)。
 
 **Kiyori 致力于打造全球最强的 Android AGI 系统，让 AI 对话、终端、浏览器、播放器、文件管理器与扩展工具逐步形成全面的人机协作环境。**
 
@@ -59,7 +59,9 @@
 4. **开放模型与能力接入。** 支持云模型、自部署服务、端侧推理，以及脚本、ToolPkg、Skill、MCP 和工作流，允许不同任务选择合适的能力。
 5. **面向真实 Android 使用。** 把触控体验、系统权限、应用生命周期、网络条件、文件访问与资源消耗作为产品设计的一部分。
 
-现阶段的工程基础由 Kiyori 产品壳、共享浏览器及内置 Operit AI 运行时组成。各领域逐步连接到统一的任务体验，已经实现的边界见下文，进一步的演进以专项计划为准。
+现阶段的完整 Android 能力由原生产品壳、共享浏览器和既有 AI 运行时提供。
+迁移采用 Flutter/Dart 展示、Rust 领域与应用服务、平台原生适配的自有架构；
+逐领域接管现有事实所有者并保持界面与功能一致，详见 [跨平台路线](docs/doc-src/decisions/0008_kiyori_flutter_rust_migration.md)。
 
 ## 人与 AI 如何协作
 
@@ -233,6 +235,7 @@ OpenAI 搜索、Brave 搜索和学术工具使用各自的配置；Bilibili 工�
 | **已有实现基础** | AI 对话与工具、共享浏览器、终端、文件管理、视频与音乐、文档工作台、哔哩哔哩、下载、记忆、扩展和工作流 |
 | **需要自行准备** | 模型服务与 Key、端侧模型、终端工具链、扩展环境变量、远程服务和对应权限 |
 | **持续建设** | 跨模块任务协作、跨环境文件操作与恢复，以及已接入领域的格式、服务兼容性和设备体验 |
+| **跨平台重构** | 同仓 Flutter/Dart/Rust 基础接入已建立；Android 保留完整原生宿主，Windows 基础入口可构建，业务迁移按 [专项](docs/TODO/kiyori_cross_platform_refactor/index.md) 推进 |
 | **分别验收** | 真机触控、OEM 行为、长期运行、网络服务、模型兼容性与性能 |
 | **尚未提供** | 公开正式发行渠道、面向所有机型或所有服务的完成保证 |
 
@@ -324,7 +327,7 @@ AI 首页和 AI 顶层页面显示菜单，深层页面逐级返回。从浏览�
 ## 从源码构建
 
 完整安装步骤与唯一工具链清单见 [构建指南](docs/doc-src/dev-core/BUILDING.md)。主要依赖包括
-JDK 21、Android SDK/NDK、CMake、Rust、Node.js 和项目 Python `.venv`；具体版本以仓库配置为准。
+JDK 27、Android SDK/NDK、CMake、Rust、Node.js 和项目 Python `.venv`；具体版本以仓库配置为准。
 
 ```bash
 git clone https://github.com/Kiyori-CN/Kiyori.git
@@ -352,7 +355,11 @@ Linux/macOS 使用 `./gradlew`。标准产物为 `apps/android/build/outputs/apk
 
 ## 架构与仓库导览
 
-Kiyori 采用 Kotlin、Jetpack Compose 与 Android 原生能力构建产品界面，集成 Operit AI 运行时，并通过独立 Android/native 模块提供终端、推理、脚本和渲染能力。WebChat 使用 React、TypeScript 与 Vite。
+Kiyori 的目标架构由 Flutter/Dart 共享展示、Rust 核心及平台适配组成。
+当前完整 Android 应用继续由 Kotlin、Jetpack Compose 与原生引擎提供，
+混合入口在同一宿主中接入共享 Flutter 与 Rust；逐领域迁移后退出旧实现。
+Windows runner 使用同一共享代码，目前只提供基础验证，尚未具备完整 Android 产品能力。
+WebChat 使用 React、TypeScript 与 Vite。详细边界见 [跨平台架构](docs/doc-src/architecture/kiyori_cross_platform_architecture.md)。
 
 ### 关键设计
 
@@ -367,6 +374,8 @@ Kiyori 采用 Kotlin、Jetpack Compose 与 Android 原生能力构建产品界�
 | 目录 | 职责 |
 | --- | --- |
 | `apps/android/` | 产品壳、AI 与浏览器、文件、媒体集成 |
+| `apps/kiyori/`、`apps/flutter_module/` | 共享 Flutter runner 与过渡 Android Add-to-app 启动层 |
+| `packages/`、`crates/` | 共享 Dart 展示、类型化平台边界、Rust 核心及 FFI |
 | `libraries/terminal/` | 固定 gitlink 的 KiyoriTerminalCore |
 | `libraries/llama/`、`libraries/mnn/`、`libraries/quickjs/` | 端侧推理与脚本运行时 |
 | `libraries/dragonbones/`、`libraries/mmd/`、`libraries/fbx/`、`libraries/shower/` | 动画、模型与虚拟显示模块 |

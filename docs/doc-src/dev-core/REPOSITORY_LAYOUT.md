@@ -2,6 +2,11 @@
 
 本文说明 Kiyori 根目录、Gradle 模块、子模块、生成目录和本机构建输入的职责。目录是否可以删除应由 Git 跟踪状态、忽略规则、构建来源和进程占用共同判断，不能只依据名称。
 
+跨平台基础接入增加 `apps/kiyori`、`apps/flutter_module`、`packages/`、`crates/`、
+Cargo/pub workspace 和根 `toolchains.json`；目标归属及过渡目录退出条件见
+[跨平台目录规范](cross_platform_repository_layout.md)。当前原生模块仍负责主产品业务；
+显式混合 Debug 构建另含 `:flutter` 与 `:flutterFoundation`，普通构建仍为下列九个模块。
+
 ## 根目录总览
 
 ```text
@@ -136,7 +141,7 @@ React、Vite 和 TypeScript 前端。源码位于 `apps/web-chat/`，生成的 `
 - 各 native 模块的 `.cxx/`
 - `node_modules/`、`apps/web-chat/node_modules/`、`apps/web-chat/dist/`
 - Python `__pycache__/` 与 `*.pyc`
-- `tools/native_ripgrep/target/`
+- `target/`（根 Cargo workspace；代码搜索位于 `crates/`）
 - `work/` 中经确认无恢复价值的临时审计产物
 
 清理前必须确认没有 Gradle、Kotlin、CMake、Node、Python 或 IDE 进程正在使用目标。Windows 下还要检查 Junction、符号链接和其他 reparse point，避免递归操作越过仓库边界。

@@ -1,0 +1,107 @@
+# Kiyori 跨平台重构实施与验收
+
+本专项是跨平台阶段状态与恢复的唯一入口。整体重构为**部分完成**：同仓基础链、搜索和
+类型化平台端口、Rust AI 编译/投影已有实现；真实 HTTP、Room writer、工具执行账本、主 UI
+parity 与旧数据覆盖升级尚未接管。双 APK 构建通过只证明本机工程基线。
+
+<!-- doc-toc:start -->
+<details>
+<summary>本页导航</summary>
+
+- [当前事实与授权](#当前事实与授权)
+- [本轮目标、计划与验收](#本轮目标计划与验收)
+- [正式权威文档](#正式权威文档)
+- [阶段与进入条件](#阶段与进入条件)
+- [历史证据与恢复路径](#历史证据与恢复路径)
+- [后续接管与停止条件](#后续接管与停止条件)
+
+</details>
+<!-- doc-toc:end -->
+
+## 当前事实与授权
+
+2026-10-09 本轮接手基线：`main` / `854662b42a4d8cbefefdab4b92c50a84b9b7c098`，
+已有跨平台重构代码、工具链与文档未提交。用户本轮明确授权工程整理、清理、双模式完整
+构建，验收后**全部提交推送**；此授权覆盖附件旧“不提交推送”文字。
+历史 Goal 与无人监管持续开发记录不能授权进入下一阶段。本轮结束后停止。
+
+- 原生 Android 仍是唯一主产品，安装身份 `com.kiyori / 0.1.0 / 45`，ARM64。
+- 默认 launcher 仍为 `com.ai.assistance.operit.ui.main.MainActivity`；稳定 namespace/JNI/AIDL、
+  数据格式和签名保持兼容，不全局替换旧命名。
+- 显式 hybrid 将 Flutter/Rust 内部探针接入同一个完整宿主；native/hybrid 是覆盖关系。
+- Windows 是真实 Flutter 引擎、Rust FFI 和平台基础入口，尚非完整产品桌面 parity。
+- `libraries/terminal` 固定 gitlink 与 `D:\10_Project\Kiyori-flutter` 只读参考保持不变。
+- Android 首帧/返回/销毁、真实授权/PTY/WebView、旧数据、真实模型/Room 和远端 CI
+  保持 `verification_pending`；不因本机验证清除这些边界。
+
+## 本轮目标、计划与验收
+
+| 阶段 | 具体交付 | 验收与风险控制 | 状态 |
+| --- | --- | --- | --- |
+| 恢复 | 当前 Git、进程、目录与既有改动分类 | 不覆盖已有工作，不并发 Gradle | 已核实 |
+| 正式工具 | APK 审计由 work 迁入 tools；CI 复用 | 明确信任证书、身份/模式/ABI/16 KB/符号与错误负路径 | 本地实现/实际审计通过 |
+| 产物与目录 | 保留真实迁移基线、清理中间 APK/空 src | 精确路径/摘要清单先存档，干运行与可重复删除 | 已清理并重复验证 |
+| 文档 | 本页当前事实，分阶段保留历史来源/失败/摘要 | 同步 catalog/链接，不新增第二状态源 | 已整理，结构/链接通过 |
+| 验证构建 | 定向/架构/正式准备，hybrid→native 完整构建与导出审计 | 标准 APK 最后恢复 native；metadata/checksum/latest 一致 | 通过，hybrid→native 已恢复 |
+| Git 交付 | 审计全部候选、提交 main、fresh-clone、推送 | 子模块不变，凭据/产物排除，远端 refs 相等、工作区干净 | 候选提交与推送收尾 |
+
+限定影响 `tools/cross_platform`、定向测试/CI、正式构建/验证文档及本专项；保留已完成的
+workspace、共享 crates/packages 与原生适配改动，一并验证后提交。不继续 HTTP/Room/tool
+接管、主要 Flutter UI、launcher 切换、顶层搬家、依赖升级、安装/设备/部署。
+回滚点是本轮起点提交与保留的 R0/R1 APK；已推送修复用新提交，不重写历史。
+实际结果、精确清理账目与最终包见[工程整理与交付证据](04_engineering_delivery.md)。
+
+## 正式权威文档
+
+| 主题 | 权威入口 |
+| --- | --- |
+| 路线与取舍 | [ADR 0008](../../doc-src/decisions/0008_kiyori_flutter_rust_migration.md) |
+| 层、领域和平台职责 | [目标架构](../../doc-src/architecture/kiyori_cross_platform_architecture.md) |
+| 文件夹、依赖、生成物与命名 | [目录设计](../../doc-src/dev-core/cross_platform_repository_layout.md) |
+| 最新稳定版本、环境与宿主 | [工具链准备](../../doc-src/dev-core/cross_platform_toolchains.md) |
+| owner、事件、取消、错误、资源 | [运行时边界](../../doc-src/contracts/cross_platform_runtime_boundary.md) |
+| 覆盖安装、数据接管、恢复 | [Android 升级](../../doc-src/dev-core/cross_platform_android_upgrade.md) |
+| 产物、性能与证据等级 | [验证矩阵](../../doc-src/dev-core/cross_platform_validation.md) |
+
+现有[原生架构专项](../kiyori_architecture_refactor/index.md)保存既有迁移证据，
+不与本专项维护第二份跨平台状态。各领域已有 TODO 继续保存其历史现场边界。
+
+## 阶段与进入条件
+
+| 阶段 | 工作与影响范围 | 退出证据 | 当前状态 |
+| --- | --- | --- | --- |
+| R0 设计与环境 | 正式文档、toolchains、项目激活/预检；最新稳定组合 | 来源/版本/路径准确；原生基线、环境缺项与组合验证可复核 | `completed_local_scope` |
+| R1 基础链 | workspace、core/FFI、共享 Dart、Android module、Windows runner、构建入口 | 完整混合 APK，Windows 实际引擎/Rust 调用；Android 桥接现场单列 | `verification_pending_android`；本机构建/引擎通过 |
+| R2 原生能力探针 | 文件授权、共享 browser、可见 terminal、资源生命周期 | 人工与桥接/AI 操作同一真实实例；错误、取消、关闭与恢复 | `in_progress`；共享搜索、人工文本端口与平台测试通过，真实 AI 授权命令未接管 |
+| R3 首条完整流程 | AI/模型/会话/审计、工具授权、资源与执行账本 | 对话→授权→真实工具→可观察产物；旧数据导入与 unknown 恢复 | `in_progress`；Rust 请求编译/投影/提交确认及原 Kotlin 提交边界已验证，真实 HTTP/Room/工具账本未接管 |
+| R4 逐领域接管 | 浏览器/下载、文件/终端、媒体/文档、知识、扩展、账号/自动化 | 每领域 parity、数据、性能、负路径和旧消费者接管 | `planned` |
+| R5 Android 主入口 | Flutter runner 接管 Manifest/后台/分享/深链等，移除过渡宿主 | 完整覆盖升级、原生适配归位、失效实现无活动引用 | `planned` |
+| R6 其余平台 | Apple/Linux 当日稳定工具准备、实际平台适配与分发 | 对应原生构建/运行、平台能力与限制明确 | `planned` |
+
+R1 的基础探针不能打开或接管现有业务数据库。R2/R3 业务切换必须在对应平台真实能力、
+完整 APK 与必要升级演练具备后执行；设备缺失不阻止文档/旁装/静态/本机基础构建。
+没有现场证据的业务 owner 不进入生产默认。阶段选择显式固定，不依据失败自动回退。
+2026-10-09 用户要求非必要不用 MuMu；现场待验收不阻止独立代码、明确内部接入和本机构建。
+使用定向分析与风险相称测试，避免为保持状态而重复运行无新增信号的检查。
+
+## 历史证据与恢复路径
+
+| 阶段 | 证据入口 | 用途 |
+| --- | --- | --- |
+| R0/R1 | [环境与基础链](01_r0_r1_evidence.md) | 工具链来源、构建兼容修复、最初双包与 Windows 引擎 |
+| R2 | [原生能力](02_r2_evidence.md) | 搜索/文件/终端/浏览器/取消/ConPTY 的行为、失败根因及待现场边界 |
+| R3 | [AI 核心与导出](03_r3_evidence.md) | SSE/Responses 编译/提交/恢复、原 Kotlin 修复和导出闭合 |
+| 本轮 | [工程整理与交付](04_engineering_delivery.md) | 当前审计工具、产物保留、最终验收与提交交付 |
+
+恢复最短顺序：本页 → 本轮证据 → `toolchains.json` 与跨平台工具 README → 目标领域合同。
+先核对 Git、进程与模式 `latest.json` 的实际文件，禁止在活构建存在时重开 Gradle。
+需要追溯根因才打开对应历史页；其中“正在运行”、Goal active、未提交等是观察时状态。
+
+## 后续接管与停止条件
+
+后续需用户新请求后选择一个完整领域：优先连接真实模型 HTTP、同 response 恢复和
+唯一 Room writer 的提交回执，覆盖写前/写后 unknown、取消、进程重启、重复确认和错误持久化；
+再接工具权限/CAS 执行账本，最后推进逐领域 UI parity 与 Android 主入口。
+首个业务 owner 切换必须有数据恢复点、全部消费者与现场验收，不以内部身份页代替首页。
+旧持久化、JNI/AIDL 与 launcher 逐契约退出；Apple/Linux 等到对应宿主与准确工具准备后进入。
+本轮工程整理、双包审计与提交推送完成后关闭本轮 Goal，整体专项保持部分完成。

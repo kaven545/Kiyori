@@ -39,6 +39,7 @@
 | [浏览器产品能力连续完善](kiyori_browser_product_completion/index.md) | `kiyori_browser_product_completion` |
 | [浏览器顶栏、全屏搜索、浏览器菜单与窗口重构](kiyori_browser_topbar_search_toolbox_windows/index.md) | `kiyori_browser_topbar_search_toolbox_windows` |
 | [浏览器沉浸式 UI 重构](kiyori_browser_ui_refactor/index.md) | `kiyori_browser_ui_refactor` |
+| [Kiyori 跨平台重构实施与验收](kiyori_cross_platform_refactor/index.md) | `kiyori_cross_platform_refactor` |
 | [Kiyori 扩展脚本品牌与运行契约迁移](kiyori_extension_script_brand_migration/index.md) | `kiyori_extension_script_brand_migration` |
 | [Kiyori 完整首次启动体验](kiyori_first_run_experience/index.md) | `kiyori_first_run_experience` |
 | [全量 UI 与功能逻辑链路审计优化](kiyori_full_ui_and_function_chain_audit/index.md) | `kiyori_full_ui_and_function_chain_audit` |

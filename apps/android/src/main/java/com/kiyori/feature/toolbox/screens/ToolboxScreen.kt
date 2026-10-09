@@ -42,7 +42,11 @@ fun FileManagerToolScreen(navController: NavController, onOpenSettings: () -> Un
 @Composable
 fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = false) {
         val context = LocalContext.current
-        val terminalManager = remember { TerminalManager.getInstance(context) }
+        val terminalManager = remember {
+                TerminalManager.getInstance(context).also {
+                        com.kiyori.runtime.tools.system.Terminal.attachExisting(context, it)
+                }
+        }
         val terminalEnv = rememberTerminalEnv(terminalManager = terminalManager, forceShowSetup = forceShowSetup)
         CustomScaffold() { paddingValues ->
                 Box(modifier = Modifier.padding(paddingValues)) {

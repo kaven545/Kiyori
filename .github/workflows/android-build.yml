@@ -54,10 +54,19 @@ on:
       - npm-shrinkwrap.json
       - libraries/quickjs/**
       - settings.gradle.kts
+      - toolchains.json
+      - tools/cross_platform/**
+      - ci/test/test_android_audit.py
+      - ci/test/test_android_export.py
+      - ci/test/test_android_build_mode.py
       - libraries/shower/**
       - libraries/terminal/**
       - libraries/terminal
-      - tools/native_ripgrep/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - crates/**
+      - packages/**
       - tools/mihomo_runtime/**
       - tools/mcp_bridge/**
       - tools/example_packages/packages_whitelist.txt
@@ -72,10 +81,9 @@ permissions:
   contents: read
 
 env:
-  JAVA_VERSION: '21'
-  NODE_VERSION: '22'
-  ANDROID_NDK_VERSION: '28.2.13676358'
-  ANDROID_CMAKE_VERSION: '3.22.1'
+  JAVA_VERSION: '27'
+  NODE_VERSION: '26.11.1'
+  ANDROID_NDK_VERSION: '30.0.16248370'
   MANUAL_DEPS_DIR: manual-deps
 
 jobs:
@@ -96,7 +104,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.12'
+          python-version: '3.14.8'
 
       - name: Check formal development readiness
         run: python3 -B ci/script/check_formal_readiness.py --repository "$GITHUB_WORKSPACE"
@@ -118,7 +126,7 @@ jobs:
       - name: Set up Go for the pinned Mihomo source build
         uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
-          go-version: '1.26.6'
+          go-version: '1.27.2'
           cache: false
 
       - name: Set up JDK
@@ -143,9 +151,13 @@ jobs:
             "platform-tools" \
             "platforms;android-34" \
             "platforms;android-37" \
-            "build-tools;36.0.0" \
-            "ndk;$ANDROID_NDK_VERSION" \
-            "cmake;$ANDROID_CMAKE_VERSION"
+            "build-tools;37.0.0" \
+            "cmdline-tools;23.0" \
+            "ndk;$ANDROID_NDK_VERSION"
+          echo "$ANDROID_HOME/cmdline-tools/23.0/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare pinned CMake and Ninja
+        run: python3 -B tools/cross_platform/prepare_ci_native.py
 
       - name: Restore Android dependency cache
         id: cache-manual-deps
@@ -173,14 +185,24 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/android/build/native-ripgrep/cargo-target
-          key: native-ripgrep-arm64-${{ runner.os }}-${{ hashFiles('tools/native_ripgrep/Cargo.lock') }}
+          key: kiyori-search-arm64-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kiyori_search/Cargo.toml', 'crates/kiyori_search_jni/Cargo.toml') }}
 
       - name: Prepare native ripgrep toolchain
         shell: bash
         run: |
           set -euo pipefail
-          rustup toolchain install 1.88.0 --profile minimal
-          rustup target add --toolchain 1.88.0 aarch64-linux-android
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup target add --toolchain 1.99.0 aarch64-linux-android
+
+      - name: Verify shared code search and host JNI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.99.0 test --locked -p kiyori_search
+          cargo +1.99.0 build --locked -p kiyori_search_jni
+          java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
+            tools/cross_platform/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java \
+            target/debug/libkiyori_search_jni.so
 
       - name: Install JavaScript dependencies
         shell: bash
@@ -239,6 +261,7 @@ jobs:
           umask 077
           {
             echo "sdk.dir=$ANDROID_HOME"
+            echo "cmake.dir=$KIYORI_CMAKE_ROOT"
             echo "GITHUB_CLIENT_ID=$GITHUB_CLIENT_ID"
             echo "GITHUB_CLIENT_SECRET=$GITHUB_CLIENT_SECRET"
           } > local.properties
@@ -258,6 +281,21 @@ jobs:
           esac
           chmod +x ./gradlew
           ./gradlew "$gradle_task" --stacktrace --no-build-cache --no-daemon
+
+      - name: Audit and export complete Debug APK
+        if: >-
+          steps.gradle-build.outcome == 'success' &&
+          (github.event_name == 'push' || inputs.gradle_task == 'assembleDebug')
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest ci.test.test_android_audit ci.test.test_android_export ci.test.test_android_build_mode
+          "$JAVA_HOME/bin/keytool" -exportcert -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/kiyori-debug-certificate.der"
+          signer_sha=$(sha256sum "$RUNNER_TEMP/kiyori-debug-certificate.der" | cut -d ' ' -f 1)
+          python3 -B tools/cross_platform/audit_android.py apps/android/build/outputs/apk/debug/app-debug.apk \
+            --expected-certificate-sha256 "$signer_sha" --report build/reports/android/apk-audit.json
+          python3 -B tools/cross_platform/export_android.py
 
       - name: Verify Mihomo interrupted TCP transfers
         run: |
@@ -298,5 +336,6 @@ jobs:
           path: |
             apps/android/build/outputs/apk/**/*.apk
             apps/android/build/outputs/bundle/**/*.aab
+            build/artifacts/android/**
           if-no-files-found: error
           retention-days: 14

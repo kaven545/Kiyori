@@ -17,6 +17,46 @@
 协作愿景不表示已经实现通用智能，也不改变下列唯一运行时与兼容边界。
 定位演进见 [设计决策](docs/doc-src/decisions/0001_kiyori_product_positioning.md)。
 
+2026-10-09 接受 Flutter/Dart/Rust 的五平台目标路线，Android 与 Windows 优先；
+`Kiyori` 为唯一主仓，`Kiyori-flutter` 只读参考。采用最新稳定工具链、原生 Android
+宿主逐领域接管与单一事实所有者，详见 [ADR 0008](docs/doc-src/decisions/0008_kiyori_flutter_rust_migration.md)
+及[跨平台专项](docs/TODO/kiyori_cross_platform_refactor/index.md)。此路线不表示现有领域已迁入 Rust；
+下表继续描述当前有效实现，目标核心由 Kiyori 自有助手与应用服务组成。
+
+共享 Dart `kiyori_platform` 已提供内部类型化宿主观察；Android 只委派现有 browser/terminal
+与系统文件授权事实，不创建业务 owner。绑定代际/采样序号只属于 observer，不能充当业务修订或授权。
+此边界不表示实际工具执行已迁移；生命周期与协议见[跨语言边界](docs/doc-src/contracts/cross_platform_runtime_boundary.md)。
+
+代码搜索由无状态 Rust `kiyori_search` 实现，原 Android 文件工具经自有 JNI 外观调用，
+Dart 经异步 FFI 调用同一算法。文件授权、工作区及 Linux 路径映射仍归原文件 owner；
+搜索 DTO 中的本机路径不授予资源权限，不能直接注册为绕过授权的工具入口。
+
+`FileAccessPort` 的 Android 首个实际消费者仅位于内部混合入口：系统选择器颁发临时
+content URI 读取权限，平台桥投影绑定期内资源引用，实际读取由 resolver 验证权限。
+原文件管理器与桥共用自有严格 UTF-8 读取规则；关闭桥不撤销其他 owner 的持久 SAF 权限。
+Windows 已装配系统选择器和临时原生只读句柄端口，共用同一 Dart 协议；网络/重解析资源明确拒绝。
+AI 授权执行与工作区尚未接管，详见跨语言边界与专项验收。
+
+内部 Android 混合页的 `TerminalPort` 附着原人工/工具共用的逻辑会话，命令经原
+`ToolPermissionSystem` 批准与共用 runner 执行。列举不构造 manager；人工入口仅注册已有
+manager 到同一个 `Terminal` 外观，原 PTY/SSH、会话与恢复仍只有 TerminalManager owner。
+Windows 内部页通过独立 `kiyori/pty/v1` 创建真实 ConPTY；原生持有进程树、管道与会话，
+Flutter VT buffer 只投影屏幕。此交互端口尚未接入 AI 命令账本或 SSH，不能由按键推断命令完成。
+
+内部 Android `BrowserPort` 只引用已有 WebSession/WebView，观察文档身份后可经原权限
+owner 请求网络导航；批准后核对文档与待导航代际，受理不等于网页就绪。桥关闭不销毁
+用户会话，原浏览器仍拥有代理等待、导航、恢复与可见页面，Windows 浏览器引擎未接入。
+
+Rust 共享核心已提供纯 SSE framing 与统一 Responses 正文/思考/用量/工具组投影，Dart 串行消费与不透明引用
+只拥有当前流的解析状态。明确 completed 与流尾均验证后返回工具候选，仍需原权限/账本；
+真实 Kotlin provider、模型请求、审计与数据 owner 未接管，传输 EOF 不等于生成成功。
+共享核心还提供纯 Responses 统一请求编译（profile/意图/历史/工具发现/缓存/字段约束）及 HTTP
+unknown/同响应恢复决策；仅转换调用者事实，不持有网络、配置或数据库。
+缓存分组使用 Kotlin/Rust 共享 Kiyori v2 摘要，不用于请求/恢复/工具身份。
+纯编译 typed FFI 已接线，实际 provider、配置、审计与数据库仍由 Kotlin owner 持有。
+Rust 提交确认 decoder 与 Dart 持久化端口只投影唯一 writer 的真实已提交事件；
+候选不授予执行权，重复确认不重新发布。原 Kotlin 路径同样在提交成功后推进内存 owner。
+
 ## 唯一所有权
 
 “所有者”指实际持有状态、生命周期或持久化事实的组件。UI、适配器和兼容入口只能消费或委托它，不能复制第二份事实。

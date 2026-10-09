@@ -389,13 +389,18 @@ com.ai.assistance.operit.provider
 - `NativeXmlSplitter`
 - `ToolPkgWasmNative`
 
-8 个完整 JNI 导出符号，以及 `sherpa-ncnn-jni`、`sherpa-mnn-jni`、`streamnative`、
-`toolpkgwasm`、`operit_ripgrep` 的全部 8 个 `System.loadLibrary` 调用都已按精确出现次数
+既有完整 JNI 导出符号，以及 `sherpa-ncnn-jni`、`sherpa-mnn-jni`、`streamnative`、
+`toolpkgwasm` 与搜索适配库的 `System.loadLibrary` 调用都已按精确出现次数
 进入 `native-ipc-identifiers.txt`；仅保持
 `Java_com_ai_assistance_operit_` 前缀数量不变但替换类名或方法名同样会失败。
 
-`NativeRipgrep` 使用 `liboperit_ripgrep.so`。除非单独迁移到显式 `RegisterNatives` 并完成 APK/native
-审计，否则 Java 包名、导出符号和库文件名保持不变。
+2026-10-09 代码搜索增量将原 `NativeRipgrep`/`liboperit_ripgrep.so` 的唯一生产消费者同步迁入
+`com.kiyori.platform.search.KiyoriNativeSearch`/`libkiyori_search_jni.so`，导出符号为
+`Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson`。搜索算法只有根 Cargo workspace 中
+的 `kiyori_search` 一份实现；JNI 保持原 JSON 字段，Dart FFI 复用相同算法。
+实际 JVM JNI 调用与 Windows Flutter 引擎验证通过，Android 包体、符号及现场验收状态见
+[跨平台专项 R2 证据](../kiyori_cross_platform_refactor/02_r2_evidence.md#r2-代码搜索领域增量)。其余 JNI 消费者
+继续保持各自契约，不能因本次搜索迁移而机械替换其他库的类名、符号或协议。
 
 ## Operit ecosystem
 

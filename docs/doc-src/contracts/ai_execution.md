@@ -1,5 +1,12 @@
 # AI 请求与执行契约
 
+普通工具调用由 `ToolExecutionManager` 委派唯一 `ToolPermissionSystem`，按当前工具 override
+或 master 的 ALLOW/ASK/FORBID 批准。模型 `rawText`、XML 标签和参数均不是授权事实；
+含 `deny_tool` 的正文或文件名不能跳过用户批准。既有 CLI 公共 search/proxy 入口仍遵循其
+明确暴露策略，代理的实际目标由原代理执行入口另行检查权限；本规则不新增通用免批准入口。
+权限弹窗的结果捕获创建它的请求 callback，并校验仍是当前请求；旧弹窗迟到结果不转交
+当前新请求。取消/超时先清理旧视图再释放互斥锁，避免残留弹窗阻挡后续批准。
+
 本文定义请求编译、提交、取消、恢复与历史重放的不变量。产品总览见 [CONTEXT](../../../CONTEXT.md)，详细设计见 [统一模型能力与可恢复执行](../architecture/model_capability_and_resumable_execution.md)，现场验收见 [AI 中断恢复](../../TODO/ai_interrupted_turn_recovery/index.md)。
 
 ## 模型配置检测
@@ -102,6 +109,14 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 - Responses 使用 `OpenAIResponsesProvider`，Anthropic Messages 使用 `ClaudeProvider`。Anthropic、Google、xAI 的 OpenAI-compatible Chat 使用通用 `OpenAIProvider`；模型列表的认证、地址和解析仍同时依赖供应商身份与协议。
 
 ## 请求、终态与重放
+
+工具执行领取的 CAS 与身份读取处于同一 Room 事务，调用方在有界领取区先持有实际
+账本身份再传播取消。异常收尾对原账本及审计分别执行最长 10 秒的 NonCancellable
+挂起写入；一个 owner 失败不能阻止另一个尝试，清理错误以 suppressed 保留，原异常
+继续传播。超时不证明外部副作用未发生，不复位 PENDING 或重新执行 RUNNING/FAILED。
+工具主动抛出的 CancellationException 必须进入统一取消收尾，不能包装为正常结束结果。
+上述期限约束可协作取消的挂起操作，不能强制中断任意底层不可取消 IO；事务提交后
+进程终止或未确认返回仍按未知/已领取处理，禁止重新提交副作用。
 
 - `length` / `max_tokens` / `max_output_tokens` 是已知生成额度耗尽，不属于连接超时。
   UI 明确说明思考也占用输出额度，并给出模型额度、上下文和思考强度的调整方向；截断的工具
@@ -366,6 +381,14 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   大工具集存在足够长尾函数时启用 Tool Search；常用文件、搜索和计算工具保持 eager。
 - 首条用户消息从动态输入变为历史时不改变缓存路由键；同一键仅用于供应商路由，实际命中仍取决于
   精确输入前缀与供应商策略。编辑消息、压缩历史、修改系统提示或工具定义均可能影响后续命中。
+- 自动分组使用 `kiyori_resp_` 与版本化 Kiyori v2 摘要；Kotlin/Rust 共享 UTF-16 键序、标准
+  JSON 字符串转义和有限 binary64 数值位模式。数值投影仅用于分组，不改变正文或工具参数
+  精确身份；首次版本切换重新建立远端缓存分组。正式格式见
+  [跨平台运行时边界](cross_platform_runtime_boundary.md#responses-请求编译与失败决策)。
+- Responses 实时消息投影先构造隔离候选，再由唯一 Room writer 原子提交事件/游标/消息与审计。
+  真实提交结果确认后才推进内存 owner；失败、取消或写入 unknown 不允许内存游标抢先前进。
+  重复结果核对 local execution、response、sequence、type、原 payload 与摘要，不再次发射。
+  并发提交在同一 owner 内串行，恢复游标必须来自 writer 的已提交事实。
 - OpenAI Chat 默认请求 `stream_options.include_usage=true`，保留显式关闭；Responses 不注入 Chat 参数。
   官方 GPT-5.6/Astra Responses 在初始 developer 前缀末尾添加一个明确缓存断点，保留默认 implicit 的历史边界；已有显式缓存模式/断点保持调用方策略。兼容端点不自动获得断点、TTL、background、store 或 encrypted reasoning 等官方扩展。
 - DeepSeek Responses 把 `developer` 视为用户消息，因此系统提示必须保留 `system` 角色；普通 OpenAI Responses 继续映射为 `developer`。DeepSeek 明文 reasoning 与工具结果保持原有重放和身份闭合，不引入未知提交重发。

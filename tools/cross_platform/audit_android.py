@@ -1,0 +1,250 @@
+"""Audit the actual complete Android Debug APK against source and an explicit signer anchor."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import zipfile
+
+from check_android_mode import verify_android_mode
+from export_android import inspect_identity, sha256
+
+
+PAGE_SIZE = 16384
+SEARCH_LIBRARY = "lib/arm64-v8a/libkiyori_search_jni.so"
+SEARCH_SYMBOL = "Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson"
+LAUNCHER = "com.ai.assistance.operit.ui.main.MainActivity"
+COMMON_CLASSES = (
+    "com/kiyori/platform/search/KiyoriNativeSearch",
+    "com/kiyori/runtime/tools/builtin/standard/TerminalCommandRunner",
+    "com/kiyori/platform/terminal/KiyoriTerminalRequestSequence",
+)
+HYBRID_CLASSES = tuple(f"com/kiyori/embedding/{name}" for name in (
+    "KiyoriFoundationActivity", "KiyoriTerminalChannel", "KiyoriFileAccessChannel",
+    "KiyoriBrowserChannel",
+)) + ("io/flutter/embedding/engine/FlutterEngine",)
+
+
+def execute(arguments: list[str | Path]) -> str:
+    return subprocess.check_output([str(value) for value in arguments], text=True,
+                                   encoding="utf-8", errors="strict", stderr=subprocess.STDOUT)
+
+
+def resolve_tools(repository: Path) -> dict[str, Path]:
+    contract = json.loads((repository / "toolchains.json").read_text(encoding="utf-8"))
+    sdk = Path(os.environ["ANDROID_HOME"]).resolve()
+    java_root = Path(os.environ["JAVA_HOME"]).resolve()
+    suffix = ".exe" if os.name == "nt" else ""
+    build_tools = sdk / "build-tools" / contract["android"]["buildTools"]
+    selected = {"aapt": build_tools / f"aapt{suffix}",
+                "zipalign": build_tools / f"zipalign{suffix}",
+                "apksigner": build_tools / "lib/apksigner.jar",
+                "java": java_root / f"bin/java{suffix}"}
+    for path in selected.values():
+        if not path.is_file():
+            raise FileNotFoundError(f"Pinned audit tool is missing: {path}")
+    # 使用选中的 JVM，不从 PATH 猜测另一个 Java；精确 build 不匹配必须显式失败。
+    version = execute([selected["java"], "-version"])
+    if re.search(rf"(?<![\w.+]){re.escape(contract['jdk']['version'])}(?![\w.+])", version) is None:
+        raise ValueError("Selected audit Java differs from toolchains.json")
+    return selected
+
+
+def source_identity(repository: Path) -> dict[str, object]:
+    text = (repository / "apps/android/build.gradle.kts").read_text(encoding="utf-8")
+    result: dict[str, object] = {}
+    for key in ("applicationId", "versionName", "versionCode", "minSdk", "targetSdk"):
+        pattern = rf'^\s*{key}\s*=\s*' + (r'"([^"]+)"' if key in ("applicationId", "versionName") else r'(\d+)\b')
+        values = re.findall(pattern, text, re.MULTILINE)
+        if len(values) != 1:
+            raise ValueError(f"Expected one literal source declaration for {key}")
+        result[key] = values[0] if key in ("applicationId", "versionName") else int(values[0])
+    return result
+
+
+def verify_identity(apk: Path, aapt: Path, expected: dict[str, object]) -> dict[str, object]:
+    identity = inspect_identity(apk, aapt)
+    for key in ("applicationId", "versionName", "versionCode"):
+        if identity[key] != expected[key]:
+            raise ValueError(f"APK {key} differs from source")
+    badging = execute([aapt, "dump", "badging", apk])
+    for source_key, apk_key in (("minSdk", "sdkVersion"), ("targetSdk", "targetSdkVersion")):
+        matches = re.findall(rf"^{apk_key}:'(\d+)'$", badging, re.MULTILINE)
+        if matches != [str(expected[source_key])]:
+            raise ValueError(f"APK {source_key} differs from source")
+        identity[source_key] = expected[source_key]
+    launchers = re.findall(r"^launchable-activity: name='([^']+)'", badging, re.MULTILINE)
+    if launchers != [LAUNCHER] or "application-debuggable" not in badging.splitlines():
+        raise ValueError("APK must retain the single native launcher and be debuggable")
+    identity["launcher"] = launchers[0]
+    return identity
+
+
+def verify_signing(output: str, expected_certificate: str) -> str:
+    if re.fullmatch(r"[a-fA-F0-9]{64}", expected_certificate) is None:
+        raise ValueError("Expected certificate must be a full SHA-256 digest")
+    certificates = [digest.lower() for digest in re.findall(
+        r"^(?:Signer #\d+|V2 Signer):? certificate SHA-256 digest: ([a-fA-F0-9]{64})$", output, re.MULTILINE)]
+    if certificates != [expected_certificate.lower()] or "Number of signers: 1" not in output.splitlines() or not re.search(
+        r"^Verified using v2 scheme \(APK Signature Scheme v2\): true$", output, re.MULTILINE
+    ):
+        raise ValueError("APK signer or V2 signature differs from the trusted anchor")
+    return certificates[0]
+
+
+def inspect_elf(data: bytes) -> tuple[list[int], set[str], set[str]]:
+    def unpack(format_string: str, offset: int) -> tuple:
+        if offset < 0 or offset + struct.calcsize(format_string) > len(data):
+            raise ValueError("Truncated ELF structure")
+        return struct.unpack_from(format_string, data, offset)
+
+    if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01" or unpack("<H", 18)[0] != 183:
+        raise ValueError("Native input must be little-endian AArch64 ELF64")
+    program_offset = unpack("<Q", 32)[0]
+    entry_size, count = unpack("<HH", 54)
+    if entry_size != 56 or count == 0:
+        raise ValueError("Invalid ELF program table")
+    alignments = []
+    dynamic_segment = False
+    for index in range(count):
+        row = unpack("<IIQQQQQQ", program_offset + index * entry_size)
+        dynamic_segment |= row[0] == 2
+        if row[0] == 1:
+            alignment = row[7]
+            if alignment < PAGE_SIZE or alignment & (alignment - 1) or (row[3] - row[2]) % PAGE_SIZE:
+                raise ValueError("ELF PT_LOAD violates 16 KB alignment")
+            if row[2] + row[5] > len(data) or row[5] > row[6]:
+                raise ValueError("Invalid ELF load range")
+            alignments.append(alignment)
+    if not alignments:
+        raise ValueError("ELF has no PT_LOAD")
+    section_offset = unpack("<Q", 40)[0]
+    section_size, section_count = unpack("<HH", 58)
+    if section_size != 64 or section_count == 0:
+        raise ValueError("ELF dynamic symbol inspection requires a section table")
+    sections = [unpack("<IIQQQQIIQQ", section_offset + index * section_size) for index in range(section_count)]
+    defined, required = set(), set()
+    dynamic_tables = 0
+    for section in sections:
+        if section[1] != 11:
+            continue
+        dynamic_tables += 1
+        if section[9] != 24 or section[5] % 24 or section[6] >= section_count:
+            raise ValueError("Invalid ELF dynamic symbol table")
+        string_section = sections[section[6]]
+        if string_section[1] != 3 or string_section[4] + string_section[5] > len(data):
+            raise ValueError("Invalid ELF symbol string table")
+        strings = data[string_section[4]:string_section[4] + string_section[5]]
+        for position in range(section[4], section[4] + section[5], 24):
+            name_offset, info, other, index, value, size = unpack("<IBBHQQ", position)
+            end = strings.find(b"\0", name_offset)
+            if name_offset >= len(strings) or end < 0:
+                raise ValueError("Invalid ELF symbol name")
+            name = strings[name_offset:end].decode("utf-8", errors="strict")
+            # 只有对其他 DSO 可见的 GLOBAL/WEAK 定义能满足导入；LOCAL/HIDDEN 不能虚构闭合。
+            if index != 0 and info >> 4 in (1, 2) and other & 3 in (0, 3):
+                defined.add(name)
+            elif index == 0 and info >> 4 == 1:
+                required.add(name)
+    # bash/busybox/loader 是静态 ET_EXEC，仅为 Android 分发而用 .so 名称；没有动态导入。
+    # 动态库若失去符号表则无法证明 C++ 闭合，仍须失败。
+    if not dynamic_tables and (unpack("<H", 16)[0] != 2 or dynamic_segment):
+        raise ValueError("ELF has no dynamic symbol table")
+    return alignments, defined, required
+
+
+def cpp_symbol(symbol: str) -> bool:
+    return "St6__ndk1" in symbol or symbol.startswith((
+        "_ZSt", "_Zn", "_Zd", "_ZTISt", "_ZTVSt", "__cxa_throw", "__cxa_guard_", "__gxx_personality_",
+    ))
+
+
+def verify_cpp_closure(exports: dict[str, set[str]], imports: dict[str, set[str]]) -> None:
+    available = set().union(*exports.values())
+    missing = {name: sorted(symbol for symbol in required if cpp_symbol(symbol) and symbol not in available)
+               for name, required in imports.items()}
+    if any(missing.values()):
+        raise ValueError(f"Unresolved C++ symbols: {missing}")
+
+
+def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
+    mode = verify_android_mode(apk, foundation=foundation)
+    exports, imports, alignments = {}, {}, {}
+    with zipfile.ZipFile(apk) as package:
+        names = package.namelist()
+        libraries = [name for name in names if name.startswith("lib/") and name.endswith(".so")]
+        if not libraries or any(len(name.split("/")) != 3 or name.split("/")[1] != "arm64-v8a" for name in libraries):
+            raise ValueError("APK must contain only ARM64 native libraries")
+        if libraries.count("lib/arm64-v8a/libc++_shared.so") != 1:
+            raise ValueError("APK must contain one shared C++ runtime")
+        for name in libraries:
+            alignments[name], exports[name], imports[name] = inspect_elf(package.read(name))
+        verify_cpp_closure(exports, imports)
+        if SEARCH_LIBRARY not in exports or SEARCH_SYMBOL not in exports[SEARCH_LIBRARY]:
+            raise ValueError("APK is missing the current search JNI export")
+        if "lib/arm64-v8a/liboperit_ripgrep.so" in names or any(name.endswith("/libsudo.so") for name in names):
+            raise ValueError("APK contains a retired native input")
+        dex = [package.read(name) for name in names if re.fullmatch(r"classes\d*\.dex", name)]
+        def contains(class_name: str) -> bool:
+            descriptor = f"L{class_name};".encode("ascii")
+            return any(descriptor in payload for payload in dex)
+        for class_name in COMMON_CLASSES:
+            if not contains(class_name):
+                raise ValueError(f"APK is missing {class_name}")
+        if contains("com/ai/assistance/operit/util/ripgrep/NativeRipgrep"):
+            raise ValueError("APK contains the retired search class")
+        for class_name in HYBRID_CLASSES:
+            if contains(class_name) != foundation:
+                raise ValueError(f"APK mode does not match {class_name}")
+    return {"mode": "hybrid" if foundation else "native", "nativeLibraries": len(libraries),
+            "elfLoadAlignments": alignments, "allElf16KB": True, "cppRuntimeUnique": True,
+            "cppUndefinedClosure": True, "searchJniVerified": True, "dexModeVerified": True,
+            "compressedEntryBytes": mode["compressedEntryBytes"]}
+
+
+def audit_apk(repository: Path, apk: Path, *, foundation: bool,
+              expected_certificate: str, tools: dict[str, Path]) -> dict[str, object]:
+    apk = apk.resolve(strict=True)
+    before = sha256(apk)
+    identity = verify_identity(apk, tools["aapt"], source_identity(repository))
+    certificate = verify_signing(execute([
+        tools["java"], "-jar", tools["apksigner"], "verify", "--verbose", "--print-certs", apk,
+    ]), expected_certificate)
+    execute([tools["zipalign"], "-c", "-P", "16", "4", apk])
+    contents = verify_native_contents(apk, foundation=foundation)
+    if sha256(apk) != before:
+        raise ValueError("APK changed during audit")
+    return {"schemaVersion": 1, "observedAtUtc": datetime.now(timezone.utc).isoformat(),
+            "apk": str(apk), "bytes": apk.stat().st_size, "sha256": before, **identity, **contents,
+            "certificateSha256": certificate, "signatureV2": True, "zip16KB": True,
+            "tools": {name: str(path) for name, path in tools.items()}, "deviceVerified": False}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("--foundation", action="store_true")
+    parser.add_argument("--expected-certificate-sha256", required=True)
+    parser.add_argument("--report", type=Path, help="New report path; existing evidence is never overwritten")
+    args = parser.parse_args()
+    if args.report is not None and args.report.exists():
+        raise FileExistsError(f"Audit report already exists: {args.report}")
+    repository = Path(__file__).resolve().parents[2]
+    report = audit_apk(repository, args.apk, foundation=args.foundation,
+                       expected_certificate=args.expected_certificate_sha256, tools=resolve_tools(repository))
+    output = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if args.report is not None:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        with args.report.open("x", encoding="utf-8", newline="\n") as target:
+            target.write(output)
+    print(output)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

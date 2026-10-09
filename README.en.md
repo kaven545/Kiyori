@@ -20,7 +20,7 @@
   </p>
 </div>
 
-> This repository is the sole **Kiyori main project**, targeting Android with application ID `com.kiyori`. [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) is paused, with its source and history preserved. An existing `com.kiyori` installation may be historical native Kiyori or Flutter; identify its origin, signature and data before installing. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
+> This repository is the sole **Kiyori main project**, migrating in place to its own Flutter/Dart/Rust architecture, with Android and Windows first. The complete Android host retains Kotlin and application ID `com.kiyori`; Windows currently has a foundation verification entry. [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) has stopped independent development and remains a read-only source and history reference. An existing `com.kiyori` installation may be historical native Kiyori or Flutter; identify its origin, signature and data before installing. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
 
 **Kiyori aims to build the world's most capable Android AGI system, bringing AI chat, a terminal, a browser, a media player, file management, and extensible tools into a comprehensive environment for human-AI collaboration.**
 
@@ -59,7 +59,10 @@ Development follows five directions:
 4. **Keep models and capabilities open.** Support cloud models, self-hosted services, on-device inference, scripts, ToolPkg, Skill, MCP, and workflows so that different tasks can use suitable capabilities.
 5. **Design for real Android use.** Account for touch interaction, system permissions, application lifecycles, network conditions, file access, and resource consumption.
 
-The current engineering foundation consists of the Kiyori product shell, a shared browser, and the embedded Operit AI runtime. These domains are progressively being connected into a unified task experience. The sections below describe implemented boundaries; further development is tracked in the project plans.
+The complete Android application currently uses the native product shell, shared browser, and existing AI runtime.
+The migration introduces Kiyori's own architecture: Flutter/Dart presentation, Rust domain and application services,
+and native platform adapters. Each domain retains a single owner while preserving its interface and behavior.
+See the [cross-platform decision](docs/doc-src/decisions/0008_kiyori_flutter_rust_migration.md).
 
 ## How people and AI collaborate
 
@@ -239,6 +242,7 @@ Use this overview to choose how to try the project. The [development plans](docs
 | **Implemented foundations** | AI chat and tools, shared browser, terminal, file manager, video and music, document workbench, Bilibili, downloads, memory, extensions, workflows |
 | **User preparation required** | Model services and keys, on-device models, terminal toolchains, extension variables, remote services, permissions |
 | **Continuing development** | Task collaboration across modules, file operations and recovery across environments, and format/service compatibility and device experience in integrated domains |
+| **Cross-platform migration** | Flutter/Dart/Rust foundations are established in this repository; Android retains the complete native host, Windows has a buildable foundation runner, and business migration follows the [workstream](docs/TODO/kiyori_cross_platform_refactor/index.md) |
 | **Separate acceptance** | Physical touch interaction, OEM behavior, long-running use, network services, model compatibility, performance |
 | **Not provided yet** | A public production release channel or a completion guarantee across all devices and services |
 
@@ -330,7 +334,7 @@ See the [extension guide](docs/user-guide/extensions.md), [network guide](docs/u
 ## Building from source
 
 The [build guide](docs/doc-src/dev-core/BUILDING.md) is the authoritative setup and toolchain reference.
-Prepare JDK 21, the pinned Android SDK/NDK and CMake, Rust, Node.js, and the repository Python `.venv`.
+Prepare JDK 27, the pinned Android SDK/NDK and CMake, Rust, Node.js, and the repository Python `.venv`.
 
 ```bash
 git clone https://github.com/Kiyori-CN/Kiyori.git
@@ -360,7 +364,11 @@ and [repository quality validation](docs/doc-src/dev-core/QUALITY_VALIDATION.md)
 
 ## Architecture and repository guide
 
-Kiyori uses Kotlin, Jetpack Compose, and native Android capabilities for the product interface, integrates the Operit AI runtime, and uses separate Android/native modules for terminal, inference, scripting, and rendering. WebChat uses React, TypeScript, and Vite.
+Kiyori's target architecture combines shared Flutter/Dart presentation, a Rust core, and platform adapters.
+The complete Android application currently retains Kotlin, Jetpack Compose, and native engines;
+the hybrid entry embeds shared Flutter and Rust in the same host. Legacy implementations leave after their domains are migrated.
+The Windows runner uses the same shared code but currently provides foundation verification rather than all Android product capabilities.
+WebChat uses React, TypeScript, and Vite. See the [cross-platform architecture](docs/doc-src/architecture/kiyori_cross_platform_architecture.md).
 
 ### Key design choices
 
@@ -375,6 +383,8 @@ Kiyori uses Kotlin, Jetpack Compose, and native Android capabilities for the pro
 | Directory | Responsibility |
 | --- | --- |
 | `apps/android/` | Product shell, AI, browser, files, and media integration |
+| `apps/kiyori/`, `apps/flutter_module/` | Shared Flutter runners and the transitional Android Add-to-app entry |
+| `packages/`, `crates/` | Shared Dart presentation, typed platform boundaries, Rust core, and FFI |
 | `libraries/terminal/` | KiyoriTerminalCore pinned by a Git submodule commit |
 | `libraries/llama/`, `libraries/mnn/`, `libraries/quickjs/` | On-device inference and scripting |
 | `libraries/dragonbones/`, `libraries/mmd/`, `libraries/fbx/`, `libraries/shower/` | Animation, model, and virtual-display modules |

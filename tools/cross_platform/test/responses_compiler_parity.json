@@ -1,0 +1,2314 @@
+{
+  "schema": 1,
+  "profile_cases": [
+    {
+      "name": "gpt-6-astra_False",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-6-astra_True",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-6-astra-2026-10-01_False",
+      "model": "gpt-6-astra-2026-10-01",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-6-astra-2026-10-01_True",
+      "model": "gpt-6-astra-2026-10-01",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-5.6_False",
+      "model": "gpt-5.6",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-5.6-family-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-5.6:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-5.6_True",
+      "model": "gpt-5.6",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-5.6-family-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-5.6:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-5.6-sol_False",
+      "model": "gpt-5.6-sol",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-5.6-sol-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-5.6:sol:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-5.6-sol_True",
+      "model": "gpt-5.6-sol",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-5.6-sol-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-5.6:sol:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-5.6-terra_False",
+      "model": "gpt-5.6-terra",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-5.6-terra-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-5.6:terra:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-5.6-terra_True",
+      "model": "gpt-5.6-terra",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-5.6-terra-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-5.6:terra:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-5.6-luna_False",
+      "model": "gpt-5.6-luna",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-5.6-luna-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-5.6:luna:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-5.6-luna_True",
+      "model": "gpt-5.6-luna",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-5.6-luna-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-5.6:luna:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-5.6-preview_False",
+      "model": "gpt-5.6-preview",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-5.6-family-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-5.6:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-5.6-preview_True",
+      "model": "gpt-5.6-preview",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-5.6-family-v2",
+        "model_family": "gpt-5.6",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-5.6:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-4.1",
+      "model": "gpt-4.1",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-passthrough-v2",
+        "model_family": "gpt-4.1",
+        "mapping": [],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai:responses:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-4o-mini",
+      "model": "gpt-4o-mini",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-passthrough-v2",
+        "model_family": "gpt-4o-mini",
+        "mapping": [],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai:responses:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-3.5-turbo",
+      "model": "gpt-3.5-turbo",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-passthrough-v2",
+        "model_family": "gpt-3.5-turbo",
+        "mapping": [],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai:responses:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-5.4",
+      "model": "gpt-5.4",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-passthrough-v2",
+        "model_family": "gpt-5.4",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "xhigh"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai:responses:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-5.5-2026-04-23",
+      "model": "gpt-5.5-2026-04-23",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-passthrough-v2",
+        "model_family": "gpt-5.5-2026-04-23",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "xhigh"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai:responses:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-6-astra-unverified",
+      "model": "gpt-6-astra-unverified",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-passthrough-v2",
+        "model_family": "gpt-6-astra-unverified",
+        "mapping": [
+          "low",
+          "low",
+          "medium",
+          "high",
+          "high"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai:responses:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "unknown",
+      "model": "unknown",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-passthrough-v2",
+        "model_family": "unknown",
+        "mapping": [
+          "low",
+          "low",
+          "medium",
+          "high",
+          "high"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai:responses:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "deepseek-chat",
+      "model": "deepseek-chat",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": false,
+      "deepseek": true,
+      "expected": {
+        "profile_id": "deepseek-responses-at-most-once-v2",
+        "model_family": "deepseek-chat",
+        "mapping": [
+          "low",
+          "high",
+          "max",
+          "max",
+          "max"
+        ],
+        "official": false,
+        "plain": true,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": null,
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "vendor/deepseek-v4.1-flash",
+      "model": "vendor/deepseek-v4.1-flash",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": false,
+      "deepseek": true,
+      "expected": {
+        "profile_id": "deepseek-responses-at-most-once-v2",
+        "model_family": "vendor/deepseek-v4.1-flash",
+        "mapping": [
+          "low",
+          "high",
+          "max",
+          "max",
+          "max"
+        ],
+        "official": false,
+        "plain": true,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": null,
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "DEEPSEEK-PRO-2026-10-01",
+      "model": "DEEPSEEK-PRO-2026-10-01",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": false,
+      "deepseek": true,
+      "expected": {
+        "profile_id": "deepseek-responses-at-most-once-v2",
+        "model_family": "deepseek-pro-2026-10-01",
+        "mapping": [
+          "low",
+          "high",
+          "max",
+          "max",
+          "max"
+        ],
+        "official": false,
+        "plain": true,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": null,
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "custom-deepseek",
+      "model": "custom-deepseek",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": false,
+      "deepseek": true,
+      "expected": {
+        "profile_id": "deepseek-responses-at-most-once-v2",
+        "model_family": "custom-deepseek",
+        "mapping": [
+          "low",
+          "high",
+          "max",
+          "max",
+          "max"
+        ],
+        "official": false,
+        "plain": true,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": null,
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_base",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "endpoint_v1",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "endpoint_case_port",
+      "model": "gpt-6-astra",
+      "endpoint": "HTTPS://API.OPENAI.COM:0443/v1/responses/",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "endpoint_encoded_path",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/%72esponses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "endpoint_disabled_completion",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses#",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "endpoint_userinfo",
+      "model": "gpt-6-astra",
+      "endpoint": "https://x@api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_port",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com:444/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_dot",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/x/../v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_query",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses?",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_fragment",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses#x",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_host_dot",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com./v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_host_encoded",
+      "model": "gpt-6-astra",
+      "endpoint": "https://%61pi.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_full_whitespace",
+      "model": "gpt-6-astra",
+      "endpoint": " https://api.openai.com/v1/responses ",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_http",
+      "model": "gpt-6-astra",
+      "endpoint": "http://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_custom",
+      "model": "gpt-6-astra",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_empty_port",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com:/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "endpoint_plus_port",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com:+443/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_bad_escape",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/%responSes",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6-astra:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "endpoint_encoded_slash",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1%2fresponses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6-astra-family-v2",
+        "model_family": "gpt-6-astra",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6-astra:family:v1",
+        "strict": true,
+        "search": true
+      }
+    }
+  ],
+  "cache_key_cases": [
+    {
+      "name": "empty",
+      "messages": [],
+      "tools": null,
+      "namespace": "v1",
+      "model": "gpt-5.6",
+      "enabled": false,
+      "expected": null
+    },
+    {
+      "name": "first",
+      "messages": [
+        {
+          "role": "system",
+          "content": "stable"
+        },
+        {
+          "role": "user",
+          "content": "first"
+        }
+      ],
+      "tools": null,
+      "namespace": "v1",
+      "model": "gpt-5.6",
+      "enabled": false,
+      "expected": "kiyori_resp_defc25eb5d82f217f906436c514c65b61fd08ee60dd30ed6"
+    },
+    {
+      "name": "followup",
+      "messages": [
+        {
+          "role": "system",
+          "content": "stable"
+        },
+        {
+          "role": "user",
+          "content": "first"
+        },
+        {
+          "role": "assistant",
+          "content": "answer"
+        }
+      ],
+      "tools": null,
+      "namespace": "v1",
+      "model": "gpt-5.6",
+      "enabled": false,
+      "expected": "kiyori_resp_defc25eb5d82f217f906436c514c65b61fd08ee60dd30ed6"
+    },
+    {
+      "name": "dynamic",
+      "messages": [
+        {
+          "role": "user",
+          "content": "second"
+        }
+      ],
+      "tools": null,
+      "namespace": "v1",
+      "model": "gpt-5.6",
+      "enabled": false,
+      "expected": "kiyori_resp_6ee4b0bcbb40b5146ce252d18043d036d776887f32da9e5e"
+    },
+    {
+      "name": "unicode",
+      "messages": [
+        {
+          "role": "developer",
+          "content": [
+            {
+              "type": "text",
+              "text": "中😀"
+            },
+            {
+              "": 1,
+              "𐀀": 2
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "name": "read",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "z": 1,
+              "a": 2
+            }
+          }
+        }
+      ],
+      "namespace": "v2",
+      "model": "gpt-5.6",
+      "enabled": true,
+      "expected": "kiyori_resp_7af4632b1bdce88fc9d1afac0ce86e748812f65ab1c6cd3a"
+    },
+    {
+      "name": "tools_empty",
+      "messages": [],
+      "tools": [],
+      "namespace": "v1",
+      "model": "gpt-5.6",
+      "enabled": true,
+      "expected": "kiyori_resp_32b4b89c74542b767fa59f1a0c82c536155385074891284b"
+    },
+    {
+      "name": "escapes",
+      "messages": [
+        {
+          "role": "developer",
+          "content": "</script>/中  \u0001\b\f\r\n\t\"\\😀"
+        }
+      ],
+      "tools": null,
+      "namespace": "v2",
+      "model": "gpt-5.6",
+      "enabled": true,
+      "expected": "kiyori_resp_a88d14eae1c18f1fdd0b05c885222781733102b3a3592d4b"
+    },
+    {
+      "name": "numbers",
+      "messages": [
+        {
+          "role": "developer",
+          "content": {
+            "a": 1.0,
+            "b": -0.0,
+            "c": 1e-07,
+            "d": 1e+23,
+            "e": 9223372036854775808,
+            "f": 0.0001
+          }
+        }
+      ],
+      "tools": null,
+      "namespace": "v2",
+      "model": "gpt-5.6",
+      "enabled": true,
+      "expected": "kiyori_resp_7ad5f1e3519dabb1bd40472e0de042c5abb19e3d01850bb3"
+    }
+  ],
+  "pipeline_cases": [
+    {
+      "name": "official_astra",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "model": "gpt-6-astra",
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          },
+          {
+            "role": "user",
+            "content": "中😀"
+          }
+        ],
+        "temperature": 1,
+        "top_p": 0.9,
+        "stream": true
+      },
+      "expected": {
+        "model": "gpt-6-astra",
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "stable",
+                "prompt_cache_breakpoint": {
+                  "mode": "explicit"
+                }
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "中😀"
+          }
+        ],
+        "stream": true,
+        "prompt_cache_key": "kiyori_resp_6df0f12a3a653e34ab4226a0953f1954b5b09165c88ba970",
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        },
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "prompt_cache_options": {
+          "ttl": "30m"
+        },
+        "background": true,
+        "store": false
+      },
+      "error": null
+    },
+    {
+      "name": "explicit_user_cache",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 5,
+      "stream": false,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          },
+          {
+            "role": "user",
+            "content": "中😀"
+          }
+        ],
+        "prompt_cache_key": "user-key",
+        "prompt_cache_options": {
+          "mode": "implicit"
+        },
+        "reasoning": {
+          "summary": "detailed"
+        },
+        "include": [
+          "other",
+          "reasoning.encrypted_content"
+        ],
+        "max_tokens": 99
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": "stable"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "中😀"
+          }
+        ],
+        "prompt_cache_key": "user-key",
+        "prompt_cache_options": {
+          "mode": "implicit",
+          "ttl": "30m"
+        },
+        "reasoning": {
+          "effort": "max",
+          "summary": "detailed"
+        },
+        "include": [
+          "other",
+          "reasoning.encrypted_content"
+        ],
+        "max_output_tokens": 99
+      },
+      "error": null
+    },
+    {
+      "name": "compatible_no_official_extras",
+      "model": "gpt-6-astra",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          }
+        ],
+        "temperature": 1,
+        "prompt_cache_key": "relay-key"
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": "stable"
+          }
+        ],
+        "prompt_cache_key": "relay-key",
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        }
+      },
+      "error": null
+    },
+    {
+      "name": "deepseek_plain_limit",
+      "model": "deepseek-flash",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": false,
+      "deepseek": true,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          },
+          {
+            "role": "assistant",
+            "content": "<think>reason</think>answer"
+          }
+        ]
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "system",
+            "content": "stable"
+          },
+          {
+            "type": "reasoning",
+            "content": [
+              {
+                "type": "reasoning_text",
+                "text": "reason"
+              }
+            ]
+          },
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "answer"
+          }
+        ],
+        "reasoning": {
+          "effort": "max"
+        },
+        "max_output_tokens": 393216
+      },
+      "error": null
+    },
+    {
+      "name": "astra_cannot_disable",
+      "model": "gpt-6-astra",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": false,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": []
+      },
+      "expected": null,
+      "error": "MODEL_REQUEST_THINKING_REQUIRED"
+    },
+    {
+      "name": "known_nonreasoning",
+      "model": "gpt-4.1",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "query"
+          }
+        ],
+        "prompt_cache_key": "already"
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": "query"
+          }
+        ],
+        "prompt_cache_key": "already"
+      },
+      "error": null
+    },
+    {
+      "name": "disabled_no_encrypted_replay",
+      "model": "gpt-5.6",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": false,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "answer<meta provider=\"openai:responses_reasoning\">eyJyZWFzb25pbmdfaWQiOiAicnMiLCAiZW5jcnlwdGVkX2NvbnRlbnQiOiAiaGlkZGVuIn0=</meta>"
+          }
+        ],
+        "prompt_cache_key": "already"
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": "answer"
+          }
+        ],
+        "prompt_cache_key": "already",
+        "reasoning": {
+          "effort": "none"
+        },
+        "background": true,
+        "store": false
+      },
+      "error": null
+    },
+    {
+      "name": "tool_discovery_False_False",
+      "model": "gpt-5.6",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": true,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_0",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_1",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_2",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_3",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_4",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_5",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_6",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_7",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        ],
+        "prompt_cache_key": "explicit"
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "stable",
+                "prompt_cache_breakpoint": {
+                  "mode": "explicit"
+                }
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "name": "custom_0",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_1",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_2",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_3",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_4",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_5",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_6",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_7",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "read_file",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "tool_search"
+          }
+        ],
+        "prompt_cache_key": "explicit",
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        },
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "background": true,
+        "store": false
+      },
+      "error": null,
+      "deferred_count": 8,
+      "search_added": true
+    },
+    {
+      "name": "tool_discovery_False_True",
+      "model": "gpt-5.6",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": true,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_0",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_1",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_2",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_3",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_4",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_5",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_6",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_7",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "tool_search"
+          }
+        ],
+        "prompt_cache_key": "explicit"
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": [
+              {
+                "type": "input_text",
+                "text": "stable",
+                "prompt_cache_breakpoint": {
+                  "mode": "explicit"
+                }
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "name": "custom_0",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_1",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_2",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_3",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_4",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_5",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_6",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "custom_7",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            },
+            "defer_loading": true
+          },
+          {
+            "type": "function",
+            "name": "read_file",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "tool_search"
+          }
+        ],
+        "prompt_cache_key": "explicit",
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        },
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "background": true,
+        "store": false
+      },
+      "error": null,
+      "deferred_count": 8,
+      "search_added": false
+    },
+    {
+      "name": "tool_discovery_True_False",
+      "model": "gpt-5.6",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": true,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_0",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_1",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_2",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_3",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_4",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_5",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_6",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "custom_7",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "read_file",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        ],
+        "prompt_cache_key": "explicit"
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": "stable"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "name": "custom_0",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "custom_1",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "custom_2",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "custom_3",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "custom_4",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "custom_5",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "custom_6",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "custom_7",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "type": "function",
+            "name": "read_file",
+            "parameters": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        ],
+        "prompt_cache_key": "explicit",
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        }
+      },
+      "error": null,
+      "deferred_count": 0,
+      "search_added": false
+    },
+    {
+      "name": "deepseek_explicit_limit",
+      "model": "deepseek-pro",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": false,
+      "deepseek": true,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "query"
+          }
+        ],
+        "max_completion_tokens": 999
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "user",
+            "content": "query"
+          }
+        ],
+        "max_completion_tokens": 999,
+        "reasoning": {
+          "effort": "max"
+        }
+      },
+      "error": null
+    }
+  ]
+}

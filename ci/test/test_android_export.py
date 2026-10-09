@@ -1,0 +1,106 @@
+"""Artifact identity, mode isolation, immutable export and corruption regressions."""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+TOOLS = Path(__file__).resolve().parents[2] / "tools/cross_platform"
+sys.path.insert(0, str(TOOLS))
+SPEC = importlib.util.spec_from_file_location("export_android", TOOLS / "export_android.py")
+assert SPEC and SPEC.loader
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+sys.path.remove(str(TOOLS))
+
+
+class AndroidExportTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.source = self.root / "apps/android/build/outputs/apk/debug/app-debug.apk"
+        self.source.parent.mkdir(parents=True)
+        self.identity = {"applicationId": "com.kiyori", "versionCode": 45, "versionName": "0.1.0", "abi": "arm64-v8a"}
+        self.source.with_name("output-metadata.json").write_text(json.dumps({
+            "variantName": "debug", "artifactType": {"type": "APK"}, "applicationId": "com.kiyori",
+            "elements": [{"outputFile": "app-debug.apk", "filters": [], "versionCode": 45, "versionName": "0.1.0"}],
+        }), encoding="utf-8")
+        self.addCleanup(patch.stopall)
+        patch.object(MODULE, "inspect_identity", side_effect=lambda *args: self.identity).start()
+        patch.object(MODULE, "git_state", return_value={"head": "a" * 40, "branch": "main", "dirty": True}).start()
+        self.write()
+
+    def write(self, *, hybrid=False, content="first"):
+        with zipfile.ZipFile(self.source, "w") as package:
+            package.writestr("classes.dex", content)
+            if hybrid:
+                package.writestr("lib/arm64-v8a/libflutter.so", "engine")
+                package.writestr("lib/arm64-v8a/libkiyori_ffi.so", "ffi")
+                package.writestr("assets/flutter_assets/kernel_blob.bin", "kernel")
+                package.writestr("assets/flutter_assets/isolate_snapshot_data", "snapshot")
+                package.writestr("assets/flutter_assets/NativeAssetsManifest.json", json.dumps({
+                    "format-version": [1, 0, 0], "native-assets": {"android_arm64": {
+                        "package:kiyori_bridge/src/generated/frb_generated.io.dart": ["absolute", "libkiyori_ffi.so"],
+                    }},
+                }))
+
+    def export(self, hybrid=False):
+        return MODULE.export_apk(self.root, foundation=hybrid, aapt=Path("aapt"))
+
+    def test_exact_copy_named_by_actual_version_and_dirty_metadata(self):
+        report = self.export()
+        apk = Path(report["apk"])
+        self.assertEqual(apk.name, "Kiyori-0.1.0+45-android-arm64-debug-native.apk")
+        self.assertEqual(apk.read_bytes(), self.source.read_bytes())
+        self.assertEqual(apk.parent.name, report["sha256"][:12])
+        self.assertTrue(report["git"]["dirty"])
+        self.assertEqual(apk.with_name(apk.name + ".sha256").read_text(), f'{report["sha256"]}  {apk.name}\n')
+
+    def test_new_digest_preserves_previous_export_and_repeat_reuses_it(self):
+        first = self.export()
+        self.write(content="second")
+        second = self.export()
+        self.assertNotEqual(first["apk"], second["apk"])
+        self.assertTrue(Path(first["apk"]).exists())
+        self.assertEqual(second["apk"], self.export()["apk"])
+        latest = Path(second["apk"]).parents[1] / "latest.json"
+        self.assertEqual(json.loads(latest.read_text())["sha256"], second["sha256"])
+
+    def test_modes_export_separately_and_wrong_mode_cannot_update_latest(self):
+        native = self.export()
+        self.write(hybrid=True)
+        with self.assertRaisesRegex(ValueError, "Native APK contains"):
+            self.export()
+        hybrid = self.export(True)
+        self.assertEqual(hybrid["mode"], "hybrid")
+        self.assertNotEqual(Path(native["apk"]).parents[1], Path(hybrid["apk"]).parents[1])
+        self.assertEqual(json.loads((Path(native["apk"]).parents[1] / "latest.json").read_text())["sha256"], native["sha256"])
+
+    def test_actual_identity_mismatch_and_unsafe_version_rejected(self):
+        self.identity["versionCode"] = 46
+        with self.assertRaisesRegex(ValueError, "identity differs"):
+            self.export()
+        self.identity["versionCode"] = 45
+        self.identity["versionName"] = "../outside"
+        metadata = json.loads(self.source.with_name("output-metadata.json").read_text())
+        metadata["elements"][0]["versionName"] = "../outside"
+        self.source.with_name("output-metadata.json").write_text(json.dumps(metadata))
+        with self.assertRaisesRegex(ValueError, "Invalid version"):
+            self.export()
+
+    def test_existing_export_corruption_is_not_overwritten(self):
+        report = self.export()
+        Path(report["apk"]).write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError, "corrupt"):
+            self.export()
+        self.assertEqual(Path(report["apk"]).read_bytes(), b"corrupt")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -42,6 +42,13 @@ Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB �
 当前应用 APK 只打包 `arm64-v8a`。Debug 构建、静态 APK 审计和自动化测试不能替代真机、
 Release 签名、商店发布或用户验收。
 
+Windows 受管构建入口 `tools/cross_platform/build_android.py [--foundation]` 在完整构建成功后
+自动导出安装包至 `build/artifacts/android/<版本+构建号>/<native|hybrid>/<摘要前12位>/`，
+名称为 `Kiyori-<版本+构建号>-android-arm64-debug-<模式>.apk`，附摘要和构建信息。
+默认模式为 native；`--foundation` 仅显式接入迁移中的 Flutter/Rust。两者同安装身份，
+详见[产物模式与命名](cross_platform_validation.md#产物模式与命名)。直接 Gradle 构建只生成
+标准输出，可在激活 Android 环境后用 `tools/cross_platform/export_android.py` 单独导出。
+
 办公运行时是所有 Variant 的必需本地输入。按 [原生办公构建入口](../../../tools/office_native_build/README.md)
 准备固定源码与资源产物，使用 `-Pkiyori.office.runtimeDirectory=<目录>` 或在本机 `local.properties`
 设置同名键；未设置时读取 `apps/android/libs/office-runtime-arm64`。缺失或不符清单会阻止构建，
@@ -57,18 +64,18 @@ Release 签名、商店发布或用户验收。
 
 | 工具 | 版本或约束 |
 | --- | --- |
-| JDK | 21；Java/Kotlin 字节码目标为 JVM 17 |
-| Gradle | 使用仓库自带 Wrapper |
+| JDK | 27；Java/Kotlin 字节码目标为 JVM 17 |
+| Gradle / AGP / Kotlin | Wrapper 9.8.1 / 9.4.1 / 2.4.20 |
 | Android SDK | Platform 37；target SDK 36 |
-| Android Build Tools | 36.0.0 |
-| Android NDK | 28.2.13676358 |
-| CMake | 3.22.1 |
-| Rust | 1.88.0；target `aarch64-linux-android` |
-| Node.js | 22 |
-| npm | 随 Node.js 22 提供；依赖由已提交的 `package-lock.json` 冻结 |
-| Python | Python 3；仓库脚本使用项目 `.venv` |
+| Android Build Tools | 37.0.0 |
+| Android NDK | 30.0.16248370 |
+| CMake / Ninja | 4.4.4 / 1.13.2；Kitware / Ninja 官方发行包 |
+| Rust | 1.99.0；target `aarch64-linux-android` |
+| Node.js / Go | 26.11.1 / 1.27.2 |
+| npm | 随 Node.js 26.11.1 提供；依赖由已提交的 `package-lock.json` 冻结 |
+| Python | 3.14.8；仓库脚本使用项目 `.venv` |
 
-版本权威来源是 `.github/workflows/`、`gradle/libs.versions.toml`、
+版本快照的权威入口为根 `toolchains.json` 与 [跨平台工具链合同](cross_platform_toolchains.md)。实际声明在 `.github/workflows/`、`gradle/libs.versions.toml`、
 `gradle/wrapper/gradle-wrapper.properties` 和 `gradle.properties`。本文件不应独立漂移。
 
 ## 1. 克隆源码
@@ -95,7 +102,7 @@ git fetch upstream
 
 ### Windows
 
-安装 JDK 21、Android SDK、Node.js 22、Python 3、Git 和 Rust。确保以下命令可用：
+安装合同中的 JDK 27、Android SDK、Node.js 26.11.1、Python 3.14.8、Go 1.27.2、Git 和 Rust 1.99.0。确保以下命令可用：
 
 ```powershell
 java -version
@@ -110,14 +117,14 @@ Command-line Tools、Platform Tools、Node.js、Python 和 Rust 加入 `PATH`。
 
 ### Linux / macOS
 
-通过系统包管理器安装 Git、JDK 21、Node.js 22、Python 3、unzip 和 Rust。Linux 示例：
+先安装 Git 与解压工具，再从各工具官方稳定发行渠道安装合同中的 JDK、Node.js、Python、Go 与 Rust。系统仓库版本可能滞后，不能把旧版本当成当前构建基线。Linux 基础工具示例：
 
 ```bash
 sudo apt update
-sudo apt install -y git unzip openjdk-21-jdk nodejs npm python3 python3-venv
+sudo apt install -y git unzip
 ```
 
-不同发行版和 macOS 的 JDK 路径不同；请把 `JAVA_HOME` 指向实际安装的 JDK 21，不要复制
+不同发行版和 macOS 的 JDK 路径不同；请把 `JAVA_HOME` 指向实际安装的 JDK 27，不要复制
 与本机不匹配的固定路径。
 
 ### Node.js 与 npm
@@ -157,11 +164,11 @@ python3 -m venv .venv
 
 ### Rust target
 
-native ripgrep 构建锁定 Rust 1.88.0 和 Android arm64 target：
+native ripgrep 构建锁定 Rust 1.99.0 和 Android arm64 target：
 
 ```bash
-rustup toolchain install 1.88.0
-rustup target add aarch64-linux-android --toolchain 1.88.0
+rustup toolchain install 1.99.0
+rustup target add aarch64-linux-android --toolchain 1.99.0
 ```
 
 ### Native 源码快照
@@ -185,10 +192,14 @@ arm64 构建、完整 `assembleDebug`、ELF 审计和正式 readiness 更新。
 sdkmanager \
   "platform-tools" \
   "platforms;android-37" \
-  "build-tools;36.0.0" \
-  "ndk;28.2.13676358" \
-  "cmake;3.22.1"
+  "build-tools;37.0.0" \
+  "cmdline-tools;23.0" \
+  "ndk;30.0.16248370"
 ```
+
+CMake 4.4.4 与 Ninja 1.13.2 使用各自官方发行包，不向 sdkmanager 请求不存在的 CMake 包。把准确 CMake 根写入本机 `local.properties` 的 `cmake.dir`，并将其 bin 和 Ninja 加入当前构建进程 PATH。Linux CI 由 `tools/cross_platform/prepare_ci_native.py` 校验哈希并选择准确版本。
+
+本机受管 Windows 环境先执行 `. .\tools\cross_platform\activate.ps1 -Platform Android`，无需改变全局 PATH；首次进入 Flutter/Windows 基础接入见工具链合同。
 
 首次安装后接受 Android SDK 许可证：
 
@@ -255,7 +266,7 @@ Windows：
   --profile full `
   --archives work\manual-deps `
   --repository . `
-  --android-ndk "$env:ANDROID_HOME\ndk\28.2.13676358"
+  --android-ndk "$env:ANDROID_HOME\ndk\30.0.16248370"
 ```
 
 Linux / macOS：
@@ -265,7 +276,7 @@ Linux / macOS：
   --profile full \
   --archives "$PWD/work/manual-deps" \
   --repository "$PWD" \
-  --android-ndk "$ANDROID_HOME/ndk/28.2.13676358"
+  --android-ndk "$ANDROID_HOME/ndk/30.0.16248370"
 ```
 
 准备脚本限制归档成员、解压大小、压缩比、文件类型、符号链接和越界路径，并生成经过哈希、
@@ -348,7 +359,12 @@ WSL 发行版先通过 `wsl --list --quiet` 实时核对，再替换上述参数
 该 profile 与两个固定产品哈希，并审计两个候选、产品目录中的两个临时文件及最终两个 AAR。
 源码构建器把来源锁定记录写入忽略的 `work/player-native-build/<profile>/source-lock.json`。
 
-Windows 构建需要带 Autotools 的 MSYS2 Bash、隔离的 NDK r29 / SDK 路径和完整的固定 WinLibs
+以下是已锁定播放器 AAR 的历史重建 profile，保留其来源与产物证据，不作为本轮最新稳定
+开发环境入口。当前主 APK 直接编译的 native 模块使用 NDK 30；已锁定 AAR 的原始编译器
+版本不会因旁装新版 SDK 自动改变。重新生成播放器制品前须将该 profile 迁入当日最新稳定
+NDK/宿主工具并重新验收完整闭合，不以历史 r29 命令声明新环境准备完成。
+
+历史 Windows profile 需要带 Autotools 的 MSYS2 Bash、隔离的 NDK r29 / SDK 路径和完整的固定 WinLibs
 宿主工具链。编译前检查 `x86_64-w64-mingw32/include/assert.h`、`stdint.h` 与 `stdio.h`；
 归档未完整解压时，在 FFmpeg 宿主代码生成器运行前拒绝构建。NDK 28.2 仅用于冒烟检查，
 不能作为 M8/M9 最终选型验收证据。
@@ -451,6 +467,12 @@ Linux / macOS：
 
 ## 9. 独立核验 APK
 
+激活准确 Android 环境后，统一使用
+`tools/cross_platform/audit_android.py <apk> --expected-certificate-sha256 <可信证书摘要>`；
+hybrid 必须加 `--foundation`。工具消费当前源码身份与 `toolchains.json`，核验下述完整边界，
+签名锚点从可信历史基线或 keystore 公钥独立取得，报告可用 `--report <新路径>` 保存。
+详见[跨平台审计入口](../../../tools/cross_platform/README.md#apk-审计与历史保留)。
+
 不能只凭 Gradle 退出码判断产物正确。至少检查：
 
 ```text
@@ -463,13 +485,13 @@ zipalign -c -P 16 -v 4 apps/android/build/outputs/apk/debug/app-debug.apk
 `llvm-readelf -lW` 核对所有 `PT_LOAD` 不低于 `0x4000`。
 
 APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 AAPT2，并包含
-`liboperit_ripgrep.so` 与 `assets/operit_shell_exec`，同时不包含 `libsudo.so`。
+`libkiyori_search_jni.so` 与 `assets/operit_shell_exec`，同时不包含 `libsudo.so`。
 
 ## 常见问题
 
 | 现象 | 检查方向 |
 | --- | --- |
-| `JAVA_HOME` 或 Java 版本错误 | 确认 JDK 21 实际路径及 `java -version` |
+| `JAVA_HOME` 或 Java 版本错误 | 确认 JDK 27 实际路径及 `java -version` |
 | `sdkmanager` 不存在 | 把 Android Command-line Tools 的 `latest/bin` 加入 `PATH` |
 | Android 许可证错误 | 重新运行 `sdkmanager --licenses` |
 | NDK/CMake 不存在 | 安装本文件锁定版本，并核对 `ANDROID_HOME` |

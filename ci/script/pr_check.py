@@ -38,6 +38,8 @@ TOOLPKG_PATTERNS = (
     "tools/example_packages/sync_example_packages.py",
 )
 ANDROID_FULL_PATTERNS = (
+    "toolchains.json",
+    "tools/cross_platform/**",
     ".github/workflows/android-build.yml",
     ".github/workflows/pr-check.yml",
     ".gitmodules",
@@ -56,7 +58,11 @@ ANDROID_FULL_PATTERNS = (
     "settings.gradle.kts",
     # The production whitelist changes generated APK assets and must run the full Android lane.
     "tools/example_packages/packages_whitelist.txt",
-    "tools/native_ripgrep/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "crates/**",
+    "packages/**",
     "tools/office_native_build/**",
     "tools/mihomo_runtime/**",
     # The bridge build produces Android runtime assets, so validate source, bundle and APK together.

@@ -4,6 +4,9 @@
 
 ## 最近整理
 
+2026-10-09 [Flutter/Dart/Rust 跨平台重构](kiyori_cross_platform_refactor/index.md)：
+主仓正式方案、最新稳定工具链、目录与基础接入进入实施；完整能力与设备覆盖升级按阶段验收。
+
 2026-10-08 [架构、文档与开发状态深度审查](documentation_system_refinement/index.md#2026-10-08-架构文档与开发状态深度审查)：
 核对主项目身份迁移后的架构与路径，修复媒体提交、测试/工具迁移遗漏及 README 双语和指南漂移，
 闭合六条 GitHub 安全告警并提交推送。Flutter/备份清理审核和默认预览完成，实际删除受执行平台阻塞；
