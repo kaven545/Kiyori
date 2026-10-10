@@ -5,6 +5,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,6 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +41,144 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
+
+/** 两个入口投影同一系统快照；概览不把待处理数量或用户选择当成已授权。 */
+@Composable
+internal fun KiyoriPermissionSummaryCard(
+    snapshot: KiyoriPermissionSnapshot,
+    modifier: Modifier = Modifier,
+    refreshing: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
+    val summary = summarizeKiyoriPermissions(snapshot)
+    Surface(modifier = modifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("权限，由你决定", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            Text("按功能开启，无需全部授权。已开启的权限也可随时调整。",
+                style = MaterialTheme.typography.bodySmall, lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val metrics = listOf("已授权" to summary.readyCount,
+                "可选开启" to summary.actionRequiredCount, "使用时确认" to summary.onDemandCount)
+            val fontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // 大字体改成纵向统计，避免为了保留三列而截断状态说明。
+                if (maxWidth < 280.dp || fontScale > 1.3f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        metrics.forEach { (label, value) -> PermissionMetric(label, value) }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        metrics.forEach { (label, value) -> PermissionMetric(label, value, Modifier.weight(1f)) }
+                    }
+                }
+            }
+            if (summary.notApplicableCount > 0) {
+                Text("另有 ${summary.notApplicableCount} 项在当前系统无需单独授权。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (refreshing) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("正在更新系统权限状态…", style = MaterialTheme.typography.bodySmall)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PermissionMetric(label: String, value: Int, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(value.toString(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, fontSize = 11.sp)
+        }
+    }
+}
+
+/** 选择是本次授权意图，状态是系统事实。选择模式只提供 checkbox，管理模式只提供动作按钮。 */
+@Composable
+internal fun KiyoriPermissionItem(
+    permissionId: KiyoriPermissionId,
+    status: KiyoriPermissionStatus,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    selected: Boolean? = null,
+    active: Boolean = false,
+    onManageRuntime: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val metadata = kiyoriPermissionMetadata(permissionId)
+    val selectable = status in listOf(KiyoriPermissionStatus.PARTIAL,
+        KiyoriPermissionStatus.NOT_GRANTED, KiyoriPermissionStatus.REQUIRES_SETUP)
+    val statusColors = kiyoriPermissionStatusTone(status).resolveColors()
+    val actionLabel = kiyoriPermissionActionLabel(resolveKiyoriPermissionAction(permissionId, status), status)
+    val itemModifier = if (selected != null && selectable) {
+        Modifier.toggleable(value = selected, enabled = enabled, role = Role.Checkbox,
+            onValueChange = { onClick() })
+    } else Modifier
+    Surface(modifier = itemModifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
+        color = if (selected == true && selectable) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerLow) {
+        val details: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(metadata.title(context), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(metadata.description(context), fontSize = 12.sp, lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (permissionId == KiyoriPermissionId.REMOVE_RESTRICTED_SETTINGS &&
+                        status == KiyoriPermissionStatus.ON_DEMAND) "遇到拦截时处理" else kiyoriPermissionStatusLabel(status),
+                        fontSize = 11.sp, lineHeight = 16.sp, color = statusColors.icon)
+                    if (selected == true && selectable) {
+                        Text(if (status == KiyoriPermissionStatus.PARTIAL) "已选 · 等待补充授权" else "已选 · 尚未授权",
+                            fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        val controls: @Composable () -> Unit = {
+            if (selected != null && selectable) {
+                Checkbox(checked = selected, onCheckedChange = null, enabled = enabled)
+            } else if (selected == null && actionLabel != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = onClick, enabled = enabled && !active,
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(if (active) "处理中…" else actionLabel, fontSize = 12.sp)
+                    }
+                    if (onManageRuntime != null && resolveKiyoriPermissionAction(permissionId, status) ==
+                        KiyoriPermissionActionKind.REQUEST_RUNTIME) {
+                        TextButton(onClick = onManageRuntime, enabled = enabled && !active,
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("系统管理", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        val fontScale = LocalDensity.current.fontScale
+        BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            // 普通字号复用设置行密度；窄屏/大字体把管理动作放下方，正文始终完整。
+            if (selected == null && (maxWidth < 280.dp || fontScale > 1.3f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    details()
+                    controls()
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) { details() }
+                    Column(Modifier.widthIn(max = 112.dp)) { controls() }
+                }
+            }
+        }
+    }
+}
 
 /** 首启与设置仅共享展示状态；授权事实和动作继续由原有 owner 提供。 */
 @Composable
@@ -38,6 +187,7 @@ internal fun KiyoriPermissionDisclosure(
     modifier: Modifier = Modifier,
     selectedCount: Int = 0,
     autoExpandWhenSelected: Boolean = true,
+    snapshot: KiyoriPermissionSnapshot? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by rememberSaveable(group.id.name) {
@@ -46,7 +196,7 @@ internal fun KiyoriPermissionDisclosure(
     val angle by animateFloatAsState(if (expanded) 180f else 0f, label = "permissionDisclosure")
     Column(
         modifier = modifier.fillMaxWidth().animateContentSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Surface(
             onClick = { expanded = !expanded },
@@ -58,16 +208,25 @@ internal fun KiyoriPermissionDisclosure(
             },
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(group.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(group.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(group.description, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 19.sp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp)
                     Text(
-                        if (selectedCount > 0) "${group.permissionIds.size} 项 · 已选 $selectedCount 项" else "${group.permissionIds.size} 项 · 按需开启",
+                        buildString {
+                            append("${group.permissionIds.size} 项")
+                            snapshot?.let { facts ->
+                                val granted = group.permissionIds.count { facts.status(it) == KiyoriPermissionStatus.GRANTED }
+                                val optional = group.permissionIds.count(facts::canSelect)
+                                if (granted > 0) append(" · $granted 项已授权")
+                                if (optional > 0) append(" · $optional 项可选")
+                            }
+                            if (selectedCount > 0) append(" · 已选 $selectedCount 项")
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -82,18 +241,24 @@ internal fun KiyoriPermissionDisclosure(
 @Composable
 internal fun KiyoriPermissionScopeNote(modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("还有哪些访问方式？", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text("关于授权与撤销", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            "联网、网络状态、前台服务、唤醒锁等由 Android 按声明管理，不需要逐项弹窗。照片和文档可通过系统选择器按次提供；屏幕捕获在使用时确认。网站授权与 AI 工具执行授权另行管理，不因同意协议而自动开启。",
+            "系统声明：联网、网络状态、前台服务和唤醒锁等由 Android 管理，无需在这里逐项开启。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 20.sp,
         )
         Text(
-            "拒绝可选权限不影响进入应用，对应功能可能不可用。已授予的访问可到系统设置或对应的 Shizuku、Root 管理器撤销。",
+            "按次提供：照片和文档可通过系统选择器选择；屏幕捕获在使用时确认。网站访问与 AI 工具执行仍需各自授权，同意协议不会自动开启它们。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            lineHeight = 20.sp,
+        )
+        Text(
+            "随时调整：拒绝可选权限仍可进入应用，对应功能可能受限。清空选择或停止处理不撤销已授予的权限；撤销请到系统设置或 Shizuku、Root 管理器操作。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 20.sp,

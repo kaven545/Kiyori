@@ -463,15 +463,17 @@ internal fun performKiyoriAccessibilityAction(
     }
 }
 
+/** 返回是否打开 Activity；以实际操作区分生命周期返回与授权结果回调。 */
 internal fun performKiyoriShizukuAction(
     context: Context,
     onPermissionResult: (Boolean) -> Unit,
-) {
-    when {
+): Boolean {
+    return when {
         !ShizukuAuthorizer.isShizukuInstalled(context) -> {
             check(ShizukuInstaller.installBundledShizuku(context)) {
                 "Bundled Shizuku installation could not be started"
             }
+            true
         }
 
         !ShizukuAuthorizer.isShizukuServiceRunning() -> {
@@ -484,9 +486,13 @@ internal fun performKiyoriShizukuAction(
                     "Installed Shizuku does not expose a launch activity"
                 }
             context.startActivity(launchIntent)
+            true
         }
 
-        else -> ShizukuAuthorizer.requestShizukuPermission(onPermissionResult)
+        else -> {
+            ShizukuAuthorizer.requestShizukuPermission(onPermissionResult)
+            false
+        }
     }
 }
 

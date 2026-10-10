@@ -82,7 +82,7 @@ class KiyoriStartupExperienceSurfaceTest {
         assertTrue(preferences.contains("fun hasSelectedPermissionChoice()"))
         assertTrue(preferences.contains("preferences.contains(KEY_SELECTED_PERMISSIONS)"))
         assertTrue(source.contains("preferences.hasSelectedPermissionChoice()"))
-        assertTrue(source.contains("setOf(KiyoriPermissionId.NOTIFICATIONS, KiyoriPermissionId.MEDIA)"))
+        assertTrue(source.contains("kiyoriNotificationAndMediaSelection(initialPermissionSnapshot)"))
     }
 
     @Test
@@ -145,7 +145,10 @@ class KiyoriStartupExperienceSurfaceTest {
             repositoryFile("apps/android/src/main/res/values/strings_onboarding_redesign.xml").readText()
         assertTrue(defaultStrings.contains("name=\"onb_p6_chip_none\""))
         assertTrue(permissionPageBlock.contains("R.string.onb_p6_chip_none"))
-        assertTrue(permissionPageBlock.contains("enabled = interactionEnabled && selectedCount > 0"))
+        assertTrue(permissionPageBlock.contains("enabled = !authorizationActive && navigationEnabled && selectedCount > 0"))
+        assertTrue(permissionPageBlock.contains("KiyoriPermissionSummaryCard(snapshot = snapshot)"))
+        assertTrue(permissionPageBlock.contains("KiyoriPermissionItem("))
+        assertFalse(permissionPageBlock.contains("PermissionPreviewRow("))
     }
 
     @Test
@@ -197,7 +200,7 @@ class KiyoriStartupExperienceSurfaceTest {
     }
 
     @Test
-    fun `agreement and permission pages retain the reference structure without false permission claims`() {
+    fun `agreement structure and shared permission catalog avoid false permission claims`() {
         val source = repositoryFile(
             "apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingScreen.kt",
         ).readText()
@@ -207,11 +210,11 @@ class KiyoriStartupExperienceSurfaceTest {
         listOf(
             "AgreementNotice()", "AgreementDocumentCard(", "AgreementPreferences.CURRENT_AGREEMENT_VERSION",
             "userAgreementRead = true", "privacyPolicyRead = true", "showAgreementExitConfirmation = true",
-            "PermissionSelectionSummary(", "KiyoriPermissionId.NOTIFICATIONS", "KiyoriPermissionId.MEDIA",
-            "KiyoriPermissionId.MICROPHONE", "R.string.onb_p6_use_when_needed",
+            "KiyoriPermissionSummaryCard(", "kiyoriNotificationAndMediaSelection(",
+            "KiyoriPermissionItem(",
         ).forEach { contract -> assertTrue(contract, source.contains(contract)) }
         assertTrue(strings.contains("onb_p5_point1_title"))
-        assertTrue(strings.contains("onb_p6_permission_media_desc"))
+        assertTrue(strings.contains("勾选只表示本次选择，不代表已授权"))
         assertFalse(strings.contains("Kiyori 不申请定位、通讯录、短信与通话记录"))
         assertFalse(manifest.contains("android.permission.READ_MEDIA_IMAGES"))
     }
@@ -248,7 +251,7 @@ class KiyoriStartupExperienceSurfaceTest {
         assertTrue(skip.contains("clicked = gesture.allowsClick"))
         assertTrue(skip.contains("if (clicked) onTap()"))
         val permissionActions = source.substringAfter("val canContinue = authorizationActive")
-            .substringBefore("private fun PermissionSelectionSummary(")
+            .substringBefore("private fun OnboardingChoiceChip(")
         assertTrue(permissionActions.contains("shouldAuthorizeKiyoriOnboardingSelection(selectedCount) -> onAuthorize"))
         assertFalse(permissionActions.substringBefore("TextButton(").contains("reviewing -> onFinish"))
     }

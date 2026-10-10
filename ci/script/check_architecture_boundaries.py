@@ -462,7 +462,6 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
         'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
         'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
-        'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt',
     },
     "KiyoriLightColorScheme": {
         'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt',

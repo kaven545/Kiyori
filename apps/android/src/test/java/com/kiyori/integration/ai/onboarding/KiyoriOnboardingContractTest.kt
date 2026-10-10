@@ -411,4 +411,45 @@ class KiyoriOnboardingContractTest {
                 .associateWith { KiyoriPermissionStatus.GRANTED }
         KiyoriPermissionSnapshot(statuses)
     }
+
+    @Test
+    fun `only activity based actions can finish on lifecycle resume`() {
+        assertFalse(kiyoriPermissionReturnsViaActivity(
+            KiyoriPermissionActionKind.REQUEST_ROOT, KiyoriPermissionStatus.NOT_GRANTED))
+        assertFalse(kiyoriPermissionReturnsViaActivity(
+            KiyoriPermissionActionKind.REQUEST_RUNTIME, KiyoriPermissionStatus.NOT_GRANTED))
+        assertFalse(kiyoriPermissionReturnsViaActivity(
+            KiyoriPermissionActionKind.CONFIGURE_SHIZUKU, KiyoriPermissionStatus.NOT_GRANTED))
+        assertTrue(kiyoriPermissionReturnsViaActivity(
+            KiyoriPermissionActionKind.CONFIGURE_SHIZUKU, KiyoriPermissionStatus.REQUIRES_SETUP))
+        assertTrue(kiyoriPermissionReturnsViaActivity(
+            KiyoriPermissionActionKind.CONFIGURE_ACCESSIBILITY, KiyoriPermissionStatus.REQUIRES_SETUP))
+        assertTrue(kiyoriPermissionReturnsViaActivity(
+            KiyoriPermissionActionKind.OPEN_SYSTEM_SETTINGS, KiyoriPermissionStatus.GRANTED))
+    }
+
+    @Test
+    fun `notification and media shortcut preserves choice and uses legacy storage on old android`() {
+        val statuses = KiyoriPermissionId.entries.associateWith { KiyoriPermissionStatus.NOT_GRANTED }.toMutableMap()
+        statuses[KiyoriPermissionId.MEDIA] = KiyoriPermissionStatus.NOT_APPLICABLE
+        statuses[KiyoriPermissionId.NOTIFICATIONS] = KiyoriPermissionStatus.NOT_APPLICABLE
+        assertEquals(setOf(KiyoriPermissionId.LEGACY_STORAGE, KiyoriPermissionId.CAMERA),
+            kiyoriNotificationAndMediaSelection(KiyoriPermissionSnapshot(statuses), setOf(KiyoriPermissionId.CAMERA)))
+        statuses[KiyoriPermissionId.MEDIA] = KiyoriPermissionStatus.PARTIAL
+        statuses[KiyoriPermissionId.NOTIFICATIONS] = KiyoriPermissionStatus.GRANTED
+        assertEquals(setOf(KiyoriPermissionId.MEDIA, KiyoriPermissionId.CAMERA),
+            kiyoriNotificationAndMediaSelection(KiyoriPermissionSnapshot(statuses), setOf(KiyoriPermissionId.CAMERA)))
+    }
+
+    @Test
+    fun `permission summary partitions all statuses without counting partial grants as ready`() {
+        val snapshot = KiyoriPermissionSnapshot(KiyoriPermissionId.entries.associateWith {
+            KiyoriPermissionStatus.entries[it.ordinal % KiyoriPermissionStatus.entries.size]
+        })
+        val summary = summarizeKiyoriPermissions(snapshot)
+        assertEquals(snapshot.totalCount, summary.readyCount + summary.actionRequiredCount +
+            summary.onDemandCount + summary.notApplicableCount)
+        assertEquals(snapshot.statuses.values.count { it == KiyoriPermissionStatus.GRANTED }, summary.readyCount)
+        assertTrue(snapshot.selectable.all { snapshot.status(it) != KiyoriPermissionStatus.ON_DEMAND })
+    }
 }

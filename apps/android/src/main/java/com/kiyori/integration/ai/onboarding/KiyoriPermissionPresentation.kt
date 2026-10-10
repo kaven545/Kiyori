@@ -50,7 +50,7 @@ internal data class KiyoriPermissionGroupSpec(
 // 展示顺序服务使用场景；持久化仍使用稳定的 permission ID，不依赖枚举序号。
 internal val kiyoriPermissionGroups = listOf(
     KiyoriPermissionGroupSpec(
-        KiyoriPermissionGroupId.DAILY, "日常使用", "通知、影音与输入 · 只开启你会用到的功能",
+        KiyoriPermissionGroupId.DAILY, "日常使用", "通知、影音、拍摄、语音、定位与蓝牙 · 按需选择",
         listOf(KiyoriPermissionId.NOTIFICATIONS, KiyoriPermissionId.MEDIA,
             KiyoriPermissionId.LEGACY_STORAGE, KiyoriPermissionId.CAMERA,
             KiyoriPermissionId.MICROPHONE, KiyoriPermissionId.LOCATION,
@@ -99,6 +99,21 @@ internal data class KiyoriPermissionSummary(
     val totalCount: Int,
     val notApplicableCount: Int,
 )
+
+// Shizuku 安装/启动管理器走 Activity，服务就绪的授权和 Root 必须等待结果回调。
+internal fun kiyoriPermissionReturnsViaActivity(
+    action: KiyoriPermissionActionKind,
+    status: KiyoriPermissionStatus,
+): Boolean = when (action) {
+    KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS,
+    KiyoriPermissionActionKind.OPEN_RESTRICTED_SETTINGS,
+    KiyoriPermissionActionKind.OPEN_SYSTEM_SETTINGS,
+    KiyoriPermissionActionKind.CONFIGURE_ACCESSIBILITY -> true
+    KiyoriPermissionActionKind.CONFIGURE_SHIZUKU -> status == KiyoriPermissionStatus.REQUIRES_SETUP
+    KiyoriPermissionActionKind.REQUEST_RUNTIME,
+    KiyoriPermissionActionKind.REQUEST_ROOT,
+    KiyoriPermissionActionKind.NONE -> false
+}
 
 internal fun summarizeKiyoriPermissions(
     snapshot: KiyoriPermissionSnapshot,

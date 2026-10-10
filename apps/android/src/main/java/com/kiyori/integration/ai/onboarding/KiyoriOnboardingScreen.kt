@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -52,8 +51,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Audiotrack
@@ -129,7 +128,6 @@ import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.AgreementPreferences
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.agreement.screens.KiyoriAgreementDocumentScreen
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocument
 import com.kiyori.platform.logging.KiyoriLogger
@@ -196,7 +194,7 @@ internal fun KiyoriOnboardingScreen(
                         when {
                             startFromBeginning -> emptySet()
                             preferences.hasSelectedPermissionChoice() -> preferences.readSelectedPermissions()
-                            else -> setOf(KiyoriPermissionId.NOTIFICATIONS, KiyoriPermissionId.MEDIA)
+                            else -> kiyoriNotificationAndMediaSelection(initialPermissionSnapshot)
                         },
                 ),
             )
@@ -207,6 +205,7 @@ internal fun KiyoriOnboardingScreen(
     var authorizationActive by remember { mutableStateOf(false) }
     var runtimeRequestInFlight by remember { mutableStateOf(false) }
     var waitingForExternalSettings by remember { mutableStateOf(false) }
+    var waitingForActivityReturn by remember { mutableStateOf(false) }
     var authorizationNeedsContinue by remember { mutableStateOf(false) }
     var authorizationGeneration by remember { mutableIntStateOf(0) }
     var completionDispatched by remember { mutableStateOf(false) }
@@ -264,6 +263,7 @@ internal fun KiyoriOnboardingScreen(
         authorizationActive = false
         permissionQueueNames = emptyList()
         waitingForExternalSettings = false
+        waitingForActivityReturn = false
         authorizationNeedsContinue = false
     }
 
@@ -300,7 +300,7 @@ internal fun KiyoriOnboardingScreen(
                 }
 
                 KiyoriPermissionActionKind.CONFIGURE_SHIZUKU -> {
-                    performKiyoriShizukuAction(context) {
+                    waitingForActivityReturn = performKiyoriShizukuAction(context) {
                         pagerScope.launch {
                             if (generation != authorizationGeneration) return@launch
                             if (it) {
@@ -361,7 +361,8 @@ internal fun KiyoriOnboardingScreen(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     refreshPermissions()
-                    if (waitingForExternalSettings) {
+                    if (waitingForActivityReturn) {
+                        waitingForActivityReturn = false
                         waitingForExternalSettings = false
                     }
                 }
@@ -425,10 +426,15 @@ internal fun KiyoriOnboardingScreen(
         permissionQueueNames = queue.drop(1).map(KiyoriPermissionId::name)
         authorizationGeneration++
         waitingForExternalSettings = true
+        waitingForActivityReturn = kiyoriPermissionReturnsViaActivity(
+            resolveKiyoriPermissionAction(permissionId, permissionSnapshot.status(permissionId)),
+            permissionSnapshot.status(permissionId),
+        )
         // 返回后只刷新事实，下一项必须由用户继续，避免连续拉起系统设置或自动退出引导。
         authorizationNeedsContinue = true
         val launched = handlePermissionAction(permissionId)
         if (!launched) {
+            waitingForActivityReturn = false
             waitingForExternalSettings = false
         }
     }
@@ -710,7 +716,9 @@ internal fun KiyoriOnboardingScreen(
                                     canStartTap = { !navigationBusy && pagerState.settledPage == pageIndex },
                                     reviewing = onExitReview != null,
                                     authorizationNeedsContinue = authorizationNeedsContinue,
-                                    remainingCount = permissionQueueNames.size,
+                                    remainingCount = permissionQueueNames.count {
+                                        permissionSnapshot.canSelect(KiyoriPermissionId.valueOf(it))
+                                    },
                                     onContinueAuthorization = { authorizationNeedsContinue = false },
                                     onStopAuthorization = ::stopAuthorization,
                                     onFinish = ::completeOnboarding,
@@ -740,14 +748,8 @@ internal fun KiyoriOnboardingScreen(
                                             currentStep == KiyoriOnboardingStep.PERMISSIONS
                                         ) {
                                             selectedPermissionIds =
-                                                sanitizeKiyoriPermissionSelection(
-                                                    snapshot = permissionSnapshot,
-                                                    selectedPermissionIds =
-                                                        setOf(
-                                                            KiyoriPermissionId.NOTIFICATIONS,
-                                                            KiyoriPermissionId.MEDIA,
-                                                        ),
-                                                )
+                                                kiyoriNotificationAndMediaSelection(
+                                                    permissionSnapshot, selectedPermissionIds)
                                             persistSelection(selectedPermissionIds)
                                         }
                                     },
@@ -1842,106 +1844,50 @@ private fun KiyoriPermissionAuthorizationPage(
                     description = stringResource(R.string.onb_p6_lede),
                 )
                 Spacer(Modifier.height(12.dp))
-                PermissionSelectionSummary(
-                    selectedCount = selectedCount,
-                    interactionEnabled = !authorizationActive && navigationEnabled,
-                    onSelectRecommended = onSelectRecommended,
-                    onClearSelection = onClearSelection,
-                )
-                Spacer(Modifier.height(12.dp))
-                OnboardingPermissionGroupHeader(
-                    title = stringResource(R.string.onb_p6_daily_title),
-                    hint = stringResource(R.string.onb_p6_daily_count),
-                )
-                PermissionPreviewRow(
-                    permissionId = KiyoriPermissionId.NOTIFICATIONS,
-                    title = stringResource(R.string.onb_p6_permission_notification),
-                    description = stringResource(R.string.onb_p6_permission_notification_desc),
-                    status = snapshot.status(KiyoriPermissionId.NOTIFICATIONS),
-                    selected = KiyoriPermissionId.NOTIFICATIONS in selectedPermissionIds,
-                    selectable = snapshot.canSelect(KiyoriPermissionId.NOTIFICATIONS),
-                    interactionEnabled = !authorizationActive && navigationEnabled,
-                    onClick = { onTogglePermission(KiyoriPermissionId.NOTIFICATIONS) },
-                )
-                PermissionPreviewRow(
-                    permissionId = KiyoriPermissionId.MEDIA,
-                    title = stringResource(R.string.onb_p6_permission_media),
-                    description = stringResource(R.string.onb_p6_permission_media_desc),
-                    status = snapshot.status(KiyoriPermissionId.MEDIA),
-                    selected = KiyoriPermissionId.MEDIA in selectedPermissionIds,
-                    selectable = snapshot.canSelect(KiyoriPermissionId.MEDIA),
-                    interactionEnabled = !authorizationActive && navigationEnabled,
-                    onClick = { onTogglePermission(KiyoriPermissionId.MEDIA) },
-                )
-                PermissionPreviewRow(
-                    permissionId = KiyoriPermissionId.MICROPHONE,
-                    title = stringResource(R.string.onb_p6_permission_microphone),
-                    description = stringResource(R.string.onb_p6_permission_microphone_desc),
-                    status = snapshot.status(KiyoriPermissionId.MICROPHONE),
-                    selected = KiyoriPermissionId.MICROPHONE in selectedPermissionIds,
-                    selectable = snapshot.canSelect(KiyoriPermissionId.MICROPHONE),
-                    interactionEnabled = !authorizationActive && navigationEnabled,
-                    onClick = { onTogglePermission(KiyoriPermissionId.MICROPHONE) },
-                )
-                Spacer(Modifier.height(12.dp))
-                OnboardingPermissionGroupHeader(
-                    title = stringResource(R.string.onb_p6_storage_title),
-                    hint = stringResource(R.string.onb_p6_storage_count),
-                )
-                PermissionPreviewRow(
-                    permissionId = KiyoriPermissionId.ALL_FILES,
-                    title = stringResource(R.string.onb_p6_permission_files),
-                    description = stringResource(R.string.onb_p6_permission_files_desc),
-                    status = snapshot.status(KiyoriPermissionId.ALL_FILES),
-                    selected = KiyoriPermissionId.ALL_FILES in selectedPermissionIds,
-                    selectable = false,
-                    interactionEnabled = false,
-                    stateText = stringResource(R.string.onb_p6_use_when_needed),
-                    onClick = {},
-                )
-                PermissionPreviewRow(
-                    permissionId = KiyoriPermissionId.INSTALL_PACKAGES,
-                    title = stringResource(R.string.onb_p6_permission_install),
-                    description = stringResource(R.string.onb_p6_permission_install_desc),
-                    status = snapshot.status(KiyoriPermissionId.INSTALL_PACKAGES),
-                    selected = KiyoriPermissionId.INSTALL_PACKAGES in selectedPermissionIds,
-                    selectable = false,
-                    interactionEnabled = false,
-                    stateText = stringResource(R.string.onb_p6_use_when_needed),
-                    onClick = {},
-                )
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = palette.outline)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.onb_p6_catalog_title),
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = stringResource(R.string.onb_p6_advanced_hint),
-                    modifier = Modifier.padding(top = 3.dp),
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
-                    color = palette.onSurfaceVariant,
-                )
+                KiyoriPermissionSummaryCard(snapshot = snapshot) {
+                    Text(stringResource(R.string.onb_p6_summary, selectedCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OnboardingChoiceChip(
+                            text = stringResource(R.string.onb_p6_chip_recommend),
+                            emphasized = true,
+                            enabled = !authorizationActive && navigationEnabled &&
+                                kiyoriNotificationAndMediaSelection(snapshot, selectedPermissionIds)
+                                    .any { it !in selectedPermissionIds },
+                            onClick = onSelectRecommended,
+                        )
+                        OnboardingChoiceChip(
+                            text = stringResource(R.string.onb_p6_chip_none),
+                            emphasized = false,
+                            enabled = !authorizationActive && navigationEnabled && selectedCount > 0,
+                            onClick = onClearSelection,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(R.string.onb_p6_catalog_title),
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.onb_p6_advanced_hint),
+                    Modifier.padding(top = 4.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
             }
             kiyoriPermissionGroups.forEach { group ->
                 item(key = "onboarding_permission_group_${group.id.name}") {
                     KiyoriPermissionDisclosure(
-                        group = group.copy(initiallyExpanded = false),
+                        group = group,
+                        snapshot = snapshot,
                         selectedCount = group.permissionIds.count { it in selectedPermissionIds },
                         autoExpandWhenSelected = false,
                         modifier = Modifier.padding(top = 8.dp),
                     ) {
                         group.permissionIds.forEach { permissionId ->
-                            PermissionItemCard(
+                            KiyoriPermissionItem(
                                 permissionId = permissionId,
                                 status = snapshot.status(permissionId),
                                 selected = permissionId in selectedPermissionIds,
-                                selectable = snapshot.canSelect(permissionId),
-                                interactionEnabled = !authorizationActive && navigationEnabled,
+                                enabled = !authorizationActive && navigationEnabled,
                                 onClick = { onTogglePermission(permissionId) },
                             )
                         }
@@ -1953,11 +1899,12 @@ private fun KiyoriPermissionAuthorizationPage(
         val canContinue = authorizationActive && authorizationNeedsContinue && !waitingForExternalSettings
         if (authorizationActive) {
             Text(
-                text = stringResource(
-                    if (remainingCount == 0) R.string.kiyori_onboarding_permissions_result_hint
-                    else R.string.kiyori_onboarding_permissions_continue_hint,
-                    remainingCount,
-                ),
+                text = if (waitingForExternalSettings) "请完成系统确认，返回后再决定是否继续。"
+                    else stringResource(
+                        if (remainingCount == 0) R.string.kiyori_onboarding_permissions_result_hint
+                        else R.string.kiyori_onboarding_permissions_continue_hint,
+                        remainingCount,
+                    ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp),
@@ -1969,7 +1916,7 @@ private fun KiyoriPermissionAuthorizationPage(
                     stringResource(
                         when {
                             canContinue && remainingCount == 0 ->
-                                R.string.kiyori_onboarding_permissions_result
+                                if (reviewing) R.string.onb_p6_cta_replay else R.string.onb_p6_cta_zero
                             canContinue -> R.string.kiyori_onboarding_permissions_continue
                             authorizationActive ->
                                 R.string.kiyori_onboarding_permissions_processing
@@ -1981,6 +1928,12 @@ private fun KiyoriPermissionAuthorizationPage(
                     ),
                 onClick =
                     when {
+                        canContinue && remainingCount == 0 -> {
+                            {
+                                onStopAuthorization()
+                                onFinish()
+                            }
+                        }
                         canContinue -> onContinueAuthorization
                         shouldAuthorizeKiyoriOnboardingSelection(selectedCount) -> onAuthorize
                         else -> onFinish
@@ -1989,7 +1942,7 @@ private fun KiyoriPermissionAuthorizationPage(
                 canStartTap = canStartTap,
                 loading = authorizationActive && !canContinue,
             )
-            TextButton(
+            if (authorizationActive || selectedCount > 0) TextButton(
                 onClick = {
                     when {
                         authorizationActive -> onStopAuthorization()
@@ -2025,49 +1978,6 @@ private fun KiyoriPermissionAuthorizationPage(
 }
 
 @Composable
-private fun PermissionSelectionSummary(
-    selectedCount: Int,
-    interactionEnabled: Boolean,
-    onSelectRecommended: () -> Unit,
-    onClearSelection: () -> Unit,
-) {
-    val palette = currentKiyoriOnboardingColors()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = palette.surface,
-        border = BorderStroke(1.dp, palette.outline),
-    ) {
-        Column(Modifier.padding(13.dp)) {
-            Text(
-                text = stringResource(R.string.onb_p6_summary, selectedCount),
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
-                color = palette.onSurfaceVariant,
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OnboardingChoiceChip(
-                    text = stringResource(R.string.onb_p6_chip_recommend),
-                    emphasized = true,
-                    enabled = interactionEnabled,
-                    onClick = onSelectRecommended,
-                )
-                OnboardingChoiceChip(
-                    text = stringResource(R.string.onb_p6_chip_none),
-                    emphasized = false,
-                    enabled = interactionEnabled && selectedCount > 0,
-                    onClick = onClearSelection,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun OnboardingChoiceChip(
     text: String,
     emphasized: Boolean,
@@ -2075,260 +1985,23 @@ private fun OnboardingChoiceChip(
     onClick: () -> Unit,
 ) {
     val palette = currentKiyoriOnboardingColors()
-    Surface(
+    TextButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(11.dp),
-        color = if (emphasized) palette.primaryWeak else palette.surface,
-        contentColor = if (emphasized) palette.onPrimaryWeak else palette.onSurfaceVariant,
-        border = if (emphasized) null else BorderStroke(1.dp, palette.outline),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = if (emphasized) palette.primary else palette.onSurfaceVariant),
     ) {
+        Icon(if (emphasized) Icons.Default.AddCircleOutline else Icons.Default.Clear,
+            null, Modifier.size(16.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
             fontSize = 12.sp,
             lineHeight = 17.sp,
             fontWeight = FontWeight.SemiBold,
         )
-    }
-}
-
-@Composable
-private fun OnboardingPermissionGroupHeader(
-    title: String,
-    hint: String,
-) {
-    val palette = currentKiyoriOnboardingColors()
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = title,
-            fontSize = 13.5.sp,
-            lineHeight = 19.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = hint,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
-            color = palette.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PermissionPreviewRow(
-    permissionId: KiyoriPermissionId,
-    title: String,
-    description: String,
-    status: KiyoriPermissionStatus,
-    selected: Boolean,
-    selectable: Boolean,
-    interactionEnabled: Boolean,
-    stateText: String? = null,
-    onClick: () -> Unit,
-) {
-    val palette = currentKiyoriOnboardingColors()
-    val tone = onboardingIconColors(
-        when (permissionId) {
-            KiyoriPermissionId.NOTIFICATIONS -> KiyoriIconRole.WARNING
-            KiyoriPermissionId.MEDIA -> KiyoriIconRole.VIDEO
-            KiyoriPermissionId.MICROPHONE -> KiyoriIconRole.AUDIO
-            KiyoriPermissionId.ALL_FILES -> KiyoriIconRole.FOLDER
-            else -> KiyoriIconRole.SECURITY
-        },
-    )
-    val granted = status == KiyoriPermissionStatus.GRANTED
-    var rowModifier: Modifier = Modifier.fillMaxWidth()
-    if (selectable) {
-        rowModifier =
-            rowModifier.toggleable(
-                value = selected,
-                enabled = interactionEnabled,
-                role = Role.Switch,
-                onValueChange = { onClick() },
-            )
-    }
-    Surface(
-        modifier = rowModifier.padding(top = 8.dp).semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(14.dp),
-        color = palette.surface,
-        border = BorderStroke(1.dp, palette.outline),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(tone.container),
-                contentAlignment = Alignment.Center,
-            ) {
-                com.kiyori.ui.components.KiyoriFolderIcon(
-                    imageVector = kiyoriPermissionMetadata(permissionId).icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = tone.icon,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = description,
-                    modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = palette.onSurfaceVariant,
-                )
-                Text(
-                    text = kiyoriPermissionStatusLabel(status),
-                    modifier = Modifier.padding(top = 3.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = kiyoriPermissionStatusTone(status).resolveColors().icon,
-                )
-            }
-            if (stateText != null) {
-                Text(
-                    text = stateText,
-                    modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 10.5.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.onSurfaceVariant,
-                )
-            } else {
-                OnboardingToggle(
-                    checked = selected || granted,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnboardingToggle(
-    checked: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val palette = currentKiyoriOnboardingColors()
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 2.dp,
-        label = "onboardingPermissionToggle",
-    )
-    Box(
-        modifier =
-            modifier
-                .width(38.dp)
-                .height(22.dp)
-                .clip(CircleShape)
-                .background(if (checked) palette.primary else palette.outline),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(thumbOffset.roundToPx(), 2.dp.roundToPx()) }
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.Color.White),
-        )
-    }
-}
-
-@Composable
-private fun PermissionItemCard(
-    permissionId: KiyoriPermissionId,
-    status: KiyoriPermissionStatus,
-    selected: Boolean,
-    selectable: Boolean,
-    interactionEnabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val metadata = kiyoriPermissionMetadata(permissionId)
-    val statusColors = kiyoriPermissionStatusTone(status).resolveColors()
-    Surface(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .toggleable(value = selected, enabled = selectable && interactionEnabled,
-                    role = Role.Checkbox, onValueChange = { onClick() }),
-        shape = KiyoriUiShapes.card,
-        color =
-            if (selected && selectable) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
-        border =
-            if (selected && selectable) {
-                BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
-                )
-            } else {
-                null
-            },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (selectable) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = null,
-                    enabled = interactionEnabled,
-                )
-            } else {
-                Icon(
-                    imageVector =
-                        if (status != KiyoriPermissionStatus.GRANTED) {
-                            Icons.Default.Visibility
-                        } else {
-                            Icons.Default.CheckCircle
-                        },
-                    contentDescription = kiyoriPermissionStatusLabel(status),
-                    tint = statusColors.icon,
-                    modifier = Modifier.size(24.dp).padding(2.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = metadata.title(context),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = kiyoriPermissionStatusLabel(status),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = statusColors.icon,
-                )
-                Text(
-                    text = metadata.description(context),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp,
-                )
-            }
-        }
     }
 }
 

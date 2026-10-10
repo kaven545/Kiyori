@@ -2,6 +2,27 @@
 
 > 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项面向未发布版本的首次安装流程；真实设备视觉与触摸验收仍需安装候选 APK 后完成。
 
+## 2026-10-10 权限引导与管理统一优化
+
+状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。
+
+- 目标与范围：首次引导第六页及设置 → 更多功能 → 权限管理，优化排版、分组、真实状态、文案与按钮；保留 23 项目录、五组用途、既有权限和协议 owner。
+- 基线：`main / c360a4c10f47a222a1e20b905314de21afa0634d`；开始时已有跨平台 TODO、BUILDING 与 mmd 固定源码修改，原样保留，单独审计，不混入本轮权限提交。
+- 阶段：现状与调用链核对 → 共用概览和条目 → 授权生命周期与底栏闭环 → 定向回归、文档检查与串行 Debug → 精确审计、提交推送。
+- 设计：删除首启重复预览；两页共享概览，统计独立排布，窄屏/大字体纵排。五组仅展示一次，每组投影真实已授权/可选/已选数量；日常组默认展开，其余按需展开。按用户追加要求参考 `KiyoriSettingsRow`：条目 15sp 标题、12sp/17sp 完整说明、8dp 上下留白，普通字号把选择/动作放在右侧，大字体管理动作纵排；分组上下 10dp、内部间距 4dp，概览间距 8dp。操作按钮至少 48dp，快捷操作改为加号/清除图标文字按钮，去掉独立底色与边框。
+- 行为修复：通知/媒体快捷选择追加到当前选择，Android 12 及以下按快照选择旧版存储访问，清空选择不撤销权限；零选择只留一个完成按钮；最后请求返回后可显式完成，未授权不自动重试。Root/Shizuku 回调等待与系统 Activity 返回区分，设置操作有代际校验，刷新失败提示旧状态且不吞协程取消；运行时未授权项提供手动系统管理入口。
+- 非目标与回滚：不改 Manifest、持久化键、其他引导页、协议正文、应用版本、权限执行器、子模块或依赖；本轮精确差异可逆，不撤销系统已授予权限。
+- 验收：共享目录完整性、所有状态统计、授权动作与生命周期等待回归；定向 JVM、架构与文档检查，串行 Debug 与实际 APK 核验。明暗、100%/130%/160%/200% 字号、横屏、TalkBack、触摸和 Android/OEM 授权往返保留 `verification_pending`；本轮不安装或操作设备。
+
+### 本地验证与交付证据
+
+- 定向 JVM：`gradlew.bat :app:testDebugUnitTest --tests 'com.kiyori.integration.ai.onboarding.*' --tests 'com.kiyori.app.ai.shell.KiyoriSettingsPagesTest' --no-daemon --console=plain`；紧凑版最终 73 项通过，0 失败、0 错误、0 跳过。首次回归两项旧预览结构断言及后续一处固定默认集合断言失败，已按共享目录/旧系统适配更新；未降低目录、权限或导航边界检查。
+- Python：首启架构 12 项、M-05A2 2 项通过；完整 `check_architecture_boundaries.py --repository . --require-main` 为 `PASS (phase=m03)`。仅同步共享展示移动后的两处颜色消费者清单，未改变颜色 owner。
+- `check_formal_readiness.py --repository . --require-main` 为 `PASS`；`check_documentation.py --repository . --base c360a4c10f47a222a1e20b905314de21afa0634d` 检查 570 文件、0 问题；`git diff --check` 与 staged diff 检查通过。
+- 紧凑版最终串行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 56s`，239 任务（23 执行、216 up-to-date）。APK：`build/android/app/outputs/apk/debug/app-debug.apk`，586770273 bytes，2026-10-10 13:21:52 +08:00，SHA-256 `e6220aa64360a98ed611bd6fefc4b1da50fd05e13a44eea1101212859624b648`。
+- 正式 `audit_android.py` 实包审计通过：`com.kiyori / 0.1.0 / 1 / minSdk 26 / targetSdk 36 / arm64-v8a`，native 模式、70 个原生库、唯一 launcher、V2 单 signer、ZIP/ELF 16 KB、搜索 JNI/DEX 与内置辅助 APK 验证通过。签名锚点复用本机此前已核验公共证书；最终报告在忽略的 `work/permissions-compact-apk-audit.json`。
+- 本轮精确交付 14 文件，未包含已有三份构建改动、产物、私密配置、子模块或控制面日记。未运行 Lint、Release、设备安装或远端 CI；现场验收保持待验证。
+
 ## 2026-09-29 引导内容、触摸与授权闭环
 
 状态：`verification_pending`。实现、定向自动验证与 Debug APK 核验完成，真实触摸与系统权限往返待设备验收。基线 `main / e316f4eb4`，开始时工作区干净；本轮授权审计后提交推送。

@@ -3,28 +3,13 @@ package com.kiyori.integration.ai.onboarding
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,543 +20,176 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
-import com.kiyori.app.ai.shell.KiyoriSettingsDivider
-import com.kiyori.app.ai.shell.KiyoriSettingsGroupCard
-import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
-import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.design.theme.resolveSettingsIconColors
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.system.RootAuthorizer
+import com.kiyori.ui.components.KiyoriTopBarIconButton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val KIYORI_PERMISSION_SETTINGS_PAGE_TITLE = "权限管理"
 
-internal fun kiyoriPermissionActionLabel(
-    action: KiyoriPermissionActionKind,
-    status: KiyoriPermissionStatus,
-): String? =
+internal fun kiyoriPermissionActionLabel(action: KiyoriPermissionActionKind, status: KiyoriPermissionStatus): String? =
     when (action) {
-        KiyoriPermissionActionKind.REQUEST_RUNTIME -> "授权"
-        KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS -> "管理"
-        KiyoriPermissionActionKind.OPEN_RESTRICTED_SETTINGS -> "前往设置"
+        KiyoriPermissionActionKind.REQUEST_RUNTIME -> "请求授权"
+        KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS -> "系统管理"
+        KiyoriPermissionActionKind.OPEN_RESTRICTED_SETTINGS -> "查看设置"
         KiyoriPermissionActionKind.OPEN_SYSTEM_SETTINGS ->
-            if (status == KiyoriPermissionStatus.GRANTED) "管理" else "前往设置"
+            if (status == KiyoriPermissionStatus.GRANTED) "系统管理" else "前往开启"
         KiyoriPermissionActionKind.CONFIGURE_ACCESSIBILITY ->
-            if (status == KiyoriPermissionStatus.REQUIRES_SETUP) "安装并设置" else "启用"
+            if (status == KiyoriPermissionStatus.REQUIRES_SETUP) "配置组件" else "前往启用"
         KiyoriPermissionActionKind.CONFIGURE_SHIZUKU ->
-            if (status == KiyoriPermissionStatus.REQUIRES_SETUP) "配置" else "授权"
+            if (status == KiyoriPermissionStatus.REQUIRES_SETUP) "配置服务" else "请求授权"
         KiyoriPermissionActionKind.REQUEST_ROOT -> "请求授权"
         KiyoriPermissionActionKind.NONE -> null
     }
 
 @Composable
-internal fun KiyoriPermissionsSettingsPage(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    var snapshot by
-        remember(context) {
-            mutableStateOf(readKiyoriPermissionSnapshot(context))
-        }
+    var snapshot by remember(context) { mutableStateOf(readKiyoriPermissionSnapshot(context)) }
     var refreshRequestId by remember { mutableLongStateOf(0L) }
     var refreshing by remember { mutableStateOf(false) }
-    var permissionQueueNames by remember { mutableStateOf(emptyList<String>()) }
-    var runtimeRequestInFlight by remember { mutableStateOf(false) }
-    var waitingForExternalSettings by remember { mutableStateOf(false) }
+    var refreshFailed by remember { mutableStateOf(false) }
     var activePermissionId by remember { mutableStateOf<KiyoriPermissionId?>(null) }
+    var waitingForActivityReturn by remember { mutableStateOf(false) }
+    var operationGeneration by remember { mutableLongStateOf(0L) }
 
     fun requestRefresh() {
+        refreshing = true
         refreshRequestId += 1L
     }
 
-    val runtimePermissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions(),
-        ) {
-            runtimeRequestInFlight = false
-            activePermissionId = null
-            requestRefresh()
-        }
+    fun finishOperation(generation: Long) {
+        if (generation != operationGeneration) return
+        activePermissionId = null
+        waitingForActivityReturn = false
+        requestRefresh()
+    }
+
+    val runtimePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { finishOperation(operationGeneration) }
 
     LaunchedEffect(refreshRequestId) {
-        if (refreshRequestId == 0L) {
-            return@LaunchedEffect
-        }
+        if (refreshRequestId == 0L) return@LaunchedEffect
         refreshing = true
         try {
-            snapshot =
-                withContext(Dispatchers.IO) {
-                    readKiyoriPermissionSnapshot(context.applicationContext)
-                }
+            snapshot = withContext(Dispatchers.IO) { readKiyoriPermissionSnapshot(context.applicationContext) }
+            refreshFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
-            KiyoriLogger.e(
-                "KiyoriPermissionsSettings",
-                "刷新设备权限状态失败",
-                error,
-            )
+            refreshFailed = true
+            KiyoriLogger.e("KiyoriPermissionsSettings", "刷新设备权限状态失败", error)
         } finally {
             refreshing = false
         }
     }
 
     DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    if (waitingForExternalSettings) {
-                        waitingForExternalSettings = false
-                        activePermissionId = null
-                    }
-                    requestRefresh()
-                }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                // Root/Shizuku 弹窗等待结果回调，不能因 ON_RESUME 提前解锁并接收旧结果。
+                if (waitingForActivityReturn) finishOperation(operationGeneration) else requestRefresh()
             }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            operationGeneration++
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
-    val operationActive =
-        runtimeRequestInFlight ||
-            waitingForExternalSettings ||
-            permissionQueueNames.isNotEmpty()
-
-    fun enqueuePermissions(permissionIds: List<KiyoriPermissionId>) {
-        if (operationActive || permissionIds.isEmpty()) {
-            return
-        }
-        permissionQueueNames = permissionIds.distinct().map(KiyoriPermissionId::name)
-    }
-
-    LaunchedEffect(
-        permissionQueueNames,
-        runtimeRequestInFlight,
-        waitingForExternalSettings,
-        snapshot,
-    ) {
-        if (
-            permissionQueueNames.isEmpty() ||
-                runtimeRequestInFlight ||
-                waitingForExternalSettings
-        ) {
-            return@LaunchedEffect
-        }
-        val queue = permissionQueueNames.map(KiyoriPermissionId::valueOf)
-        val runtimeIds =
-            queue.filter { permissionId ->
-                resolveKiyoriPermissionAction(
-                    permissionId = permissionId,
-                    status = snapshot.status(permissionId),
-                ) == KiyoriPermissionActionKind.REQUEST_RUNTIME
-            }
-        if (runtimeIds.isNotEmpty()) {
-            permissionQueueNames =
-                queue
-                    .filterNot(runtimeIds::contains)
-                    .map(KiyoriPermissionId::name)
-            activePermissionId = runtimeIds.first()
-            runtimeRequestInFlight = true
-            runtimePermissionLauncher.launch(
-                kiyoriRuntimePermissionsForSdk(
-                    sdkInt = Build.VERSION.SDK_INT,
-                    selectedPermissionIds = runtimeIds.toSet(),
-                ).toTypedArray(),
-            )
-            return@LaunchedEffect
-        }
-
-        val permissionId = queue.first()
-        permissionQueueNames = queue.drop(1).map(KiyoriPermissionId::name)
-        val status = snapshot.status(permissionId)
-        val action =
-            resolveKiyoriPermissionAction(
-                permissionId = permissionId,
-                status = status,
-            )
+    fun requestPermission(permissionId: KiyoriPermissionId, manageRuntime: Boolean = false) {
+        if (activePermissionId != null || refreshing) return
+        val action = if (manageRuntime) KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS
+            else resolveKiyoriPermissionAction(permissionId, snapshot.status(permissionId))
+        if (action == KiyoriPermissionActionKind.NONE) return
+        operationGeneration++
+        val generation = operationGeneration
         activePermissionId = permissionId
+        waitingForActivityReturn = kiyoriPermissionReturnsViaActivity(action, snapshot.status(permissionId))
         try {
             when (action) {
-                KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS -> {
-                    waitingForExternalSettings = true
-                    launchKiyoriApplicationPermissionSettings(context)
-                }
-
-                KiyoriPermissionActionKind.OPEN_RESTRICTED_SETTINGS -> {
-                    waitingForExternalSettings = true
-                    launchKiyoriApplicationPermissionSettings(context)
-                }
-
-                KiyoriPermissionActionKind.OPEN_SYSTEM_SETTINGS -> {
-                    waitingForExternalSettings = true
-                    launchKiyoriPermissionSettings(
-                        context = context,
-                        permissionId = permissionId,
-                    )
-                }
-
-                KiyoriPermissionActionKind.CONFIGURE_ACCESSIBILITY -> {
-                    waitingForExternalSettings = true
-                    performKiyoriAccessibilityAction(context)
-                }
-
+                KiyoriPermissionActionKind.REQUEST_RUNTIME -> runtimePermissionLauncher.launch(
+                    kiyoriRuntimePermissionsForSdk(Build.VERSION.SDK_INT, setOf(permissionId)).toTypedArray())
+                KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS,
+                KiyoriPermissionActionKind.OPEN_RESTRICTED_SETTINGS -> launchKiyoriApplicationPermissionSettings(context)
+                KiyoriPermissionActionKind.OPEN_SYSTEM_SETTINGS -> launchKiyoriPermissionSettings(context, permissionId)
+                KiyoriPermissionActionKind.CONFIGURE_ACCESSIBILITY -> performKiyoriAccessibilityAction(context)
                 KiyoriPermissionActionKind.CONFIGURE_SHIZUKU -> {
-                    waitingForExternalSettings = true
-                    performKiyoriShizukuAction(context) {
+                    waitingForActivityReturn = performKiyoriShizukuAction(context) { granted ->
                         scope.launch {
-                            if (it) {
-                                try {
-                                    activateKiyoriShizukuExecution()
-                                } catch (error: Exception) {
-                                    KiyoriLogger.e(
-                                        "KiyoriPermissionsSettings",
-                                        "Shizuku granted but execution state activation failed",
-                                        error,
-                                    )
-                                }
+                            if (generation != operationGeneration) return@launch
+                            try {
+                                if (granted) activateKiyoriShizukuExecution()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                KiyoriLogger.e("KiyoriPermissionsSettings", "Shizuku execution activation failed", error)
+                                showKiyoriPermissionActionFailure(context, permissionId)
                             }
-                            waitingForExternalSettings = false
-                            activePermissionId = null
-                            requestRefresh()
+                            finishOperation(generation)
                         }
                     }
                 }
-
-                KiyoriPermissionActionKind.REQUEST_ROOT -> {
-                    waitingForExternalSettings = true
-                    RootAuthorizer.requestRootPermission {
-                        scope.launch {
-                            waitingForExternalSettings = false
-                            activePermissionId = null
-                            requestRefresh()
-                        }
-                    }
+                KiyoriPermissionActionKind.REQUEST_ROOT -> RootAuthorizer.requestRootPermission {
+                    scope.launch { finishOperation(generation) }
                 }
-
-                KiyoriPermissionActionKind.REQUEST_RUNTIME ->
-                    error("Runtime permissions must be handled by the shared launcher")
-
-                KiyoriPermissionActionKind.NONE -> {
-                    activePermissionId = null
-                }
+                KiyoriPermissionActionKind.NONE -> Unit
             }
         } catch (error: Exception) {
-            KiyoriLogger.e(
-                "KiyoriPermissionsSettings",
-                "无法打开或请求设置权限: $permissionId",
-                error,
-            )
-            waitingForExternalSettings = false
-            activePermissionId = null
+            KiyoriLogger.e("KiyoriPermissionsSettings", "无法请求权限: $permissionId", error)
+            finishOperation(generation)
             showKiyoriPermissionActionFailure(context, permissionId)
         }
     }
 
+    // Lazy 子组合使用同一帧的活动项，避免旧 operationActive 与新 null 状态混用。
+    val activePermission = activePermissionId
+    val operationActive = activePermission != null
     KiyoriCollapsingSettingsPage(
-        title = KIYORI_PERMISSION_SETTINGS_PAGE_TITLE,
-        onBack = onBack,
-        modifier = modifier,
+        title = KIYORI_PERMISSION_SETTINGS_PAGE_TITLE, onBack = onBack, modifier = modifier,
         headerAction = {
-            KiyoriTopBarIconButton(
-                onClick = ::requestRefresh,
-                enabled = !refreshing && !operationActive,
-                modifier = Modifier.size(40.dp),
-            ) {
-                if (refreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = LocalKiyoriSettingsColors.current.accent,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "重新检查权限状态",
-                        tint =
-                            if (operationActive) {
-                                LocalKiyoriSettingsColors.current.mutedIcon
-                            } else {
-                                LocalKiyoriSettingsColors.current.primaryText
-                            },
-                    )
-                }
+            KiyoriTopBarIconButton(onClick = ::requestRefresh, enabled = !refreshing && !operationActive,
+                modifier = Modifier.size(40.dp)) {
+                if (refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Refresh, "重新检查权限状态")
             }
         },
     ) {
         item(key = "kiyori_permissions_summary") {
-            KiyoriPermissionSummaryCard(
-                summary = summarizeKiyoriPermissions(snapshot),
-                refreshing = refreshing,
-                operationActive = operationActive,
-            )
+            KiyoriPermissionSummaryCard(snapshot, Modifier.padding(horizontal = 15.dp), refreshing) {
+                Text(when {
+                    refreshFailed -> "更新失败，当前显示上次状态。请点击右上角重新检查。"
+                    activePermission != null -> "正在处理「${kiyoriPermissionMetadata(activePermission).title(context)}」。返回后更新状态。"
+                    else -> "展开下方分组，查看用途与当前状态，再逐项开启。"
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         kiyoriPermissionGroups.forEach { group ->
             item(key = "kiyori_permissions_group_${group.id.name}") {
-                KiyoriPermissionGroup(
-                    group = group,
-                    snapshot = snapshot,
-                    operationActive = operationActive,
-                    activePermissionId = activePermissionId,
-                    onPermissionClick = { permissionId ->
-                        enqueuePermissions(listOf(permissionId))
-                    },
-                )
+                KiyoriPermissionDisclosure(group, Modifier.padding(horizontal = 15.dp), snapshot = snapshot) {
+                    group.permissionIds.forEach { permissionId ->
+                        KiyoriPermissionItem(permissionId, snapshot.status(permissionId),
+                            enabled = !operationActive && !refreshing, active = activePermission == permissionId,
+                            onClick = { requestPermission(permissionId) },
+                            onManageRuntime = { requestPermission(permissionId, manageRuntime = true) })
+                    }
+                }
             }
         }
         item(key = "permission_scope") { KiyoriPermissionScopeNote(Modifier.padding(horizontal = 15.dp)) }
-    }
-}
-
-@Composable
-private fun KiyoriPermissionSummaryCard(
-    summary: KiyoriPermissionSummary,
-    refreshing: Boolean,
-    operationActive: Boolean,
-) {
-    val colors = LocalKiyoriSettingsColors.current
-    KiyoriSettingsGroupCard(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "权限，由你决定",
-                        color = colors.primaryText,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text =
-                            if (refreshing) {
-                                "正在重新检查真实系统状态"
-                            } else {
-                                "按功能开启，随时可以在系统中调整。无需全部授权。"
-                            },
-                        color = colors.secondaryText,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Text(
-                    text = "${summary.readyCount} 项已授权",
-                    color = colors.accent,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                KiyoriPermissionMetric(
-                    label = "已授权",
-                    value = summary.readyCount,
-                    modifier = Modifier.weight(1f),
-                )
-                KiyoriPermissionMetric(
-                    label = "可选开启",
-                    value = summary.actionRequiredCount,
-                    modifier = Modifier.weight(1f),
-                )
-                KiyoriPermissionMetric(
-                    label = "使用时确认",
-                    value = summary.onDemandCount,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Text(
-                text = if (operationActive) "正在处理你选择的权限，请完成系统确认。" else
-                    "${summary.notApplicableCount} 项在当前系统无需单独授权。下方分组可展开查看完整用途。",
-                color = colors.secondaryText, fontSize = 12.sp, lineHeight = 18.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun KiyoriPermissionMetric(
-    label: String,
-    value: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalKiyoriSettingsColors.current
-    Column(
-        modifier =
-            modifier
-                .background(
-                    color = colors.pageBackground,
-                    shape = KiyoriUiShapes.control,
-                )
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value.toString(),
-            color = colors.primaryText,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = label,
-            color = colors.secondaryText,
-            fontSize = 11.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun KiyoriPermissionGroup(
-    group: KiyoriPermissionGroupSpec,
-    snapshot: KiyoriPermissionSnapshot,
-    operationActive: Boolean,
-    activePermissionId: KiyoriPermissionId?,
-    onPermissionClick: (KiyoriPermissionId) -> Unit,
-) {
-    KiyoriPermissionDisclosure(
-        group = group,
-        modifier = Modifier.padding(horizontal = 15.dp),
-    ) {
-        group.permissionIds.forEachIndexed { index, permissionId ->
-            val status = snapshot.status(permissionId)
-            KiyoriPermissionRow(
-                permissionId = permissionId,
-                status = status,
-                operationActive = operationActive,
-                active = activePermissionId == permissionId,
-                onClick = { onPermissionClick(permissionId) },
-            )
-            if (index != group.permissionIds.lastIndex) {
-                KiyoriSettingsDivider()
-            }
-        }
-    }
-}
-
-@Composable
-private fun KiyoriPermissionRow(
-    permissionId: KiyoriPermissionId,
-    status: KiyoriPermissionStatus,
-    operationActive: Boolean,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val colors = LocalKiyoriSettingsColors.current
-    val metadata = kiyoriPermissionMetadata(permissionId)
-    val iconColors = com.kiyori.ui.components.kiyoriIconColors(metadata.icon, metadata.tone)
-    val statusColors = kiyoriPermissionStatusTone(status).resolveSettingsIconColors()
-    val action =
-        resolveKiyoriPermissionAction(
-            permissionId = permissionId,
-            status = status,
-        )
-    val actionLabel = kiyoriPermissionActionLabel(action, status)
-    val enabled = actionLabel != null && !operationActive
-
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = enabled, onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(40.dp)
-                    .background(
-                        color = iconColors.container,
-                        shape = KiyoriUiShapes.control,
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            com.kiyori.ui.components.KiyoriFolderIcon(
-                imageVector = metadata.icon,
-                contentDescription = null,
-                tint = iconColors.icon,
-                modifier = Modifier.size(21.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = metadata.title(context),
-                color = colors.primaryText,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = metadata.description(context),
-                color = colors.secondaryText,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = statusColors.container,
-                contentColor = statusColors.icon,
-            ) {
-                Text(
-                    text = kiyoriPermissionStatusLabel(status),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-            when {
-                active ->
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(17.dp),
-                        strokeWidth = 2.dp,
-                        color = colors.accent,
-                    )
-
-                actionLabel != null ->
-                    Text(
-                        text = actionLabel,
-                        color = if (enabled) colors.accent else colors.mutedIcon,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-
-                else -> Spacer(modifier = Modifier.height(17.dp))
-            }
-        }
     }
 }

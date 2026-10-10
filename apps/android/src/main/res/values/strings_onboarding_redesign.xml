@@ -112,29 +112,14 @@
     <string name="onb_p6_nav" translatable="false">按需开启权限</string>
     <string name="onb_p6_eyebrow" translatable="false">最后一步</string>
     <string name="onb_p6_headline" translatable="false">用到哪一项，再开哪一项</string>
-    <string name="onb_p6_lede" translatable="false">普通网页浏览无需授予下列权限。只选择你需要的能力，也可以暂不开启，之后在「设置 → 更多功能 → 权限管理」调整。</string>
-    <string name="onb_p6_summary" translatable="false">已选 %1$d 项待处理。点击下方按钮后发起授权；返回后由你选择继续或停止，不会自动进入下一项。</string>
+    <string name="onb_p6_lede" translatable="false">选择需要的功能，或直接开始使用。以后可在「设置 → 更多功能 → 权限管理」调整。</string>
+    <string name="onb_p6_summary" translatable="false">已选 %1$d 项，点击底部按钮才会请求授权。</string>
     <string name="onb_p6_chip_recommend" translatable="false">选择通知与媒体</string>
-    <string name="onb_p6_chip_none" translatable="false">全部暂不开启</string>
+    <string name="onb_p6_chip_none" translatable="false">清空选择</string>
     <string name="onb_p6_cta" translatable="false">处理所选 %1$d 项权限</string>
     <string name="onb_p6_cta_zero" translatable="false">直接开始使用</string>
     <string name="onb_p6_cta_replay" translatable="false">完成介绍，返回设置</string>
     <string name="onb_p6_secondary" translatable="false">暂不开启，直接开始</string>
-    <string name="onb_p6_daily_title" translatable="false">日常使用</string>
-    <string name="onb_p6_daily_count" translatable="false">3 项 · 按需选择</string>
-    <string name="onb_p6_storage_title" translatable="false">文件与存储</string>
-    <string name="onb_p6_storage_count" translatable="false">2 项 · 用到时再开</string>
-    <string name="onb_p6_permission_notification" translatable="false">通知</string>
-    <string name="onb_p6_permission_notification_desc" translatable="false">显示 AI 回复、下载与后台任务状态</string>
-    <string name="onb_p6_permission_media" translatable="false">视频与音频</string>
-    <string name="onb_p6_permission_media_desc" translatable="false">读取视频与音频用于播放和处理；Android 14 起可仅授权部分视频</string>
-    <string name="onb_p6_permission_microphone" translatable="false">麦克风</string>
-    <string name="onb_p6_permission_microphone_desc" translatable="false">供语音输入、语音对话与录音工具使用</string>
-    <string name="onb_p6_permission_files" translatable="false">文件访问</string>
-    <string name="onb_p6_permission_files_desc" translatable="false">读写工作目录、下载与导入导出的文件</string>
-    <string name="onb_p6_permission_install" translatable="false">安装应用</string>
-    <string name="onb_p6_permission_install_desc" translatable="false">允许 Kiyori 发起 APK 安装，仍需在系统界面确认</string>
-    <string name="onb_p6_use_when_needed" translatable="false">使用时确认</string>
-    <string name="onb_p6_catalog_title" translatable="false">完整权限目录</string>
-    <string name="onb_p6_advanced_hint" translatable="false">展开查看全部权限及当前状态。与上方条目共用同一选择，无需重复勾选。</string>
+    <string name="onb_p6_catalog_title" translatable="false">按功能选择</string>
+    <string name="onb_p6_advanced_hint" translatable="false">展开分组查看用途和真实状态。勾选只表示本次选择，不代表已授权。</string>
 </resources>

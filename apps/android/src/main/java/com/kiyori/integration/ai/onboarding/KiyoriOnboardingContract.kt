@@ -205,3 +205,16 @@ internal fun orderKiyoriPermissionIdsForAuthorization(
             if (permissionId == KiyoriPermissionId.REMOVE_RESTRICTED_SETTINGS) 0 else 1
         },
     )
+
+// Android 12 及以下的影音读取由 legacy storage 条目投影；快捷选择不能漏掉旧系统。
+internal fun kiyoriNotificationAndMediaSelection(
+    snapshot: KiyoriPermissionSnapshot,
+    currentSelection: Set<KiyoriPermissionId> = emptySet(),
+): Set<KiyoriPermissionId> = sanitizeKiyoriPermissionSelection(
+    snapshot,
+    currentSelection + setOf(
+        KiyoriPermissionId.NOTIFICATIONS,
+        if (snapshot.status(KiyoriPermissionId.MEDIA) == KiyoriPermissionStatus.NOT_APPLICABLE)
+            KiyoriPermissionId.LEGACY_STORAGE else KiyoriPermissionId.MEDIA,
+    ),
+)
