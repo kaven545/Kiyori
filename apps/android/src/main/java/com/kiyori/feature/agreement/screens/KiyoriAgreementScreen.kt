@@ -2,22 +2,21 @@ package com.kiyori.feature.agreement.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -30,22 +29,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,19 +57,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
-import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.data.preferences.AgreementPreferences
+import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriScrollHandle
 import com.kiyori.ui.components.kiyoriIconColor
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 internal enum class KiyoriLegalDocument(
@@ -321,54 +328,49 @@ internal fun KiyoriLegalDocumentsScreen(
                 onBack = { selectedDocument = null },
             )
         } else {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-            ) {
-                AgreementDocumentTopBar(
-                    title = stringResource(R.string.kiyori_onboarding_legal_documents_title),
-                    onBack = onBack,
-                )
-                HorizontalDivider()
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 4.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.kiyori_onboarding_legal_documents_desc),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.kiyori_onboarding_agreement_version,
-                                AgreementPreferences.CURRENT_AGREEMENT_VERSION,
-                            ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    AgreementHighlights()
-                    LegalDocumentEntry(
-                        document = KiyoriLegalDocument.USER_AGREEMENT,
-                        onClick = {
-                            selectedDocument = KiyoriLegalDocument.USER_AGREEMENT
-                        },
-                    )
-                    LegalDocumentEntry(
-                        document = KiyoriLegalDocument.PRIVACY_POLICY,
-                        onClick = {
-                            selectedDocument = KiyoriLegalDocument.PRIVACY_POLICY
-                        },
-                    )
-                }
-            }
+            KiyoriCollapsingSettingsPage(
+                title = stringResource(R.string.kiyori_onboarding_legal_documents_title),
+                onBack = onBack,
+                body = {
+                    HorizontalDivider()
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.kiyori_onboarding_legal_documents_desc),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.kiyori_onboarding_agreement_version,
+                                    AgreementPreferences.CURRENT_AGREEMENT_VERSION,
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        AgreementHighlights()
+                        LegalDocumentEntry(
+                            document = KiyoriLegalDocument.USER_AGREEMENT,
+                            onClick = {
+                                selectedDocument = KiyoriLegalDocument.USER_AGREEMENT
+                            },
+                        )
+                        LegalDocumentEntry(
+                            document = KiyoriLegalDocument.PRIVACY_POLICY,
+                            onClick = {
+                                selectedDocument = KiyoriLegalDocument.PRIVACY_POLICY
+                            },
+                        )
+                    }
+                },
+            )
         }
     }
 }
@@ -379,170 +381,115 @@ internal fun KiyoriLegalDocumentScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-    ) {
-        KiyoriCollapsingSettingsPage(
-            title = stringResource(document.titleResId),
-            onBack = onBack,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-                        ),
-                    ),
-        ) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(document.summaryResId),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 21.sp,
-                    )
-                    AgreementVersionChip()
-                }
-            }
-            item {
-                KiyoriSettingsGroupSection(
-                    title = stringResource(R.string.kiyori_onboarding_legal_full_text),
-                    description =
-                        stringResource(R.string.kiyori_onboarding_legal_full_text_note),
-                ) {
-                    LegalDocumentBody(
-                        document = document,
-                        independentlyScrollable = false,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-    }
+    KiyoriAgreementDocumentScreen(document, onBack, modifier)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KiyoriAgreementDocumentScreen(
     document: KiyoriLegalDocument,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-    ) {
-        AgreementDocumentTopBar(
+    // 首启和设置复用一个正文与滚动 owner；切换文档/修订不能继承另一份正文的位置。
+    key(document.name, AgreementPreferences.CURRENT_AGREEMENT_VERSION) {
+        val raw = stringResource(document.contentResId, AgreementPreferences.CURRENT_AGREEMENT_VERSION)
+        val contentKey = document.contentResId to AgreementPreferences.CURRENT_AGREEMENT_VERSION
+        val sections = remember(contentKey, raw) { parseKiyoriLegalSections(raw) }
+        val requesters = remember(contentKey, sections.size) { sections.map { BringIntoViewRequester() } }
+        val scope = rememberCoroutineScope()
+        var showContents by rememberSaveable(document.name) { mutableStateOf(false) }
+        val scrollState = rememberScrollState()
+        // 两字动作随字体缩放扩宽，仍保留统一高度；大字体不能挤成两行或裁切。
+        val contentsActionWidth = maxOf(KiyoriTopBarGeometry.action.dp, (32f * LocalDensity.current.fontScale + 16f).dp)
+        // 拉链只更新真实 ScrollState；合并连续拖动，避免每个像素启动协程并在松手后积压。
+        val seeks = remember(contentKey) { Channel<Float>(Channel.CONFLATED) }
+        DisposableEffect(seeks) { onDispose { seeks.close() } }
+        LaunchedEffect(scrollState, seeks) {
+            for (fraction in seeks) scrollState.scrollTo(kiyoriLegalScrollTarget(fraction, scrollState.maxValue))
+        }
+        KiyoriCollapsingSettingsPage(
             title = stringResource(document.titleResId),
             onBack = onBack,
-        )
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = stringResource(document.summaryResId),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 20.sp,
-            )
-            Text(
-                text = stringResource(R.string.kiyori_onboarding_legal_full_text),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.kiyori_onboarding_legal_selectable_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 18.sp,
-            )
-        }
-        HorizontalDivider()
-        LegalDocumentBody(
-            document = document,
-            independentlyScrollable = true,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = modifier,
+            headerActionWidth = contentsActionWidth,
+            headerAction = {
+                TextButton(onClick = { showContents = true }, contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.width(contentsActionWidth).height(KiyoriTopBarGeometry.action.dp).semantics {
+                        stateDescription = if (showContents) "目录已打开" else "打开目录"
+                    }) {
+                    Text("目录", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                }
+            },
+            body = {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    SelectionContainer(Modifier.fillMaxSize().verticalScroll(scrollState)) {
+                        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 40.dp, top = 16.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                            sections.forEachIndexed { index, section ->
+                                Column(
+                                    Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        section.title,
+                                        // 目录定位标题；整章高于视口时请求整章可能被视为已在可见范围而不移动。
+                                        modifier = Modifier.bringIntoViewRequester(requesters[index]).semantics { heading() },
+                                        style = if (index == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(section.body, style = MaterialTheme.typography.bodyMedium,
+                                        lineHeight = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                }
+                            }
+                        }
+                    }
+                    if (scrollState.maxValue > 0) KiyoriScrollHandle(
+                        fraction = scrollState.value.toFloat() / scrollState.maxValue,
+                        onSeek = { seeks.trySend(it) },
+                        description = "正文阅读进度，拖动快速定位",
+                        modifier = Modifier.align(Alignment.CenterEnd).width(32.dp).fillMaxHeight(),
+                    )
+                }
+                if (showContents) ModalBottomSheet(onDismissRequest = { showContents = false }) {
+                    Text("目录", Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                        itemsIndexed(sections, key = { index, _ -> index }) { index, section ->
+                            Text(section.title, Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "定位章节") {
+                                showContents = false
+                                scope.launch { requesters[index].bringIntoView() }
+                            }.padding(horizontal = 20.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
         )
     }
 }
 
-@Composable
-private fun LegalDocumentBody(
-    document: KiyoriLegalDocument,
-    independentlyScrollable: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val raw = stringResource(document.contentResId, AgreementPreferences.CURRENT_AGREEMENT_VERSION)
-    val contentKey = document.contentResId to AgreementPreferences.CURRENT_AGREEMENT_VERSION
-    val sections = remember(contentKey, raw) { parseKiyoriLegalSections(raw) }
-    val requesters = remember(contentKey, sections.size) { sections.map { BringIntoViewRequester() } }
-    val scope = rememberCoroutineScope()
-    var showContents by rememberSaveable(document.name) { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
-    Column(
-        modifier = modifier.then(
-            if (independentlyScrollable) Modifier.verticalScroll(scrollState) else Modifier,
-        ).padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        Column(Modifier.fillMaxWidth().animateContentSize()) {
-            TextButton(onClick = { showContents = !showContents }) {
-                Text(if (showContents) "收起目录" else "浏览目录 · ${sections.size - 1} 个章节")
-            }
-            if (showContents) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sections.drop(1).forEachIndexed { index, section ->
-                        AssistChip(
-                            onClick = { scope.launch { requesters[index + 1].bringIntoView() } },
-                            label = { Text(section.title, style = MaterialTheme.typography.labelMedium) },
-                        )
-                    }
-                }
-            }
-        }
-        SelectionContainer {
-            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                sections.forEachIndexed { index, section ->
-                    Column(
-                        Modifier.fillMaxWidth().bringIntoViewRequester(requesters[index]),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            section.title,
-                            modifier = Modifier.semantics { heading() },
-                            style = if (index == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(section.body, style = MaterialTheme.typography.bodyMedium,
-                            lineHeight = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    }
-                }
-            }
-        }
-        Text("以上为当前完整中文正文 · 版本 ${AgreementPreferences.CURRENT_AGREEMENT_VERSION}",
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
+/** 按真实滚动范围定位；无可滚动正文时不产生越界值，非法进度保持首部。 */
+internal fun kiyoriLegalScrollTarget(fraction: Float, maxValue: Int): Int =
+    if (maxValue <= 0 || !fraction.isFinite()) 0
+    else (fraction.coerceIn(0f, 1f).toDouble() * maxValue).toInt().coerceIn(0, maxValue)
 
 internal data class KiyoriLegalSection(val title: String, val body: String)
 
 /** 只解析随包发布的受控正文，不渲染远程 HTML；标题和正文均保留供选择复制。 */
-internal fun parseKiyoriLegalSections(html: String): List<KiyoriLegalSection> =
-    Regex("<p><b>(.*?)</b><br>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
-        .findAll(html).map { match ->
-            KiyoriLegalSection(match.groupValues[1], match.groupValues[2].replace("<br>", "\n\n"))
-        }.toList().also { require(it.isNotEmpty()) { "Bundled legal document must contain sections" } }
+internal fun parseKiyoriLegalSections(html: String): List<KiyoriLegalSection> {
+    val paragraph = Regex("<p><b>(.*?)</b><br>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
+    // 受控格式有误就明确失败，不能只显示成功匹配的部分而漏掉法律正文。
+    require(paragraph.replace(html, "").isBlank()) { "Bundled legal document contains an unparsed section" }
+    return paragraph.findAll(html).map { match ->
+        KiyoriLegalSection(match.groupValues[1], match.groupValues[2].replace("<br>", "\n\n"))
+    }.toList().also { sections ->
+        require(sections.isNotEmpty() && sections.all { it.title.isNotBlank() && it.body.isNotBlank() }) {
+            "Bundled legal document must contain complete sections"
+        }
+    }
+}
 
 @Composable
 private fun AgreementHighlights() {
@@ -569,43 +516,6 @@ private fun AgreementHighlights() {
             }
             Text("这里是阅读提示，完整权利与责任以以下两份文档为准。",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun AgreementDocumentTopBar(
-    title: String,
-    onBack: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.kiyori_onboarding_back),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text =
-                    stringResource(
-                        R.string.kiyori_onboarding_agreement_version,
-                        AgreementPreferences.CURRENT_AGREEMENT_VERSION,
-                    ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

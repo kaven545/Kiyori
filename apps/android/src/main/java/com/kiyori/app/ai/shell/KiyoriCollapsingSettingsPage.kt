@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
@@ -106,6 +108,36 @@ internal fun calculateKiyoriSettingsHeaderTitleEndPadding(
         "headerActionWidth must be positive when an action is present"
     }
     return if (headerActionWidth == null) 16.dp else headerActionWidth + 16.dp
+}
+
+@Composable
+internal fun KiyoriCollapsingSettingsPage(
+    // 必选正文放在首位，避免原有尾随 LazyListScope lambda 调用匹配到此重载。
+    body: @Composable ColumnScope.() -> Unit,
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    headerAction: (@Composable () -> Unit)? = null,
+    headerActionWidth: Dp = KiyoriTopBarGeometry.action.dp,
+) {
+    // 连续正文自己持有 ScrollState；固定顶栏槽位不再嵌套设置 LazyColumn，避免双重滚动与定位冲突。
+    KiyoriSettingsTheme {
+        Column(
+            modifier.fillMaxSize().background(LocalKiyoriSettingsColors.current.pageBackground)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            KiyoriCollapsingSettingsHeader(
+                title = title,
+                onBack = onBack,
+                navigationIcon = KiyoriSettingsNavigationIcon.BACK,
+                headerAction = headerAction,
+                headerActionWidth = headerActionWidth,
+                statusBarHeight = 0.dp,
+                frame = calculateKiyoriSettingsHeaderFrame(1f),
+            )
+            body()
+        }
+    }
 }
 
 @Composable

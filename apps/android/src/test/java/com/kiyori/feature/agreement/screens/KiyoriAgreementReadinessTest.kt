@@ -1,8 +1,11 @@
 package com.kiyori.feature.agreement.screens
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import com.kiyori.data.preferences.AgreementPreferences
 
 class KiyoriAgreementReadinessTest {
     @Test
@@ -13,5 +16,80 @@ class KiyoriAgreementReadinessTest {
         assertTrue(
             canAcceptKiyoriAgreement(checked = true),
         )
+    }
+
+    @Test
+    fun `zipper seeks endpoints and rejects invalid input without overflow`() {
+        assertEquals(0, kiyoriLegalScrollTarget(-1f, 1000))
+        assertEquals(1000, kiyoriLegalScrollTarget(2f, 1000))
+        assertEquals(500, kiyoriLegalScrollTarget(.5f, 1000))
+        assertEquals(Int.MAX_VALUE, kiyoriLegalScrollTarget(1f, Int.MAX_VALUE))
+        assertEquals(0, kiyoriLegalScrollTarget(Float.NaN, 1000))
+        assertEquals(0, kiyoriLegalScrollTarget(Float.POSITIVE_INFINITY, 1000))
+        assertEquals(0, kiyoriLegalScrollTarget(.5f, 0))
+    }
+
+    @Test
+    fun `bundled documents parse every numbered section and retain all body paragraphs`() {
+        val resources = repositoryFile("apps/android/src/main/res/values/strings_legal_documents.xml").readText()
+        listOf("user_agreement" to 34, "privacy_policy" to 36).forEach { (kind, count) ->
+            val raw = resources.substringAfter("name=\"kiyori_onboarding_${kind}_content\"")
+                .substringAfter("<![CDATA[").substringBefore("]]>")
+            val sections = parseKiyoriLegalSections(raw)
+            assertEquals(count + 1, sections.size)
+            assertEquals((1..count).toList(), sections.drop(1).map { it.title.substringBefore('.').toInt() })
+            assertTrue(sections.all { it.body.isNotBlank() && '<' !in it.body && '>' !in it.body })
+            assertEquals(Regex("<p>").findAll(raw).count(), sections.size)
+            assertTrue(sections.first().body.contains("%1\$s"))
+            assertTrue(sections.drop(1).all { it.body.contains("\n\n") })
+        }
+        assertEquals("2026-10-10-r1", AgreementPreferences.CURRENT_AGREEMENT_VERSION)
+        assertTrue(resources.contains("系统备份"))
+        assertTrue(resources.contains("noBackupFilesDir"))
+        assertTrue(resources.contains("云嵌入"))
+        assertTrue(resources.contains("没有专用隐私邮箱"))
+        assertTrue(resources.contains("故意或重大过失"))
+    }
+
+    private fun repositoryFile(path: String): File {
+        var root: File? = File(checkNotNull(System.getProperty("user.dir"))).absoluteFile
+        while (root != null) {
+            val candidate = File(root, path)
+            if (candidate.isFile) return candidate
+            root = root.parentFile
+        }
+        error("Unable to locate $path")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `malformed bundled section cannot silently disappear from the document`() {
+        parseKiyoriLegalSections("<p><b>1. valid</b><br>body</p><p>lost body</p>")
+    }
+
+    @Test
+    fun `all legal entry points share a fixed header and one full text scroll owner`() {
+        val source = repositoryFile("apps/android/src/main/java/com/kiyori/feature/agreement/screens/KiyoriAgreementScreen.kt").readText()
+        val settingsEntry = source.substringAfter("internal fun KiyoriLegalDocumentScreen(")
+            .substringBefore("internal fun KiyoriAgreementDocumentScreen(")
+        assertTrue(settingsEntry.contains("KiyoriAgreementDocumentScreen(document, onBack, modifier)"))
+        val reader = source.substringAfter("internal fun KiyoriAgreementDocumentScreen(")
+            .substringBefore("internal fun kiyoriLegalScrollTarget")
+        assertTrue(reader.contains("KiyoriScrollHandle("))
+        assertTrue(reader.contains("Channel.CONFLATED"))
+        assertTrue(reader.contains("SelectionContainer"))
+        assertTrue(reader.contains("ModalBottomSheet"))
+        assertTrue(reader.contains("requesters[index].bringIntoView()"))
+        assertTrue(reader.contains("modifier = Modifier.bringIntoViewRequester(requesters[index]).semantics { heading() }"))
+        assertTrue(reader.contains("headerActionWidth = contentsActionWidth"))
+        assertFalse(reader.contains("document.summaryResId"))
+        assertFalse(reader.contains("AgreementVersionChip()"))
+        assertFalse(reader.contains("legal_full_text"))
+        assertTrue(reader.contains("KiyoriCollapsingSettingsPage("))
+        val header = repositoryFile("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriCollapsingSettingsPage.kt").readText()
+            .substringAfter("body: @Composable ColumnScope.() -> Unit,")
+            .substringBefore("listState: LazyListState = rememberLazyListState(),")
+        assertTrue(header.contains("KiyoriCollapsingSettingsHeader("))
+        assertTrue(header.contains("calculateKiyoriSettingsHeaderFrame(1f)"))
+        assertFalse(header.contains("CURRENT_AGREEMENT_VERSION"))
     }
 }

@@ -533,6 +533,7 @@
 
 | 文档 | 用途或标题 |
 | --- | --- |
+| [05_legal_documents_review.md](TODO/kiyori_onboarding_first_run/05_legal_documents_review.md) | 协议正文与模块数据风险核查 |
 | [index.md](TODO/kiyori_onboarding_first_run/index.md) | 首次安装启动体验重做 |
 
 ## docs/TODO/kiyori_product_shell

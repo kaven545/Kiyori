@@ -6020,7 +6020,9 @@ def check_kiyori_first_run_flow(
         "KiyoriLegalDocumentsScreen",
         "AgreementPreferences.CURRENT_AGREEMENT_VERSION",
         ".windowInsetsPadding(WindowInsets.safeDrawing)",
-        "R.string.kiyori_onboarding_legal_full_text",
+        "KiyoriCollapsingSettingsPage(",
+        "KiyoriScrollHandle(",
+        "ModalBottomSheet(",
     ):
         if token not in agreement_code:
             errors.append(
@@ -6135,6 +6137,11 @@ def check_kiyori_first_run_flow(
     agreement_text = (
         root / 'apps/android/src/main/res/values/strings.xml'
     ).read_text(encoding="utf-8")
+    legal_text_path = root / 'apps/android/src/main/res/values/strings_legal_documents.xml'
+    if not legal_text_path.is_file():
+        errors.append("ARCH037 bundled legal document resource is missing")
+        return
+    agreement_text += legal_text_path.read_text(encoding="utf-8")
     for token in (
         "kiyori_onboarding_user_agreement_content",
         "kiyori_onboarding_privacy_policy_content",
@@ -6155,7 +6162,6 @@ def check_kiyori_first_run_flow(
         "日常运行时权限",
         "Shizuku",
         "Root",
-        "kiyori_onboarding_legal_full_text",
         "系统文件选择器按次选择",
     ):
         if token not in agreement_text:

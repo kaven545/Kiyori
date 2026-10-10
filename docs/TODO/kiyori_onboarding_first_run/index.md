@@ -2,6 +2,17 @@
 
 > 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项面向未发布版本的首次安装流程；真实设备视觉与触摸验收仍需安装候选 APK 后完成。
 
+## 2026-10-10 法律正文页面与模块风险完善
+
+状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。
+
+- 目标：首启第五页与设置更多功能的两个正文页统一顶栏、右侧目录及文件管理器式进度拉链，删除正文前重复介绍；按真实模块完善用户协议和隐私政策。
+- 基线 `main / 9e8734bc53a34bc2b3ba406b5f2b422d78510016`；保留既有三份无关构建修改。阶段：入口与模块核对 → 官方法律及数据路径核查 → 共用阅读器/完整正文 → 定向回归、结构/架构/Debug核验 → 精确交付审查。
+- 用户协议 34 节、隐私政策 36 节；修订 `2026-10-10-r1`，旧记录重新确认。主体/邮箱暂缺如实说明，不虚构所有法律责任可免除或所有数据都离线/加密。
+- 范围、源码事实、模块风险矩阵、官方来源、回滚和发布前待核事项见[本轮正文审查](05_legal_documents_review.md)。设备视觉、目录、进度拖动、选择复制、大字体与TalkBack仍待验证，不改实际数据处理实现、设备或版本。
+- 最终定向 JVM：协议 5、设置 27、首启合同 28、权限 5、首启展示 14，共 79 项，失败/错误为 0；首启架构夹具 14 项通过，完整架构、正式准备及文档 571 文件/0 问题通过。固定正文槽位保留既有 Page 依赖，仅移除失效 GroupSection 依赖；重载歧义修正后最终回归成功。
+- 串行 Debug：`BUILD SUCCESSFUL in 1m 29s`，239 任务（23 执行、216 up-to-date）。实际 APK `build/android/app/outputs/apk/debug/app-debug.apk`，586805813 bytes，2026-10-10 15:04:50 +08:00，SHA-256 `29fcd2cdedae2c7eaa9c6a1b4ffa69025b96daeaac72ec9cecec60de79843df8`。包标识 `com.kiyori / 0.1.0 / 1 / arm64-v8a / minSdk 26 / targetSdk 36`；唯一 launcher、预期证书、V2 签名、70 个原生库与 ZIP/ELF 16 KB 对齐审计通过。报告 `work/legal-documents-apk-audit.json` 不提交。产物来自保留三份既有修改的当前工作区，不等同于候选提交单独重建；三份修改排除本轮提交。
+
 ## 2026-10-10 全选与工具箱分组样式追加优化
 
 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。

@@ -284,12 +284,12 @@ class KiyoriStartupExperienceSurfaceTest {
         assertTrue(agreementSource.contains("document.contentResId to"))
 
         val defaultStrings =
-            repositoryFile("apps/android/src/main/res/values/strings.xml").readText()
+            repositoryFile("apps/android/src/main/res/values/strings_legal_documents.xml").readText()
         val legalBodyBlock =
             defaultStrings
                 .substringAfter("kiyori_onboarding_user_agreement_content")
                 .substringBefore("kiyori_onboarding_legal_documents_title")
-        assertTrue(legalBodyBlock.countOccurrences("%1\$s") >= 4)
+        assertEquals(2, legalBodyBlock.countOccurrences("%1\$s"))
         assertFalse(
             legalBodyBlock.contains(
                 AgreementPreferences.CURRENT_AGREEMENT_VERSION,

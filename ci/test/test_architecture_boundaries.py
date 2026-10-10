@@ -6442,7 +6442,9 @@ class KiyoriPathsTest {
                 "KiyoriLegalDocumentsScreen\n"
                 "AgreementPreferences.CURRENT_AGREEMENT_VERSION\n"
                 ".windowInsetsPadding(WindowInsets.safeDrawing)\n"
-                "R.string.kiyori_onboarding_legal_full_text\n"
+                "KiyoriCollapsingSettingsPage(\n"
+                "KiyoriScrollHandle(\n"
+                "ModalBottomSheet(\n"
             ),
             KIYORI_FIRST_RUN_CONTRACT_TEST_PATH: (
                 "KiyoriOnboardingStep resolveInitialKiyoriOnboardingStep "
@@ -6510,11 +6512,13 @@ class KiyoriPathsTest {
                 "集成 Operit AI\n"
                 "kiyori_onboarding_permissions_authorize_and_enter\n"
                 "日常运行时权限\n"
-                "kiyori_onboarding_legal_full_text\n"
                 "系统文件选择器按次选择\n"
                 "Shizuku\nRoot\n"
             ),
         }
+        files['apps/android/src/main/res/values/strings_legal_documents.xml'] = (
+            "kiyori_onboarding_user_agreement_content\nkiyori_onboarding_privacy_policy_content\n"
+        )
         current_keys = (
             "onb_p1_headline", "onb_p2_headline", "onb_p3_headline", "onb_p4_headline",
             "onb_p6_cta", "onb_p6_chip_none", "onb_card_adblock_title",

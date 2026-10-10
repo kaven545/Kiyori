@@ -1556,7 +1556,7 @@ class KiyoriSettingsPagesTest {
         assertTrue(legalDocumentsSource.contains("KiyoriCollapsingSettingsPage("))
         assertTrue(
             legalDocumentsSource.contains(
-                "R.string.kiyori_onboarding_legal_full_text",
+                "KiyoriScrollHandle(",
             ),
         )
 

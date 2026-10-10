@@ -1660,12 +1660,6 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-agreement",
-      "path": "apps/android/src/main/java/com/kiyori/feature/agreement/screens/KiyoriAgreementScreen.kt",
-      "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
-      "count": 1
-    },
-    {
       "owner": "operit-ui--com-kiyori-feature-assistant",
       "path": "apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarConfigSection.kt",
       "import": "com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP",
