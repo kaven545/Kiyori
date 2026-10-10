@@ -62,7 +62,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.shell.KiyoriCollapsingSettingsPage
@@ -424,7 +427,7 @@ internal fun KiyoriAgreementDocumentScreen(
             body = {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     SelectionContainer(Modifier.fillMaxSize().verticalScroll(scrollState)) {
-                        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 40.dp, top = 16.dp, bottom = 24.dp),
+                        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(22.dp)) {
                             sections.forEachIndexed { index, section ->
                                 Column(
@@ -439,7 +442,12 @@ internal fun KiyoriAgreementDocumentScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Text(section.body, style = MaterialTheme.typography.bodyMedium,
+                                    // 排版属性作用于每个段落；不往正文插入空格，复制时保留原始文字。
+                                    Text(section.body,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textIndent = TextIndent(firstLine = 2.em, restLine = 0.em),
+                                        ),
+                                        textAlign = TextAlign.Justify,
                                         lineHeight = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                 }

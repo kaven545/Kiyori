@@ -2,6 +2,13 @@
 
 > 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项面向未发布版本的首次安装流程；真实设备视觉与触摸验收仍需安装候选 APK 后完成。
 
+## 2026-10-10 协议正文段落排版追加调整
+
+- 基线 `main / 8cfef54611c819b8c72817c7bc35581c5e8cdf7f`；继续保留三份既有无关修改。
+- 用户协议与隐私政策共用阅读器：每个正文段落首行缩进 `2.em`、其余行零缩进及两端对齐；左右边距均为 20dp，取消右侧拉链专用留白，拖柄靠边覆盖显示。缩进不通过插入空格实现，复制保留原文；标题、目录、正文内容、协议修订和应用版本保持原合同。
+- 验证：差异审查、正式准备及文档检查（571 文件、0 问题）通过；串行 Debug `BUILD SUCCESSFUL in 1m 40s`，239 任务（27 执行、212 up-to-date）。实包身份、唯一 launcher、预期证书、V2 签名、70 原生库及 ZIP/ELF 16 KB 对齐核验通过。不新增镜像式测试、不重复无关 JVM 或完整架构，不操作设备。设备实际排版、缩放和拖柄覆盖位置保持 `verification_pending`。
+- 最新 APK：`build/android/app/outputs/apk/debug/app-debug.apk`，586805813 bytes，2026-10-10 15:42:37 +08:00，SHA-256 `c2cdf1901e9b5fa9b9a4ebc0873a6c550779fc1e21e156494c4a87a63d01f060`；报告 `work/legal-typography-apk-audit.json` 不提交。产物来自保留三份既有修改的当前工作区，提交只包含本轮排版与文档差异。
+
 ## 2026-10-10 法律正文页面与模块风险完善
 
 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。
