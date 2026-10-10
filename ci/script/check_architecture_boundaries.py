@@ -6022,7 +6022,7 @@ def check_kiyori_first_run_flow(
         ".windowInsetsPadding(WindowInsets.safeDrawing)",
         "KiyoriCollapsingSettingsPage(",
         "KiyoriScrollHandle(",
-        "ModalBottomSheet(",
+        "KiyoriModalBottomDrawer(",
     ):
         if token not in agreement_code:
             errors.append(

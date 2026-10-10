@@ -34,8 +34,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -72,6 +70,8 @@ import com.kiyori.data.preferences.AgreementPreferences
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriScrollHandle
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -384,7 +384,6 @@ internal fun KiyoriLegalDocumentScreen(
     KiyoriAgreementDocumentScreen(document, onBack, modifier)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KiyoriAgreementDocumentScreen(
     document: KiyoriLegalDocument,
@@ -399,6 +398,7 @@ internal fun KiyoriAgreementDocumentScreen(
         val requesters = remember(contentKey, sections.size) { sections.map { BringIntoViewRequester() } }
         val scope = rememberCoroutineScope()
         var showContents by rememberSaveable(document.name) { mutableStateOf(false) }
+        var pendingSection by remember(contentKey) { mutableStateOf<Int?>(null) }
         val scrollState = rememberScrollState()
         // 两字动作随字体缩放扩宽，仍保留统一高度；大字体不能挤成两行或裁切。
         val contentsActionWidth = maxOf(KiyoriTopBarGeometry.action.dp, (32f * LocalDensity.current.fontScale + 16f).dp)
@@ -453,15 +453,22 @@ internal fun KiyoriAgreementDocumentScreen(
                         modifier = Modifier.align(Alignment.CenterEnd).width(32.dp).fillMaxHeight(),
                     )
                 }
-                if (showContents) ModalBottomSheet(onDismissRequest = { showContents = false }) {
-                    Text("目录", Modifier.padding(horizontal = 20.dp, vertical = 12.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                        itemsIndexed(sections, key = { index, _ -> index }) { index, section ->
-                            Text(section.title, Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "定位章节") {
-                                showContents = false
-                                scope.launch { requesters[index].bringIntoView() }
-                            }.padding(horizontal = 20.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
+                if (showContents) KiyoriModalBottomDrawer(onDismissRequest = {
+                    showContents = false
+                    // 与浏览器共用三态抽屉：退场动画结束再卸载和定位，Back 不穿透正文宿主。
+                    pendingSection?.let { index -> scope.launch { requesters[index].bringIntoView() } }
+                    pendingSection = null
+                }) { dismissDrawer ->
+                    KiyoriDrawerScaffold(title = "目录", onClose = dismissDrawer, scrollableContent = false) {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                            itemsIndexed(sections, key = { index, _ -> index }) { index, section ->
+                                Text(section.title, Modifier.fillMaxWidth().clickable(
+                                    enabled = pendingSection == null, role = Role.Button, onClickLabel = "定位章节",
+                                ) {
+                                    pendingSection = index
+                                    dismissDrawer()
+                                }.padding(horizontal = 20.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
                 }

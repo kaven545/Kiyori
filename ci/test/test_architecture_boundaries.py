@@ -6444,7 +6444,7 @@ class KiyoriPathsTest {
                 ".windowInsetsPadding(WindowInsets.safeDrawing)\n"
                 "KiyoriCollapsingSettingsPage(\n"
                 "KiyoriScrollHandle(\n"
-                "ModalBottomSheet(\n"
+                "KiyoriModalBottomDrawer(\n"
             ),
             KIYORI_FIRST_RUN_CONTRACT_TEST_PATH: (
                 "KiyoriOnboardingStep resolveInitialKiyoriOnboardingStep "
