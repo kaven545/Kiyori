@@ -51,7 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Apps
@@ -743,13 +743,11 @@ internal fun KiyoriOnboardingScreen(
                                             persistSelection(emptySet())
                                         }
                                     },
-                                    onSelectRecommended = {
+                                    onSelectAll = {
                                         if (!authorizationActive && !navigationBusy &&
                                             currentStep == KiyoriOnboardingStep.PERMISSIONS
                                         ) {
-                                            selectedPermissionIds =
-                                                kiyoriNotificationAndMediaSelection(
-                                                    permissionSnapshot, selectedPermissionIds)
+                                            selectedPermissionIds = permissionSnapshot.selectable.toSet()
                                             persistSelection(selectedPermissionIds)
                                         }
                                     },
@@ -1811,7 +1809,7 @@ private fun KiyoriPermissionAuthorizationPage(
     onFinish: () -> Unit,
     onTogglePermission: (KiyoriPermissionId) -> Unit,
     onClearSelection: () -> Unit,
-    onSelectRecommended: () -> Unit,
+    onSelectAll: () -> Unit,
     onAuthorize: () -> Unit,
 ) {
     val palette = currentKiyoriOnboardingColors()
@@ -1851,12 +1849,11 @@ private fun KiyoriPermissionAuthorizationPage(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OnboardingChoiceChip(
-                            text = stringResource(R.string.onb_p6_chip_recommend),
+                            text = stringResource(R.string.onb_p6_chip_all),
                             emphasized = true,
                             enabled = !authorizationActive && navigationEnabled &&
-                                kiyoriNotificationAndMediaSelection(snapshot, selectedPermissionIds)
-                                    .any { it !in selectedPermissionIds },
-                            onClick = onSelectRecommended,
+                                snapshot.selectable.any { it !in selectedPermissionIds },
+                            onClick = onSelectAll,
                         )
                         OnboardingChoiceChip(
                             text = stringResource(R.string.onb_p6_chip_none),
@@ -1993,7 +1990,7 @@ private fun OnboardingChoiceChip(
         colors = ButtonDefaults.textButtonColors(
             contentColor = if (emphasized) palette.primary else palette.onSurfaceVariant),
     ) {
-        Icon(if (emphasized) Icons.Default.AddCircleOutline else Icons.Default.Clear,
+        Icon(if (emphasized) Icons.Default.DoneAll else Icons.Default.Clear,
             null, Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))
         Text(

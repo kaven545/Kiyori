@@ -6426,6 +6426,11 @@ class KiyoriPathsTest {
                 "permissionSnapshot.canSelect(permissionId)\n"
                 "persistSelection(selectedPermissionIds)\n"
                 "} }\n"
+                "onSelectAll = { if (!authorizationActive && !navigationBusy &&\n"
+                "currentStep == KiyoriOnboardingStep.PERMISSIONS) {\n"
+                "selectedPermissionIds = permissionSnapshot.selectable.toSet()\n"
+                "persistSelection(selectedPermissionIds)\n"
+                "} }\n"
                 "maxLines = 1\n"
             ),
             KIYORI_FIRST_RUN_AGREEMENT_PATH: (
@@ -6748,6 +6753,35 @@ class KiyoriPathsTest {
             errors: list[str] = []
             check_kiyori_first_run_flow(root, errors)
             self.assertTrue(any("while authorization is inactive" in error for error in errors))
+
+    def test_kiyori_first_run_flow_rejects_unbounded_select_all(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_kiyori_first_run_layout(root)
+            screen = root / KIYORI_FIRST_RUN_SCREEN_PATH
+            screen.write_text(
+                screen.read_text(encoding="utf-8").replace(
+                    "permissionSnapshot.selectable.toSet()", "KiyoriPermissionId.entries.toSet()"
+                ), encoding="utf-8",
+            )
+            errors: list[str] = []
+            check_kiyori_first_run_flow(root, errors)
+            self.assertTrue(any("select all must persist only actionable permissions" in error for error in errors))
+
+    def test_kiyori_first_run_flow_rejects_authorization_from_select_all(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_kiyori_first_run_layout(root)
+            screen = root / KIYORI_FIRST_RUN_SCREEN_PATH
+            screen.write_text(
+                screen.read_text(encoding="utf-8").replace(
+                    "selectedPermissionIds = permissionSnapshot.selectable.toSet()",
+                    "selectedPermissionIds = permissionSnapshot.selectable.toSet()\nstartAuthorization()",
+                ), encoding="utf-8",
+            )
+            errors: list[str] = []
+            check_kiyori_first_run_flow(root, errors)
+            self.assertTrue(any("selecting all must not start authorization" in error for error in errors))
 
     def test_kiyori_first_run_flow_rejects_progress_from_a_fixed_step(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -3,6 +3,11 @@ package com.kiyori.integration.ai.onboarding
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,7 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -126,18 +133,21 @@ internal fun KiyoriPermissionItem(
         color = if (selected == true && selectable) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerLow) {
         val details: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(metadata.title(context), fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(metadata.description(context), fontSize = 12.sp, lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(if (permissionId == KiyoriPermissionId.REMOVE_RESTRICTED_SETTINGS &&
-                        status == KiyoriPermissionStatus.ON_DEMAND) "遇到拦截时处理" else kiyoriPermissionStatusLabel(status),
-                        fontSize = 11.sp, lineHeight = 16.sp, color = statusColors.icon)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top) {
+                com.kiyori.ui.components.KiyoriFolderIcon(metadata.icon, null,
+                    Modifier.padding(top = 2.dp).size(22.dp), tint = metadata.tone.resolveColors().icon)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(metadata.title(context), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(metadata.description(context), fontSize = 12.sp, lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (selected == true && selectable) {
                         Text(if (status == KiyoriPermissionStatus.PARTIAL) "已选 · 等待补充授权" else "已选 · 尚未授权",
                             fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Text(if (permissionId == KiyoriPermissionId.REMOVE_RESTRICTED_SETTINGS &&
+                            status == KiyoriPermissionStatus.ON_DEMAND) "遇到拦截时处理" else kiyoriPermissionStatusLabel(status),
+                            fontSize = 11.sp, lineHeight = 16.sp, color = statusColors.icon)
                     }
                 }
             }
@@ -146,16 +156,16 @@ internal fun KiyoriPermissionItem(
             if (selected != null && selectable) {
                 Checkbox(checked = selected, onCheckedChange = null, enabled = enabled)
             } else if (selected == null && actionLabel != null) {
-                Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onClick, enabled = enabled && !active,
                         modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(if (active) "处理中…" else actionLabel, fontSize = 12.sp)
                     }
                     if (onManageRuntime != null && resolveKiyoriPermissionAction(permissionId, status) ==
                         KiyoriPermissionActionKind.REQUEST_RUNTIME) {
-                        TextButton(onClick = onManageRuntime, enabled = enabled && !active,
-                            modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("系统管理", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = onManageRuntime, enabled = enabled && !active) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "系统管理",
+                                modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -167,13 +177,13 @@ internal fun KiyoriPermissionItem(
             if (selected == null && (maxWidth < 280.dp || fontScale > 1.3f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     details()
-                    controls()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { controls() }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) { details() }
-                    Column(Modifier.widthIn(max = 112.dp)) { controls() }
+                    Column(Modifier.widthIn(max = 140.dp)) { controls() }
                 }
             }
         }
@@ -198,41 +208,33 @@ internal fun KiyoriPermissionDisclosure(
         modifier = modifier.fillMaxWidth().animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Surface(
-            onClick = { expanded = !expanded },
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth().semantics {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
                 heading()
-                stateDescription = if (expanded) "已展开" else "已折叠"
-            },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(group.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(group.description, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp)
-                    Text(
-                        buildString {
-                            append("${group.permissionIds.size} 项")
-                            snapshot?.let { facts ->
-                                val granted = group.permissionIds.count { facts.status(it) == KiyoriPermissionStatus.GRANTED }
-                                val optional = group.permissionIds.count(facts::canSelect)
-                                if (granted > 0) append(" · $granted 项已授权")
-                                if (optional > 0) append(" · $optional 项可选")
-                            }
-                            if (selectedCount > 0) append(" · 已选 $selectedCount 项")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                stateDescription = buildString {
+                    append(if (expanded) "已展开" else "已折叠")
+                    append("，${group.permissionIds.size} 项")
+                    snapshot?.let { append("，${group.permissionIds.count(it::canSelect)} 项可选") }
+                    if (selectedCount > 0) append("，已选 $selectedCount 项")
                 }
-                Icon(Icons.Default.ExpandMore, null, Modifier.size(24.dp).rotate(angle))
+            }.clickable(role = Role.Button, onClickLabel = if (expanded) "折叠分组" else "展开分组") {
+                expanded = !expanded
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(3.dp).height(18.dp).background(MaterialTheme.colorScheme.primary))
+            FlowRow(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(group.title, style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold)
+                Text(if (selectedCount > 0) "${group.permissionIds.size} · 已选 $selectedCount"
+                    else "${group.permissionIds.size}", style = MaterialTheme.typography.labelMedium,
+                    color = if (selectedCount > 0) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Icon(Icons.Default.ExpandMore, null, Modifier.padding(horizontal = 12.dp).size(20.dp).rotate(angle),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (expanded) content()
     }

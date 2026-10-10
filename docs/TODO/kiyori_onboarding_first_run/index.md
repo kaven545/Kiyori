@@ -2,6 +2,19 @@
 
 > 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项面向未发布版本的首次安装流程；真实设备视觉与触摸验收仍需安装候选 APK 后完成。
 
+## 2026-10-10 全选与工具箱分组样式追加优化
+
+状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。
+
+- 基线：`main / d0cbdd9b70b2320dacfdd53c8937ca39a69bd2a5`；既有跨平台 TODO、BUILDING 与 mmd 三份修改继续保留并排除交付。
+- 用户确认参考工具箱标题样式，保留五类权限用途及 23 项成员。分组改成细色条、名称、数量/已选提示与箭头，删除可见介绍段落；子项恢复 22dp 语义色图标，说明精简并保留短信、通知内容、文件修改和 Root 等能力边界。
+- 首启快捷操作改为“全选 / 清空”，全选来自 `snapshot.selectable`，排除已授权、不适用和按次确认项，授权及导航忙时锁定；仅底部授权按钮发起请求。首次通知/媒体默认选择与旧系统兼容保持原合同。
+- 管理页运行时条目的系统管理入口改为独立设置图标，与请求按钮同行；大字体/窄屏动作放下方。已选状态只显示一条合并提示，避免重复状态撑高。
+- 验证计划：状态集合 JVM 回归、全选范围与无授权副作用的架构夹具、完整架构/文档检查、串行 Debug 及实包审计；明暗、大字体、TalkBack 和 OEM 授权现场保持 `verification_pending`。不改权限执行器、Manifest、数据格式、依赖或版本；本轮差异可单独回滚。
+- 本轮结果：定向 JVM 74 项，0 失败/错误/跳过；首启架构夹具 14 项通过；完整架构 `PASS (phase=m03)`、正式准备 `PASS`，文档 570 文件 0 问题，差异空白检查通过。更新旧“禁止全选”检查为可处理集合、空闲锁定、持久化和不得发起授权的实际合同，并新增负向夹具。
+- 最终串行 Debug：`BUILD SUCCESSFUL in 1m 5s`，239 任务（23 执行、216 up-to-date）。APK：`build/android/app/outputs/apk/debug/app-debug.apk`，586769449 bytes，2026-10-10 13:57:55 +08:00，SHA-256 `c0eb71ecc6a0b4662c88a9b2b37df84e8ff9821784155745998b7a1d506d5840`。实包审计在激活锁定工具链后通过：`com.kiyori / 0.1.0 / 1 / arm64-v8a / minSdk 26 / targetSdk 36`，唯一 launcher、V2 签名、70 个原生库及 ZIP/ELF 16 KB 对齐验证通过；报告 `work/permissions-select-all-apk-audit.json` 不提交。
+- 本轮交付允许清单为 12 个权限源码、资源、回归/边界检查和对应文档文件；既有三份构建修改、日记、APK、审计产物及子模块不纳入。未安装或操作设备，自动验证与实包检查不代表视觉/触摸验收。
+
 ## 2026-10-10 权限引导与管理统一优化
 
 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。

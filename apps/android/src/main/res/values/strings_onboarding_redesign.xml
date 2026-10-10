@@ -114,12 +114,12 @@
     <string name="onb_p6_headline" translatable="false">用到哪一项，再开哪一项</string>
     <string name="onb_p6_lede" translatable="false">选择需要的功能，或直接开始使用。以后可在「设置 → 更多功能 → 权限管理」调整。</string>
     <string name="onb_p6_summary" translatable="false">已选 %1$d 项，点击底部按钮才会请求授权。</string>
-    <string name="onb_p6_chip_recommend" translatable="false">选择通知与媒体</string>
-    <string name="onb_p6_chip_none" translatable="false">清空选择</string>
+    <string name="onb_p6_chip_all" translatable="false">全选</string>
+    <string name="onb_p6_chip_none" translatable="false">清空</string>
     <string name="onb_p6_cta" translatable="false">处理所选 %1$d 项权限</string>
     <string name="onb_p6_cta_zero" translatable="false">直接开始使用</string>
     <string name="onb_p6_cta_replay" translatable="false">完成介绍，返回设置</string>
     <string name="onb_p6_secondary" translatable="false">暂不开启，直接开始</string>
     <string name="onb_p6_catalog_title" translatable="false">按功能选择</string>
-    <string name="onb_p6_advanced_hint" translatable="false">展开分组查看用途和真实状态。勾选只表示本次选择，不代表已授权。</string>
+    <string name="onb_p6_advanced_hint" translatable="false">全选仅勾选当前可处理项。勾选只表示本次选择，不代表已授权。</string>
 </resources>

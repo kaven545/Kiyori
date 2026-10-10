@@ -442,6 +442,21 @@ class KiyoriOnboardingContractTest {
     }
 
     @Test
+    fun `select all excludes ready and per use permissions but includes partial and setup`() {
+        val statuses = KiyoriPermissionId.entries.associateWith { KiyoriPermissionStatus.GRANTED }.toMutableMap()
+        statuses[KiyoriPermissionId.MEDIA] = KiyoriPermissionStatus.PARTIAL
+        statuses[KiyoriPermissionId.CAMERA] = KiyoriPermissionStatus.NOT_GRANTED
+        statuses[KiyoriPermissionId.SHIZUKU] = KiyoriPermissionStatus.REQUIRES_SETUP
+        statuses[KiyoriPermissionId.LEGACY_STORAGE] = KiyoriPermissionStatus.NOT_APPLICABLE
+        statuses[KiyoriPermissionId.SCREEN_CAPTURE] = KiyoriPermissionStatus.ON_DEMAND
+        val snapshot = KiyoriPermissionSnapshot(statuses)
+        assertEquals(setOf(KiyoriPermissionId.MEDIA, KiyoriPermissionId.CAMERA, KiyoriPermissionId.SHIZUKU),
+            snapshot.selectable.toSet())
+        assertEquals(emptySet<KiyoriPermissionId>(),
+            KiyoriPermissionSnapshot(statuses.mapValues { KiyoriPermissionStatus.GRANTED }).selectable.toSet())
+    }
+
+    @Test
     fun `permission summary partitions all statuses without counting partial grants as ready`() {
         val snapshot = KiyoriPermissionSnapshot(KiyoriPermissionId.entries.associateWith {
             KiyoriPermissionStatus.entries[it.ordinal % KiyoriPermissionStatus.entries.size]

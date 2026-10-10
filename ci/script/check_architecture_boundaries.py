@@ -5984,9 +5984,19 @@ def check_kiyori_first_run_flow(
     ):
         if token not in progress_header:
             errors.append(f"ARCH037 onboarding progress must use the current step: {token}")
-    # 全选已移除；检查真实的逐项授权边界，不能靠注释保留旧合同。
-    if "onSelectAll" in screen_code:
-        errors.append("ARCH037 global permission selection must not be restored")
+    # 全选仅保存当前可处理项的选择，不能把目录枚举或点击选择当成发起授权。
+    all_selection = source_braced_block(screen_code, r"\bonSelectAll\s*=")
+    compact_all_selection = re.sub(r"\s+", "", all_selection)
+    for token in (
+        "!authorizationActive", "!navigationBusy",
+        "currentStep==KiyoriOnboardingStep.PERMISSIONS",
+        "selectedPermissionIds=permissionSnapshot.selectable.toSet()",
+        "persistSelection(selectedPermissionIds)",
+    ):
+        if token not in compact_all_selection:
+            errors.append(f"ARCH037 select all must persist only actionable permissions while idle: {token}")
+    if re.search(r"\b(?:startAuthorization|beginAuthorization|requestPermission|onAuthorize)\s*\(", all_selection):
+        errors.append("ARCH037 selecting all must not start authorization")
     selection = source_braced_block(screen_code, r"\bonTogglePermission\s*=")
     compact_selection = re.sub(r"\s+", "", selection)
     for token in (

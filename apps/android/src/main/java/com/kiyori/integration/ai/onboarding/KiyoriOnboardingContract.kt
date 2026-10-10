@@ -206,7 +206,7 @@ internal fun orderKiyoriPermissionIdsForAuthorization(
         },
     )
 
-// Android 12 及以下的影音读取由 legacy storage 条目投影；快捷选择不能漏掉旧系统。
+// 首次默认选择兼容旧系统：Android 12 及以下的影音读取由 legacy storage 条目投影。
 internal fun kiyoriNotificationAndMediaSelection(
     snapshot: KiyoriPermissionSnapshot,
     currentSelection: Set<KiyoriPermissionId> = emptySet(),

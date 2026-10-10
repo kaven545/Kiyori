@@ -134,9 +134,9 @@ class KiyoriStartupExperienceSurfaceTest {
 
         assertTrue(permissionPageBlock.contains("kiyoriPermissionGroups.forEach"))
         assertTrue(permissionPageBlock.contains("group.permissionIds.forEach"))
-        assertFalse(permissionPageBlock.contains("onSelectAll"))
+        assertTrue(permissionPageBlock.contains("onSelectAll"))
         assertFalse(permissionPageBlock.contains("PermissionOverviewMetric"))
-        assertTrue(permissionPageBlock.contains("onSelectRecommended"))
+        assertTrue(permissionPageBlock.contains("snapshot.selectable.any { it !in selectedPermissionIds }"))
         assertTrue(permissionPageBlock.contains("R.string.onb_p6_summary"))
         assertTrue(permissionPageBlock.contains("autoExpandWhenSelected = false"))
         assertTrue(permissionPageBlock.contains("onClearSelection"))
