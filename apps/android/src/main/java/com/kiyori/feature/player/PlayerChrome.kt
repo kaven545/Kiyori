@@ -102,7 +102,7 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
         chapterAtPosition(chapters, position), Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp))
     PlayerBottomBarContainer(Modifier.align(Alignment.BottomCenter).then(modifier),
         horizontalPadding = if (!isPortrait && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 340) 60.dp else 12.dp) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = PlayerControlGeometry.timeRow.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${formatPlayerTime(position)} / ${formatPlayerTime(duration)}", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             Text(chapterAtPosition(chapters, position)?.title.orEmpty(), Modifier.weight(1f), color = Color.White.copy(alpha = 0.72f),
@@ -116,15 +116,15 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
         }
         LegacySeekBar(position, duration, chapters, { draft = it }, { target -> session.seekTo(target); draft = null; session.clearSeekPreview() },
             { draft = null; session.clearSeekPreview() }, { onSeekInteractionChanged(true); onInteraction() },
-            { onSeekInteractionChanged(false); onInteraction() }, Modifier.fillMaxWidth().height(24.dp), bufferedRange = playerBufferedFractionRange(state))
+            { onSeekInteractionChanged(false); onInteraction() }, Modifier.fillMaxWidth().height(PlayerControlGeometry.seekRow.dp), bufferedRange = playerBufferedFractionRange(state))
         PlayerNineControlRow(listOf(
             { Anime4KTextControl(state.anime4KMode, { onInteraction(); onPanel(PlayerPanel.ANIME4K) }) },
             { PlayerDanmakuButton(settings.danmaku.enabled) { onInteraction(); onPanel(PlayerPanel.DANMAKU) } },
             { PlayerChromeButton(Icons.Rounded.SkipPrevious, "上一集", background = false, iconSize = 22.dp, enabled = state.hasPreviousQueueItem) { onInteraction(); session.playPrevious() } },
-            { PlayerChromeButton(Icons.Rounded.FastRewind, "后退 ${settings.seekStepSeconds} 秒", background = false, iconSize = 28.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekBackward() } },
-            { PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon, if (state.paused) "播放" else "暂停", background = false, iconSize = 36.dp,
+            { PlayerChromeButton(Icons.Rounded.FastRewind, "后退 ${settings.seekStepSeconds} 秒", background = false, iconSize = PlayerControlGeometry.seekIcon.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekBackward() } },
+            { PlayerChromeButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon, if (state.paused) "播放" else "暂停", background = false, iconSize = PlayerControlGeometry.playIcon.dp,
                 tint = Color.White) { onInteraction(); session.togglePause() } },
-            { PlayerChromeButton(Icons.Rounded.FastForward, "前进 ${settings.seekStepSeconds} 秒", background = false, iconSize = 28.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekForward() } },
+            { PlayerChromeButton(Icons.Rounded.FastForward, "前进 ${settings.seekStepSeconds} 秒", background = false, iconSize = PlayerControlGeometry.seekIcon.dp, enabled = duration > 0 && !state.loading) { onInteraction(); session.seekForward() } },
             { PlayerChromeButton(Icons.Rounded.SkipNext, "下一集", background = false, iconSize = 22.dp, enabled = state.hasNextQueueItem) { onInteraction(); session.playNext() } },
             { PlayerSpeedControl(state.speed) { onInteraction(); onPanel(PlayerPanel.SPEED) } },
             { PlayerChromeButton(Icons.Outlined.ScreenRotation, if (settings.followGravityRotation) "自动旋转已开启" else "旋转", settings.controls.buttonBackground, enabled = !settings.followGravityRotation) { onInteraction(); onRotate() } },
@@ -143,8 +143,20 @@ internal fun PlayerBottomBarContainer(modifier: Modifier = Modifier, horizontalP
 /** 横排有独立高度，任何菜单内部的 fillMaxSize 都不得反向撑高底栏。 */
 @Composable
 internal fun PlayerTransportRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    Row(modifier.fillMaxWidth().height(PlayerControlGeometry.transportRow.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
+
+/** 全屏与小窗共用控制层规格；小窗只投影一个比例，不维护独立的尺寸断点。 */
+internal object PlayerControlGeometry {
+    const val timeRow = 28f
+    const val seekRow = 24f
+    const val transportRow = 48f
+    const val playIcon = 36f
+    const val seekIcon = 28f
+}
+
+internal fun playerFloatingControlScale(widthDp: Float, heightDp: Float): Float =
+    minOf(widthDp / 360f, heightDp / 202.5f)
 
 /** 每项拥有独立且不相交的槽位，窄竖屏仍完整显示九项，子项不能挤走后面的控件。 */
 @Composable

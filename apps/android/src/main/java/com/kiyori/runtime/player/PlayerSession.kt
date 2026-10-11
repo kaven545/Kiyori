@@ -1574,16 +1574,18 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     fun seekBackward() {
-        seekTo(_state.value.positionSeconds - settingsStore.current.seekStepSeconds)
+        seekBy(-settingsStore.current.seekStepSeconds)
     }
 
     fun seekForward() {
-        seekTo(_state.value.positionSeconds + settingsStore.current.seekStepSeconds)
+        seekBy(settingsStore.current.seekStepSeconds)
     }
 
     fun seekBy(seconds: Int) {
         requireMainThread()
-        seekTo(_state.value.positionSeconds + seconds)
+        // 相对快退在片头会产生负值；绝对seek入口仍拒绝非法目标，相对入口先夹紧。
+        val position = _state.value.positionSeconds
+        if (position.isFinite()) seekTo((position + seconds).coerceAtLeast(0.0))
     }
 
     fun setSpeed(speed: Double) {

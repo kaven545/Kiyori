@@ -226,6 +226,7 @@ class PlayerChromeLayoutTest {
             }
             inspect(view, frame)
             if (name.startsWith("floating-")) {
+                val scale = playerFloatingControlScale(width.toFloat(), height.toFloat())
                 val buttons = mutableListOf<Rect>()
                 val progress = mutableListOf<Rect>()
                 val labels = mutableMapOf<String, Rect>()
@@ -243,7 +244,7 @@ class PlayerChromeLayoutTest {
                 collectButtons((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
                 assertTrue("必须保留关闭和恢复入口", buttons.size >= 2)
                 buttons.forEach { bounds ->
-                    assertTrue("热区被裁切 $name $bounds", bounds.width >= 47.9f && bounds.height >= (if (height < 144) 31.9f else 47.9f) &&
+                    assertTrue("热区被裁切 $name $bounds", bounds.width >= 48f * scale - 1 && bounds.height >= 48f * scale - 1 &&
                         bounds.left >= 0 && bounds.top >= 0 && bounds.right <= width && bounds.bottom <= height)
                 }
                 buttons.forEachIndexed { index, first -> buttons.drop(index + 1).forEach { second ->
@@ -252,7 +253,7 @@ class PlayerChromeLayoutTest {
                 if (name != "floating-error") {
                     assertEquals("必须提供可拖动进度", 1, progress.size)
                     val seek = progress.single()
-                    assertEquals(if (height < 144) 32f else 48f, seek.height, 0.1f)
+                    assertEquals(52f * scale, seek.height, 1f)
                     assertEquals("进度须从最左开始", 0f, seek.left, 0.1f)
                     assertEquals("进度须覆盖右端", width.toFloat(), seek.right, 0.1f)
                     assertFalse("进度侵犯缩放手柄", seek.overlaps(requireNotNull(handle)))
@@ -260,14 +261,14 @@ class PlayerChromeLayoutTest {
                     val play = labels.getValue("播放")
                     // 奇数像素画框的居中布局会取整到物理像素，误差只能在半像素内。
                     assertEquals("播放必须水平居中", width / 2f, play.center.x, 0.51f)
-                    assertEquals("播放必须位于底栏中心", height - 24f, play.center.y, 0.51f)
-                    assertEquals(48f, play.height, 0.1f)
-                    if (width >= 192) {
+                    assertEquals("播放必须位于同比例底栏中心", height - 28f * scale, play.center.y, 1f)
+                    assertEquals(48f * scale, play.height, 1f)
+                    run {
                         val back = labels.entries.single { it.key.startsWith("后退 ") }.value
                         val forward = labels.entries.single { it.key.startsWith("前进 ") }.value
                         assertEquals(play.center.y, back.center.y, 0.1f)
                         assertEquals(play.center.y, forward.center.y, 0.1f)
-                        assertEquals(play.center.x - back.center.x, forward.center.x - play.center.x, 0.1f)
+                        assertEquals(play.center.x - back.center.x, forward.center.x - play.center.x, 1f)
                     }
                     buttons.forEach { assertFalse("缩放手柄与按钮重叠 $name", requireNotNull(handle).overlaps(it)) }
                 }
@@ -282,7 +283,8 @@ class PlayerChromeLayoutTest {
                 if (name != "floating-error" && width >= 192 && height < 144) {
                     // Semantics 合并后的区域是点击目标，不是图标；从实际绘制像素检验视觉尺寸。
                     val pixels = mutableListOf<Pair<Int, Int>>()
-                    for (x in width / 2 - 23..width / 2 + 23) for (y in height - 47 until height - 1) {
+                    val centerY = (height - 28 * playerFloatingControlScale(width.toFloat(), height.toFloat())).toInt()
+                    for (x in width / 2 - 11..width / 2 + 11) for (y in centerY - 11..centerY + 11) {
                         val color = bitmap.getPixel(x, y)
                         if (android.graphics.Color.red(color) > 200 && android.graphics.Color.green(color) > 200 &&
                             android.graphics.Color.blue(color) > 200) pixels += x to y
@@ -343,6 +345,39 @@ class PlayerChromeLayoutTest {
             PlayerFloatingWindow(session, PlayerSessionState(error = "视频无法加载，请恢复完整播放器查看详情"), { _, _ -> }, {}, {}, {}, {})
         }
         assertFalse("排版测量不创建播放器内核", session.state.value.hasMedia)
+    }
+
+    @Test fun floatingControlsKeepNormalizedGeometryDuringProportionalResize() {
+        val session = com.kiyori.runtime.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        var baseline: Map<String, Rect>? = null
+        for ((width, height) in listOf(200 to 112, 300 to 168, 400 to 224, 600 to 336)) {
+            renderPolish("proportional-$width", width, height, inspect = { host, _ ->
+                val bounds = mutableMapOf<String, Rect>()
+                fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
+                    node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.forEach { label ->
+                        bounds[label] = node.boundsInRoot
+                    }
+                    node.children.forEach(::collect)
+                }
+                collect((host.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)
+                val names = listOf("播放", "播放进度", "恢复完整播放器", "关闭小窗并停止播放", "拖动调整小窗大小") +
+                    bounds.keys.filter { it.startsWith("前进 ") || it.startsWith("后退 ") }
+                val normalized = names.associateWith { name -> bounds.getValue(name).let {
+                    Rect(it.left / width, it.top / height, it.right / width, it.bottom / height)
+                } }
+                val first = baseline
+                if (first == null) baseline = normalized else normalized.forEach { (name, actual) ->
+                    val expected = first.getValue(name)
+                    // 每个槽位测量、间距和整行居中均取整；累计误差最多约2个物理像素。
+                    assertEquals("缩放后左侧位置改变 $name", expected.left, actual.left, 0.01f)
+                    assertEquals("缩放后上侧位置改变 $name", expected.top, actual.top, 0.01f)
+                    assertEquals("缩放后右侧位置改变 $name", expected.right, actual.right, 0.01f)
+                    assertEquals("缩放后下侧位置改变 $name", expected.bottom, actual.bottom, 0.01f)
+                }
+            }) {
+                PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0), { _, _ -> }, {}, {}, {}, {})
+            }
+        }
     }
 
     @Test fun floatingTextureAndWindowOutlineFollowSizeWithoutStartingRuntime() {
@@ -461,15 +496,15 @@ class PlayerChromeLayoutTest {
                 val event = android.view.MotionEvent.obtain(0L, time, action, x, y, 0)
                 try { assertTrue(host.dispatchTouchEvent(event)) } finally { event.recycle() }
             }
-            send(android.view.MotionEvent.ACTION_DOWN, 76f, 48f, 0)
-            send(android.view.MotionEvent.ACTION_MOVE, 116f, 48f, 10)
-            send(android.view.MotionEvent.ACTION_UP, 116f, 48f, 20)
+            send(android.view.MotionEvent.ACTION_DOWN, 76f, 76f, 0)
+            send(android.view.MotionEvent.ACTION_MOVE, 116f, 76f, 10)
+            send(android.view.MotionEvent.ACTION_UP, 116f, 76f, 20)
             assertEquals("进度不得拖动窗口", 0, moves)
             assertEquals("进度不得缩放窗口", 0, resizes)
             // 最右侧进度也只能 seek，不能再误落在旧的底部缩放区。
-            send(android.view.MotionEvent.ACTION_DOWN, 196f, 48f, 30)
-            send(android.view.MotionEvent.ACTION_MOVE, 150f, 48f, 40)
-            send(android.view.MotionEvent.ACTION_UP, 150f, 48f, 50)
+            send(android.view.MotionEvent.ACTION_DOWN, 196f, 76f, 30)
+            send(android.view.MotionEvent.ACTION_MOVE, 150f, 76f, 40)
+            send(android.view.MotionEvent.ACTION_UP, 150f, 76f, 50)
             assertEquals(0, resizes)
             send(android.view.MotionEvent.ACTION_DOWN, 188f, 88f, 60)
             send(android.view.MotionEvent.ACTION_MOVE, 199f, 108f, 70)
@@ -494,12 +529,13 @@ class PlayerChromeLayoutTest {
                     try { assertTrue(host.dispatchTouchEvent(event)) } finally { event.recycle() }
                 }
             }
-            tap(40f, 34f); tap(160f, 34f)
-            tap(40f, 66f); tap(160f, 66f)
+            tap(14f, 76f); tap(186f, 76f)
+            // 布局宿主尚未加载媒体；相对快退在0秒也必须安全，不能产生负seek异常。
+            tap(64f, 96f); tap(136f, 96f)
             assertEquals("顶栏隐式热区不能盖住进度或后退", 0, closes)
             assertEquals("顶栏隐式热区不能盖住进度或前进", 0, restores)
             assertEquals(0, moves)
-            tap(24f, 16f); tap(176f, 16f)
+            tap(16f, 14f); tap(184f, 14f)
             assertEquals(1, closes); assertEquals(1, restores)
         }) {
             PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0),
@@ -546,8 +582,8 @@ class PlayerChromeLayoutTest {
             }
             collect((host.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)
             val pause = controls.getValue("暂停")
-            assertEquals(100f, pause.boundsInRoot.center.x, 0.1f)
-            assertEquals(88f, pause.boundsInRoot.center.y, 0.1f)
+            assertEquals(100f, pause.boundsInRoot.center.x, 0.51f)
+            assertEquals(112 - 28f * playerFloatingControlScale(200f, 112f), pause.boundsInRoot.center.y, 1f)
             for (control in controls.filterKeys { it.startsWith("后退 ") || it.startsWith("前进 ") }.values) {
                 assertNotNull(control.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
             }

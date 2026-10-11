@@ -26,6 +26,7 @@ internal fun PlayerFloatingProgress(
     onActive: (Boolean) -> Unit,
     onSeek: (Double) -> Unit,
     hitHeight: Dp = 48.dp,
+    scale: Float = 1f,
 ) {
     var draft by remember { mutableStateOf<Double?>(null) }
     var gestureDuration by remember { mutableDoubleStateOf(0.0) }
@@ -43,10 +44,10 @@ internal fun PlayerFloatingProgress(
     val fraction = (position / displayDuration).toFloat().coerceIn(0f, 1f)
     val accent = Color(0xFF68A9FF)
     if (!interactive) {
-        Canvas(modifier.height(10.dp)) {
-            val y = 2.dp.toPx()
-            drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
-            drawLine(accent, Offset(0f, y), Offset(size.width * fraction, y), strokeWidth = 2.dp.toPx())
+        Canvas(modifier.height(hitHeight)) {
+            val y = size.height - (PlayerControlGeometry.seekRow / 2 * scale).dp.toPx()
+            drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, y), Offset(size.width, y), strokeWidth = (2 * scale).dp.toPx())
+            drawLine(accent, Offset(0f, y), Offset(size.width * fraction, y), strokeWidth = (2 * scale).dp.toPx())
         }
         return
     }
@@ -65,15 +66,16 @@ internal fun PlayerFloatingProgress(
         }
     }) {
         Text(if (draft != null) formatPlayerTime(position) else "${formatPlayerTime(position)} / ${formatPlayerTime(duration)}",
-            Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 2.dp),
-            color = Color.White.copy(alpha = 0.90f), fontSize = 10.sp, lineHeight = 12.sp,
+            Modifier.align(Alignment.TopStart).height((PlayerControlGeometry.timeRow * scale).dp)
+                .wrapContentHeight(Alignment.CenterVertically).padding(start = (12 * scale).dp),
+            color = Color.White.copy(alpha = 0.90f), fontSize = (11 * scale).sp, lineHeight = (14 * scale).sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Canvas(Modifier.fillMaxSize()) {
             val width = size.width
-            val y = size.height - 8.dp.toPx()
+            val y = size.height - (PlayerControlGeometry.seekRow / 2 * scale).dp.toPx()
             fun segment(start: Float, end: Float, color: Color) {
                 if (end > start) drawLine(color, Offset(width * start, y), Offset(width * end, y),
-                    strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                    strokeWidth = (3 * scale).dp.toPx(), cap = StrokeCap.Round)
             }
             segment(0f, 1f, Color(0xFF3D4555))
             playerBufferedFractionRange(state)?.let {
@@ -81,7 +83,7 @@ internal fun PlayerFloatingProgress(
                 segment((it.start * scale).coerceIn(0f, 1f), (it.endInclusive * scale).coerceIn(0f, 1f), Color(0xFF91A4BF))
             }
             segment(0f, fraction, accent)
-            val radius = (if (draft != null) 6.dp else 4.dp).toPx().coerceAtMost(width / 2)
+            val radius = ((if (draft != null) 6f else 5f) * scale).dp.toPx().coerceAtMost(width / 2)
             drawCircle(accent, radius = radius, center = Offset((width * fraction).coerceIn(radius, width - radius), y))
         }
         AndroidView(factory = { PlayerFloatingSeekView(it) }, modifier = Modifier.fillMaxSize(),
