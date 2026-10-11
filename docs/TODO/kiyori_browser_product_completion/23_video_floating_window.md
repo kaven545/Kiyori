@@ -1,5 +1,51 @@
 # 视频自由小窗设计与验收
 
+## 2026-10-12 紧凑三键与全宽进度
+
+- 基线：干净 `main@0882dc06720684f524b491d0204909de916a9421`；用户授权本轮全部提交推送。
+- 目标：弱化圆角，最小正常尺寸仍保留播放与左右快进退，缩小时图标收小、去除圆形衬底，进度贯穿宽度；
+  排查控制层布局、真实事件路由、取消及播放状态边界。不改内核、Surface lease、媒体/权限/持久数据所有者，不操作设备。
+- 根因：旧短窗将播放移到顶栏并隐藏侧键；视觉尺寸固定且有 40dp 圆形衬底；进度右端预留 56dp 给手柄。
+- 最终方案：按用户本轮补充要求，将三键放到底栏，播放水平居中、左右快进退对称，同一行最右侧为缩放手柄，进度移到上方。
+  统一 8dp 圆角；三键保持 48dp 点击目标；播放图标 21–28dp、侧键 18–24dp，随画框连续变化。
+  正常最小宽度 200dp 保留三键；系统安全区域不足 192dp 时只显示播放。按钮只画白色图标，以共用渐变保证对比。
+- 分区：低于 144dp 高的短窗，顶栏/进度各 32dp（异常更短区域按可用高度收缩），底栏 48dp；常规各 48dp。
+  Compose 默认最小点击扩展按实际顶栏高度限制，避免短窗顶栏侵入进度。底栏手柄高 48dp，宽度不足 240dp 时为 24dp，
+  其余为 48dp；下一集移到顶栏中央，放大/缩小保留原无障碍动作，移除原尺寸工具行，释放画面。
+- 状态：缓冲提示位于画面中心，保留底栏暂停/播放；加载和错误不 seek，非有限时长禁用快进退；
+  duration 有效性或加载/错误变化取消进度草稿，媒体代际保护继续有效；非有限触点取消，不提交 NaN。
+  控制隐藏时同一进度位置保留全宽细线，避免切换控件时轨道跳位。
+- 阶段：源码/官方无障碍约束核对 → 控制层分区及状态修复 → 实际 Compose/窗口触控回归 → 文档检查、
+  串行 Debug 构建和 APK 核验 → 精确清单提交、新鲜克隆检查及普通推送。回滚单位为本轮提交。
+- 设计依据：[Android 最小触摸目标](https://developer.android.com/develop/ui/compose/accessibility/api-defaults)，
+  2026-10-12 核对默认 48dp 与隐式扩展行为；短窗边缘区域为明确空间取舍，底栏三键和无障碍移动/缩放动作保留。
+- 验证状态：本地实现、定向回归及 Debug APK 核验通过；真实 Android 合成、桌面拖拽/缩放、缓冲及 TalkBack 现场保持 `verification_pending`。
+
+本轮最终证据（2026-10-12，Asia/Shanghai）：
+
+- `:app:testDebugUnitTest --no-daemon --console=plain` 限定 `PlayerChromeLayoutTest`（20）、
+  `PlayerFloatingSeekViewTest`（9）、`PlayerFloatingTouchViewTest`（5）、`PlayerFloatingGeometryTest`（4）；
+  最终 38 项，0 失败、0 错误、0 跳过。布局覆盖 15 组 120–640dp 窗口、192dp 三键与 240dp 手柄阈值、
+  最小 200×112dp、144dp 顶栏/进度阈值、竖视频、大字体及错误态。
+- 实际 Compose 测量证明底栏播放水平居中、侧键对称、按钮/进度/手柄热区完整且互不重叠；像素证明最小图标收小、
+  四角透明。窗口 MotionEvent 验证最右进度不触发缩放，缩放不 seek，顶栏不会用隐式扩展截获进度及底栏点击。
+  草稿抵抗周期更新、冻结时长、一次提交、取消/多指/媒体代际及无效时长恢复回归通过；缓冲保留底栏暂停，非有限时长禁用 seek。
+- 已查看最小横窗、较宽横窗和竖视频渲染，位于本机 `apps/android/build/outputs/player-layout-qa/`；
+  这些是控制层自动渲染，未包含真实视频解码画面。早期断言误将合并 Semantics 热区当图标尺寸，
+  已改为绘制像素检查；奇数像素中心允许半像素取整，错误态明确不要求播放图标，没有降低有效状态的布局要求。
+- 正式开发准备 PASS；完整架构边界 PASS（phase=m03）；文档 574 文件零问题及差异检查通过。
+  页内导航经 `check_documentation.py --write-catalogs` 更新，目录未产生无关差异。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功，239 tasks（23 executed）；
+  单 launcher、脚本代理及播放器运行时打包检查通过。
+- 最终产物 `build/android/app/outputs/apk/debug/app-debug.apk`，593,912,272 bytes，
+  生成时间 `2026-10-12 00:23:39 +08:00`；SHA-256：
+  `CC5D54AD91D153A4D576E05E07AB6E5EC6DBEBBBDF8397CC46F49DE2256F86C6`。
+  `aapt2 dump badging` 确认 `com.kiyori / 1 / 0.1.0 / arm64-v8a` 与单 launcher；
+  Build Tools 37.0.0 的 `apksigner verify --verbose`（V2、1 signer）及 `zipalign -c -P 16 4` 通过。
+  `export_android.py` 按实际 native 包体刷新原目录摘要/旁车信息，未复制安装包。
+- 未操作设备、发布附件或修改终端子模块。最终提交/新鲜克隆/远端 ref 在交付记录中核对，
+  设备合成、桌面拖拽和连续播放验收继续保留 `verification_pending`。
+
 ## 2026-10-11 圆角与可拖动进度
 
 - 状态：实现、定向回归与最终 Debug 构建通过；真实 Android 合成、触控及性能保持 `verification_pending`。

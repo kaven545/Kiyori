@@ -11,7 +11,7 @@ import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSurfaceRole
 import java.util.UUID
 
-internal const val PLAYER_FLOATING_CORNER_DP = 16f
+internal const val PLAYER_FLOATING_CORNER_DP = 8f
 
 /** 窗口与视频使用同一轮廓；尺寸变化时由 View 重新生成，不能缓存首次宽高。 */
 internal fun View.clipPlayerFloatingOutline() {

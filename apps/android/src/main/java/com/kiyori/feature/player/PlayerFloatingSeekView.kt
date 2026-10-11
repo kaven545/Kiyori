@@ -26,11 +26,12 @@ internal class PlayerFloatingSeekView(context: Context) : View(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled) return false
+        if (!event.rawX.isFinite() || !event.x.isFinite()) { cancelGesture(); return true }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 cancelGesture()
                 trackWidth = width - trackInsetPx * 2f
-                if (trackWidth <= 0f || event.pointerCount != 1) return false
+                if (!trackWidth.isFinite() || trackWidth <= 0f || event.pointerCount != 1) return false
                 origin = event.rawX - event.x + trackInsetPx
                 pressed = true
                 parent?.requestDisallowInterceptTouchEvent(true)

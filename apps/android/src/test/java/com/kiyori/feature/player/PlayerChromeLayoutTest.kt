@@ -228,15 +228,22 @@ class PlayerChromeLayoutTest {
             if (name.startsWith("floating-")) {
                 val buttons = mutableListOf<Rect>()
                 val progress = mutableListOf<Rect>()
-                fun collectButtons(node: androidx.compose.ui.semantics.SemanticsNode) {
+                val labels = mutableMapOf<String, Rect>()
+                var handle: Rect? = null
+                fun collectButtons(node: androidx.compose.ui.semantics.SemanticsNode, clickBounds: Rect? = null) {
+                    val target = if (node.config.getOrNull(SemanticsActions.OnClick) != null) node.boundsInRoot else clickBounds
                     if (node.config.getOrNull(SemanticsActions.OnClick) != null) buttons += node.boundsInRoot
                     if (node.config.getOrNull(SemanticsActions.SetProgress) != null) progress += node.boundsInRoot
-                    node.children.forEach(::collectButtons)
+                    node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.forEach { label ->
+                        labels[label] = target ?: node.boundsInRoot
+                        if (label == "拖动调整小窗大小") handle = node.boundsInRoot
+                    }
+                    node.children.forEach { collectButtons(it, target) }
                 }
                 collectButtons((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
-                assertTrue("必须保留关闭、播放与恢复入口", buttons.size >= 3)
+                assertTrue("必须保留关闭和恢复入口", buttons.size >= 2)
                 buttons.forEach { bounds ->
-                    assertTrue("热区被裁切 $name $bounds", bounds.width >= 47.9f && bounds.height >= 47.9f &&
+                    assertTrue("热区被裁切 $name $bounds", bounds.width >= 47.9f && bounds.height >= (if (height < 144) 31.9f else 47.9f) &&
                         bounds.left >= 0 && bounds.top >= 0 && bounds.right <= width && bounds.bottom <= height)
                 }
                 buttons.forEachIndexed { index, first -> buttons.drop(index + 1).forEach { second ->
@@ -245,9 +252,24 @@ class PlayerChromeLayoutTest {
                 if (name != "floating-error") {
                     assertEquals("必须提供可拖动进度", 1, progress.size)
                     val seek = progress.single()
-                    assertTrue("进度热区高度不足 $name: $seek", seek.height >= 47.9f)
-                    assertTrue("进度侵犯缩放手柄 $name: $seek", seek.right <= width - 56f)
+                    assertEquals(if (height < 144) 32f else 48f, seek.height, 0.1f)
+                    assertEquals("进度须从最左开始", 0f, seek.left, 0.1f)
+                    assertEquals("进度须覆盖右端", width.toFloat(), seek.right, 0.1f)
+                    assertFalse("进度侵犯缩放手柄", seek.overlaps(requireNotNull(handle)))
                     buttons.forEach { assertFalse("进度与按钮重叠 $name: $seek $it", seek.overlaps(it)) }
+                    val play = labels.getValue("播放")
+                    // 奇数像素画框的居中布局会取整到物理像素，误差只能在半像素内。
+                    assertEquals("播放必须水平居中", width / 2f, play.center.x, 0.51f)
+                    assertEquals("播放必须位于底栏中心", height - 24f, play.center.y, 0.51f)
+                    assertEquals(48f, play.height, 0.1f)
+                    if (width >= 192) {
+                        val back = labels.entries.single { it.key.startsWith("后退 ") }.value
+                        val forward = labels.entries.single { it.key.startsWith("前进 ") }.value
+                        assertEquals(play.center.y, back.center.y, 0.1f)
+                        assertEquals(play.center.y, forward.center.y, 0.1f)
+                        assertEquals(play.center.x - back.center.x, forward.center.x - play.center.x, 0.1f)
+                    }
+                    buttons.forEach { assertFalse("缩放手柄与按钮重叠 $name", requireNotNull(handle).overlaps(it)) }
                 }
             }
             val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -257,6 +279,18 @@ class PlayerChromeLayoutTest {
                 assertEquals("右上角没有裁剪", android.graphics.Color.rgb(35, 45, 62), bitmap.getPixel(width - 1, 0))
                 assertEquals("左下角没有裁剪", android.graphics.Color.rgb(35, 45, 62), bitmap.getPixel(0, height - 1))
                 assertEquals("右下角没有裁剪", android.graphics.Color.rgb(35, 45, 62), bitmap.getPixel(width - 1, height - 1))
+                if (name != "floating-error" && width >= 192 && height < 144) {
+                    // Semantics 合并后的区域是点击目标，不是图标；从实际绘制像素检验视觉尺寸。
+                    val pixels = mutableListOf<Pair<Int, Int>>()
+                    for (x in width / 2 - 23..width / 2 + 23) for (y in height - 47 until height - 1) {
+                        val color = bitmap.getPixel(x, y)
+                        if (android.graphics.Color.red(color) > 200 && android.graphics.Color.green(color) > 200 &&
+                            android.graphics.Color.blue(color) > 200) pixels += x to y
+                    }
+                    assertTrue("中央必须实际绘制播放图标", pixels.isNotEmpty())
+                    assertTrue("最小画框图标不能继续放大", pixels.maxOf { it.first } - pixels.minOf { it.first } + 1 <= 24)
+                    assertTrue("最小画框图标不能继续放大", pixels.maxOf { it.second } - pixels.minOf { it.second } + 1 <= 24)
+                }
             }
             val file = java.io.File("build/outputs/player-layout-qa/$name.png"); file.parentFile!!.mkdirs()
             file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
@@ -296,7 +330,8 @@ class PlayerChromeLayoutTest {
 
     @Test fun floatingWindowRendersPhoneTabletPortraitAndError() {
         val session = com.kiyori.runtime.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
-        for ((width, height) in listOf(120 to 240, 135 to 240, 151 to 240, 152 to 168, 200 to 112, 240 to 135, 280 to 498, 420 to 236, 640 to 360)) {
+        for ((width, height) in listOf(120 to 240, 135 to 240, 191 to 168, 192 to 168, 200 to 112, 240 to 135,
+            256 to 143, 256 to 144, 248 to 239, 248 to 240, 280 to 271, 280 to 272, 280 to 498, 420 to 236, 640 to 360)) {
             renderPolish("floating-$width-$height", width, height) {
                 PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0, positionSeconds = 36.0,
                     queueSize = 3, queueIndex = 1,
@@ -326,7 +361,7 @@ class PlayerChromeLayoutTest {
                 val rect = android.graphics.Rect()
                 assertTrue(outline.getRect(rect))
                 assertEquals(android.graphics.Rect(0, 0, width, height), rect)
-                assertEquals(16f * context.resources.displayMetrics.density, outline.radius, 0.01f)
+                assertEquals(8f * context.resources.displayMetrics.density, outline.radius, 0.01f)
             }
         }
         assertFalse("显示适配不启动第二内核", session.state.value.hasMedia)
@@ -426,19 +461,99 @@ class PlayerChromeLayoutTest {
                 val event = android.view.MotionEvent.obtain(0L, time, action, x, y, 0)
                 try { assertTrue(host.dispatchTouchEvent(event)) } finally { event.recycle() }
             }
-            send(android.view.MotionEvent.ACTION_DOWN, 76f, 88f, 0)
-            send(android.view.MotionEvent.ACTION_MOVE, 116f, 88f, 10)
-            send(android.view.MotionEvent.ACTION_UP, 116f, 88f, 20)
+            send(android.view.MotionEvent.ACTION_DOWN, 76f, 48f, 0)
+            send(android.view.MotionEvent.ACTION_MOVE, 116f, 48f, 10)
+            send(android.view.MotionEvent.ACTION_UP, 116f, 48f, 20)
             assertEquals("进度不得拖动窗口", 0, moves)
             assertEquals("进度不得缩放窗口", 0, resizes)
-            send(android.view.MotionEvent.ACTION_DOWN, 180f, 88f, 30)
-            send(android.view.MotionEvent.ACTION_MOVE, 199f, 108f, 40)
-            send(android.view.MotionEvent.ACTION_UP, 199f, 108f, 50)
+            // 最右侧进度也只能 seek，不能再误落在旧的底部缩放区。
+            send(android.view.MotionEvent.ACTION_DOWN, 196f, 48f, 30)
+            send(android.view.MotionEvent.ACTION_MOVE, 150f, 48f, 40)
+            send(android.view.MotionEvent.ACTION_UP, 150f, 48f, 50)
+            assertEquals(0, resizes)
+            send(android.view.MotionEvent.ACTION_DOWN, 188f, 88f, 60)
+            send(android.view.MotionEvent.ACTION_MOVE, 199f, 108f, 70)
+            send(android.view.MotionEvent.ACTION_UP, 199f, 108f, 80)
             assertEquals(0, moves)
             assertTrue("进度不能挡住缩放手柄", resizes > 0)
         }) {
             PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0, positionSeconds = 36.0),
                 { _, _ -> moves++ }, { resizes++ }, {}, {}, {})
+        }
+    }
+
+    @Test fun minimumWindowTopButtonsCannotStealCentralTransportTaps() {
+        val session = com.kiyori.runtime.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        var closes = 0
+        var restores = 0
+        var moves = 0
+        renderPolish("compact-hit-routing", 200, 112, inspect = { host, _ ->
+            fun tap(x: Float, y: Float) {
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    val event = android.view.MotionEvent.obtain(0L, 10L, action, x, y, 0)
+                    try { assertTrue(host.dispatchTouchEvent(event)) } finally { event.recycle() }
+                }
+            }
+            tap(40f, 34f); tap(160f, 34f)
+            tap(40f, 66f); tap(160f, 66f)
+            assertEquals("顶栏隐式热区不能盖住进度或后退", 0, closes)
+            assertEquals("顶栏隐式热区不能盖住进度或前进", 0, restores)
+            assertEquals(0, moves)
+            tap(24f, 16f); tap(176f, 16f)
+            assertEquals(1, closes); assertEquals(1, restores)
+        }) {
+            PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0),
+                { _, _ -> moves++ }, {}, {}, { restores++ }, { closes++ })
+        }
+    }
+
+    @Test fun invalidDurationDuringDragCancelsAndCannotCommitWhenDurationReturns() {
+        var state by androidx.compose.runtime.mutableStateOf(PlayerSessionState(durationSeconds = 100.0))
+        val active = mutableListOf<Boolean>()
+        val targets = mutableListOf<Double>()
+        renderPolish("seek-invalidates", 200, 48, dynamicFrames = true, inspect = { host, frame ->
+            fun settle() {
+                repeat(3) {
+                    frame(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                    host.forceLayout()
+                    host.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY))
+                    host.layout(0, 0, 200, 48)
+                }
+            }
+            val down = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 100f, 32f, 0)
+            try { assertTrue(host.dispatchTouchEvent(down)) } finally { down.recycle() }
+            settle()
+            assertEquals(listOf(true), active)
+            state = state.copy(durationSeconds = Double.NaN); settle()
+            assertFalse(active.last())
+            state = state.copy(durationSeconds = 200.0); settle()
+            val up = android.view.MotionEvent.obtain(0L, 20L, android.view.MotionEvent.ACTION_UP, 150f, 32f, 0)
+            try { host.dispatchTouchEvent(up) } finally { up.recycle() }
+            assertTrue("恢复时长不能提交旧手势", targets.isEmpty())
+        }) {
+            PlayerFloatingProgress(state, true, Modifier.fillMaxSize(), { active += it }, { targets += it })
+        }
+    }
+
+    @Test fun bufferingKeepsPauseAtCenterAndInvalidDurationDisablesSeeking() {
+        val session = com.kiyori.runtime.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        renderPolish("buffering-transport", 200, 112, dynamicFrames = true, inspect = { host, frame ->
+            repeat(3) { frame(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)) }
+            val controls = mutableMapOf<String, androidx.compose.ui.semantics.SemanticsNode>()
+            fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.forEach { controls[it] = node }
+                node.children.forEach(::collect)
+            }
+            collect((host.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode)
+            val pause = controls.getValue("暂停")
+            assertEquals(100f, pause.boundsInRoot.center.x, 0.1f)
+            assertEquals(88f, pause.boundsInRoot.center.y, 0.1f)
+            for (control in controls.filterKeys { it.startsWith("后退 ") || it.startsWith("前进 ") }.values) {
+                assertNotNull(control.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
+            }
+        }) {
+            PlayerFloatingWindow(session, PlayerSessionState(paused = false, buffering = true, durationSeconds = Double.POSITIVE_INFINITY),
+                { _, _ -> }, {}, {}, {}, {})
         }
     }
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -27,6 +28,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.core.player.*
 import com.kiyori.design.theme.KiyoriBrowserTheme
@@ -93,49 +96,45 @@ internal fun PlayerFloatingWindow(
                 it.onGestureActive = { active -> dragging = active; if (!active) revision++ }
                 it.onTap = { controls = !controls; revision++ }
             })
-            if (preparing && state.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = Color.White, strokeWidth = 2.dp)
-            val compact = maxHeight < 168.dp
-            // 横屏中的竖视频可能只有约 120dp 宽；不能把三颗 48dp 按钮硬塞进一行。
-            val narrow = maxWidth < 152.dp
-            val playInTopBar = compact && !narrow
-            val showNext = state.hasNextQueueItem && maxWidth >= 248.dp
+            if (preparing && state.error == null) CircularProgressIndicator(
+                Modifier.align(Alignment.Center).size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            // 112dp 最小高度无法容纳三条 48dp 热区；底栏保留 48dp，上栏/进度各分配 32dp。
+            // 正常窗口仍用 48dp。图标随画框缩小，触摸目标不能反过来放大图标。
+            val compact = maxHeight < 144.dp
+            val edgeHeight = if (compact) ((maxHeight - 48.dp) / 2).coerceIn(24.dp, 32.dp) else 48.dp
+            val narrow = maxWidth < 192.dp
+            val visualScale = minOf(maxWidth.value / 320f, maxHeight.value / 180f).coerceIn(0.75f, 1f)
+            val handleSize = if (maxWidth >= 240.dp) 48.dp else 24.dp
+            val canSeek = state.durationSeconds.isFinite() && state.durationSeconds > 0 && !state.loading && state.error == null
+            val showNext = state.hasNextQueueItem && !narrow
             val resizeRatio by rememberUpdatedState(maxWidth.value / maxHeight.value.coerceAtLeast(1f))
             if (controls || state.error != null) {
                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(64.dp)
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.60f), Color.Transparent))))
-                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(48.dp).padding(horizontal = 4.dp)) {
-                    PlayerFloatingButton(Icons.Outlined.Close, "关闭小窗并停止播放", Modifier.align(Alignment.CenterStart), onClick = onClose)
-                    if (playInTopBar) PlayerFloatingButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon,
-                        if (state.paused) "播放" else "暂停", Modifier.align(Alignment.Center), prominent = true,
-                        enabled = state.error == null && !preparing) { session.togglePause(); interact() }
+                if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(edgeHeight + 48.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)))))
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(edgeHeight).padding(horizontal = 4.dp)) {
+                    PlayerFloatingButton(Icons.Outlined.Close, "关闭小窗并停止播放", Modifier.align(Alignment.CenterStart),
+                        targetHeight = edgeHeight, iconSize = (20 * visualScale).dp, onClick = onClose)
+                    if (showNext && state.error == null) PlayerFloatingButton(Icons.Outlined.SkipNext, "下一集", Modifier.align(Alignment.Center),
+                        targetHeight = edgeHeight, iconSize = (20 * visualScale).dp) { session.playNext(); interact() }
                     PlayerFloatingButton(Icons.Outlined.Fullscreen, "恢复完整播放器", Modifier.align(Alignment.CenterEnd),
+                        targetHeight = edgeHeight, iconSize = (20 * visualScale).dp,
                         enabled = state.surfaceLease.phase == PlayerSurfaceTransferPhase.FLOATING_ACTIVE || state.surfaceLease.currentOwner == null,
                         onClick = onRestore)
                 }
-                if (!playInTopBar && state.error == null && !preparing) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                    if (!narrow) PlayerFloatingButton(Icons.Outlined.FastRewind, "后退 ${settings.seekStepSeconds} 秒", enabled = state.durationSeconds > 0 && !state.loading) { session.seekBackward(); interact() }
+                if (state.error == null && !state.loading) Row(Modifier.align(Alignment.BottomCenter), verticalAlignment = Alignment.CenterVertically) {
+                    if (!narrow) PlayerFloatingButton(Icons.Outlined.FastRewind, "后退 ${settings.seekStepSeconds} 秒", iconSize = (24 * visualScale).dp,
+                        enabled = canSeek) { session.seekBackward(); interact() }
                     PlayerFloatingButton(if (state.paused) PlayerRoundedPlayIcon else PlayerRoundedPauseIcon,
-                        if (state.paused) "播放" else "暂停", prominent = true) { session.togglePause(); interact() }
-                    if (!narrow) PlayerFloatingButton(Icons.Outlined.FastForward, "前进 ${settings.seekStepSeconds} 秒", enabled = state.durationSeconds > 0 && !state.loading) { session.seekForward(); interact() }
+                        if (state.paused) "播放" else "暂停", iconSize = (28 * visualScale).dp) { session.togglePause(); interact() }
+                    if (!narrow) PlayerFloatingButton(Icons.Outlined.FastForward, "前进 ${settings.seekStepSeconds} 秒", iconSize = (24 * visualScale).dp,
+                        enabled = canSeek) { session.seekForward(); interact() }
                 }
-                if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)))))
-                // 独立进度热区占据底部 48dp；尺寸工具只在能避开中央播放热区时显示。
-                if (maxHeight >= 256.dp && !narrow && state.error == null) Row(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 52.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(width = 88.dp, height = 30.dp).background(Color.Black.copy(alpha = 0.32f), CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape))
-                        Row {
-                            PlayerFloatingButton(Icons.Outlined.Remove, "缩小小窗", surface = false) { onScale(1f / 1.15f); interact() }
-                            PlayerFloatingButton(Icons.Outlined.Add, "放大小窗", surface = false) { onScale(1.15f); interact() }
-                        }
-                    }
-                    if (showNext) PlayerFloatingButton(Icons.Outlined.SkipNext, "下一集") { session.playNext(); interact() }
-                }
-                if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp).size(48.dp)
+                // 进度在底栏上方；手柄与三键同一行、靠右，窄窗只缩小手柄而不挤占三键热区。
+                if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomEnd).width(handleSize).height(48.dp)
                     .semantics { contentDescription = "拖动调整小窗大小" }, contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(22.dp)) {
+                    Canvas(Modifier.size(if (handleSize < 48.dp) 16.dp else 22.dp)) {
                         for (inset in listOf(5f, 11f, 17f)) drawLine(Color.White.copy(alpha = 0.82f),
                             Offset(size.width * inset / 22f, size.height - 2.dp.toPx()),
                             Offset(size.width - 2.dp.toPx(), size.height * inset / 22f),
@@ -153,38 +152,40 @@ internal fun PlayerFloatingWindow(
                 Text(message, Modifier.align(Alignment.Center).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 8.dp),
                     color = Color.White, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            key(state.request?.requestId, state.loadGeneration, state.runtimeGeneration) {
+            key(state.request?.requestId, state.loadGeneration, state.runtimeGeneration, canSeek) {
                 PlayerFloatingProgress(state, interactive = controls && state.error == null && !state.loading && maxHeight >= 100.dp,
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp).fillMaxWidth(),
                     onActive = { seeking = it; interact() }, onSeek = { target ->
                         val live = session.state.value
                         // 触点属于按下时的媒体；切集、重连和错误后的迟到 UP 不能操作新视频。
                         if (live.request?.requestId == state.request?.requestId && live.loadGeneration == state.loadGeneration &&
                             live.runtimeGeneration == state.runtimeGeneration && !live.loading && live.error == null &&
                             live.durationSeconds.isFinite() && live.durationSeconds > 0.0) session.seekTo(target)
-                    })
+                    }, hitHeight = edgeHeight)
             }
         }
     } }
 }
 
-/** 48dp 热区与轻量圆形衬底分离，恢复全屏和右下角缩放使用不同图形。 */
+/** 只画图标，不用圆形衬底遮挡视频；视觉尺寸和触摸区域分别控制。 */
 @Composable
 private fun PlayerFloatingButton(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    prominent: Boolean = false,
-    surface: Boolean = true,
+    iconSize: Dp = 20.dp,
+    targetHeight: Dp = 48.dp,
     onClick: () -> Unit,
 ) {
-    Box(modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center) {
-        Box(Modifier.size(if (prominent) 40.dp else 32.dp)
-            .background(if (surface) Color.Black.copy(alpha = if (prominent) 0.48f else 0.30f) else Color.Transparent, CircleShape),
+    val configuration = LocalViewConfiguration.current
+    // Compose 默认扩到 48dp；短窗的顶栏必须限制到实际分配区域，不能隐式吞掉中央键。
+    CompositionLocalProvider(LocalViewConfiguration provides object : androidx.compose.ui.platform.ViewConfiguration by configuration {
+        override val minimumTouchTargetSize = DpSize(48.dp, targetHeight)
+    }) {
+        Box(modifier.size(width = 48.dp, height = targetHeight).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center) {
-            Icon(icon, label, Modifier.size(if (prominent) 28.dp else 20.dp),
+            Icon(icon, label, Modifier.size(iconSize),
                 tint = Color.White.copy(alpha = if (enabled) 1f else 0.32f))
         }
     }

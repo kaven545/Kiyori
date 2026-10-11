@@ -118,4 +118,25 @@ class PlayerFloatingSeekViewTest {
         send(view, MotionEvent.ACTION_DOWN, 500f)
         assertEquals(0, preview); assertEquals(0, finish)
     }
+
+    @Test fun fullWidthTrackIncludesBothPhysicalEdges() {
+        val view = view().apply { trackInsetPx = 0f }
+        val finish = mutableListOf<Float?>()
+        view.onFinish = { finish += it }
+        send(view, MotionEvent.ACTION_DOWN, 400f)
+        send(view, MotionEvent.ACTION_UP, 400f, 10)
+        send(view, MotionEvent.ACTION_DOWN, 600f, 20)
+        send(view, MotionEvent.ACTION_UP, 600f, 30)
+        assertEquals(listOf(0f, 1f), finish)
+    }
+
+    @Test fun invalidPointerCancelsDraftWithoutSubmittingNaN() {
+        val view = view()
+        val finish = mutableListOf<Float?>()
+        view.onFinish = { finish += it }
+        send(view, MotionEvent.ACTION_DOWN, 500f)
+        send(view, MotionEvent.ACTION_MOVE, Float.NaN, 10)
+        send(view, MotionEvent.ACTION_UP, 520f, 20)
+        assertEquals(listOf<Float?>(null), finish)
+    }
 }
