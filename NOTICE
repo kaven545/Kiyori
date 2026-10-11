@@ -153,7 +153,7 @@ Script proxy runtime
    Reviewed fork: https://github.com/Kiyori-CN/bilibilias
    Fixed reference commit: c8881c1bfc9a4368047a4c4e4000fb2ca8da8cac
    License: Apache-2.0
-   License text: app/src/main/assets/licenses/bilibilias.LICENSE.txt
+   License text: apps/android/src/main/assets/licenses/bilibilias.LICENSE.txt
 
    Kiyori adapts the user shelves, API field mappings, download choices and
    subtitle conversion behavior into its existing account, player and download
@@ -168,4 +168,29 @@ Script proxy runtime
 
    Kiyori adapts the account flow and bangumi timeline, index, search and episode
    behavior to Kotlin/Compose and its existing mpv PlayerSession. No Flutter
-   runtime is included. The GPL version 3 license text is in LICENSE.
+   runtime from the reference application is included. The GPL version 3
+   license text is in LICENSE.
+
+10. Kazumi anime feature reference
+
+   Source: https://github.com/Predidit/Kazumi
+   Fixed reference commit: 2768c230407d5fd8a57716160ba1a85a99161581
+   License: GPL-3.0
+
+   Kiyori refers to the anime browsing, collection, rule, playback-settings
+   and synchronization flows and adapts them to Kotlin/Compose and existing
+   runtime owners. The reference application's Flutter runtime, standalone
+   player and downloader are not included. The GPL version 3 text is in LICENSE.
+
+11. KazumiRules bundled anime sources
+
+   Source: https://github.com/Predidit/KazumiRules
+   Fixed snapshot commit: fce5e15a2e6b57500912d41b3f1c65bb3eb7d392
+   License: MIT
+   Copyright (c) 2024 Predidit
+   License text: apps/android/src/main/assets/anime/kazumi-rules/LICENSE
+   Snapshot and file digests: apps/android/src/main/assets/anime/kazumi-rules/snapshot.json
+
+   Kiyori distributes the fixed JSON rules and their original license text.
+   Rule execution delegates media discovery, playback and downloads to the
+   existing Kiyori runtime owners; source availability depends on each site.

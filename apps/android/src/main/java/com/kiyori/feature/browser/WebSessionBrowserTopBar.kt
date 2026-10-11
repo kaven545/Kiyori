@@ -680,112 +680,18 @@ internal fun WebSessionBrowserSearchScreen(
                             onEdit = onEditCurrentUrl,
                         )
                     }
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(
-                                        WEB_SESSION_SEARCH_SCREEN_HISTORY_HEADER_HEIGHT_DP.dp,
-                                    ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.web_session_search_history),
-                                fontSize = WEB_SESSION_SEARCH_SCREEN_HISTORY_TITLE_SIZE_SP.sp,
-                                lineHeight = 22.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(
-                                modifier =
-                                    Modifier.width(
-                                        WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_GAP_DP.dp,
-                                    ),
-                            )
-                            WebSessionSearchProfileAction(
-                                selectedProfile = selectedProfile,
-                                incognitoAvailability = incognitoAvailability,
-                                onToggle = onToggleProfile,
-                                actionSizeDp =
-                                    WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_ACTION_SIZE_DP,
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            if (searchHistory.isNotEmpty()) {
-                                if (isHistoryEditing) {
-                                    CompactHistoryAction(
-                                        text = stringResource(R.string.clear_action),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        onClick = { showClearHistoryConfirmation = true },
-                                    )
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .width(1.dp)
-                                                .height(12.dp)
-                                                .background(
-                                                    MaterialTheme.colorScheme.outlineVariant,
-                                                ),
-                                    )
-                                    CompactHistoryAction(
-                                        text = stringResource(R.string.done),
-                                        color = KiyoriSemanticTone.BLUE.resolveColors().icon,
-                                        onClick = ::finishHistoryEditing,
-                                    )
-                                } else {
-                                    IconButton(
-                                        onClick = {
-                                            pendingDeletionIds = emptySet()
-                                            isHistoryEditing = true
-                                        },
-                                        modifier = Modifier.size(40.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.DeleteOutline,
-                                            contentDescription =
-                                                stringResource(
-                                                    R.string.web_session_edit_search_history,
-                                                ),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier =
-                                                Modifier.size(
-                                                    WEB_SESSION_SEARCH_SCREEN_HISTORY_DELETE_ICON_SIZE_DP.dp,
-                                                ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (searchHistory.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.web_session_no_search_history),
-                                fontSize = WEB_SESSION_SEARCH_SCREEN_HISTORY_EMPTY_SIZE_SP.sp,
-                                lineHeight = 18.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 2.dp),
-                            )
-                        } else {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                visibleSearchHistory.forEach { record ->
-                                    SearchHistoryTag(
-                                        text = record.query,
-                                        isEditing = isHistoryEditing,
-                                        onOpen = { onOpenSearchRecord(record) },
-                                        onDelete = {
-                                            pendingDeletionIds =
-                                                pendingDeletionIds + record.id
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    com.kiyori.ui.components.KiyoriSearchHistorySection(
+                        queries = visibleSearchHistory.map { it.query },hasHistory = searchHistory.isNotEmpty(),
+                        isEditing = isHistoryEditing,
+                        onEdit = { pendingDeletionIds = emptySet(); isHistoryEditing = true },
+                        onClear = { showClearHistoryConfirmation = true },onDone = ::finishHistoryEditing,
+                        onOpen = { query -> visibleSearchHistory.firstOrNull { it.query == query }?.let(onOpenSearchRecord) },
+                        onDelete = { query -> visibleSearchHistory.firstOrNull { it.query == query }?.let { pendingDeletionIds = pendingDeletionIds + it.id } },
+                        leadingAction = {
+                            WebSessionSearchProfileAction(selectedProfile,incognitoAvailability,onToggleProfile,
+                                actionSizeDp = WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_ACTION_SIZE_DP)
+                        },
+                    )
                 }
             }
 
@@ -902,6 +808,10 @@ private fun WebSessionSearchProfileAction(
     modifier: Modifier = Modifier,
     actionSizeDp: Int = WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP,
 ) {
+    if(incognitoAvailability.isAvailable && actionSizeDp == WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_ACTION_SIZE_DP) {
+        com.kiyori.ui.components.KiyoriSearchHistoryPrivacyAction(selectedProfile == WebSessionProfile.INCOGNITO,onToggle)
+        return
+    }
     val enabled = incognitoAvailability.isAvailable
     val incognitoSelected = selectedProfile == WebSessionProfile.INCOGNITO
     val contentDescription =

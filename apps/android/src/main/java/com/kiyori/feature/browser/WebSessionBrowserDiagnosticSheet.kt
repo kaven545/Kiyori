@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -43,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +68,7 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticCategory
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticEntry
+import com.kiyori.runtime.browser.browser.BrowserDiagnosticRetention
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticLevel
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticScope
 import com.kiyori.runtime.browser.browser.filterBrowserDiagnosticEntries
@@ -75,15 +78,21 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun WebSessionBrowserDiagnosticSheet(
     entries: List<BrowserDiagnosticEntry>,
+    retention: BrowserDiagnosticRetention,
     activeSessionId: String?,
     onClear: (BrowserDiagnosticScope) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val exportSuccessMessage = stringResource(R.string.export_success)
     val exportFailedMessage = stringResource(R.string.export_failed)
     val copiedToClipboardMessage = stringResource(R.string.copied_to_clipboard)
@@ -113,21 +122,43 @@ internal fun WebSessionBrowserDiagnosticSheet(
                 query = "",
             )
         }
-    val report = remember(filteredEntries) { formatBrowserDiagnosticReport(filteredEntries) }
+    // 复制所选会话范围的完整时间线；视觉过滤不能让用户漏发 provider/UA/导航背景。
+    val reportEntries = remember(scopeEntries, entries) {
+        val contextEntries = entries.filter { it.category == BrowserDiagnosticCategory.PROVIDER || it.category == BrowserDiagnosticCategory.CAPABILITY }
+        (scopeEntries + contextEntries).distinctBy { it.sequence }
+    }
+    val reportSelection = "scope=${scope.name} activeSession=$activeSessionId includesProviderContext=true"
+    val buildReport = {
+        formatBrowserDiagnosticReport(reportEntries, retention,
+            reportSelection)
+    }
+    var pendingExportReport by remember { mutableStateOf<String?>(null) }
+    var reportOperationRunning by remember { mutableStateOf(false) }
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-            if (uri != null) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri, "wt").use { output ->
-                        requireNotNull(output) { "Unable to open the selected diagnostic export document" }
-                        output.writer(Charsets.UTF_8).use { writer -> writer.write(report) }
+            val exportReport = pendingExportReport
+            pendingExportReport = null
+            if (uri != null && exportReport != null) {
+                coroutineScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            context.contentResolver.openOutputStream(uri, "wt").use { output ->
+                                requireNotNull(output) { "Unable to open the selected diagnostic export document" }
+                                output.writer(Charsets.UTF_8).use { writer -> writer.write(exportReport) }
+                            }
+                        }
+                        Toast.makeText(context, exportSuccessMessage, Toast.LENGTH_SHORT).show()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        AppLogger.e(DIAGNOSTIC_SHEET_TAG, "Failed to export browser diagnostics", error)
+                        Toast.makeText(context, exportFailedMessage, Toast.LENGTH_SHORT).show()
+                    } finally {
+                        reportOperationRunning = false
                     }
-                }.onSuccess {
-                    Toast.makeText(context, exportSuccessMessage, Toast.LENGTH_SHORT).show()
-                }.onFailure { error ->
-                    AppLogger.e(DIAGNOSTIC_SHEET_TAG, "Failed to export browser diagnostics", error)
-                    Toast.makeText(context, exportFailedMessage, Toast.LENGTH_SHORT).show()
                 }
+            } else {
+                reportOperationRunning = false
             }
         }
 
@@ -139,19 +170,27 @@ internal fun WebSessionBrowserDiagnosticSheet(
             keepActionsWithTitle = true,
             actions = {
                 IconButton(
-                    enabled = filteredEntries.isNotEmpty(),
+                    enabled = scopeEntries.isNotEmpty() && !reportOperationRunning,
                     modifier = Modifier.size(40.dp),
                     onClick = {
-                        val clipboard =
-                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText("Kiyori browser diagnostics", report),
-                        )
-                        Toast.makeText(
-                            context,
-                            copiedToClipboardMessage,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        if (reportOperationRunning) return@IconButton
+                        reportOperationRunning = true
+                        val snapshotReport = buildReport
+                        coroutineScope.launch {
+                            try {
+                                val report = withContext(Dispatchers.Default) { snapshotReport() }
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Kiyori browser diagnostics", report))
+                                Toast.makeText(context, copiedToClipboardMessage, Toast.LENGTH_SHORT).show()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                AppLogger.e(DIAGNOSTIC_SHEET_TAG, "Failed to copy browser diagnostics; use document export", error)
+                                Toast.makeText(context, exportFailedMessage, Toast.LENGTH_SHORT).show()
+                            } finally {
+                                reportOperationRunning = false
+                            }
+                        }
                     },
                 ) {
                     Icon(
@@ -160,9 +199,29 @@ internal fun WebSessionBrowserDiagnosticSheet(
                     )
                 }
                 IconButton(
-                    enabled = filteredEntries.isNotEmpty(),
+                    enabled = scopeEntries.isNotEmpty() && !reportOperationRunning,
                     modifier = Modifier.size(40.dp),
-                    onClick = { exportLauncher.launch(browserDiagnosticExportFileName()) },
+                    onClick = {
+                        if (reportOperationRunning) return@IconButton
+                        reportOperationRunning = true
+                        val snapshotReport = buildReport
+                        coroutineScope.launch {
+                            try {
+                                pendingExportReport = withContext(Dispatchers.Default) { snapshotReport() }
+                                exportLauncher.launch(browserDiagnosticExportFileName())
+                                // 从准备快照到选择文件、写入或取消结束前，禁止另一次报告操作覆盖快照。
+                            } catch (error: CancellationException) {
+                                pendingExportReport = null
+                                reportOperationRunning = false
+                                throw error
+                            } catch (error: Exception) {
+                                pendingExportReport = null
+                                reportOperationRunning = false
+                                AppLogger.e(DIAGNOSTIC_SHEET_TAG, "Failed to prepare browser diagnostic export", error)
+                                Toast.makeText(context, exportFailedMessage, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.FileDownload,
@@ -226,6 +285,13 @@ internal fun WebSessionBrowserDiagnosticSheet(
             onValueChange = { query = it },
             onClear = { query = "" },
             modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Text(
+            text = stringResource(R.string.web_session_diagnostics_capture_summary,
+                scopeEntries.size, retention.evictedEntries),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         if (filteredEntries.isEmpty()) {
@@ -417,6 +483,7 @@ private fun DiagnosticSearchField(
 
 @Composable
 private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
+    var expanded by remember(entry.sequence) { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
     val levelColors =
         when (entry.level) {
@@ -429,7 +496,8 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp)) {
+        SelectionContainer {
+        Column(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 11.dp, vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = entry.level.name,
@@ -476,7 +544,7 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
                     text = entry.message,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 12.sp,
-                    maxLines = 3,
+                    maxLines = if (expanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 5.dp),
                 )
@@ -516,11 +584,12 @@ private fun DiagnosticRow(entry: BrowserDiagnosticEntry) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 2,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }
+        }
         }
     }
 }

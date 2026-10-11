@@ -194,11 +194,10 @@ See the [network and media guide](docs/user-guide/network_and_media.md) and [med
 
 Toolbox includes these integrated entry points. Their guides describe specific capabilities and device-verification boundaries:
 
-| Entry | Current capabilities and preparation |
-| --- | --- |
-| [Music player](docs/user-guide/music_player.md) | Search, local library, lists, queues, lyrics and downloads; the AI music assistant uses the same workspace. Online playback requires an imported and enabled compatible source; the source determines service availability and quality. |
-| [Document workbench](docs/user-guide/document_workbench.md) | Text/code editing, TXT/EPUB reading, PDF and Office viewing, drafts and AI revisions. Viewing and editing vary by format; advanced office processing requires its runtime. |
-| [Bilibili](docs/user-guide/bilibili_library.md) | Recommendations, trending, anime, films, personal content, comments, media and subtitle downloads. It shares the settings account, player and download manager; membership, region and DRM restrictions come from the platform. |
+- **[Music player](docs/user-guide/music_player.md)**: Search, local library, lists, queues, lyrics and downloads; the AI music assistant uses the same workspace. Online playback requires an imported and enabled compatible source; the source determines service availability and quality.
+- **[Document workbench](docs/user-guide/document_workbench.md)**: Text/code editing, TXT/EPUB reading, PDF and Office viewing, drafts and AI revisions. Viewing and editing vary by format; advanced office processing requires its runtime.
+- **[Bilibili](docs/user-guide/bilibili_library.md)**: Recommendations, trending, anime, films, personal content, comments, media and subtitle downloads. It shares the settings account, player and download manager; membership, region and DRM restrictions come from the platform.
+- **[Standalone anime](docs/user-guide/kazumi_anime.md)**: Index, schedule, collections, rule-source search and episodes, viewing history and downloads. It reuses the shared browser, player and download manager. Source availability, challenges and media access depend on the site; backup and sync require separate configuration.
 
 ### Extensions, tools, and workflows
 
@@ -344,7 +343,7 @@ git submodule sync -- libraries/terminal
 git submodule update --init --recursive libraries/terminal
 ```
 
-Initialize only `libraries/terminal` for ordinary builds; the optional private nightly-build submodule is separate.
+`libraries/terminal` is the only current submodule. The old private nightly-release tooling has been retired and is not needed for Debug builds.
 Follow the guide to prepare local configuration, npm dependencies, WebChat, examples, and the large Android
 inputs. The `libs.zip`, `models.zip`, `subpack.zip`, and `jniLibs.zip` inputs are not all stored in Git.
 
@@ -454,6 +453,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Extensions, search, and remote tools | [Extension guide](docs/user-guide/extensions.md) |
 | Network, caching, and device privileges | [Network and media](docs/user-guide/network_and_media.md) |
 | Music, documents, and Bilibili | [Music](docs/user-guide/music_player.md) · [Documents](docs/user-guide/document_workbench.md) · [Bilibili](docs/user-guide/bilibili_library.md) |
+| Standalone anime, rule sources, and sync | [Anime guide](docs/user-guide/kazumi_anime.md) |
 | Privacy, exports, and importing old data | [Data and migration](docs/user-guide/privacy_and_data.md) |
 | Build an APK from source | [Build guide](docs/doc-src/dev-core/BUILDING.md) |
 | Understand the project and runtime | [Project context](CONTEXT.md) · [Repository architecture](docs/doc-src/architecture/repository_architecture.md) · [Domain contracts](docs/doc-src/contracts/README.md) |
@@ -488,6 +488,6 @@ Contributions can include code, documentation, translations, tool packages, repr
 
 Kiyori evolves from [Operit](https://github.com/AAswordman/Operit). Its authors and contributors established the AI, tool, and Android integration foundations; applicable author information, source attribution, and license notices are retained. Terminal integration uses the independent [KiyoriTerminalCore](https://github.com/Kiyori-CN/KiyoriTerminalCore) submodule.
 
-The project also uses or integrates open-source components including mpv, FFmpeg, Anime4K, llama.cpp, MNN, QuickJS, and Mihomo. See [NOTICE](NOTICE), [third-party legal materials](docs/legal/third_party), and the in-app open-source inventory for origins, fixed-artifact information, and component licenses.
+The project also uses or integrates open-source components including mpv, FFmpeg, Anime4K, llama.cpp, MNN, QuickJS, and Mihomo. The standalone anime feature refers to Kazumi and ships KazumiRules with its source and license notices. See [NOTICE](NOTICE), [third-party legal materials](docs/legal/third_party), and the in-app open-source inventory for origins, fixed-artifact information, and component licenses.
 
 This repository is provided under **[GNU General Public License v3.0 or later](LICENSE)**. Individual component licenses, notices, and corresponding-source obligations still apply when modifying or redistributing the software. Kiyori independently maintains its product name, icons, repository, and distribution channels.

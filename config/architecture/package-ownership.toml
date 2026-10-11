@@ -1,5 +1,33 @@
 schema_version = 1
 
+# 番剧投影原播放器/下载/Browser owner，不访问其他功能状态。
+[[ownership]]
+id = "kiyori-anime"
+path = "apps/android/src/main/java/com/kiyori/feature/anime/**"
+owner = "kiyori-anime"
+sync_zone = "C"
+phase = "kazumi-anime"
+allowed_import_roots = [
+  "com.kiyori.feature.anime",
+  "com.kiyori.feature.bilibili.BiliSearchTopBar",
+  "com.kiyori.feature.bilibili.BiliTopBar",
+  "com.kiyori.feature.bilibili.bangumi.BangumiCoverCard",
+  "com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip",
+  "com.kiyori.feature.player.PlayerDanmakuSettingsContent",
+  "com.kiyori.feature.settings.screens.ThemeSettingsScreen",
+  "com.kiyori.app.ai.components.LocalIsCurrentScreen",
+  "com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage",
+  "com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage",
+  "com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage",
+  "com.kiyori.ui.components",
+  "com.kiyori.runtime",
+  "com.kiyori.platform",
+  "com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserWindowCreationReason",
+  "com.ai.assistance.operit.R",
+]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
 # 跨文档/音乐/浏览器的数据抽屉只做 Shell 装配，不持久化资料或接管领域运行时。
 # 精确到文件和依赖；不扩大整个 app 或 AI UI 的历史实现访问权限。
 [[ownership]]

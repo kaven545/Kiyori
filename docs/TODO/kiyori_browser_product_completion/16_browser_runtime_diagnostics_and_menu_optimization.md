@@ -1,5 +1,10 @@
 # 浏览器运行时诊断与菜单优化
 
+2026-10-11 用户要求完整报错后，当前日志正文、复制导出与采集范围以
+[浏览器诊断契约](../../doc-src/contracts/browser.md#浏览器诊断)及[本轮专项](index.md#2026-10-11-age-兼容性调查与完整诊断)
+为准。以下 2026-08-27 设计和验证数字保留为历史证据；其短消息截断、禁止 console
+原文与按筛选复制的策略已经被本轮完整脱敏错误时间线替代。
+
 > 状态：`LOCAL IMPLEMENTATION AND AUTOMATED VERIFICATION COMPLETE / TARGET DEVICE VERIFICATION PENDING`
 >
 > 本专项承接 2026-08-27 的浏览器深度审查，目标是让 Android System WebView 运行时在不更换

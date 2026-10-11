@@ -96,6 +96,35 @@ Client Hints 或自身逻辑选择移动内容。实际站点与 Android 缩放�
 - 域名清除只移除该归一化 host 的用户元素规则和明确域名 URL 规则，保留订阅和全局无域名规则。
 - 网络目录的 `REQUEST` 与 `ELEMENT` 明确区分：后者是当前页的用户元素规则，不伪装为 HTTP 请求或服务端响应；订阅 CSS 不生成数千条虚假网络日志。
 
+## 浏览器诊断
+
+`StandardBrowserSessionTools` 持有唯一内存诊断日志，跨导航与会话关闭保留事件。
+console 各级原文、未捕获 JS 异常、未处理 Promise 拒绝、资源加载错误、CSP、HTTP
+错误、SSL 拒绝、请求拦截及原导航/权限/provider 事件组成同一时间线。支持 document-start
+的 provider 在所有 frame 注册只读监听；不支持时页面开始仅尝试顶层注入，早期与跨源
+iframe 事件覆盖保持待验证。监听不改写 console、fetch、history 或媒体 API，不阻止事件。
+
+错误文本和多行堆栈完整保留，记录顶层页面、来源/frame URL、行列、HTTP 状态和拦截规则；
+SPA 的 `#/` 路由保留，URL 身份、查询值、敏感路径片段、Cookie、Authorization、Bearer
+及凭据赋值/JSON 字段脱敏，不采集响应正文、表单或任意拒绝对象。错误对象自身的 stack
+可读取；非 Error 的对象拒绝只记录类型提示。跨源脚本若未提供 CORS，浏览器可能只报告
+`Script error.`，诊断不宣称能恢复 provider 没有提供的正文或历史已丢失数据。
+
+缓冲按 1,000 条或 2,000,000 字符淘汰完整旧事件，单条超限事件单独保留，不截断报错尾部。
+报告显示保留/淘汰条数、字符数、重复次数和首次/末次时间，完整清空重置淘汰计数。
+抽屉记录点击展开、长按选择；复制/导出当前或全部会话范围的完整时间线，并补入 provider
+上下文，视觉筛选不减少报告。报告格式化和 SAF 写入分别在后台执行，导出使用点击时快照，
+系统剪贴板大小限制仍可能使超长复制失败，应使用文本导出。诊断不写入历史、恢复或数据库。
+
+清空后立即重建当前 provider、能力、UA 与网络环境，不伪造会话创建事件。导航及错误记录
+附带代理 owner 的只读快照：应用代理开关、浏览器模式、系统路由、WebView 覆盖安装状态、
+目标域名旁路和运行时健康。这是策略/状态证据，不代表规则模式某次连接实际采用的出口节点；
+不输出订阅内容、代理凭据或执行网络探测。
+
+`blob:` / `data:` 子框架交给 WebView 渲染，不能走顶层手势下载分支或外部 App Intent。
+这类内嵌导航不改变顶层 UA 和本地访问策略。真实 AGE 页面与目标 Android provider 验收
+见[浏览器专项](../../TODO/kiyori_browser_product_completion/index.md)。
+
 ## 脚本、凭据与 Cookie
 
 - `WebSessionUserscriptManager` 以 WebView identity 和单调 generation 登记 attach；主线程消费、旧 binding 清理、bridge/document-start 注册与发布均在 `pendingSessionAttachmentLock` 内。

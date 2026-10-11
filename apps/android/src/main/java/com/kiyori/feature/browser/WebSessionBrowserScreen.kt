@@ -92,6 +92,7 @@ import com.kiyori.feature.browser.chrome.WebSessionBrowserTabOverview
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
 import com.kiyori.runtime.browser.browser.BrowserAdBlockState
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticScope
+import com.kiyori.runtime.browser.browser.BrowserNetworkLogEntryKind
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
 import com.kiyori.runtime.browser.browser.BrowserDownloadRenameMode
 import com.kiyori.runtime.browser.browser.BrowserGestureNavigationFrameLayout
@@ -1693,6 +1694,7 @@ private fun WebSessionBrowserDrawerContent(
         WebSessionBrowserSheetRoute.DIAGNOSTICS ->
             WebSessionBrowserDiagnosticSheet(
                 entries = browserState.diagnosticEntries,
+                retention = browserState.diagnosticRetention,
                 activeSessionId = browserState.activeSessionId,
                 onClear = onClearDiagnosticLog,
                 modifier = Modifier.fillMaxSize(),
@@ -1721,6 +1723,9 @@ private fun WebSessionBrowserDrawerContent(
                 adBlockState = adBlockState,
                 networkProxyEnabled = networkProxyEnabled,
                 userScriptsAllowed = userscriptUiState.userScriptsAllowed,
+                resourceUrls = browserState.networkEntries
+                    .filter { it.documentToken == browserState.activeDocumentToken && !it.blocked && it.kind == BrowserNetworkLogEntryKind.REQUEST }
+                    .map { it.url },
                 onSetFeatureDisabled = onSetSiteFeatureDisabled,
                 onSetAdBlockingDisabled = onSetSiteAdBlockingDisabled,
                 onClearSiteSettings = onClearSiteSettings,

@@ -48,7 +48,7 @@ import kotlinx.coroutines.CancellationException
 internal enum class PlayerPanel(val title: String) {
     SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"),
     QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
-    ANIME4K("Anime4K 超分"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速")
+    ANIME4K("Anime4K 超分"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速"), SYNCPLAY("Syncplay 一起看"), ANIME_COMMENTS("分集资料与评论"), ANIME_CAST("远程投屏")
 }
 
 /** 一次只有一个面板；子页复用同一容器，Back 先回面板首页。 */
@@ -81,13 +81,16 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
         picker.launch(if (kind == "audio") arrayOf("audio/*", "video/*", "application/octet-stream") else arrayOf("*/*"))
     }
     PlayerPanelFrame(page.title, onBack = if (page != initial) ({ page = initial }) else null, onDismiss = onDismiss) {
-        if (page == PlayerPanel.QUEUE || page == PlayerPanel.CHAPTERS) {
+        if(page == PlayerPanel.ANIME_COMMENTS) com.kiyori.integration.ai.AnimeEpisodePanel()
+        else if (page == PlayerPanel.QUEUE || page == PlayerPanel.CHAPTERS) {
             PlayerQueuePanel(session, state, page == PlayerPanel.CHAPTERS, onDismiss)
         } else Column(Modifier.fillMaxSize().verticalScroll(key(page) { rememberScrollState() }).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (importError ?: state.companionError)?.let { PlayerPanelNotice(it, true) }
             if (state.companionLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (page) {
+                PlayerPanel.SYNCPLAY -> com.kiyori.integration.ai.AnimeSyncplayPanel()
+                PlayerPanel.ANIME_CAST -> com.kiyori.integration.ai.AnimeCastPanel()
                 PlayerPanel.ANIME4K -> Anime4KMode.entries.forEach { mode ->
                     val description = formatAnime4KMode(mode)
                     PlayerPanelAction(description.first, description.second, Icons.Outlined.AutoAwesome, selected = mode == state.anime4KMode) {
@@ -162,8 +165,16 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                         OutlinedButton({ session.companions.clear() }, Modifier.weight(1f), enabled = companion.entries.isNotEmpty()) { Text("清除弹幕") }
                     }
                     if (state.request?.bilibiliCid != null) PlayerPanelAction("加载原声弹幕", "当前哔哩哔哩分集", Icons.Outlined.CloudDownload) { session.companions.loadBilibili() }
+                    if(state.request?.animeSubjectId != null) PlayerPanelAction("重新加载番剧弹幕","按 Bangumi 条目与当前集数匹配弹弹Play",Icons.Outlined.CloudDownload) { session.companions.loadAnime(refresh = true) }
                     PlayerPanelAction("弹幕样式与过滤", "字号、透明度、区域、类型与屏蔽词", Icons.Outlined.Tune) { page = PlayerPanel.DANMAKU_STYLE }
                     PlayerDelayControl(companion.delaySeconds) { session.companions.setDelay(it) }
+                    if(state.request?.source == PlayerMediaSource.ANIME) {
+                        var text by remember { mutableStateOf("") }
+                        var message by remember { mutableStateOf<String?>(null) }
+                        OutlinedTextField(text,{ if(it.length <= 100) text = it },Modifier.fillMaxWidth(),label = { Text("本地弹幕（不会上传服务）") })
+                        Button({ try { session.companions.addLocal(text,state.positionSeconds); text = ""; message = null } catch(e: Exception) { message = e.message } },Modifier.fillMaxWidth(),enabled = text.isNotBlank()) { Text("显示本地弹幕") }
+                        message?.let { PlayerPanelNotice(it,true) }
+                    }
                     HorizontalDivider()
                     PlayerDanmakuNetwork(session, settings, store)
                 }
@@ -171,6 +182,15 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                 PlayerPanel.DANMAKU_STYLE -> PlayerDanmakuSettingsContent(settings, store)
                 PlayerPanel.CONTROLS -> PlayerControlSettingsContent(settings, store)
                 PlayerPanel.MORE -> {
+                    if(state.request?.source == PlayerMediaSource.ANIME) PlayerPanelAction("Syncplay 一起看", "加入房间同步番剧与聊天", Icons.Outlined.Groups) { page = PlayerPanel.SYNCPLAY }
+                    if(state.request?.source == PlayerMediaSource.ANIME) {
+                        PlayerPanelAction("分集资料与评论", "Bangumi 剧集简介、评论与回复", Icons.Outlined.Comment) { page = PlayerPanel.ANIME_COMMENTS }
+                        PlayerPanelAction("远程投屏", "搜索同一局域网的 DLNA 播放设备", Icons.Outlined.Cast) { page = PlayerPanel.ANIME_CAST }
+                        PlayerPanelAction("外部播放", "使用系统选择器打开当前媒体", Icons.Outlined.OpenInNew) {
+                            try { com.kiyori.integration.ai.launchAnimeExternalPlayer(context,session); importError = null }
+                            catch(e: Exception) { importError = e.message ?: "外部播放器打开失败" }
+                        }
+                    }
                     PlayerSectionLabel("播放导航", state.request?.title.orEmpty())
                     PlayerPanelAction("选集", "${state.queueSize} 项 · 当前第 ${state.queueIndex + 1} 项", Icons.AutoMirrored.Outlined.PlaylistPlay) { page = PlayerPanel.QUEUE }
                     PlayerPanelAction("章节", if (state.chapters.isEmpty()) "当前视频没有章节" else "${state.chapters.size} 个章节", Icons.Outlined.Bookmarks) { page = PlayerPanel.CHAPTERS }
@@ -360,7 +380,7 @@ private fun PlayerQueuePanel(session: PlayerSession, state: PlayerSessionState, 
 @Composable
 private fun PlayerDanmakuNetwork(session: PlayerSession, settings: PlayerSettings, store: PlayerSettingsStore) {
     val companion by session.companions.state.collectAsState()
-    var server by remember(settings.danmaku.server) { mutableStateOf(settings.danmaku.server) }
+    var server by remember(settings.danmaku.server) { mutableStateOf(settings.danmaku.server.ifBlank { "https://api.dandanplay.net" }) }
     var query by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -369,6 +389,13 @@ private fun PlayerDanmakuNetwork(session: PlayerSession, settings: PlayerSetting
     OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("弹幕文件链接") }, singleLine = true)
     OutlinedButton({ try { session.companions.loadUrl(url); error = null } catch (_: Exception) { error = "请输入有效 HTTPS 地址" } }, Modifier.fillMaxWidth(), enabled = url.isNotBlank() && !companion.loading) { Text("加载链接") }
     OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("弹弹Play 兼容服务器") }, singleLine = true)
+    var appId by remember { mutableStateOf("") }
+    var appSecret by remember { mutableStateOf("") }
+    Text("官方服务需要为 Kiyori 申请的 AppId / AppSecret；凭据加密保存在本机，只用于 api.dandanplay.net。留空保存可清除凭据。",style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(appId,{ appId = it },Modifier.fillMaxWidth(),label = { Text("弹弹Play AppId") },singleLine = true)
+    OutlinedTextField(appSecret,{ appSecret = it },Modifier.fillMaxWidth(),label = { Text("弹弹Play AppSecret") },singleLine = true,visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+    OutlinedButton({ try { store.setDanmakuCredentials(appId,appSecret); appId = ""; appSecret = ""; error = null } catch(_: Exception) { error = "弹幕凭据保存失败，请检查输入和系统密钥库" } },Modifier.fillMaxWidth()) { Text("保存或清除弹幕凭据") }
+    OutlinedButton({ try { store.setDanmaku(settings.danmaku.copy(server = server.trim())); error = null } catch(_: Exception) { error = "弹幕服务器保存失败" } },Modifier.fillMaxWidth()) { Text("保存弹幕服务器") }
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("番剧名称") }, singleLine = true)
     Button({ try { session.companions.search(server, query); store.setDanmaku(settings.danmaku.copy(server = server.trim())); error = null } catch (_: Exception) { error = "请输入有效 HTTPS 服务地址与番剧名称" } }, Modifier.fillMaxWidth(), enabled = server.isNotBlank() && query.isNotBlank() && !companion.loading) { Text("搜索剧集") }
     error?.let { PlayerPanelNotice(it, true) }

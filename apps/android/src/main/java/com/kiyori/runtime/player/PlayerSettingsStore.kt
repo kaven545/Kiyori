@@ -27,6 +27,32 @@ internal class PlayerSettingsStore private constructor(context: Context) {
     val current: PlayerSettings
         get() = _state.value
 
+    private fun danmakuCredentialKey(): javax.crypto.SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "kiyori.player.danmaku.v1"
+        (store.getKey(alias,null) as? javax.crypto.SecretKey)?.let { return it }
+        return javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore").apply {
+            init(android.security.keystore.KeyGenParameterSpec.Builder(alias,android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build())
+        }.generateKey()
+    }
+    @Synchronized fun setDanmakuCredentials(appId: String,secret: String) {
+        require(appId.length <= 200 && secret.length <= 1000 && appId.isBlank() == secret.isBlank()) { "AppId 与 AppSecret 需要同时填写或同时清空" }
+        if(appId.isBlank()) { preferences.edit { remove("danmaku_credentials") }; return }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE,danmakuCredentialKey()) }
+        val raw = org.json.JSONObject().put("id",appId.trim()).put("secret",secret.trim()).toString().toByteArray(Charsets.UTF_8)
+        val encoded = java.util.Base64.getEncoder().encodeToString(cipher.iv+cipher.doFinal(raw))
+        preferences.edit { putString("danmaku_credentials",encoded) }
+    }
+    @Synchronized fun danmakuCredentials(): Pair<String,String>? {
+        val raw = preferences.getString("danmaku_credentials",null) ?: return null
+        val bytes = java.util.Base64.getDecoder().decode(raw)
+        require(bytes.size >= 28) { "弹幕凭据损坏，请重新保存" }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.DECRYPT_MODE,danmakuCredentialKey(),javax.crypto.spec.GCMParameterSpec(128,bytes.copyOfRange(0,12))) }
+        val value = org.json.JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
+        return value.getString("id") to value.getString("secret")
+    }
+
     fun setDefaultVideoPlayer(value: PlayerDefaultVideoPlayer) {
         preferences.edit { putString(KEY_DEFAULT_VIDEO_PLAYER, value.persistedId) }
         _state.value = _state.value.copy(defaultVideoPlayer = value)
@@ -169,8 +195,27 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         _state.value = current.copy(audioOptions = value)
     }
 
-    fun setDanmaku(value: PlayerDanmakuSettings) {
-        preferences.edit { putString("danmaku_settings", value.toJson()) }
+    @Synchronized fun setDanmaku(value: PlayerDanmakuSettings) {
+        playerDanmakuShieldRules(value.blockedWords)
+        val entries = danmakuShieldEntries().toMutableMap()
+        val before = current.danmaku.blockedWords.lines().map(String::trim).filter(String::isNotEmpty).toSet()
+        val after = value.blockedWords.lines().map(String::trim).filter(String::isNotEmpty).toSet()
+        val now = System.currentTimeMillis()
+        (before - after).forEach { entries[it] = PlayerShieldEntry(now,true) }
+        (after - before).forEach { entries[it] = PlayerShieldEntry(now,false) }
+        preferences.edit { putString("danmaku_settings", value.toJson()); putString("danmaku_shield_sync",encodePlayerShieldEntries(entries)) }
+        _state.value = current.copy(danmaku = value)
+    }
+    @Synchronized internal fun danmakuShieldEntries(): Map<String,PlayerShieldEntry> {
+        val stored = decodePlayerShieldEntries(preferences.getString("danmaku_shield_sync","{}").orEmpty()).toMutableMap()
+        current.danmaku.blockedWords.lines().map(String::trim).filter(String::isNotEmpty).forEach { word -> stored.putIfAbsent(word,PlayerShieldEntry(0,false)) }
+        return stored
+    }
+    @Synchronized internal fun mergeDanmakuShieldEntries(incoming: Map<String,PlayerShieldEntry>) {
+        val entries = mergePlayerShieldEntries(danmakuShieldEntries(),incoming)
+        val value = current.danmaku.copy(blockedWords = projectPlayerShieldWords(entries))
+        playerDanmakuShieldRules(value.blockedWords)
+        preferences.edit { putString("danmaku_settings",value.toJson()); putString("danmaku_shield_sync",encodePlayerShieldEntries(entries)) }
         _state.value = current.copy(danmaku = value)
     }
 

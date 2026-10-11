@@ -48,8 +48,9 @@ internal fun resolveKiyoriBrowserHomeBackAction(
 
 internal fun resolveBrowserAppPresentationReleaseMode(
     exitPresentation: KiyoriBrowserExitPresentation,
+    embeddedExit: Boolean = false,
 ): BrowserAppPresentationReleaseMode =
-    when (exitPresentation) {
+    if(embeddedExit) BrowserAppPresentationReleaseMode.DETACH else when (exitPresentation) {
         KiyoriBrowserExitPresentation.CLOSE -> BrowserAppPresentationReleaseMode.DESTROY
         KiyoriBrowserExitPresentation.MINIMIZED_INDICATOR ->
             BrowserAppPresentationReleaseMode.MINIMIZE
@@ -69,9 +70,11 @@ internal fun KiyoriBrowserHome(
     onCloseBrowser: () -> Unit,
     pendingForegroundUrl: String?,
     onPendingForegroundUrlHandled: (String) -> Unit,
-    exitPresentation: KiyoriBrowserExitPresentation,
+    exitPresentation: KiyoriBrowserExitPresentation = KiyoriBrowserExitPresentation.CLOSE,
     systemBackEnabled: Boolean,
     modifier: Modifier = Modifier,
+    embeddedExit: Boolean = false,
+    onForegroundNavigation: (suspend (String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val coordinator = remember(context) {
@@ -107,13 +110,14 @@ internal fun KiyoriBrowserHome(
                 pendingForegroundUrl = targetUrl,
             )
         ) {
-            coordinator.openUrl(targetUrl)
+            if(onForegroundNavigation != null) onForegroundNavigation(targetUrl) else coordinator.openUrl(targetUrl)
             onPendingForegroundUrlHandled(targetUrl)
         }
     }
 
     LaunchedEffect(presentationLease) {
         val lease = presentationLease ?: return@LaunchedEffect
+        if(embeddedExit) { launchReady = true; return@LaunchedEffect }
         if (lease.presentation.isBrowserWorkspaceVisible()) {
             launchReady = true
             return@LaunchedEffect
@@ -144,7 +148,7 @@ internal fun KiyoriBrowserHome(
 
     fun finishBrowserHome() {
         finishPresentation(
-            resolveBrowserAppPresentationReleaseMode(exitPresentation),
+            resolveBrowserAppPresentationReleaseMode(exitPresentation,embeddedExit),
             onExitBrowser,
         )
     }
@@ -195,7 +199,7 @@ internal fun KiyoriBrowserHome(
                     onOpenDownloadSettings = onOpenDownloadSettings,
                     onExitBrowser = {
                         finishPresentation(
-                            BrowserAppPresentationReleaseMode.DESTROY,
+                            if(embeddedExit) BrowserAppPresentationReleaseMode.DETACH else BrowserAppPresentationReleaseMode.DESTROY,
                             onCloseBrowser,
                         )
                     },

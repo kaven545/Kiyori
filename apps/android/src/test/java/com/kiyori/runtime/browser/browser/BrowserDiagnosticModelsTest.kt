@@ -9,6 +9,19 @@ import org.junit.Test
 
 class BrowserDiagnosticModelsTest {
     @Test
+    fun `thousands of source urls retain complete stacks and redact query values on repeated formatting`() {
+        val stack = (1..2_000).joinToString("\n") { line ->
+            "at https://cdn.example.com/chunk-$line.js?token=private-$line:$line:7"
+        }
+        val sanitized = sanitizeBrowserDiagnosticEntry(entry(message = stack))
+        assertEquals(2_000, sanitized.message.lineSequence().count())
+        assertTrue(sanitized.message.endsWith("chunk-2000.js?token=<redacted>:2000:7"))
+        assertFalse(sanitized.message.contains("private-"))
+        assertFalse(sanitized.message.contains("KIYORI_DIAGNOSTIC_URL"))
+        assertEquals(sanitized, sanitizeBrowserDiagnosticEntry(sanitized))
+        assertTrue(formatBrowserDiagnosticReport(listOf(sanitized)).contains(sanitized.message.lineSequence().last()))
+    }
+    @Test
     fun `diagnostic log retains one thousand newest entries with stable sequence ids`() {
         val log = BrowserDiagnosticLog()
 
@@ -157,7 +170,7 @@ class BrowserDiagnosticModelsTest {
     }
 
     @Test
-    fun `entry projection redacts sensitive fields headers paths and long messages`() {
+    fun `entry projection redacts sensitive fields while preserving complete messages`() {
         val sanitized =
             sanitizeBrowserDiagnosticEntry(
                 entry(
@@ -197,7 +210,7 @@ class BrowserDiagnosticModelsTest {
             sanitized.details.getValue("requestUrl"),
         )
         assertEquals("ordinary-value", sanitized.details.getValue("result"))
-        assertTrue(sanitized.message.length <= 280)
+        assertTrue(sanitized.message.endsWith("x".repeat(500)))
         listOf(
             "auth-secret",
             "auth secret",
@@ -205,6 +218,61 @@ class BrowserDiagnosticModelsTest {
             "password secret",
             "private",
         ).forEach { secret -> assertFalse(sanitized.message.contains(secret)) }
+    }
+
+    @Test
+    fun `long multiline error and stack survive capture and report without merging different errors`() {
+        val log = BrowserDiagnosticLog()
+        val stack = "ChunkLoadError: Loading chunk failed\n" + "  at router.js:6\n".repeat(500) + "END_OF_STACK"
+        log.append(entry(event = "CONSOLE_ERROR", timestamp = 10, message = stack))
+        log.append(entry(event = "CONSOLE_ERROR", timestamp = 20, message = stack + " OTHER"))
+        assertEquals(2, log.snapshot().size)
+        assertEquals(stack, log.snapshot().first().message)
+        val report = formatBrowserDiagnosticReport(log.snapshot(), log.retention())
+        assertTrue(report.contains("END_OF_STACK"))
+        assertTrue(report.contains("\n      at router.js:6"))
+        assertTrue(report.contains("evictedEntries=0"))
+    }
+
+    @Test
+    fun `character budget evicts whole events and reports loss with explicit clear reset`() {
+        val log = BrowserDiagnosticLog(maxEntries = 10, maxCharacters = 400)
+        log.append(entry(event = "FIRST", message = "x".repeat(200)))
+        log.append(entry(event = "SECOND", message = "y".repeat(200)))
+        assertEquals(listOf("SECOND"), log.snapshot().map { it.event })
+        assertEquals(1L, log.retention().evictedEntries)
+        assertEquals(1L, log.retention().evictedOccurrences)
+        assertEquals("y".repeat(200), log.snapshot().single().message)
+        log.clear(BrowserDiagnosticScope.ALL_SESSIONS, null)
+        assertEquals(BrowserDiagnosticRetention(), log.retention())
+    }
+
+    @Test
+    fun `source URLs in error stack retain host port and file while redacting credentials`() {
+        val sanitized = sanitizeBrowserDiagnosticEntry(entry(message =
+            "Error\n at https://name:pass@cdn.example:8443/js/chunk.js?token=secret:6:10\nEND"))
+        assertTrue(sanitized.message.contains("https://cdn.example:8443/js/chunk.js?token=<redacted>"))
+        assertTrue(sanitized.message.contains(":6:10"))
+        assertTrue(sanitized.message.endsWith("\nEND"))
+        assertEquals(sanitized, sanitizeBrowserDiagnosticEntry(sanitized))
+        assertFalse(sanitized.message.contains("secret"))
+        assertFalse(sanitized.message.contains("pass@"))
+    }
+
+    @Test
+    fun `JSON credentials are redacted while error fields survive`() {
+        val sanitized = sanitizeBrowserDiagnosticEntry(entry(message =
+            "{\"password\":\"private pass\",\"token\":\"private-token\",\"error\":\"ChunkLoadError\"}"))
+        assertTrue(sanitized.message.contains("ChunkLoadError"))
+        assertFalse(sanitized.message.contains("private"))
+    }
+
+    @Test
+    fun `SPA route survives URL projection and its query stays redacted`() {
+        assertEquals("https://m.agedm.io/#/play/20180038/1/1",
+            sanitizeBrowserDiagnosticUrl("https://m.agedm.io/#/play/20180038/1/1"))
+        assertEquals("https://example.com/#/login?<redacted>",
+            sanitizeBrowserDiagnosticUrl("https://example.com/#/login?token=private"))
     }
 
     @Test
@@ -322,7 +390,7 @@ class BrowserDiagnosticModelsTest {
             )
 
         assertTrue(report.indexOf("FIRST") < report.indexOf("SECOND"))
-        assertTrue(report.contains("Authorization=<redacted>"))
+        assertTrue(report.contains("Authorization:\n    <redacted>"))
         assertTrue(report.contains("token=<redacted>"))
         assertFalse(report.contains("auth-secret"))
         assertFalse(report.contains("url-secret"))

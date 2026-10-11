@@ -115,6 +115,34 @@ internal fun WebSessionBrowserSettings.isNetworkProxyDisabledForSite(
     domainOrUrl: String,
 ): Boolean = resolveWebSessionNetworkProxyDisabledDomain(domainOrUrl, siteSettingsRules) != null
 
+internal fun browserProxyDomainMatches(domain: String, url: String): Boolean {
+    val normalized = normalizeWebSessionSiteSettingsDomain(domain) ?: return false
+    val host = normalizeWebSessionSiteSettingsDomain(url) ?: return false
+    return host == normalized || host.endsWith(".$normalized")
+}
+
+/** 只使用当前文档观察到的 HTTP(S) 请求；不推测 eTLD、iframe 所有权或未来依赖。 */
+internal fun browserProxyResourceDomains(urls: List<String>, pageDomain: String): List<String> =
+    urls.mapNotNull(::normalizeWebSessionSiteSettingsDomain)
+        .filterNot { host -> browserProxyDomainMatches(pageDomain, host) }
+        .distinct().sorted()
+
+/** 仅主线程访问；快速修改多个域名时合并待刷新文档，过期回调不能刷新或清空新批次。 */
+internal class BrowserSiteProxyRefreshCoordinator {
+    private var generation = 0L
+    private val documents = linkedMapOf<String, String>()
+
+    fun enqueue(affected: Map<String, String>): Long {
+        documents.putAll(affected)
+        return ++generation
+    }
+
+    fun complete(completionGeneration: Long): Map<String, String>? {
+        if (completionGeneration != generation) return null
+        return documents.toMap().also { documents.clear() }
+    }
+}
+
 internal fun resolveWebSessionSiteFeatureEnabled(
     settings: WebSessionBrowserSettings,
     domainOrUrl: String,

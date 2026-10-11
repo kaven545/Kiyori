@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.kiyori.feature.files.utils.formatFileSize
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,6 @@ import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -71,6 +71,7 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
     var openWith by remember { mutableStateOf(false) }
     var renamedPath by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     val location = current.location
     val sources = listOfNotNull(location)
     val writing = manager?.isWriting == true
@@ -177,7 +178,7 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
                             Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(current.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(if (metadata.first > 0) SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.getDefault()).format(Date(metadata.first)) else "时间信息不可用",
+                                    Text(if (metadata.first > 0) SimpleDateFormat("yyyy年M月d日 HH:mm", locale).format(Date(metadata.first)) else "时间信息不可用",
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(metadata.second?.let(::formatFileSize) ?: "大小未知", style = MaterialTheme.typography.bodySmall,

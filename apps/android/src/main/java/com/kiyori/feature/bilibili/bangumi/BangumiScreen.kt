@@ -38,6 +38,7 @@ import com.kiyori.feature.bilibili.BiliBrowseActions
 import com.kiyori.feature.bilibili.BiliResourceScreen
 import com.kiyori.feature.bilibili.BiliSearchTopBar
 import com.kiyori.feature.bilibili.BiliTopBar
+import com.kiyori.ui.components.KiyoriFilterExpansion
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.bilibili.*
 import com.kiyori.platform.bilibili.BangumiApi
@@ -210,7 +211,7 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
                                     }) }
                                 }
                             }
-                            if (filters.size > 5) TextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (expanded) "收起" else "展开") }
+                            if (filters.size > 5) KiyoriFilterExpansion(expanded,{ expanded = !expanded },Modifier.align(Alignment.CenterHorizontally))
                         }
                     }
                     items(state.items, key = { it.id }) { card ->

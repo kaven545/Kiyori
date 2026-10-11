@@ -1,5 +1,50 @@
 # 视频自由小窗设计与验收
 
+## 2026-10-11 圆角与可拖动进度
+
+- 状态：实现、定向回归与最终 Debug 构建通过；真实 Android 合成、触控及性能保持 `verification_pending`。
+- 基线：`main@17cece33b5bc54c605ae90233e92739818af9329`；已有浏览器、番剧、播放器和文档改动全部保留。
+  本轮不提交、不推送、不操作设备，不改变内核、媒体来源、持久化、权限或 Surface lease 协议。
+- 根因：原 UI 仅画 12dp 圆角边框；黑底没有裁剪，独立合成的 `SurfaceView` 不能依靠父层 Compose
+  裁剪实现透明圆角；原进度为 2dp `LinearProgressIndicator`，没有输入处理。
+- 方案：窗口、Compose 覆盖层及小窗 `TextureView` 统一 16dp；窗口显式硬件加速。
+  全屏继续使用原 `SurfaceView`；纹理包装为 `Surface` 交给同一 `PlayerSession`，销毁先撤销租约再释放 UI wrapper。
+  不重新加载媒体，不调用隐藏 Surface 圆角 API，不增加播放 owner 或解码回退。
+- 交互：控件可见时显示时间、轨道及拖动圆点，底部 48dp 进度热区与右下 48dp 缩放手柄分开；
+  高度至少 256dp 才显示上移到进度上方的尺寸按钮及可用下一集，短窗优先保留关闭、恢复、播放、进度和手柄。
+  隐藏控件后保留细进度线；加载、错误及无效时长不接受 seek。
+- 一致性：按下立即保持控件并冻结屏幕原点、轨道宽度及时长，拖动只投影草稿，松手提交一次；
+  取消、多指、移除和媒体 request/load/runtime 变化撤销草稿。旧周期播放进度不覆盖拖动目标；
+  同一媒体提交继续沿用原 seek 合并及精确跳转偏好。提供无障碍 `SetProgress`，拒绝非有限值。
+- 阶段：研究与设计 → 实现及触摸/布局/租约回归 → 文档与差异检查 → 串行 Debug 构建及 APK 核验。
+  回滚仅撤销本轮小窗生产/测试/文档差异，不覆盖起点改动。
+- 风险：`TextureView` 增加 View 合成，HDR 支持受 Android 平台限制；不能用本地布局测试证明真实解码、
+  高帧率或桌面连续播放。目标设备须核对圆角透明、缩放/旋转、全屏往返、切片取消、暂停拖动及 TalkBack。
+- 依据：[Android TextureView 官方契约](https://developer.android.com/reference/android/view/TextureView)，
+  2026-10-11 核对其裁剪、硬件加速及 HDR 限制；本轮选择仅针对可裁剪系统小窗。
+
+本轮验证记录（2026-10-11）：
+
+- `:app:testDebugUnitTest` 限定 `PlayerChromeLayoutTest`（17）、`PlayerFloatingSeekViewTest`（7）、
+  `PlayerFloatingTouchViewTest`（5）、`PlayerSurfaceLeasePolicyTest`（12），最终 41 项，0 失败、0 错误、0 跳过。
+- 动态 Compose 测试宿主显式提供 `BroadcastFrameClock`；手工 measure/layout 不等于真实窗口 vsync，
+  首次测试读取静态 composition 的问题已修正，未降低目标时间、圆点位置、一次提交及切片取消断言。
+- 窗口层 MotionEvent 实测区分进度与手柄，不把拖动进度转为窗口移动/缩放；原拖窗 raw 坐标回归保留。
+- 真实 Compose 测量覆盖 120–640dp 宽、112dp 短窗、竖视频及错误态；四角背景像素检查和按钮/进度热区
+  互不重叠断言通过，布局图位于本机 `apps/android/build/outputs/player-layout-qa/`。这不是解码视频截图。
+- 文档检查：574 文件、0 问题；正式开发准备：PASS；本轮差异检查通过。
+- 完整架构检查仍失败于起点已有的番剧跨模块引用：`AnimeIndexFilters.kt:50` →
+  `com.kiyori.feature.bilibili.BiliFilterExpansion`（`ARCH005`）；没有新增小窗错误，本轮不改该无关边界。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功，239 tasks（24 executed）；
+  单启动器、脚本代理与播放器运行时打包检查通过。当前工作区 APK 包含起点其他未提交改动。
+- 最终产物 `build/android/app/outputs/apk/debug/app-debug.apk`，593,912,524 bytes，
+  生成时间 `2026-10-11 19:20:22 +08:00`；SHA-256：
+  `8ADED053D3ED963F64DCEFA440E593E6C3338C79ABB5ABDAAD69D768A64C28FD`。
+  `aapt2 dump badging` 确认 `com.kiyori / 1 / 0.1.0 / arm64-v8a` 与单 launcher；
+  Build Tools 37.0.0 的 `apksigner verify --verbose`（V2、1 signer）和 `zipalign -c -P 16 4` 通过。
+- 未执行设备安装、真实解码/桌面触控、HDR/高帧率性能及 TalkBack 现场验收；保持 `verification_pending`。
+  本轮未提交、未推送，HEAD 保持起点；候选新鲜克隆检查不适用于尚未形成提交的本轮改动。
+
 ## 目标与基线
 
 2026-10-01，干净 `main@73d7dc3780bc6d414dbfd06ca4171399dcd94184`。

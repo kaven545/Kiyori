@@ -49,7 +49,7 @@ class FileManagerSourceContractTest {
         assertTrue(themedScreen.contains("val manager = sessionViewModel ?: rememberFileManagerViewModel(LocalContext.current)"))
         assertTrue(themedScreen.contains("FileManagerCategoryScreen(manager, onBack, onOpenSettings, modifier, onOpenAiDialogue, onOpenBrowser)"))
         assertTrue(themedScreen.contains("onOpenSettings, modifier, manager, onOpenAiDialogue"))
-        assertTrue(screen.contains("FileManagerContentHost(viewModel, onOpenBrowserUrl)"))
+        assertTrue(screen.contains("FileManagerContentHost(viewModel, onOpenBrowserUrl, imageActions = GallerySourceActions("))
         val contentHost = source("FileManagerContentHost.kt")
         assertTrue(contentHost.contains("FileManagerOpenKind.BROWSER"))
         assertTrue(contentHost.contains("Uri.fromFile(file)"))

@@ -466,6 +466,30 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     fun currentConfig(): KiyoriNetworkProxyConfig = configStore.currentConfig()
 
+    /** 仅读取 owner 已发布的状态，不发起探测或改变路由；策略快照不冒充具体请求的出口节点。 */
+    fun browserDiagnosticSnapshot(targetHost: String): Map<String, String> {
+        val storeState = configState.value
+        val config = (storeState as? KiyoriNetworkProxyStoreState.Ready)?.config
+        val state = runtimeState.value
+        val external = externalNetworkRouteState.value
+        return linkedMapOf(
+            "configReadable" to (config != null).toString(),
+            "applicationProxyEnabled" to (config?.enabled?.toString() ?: "unknown"),
+            "configuredBrowserMode" to (config?.let {
+                KiyoriNetworkProxyPolicy.effectiveMode(it, KiyoriNetworkModule.BROWSER).name
+            } ?: "unknown"),
+            "systemRoute" to external.routeLabel,
+            "webViewOverrideInstalled" to (appliedWebViewProxyFingerprint != null).toString(),
+            "targetSiteProxyDisabled" to isBrowserSiteProxyDisabled(targetHost).toString(),
+            "runtimePhase" to state.phase.name,
+            "runtimeGeneration" to (state.runtimeGeneration?.toString() ?: "none"),
+            "mixedPort" to (state.mixedPort?.toString() ?: "none"),
+            "controllerHealthy" to (state.controllerHealthy?.toString() ?: "unknown"),
+            "mixedPortListening" to (state.mixedPortListening?.toString() ?: "unknown"),
+            "failureKind" to (state.failureKind?.name ?: "none"),
+        )
+    }
+
     suspend fun updateConfig(
         transform: (KiyoriNetworkProxyConfig) -> KiyoriNetworkProxyConfig,
     ): KiyoriNetworkProxyConfig =

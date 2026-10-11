@@ -22,6 +22,7 @@ Windows、Linux 与 macOS 开发者；仓库当前不提供公开 Release/AAB �
 - [7. 运行开发门禁](#7-运行开发门禁)
 - [8. 构建 Debug APK](#8-构建-debug-apk)
 - [9. 独立核验 APK](#9-独立核验-apk)
+- [10. 本机 Release APK 与签名](#10-本机-release-apk-与签名)
 - [常见问题](#常见问题)
 
 </details>
@@ -507,6 +508,37 @@ zipalign -c -P 16 -v 4 build/android/app/outputs/apk/debug/app-debug.apk
 
 APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 AAPT2，并包含
 `libkiyori_search_jni.so` 与 `assets/operit_shell_exec`，同时不包含 `libsudo.so`。
+
+## 10. 本机 Release APK 与签名
+
+完整原生 Android Release 使用同一受管工具链：
+
+```powershell
+. .\tools\cross_platform\activate.ps1 -Platform Android
+.\gradlew.bat :app:assembleRelease --no-daemon --console=plain
+```
+
+标准目录为 `build/android/app/outputs/apk/release/`。未配置签名时生成
+`app-release-unsigned.apk`，不能直接安装；配置签名后生成 `app-release.apk`。
+当前 Release 关闭代码混淆与资源裁剪，构建通过不代表 R8 优化、设备安装或正式发行已验收。
+
+签名配置只从根目录已忽略的 `local.properties` 读取以下四项：
+
+| 属性 | 内容 |
+| --- | --- |
+| `RELEASE_STORE_FILE` | 仓库外 keystore 的绝对路径；Windows 使用 `/`，并将驱动器冒号写为 `\:`，例如 `C\:/Keys/kiyori-release.keystore`，满足 properties 与 Lint 的转义要求 |
+| `RELEASE_STORE_PASSWORD` | keystore 密码，只在本机填写 |
+| `RELEASE_KEY_ALIAS` | 私钥 alias |
+| `RELEASE_KEY_PASSWORD` | 私钥密码，只在本机填写 |
+
+保护并备份 keystore 与密码，密钥不放进可清理的 `build/`、`work/` 或源码树。
+当前 Debug/clone 也使用已配置的 Release 签名；与旧安装证书不同时，普通覆盖安装会被拒绝。
+产品版本仍遵守未发布的 `0.1.0 / 1` 策略，旧高版本包的升级限制见
+[Android 升级合同](cross_platform_android_upgrade.md)。
+
+独立核验 Release 的 application ID、版本、唯一 launcher、非 debuggable、证书摘要和
+ZIP/ELF 16 KB 对齐；证书锚点从 keystore 公共证书取得。现有 `audit_android.py` 完整入口
+限定 Debug，不能把其 debuggable 条件直接用于 Release，也不能用构建成功替代签名验证。
 
 ## 常见问题
 

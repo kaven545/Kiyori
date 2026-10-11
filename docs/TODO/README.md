@@ -4,6 +4,10 @@
 
 ## 最近整理
 
+2026-10-11 [全仓整理、遗留修复与交付](documentation_system_refinement/index.md#2026-10-11-全仓整理遗留修复与交付)：
+审查并保留现有番剧、浏览器与播放器改动，修复检查发现的问题，完善双语 README、工作规则、
+精简上下文与用户导航；缓存清理、最终验证及提交推送证据在专项维护。
+
 2026-10-09 [Flutter/Dart/Rust 跨平台重构](kiyori_cross_platform_refactor/index.md)：
 主仓正式方案、最新稳定工具链、目录与基础接入进入实施；完整能力与设备覆盖升级按阶段验收。
 
@@ -37,6 +41,7 @@
 | 双应用并存 | [Android 独立身份](android_coexistence/index.md) | 包名、终端、公共目录、服务与迁移验收 |
 | 工程基线 | [正式开发准备](formal_development_readiness/index.md) | 五份准备清单、构建、设备和发行边界 |
 | 音乐 | [内置音乐播放器移植](music_player_migration/index.md) | 统一播放底座、网易云、多源、本地音乐与同步分阶段实施 |
+| 番剧 | [Kazumi 番剧模块](kazumi_anime/index.md) | Bangumi 数据、Kazumi 规则、追番历史与原播放器/下载接入 |
 | 图标与色彩 | [全软件图标配色](icon_color_refinement/index.md) | 图标/颜色/资源清单、全局对比度与状态色；保留布局和空点击入口 |
 | 固定底栏 | [UI风格统一](ui_style_unification/index.md#2026-10-08-全软件固定底栏规范统一) | 全软件50dp高度、图文密度、整格点击与现场验收 |
 | 运行性能 | [全页面运行性能优化](runtime_performance_refinement/index.md) | 大目录、启动、AI 渲染、浏览器与设置热路径 |

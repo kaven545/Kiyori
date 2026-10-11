@@ -1598,6 +1598,17 @@ sealed class Screen(
         }
     }
 
+    data object Anime : Screen(navItem = NavItem.Toolbox, titleRes = R.string.anime_title, usesEmbeddedSettingsTopBar = true) {
+        @Composable
+        override fun Content(
+            navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit,
+            onGestureConsumed: (Boolean) -> Unit,
+        ) {
+            com.kiyori.integration.ai.AnimeFeatureScreen(onBack = onGoBack,onOpenAiDialogue = { navigateTo(AiChat) })
+        }
+    }
+
     data object BilibiliBangumi : Screen(navItem = NavItem.Toolbox, titleRes = R.string.bilibili_bangumi_title, usesEmbeddedSettingsTopBar = true) {
         @Composable
         override fun Content(

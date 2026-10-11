@@ -263,6 +263,15 @@ object ScreenRouteRegistry {
                 order = 95
             ),
             hostEntryDefinition(
+                entryId = "toolbox.anime",
+                screen = Screen.Anime,
+                surface = NavigationSurface.TOOLBOX,
+                titleResId = R.string.anime_title,
+                descriptionResId = R.string.anime_description,
+                icon = Icons.Default.LiveTv,
+                order = 97
+            ),
+            hostEntryDefinition(
                 entryId = "toolbox.ffmpeg_toolbox",
                 screen = Screen.FFmpegToolbox,
                 surface = NavigationSurface.TOOLBOX,

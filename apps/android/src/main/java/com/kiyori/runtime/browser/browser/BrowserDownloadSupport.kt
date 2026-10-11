@@ -301,6 +301,7 @@ internal data class BrowserDownloadTaskRecord(
     var isM3u8Package: Boolean = false,
     val musicOptions: String? = null,
     val companionAudioUrl: String? = null,
+    val filterM3u8Ads: Boolean = false,
     var mediaPayloadReady: Boolean = false,
     var musicLyricLocation: String? = null,
     var musicProcessing: Boolean = false,
@@ -337,6 +338,7 @@ internal data class BrowserDownloadTaskRecord(
             .put("file_name", fileName)
             .put("music_options", musicOptions)
             .put("companion_audio_url", companionAudioUrl)
+            .put("filter_m3u8_ads",filterM3u8Ads)
             .put("media_payload_ready", mediaPayloadReady)
             .put("music_lyric_location", musicLyricLocation)
             .put("music_payload_ready", musicPayloadReady)
@@ -456,6 +458,7 @@ internal data class BrowserDownloadTaskRecord(
                 isM3u8Package = json.optBoolean("is_m3u8_package", false),
                 musicOptions = json.optString("music_options").takeUnless { it.isBlank() || it == "null" },
                 companionAudioUrl = json.optString("companion_audio_url").takeUnless { it.isBlank() || it == "null" },
+                filterM3u8Ads = json.optBoolean("filter_m3u8_ads",false),
                 mediaPayloadReady = json.optBoolean("media_payload_ready"),
                 musicLyricLocation = json.optString("music_lyric_location").takeUnless { it.isBlank() || it == "null" },
                 musicPayloadReady = json.optBoolean("music_payload_ready", false),
@@ -835,6 +838,7 @@ internal class BrowserDownloadManager private constructor(
         destinationPolicy: BrowserDownloadDestination = BrowserDownloadDestination.FollowSettings,
         musicOptions: String? = null,
         companionAudioUrl: String? = null,
+        filterM3u8Ads: Boolean = false,
     ): BrowserDownloadTaskRecord {
         if (companionAudioUrl != null) {
             require(musicOptions == null)
@@ -880,6 +884,7 @@ internal class BrowserDownloadManager private constructor(
                         threadCount = settings.segmentThreadCount,
                         m3u8ThreadCount = settings.m3u8ThreadCount,
                         packageM3u8Offline = settings.packageM3u8Offline,
+                        filterM3u8Ads = filterM3u8Ads,
                         autoTransferToPublicDirectory = autoTransferToPublicDirectory,
                         chunkSizeKb = settings.chunkSizeKb,
                         enableHttp2 = settings.enableHttp2,
@@ -1013,6 +1018,13 @@ internal class BrowserDownloadManager private constructor(
     internal fun musicDownloadForUri(uri: String): BrowserDownloadTaskRecord? = snapshotTasks().firstOrNull {
         it.status == BrowserDownloadStatus.COMPLETED && (it.destinationUri == uri ||
             Uri.fromFile(File(it.destinationPath)).toString() == uri || resolveTaskOpenUri(it)?.toString() == uri)
+    }
+
+    /** 调用方仅取得已完成任务的打开地址；保存位置和文件授权仍由下载 owner 解析。 */
+    internal fun completedDownloadUri(taskId: String): Uri? {
+        val task = snapshotTasks().firstOrNull { it.id == taskId && it.status == BrowserDownloadStatus.COMPLETED }
+            ?: return null
+        return resolveTaskOpenUri(task)
     }
 
     fun openDownloadedFile(taskId: String): Boolean {
@@ -1159,6 +1171,7 @@ internal class BrowserDownloadManager private constructor(
                 destinationPolicy = if (task.sessionId == "kiyori.music") settingsStore.musicDestination() else BrowserDownloadDestination.FollowSettings,
                 musicOptions = task.musicOptions,
                 companionAudioUrl = task.companionAudioUrl,
+                filterM3u8Ads = task.filterM3u8Ads,
             )
         }.onFailure { error ->
             logBrowserDownloadOperationFailure(
@@ -2070,6 +2083,7 @@ internal class BrowserDownloadManager private constructor(
                     headers = preparedTask.headers,
                     transport = transport,
                     packageOffline = packageOffline,
+                    filterAds = preparedTask.filterM3u8Ads,
                     m3u8ThreadCount = preparedTask.m3u8ThreadCount,
                     outputPlaylistFile = playlistPart,
                     packageDirectory = packageDirectory,

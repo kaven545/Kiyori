@@ -27,8 +27,8 @@ kiyori_prepare_git_source(
     OPERIT_BULLET3_BINARY_DIR
     bullet3
     "https://github.com/bulletphysics/bullet3.git"
-    "master"
-    # Pin the archive bytes so FetchContent can safely reuse a completed local download.
+    # 固定哈希必须与固定提交成对；跟随 master 会让新配置下载不同源码并必然校验失败。
+    "63c4d67e337017f9d8b298c900e9aabdb69296e7"
     URL_HASH "SHA256=33A284EB5411C35F62F92CA2777021BDC91158C55C1E89CACD5BEEB2954E949B"
 )
 

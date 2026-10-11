@@ -5232,6 +5232,7 @@
     <string name="web_session_browser_menu_title">브라우저 서랍 메뉴</string>
     <string name="web_session_network_log">네트워크 로그</string>
     <string name="web_session_diagnostics">진단 로그</string>
+    <string name="web_session_diagnostics_capture_summary">현재 범위의 %1$d개 항목 모두 복사/내보내기; %2$d개 삭제됨. 탭하여 펼치고 길게 눌러 텍스트를 선택하세요.</string>
     <string name="web_session_diagnostics_scope_current">현재 탭</string>
     <string name="web_session_diagnostics_scope_all">모든 세션</string>
     <string name="web_session_diagnostics_filter_all">전체</string>

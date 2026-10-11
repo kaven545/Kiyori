@@ -12,7 +12,7 @@
 | 产品版本 | 未发布开发期固定 `0.1.0 / 1`，自有辅助 APK 同样固定，Flutter 为 `0.1.0+1`；构建以 Git/SHA-256 区分，与市场兼容版本独立 |
 | 仓库 | `Kiyori-CN/Kiyori`；持续开发分支为 `main` |
 | 终端 | `libraries/terminal/` 是 KiyoriTerminalCore 子模块，父仓库锁定 gitlink |
-| 当前发行状态 | 开发阶段，尚未正式发行；历史预发布仍为迁移前包名，当前身份从源码构建；不接收 Operit 更新、补丁或远程公告 |
+| 当前发行状态 | 尚无稳定发行；当前身份可从源码构建，也有 Debug hybrid 内测附件，安装身份与降级限制见[安装合同](docs/doc-src/dev-core/cross_platform_android_upgrade.md)；不接收 Operit 更新、补丁或远程公告 |
 
 协作愿景不表示已经实现通用智能，也不改变下列唯一运行时与兼容边界。
 定位演进见 [设计决策](docs/doc-src/decisions/0001_kiyori_product_positioning.md)。
@@ -23,39 +23,20 @@
 及[跨平台专项](docs/TODO/kiyori_cross_platform_refactor/index.md)。此路线不表示现有领域已迁入 Rust；
 下表继续描述当前有效实现，目标核心由 Kiyori 自有助手与应用服务组成。
 
-共享 Dart `kiyori_platform` 已提供内部类型化宿主观察；Android 只委派现有 browser/terminal
-与系统文件授权事实，不创建业务 owner。绑定代际/采样序号只属于 observer，不能充当业务修订或授权。
-此边界不表示实际工具执行已迁移；生命周期与协议见[跨语言边界](docs/doc-src/contracts/cross_platform_runtime_boundary.md)。
+### 共享核心与平台接入
 
-代码搜索由无状态 Rust `kiyori_search` 实现，原 Android 文件工具经自有 JNI 外观调用，
-Dart 经异步 FFI 调用同一算法。文件授权、工作区及 Linux 路径映射仍归原文件 owner；
-搜索 DTO 中的本机路径不授予资源权限，不能直接注册为绕过授权的工具入口。
+| 已接入能力 | 当前边界 |
+| --- | --- |
+| Dart `kiyori_platform` | 类型化宿主观察；绑定代际和采样序号不代表业务修订或授权 |
+| Rust `kiyori_search` | Android JNI / Dart 异步 FFI 共用无状态算法；文件授权、工作区和 Linux 映射仍归原 owner，路径 DTO 不授予权限 |
+| `FileAccessPort` | Android 临时 content URI 与 Windows 临时原生只读句柄；资源读取由 resolver 验权，关闭桥不撤销其他 owner 的持久 SAF 权限 |
+| `TerminalPort` | Android 经原权限系统和 runner 附着同一 TerminalManager；Windows ConPTY 与 Flutter VT 屏幕投影尚未接入 AI 命令账本或 SSH |
+| `BrowserPort` | Android 引用既有 WebSession/WebView，导航批准后核对文档/代际；受理不等于网页就绪，关闭桥不销毁用户会话；Windows 浏览器未接入 |
+| Rust Responses / typed FFI | 纯 SSE 投影、请求编译、恢复决策与提交确认；网络、配置、审计、数据库仍由 Kotlin owner 持有，EOF 不等于成功，工具候选不授予执行权 |
 
-`FileAccessPort` 的 Android 首个实际消费者仅位于内部混合入口：系统选择器颁发临时
-content URI 读取权限，平台桥投影绑定期内资源引用，实际读取由 resolver 验证权限。
-原文件管理器与桥共用自有严格 UTF-8 读取规则；关闭桥不撤销其他 owner 的持久 SAF 权限。
-Windows 已装配系统选择器和临时原生只读句柄端口，共用同一 Dart 协议；网络/重解析资源明确拒绝。
-AI 授权执行与工作区尚未接管，详见跨语言边界与专项验收。
-
-内部 Android 混合页的 `TerminalPort` 附着原人工/工具共用的逻辑会话，命令经原
-`ToolPermissionSystem` 批准与共用 runner 执行。列举不构造 manager；人工入口仅注册已有
-manager 到同一个 `Terminal` 外观，原 PTY/SSH、会话与恢复仍只有 TerminalManager owner。
-Windows 内部页通过独立 `kiyori/pty/v1` 创建真实 ConPTY；原生持有进程树、管道与会话，
-Flutter VT buffer 只投影屏幕。此交互端口尚未接入 AI 命令账本或 SSH，不能由按键推断命令完成。
-
-内部 Android `BrowserPort` 只引用已有 WebSession/WebView，观察文档身份后可经原权限
-owner 请求网络导航；批准后核对文档与待导航代际，受理不等于网页就绪。桥关闭不销毁
-用户会话，原浏览器仍拥有代理等待、导航、恢复与可见页面，Windows 浏览器引擎未接入。
-
-Rust 共享核心已提供纯 SSE framing 与统一 Responses 正文/思考/用量/工具组投影，Dart 串行消费与不透明引用
-只拥有当前流的解析状态。明确 completed 与流尾均验证后返回工具候选，仍需原权限/账本；
-真实 Kotlin provider、模型请求、审计与数据 owner 未接管，传输 EOF 不等于生成成功。
-共享核心还提供纯 Responses 统一请求编译（profile/意图/历史/工具发现/缓存/字段约束）及 HTTP
-unknown/同响应恢复决策；仅转换调用者事实，不持有网络、配置或数据库。
-缓存分组使用 Kotlin/Rust 共享 Kiyori v2 摘要，不用于请求/恢复/工具身份。
-纯编译 typed FFI 已接线，实际 provider、配置、审计与数据库仍由 Kotlin owner 持有。
-Rust 提交确认 decoder 与 Dart 持久化端口只投影唯一 writer 的真实已提交事件；
-候选不授予执行权，重复确认不重新发布。原 Kotlin 路径同样在提交成功后推进内存 owner。
+各端口的生命周期、UTF-8 读取、资源限制、请求缓存摘要和提交确认规则由
+[跨语言边界](docs/doc-src/contracts/cross_platform_runtime_boundary.md)维护，验收见跨平台专项。
+这些共享实现不表示现有业务状态、AI 授权执行或工作区已被迁移。
 
 ## 唯一所有权
 
@@ -73,6 +54,7 @@ Rust 提交确认 decoder 与 Dart 持久化端口只投影唯一 writer 的真�
 | 设置 | 产品设置与 AI 助手设置各有领域所有者，共用来源保持的设置会话 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
 | 产品账号 | `BilibiliAccountRepository` 持有哔哩哔哩账号与设备绑定加密凭据；浏览器由用户显式导入，AI 哔哩工具包默认由宿主复用此账号，凭据不进入插件环境变量 | [哔哩哔哩账号](docs/doc-src/contracts/bilibili_account.md) |
 | 工具箱 | Shell 持有底栏与 AI 抽屉共用入口和来源返回；`ToolboxCatalog` 投影注册目录，`ToolboxPreferences` 持有常用、用途分组、归属、顺序、折叠与稳定颜色；执行沿用各工具 owner | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
+| 独立番剧 | `AnimeRepository` 持有规则、追番、历史与下载关联；来源解析、播放和下载委托原浏览器/播放器/下载 owner，同步凭据独立加密且不进入备份 | [番剧](docs/doc-src/contracts/kazumi_anime.md) |
 | AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
@@ -92,6 +74,14 @@ Rust 提交确认 decoder 与 Dart 持久化端口只投影唯一 writer 的真�
 账号、`PlayerSession`、下载管理与 FFmpeg 仍只有原 owner；推荐/热门与四类影视浏览
 消费同一官方 API 客户端。详见[模块与资源契约](docs/doc-src/contracts/bilibili_library.md)；
 时间表、索引和选集细节见[番剧契约](docs/doc-src/contracts/bilibili_bangumi.md)。
+
+工具箱“影音阅读”另有独立“番剧”入口 `toolbox.anime`，包含索引、时间表、追番、规则、我的，
+复用哔哩哔哩模块的顶栏与共用底栏。全部 KazumiRules 来源随包内置，规则栏可进入源内搜索与选集。
+`AnimeRepository` 持有番剧规则、
+追番与历史；规则执行兼容 Kazumi API 1–8，播放页解析委托共享 WebSession，
+视频及下载仍由原 `PlayerSession` / `BrowserDownloadManager` 持有。
+同步凭据独立加密且不进入番剧备份，详见[番剧契约](docs/doc-src/contracts/kazumi_anime.md)与
+[番剧专项](docs/TODO/kazumi_anime/index.md)。
 
 内置 `music` AI 脚本通过宿主能力桥调用同一音乐工作区和播放器，短期 `track_ref`/`lyric_ref`
 仅用于有界查询，不是持久曲库；播放受理与真实播放状态分开，音源凭据不进入工具结果。

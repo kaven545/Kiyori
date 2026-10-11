@@ -92,6 +92,7 @@ internal class PlayerMediaStreamBridge(
     private val targetUrl: String,
     private val requestHeaders: Map<String, String>,
     proxySelector: ProxySelector,
+    private val hlsManifestTransform: ((String) -> String)? = null,
     private val diagnostic: (PlayerDebugLogLevel, String) -> Unit = { level, message ->
         PlayerDebugLogBuffer.append(level, "PlayerMediaBridge", message)
     },
@@ -288,7 +289,10 @@ internal class PlayerMediaStreamBridge(
         val forwardBody = response.isSuccessful && !headOnly
         val manifestBody =
             if (forwardBody && isManifest(response)) {
-                response.body?.bytes()?.let { bytes -> rewriteHlsManifest(response, bytes) }
+                response.body?.let { body ->
+                    require(!body.source().request(8L*1024*1024+1)) { "HLS manifest exceeds 8 MB" }
+                    rewriteHlsManifest(response,body.bytes())
+                }
             } else {
                 null
             }
@@ -348,8 +352,9 @@ internal class PlayerMediaStreamBridge(
     }
 
     private fun rewriteHlsManifest(response: Response, bytes: ByteArray): ByteArray {
-        val manifest = bytes.toString(Charsets.UTF_8)
-        if (!manifest.trimStart().startsWith("#EXTM3U")) return bytes
+        val original = bytes.toString(Charsets.UTF_8)
+        if (!original.trimStart().startsWith("#EXTM3U")) return bytes
+        val manifest = hlsManifestTransform?.invoke(original) ?: original
         val baseUrl = response.request.url
         return manifest
             .lineSequence()
@@ -371,7 +376,7 @@ internal class PlayerMediaStreamBridge(
         val uriPattern = Regex("URI=\\\"([^\\\"]+)\\\"")
         rewritten = uriPattern.replace(rewritten) { match ->
             val target = resolveMediaUrl(baseUrl, match.groupValues[1])
-            "URI=\\\"${bridgeResourceUrl(target)}\\\""
+            "URI=\"${bridgeResourceUrl(target)}\""
         }
         return rewritten
     }

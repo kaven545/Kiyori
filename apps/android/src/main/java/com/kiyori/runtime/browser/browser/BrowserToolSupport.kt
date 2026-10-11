@@ -3,6 +3,7 @@ package com.kiyori.runtime.browser.browser
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.WebResourceRequest
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -420,6 +421,17 @@ internal fun StandardBrowserSessionTools.recordBrowserDiagnostic(
     message: String = "",
     details: Map<String, String> = emptyMap(),
 ) {
+    // 网页 console/source/frame 自己提供的 URL 与顶层 URL 分别保存，SPA 路由才能追溯。
+    val contextualDetails = linkedMapOf("pageUrl" to pageUrl).apply {
+        if (level == BrowserDiagnosticLevel.ERROR || event in setOf("NAVIGATION_STARTED", "SESSION_CREATED", "NETWORK_CONTEXT")) {
+            val targetHost = browserNetworkHost(details["url"] ?: details["resourceUrl"] ?: pageUrl)
+            // 子资源失败必须带上该目标的代理策略，不能只记录主文档失败或猜测节点出口。
+            put("networkContext", KiyoriNetworkProxyManager.getInstance(context)
+                .browserDiagnosticSnapshot(targetHost)
+                .entries.joinToString("\n") { (key, value) -> "$key=$value" })
+        }
+        putAll(details)
+    }
     browserDiagnosticLog.append(
         BrowserDiagnosticEntry(
             timestamp = System.currentTimeMillis(),
@@ -431,7 +443,7 @@ internal fun StandardBrowserSessionTools.recordBrowserDiagnostic(
             documentToken = documentToken,
             host = browserNetworkHost(pageUrl),
             message = message,
-            details = details,
+            details = contextualDetails,
         ),
     )
     if (browserDiagnosticRefreshScheduled.compareAndSet(false, true)) {

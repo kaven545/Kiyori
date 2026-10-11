@@ -5382,6 +5382,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="web_session_browser_menu_title">Menu laci pelayar</string>
     <string name="web_session_network_log">Log rangkaian</string>
     <string name="web_session_diagnostics">Log diagnostik</string>
+    <string name="web_session_diagnostics_capture_summary">Salin/eksport semua %1$d rekod dalam skop ini; %2$d digugurkan. Ketik untuk mengembangkan; tekan lama untuk memilih teks.</string>
     <string name="web_session_diagnostics_scope_current">Tab semasa</string>
     <string name="web_session_diagnostics_scope_all">Semua sesi</string>
     <string name="web_session_diagnostics_filter_all">Semua</string>

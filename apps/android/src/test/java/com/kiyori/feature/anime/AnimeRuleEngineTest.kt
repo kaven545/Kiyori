@@ -1,0 +1,231 @@
+package com.kiyori.feature.anime
+
+import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.Base64
+
+class AnimeRuleEngineTest {
+    private fun xpathRule(name: String = "fixture") = JSONObject().put("name",name).put("api","8")
+        .put("baseURL","https://example.org/").put("searchURL","https://example.org/search?q=@keyword")
+        .put("searchList","//ul[@id='search']/li").put("searchName","//a").put("searchResult","//a")
+        .put("chapterRoads","//ul[@class='road']").put("chapterResult","//a")
+    private fun apiRule(): JSONObject = xpathRule().put("searchMode","api").put("chapterMode","api")
+        .put("searchApiConfig",JSONObject("""{"request":{"url":"https://example.org/api","method":"POST","bodyType":"json","body":{"search":"@keyword","limit":24}},"listPath":"$.records[*]","namePath":"$.title","sourcePath":"$.id"}"""))
+        .put("chapterApiConfig",JSONObject("""{"request":{"url":"https://example.org/detail/@source"},"roadsPath":"$.roads[*]","roadNamePath":"$.name","episodesPath":"$.episodes[*]","episodeNamePath":"$.title","episodeUrlPath":"$.id","variables":{"video":"$.videoId"},"episodePage":{"url":"https://example.org/watch/@video/@episodeUrl","query":{"road":"@roadNumber","episode":"@episodeNumber"}}}"""))
+    private val engine = AnimeRuleEngine { error("unit test must not call network") }
+
+    @Test fun emptyXPathReturnsCurrentAnchorLikeKazumiAndPreservesSourceReference() {
+        val rule = AnimeRule.parse(xpathRule().put("searchList","//a").put("searchName","").put("searchResult",""))
+        val result = engine.parseSearch(rule,"<a href='/show/7'>来源独有动画</a>")
+        assertEquals(listOf(AnimeSourceItem("来源独有动画","/show/7")),result)
+    }
+
+    @Test fun importPreservesOriginalFieldsAndDeduplicatesCaseInsensitiveNames() {
+        val a = xpathRule("One").put("futureConfig",JSONObject().put("x",42))
+        val b = xpathRule("ONE").put("version","2")
+        val imported = importAnimeRules(JSONArray(listOf(a,b)).toString())
+        assertEquals(1,imported.rules.size); assertEquals(1,imported.duplicates)
+        assertEquals("2",imported.rules.single().version)
+        assertEquals(42,importAnimeRules(a.toString()).rules.single().json.getJSONObject("futureConfig").getInt("x"))
+    }
+    @Test fun importSupportsStandardUrlSafeAndPercentEncodedShareLinks() {
+        val raw = xpathRule("中文规则").toString().toByteArray(Charsets.UTF_8)
+        for(payload in listOf(Base64.getEncoder().encodeToString(raw),Base64.getUrlEncoder().withoutPadding().encodeToString(raw))) {
+            val encoded = java.net.URLEncoder.encode(payload,"UTF-8")
+            assertEquals("中文规则",importAnimeRules("分享 kazumi://$encoded 结束").rules.single().name)
+        }
+        val wrapped = Base64.getEncoder().encodeToString(raw).chunked(40).joinToString("\n")
+        assertEquals("中文规则",importAnimeRules("kazumi://$wrapped shared rule").rules.single().name)
+    }
+    @Test fun futureApiAndMalformedSelectorsAreReportedWithoutPartialSilentSuccess() {
+        val parsed = importAnimeRules(JSONArray(listOf(xpathRule("bad").put("api","9"),xpathRule("good"))).toString())
+        assertEquals(listOf("good"),parsed.rules.map { it.name }); assertEquals(1,parsed.failures.size)
+        assertTrue(importAnimeRules(xpathRule().put("searchList","//*[").toString()).failures.isNotEmpty())
+    }
+    @Test fun malformedHtmlAndRelativeXPathKeepRoadBoundaries() {
+        val rule = AnimeRule.parse(xpathRule())
+        val search = engine.parseSearch(rule,"<ul id=search><li><a href='/a'>第一部</a><li><a href='/b'>第二部</a></ul>")
+        assertEquals(listOf("第一部","第二部"),search.map { it.name })
+        val roads = engine.parseChapters(rule,"<ul class=road><li><a href='/1'>第 1 集</a></ul><ul class=road><a href='//cdn.example.org/2.m3u8'>第二集</a></ul>","/a")
+        assertEquals(2,roads.size); assertEquals(1,roads[0].episodes.size)
+        assertEquals("https://cdn.example.org/2.m3u8",roads[1].episodes.single().url)
+    }
+    @Test fun apiNumericSourceAndNestedEpisodePageTemplatesMatchKazumiApi8() {
+        val rule = AnimeRule.parse(apiRule())
+        assertEquals("12",engine.parseSearch(rule,"""{"records":[{"title":"番剧","id":12}]}""").single().source)
+        val roads = engine.parseChapters(rule,"""{"videoId":99,"roads":[{"name":"线路A","episodes":[{"title":"第一集","id":5}]},{"name":"线路B","episodes":[{"title":"第一集","id":9}]}]}""","12")
+        assertEquals("https://example.org/watch/99/9?road=2&episode=1",roads[1].episodes.single().url)
+    }
+    @Test fun delimitedChapterDataKeepsQueryAndFieldSeparatorInUrl() {
+        val config = JSONObject("""{"request":{"url":"https://example.org/detail/@source"},"format":"delimited","roadNamesPath":"$.names","roadEpisodesPath":"$.urls"}""")
+        val rule = AnimeRule.parse(apiRule().put("chapterApiConfig",config))
+        val raw = JSONObject().put("names","A\$\$\$B").put("urls","第一集\$https://cdn.example.org/a.mp4?q=\$value#第二集\$/2\$\$\$第三集\$/3")
+        val roads = engine.parseChapters(rule,raw.toString(),"12")
+        assertEquals(2,roads.size); assertEquals("https://cdn.example.org/a.mp4?q=\$value",roads[0].episodes[0].url)
+    }
+    @Test fun apiTemplatePreservesJsonValueTypesAndEncodesUrlOnce() {
+        val rule = AnimeRule.parse(apiRule())
+        val request = engine.searchRequest(rule,"空 格&")
+        val body = request.body as JSONObject
+        assertEquals("空 格&",body.getString("search")); assertEquals(24,body.getInt("limit"))
+        assertEquals("https://example.org/12%2Fa",animeTemplate("https://example.org/@source",mapOf("source" to "12/a"),true))
+        assertThrows(IllegalArgumentException::class.java) { animeJsonPath(JSONObject(),"$..items") }
+        assertThrows(IllegalArgumentException::class.java) { animeTemplate("@missing",emptyMap()) }
+    }
+    @Test fun legacyPostMovesQueryIntoFormBody() {
+        val request = engine.searchRequest(AnimeRule.parse(xpathRule().put("usePost",true)),"空 格")
+        assertEquals("POST",request.method); assertEquals("https://example.org/search",request.url)
+        assertEquals("空 格",(request.body as JSONObject).getString("q"))
+    }
+    @Test fun captchaDetectionProducesActionableChallengeInsteadOfEmptyResults() {
+        val rule = AnimeRule.parse(xpathRule().put("antiCrawlerConfig",JSONObject().put("enabled",true).put("captchaDetectType",2).put("captchaDetectValue","验证页面")))
+        val challenge = assertThrows(AnimeCaptchaRequired::class.java) { engine.parseSearch(rule,"验证页面") }
+        assertEquals(rule.name,challenge.rule.name)
+    }
+    @Test fun backupsMergeNewestFactsAndKeepPerEpisodeProgressWithoutCredentials() {
+        val subject = AnimeSubject(12,"番剧")
+        val history = AnimeHistoryEntry(subject,"fixture","/s",0,0,"第一集",position = 50.0,updated = 10)
+        val local = AnimeLibraryState(rules = listOf(AnimeRule.parse(xpathRule())),library = listOf(AnimeLibraryEntry(subject,"在看",20)),history = listOf(history),loading = false)
+        val remote = AnimeLibraryState(library = listOf(AnimeLibraryEntry(subject,"看过",10)),history = listOf(history.copy(position = 60.0,updated = 20),history.copy(episode = 1,updated = 30)),loading = false)
+        val merged = mergeAnimeLibraries(local,remote)
+        assertEquals("在看",merged.library.single().status); assertEquals(2,merged.history.size)
+        val restored = AnimeRepository.decode(AnimeRepository.encode(merged))
+        assertEquals(60.0,restored.history.single { it.episode == 0 }.position,0.001)
+        assertFalse(AnimeRepository.encode(merged).contains("password"))
+    }
+    @Test fun bangumiNextAndLegacyNamesAreProjectedCorrectly() {
+        assertEquals("中文名",AnimeSubject.parse(JSONObject("""{"id":1,"name":"原名","nameCN":"中文名"}""")).name)
+        assertEquals("中文名",AnimeSubject.parse(JSONObject("""{"id":1,"name":"原名","name_cn":"中文名"}""")).name)
+    }
+    @Test fun remoteOnlyLegacyRulesKeepDisabledStateDuringMerge() {
+        val remote = AnimeLibraryState(rules = listOf(AnimeRule.parse(xpathRule())),disabled = setOf("fixture"),loading = false)
+        val merged = mergeAnimeLibraries(AnimeLibraryState(loading = false),remote)
+        assertEquals(setOf("fixture"),merged.disabled)
+        assertEquals(setOf("fixture"),AnimeRepository.decode(AnimeRepository.encode(merged)).disabled)
+        val updated = merged.copy(disabled = emptySet(),ruleUpdated = mapOf("fixture" to 30))
+        assertTrue(mergeAnimeLibraries(updated,remote).disabled.isEmpty())
+    }
+    @Test fun duplicateRulesAndOversizedMergedCatalogsAreRejected() {
+        val backup = JSONObject(AnimeRepository.encode(AnimeLibraryState(loading = false)))
+            .put("rules",JSONArray(listOf(xpathRule("One"),xpathRule("ONE"))))
+        assertThrows(IllegalArgumentException::class.java) { AnimeRepository.decode(backup.toString()) }
+        val rules = (0..500).map { AnimeRule.parse(xpathRule("rule$it")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            mergeAnimeLibraries(AnimeLibraryState(rules = rules.take(300)),AnimeLibraryState(rules = rules.drop(300)))
+        }
+    }
+    @Test fun importRejectsBrokenCaptchaAndEmptyChapterSeparators() {
+        val captcha = xpathRule().put("antiCrawlerConfig",JSONObject().put("enabled",true).put("captchaDetectValue","//*["))
+        assertTrue(importAnimeRules(captcha.toString()).failures.isNotEmpty())
+        val config = JSONObject("""{"request":{"url":"https://example.org/detail"},"format":"delimited","roadNamesPath":"$.names","roadEpisodesPath":"$.urls","fieldSeparator":""}""")
+        assertTrue(importAnimeRules(apiRule().put("chapterApiConfig",config).toString()).failures.isNotEmpty())
+    }
+    @Test fun jsonPathQuotedFieldsDecodeEscapesAndKeepBracketInName() {
+        val json = JSONObject().put("a'b]c",7)
+        assertEquals(listOf(7),animeJsonPath(json,"$['a\\'b]c']"))
+    }
+    @Test fun duplicateSearchRowsDoNotProduceDuplicateUiKeys() {
+        val rule = AnimeRule.parse(xpathRule())
+        val html = "<ul id=search><li><a href=/a>番剧</a></li><li><a href=/a>番剧</a></li></ul>"
+        assertEquals(1,engine.parseSearch(rule,html).size)
+    }
+    @Test fun mediaHeadersPreserveCapturedIframeRefererWithoutCaseDuplicates() {
+        val headers = animeMediaHeaders(mapOf("User-Agent" to "rule-agent","Referer" to "https://site.example/"),
+            mapOf("user-agent" to "captured-agent","referer" to "https://iframe.example/watch","Cookie" to "fixture=1"))
+        assertEquals(3,headers.size)
+        assertEquals("https://iframe.example/watch",headers["referer"])
+        assertEquals("captured-agent",headers["user-agent"])
+    }
+    @Test fun weekdayFilteringKeepsRawPaginationEvenWhenNoRowsMatch() = runBlocking {
+        val raw = """{"total":48,"data":[{"id":1,"name":"周二番剧","date":"2026-10-06"},{"id":2,"name":"周日番剧","airtime":{"date":"2026-10-11"}}]}"""
+        val network = AnimeNetwork(OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(raw.toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val monday = network.search("",offset = 24,weekday = 1)
+        assertTrue(monday.subjects.isEmpty()); assertEquals(26,monday.nextOffset); assertEquals(48,monday.total)
+        val sunday = network.search("",weekday = 7)
+        assertEquals(2L,sunday.subjects.single().id); assertEquals(2,sunday.nextOffset)
+        assertEquals("2026-10-05",AnimeSubject.parse(JSONObject("""{"id":3,"nameCN":"番剧","info":"2026年10月5日 / 制作"}""")).date)
+    }
+    @Test fun emptySearchPageStopsFurtherPagination() = runBlocking {
+        val network = AnimeNetwork(OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"total":48,"data":[]}""".toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        assertEquals(48,network.search("",offset = 24).nextOffset)
+        assertEquals(48,network.trends(24).nextOffset)
+    }
+    @Test fun indexMonthsUseRealPremiereMonthAndKeepRawOffsetsForAllYears() = runBlocking {
+        val bodies = mutableListOf<JSONObject>()
+        val raw = """{"total":48,"data":[{"id":1,"name":"十二月","date":"2025-12-15"},{"id":2,"name":"二月","date":"2026-02-01"},{"id":3,"name":"三月","date":"2026-03-01"}]}"""
+        val network = AnimeNetwork(OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer = okio.Buffer(); chain.request().body!!.writeTo(buffer); bodies += JSONObject(buffer.readUtf8())
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(raw.toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val february = network.search("",months = setOf(2),offset = 24)
+        assertEquals(listOf(2L),february.subjects.map { it.id }); assertEquals(27,february.nextOffset)
+        assertFalse(bodies.last().getJSONObject("filter").has("air_date"))
+        network.search("",year = 2026,months = setOf(2))
+        assertEquals(listOf(">=2026-02-01","<2026-03-01"),(bodies.last().getJSONObject("filter").getJSONArray("air_date")).let { (0 until it.length()).map(it::getString) })
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { network.search("",months = setOf(13)) } }
+        Unit
+    }
+    @Test fun indexCombinesTagsAndUnionsMonthAndWeekdayConditions() = runBlocking {
+        var body = JSONObject()
+        val raw = """{"total":72,"data":[{"id":1,"name":"去年十二月","date":"2025-12-01"},{"id":2,"name":"六月周日","date":"2026-06-07"},{"id":3,"name":"十二月周一","date":"2026-12-07"},{"id":4,"name":"六月周二","date":"2026-06-02"},{"id":5,"name":"三月周日","date":"2026-03-01"}]}"""
+        val network = AnimeNetwork(OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer = okio.Buffer(); chain.request().body!!.writeTo(buffer); body = JSONObject(buffer.readUtf8())
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(raw.toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val result = network.search("",year = 2026,tags = listOf("日常","原创"),months = setOf(6,12),weekdays = setOf(1,7),offset = 24)
+        assertEquals(listOf(2L,3L),result.subjects.map { it.id }); assertEquals(29,result.nextOffset)
+        assertEquals(listOf("日常","原创"),body.getJSONObject("filter").getJSONArray("tag").let { a -> (0 until a.length()).map(a::getString) })
+        assertEquals(listOf(">=2026-06-01","<2027-01-01"),body.getJSONObject("filter").getJSONArray("air_date").let { a -> (0 until a.length()).map(a::getString) })
+    }
+    @Test fun deletionMarkersPreventBackupsFromResurrectingRemovedFacts() {
+        val subject = AnimeSubject(1,"番剧")
+        val history = AnimeHistoryEntry(subject,"fixture","/s",0,0,"第一集",updated = 10)
+        val remote = AnimeLibraryState(rules = listOf(AnimeRule.parse(xpathRule())),library = listOf(AnimeLibraryEntry(subject,"在看",10)),history = listOf(history),loading = false)
+        val local = AnimeLibraryState(loading = false,deletedRules = mapOf("fixture" to 20),deletedCollections = mapOf(1L to 20),deletedHistory = mapOf(history.identity to 20))
+        val merged = mergeAnimeLibraries(AnimeRepository.decode(AnimeRepository.encode(local)),remote)
+        assertTrue(merged.rules.isEmpty()); assertTrue(merged.library.isEmpty()); assertTrue(merged.history.isEmpty())
+    }
+    @Test fun legacyIframeMediaExtractionKeepsEncodedSignedQuery() {
+        val media = "https://cdn.example.org/a.m3u8?sign=abc%2Fdef&expiry=42"
+        val iframe = "https://example.org/player?url=" + java.net.URLEncoder.encode(media,"UTF-8")
+        assertEquals(media,animeLegacyMediaUrl(iframe))
+        assertNull(animeLegacyMediaUrl("https://example.org/player?url=javascript:alert(1)"))
+    }
+    @Test fun officialSingleRoadBareSelectorMatchesCurrentRootExactlyOnce() {
+        val rule = AnimeRule.parse(xpathRule().put("chapterRoads","//"))
+        val roads = engine.parseChapters(rule,"<div><a href='/1'>第一集</a></div><div><a href='/2'>第二集</a></div>","/s")
+        assertEquals(1,roads.size)
+        assertEquals(listOf("第一集","第二集"),roads.single().episodes.map { it.name })
+        assertEquals("//",rule.json.getString("chapterRoads"))
+    }
+    @Test fun credentialedRequestsDoNotFollowRedirectsAndCancellationCancelsCall() = runBlocking {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(302).addHeader("Location",server.url("/other")))
+            val network = AnimeNetwork(OkHttpClient())
+            try { network.request(AnimeRuleRequest(server.url("/search").toString(),headers = mapOf("Cookie" to "fixture=1"))); fail("redirect must be visible") }
+            catch(e: IllegalStateException) { assertTrue(e.message.orEmpty().contains("302")) }
+            assertEquals(1,server.requestCount)
+            server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+            val pending = launch { network.get(server.url("/slow").toString()) }
+            delay(150); pending.cancelAndJoin(); assertTrue(pending.isCancelled)
+        } finally { server.shutdown() }
+    }
+}

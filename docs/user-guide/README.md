@@ -9,6 +9,7 @@
 | 阅读文档、编辑文本与 AI 修订 | [文档工作台](document_workbench.md) |
 | 音乐搜索、曲库、歌词与 AI 播放 | [音乐播放器](music_player.md) |
 | 浏览哔哩视频、番剧、影视与评论 | [哔哩哔哩](bilibili_library.md) |
+| 独立番剧、规则来源、追番与同步 | [番剧](kazumi_anime.md) |
 | 视频手势、字幕、队列与悬浮播放 | [视频播放器](video_player.md) |
 | 安装与配置工具、Bilibili 和远程连接 | [扩展与工具](extensions.md) |
 | 应用代理、在线播放缓存与 Shizuku | [网络、媒体与特权能力](network_and_media.md) |

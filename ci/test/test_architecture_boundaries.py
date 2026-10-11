@@ -2323,6 +2323,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
             },
             "KiyoriSettingsTheme": {
+                "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
                 "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
@@ -2370,7 +2371,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
                 'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
                 'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
-                'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt',
             },
             "KiyoriLightColorScheme": {
                 'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt',
@@ -3676,6 +3676,11 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt',
             'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt',
             'apps/android/src/main/java/com/kiyori/app/shell/KiyoriHistoryDrawerHost.kt',
+            'apps/android/src/main/java/com/kiyori/feature/anime/AnimeAutomaticSync.kt',
+            'apps/android/src/main/java/com/kiyori/feature/anime/AnimePlayback.kt',
+            'apps/android/src/main/java/com/kiyori/feature/anime/AnimeRepository.kt',
+            'apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt',
+            'apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (

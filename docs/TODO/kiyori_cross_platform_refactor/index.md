@@ -46,6 +46,7 @@ Debug 密钥重新签名，需重装旧辅助应用；回滚采用修复提交�
 - [本轮 README 变更说明](#本轮-readme-变更说明)
 - [当前事实与授权](#当前事实与授权)
 - [本轮目标、计划与验收](#本轮目标计划与验收)
+- [2026-10-10 原生 Release 构建验证](#2026-10-10-原生-release-构建验证)
 - [正式权威文档](#正式权威文档)
 - [阶段与进入条件](#阶段与进入条件)
 - [历史证据与恢复路径](#历史证据与恢复路径)
@@ -108,6 +109,17 @@ workspace、共享 crates/packages 与原生适配改动，一并验证后提交
 接管、主要 Flutter UI、launcher 切换、顶层搬家、依赖升级、安装/设备/部署。
 回滚点是本轮起点提交与保留的 R0/R1 APK；已推送修复用新提交，不重写历史。
 实际结果、精确清理账目与最终包见[工程整理与交付证据](04_engineering_delivery.md)。
+
+## 2026-10-10 原生 Release 构建验证
+
+- 目标：沿用 `build/android/app/outputs/apk/release/` 生成完整原生 Release，核验身份、签名、ABI 与 16 KB 对齐；版本保持 `0.1.0 / 1`。
+- 范围：用户授权准备专用签名密钥，本机私有材料只进入仓库外目录与忽略的 `local.properties`；不提交、推送、发布或操作设备。
+- 首次结果：`:app:assembleRelease` 在 Bullet 源码归档校验失败。`master` 已解析到另一提交，而固定 SHA-256 对应 `63c4d67e337017f9d8b298c900e9aabdb69296e7`；本机旧归档哈希独立核对一致。
+- 修复：将 Bullet 引用固定到该提交并保留原哈希，不更新依赖。回滚仅需恢复该声明，不清理源码缓存或密钥。
+- 2026-10-10 本地证据：CMake 源码缓存测试 2 项通过，正式准备检查 PASS；签名 `:app:assembleRelease` 用时 11m 51s，378 项任务，输出 `app-release.apk`，530,062,927 字节，SHA-256 `c4ee7e8fde48aecf22e912db08aa2e37b6e1fab34dc17d9648df761e13f18f3c`。
+- Release 实包核验通过：`com.kiyori / 0.1.0 / 1`、唯一原生 launcher、非 debuggable、ARM64、70 个 native 库、单 signer/V2、ZIP/ELF 16 KB、唯一 C++ runtime、C++ 符号闭合、共享搜索 JNI 与两份预置辅助 APK。证书锚点从 keystore 公共证书独立取得，报告在标准 APK 旁保存 `.audit.json` / `.apk.sha256`。
+- 串行 Debug 构建通过：4m 59s，239 项任务；正式 `audit_android.py` 以同一独立公钥锚点核验通过，SHA-256 `1cc58e99cc91e7838bd7451c85dd306ee2d262e43238d0edf57abfcfc6700faa`。文档检查更新页内导航后 570 个文件、0 个问题，两个总目录无变化。
+- 验证边界：现有正式审计 CLI 要求 Debug，本轮 Release 使用忽略的局部入口复用其签名/native 检查并严格检查 Release 身份，不修改正式工具的 Debug 断言。设备安装、覆盖升级及正式发行保留 `verification_pending`；本轮未提交推送。
 
 ## 正式权威文档
 

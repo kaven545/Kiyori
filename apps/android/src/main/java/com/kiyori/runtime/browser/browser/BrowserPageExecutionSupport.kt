@@ -2999,7 +2999,7 @@ internal fun StandardBrowserSessionTools.ensureBrowserExecutionPresentation(
 internal fun StandardBrowserSessionTools.buildPageRegistry(): BrowserPageRegistry {
     val orderedIds = orderedSessionIdsFromState()
     val activeId =
-        StandardBrowserSessionTools.activeSessionId?.takeIf { sessionById(it) != null }
+        StandardBrowserSessionTools.activeSessionId?.takeIf { sessionById(it)?.transientMediaResolver == false }
             ?: orderedIds.firstOrNull()
     return BrowserPageRegistry(
         orderedSessionIds = orderedIds,
@@ -3011,9 +3011,10 @@ internal fun StandardBrowserSessionTools.buildPageRegistry(): BrowserPageRegistr
 private fun StandardBrowserSessionTools.orderedSessionIdsFromState(): List<String> {
     val orderedIds = LinkedHashSet<String>()
     listSessionIdsInOrder()
-        .filter { sessionById(it) != null }
+        .filter { sessionById(it)?.transientMediaResolver == false }
         .forEach(orderedIds::add)
     StandardBrowserSessionTools.sessions.values
+        .filterNot { it.transientMediaResolver }
         .sortedWith(compareBy<BrowserToolSession> { it.createdAt }.thenBy { it.id })
         .mapTo(orderedIds) { it.id }
     return orderedIds.toList()

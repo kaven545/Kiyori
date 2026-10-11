@@ -28,6 +28,8 @@ class BrowserNavigationPolicyTest {
         assertFalse(shouldApplyBrowserNavigationSettings(false, false, "https"))
         assertFalse(shouldApplyBrowserNavigationSettings(true, true, "https"))
         assertFalse(shouldApplyBrowserNavigationSettings(true, false, "intent"))
+        assertFalse(shouldApplyBrowserNavigationSettings(true, false, "blob"))
+        assertFalse(shouldApplyBrowserNavigationSettings(true, false, "data"))
         assertFalse(shouldApplyBrowserNavigationSettings(true, false, null))
     }
     @Test
@@ -343,6 +345,8 @@ class BrowserNavigationPolicyTest {
         assertTrue(isBrowserInWebViewNavigableScheme("http"))
         assertTrue(isBrowserInWebViewNavigableScheme("https"))
         assertTrue(isBrowserInWebViewNavigableScheme("about"))
+        assertTrue(isBrowserInWebViewNavigableScheme("blob"))
+        assertTrue(isBrowserInWebViewNavigableScheme("data"))
         assertTrue(isBrowserInWebViewNavigableScheme("file"))
         assertTrue(isBrowserInWebViewNavigableScheme("content"))
         assertFalse(isBrowserInWebViewNavigableScheme("intent"))

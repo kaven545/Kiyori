@@ -114,6 +114,7 @@ mime-type	image/*
 mime-type	text/*
 mime-type	text/plain
 mime-type	video/*
+mime-type	video/*
 permission	android.permission.BIND_JOB_SERVICE
 permission	android.permission.BIND_NOTIFICATION_LISTENER_SERVICE
 permission	android.permission.BIND_VOICE_INTERACTION
@@ -135,3 +136,4 @@ service	.core.player.MusicSourceService
 data-scheme	content
 data-scheme	file
 mime-type	*/*
+action	android.intent.action.VIEW

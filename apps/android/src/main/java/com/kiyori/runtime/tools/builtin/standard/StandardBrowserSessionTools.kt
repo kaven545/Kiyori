@@ -244,6 +244,7 @@ class StandardBrowserSessionTools private constructor(
     internal val profileManager = WebSessionProfileManager()
     internal val browserDiagnosticLog = BrowserDiagnosticLog()
     internal val browserDiagnosticRefreshScheduled = AtomicBoolean(false)
+    internal val browserSiteProxyRefreshCoordinator = BrowserSiteProxyRefreshCoordinator()
     @Volatile internal var defaultSessionProfile: WebSessionProfile = WebSessionProfile.NORMAL
     internal val browserRecoveryRevision = AtomicLong(0L)
     internal val browserRecoveryWriterRunning = AtomicBoolean(false)
@@ -362,6 +363,8 @@ class StandardBrowserSessionTools private constructor(
         val sessionName: String?,
         val profile: WebSessionProfile,
         val creationReason: BrowserWindowCreationReason,
+        // 临时媒体解析仍属于共享runtime，但不成为人工窗口/恢复历史或后台悬浮展示目标。
+        var transientMediaResolver: Boolean = false,
         val openerHomeSessionId: String? = null,
         val customUserAgent: String? = null,
         val createdAt: Long = System.currentTimeMillis()
@@ -394,6 +397,7 @@ class StandardBrowserSessionTools private constructor(
         @Volatile var appliedUserAgent: String = ""
         // 主线程维护；只是当前 WebView 的脚本注册句柄，不持有第二份显示设置。
         var viewportDocumentStartHandler: androidx.webkit.ScriptHandler? = null
+        var diagnosticDocumentStartHandler: androidx.webkit.ScriptHandler? = null
         var viewportDocumentStartScript: String? = null
         @Volatile var credentialDocumentToken: String = UUID.randomUUID().toString()
         @Volatile var pendingBrowserDocumentStartToken: String? = null

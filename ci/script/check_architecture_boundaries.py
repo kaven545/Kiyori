@@ -415,6 +415,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
     },
     "KiyoriSettingsTheme": {
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
@@ -704,7 +705,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 16
+M05B_KIYORI_CONSUMER_COUNT = 21
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -9347,6 +9348,11 @@ def check_m05b_platform_logging(
                 and relative_path not in {
                     "apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt",
                     "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/anime/AnimeAutomaticSync.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/anime/AnimePlayback.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/anime/AnimeRepository.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt",
                 }
                 and relative_path != M03_APPLICATION_PATH
                 for relative_path in consumer_entries

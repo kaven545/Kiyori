@@ -36,8 +36,10 @@ internal suspend fun downloadBrowserM3u8(
     packageDirectory: File,
     onChunk: (Int) -> Unit = {},
     isCancelled: () -> Boolean = { false },
+    filterAds: Boolean = false,
 ): BrowserM3u8DownloadResult {
     require(playlistUrl.isNotBlank()) { "Browser M3U8 playlist URL is blank" }
+    require(!filterAds || packageOffline) { "HLS 广告过滤需要启用完整离线包装；仅保存远程播放列表无法过滤媒体" }
     require(isSupportedBrowserDownloadM3u8ThreadCount(m3u8ThreadCount)) {
         "Unsupported browser download M3U8 thread count: $m3u8ThreadCount"
     }
@@ -124,7 +126,7 @@ internal suspend fun downloadBrowserM3u8(
         }
         val rewrite =
             rewriteBrowserM3u8MediaPlaylist(
-                content = playlist.content,
+                content = if(filterAds) filterBrowserM3u8Ads(playlist.content) else playlist.content,
                 baseUrl = playlist.finalUrl,
                 packageDirectoryUri = packageDirectoryUri(packageDirectory),
             )

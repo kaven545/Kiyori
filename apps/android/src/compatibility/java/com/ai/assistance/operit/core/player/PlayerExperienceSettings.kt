@@ -47,10 +47,22 @@ internal data class PlayerDanmakuSettings(
     val deduplicate: Boolean = true,
     val blockedWords: String = "",
     val server: String = "",
+    val chConvert: Int = 0,
+    val lineSpacingPercent: Int = 40,
+    val fontWeight: Int = 700,
+    val borderSize: Int = 1,
+    val showColor: Boolean = true,
+    val massive: Boolean = false,
+    val followSpeed: Boolean = true,
+    val sourceBilibili: Boolean = true,
+    val sourceGamer: Boolean = true,
+    val sourceDandan: Boolean = true,
 ) {
     init {
-        require(opacity in 10..100 && textSize in 12..36 && areaPercent in 25..100 && durationSeconds in 4..16)
+        require(opacity in 10..100 && textSize in 10..48 && areaPercent in 0..100 && durationSeconds in 2..16)
         require(blockedWords.length <= 4000 && server.length <= 2048)
+        require(chConvert in 0..2 && lineSpacingPercent in 0..200)
+        require(fontWeight in 100..900 && fontWeight % 100 == 0 && borderSize in 0..5)
     }
 }
 
@@ -82,11 +94,16 @@ internal fun readPlayerAudioOptions(raw: String): PlayerAudioOptions = JSONObjec
 internal fun PlayerDanmakuSettings.toJson() = JSONObject().put("enabled", enabled).put("opacity", opacity)
     .put("textSize", textSize).put("area", areaPercent).put("duration", durationSeconds)
     .put("scroll", showScroll).put("top", showTop).put("bottom", showBottom).put("deduplicate", deduplicate)
-    .put("blocked", blockedWords).put("server", server).toString()
+    .put("blocked", blockedWords).put("server", server).put("chConvert",chConvert).put("lineSpacing",lineSpacingPercent)
+    .put("fontWeight",fontWeight).put("borderSize",borderSize).put("color",showColor).put("massive",massive)
+    .put("followSpeed",followSpeed).put("sourceBilibili",sourceBilibili).put("sourceGamer",sourceGamer).put("sourceDandan",sourceDandan).toString()
 internal fun readPlayerDanmakuSettings(raw: String): PlayerDanmakuSettings = JSONObject(raw).let {
     PlayerDanmakuSettings(it.optBoolean("enabled", true), it.optInt("opacity", 85), it.optInt("textSize", 22),
         it.optInt("area", 50), it.optInt("duration", 8), it.optBoolean("scroll", true), it.optBoolean("top", true),
-        it.optBoolean("bottom", true), it.optBoolean("deduplicate", true), it.optString("blocked"), it.optString("server"))
+        it.optBoolean("bottom", true), it.optBoolean("deduplicate", true), it.optString("blocked"), it.optString("server"),
+        it.optInt("chConvert",0),it.optInt("lineSpacing",40),it.optInt("fontWeight",700),it.optInt("borderSize",1),
+        it.optBoolean("color",true),it.optBoolean("massive"),it.optBoolean("followSpeed",true),
+        it.optBoolean("sourceBilibili",true),it.optBoolean("sourceGamer",true),it.optBoolean("sourceDandan",true))
 }
 internal fun PlayerControlSettings.toJson() = JSONObject().put("clock", showClock).put("battery", showBattery)
     .put("network", showNetworkSpeed).put("progress", persistentProgress).put("background", buttonBackground)

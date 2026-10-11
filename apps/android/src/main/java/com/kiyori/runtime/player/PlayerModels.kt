@@ -56,6 +56,7 @@ internal enum class PlayerMediaSource {
     HISTORY_REPLAY,
     MUSIC,
     BILIBILI,
+    ANIME,
 }
 
 internal enum class PlayerDecoderBackend(
@@ -419,11 +420,14 @@ internal data class PlayerMediaRequest(
     val originalSourceType: String = "uri",
     val externalAudioUri: String? = null,
     val bilibiliCid: Long? = null,
+    val animeSubjectId: Long? = null,
+    val animeEpisodeNumber: Int? = null,
     val onlineSubtitles: (suspend () -> List<PlayerOnlineSubtitle>)? = null,
     val downloadBlockedReason: String? = null,
     val downloadMimeType: String? = null,
     // 在线剧集仅在实际切集时解析临时地址；不预取整季，也不持久化闭包或签名 URL。
     val resolveForPlayback: (suspend () -> PlayerMediaRequest)? = null,
+    val filterHlsAds: Boolean = false,
     // 听视频沿用当前加载和授权，仅当前进程有效，不进入音乐恢复文件。
     val isVideoListening: Boolean = false,
 ) {

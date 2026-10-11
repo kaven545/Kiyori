@@ -34,7 +34,7 @@ class PlayerCompanionPolicyTest {
 
     @Test fun jsonUsesDandanFieldOrderAndRejectsFailureResponse() {
         val result = parsePlayerDanmaku("""{"comments":[{"p":"0.25,5,65280,user","m":"顶部"},{"p":"NaN,1,1,user","m":"bad"}]}""")
-        assertEquals(listOf(PlayerDanmakuEntry(0.25, 5, 65280, "顶部")), result)
+        assertEquals(listOf(PlayerDanmakuEntry(0.25, 5, 65280, "顶部","user")), result)
         assertThrows(IllegalArgumentException::class.java) { parsePlayerDanmaku("""{"success":false,"comments":[]}""") }
     }
 
@@ -67,6 +67,25 @@ class PlayerCompanionPolicyTest {
         assertEquals(listOf(1, 0, 0), layout.map { it.lane })
         assertEquals(listOf("bottom", "scroll", "next"), layout.map { it.entry.text })
         layout.groupBy { it.lane }.values.forEach { lane -> lane.zipWithNext().forEach { (a, b) -> assertTrue(a.entry.seconds + a.lifetime < b.entry.seconds) } }
+    }
+
+    @Test fun sourceFiltersRespectDandanRelatedMarkersAndXml() {
+        val raw = """{"comments":[{"p":"0,1,1,[BiliBili]","m":"bili"},{"p":"1,1,1,[Gamer]","m":"gamer"},{"p":"2,1,1,user","m":"dandan"}]}"""
+        val entries = parsePlayerDanmaku(raw)
+        assertEquals(listOf("gamer","dandan"),filterPlayerDanmaku(entries,PlayerDanmakuSettings(sourceBilibili = false)).map { it.text })
+        assertEquals(listOf("bili"),filterPlayerDanmaku(entries,PlayerDanmakuSettings(sourceGamer = false,sourceDandan = false)).map { it.text })
+        assertTrue(filterPlayerDanmaku(parsePlayerDanmaku("<i><d p='0,1,25,1'>xml</d></i>"),PlayerDanmakuSettings(sourceBilibili = false)).isEmpty())
+    }
+
+    @Test fun massiveModeUsesOccupiedLanesOnlyWhenNeededAndSpeedControlsMediaWindow() {
+        val entries = (0..4).map { PlayerDanmakuEntry(it * .1,1,1,"$it") }
+        assertEquals(2,layoutPlayerDanmaku(entries,2,8.0) { 20f }.size)
+        assertEquals(5,layoutPlayerDanmaku(entries,2,8.0,true) { 20f }.size)
+        assertEquals(8.0,playerDanmakuMediaDuration(PlayerDanmakuSettings(),2.0),0.0)
+        assertEquals(16.0,playerDanmakuMediaDuration(PlayerDanmakuSettings(followSpeed = false),2.0),0.0)
+        val value = PlayerDanmakuSettings(fontWeight = 900,borderSize = 4,showColor = false,massive = true,followSpeed = false,sourceGamer = false)
+        assertEquals(value,readPlayerDanmakuSettings(value.toJson()))
+        assertEquals(PlayerDanmakuSettings(),readPlayerDanmakuSettings("{}"))
     }
 
     @Test fun persistedPreferencesAndBinderProjectionRoundTrip() {

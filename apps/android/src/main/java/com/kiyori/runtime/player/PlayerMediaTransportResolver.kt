@@ -26,6 +26,7 @@ internal class PlayerMediaTransportResolver(context: Context) : AutoCloseable {
         uriText: String,
         headers: Map<String, String>,
         externalAudioUri: String? = null,
+        filterHlsAds: Boolean = false,
     ): PlayerMediaTransport {
         close()
         val scheme = uriText.substringBefore(':', missingDelimiterValue = "").lowercase(Locale.ROOT)
@@ -39,7 +40,7 @@ internal class PlayerMediaTransportResolver(context: Context) : AutoCloseable {
             KiyoriNetworkProxyManager
                 .getInstance(appContext)
                 .resolveTransportRouteBlocking(KiyoriNetworkModule.PLAYER)
-        if (route.route == KiyoriNetworkRoute.Direct && !route.usesSystemProxy) {
+        if (route.route == KiyoriNetworkRoute.Direct && !route.usesSystemProxy && !filterHlsAds) {
             return PlayerMediaTransport(
                 target = uriText,
                 transport = PlayerRuntimeMediaTransport.DIRECT,
@@ -52,6 +53,10 @@ internal class PlayerMediaTransportResolver(context: Context) : AutoCloseable {
                 targetUrl = uriText,
                 requestHeaders = headers,
                 proxySelector = route.proxySelector,
+                hlsManifestTransform = if(filterHlsAds) ({ content ->
+                    if(content.lineSequence().any { it.trim().startsWith("#EXT-X-STREAM-INF:") }) content
+                    else com.kiyori.runtime.browser.browser.filterBrowserM3u8Ads(content)
+                }) else null,
                 diagnostic = { level, message ->
                     PlayerDebugLogBuffer.append(
                         level,

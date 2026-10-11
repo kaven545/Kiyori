@@ -53,6 +53,7 @@ internal fun PlayerFloatingWindow(
     val companions by session.companions.state.collectAsState()
     var controls by remember { mutableStateOf(true) }
     var dragging by remember { mutableStateOf(false) }
+    var seeking by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var preparing by remember { mutableStateOf(false) }
     val move by rememberUpdatedState(onMove)
@@ -62,8 +63,8 @@ internal fun PlayerFloatingWindow(
     LaunchedEffect(state.paused, state.loading, state.error) {
         if (state.paused || state.loading || state.error != null) controls = true
     }
-    LaunchedEffect(controls, revision, dragging, state.paused, state.loading, state.error, settings.controls.autoHideSeconds) {
-        if (controls && !dragging && !state.paused && !state.loading && state.error == null) {
+    LaunchedEffect(controls, revision, dragging, seeking, state.paused, state.loading, state.error, settings.controls.autoHideSeconds) {
+        if (controls && !dragging && !seeking && !state.paused && !state.loading && state.error == null) {
             delay(settings.controls.autoHideSeconds * 1000L)
             controls = false
         }
@@ -73,8 +74,9 @@ internal fun PlayerFloatingWindow(
         if (state.loading || state.buffering) { delay(160); preparing = true }
     }
     KiyoriBrowserTheme { PlayerCompactTheme(overlay = true) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).semantics {
+        val shape = RoundedCornerShape(PLAYER_FLOATING_CORNER_DP.dp)
+        BoxWithConstraints(Modifier.fillMaxSize().clip(shape).background(Color.Black)
+            .border(1.dp, Color.White.copy(alpha = 0.12f), shape).semantics {
             customActions = listOf(
                 CustomAccessibilityAction("放大小窗") { onScale(1.15f); true },
                 CustomAccessibilityAction("缩小小窗") { onScale(1f / 1.15f); true },
@@ -84,7 +86,7 @@ internal fun PlayerFloatingWindow(
                 CustomAccessibilityAction("向下移动") { move(0f, accessibleMove); true },
             )
         }) {
-            AndroidView(factory = { createPlayerSurfaceView(it, session, PlayerSurfaceRole.FLOATING) }, modifier = Modifier.fillMaxSize())
+            AndroidView(factory = { createPlayerFloatingSurfaceView(it, session) }, modifier = Modifier.fillMaxSize())
             PlayerDanmakuLayer(state, companions, settings.danmaku)
             AndroidView(factory = { PlayerFloatingTouchView(it) }, modifier = Modifier.fillMaxSize(), update = {
                 it.onDelta = { dx, dy -> move(dx, dy) }
@@ -118,7 +120,8 @@ internal fun PlayerFloatingWindow(
                 }
                 if (maxHeight >= 100.dp && state.error == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)))))
-                if (maxHeight >= 100.dp && !narrow && state.error == null) Row(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp),
+                // 独立进度热区占据底部 48dp；尺寸工具只在能避开中央播放热区时显示。
+                if (maxHeight >= 256.dp && !narrow && state.error == null) Row(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 52.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(contentAlignment = Alignment.Center) {
                         Box(Modifier.size(width = 88.dp, height = 30.dp).background(Color.Black.copy(alpha = 0.32f), CircleShape)
@@ -150,12 +153,17 @@ internal fun PlayerFloatingWindow(
                 Text(message, Modifier.align(Alignment.Center).padding(start = 12.dp, end = 12.dp, top = 48.dp, bottom = 8.dp),
                     color = Color.White, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            if (state.durationSeconds > 0) LinearProgressIndicator(
-                progress = { (state.positionSeconds / state.durationSeconds).toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
-                color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = 0.22f),
-                gapSize = 0.dp, drawStopIndicator = {},
-            )
+            key(state.request?.requestId, state.loadGeneration, state.runtimeGeneration) {
+                PlayerFloatingProgress(state, interactive = controls && state.error == null && !state.loading && maxHeight >= 100.dp,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                    onActive = { seeking = it; interact() }, onSeek = { target ->
+                        val live = session.state.value
+                        // 触点属于按下时的媒体；切集、重连和错误后的迟到 UP 不能操作新视频。
+                        if (live.request?.requestId == state.request?.requestId && live.loadGeneration == state.loadGeneration &&
+                            live.runtimeGeneration == state.runtimeGeneration && !live.loading && live.error == null &&
+                            live.durationSeconds.isFinite() && live.durationSeconds > 0.0) session.seekTo(target)
+                    })
+            }
         }
     } }
 }

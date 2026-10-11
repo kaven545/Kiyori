@@ -44,6 +44,7 @@ fun WaifuModeSettingsScreen(
     onNavigateToCustomEmoji: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val operationFailedMessage = stringResource(R.string.kiyori_settings_operation_failed)
     val snackbarHostState = remember { SnackbarHostState() }
     val apiPreferences = remember { ApiPreferences.getInstance(context) }
     val waifuPreferences = remember { WaifuPreferences.getInstance(context) }
@@ -106,7 +107,7 @@ fun WaifuModeSettingsScreen(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 AppLogger.e("WaifuModeSettings", "Unable to save reply settings", error)
-                snackbarHostState.showSnackbar(context.getString(R.string.kiyori_settings_operation_failed))
+                snackbarHostState.showSnackbar(operationFailedMessage)
             }
         }
     }

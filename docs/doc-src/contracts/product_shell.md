@@ -78,7 +78,15 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 
 ## 工具箱与文档设置
 
-- “哔哩番剧”通过 `toolbox.bilibili_bangumi` 进入原生番剧页面，复用统一工具箱来源返回，提供时间表、推荐、索引、搜索与详情选集；播放委托唯一 PlayerSession。详情见[番剧契约](bilibili_bangumi.md)。
+- “哔哩哔哩”是统一入口 `toolbox.bilibili`；旧 `toolbox.bilibili_bangumi` 路由仍定位模块番剧栏，
+  复用统一工具箱来源返回，提供时间表、推荐、索引、搜索与详情选集；播放委托唯一 PlayerSession。
+  详情见[番剧契约](bilibili_bangumi.md)。
+- “番剧”是“影音阅读”的独立入口 `toolbox.anime` / `native.anime`，与哔哩入口和偏好迁移无关。
+  `AnimeScreen` 只持有索引、时间表、追番、规则、我的及搜索/来源/个人子页的展示会话；根页使用
+  `BiliTopBar` 和共用 50dp 底栏，子页隐藏模块底栏，Back 先返回所属栏目再回工具箱来源。
+  后台保留组合通过 `LocalIsCurrentScreen` 撤销 Back 权限。番剧资料由 `AnimeRepository` 持有，
+  规则、元数据及原播放器/下载器委托见[番剧契约](kazumi_anime.md)，
+  来源与分阶段验收见[番剧专项](../../TODO/kazumi_anime/index.md)。
 
 - “性能诊断”通过 `toolbox.runtime_performance` 进入现有工具箱子路由；页面前台且生命周期
   STARTED 时每秒采样，保留最多 120 点，暂停、后台或退出时取消。CPU 以单逻辑核心为 100%，

@@ -9,6 +9,7 @@
 - Android 实际应用于 Kiyori 默认网络的系统 VPN，或 Android 默认 HTTP/PAC 代理接管时，所有原本需要内嵌代理的模块临时切到系统网络路径，停止唯一 Mihomo 并清除 WebView 覆盖；持久化的 `enabled` 与路由配置保持不变，外部路由关闭后自动恢复。按应用分流并排除 Kiyori 的 VPN 不触发暂停。
 - 仅传统 JsEngine 脚本可按已安装包设置 `INHERIT / DIRECT / PROXY`，包含停用但可执行的包；ToolPkg 属于 `AI_TOOLS`，不冒充传统脚本。
 - 当前网站显式禁用 Kiyori 内嵌代理对该完整域名及其子域名生效，但不绕过仍适用于 Kiyori 的 Android 系统 VPN 或 HTTP/PAC 代理。
+- 网站配置从当前文档已观察、未被广告规则拦截的 HTTP(S) 请求列出跨域资源，可逐项添加或移除直连域名。规则仍属于唯一 `WebSessionBrowserSettingsStore`，不猜测父域、不自动扩大旁路、不复制代理配置。AndroidX `ProxyController` 进程共享且按请求目标匹配，因此同一域名在其他标签也直连，主站规则不会隐式覆盖第三方 CDN/iframe。应用完成后仅刷新仍处于原文档的受影响会话；失败写入浏览器诊断并提示，不能误刷新后来选中的标签。
 - 加密配置跨进程读取时同时比较文件 metadata 与加密头/随机 IV，避免播放器进程读到旧保存结果。
 - 下载任务在 HEAD、Range、分段和重试之间冻结一个路由快照；URLConnection 与 OkHttp 使用相同的 loopback/私网旁路规则。
 

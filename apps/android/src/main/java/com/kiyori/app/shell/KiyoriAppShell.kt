@@ -556,7 +556,15 @@ internal fun KiyoriAppShell(
                                 SoftwareHomePage.fromPagerIndex(pagerState.settledPage),
                         ),
                 ) {
-                    CompositionLocalProvider(LocalKiyoriOpenFileManager provides { onStateChange(latestState.openFileManager()) }) { aiHost() }
+                    CompositionLocalProvider(
+                        LocalKiyoriOpenFileManager provides { onStateChange(latestState.openFileManager()) },
+                        com.kiyori.app.ai.components.LocalKiyoriOpenSettingsHome provides {
+                            latestOnStateChange(latestState.openSettings(origin = KiyoriSettingsOrigin.AI_HOST))
+                        },
+                        com.kiyori.app.ai.components.LocalKiyoriOpenDownloadSettings provides {
+                            latestOnStateChange(latestState.openSettings(origin = KiyoriSettingsOrigin.AI_HOST,initialRoute = KiyoriSettingsRoute.DOWNLOAD))
+                        },
+                    ) { aiHost() }
                 }
             }
         }

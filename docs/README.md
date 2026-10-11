@@ -13,6 +13,7 @@
 | --- | --- |
 | 了解产品定位与当前能力 | [`README.md`](../README.md) |
 | 从安装到日常使用 | [用户指南](user-guide/README.md) |
+| 独立番剧的规则、播放、下载与同步 | [番剧指南](user-guide/kazumi_anime.md) · [番剧契约](doc-src/contracts/kazumi_anime.md) |
 | 阅读英文项目介绍 | [`README.en.md`](../README.en.md) |
 | 查询术语、状态所有者和兼容边界 | [`CONTEXT.md`](../CONTEXT.md) |
 | 查询领域级执行与生命周期边界 | [运行时契约](doc-src/contracts/README.md) |

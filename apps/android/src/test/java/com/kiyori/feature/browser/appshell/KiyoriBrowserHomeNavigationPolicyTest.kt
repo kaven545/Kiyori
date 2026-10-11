@@ -22,6 +22,10 @@ class KiyoriBrowserHomeNavigationPolicyTest {
 
     @Test
     fun `entry page return keeps the recorded presentation release mode`() {
+        assertEquals(BrowserAppPresentationReleaseMode.DETACH,
+            resolveBrowserAppPresentationReleaseMode(KiyoriBrowserExitPresentation.CLOSE,embeddedExit = true))
+        assertEquals(BrowserAppPresentationReleaseMode.DETACH,
+            resolveBrowserAppPresentationReleaseMode(KiyoriBrowserExitPresentation.MINIMIZED_INDICATOR,embeddedExit = true))
         assertEquals(
             BrowserAppPresentationReleaseMode.DESTROY,
             resolveBrowserAppPresentationReleaseMode(KiyoriBrowserExitPresentation.CLOSE),

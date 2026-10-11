@@ -5480,6 +5480,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="web_session_browser_menu_title">Menú desplegable del navegador</string>
     <string name="web_session_network_log">Registro de red</string>
     <string name="web_session_diagnostics">Diagnóstico</string>
+    <string name="web_session_diagnostics_capture_summary">Copiar/exportar las %1$d entradas de este ámbito; %2$d descartadas. Toca para ampliar; mantén pulsado para seleccionar texto.</string>
     <string name="web_session_diagnostics_scope_current">Pestaña actual</string>
     <string name="web_session_diagnostics_scope_all">Todas las sesiones</string>
     <string name="web_session_diagnostics_filter_all">Todo</string>

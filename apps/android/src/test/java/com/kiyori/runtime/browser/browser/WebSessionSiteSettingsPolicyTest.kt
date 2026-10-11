@@ -8,6 +8,34 @@ import org.junit.Test
 
 class WebSessionSiteSettingsPolicyTest {
     @Test
+    fun `rapid proxy rule updates merge documents and reject stale completions`() {
+        val coordinator = BrowserSiteProxyRefreshCoordinator()
+        val old = coordinator.enqueue(mapOf("tab-a" to "doc-1"))
+        val latest = coordinator.enqueue(mapOf("tab-b" to "doc-2", "tab-a" to "doc-3"))
+        assertNull(coordinator.complete(old))
+        assertEquals(mapOf("tab-a" to "doc-3", "tab-b" to "doc-2"), coordinator.complete(latest))
+        assertEquals(emptyMap<String, String>(), coordinator.complete(latest))
+        val next = coordinator.enqueue(mapOf("tab-c" to "doc-4"))
+        assertNull(coordinator.complete(latest))
+        assertEquals(mapOf("tab-c" to "doc-4"), coordinator.complete(next))
+    }
+    @Test
+    fun `proxy resource candidates retain exact cross domain targets without guessing parent domains`() {
+        assertEquals(listOf("jx.wuzhoupai.com", "xvip.ctjy9999.com"), browserProxyResourceDomains(
+            listOf("https://m.agedm.io/#/", "https://child.m.agedm.io/file", "about:blank",
+                "blob:https://m.agedm.io/video", "https://xvip.ctjy9999.com:8443/chunk.js",
+                "https://XVIP.CTJY9999.COM:8443/other.js", "https://jx.wuzhoupai.com:8443/vip/"), "m.agedm.io"))
+        assertEquals(emptyList<String>(), browserProxyResourceDomains(emptyList(), "m.agedm.io"))
+    }
+    @Test
+    fun `proxy domain reload targets cover subdomains but not unrelated resources`() {
+        assertTrue(browserProxyDomainMatches("m.agedm.io", "https://m.agedm.io/#/login"))
+        assertTrue(browserProxyDomainMatches("ctjy9999.com", "https://xvip.ctjy9999.com:8443/agem/chunk.js"))
+        assertFalse(browserProxyDomainMatches("m.agedm.io", "https://xvip.ctjy9999.com:8443/agem/chunk.js"))
+        assertFalse(browserProxyDomainMatches("agedm.io", "https://notagedm.io/"))
+        assertFalse(browserProxyDomainMatches("agedm.io", "about:blank"))
+    }
+    @Test
     fun `site settings normalize only exact HTTP and HTTPS hosts`() {
         assertEquals(
             "sub.example.com",

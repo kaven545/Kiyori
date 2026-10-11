@@ -75,24 +75,7 @@ internal fun PlayerAudioSettings(settings: PlayerSettings, store: PlayerSettings
 
 @Composable
 internal fun PlayerDanmakuSettingsContent(settings: PlayerSettings, store: PlayerSettingsStore, settingsPage: Boolean = false) {
-    val value = settings.danmaku
-    PlayerSettingsSection("显示与排版", settingsPage = settingsPage) {
-        PlayerPanelToggle("显示弹幕", "为已加载的弹幕启用显示", value.enabled) { store.setDanmaku(value.copy(enabled = it)) }
-        PlayerValueSlider("文字大小", value.textSize, 12..36, " sp") { store.setDanmaku(value.copy(textSize = it)) }
-        PlayerValueSlider("不透明度", value.opacity, 10..100, "%") { store.setDanmaku(value.copy(opacity = it)) }
-        PlayerValueSlider("显示区域", value.areaPercent, 25..100, "%") { store.setDanmaku(value.copy(areaPercent = it)) }
-        PlayerValueSlider("滚动时长", value.durationSeconds, 4..16, " 秒") { store.setDanmaku(value.copy(durationSeconds = it)) }
-    }
-    PlayerSettingsSection("类型与过滤", "显示密集时优先保持行间不重叠", settingsPage) {
-        PlayerPanelToggle("滚动弹幕", "从画面两侧滚动", value.showScroll) { store.setDanmaku(value.copy(showScroll = it)) }
-        PlayerPanelToggle("顶部弹幕", "固定显示在区域上方", value.showTop) { store.setDanmaku(value.copy(showTop = it)) }
-        PlayerPanelToggle("底部弹幕", "固定显示在区域下方", value.showBottom) { store.setDanmaku(value.copy(showBottom = it)) }
-        PlayerPanelToggle("相同内容去重", "五秒内相同内容只显示一次", value.deduplicate) { store.setDanmaku(value.copy(deduplicate = it)) }
-        var words by remember(value.blockedWords) { mutableStateOf(value.blockedWords) }
-        OutlinedTextField(words, { if (it.length <= 4000) words = it }, Modifier.fillMaxWidth(), label = { Text("屏蔽词 · 每行一个") }, minLines = 3, maxLines = 6)
-        OutlinedButton({ store.setDanmaku(value.copy(blockedWords = words)) }, Modifier.fillMaxWidth(), enabled = words != value.blockedWords) { Text("保存屏蔽词") }
-        TextButton({ store.setDanmaku(PlayerDanmakuSettings(enabled = value.enabled, server = value.server, blockedWords = value.blockedWords)) }, Modifier.fillMaxWidth()) { Text("恢复默认弹幕样式") }
-    }
+    PlayerDanmakuSettingsUi(settings,store,settingsPage)
 }
 
 @Composable

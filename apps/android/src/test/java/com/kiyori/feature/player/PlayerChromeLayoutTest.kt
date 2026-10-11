@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -36,6 +38,10 @@ import com.kiyori.runtime.player.PlayerMediaSource
 import com.kiyori.runtime.player.PlayerSessionState
 import com.kiyori.runtime.player.PlayerSettings
 import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -187,9 +193,23 @@ class PlayerChromeLayoutTest {
         }
     }
 
-    private fun renderPolish(name: String, width: Int, height: Int, content: @Composable () -> Unit) {
+    private fun renderPolish(name: String, width: Int, height: Int, dynamicFrames: Boolean = false,
+        inspect: (ComposeView, () -> Unit) -> Unit = { _, _ -> }, content: @Composable () -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val view = ComposeView(controller.get())
+        // 手工 measure/layout 的 JVM 宿主没有真实窗口 vsync；动态断言使用显式帧时钟，
+        // 不能只读取首次 measure 创建的静态 composition 来冒充重组后的状态。
+        val frameClock = androidx.compose.runtime.BroadcastFrameClock()
+        val frameScope = CoroutineScope(Dispatchers.Unconfined + frameClock)
+        val recomposer = if (dynamicFrames) androidx.compose.runtime.Recomposer(frameScope.coroutineContext) else null
+        if (recomposer != null) {
+            view.setParentCompositionContext(recomposer)
+            frameScope.launch { recomposer.runRecomposeAndApplyChanges() }
+        }
+        val frame: () -> Unit = {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            frameClock.sendFrame(System.nanoTime())
+        }
         view.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, if (width < 800) 1.3f else 1f),
                 LocalConfiguration provides android.content.res.Configuration(controller.get().resources.configuration).apply {
@@ -204,10 +224,13 @@ class PlayerChromeLayoutTest {
                 view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                 view.layout(0, 0, width, height)
             }
+            inspect(view, frame)
             if (name.startsWith("floating-")) {
                 val buttons = mutableListOf<Rect>()
+                val progress = mutableListOf<Rect>()
                 fun collectButtons(node: androidx.compose.ui.semantics.SemanticsNode) {
                     if (node.config.getOrNull(SemanticsActions.OnClick) != null) buttons += node.boundsInRoot
+                    if (node.config.getOrNull(SemanticsActions.SetProgress) != null) progress += node.boundsInRoot
                     node.children.forEach(::collectButtons)
                 }
                 collectButtons((view.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode)
@@ -219,12 +242,25 @@ class PlayerChromeLayoutTest {
                 buttons.forEachIndexed { index, first -> buttons.drop(index + 1).forEach { second ->
                     assertFalse("小窗按钮重叠 $name: $first $second", first.overlaps(second))
                 } }
+                if (name != "floating-error") {
+                    assertEquals("必须提供可拖动进度", 1, progress.size)
+                    val seek = progress.single()
+                    assertTrue("进度热区高度不足 $name: $seek", seek.height >= 47.9f)
+                    assertTrue("进度侵犯缩放手柄 $name: $seek", seek.right <= width - 56f)
+                    buttons.forEach { assertFalse("进度与按钮重叠 $name: $seek $it", seek.overlaps(it)) }
+                }
             }
             val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.rgb(35, 45, 62)); view.draw(android.graphics.Canvas(bitmap))
+            if (name.startsWith("floating-")) {
+                assertEquals("圆角之外必须露出宿主背景", android.graphics.Color.rgb(35, 45, 62), bitmap.getPixel(0, 0))
+                assertEquals("右上角没有裁剪", android.graphics.Color.rgb(35, 45, 62), bitmap.getPixel(width - 1, 0))
+                assertEquals("左下角没有裁剪", android.graphics.Color.rgb(35, 45, 62), bitmap.getPixel(0, height - 1))
+                assertEquals("右下角没有裁剪", android.graphics.Color.rgb(35, 45, 62), bitmap.getPixel(width - 1, height - 1))
+            }
             val file = java.io.File("build/outputs/player-layout-qa/$name.png"); file.parentFile!!.mkdirs()
             file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }; bitmap.recycle()
-        } finally { view.disposeComposition(); controller.pause().stop().destroy() }
+        } finally { view.disposeComposition(); recomposer?.close(); frameScope.cancel(); controller.pause().stop().destroy() }
     }
 
     @Test fun floatingPlayerRendersNarrowViewportWithLargeFont() {
@@ -272,6 +308,138 @@ class PlayerChromeLayoutTest {
             PlayerFloatingWindow(session, PlayerSessionState(error = "视频无法加载，请恢复完整播放器查看详情"), { _, _ -> }, {}, {}, {}, {})
         }
         assertFalse("排版测量不创建播放器内核", session.state.value.hasMedia)
+    }
+
+    @Test fun floatingTextureAndWindowOutlineFollowSizeWithoutStartingRuntime() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val session = com.kiyori.runtime.player.PlayerSession.getInstance(context)
+        val texture = createPlayerFloatingSurfaceView(context, session)
+        val window = View(context).apply { clipPlayerFloatingOutline() }
+        assertFalse(texture.isOpaque)
+        assertNotNull(texture.surfaceTextureListener)
+        for (view in listOf(texture, window)) {
+            assertTrue(view.clipToOutline)
+            for ((width, height) in listOf(200 to 112, 280 to 498, 640 to 360)) {
+                view.layout(0, 0, width, height)
+                val outline = android.graphics.Outline()
+                view.outlineProvider.getOutline(view, outline)
+                val rect = android.graphics.Rect()
+                assertTrue(outline.getRect(rect))
+                assertEquals(android.graphics.Rect(0, 0, width, height), rect)
+                assertEquals(16f * context.resources.displayMetrics.density, outline.radius, 0.01f)
+            }
+        }
+        assertFalse("显示适配不启动第二内核", session.state.value.hasMedia)
+    }
+
+    @Test fun floatingProgressKeepsDraftAcrossTicksAndCommitsFrozenDurationOnce() {
+        var state by androidx.compose.runtime.mutableStateOf(PlayerSessionState(positionSeconds = 10.0, durationSeconds = 100.0))
+        val targets = mutableListOf<Double>()
+        val active = mutableListOf<Boolean>()
+        renderPolish("seek-draft", 200, 48, dynamicFrames = true, inspect = { host, frame ->
+            fun settle() {
+                repeat(3) {
+                    frame()
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                    host.forceLayout()
+                    host.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY))
+                    host.layout(0, 0, 200, 48)
+                }
+            }
+            fun find(view: View): PlayerFloatingSeekView? {
+                if (view is PlayerFloatingSeekView) return view
+                if (view is android.view.ViewGroup) for (index in 0 until view.childCount) find(view.getChildAt(index))?.let { return it }
+                return null
+            }
+            val input = requireNotNull(find(host))
+            fun send(action: Int, fraction: Float, time: Long) {
+                val event = android.view.MotionEvent.obtain(0L, time, action,
+                    input.trackInsetPx + fraction * (input.width - 2 * input.trackInsetPx), 30f, 0)
+                try { input.dispatchTouchEvent(event) } finally { event.recycle() }
+                settle()
+            }
+            send(android.view.MotionEvent.ACTION_DOWN, 0.5f, 0)
+            assertEquals("按下必须开启草稿", listOf(true), active)
+            state = state.copy(positionSeconds = 11.0, durationSeconds = 200.0)
+            settle()
+            fun progressNode(node: androidx.compose.ui.semantics.SemanticsNode): androidx.compose.ui.semantics.SemanticsNode? {
+                if (node.config.getOrNull(SemanticsActions.SetProgress) != null) return node
+                return node.children.firstNotNullOfOrNull(::progressNode)
+            }
+            val root = (host.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode
+            val progress = requireNotNull(progressNode(root))
+            assertEquals("00:50 / 01:40", progress.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription))
+            assertEquals(0.5f, requireNotNull(progress.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)).current, 0f)
+            send(android.view.MotionEvent.ACTION_MOVE, 0.75f, 2000)
+            assertTrue(targets.isEmpty())
+            send(android.view.MotionEvent.ACTION_UP, 0.75f, 3000)
+            assertEquals(listOf(75.0), targets)
+            assertEquals(listOf(true, false), active)
+            send(android.view.MotionEvent.ACTION_DOWN, 0.5f, 4000)
+            send(android.view.MotionEvent.ACTION_CANCEL, 0.5f, 4010)
+            assertEquals(listOf(75.0), targets)
+            assertEquals(listOf(true, false, true, false), active)
+            send(android.view.MotionEvent.ACTION_DOWN, 0.5f, 5000)
+            state = state.copy(loadGeneration = 1L)
+            settle()
+            send(android.view.MotionEvent.ACTION_UP, 0.5f, 5010)
+            assertEquals("切片不能提交旧触点", listOf(75.0), targets)
+            assertFalse("销毁必须结束自动隐藏锁定", active.last())
+        }) {
+            androidx.compose.runtime.key(state.loadGeneration) {
+                PlayerFloatingProgress(state, true, Modifier.fillMaxSize(), { active += it }, { targets += it })
+            }
+        }
+    }
+
+    @Test fun floatingProgressAccessibilityClampsAndUnknownDurationHasNoSeekAction() {
+        var state by androidx.compose.runtime.mutableStateOf(PlayerSessionState(durationSeconds = 100.0))
+        val targets = mutableListOf<Double>()
+        renderPolish("seek-accessibility", 200, 48, dynamicFrames = true, inspect = { host, frame ->
+            fun actions(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.AccessibilityAction<(Float) -> Boolean>> =
+                listOfNotNull(node.config.getOrNull(SemanticsActions.SetProgress)) + node.children.flatMap(::actions)
+            fun root() = (host.getChildAt(0) as ViewRootForTest).semanticsOwner.unmergedRootSemanticsNode
+            val action = requireNotNull(actions(root()).single().action)
+            assertFalse(action(Float.NaN))
+            assertTrue(action(2f)); assertTrue(action(-1f))
+            assertEquals(listOf(100.0, 0.0), targets)
+            for (duration in listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+                state = state.copy(durationSeconds = duration)
+                frame()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                host.forceLayout()
+                host.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY))
+                host.layout(0, 0, 200, 48)
+                assertTrue(actions(root()).isEmpty())
+            }
+        }) {
+            PlayerFloatingProgress(state, true, Modifier.fillMaxSize(), {}, { targets += it })
+        }
+    }
+
+    @Test fun floatingSeekAndResizeReceiveSeparateWindowTouchStreams() {
+        val session = com.kiyori.runtime.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        var moves = 0
+        var resizes = 0
+        renderPolish("seek-routing", 200, 112, inspect = { host, _ ->
+            fun send(action: Int, x: Float, y: Float, time: Long) {
+                val event = android.view.MotionEvent.obtain(0L, time, action, x, y, 0)
+                try { assertTrue(host.dispatchTouchEvent(event)) } finally { event.recycle() }
+            }
+            send(android.view.MotionEvent.ACTION_DOWN, 76f, 88f, 0)
+            send(android.view.MotionEvent.ACTION_MOVE, 116f, 88f, 10)
+            send(android.view.MotionEvent.ACTION_UP, 116f, 88f, 20)
+            assertEquals("进度不得拖动窗口", 0, moves)
+            assertEquals("进度不得缩放窗口", 0, resizes)
+            send(android.view.MotionEvent.ACTION_DOWN, 180f, 88f, 30)
+            send(android.view.MotionEvent.ACTION_MOVE, 199f, 108f, 40)
+            send(android.view.MotionEvent.ACTION_UP, 199f, 108f, 50)
+            assertEquals(0, moves)
+            assertTrue("进度不能挡住缩放手柄", resizes > 0)
+        }) {
+            PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0, positionSeconds = 36.0),
+                { _, _ -> moves++ }, { resizes++ }, {}, {}, {})
+        }
     }
 
     @Test fun actualNineControlBarRendersWithCompactSpeedIcon() {

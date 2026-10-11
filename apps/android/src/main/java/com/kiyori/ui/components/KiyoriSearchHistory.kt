@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +26,43 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.KiyoriSearchGeometry
+
+@Composable internal fun KiyoriSearchHistoryPrivacyAction(privateMode: Boolean,onToggle: () -> Unit) {
+    Box(Modifier.size(34.dp).clip(KiyoriUiShapes.control).clickable(role = Role.Button,onClick = onToggle),contentAlignment = Alignment.Center) {
+        Icon(if(privateMode) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+            stringResource(if(privateMode) R.string.web_session_incognito_mode else R.string.web_session_normal_mode),Modifier.size(KiyoriSearchGeometry.icon.dp))
+    }
+}
+
+/** 浏览器全屏搜索和番剧直接复用此整块历史呈现；编辑事务与存储仍由领域宿主持有。 */
+@Composable internal fun KiyoriSearchHistorySection(
+    queries: List<String>,hasHistory: Boolean,isEditing: Boolean,onEdit: () -> Unit,onClear: () -> Unit,
+    onDone: () -> Unit,onOpen: (String) -> Unit,onDelete: (String) -> Unit,
+    leadingAction: (@Composable () -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 34.dp),verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.web_session_search_history),fontSize = 18.sp,lineHeight = 22.sp,fontWeight = FontWeight.SemiBold)
+            if(leadingAction != null) { Spacer(Modifier.width(4.dp)); leadingAction() }
+            Spacer(Modifier.weight(1f))
+            if(hasHistory) {
+                if(isEditing) {
+                    CompactHistoryAction(stringResource(R.string.clear_action),MaterialTheme.colorScheme.onSurfaceVariant,onClear)
+                    Box(Modifier.width(1.dp).height(12.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    CompactHistoryAction(stringResource(R.string.done),KiyoriSemanticTone.BLUE.resolveColors().icon,onDone)
+                } else IconButton(onEdit,Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.DeleteOutline,stringResource(R.string.web_session_edit_search_history),Modifier.size(24.dp),tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if(!hasHistory) Text(stringResource(R.string.web_session_no_search_history),fontSize = 14.sp,lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,modifier = Modifier.padding(vertical = 2.dp))
+        else FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(7.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            queries.forEach { query -> SearchHistoryTag(query,isEditing,{ onOpen(query) },{ onDelete(query) }) }
+        }
+    }
+}
 
 // 原浏览器全屏搜索的共同呈现；各领域继续持有自己的历史和编辑事务。
 @Composable

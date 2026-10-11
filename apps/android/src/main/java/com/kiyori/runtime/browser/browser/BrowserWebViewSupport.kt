@@ -177,6 +177,7 @@ internal fun StandardBrowserSessionTools.createSessionOnMain(
 
 private fun StandardBrowserSessionTools.recordBrowserWebViewRuntimeSnapshot(
     session: BrowserToolSession,
+    recordCreation: Boolean = true,
 ) {
     val provider =
         runCatching { WebViewCompat.getCurrentWebViewPackage(context) }
@@ -212,13 +213,20 @@ private fun StandardBrowserSessionTools.recordBrowserWebViewRuntimeSnapshot(
         session = session,
         details = featureSupport.mapValues { (_, feature) -> WebViewFeature.isFeatureSupported(feature).toString() },
     )
-    recordBrowserDiagnostic(
+    if (recordCreation) recordBrowserDiagnostic(
         level = BrowserDiagnosticLevel.INFO,
         category = BrowserDiagnosticCategory.SESSION,
         event = "SESSION_CREATED",
         session = session,
         message = "Browser WebSession created",
         details = mapOf("creationReason" to session.creationReason.name),
+    )
+    recordBrowserDiagnostic(
+        level = BrowserDiagnosticLevel.INFO,
+        category = BrowserDiagnosticCategory.CAPABILITY,
+        event = "NETWORK_CONTEXT",
+        session = session,
+        details = mapOf("userAgent" to session.appliedUserAgent),
     )
 }
 
@@ -270,6 +278,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
     }
     applySessionUserAgent(session, resolvedUserAgent)
     configureCookiePolicy(session)
+    installBrowserPageDiagnostics(session)
 
     val adMarkingViewConfiguration = ViewConfiguration.get(session.webView.context)
     val textSelectionBridge = BrowserTextSelectionBridge(this@configureWebView)
@@ -531,7 +540,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 session.pageTitle = title.orEmpty()
                 refreshSessionUiOnMain(session.id)
                 scheduleBrowserRecoverySnapshotWrite()
-                if (session.profile.shouldPersistBrowserHistory) {
+                if (session.profile.shouldPersistBrowserHistory && !session.transientMediaResolver) {
                     ioScope.launch {
                         historyStore.updateTitle(session.currentUrl, session.pageTitle)
                     }
@@ -550,18 +559,20 @@ internal fun StandardBrowserSessionTools.configureWebView(
                             lineNumber = consoleMessage.lineNumber()
                         )
                     )
-                    if (level == "warning" || level == "error") {
+                    run {
                         recordBrowserDiagnostic(
                             level =
                                 if (level == "error") {
                                     BrowserDiagnosticLevel.ERROR
-                                } else {
+                                } else if (level == "warning") {
                                     BrowserDiagnosticLevel.WARNING
+                                } else {
+                                    BrowserDiagnosticLevel.INFO
                                 },
                             category = BrowserDiagnosticCategory.WEBVIEW,
                             event = "CONSOLE_${level.uppercase(Locale.ROOT)}",
                             session = session,
-                            message = "WebView console reported a ${level.lowercase(Locale.ROOT)}",
+                            message = consoleMessage.message().orEmpty(),
                             details =
                                 mapOf(
                                     "sourceUrl" to consoleMessage.sourceId().orEmpty(),
@@ -724,6 +735,9 @@ internal fun StandardBrowserSessionTools.configureWebView(
         object : RenderProcessSafeWebViewClient(WEBVIEW_SUPPORT_TAG) {
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    view.evaluateJavascript(browserPageDiagnosticScript(), null)
+                }
                 extensionRuntime.pageStarted(session.id)
                 session.finishedBrowserDocumentToken = null
                 session.finishedBrowserDocumentUrl = ""
@@ -880,7 +894,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 // This observer only reads video URLs and reports them to the owning WebSession.
                 // Calling webpage media controls here would mutate site state during presentation changes.
                 injectMediaCandidateObserver(view, session.credentialDocumentToken)
-                if (session.profile.shouldPersistBrowserHistory) {
+                if (session.profile.shouldPersistBrowserHistory && !session.transientMediaResolver) {
                     ioScope.launch {
                         historyStore.updateTitle(url, session.pageTitle)
                     }
@@ -891,11 +905,12 @@ internal fun StandardBrowserSessionTools.configureWebView(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val scheme = uri.scheme?.lowercase()
-                if (scheme == "blob") {
+                // 内嵌 blob/data 文档属于页面渲染，不能被下载器截走成空白 iframe。
+                if (scheme == "blob" && request.isForMainFrame && request.hasGesture()) {
                     injectBlobDownloaderScript(session, uri.toString())
                     return true
                 }
-                if (scheme == "data") {
+                if (scheme == "data" && request.isForMainFrame && request.hasGesture()) {
                     handleInlineDownload(
                         session = session,
                         base64Data = uri.toString(),
@@ -934,6 +949,20 @@ internal fun StandardBrowserSessionTools.configureWebView(
                     )
                 recordNetworkRequest(session, request, blockDecision, documentToken)
                 if (blockDecision != null) {
+                    recordBrowserDiagnostic(
+                        level = BrowserDiagnosticLevel.WARNING,
+                        category = BrowserDiagnosticCategory.WEBVIEW,
+                        event = "REQUEST_BLOCKED",
+                        session = session,
+                        documentToken = documentToken,
+                        details = mapOf(
+                            "url" to request.url.toString(),
+                            "method" to request.method,
+                            "mainFrame" to request.isForMainFrame.toString(),
+                            "rule" to blockDecision.rule,
+                            "ruleSource" to blockDecision.sourceName,
+                        ),
+                    )
                     adBlockStore.recordBlockedRequest()
                     return browserAdBlockBlockedResponse()
                 }
@@ -968,7 +997,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 restoreReturnWithoutReloadOnMain(session)
                 notifySessionStateChanged(session)
                 refreshNavigationStateFromWebView(view, session)
-                if (session.profile.shouldPersistBrowserHistory) {
+                if (session.profile.shouldPersistBrowserHistory && !session.transientMediaResolver) {
                     ioScope.launch {
                         historyStore.recordVisit(url, pageTitle, isReload)
                     }
@@ -1008,6 +1037,17 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 error: android.webkit.WebResourceError,
             ) {
                 super.onReceivedError(view, request, error)
+                if (!request.isForMainFrame) {
+                    recordBrowserDiagnostic(
+                        level = BrowserDiagnosticLevel.ERROR,
+                        category = BrowserDiagnosticCategory.WEBVIEW,
+                        event = "RESOURCE_LOAD_ERROR",
+                        session = session,
+                        message = error.description?.toString().orEmpty(),
+                        details = mapOf("url" to request.url.toString(), "method" to request.method,
+                            "errorCode" to error.errorCode.toString(), "mainFrame" to "false"),
+                    )
+                }
                 if (
                     request.isForMainFrame &&
                         isCurrentBrowserDocumentCompletion(
@@ -1047,6 +1087,26 @@ internal fun StandardBrowserSessionTools.configureWebView(
                         refreshSessionUiOnMain(session.id)
                     }
                 }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: android.webkit.WebResourceResponse,
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                // 只读响应元信息；读取 body 会消费 WebView 的流并破坏网页加载。
+                recordBrowserDiagnostic(
+                    level = BrowserDiagnosticLevel.ERROR,
+                    category = BrowserDiagnosticCategory.WEBVIEW,
+                    event = "HTTP_ERROR",
+                    session = session,
+                    message = errorResponse.reasonPhrase.orEmpty(),
+                    details = mapOf("url" to request.url.toString(), "method" to request.method,
+                        "statusCode" to errorResponse.statusCode.toString(),
+                        "mimeType" to errorResponse.mimeType.orEmpty(),
+                        "mainFrame" to request.isForMainFrame.toString()),
+                )
             }
 
             override fun onRenderProcessGone(
@@ -1393,6 +1453,8 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
 
         override fun onClearDiagnosticLog(scope: BrowserDiagnosticScope) {
             browserDiagnosticLog.clear(scope, StandardBrowserSessionTools.activeSessionId)
+            // 清空旧事件后立即补回当前环境，下一份短报告仍可独立诊断，且不伪造会话创建。
+            getActiveSessionOnMain()?.let { recordBrowserWebViewRuntimeSnapshot(it, recordCreation = false) }
             refreshSessionUiOnMain()
         }
 
@@ -1495,16 +1557,7 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                         extensionRuntime.refreshSiteSettings()
                     }
                     WebSessionSiteFeature.DISABLE_NETWORK_PROXY ->
-                        ioScope.launch {
-                            runCatching {
-                                KiyoriNetworkProxyManager.getInstance(context.applicationContext)
-                                    .refreshBrowserProxyOverride()
-                            }.onSuccess {
-                                StandardBrowserSessionTools.mainHandler.post { getActiveSessionOnMain()?.webView?.reload() }
-                            }.onFailure { error ->
-                                AppLogger.e(WEBVIEW_SUPPORT_TAG, "Failed to refresh browser proxy after site rule change", error)
-                            }
-                        }
+                        refreshBrowserSiteProxyPolicyOnMain(domain)
                     WebSessionSiteFeature.FORCE_PAGE_ZOOM ->
                         applyBrowserDisplaySettingsOnMain()
                     WebSessionSiteFeature.WEB_ELEMENT_LONG_PRESS_MENU ->
@@ -1531,16 +1584,7 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                 applyWebsitePasswordSavingSettingOnMain()
                 userscriptManager.refreshSiteSettings()
                 extensionRuntime.refreshSiteSettings()
-                ioScope.launch {
-                    runCatching {
-                        KiyoriNetworkProxyManager.getInstance(context.applicationContext)
-                            .refreshBrowserProxyOverride()
-                    }.onSuccess {
-                        StandardBrowserSessionTools.mainHandler.post { getActiveSessionOnMain()?.webView?.reload() }
-                    }.onFailure { error ->
-                        AppLogger.e(WEBVIEW_SUPPORT_TAG, "Failed to refresh browser proxy after clearing site settings", error)
-                    }
-                }
+                refreshBrowserSiteProxyPolicyOnMain(domain)
                 refreshSessionUiOnMain()
             }
         }
@@ -2915,6 +2959,7 @@ internal fun StandardBrowserSessionTools.buildBrowserState(
                 }
             } ?: emptyList(),
         diagnosticEntries = browserDiagnosticLog.snapshot(),
+        diagnosticRetention = browserDiagnosticLog.retention(),
         mediaCandidates =
             activeMediaCandidates.filter(BrowserMediaCandidate::isActionableMedia).map { candidate ->
                 val ranking = rankBrowserMediaCandidate(candidate)
@@ -3745,7 +3790,7 @@ internal fun StandardBrowserSessionTools.handleNavigationOverrideOnMain(
                 false
             }
         }
-        "about" -> false
+        "about", "blob", "data" -> false
         // file/content 已在前面的本地来源检查中返回，不进入外部 Intent 分流。
         "intent" -> handleIntentSchemeOnMain(rawUrl)
         else -> {
@@ -3769,12 +3814,14 @@ internal fun StandardBrowserSessionTools.handleNavigationOverrideOnMain(
  * 下面的站点开关与用户手势校验。
  */
 internal fun isBrowserInWebViewNavigableScheme(scheme: String): Boolean =
-    scheme == "http" || scheme == "https" || scheme == "about" || isBrowserLocalScheme(scheme)
+    scheme == "http" || scheme == "https" || scheme == "about" ||
+        scheme == "blob" || scheme == "data" || isBrowserLocalScheme(scheme)
 
 internal fun isBrowserLocalScheme(scheme: String): Boolean = scheme == "file" || scheme == "content"
 
 internal fun shouldApplyBrowserNavigationSettings(isMainFrame: Boolean, overridden: Boolean, scheme: String?): Boolean =
-    isMainFrame && !overridden && scheme != null && isBrowserInWebViewNavigableScheme(scheme)
+    isMainFrame && !overridden && scheme != null && scheme != "blob" && scheme != "data" &&
+        isBrowserInWebViewNavigableScheme(scheme)
 
 internal fun StandardBrowserSessionTools.applyBrowserLocalAccessSettings(
     session: BrowserToolSession,
@@ -3995,6 +4042,44 @@ internal fun StandardBrowserSessionTools.showToast(message: String) {
     }
 }
 
+private fun StandardBrowserSessionTools.refreshBrowserSiteProxyPolicyOnMain(domain: String) {
+    val affected = StandardBrowserSessionTools.sessions.values.filter { session ->
+        browserProxyDomainMatches(domain, session.currentUrl) ||
+            synchronized(session.networkEntries) {
+                session.networkEntries.any { request ->
+                    request.documentToken == session.credentialDocumentToken && browserProxyDomainMatches(domain, request.url)
+                }
+            }
+    }.associate { session -> session.id to session.credentialDocumentToken }
+    val generation = browserSiteProxyRefreshCoordinator.enqueue(affected)
+    ioScope.launch {
+        try {
+            KiyoriNetworkProxyManager.getInstance(context.applicationContext).refreshBrowserProxyOverride()
+            StandardBrowserSessionTools.mainHandler.post {
+                val readyDocuments = browserSiteProxyRefreshCoordinator.complete(generation) ?: return@post
+                readyDocuments.forEach { (sessionId, documentToken) ->
+                    val session = sessionById(sessionId) ?: return@forEach
+                    // 回调等待期间切换标签或导航时，不能误刷新新的活动页面。
+                    if (session.credentialDocumentToken != documentToken) return@forEach
+                    recordBrowserDiagnostic(BrowserDiagnosticLevel.INFO, BrowserDiagnosticCategory.CAPABILITY,
+                        "SITE_PROXY_POLICY_APPLIED", session = session, details = mapOf("domain" to domain))
+                    reloadSessionOnMain(session)
+                }
+            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            recordBrowserDiagnostic(BrowserDiagnosticLevel.ERROR, BrowserDiagnosticCategory.CAPABILITY,
+                "SITE_PROXY_POLICY_FAILED", message = error.stackTraceToString(), details = mapOf("domain" to domain))
+            AppLogger.e(WEBVIEW_SUPPORT_TAG, "Failed to apply browser site proxy policy", error)
+            StandardBrowserSessionTools.mainHandler.post {
+                browserSiteProxyRefreshCoordinator.complete(generation) ?: return@post
+                showToast("网站规则已保存，但网络代理未能应用；请查看诊断日志")
+            }
+        }
+    }
+}
+
 internal fun StandardBrowserSessionTools.applyBrowserUserAgentSettingsOnMain() {
     StandardBrowserSessionTools.sessions.values.forEach { session ->
         if (session.customUserAgent == null) {
@@ -4069,6 +4154,8 @@ internal fun StandardBrowserSessionTools.closeSession(sessionId: String): Boolea
         closePlayerOwnedByBrowserSession(sessionId)
         session.viewportDocumentStartHandler?.remove()
         session.viewportDocumentStartHandler = null
+        session.diagnosticDocumentStartHandler?.remove()
+        session.diagnosticDocumentStartHandler = null
         session.viewportDocumentStartScript = null
         userscriptManager.detachSession(sessionId)
         extensionRuntime.detach(sessionId)

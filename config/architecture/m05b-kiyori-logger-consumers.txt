@@ -6,6 +6,11 @@ apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainDisplayCoordinator.k
 apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainOrientationCoordinator.kt
 apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainSharedContentCoordinator.kt
 apps/android/src/main/java/com/kiyori/app/startup/KiyoriMainTaskVisibilityCoordinator.kt
+apps/android/src/main/java/com/kiyori/feature/anime/AnimeAutomaticSync.kt
+apps/android/src/main/java/com/kiyori/feature/anime/AnimePlayback.kt
+apps/android/src/main/java/com/kiyori/feature/anime/AnimeRepository.kt
+apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt
+apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt
 apps/android/src/main/java/com/kiyori/integration/ai/navigation/KiyoriAiNavigationIntegration.kt

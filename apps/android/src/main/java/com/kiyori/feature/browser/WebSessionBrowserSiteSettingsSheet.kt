@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -41,6 +42,7 @@ import com.kiyori.runtime.browser.browser.WebSessionSiteFeature
 import com.kiyori.runtime.browser.browser.resolveBrowserAdBlockAllowlistedDomain
 import com.kiyori.runtime.browser.browser.resolveWebSessionNetworkProxyDisabledDomain
 import com.kiyori.runtime.browser.browser.siteSettingsRule
+import com.kiyori.runtime.browser.browser.browserProxyResourceDomains
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 
 internal enum class WebSessionSiteSettingId {
@@ -81,7 +83,7 @@ internal val webSessionSiteSettingSections =
                     WebSessionSiteSettingSpec(
                         id = WebSessionSiteSettingId.NETWORK_PROXY,
                         title = "禁用网络代理",
-                        description = "当前域名及其子域名始终直连，优先于应用代理和订阅规则",
+                        description = "当前域名及其子域名绕过应用代理；跨域资源须在下方另设，系统 VPN/代理仍生效",
                         feature = WebSessionSiteFeature.DISABLE_NETWORK_PROXY,
                     ),
                 ),
@@ -225,6 +227,7 @@ internal fun WebSessionBrowserSiteSettingsSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     networkProxyEnabled: Boolean = true,
+    resourceUrls: List<String> = emptyList(),
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -265,6 +268,7 @@ internal fun WebSessionBrowserSiteSettingsSheet(
                     adBlockState = adBlockState,
                     userScriptsAllowed = userScriptsAllowed,
                     networkProxyEnabled = networkProxyEnabled,
+                    resourceUrls = resourceUrls,
                     onSetFeatureDisabled = onSetFeatureDisabled,
                     onSetAdBlockingDisabled = onSetAdBlockingDisabled,
                     onClearSiteSettings = onClearSiteSettings,
@@ -281,6 +285,7 @@ private fun WebSessionSiteSettingsContent(
     adBlockState: BrowserAdBlockState,
     userScriptsAllowed: Boolean,
     networkProxyEnabled: Boolean,
+    resourceUrls: List<String>,
     onSetFeatureDisabled: (String, WebSessionSiteFeature, Boolean) -> Unit,
     onSetAdBlockingDisabled: (String, Boolean) -> Unit,
     onClearSiteSettings: (String) -> Unit,
@@ -359,6 +364,11 @@ private fun WebSessionSiteSettingsContent(
             )
         }
 
+        browserSiteProxyDomains(
+            pageDomain = domain, resourceUrls = resourceUrls, browserSettings = browserSettings,
+            onSetFeatureDisabled = onSetFeatureDisabled,
+        )
+
         item(key = "userscript-refresh-note") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -408,6 +418,62 @@ private fun WebSessionSiteSettingsContent(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.browserSiteProxyDomains(
+    pageDomain: String,
+    resourceUrls: List<String>,
+    browserSettings: WebSessionBrowserSettings,
+    onSetFeatureDisabled: (String, WebSessionSiteFeature, Boolean) -> Unit,
+) {
+    val observed = browserProxyResourceDomains(resourceUrls, pageDomain)
+    val saved = browserSettings.siteSettingsRules
+        .filter { WebSessionSiteFeature.DISABLE_NETWORK_PROXY in it.disabledFeatures }.map { it.domain }
+    item(key = "proxy-resource-summary") {
+    Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("资源域名直连", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text("网页脚本、播放器和图片可能来自其他域名。以下为本页已观察到的未拦截请求，勾选后绕过应用代理。规则对所有标签中相同域名及子域名生效，系统 VPN/代理仍生效。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (observed.isEmpty()) Text("暂无跨域资源；请先加载页面并执行有问题的操作。",
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    }
+    items(observed, key = { "proxy-resource-$it" }) { host ->
+        Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                val matched = resolveWebSessionNetworkProxyDisabledDomain(host, browserSettings.siteSettingsRules)
+                val inherited = matched != null && matched != host
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(host, style = MaterialTheme.typography.bodyMedium)
+                        if (inherited) Text("继承 $matched 的直连规则；可在下面移除", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = matched != null, enabled = !inherited, onCheckedChange = { disabled ->
+                        onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, disabled)
+                    })
+                }
+        }
+    }
+    if (saved.isNotEmpty()) {
+        item(key = "proxy-saved-summary") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider()
+                Text("已保存的直连域名", style = MaterialTheme.typography.titleSmall)
+                Text("规则对所有标签生效；移除只恢复该域名的应用代理，不删除其他网站设置。", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        items(saved, key = { "proxy-saved-$it" }) { host ->
+            Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(host, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { onSetFeatureDisabled(host, WebSessionSiteFeature.DISABLE_NETWORK_PROXY, false) }) {
+                            Text("移除")
+                        }
+                    }
             }
         }
     }

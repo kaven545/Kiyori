@@ -31,7 +31,8 @@ class KiyoriNetworkProxySettingsPolicyTest {
     @Test
     fun `node page uses final title and two header action slots`() {
         assertEquals("节点选择", NETWORK_PROXY_NODE_SELECTION_TITLE)
-        assertEquals(96, NETWORK_PROXY_HEADER_ACTION_WIDTH_DP)
+        // 共用顶栏动作槽已统一为 40dp；两个动作仍须保留完整的 80dp 空间。
+        assertEquals(80, NETWORK_PROXY_HEADER_ACTION_WIDTH_DP)
     }
 
     @Test

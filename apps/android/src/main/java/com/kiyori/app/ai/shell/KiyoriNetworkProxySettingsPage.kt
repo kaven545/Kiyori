@@ -92,6 +92,7 @@ import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.feature.extensions.screens.ScriptPackageCatalogEntry
 import com.kiyori.feature.extensions.screens.buildScriptPackageCatalog
 import com.kiyori.feature.extensions.screens.resolvePackageCategoryVisual
@@ -236,6 +237,17 @@ private val networkProxyModeOptions =
 internal fun KiyoriNetworkProxySettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+) {
+    // 页面弹窗与折叠正文是兄弟节点；在入口提供主题，避免弹窗读取未提供的设置颜色。
+    KiyoriSettingsTheme {
+        KiyoriNetworkProxySettingsPageContent(onBack, modifier)
+    }
+}
+
+@Composable
+private fun KiyoriNetworkProxySettingsPageContent(
+    onBack: () -> Unit,
+    modifier: Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

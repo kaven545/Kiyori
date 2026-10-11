@@ -29,6 +29,7 @@
 | [三页首页横向手势一致性修复](home_pager_gesture_consistency/index.md) | `home_pager_gesture_consistency` |
 | [全软件图标语义配色优化](icon_color_refinement/index.md) | `icon_color_refinement` |
 | [Issue 767 头像配置持久化修复](issue_767_avatar_config_persistence/index.md) | `issue_767_avatar_config_persistence` |
+| [Kazumi 番剧模块](kazumi_anime/index.md) | `kazumi_anime` |
 | [Kiyori 项目架构与 Operit 命名重构](kiyori_architecture_refactor/index.md) | `kiyori_architecture_refactor` |
 | [Kiyori 品牌、图标与设备路径清理](kiyori_brand_assets_and_device_paths/index.md) | `kiyori_brand_assets_and_device_paths` |
 | [Kiyori 品牌迁移](kiyori_brand_migration/index.md) | `kiyori_brand_migration` |

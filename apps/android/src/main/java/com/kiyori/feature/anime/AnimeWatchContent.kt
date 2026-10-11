@@ -1,0 +1,140 @@
+package com.kiyori.feature.anime
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+
+/** 来源搜索与选集从资料正文移入底部面板，播放/下载保留原始索引与历史身份。 */
+@Composable internal fun AnimeWatchContent(subject: AnimeSubject,library: AnimeLibraryState,rules: List<AnimeRule>,selectedRule: String,
+    onRule: (String) -> Unit,keyword: String,onKeyword: (String) -> Unit,sources: List<AnimeSourceItem>?,roads: List<AnimeRoad>?,roadIndex: Int,
+    onRoad: (Int) -> Unit,onSearch: () -> Unit,onSource: (AnimeSourceItem) -> Unit,onPlay: (Int) -> Unit,onDownload: (Int) -> Unit,
+    onBatchDownload: (Set<Int>) -> Unit,onRules: () -> Unit,onAlias: (String) -> Unit,onEditAliases: () -> Unit,sourcePage: String,
+    error: String? = null,notice: String = "",statuses: Map<String,String> = emptyMap(),onRetrySource: (String) -> Unit = {},onClose: () -> Unit = {},busy: String = "",
+    onSourcesBack: () -> Unit = {},onEpisodeWeb: (Int) -> Unit = {}) {
+    var batchMode by remember(roads,roadIndex) { mutableStateOf(false) }
+    var selectedEpisodes by remember(roads,roadIndex) { mutableStateOf(emptySet<Int>()) }
+    var reverse by remember(roads,roadIndex) { mutableStateOf(false) }
+    val selected = roads?.getOrNull(roadIndex)
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    var firstExpanded by remember { mutableStateOf(false) }
+    val sourceScroll = rememberLazyListState()
+    val episodeScroll = key(selectedRule,sourcePage,roadIndex) { rememberLazyListState() }
+    LaunchedEffect(sources) {
+        if(sources.isNullOrEmpty()) firstExpanded = false
+        else if(!firstExpanded) { expanded = setOf(sources.first().ruleKey); firstExpanded = true; sourceScroll.scrollToItem(0) }
+    }
+    Column(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp,end = 4.dp),verticalAlignment = Alignment.CenterVertically) {
+        if(roads != null) IconButton(onSourcesBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回播放来源") }
+        Column(Modifier.weight(1f)) {
+            Text(if(roads == null) "播放来源" else "线路与选集",style = MaterialTheme.typography.titleMedium)
+            val pending = statuses.values.count { it == "检索中…" }
+            Text(if(roads != null) "${rules.firstOrNull { it.key == selectedRule }?.name.orEmpty()} · ${selected?.episodes?.size ?: 0} 集"
+                else if(pending > 0) "检索中 ${rules.size-pending}/${rules.size} · ${sources.orEmpty().size} 个结果" else "${rules.size} 个来源 · ${sources.orEmpty().size} 个结果",
+                style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClose) { Icon(Icons.Outlined.Close,"关闭播放来源") }
+    }
+    if(busy.isNotBlank()) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(busy,Modifier.padding(horizontal = 16.dp),style = MaterialTheme.typography.labelSmall) }
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(),state = if(roads == null) sourceScroll else episodeScroll,
+        contentPadding = PaddingValues(horizontal = 12.dp,vertical = 4.dp),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        error?.let { item { Text(it,color = MaterialTheme.colorScheme.error,style = MaterialTheme.typography.bodySmall) } }
+        if(notice.isNotBlank()) item { Text(notice,style = MaterialTheme.typography.bodySmall) }
+        if(roads == null) {
+            item { OutlinedTextField(keyword,onKeyword,Modifier.fillMaxWidth(),singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                trailingIcon = { IconButton(onSearch,enabled = keyword.isNotBlank()) { Icon(Icons.Outlined.Search,"搜索全部来源") } }) }
+            item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                AnimeChoiceMenu("别名检索",library.subjectAliases(subject),onAlias)
+                TextButton(onEditAliases) { Text("管理别名") }; TextButton(onRules) { Text("规则") }
+            } }
+            if(rules.isEmpty()) item { AnimeMessage("请先在规则管理中添加来源") }
+            rules.forEach { rule ->
+                val results = sources.orEmpty().filter { it.ruleKey == rule.key }
+                val status = statuses[rule.key] ?: if(results.isEmpty()) "待检索" else "${results.size} 个结果"
+                item(key = "source:${rule.key}") {
+                    Surface(onClick = { expanded = if(rule.key in expanded) expanded - rule.key else expanded + rule.key },
+                        modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium,
+                        color = if(results.isNotEmpty()) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp,end = 4.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(rule.name,style = MaterialTheme.typography.titleSmall,fontWeight = FontWeight.SemiBold,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                            Text(animeSourceStatusLabel(status),style = MaterialTheme.typography.labelSmall,
+                                color = if(status.startsWith("检索失败")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if(status == "检索中…") CircularProgressIndicator(Modifier.size(16.dp),strokeWidth = 2.dp)
+                        Icon(if(rule.key in expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,Modifier.size(18.dp))
+                        IconButton({ onRetrySource(rule.key) },enabled = status != "检索中…",modifier = Modifier.size(36.dp)) {
+                            Icon(if(status == "需要验证") Icons.Outlined.VerifiedUser else Icons.Outlined.Refresh,
+                                if(status == "需要验证") "验证${rule.name}" else "重试${rule.name}",Modifier.size(18.dp))
+                        }
+                    }
+                    }
+                }
+                if(rule.key in expanded && status.startsWith("检索失败")) item(key = "error:${rule.key}") {
+                    Text(status.removePrefix("检索失败："),Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.error)
+                }
+                if(rule.key in expanded) items(results,key = { "${it.ruleKey}:${it.name}:${it.source}" }) { item ->
+                    Surface(onClick = { onSource(item) },modifier = Modifier.fillMaxWidth(),shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow,enabled = busy.isBlank()) {
+                        Row(Modifier.padding(horizontal = 12.dp,vertical = 10.dp),verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.name,Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
+                            Icon(Icons.Outlined.ChevronRight,null,Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            item { Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onSourcesBack) { Text("切换来源") }
+                Spacer(Modifier.weight(1f)); Text("${selected?.episodes?.size ?: 0} 集",style = MaterialTheme.typography.labelMedium)
+            } }
+            item { AnimeFilterStrip(roads.map { it.name },selected?.name.orEmpty()) { name -> onRoad(roads.indexOfFirst { it.name == name }) } }
+            if(selected != null) {
+                item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton({ reverse = !reverse }) { Text(if(reverse) "恢复正序" else "倒序选集") }
+                    TextButton({ batchMode = !batchMode; selectedEpisodes = emptySet() }) { Text(if(batchMode) "取消批量" else "批量下载") }
+                    if(batchMode) {
+                        TextButton({ selectedEpisodes = if(selectedEpisodes.size == selected.episodes.size) emptySet() else selected.episodes.indices.toSet() }) { Text("全选") }
+                        Button({ onBatchDownload(selectedEpisodes) },enabled = selectedEpisodes.isNotEmpty()) { Text("下载 ${selectedEpisodes.size} 集") }
+                    }
+                } }
+                val indices = selected.episodes.indices.toList().let { if(reverse) it.reversed() else it }
+                items(indices.chunked(2),key = { "episode-row:${it.first()}" }) { row ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { index ->
+                            val episode = selected.episodes[index]
+                            val history = library.history.firstOrNull { it.subject.id == subject.id && it.rule == selectedRule && it.source == sourcePage && it.road == roadIndex && it.episode == index && it.episodeName == episode.name }
+                            Surface(onClick = { if(batchMode) selectedEpisodes = if(index in selectedEpisodes) selectedEpisodes - index else selectedEpisodes + index else onPlay(index) },
+                                modifier = Modifier.weight(1f),enabled = busy.isBlank(),shape = MaterialTheme.shapes.medium,color = if(history != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+                                Column(Modifier.padding(8.dp)) {
+                                    Text(episode.name,style = MaterialTheme.typography.bodyMedium)
+                                    history?.let { Text("已看 ${it.position.toInt()/60} 分钟",style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.primary) }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if(batchMode) Checkbox(index in selectedEpisodes,{ checked -> selectedEpisodes = if(checked) selectedEpisodes + index else selectedEpisodes - index })
+                                        else IconButton({ onPlay(index) },enabled = busy.isBlank(),modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.PlayArrow,"播放${episode.name}",Modifier.size(20.dp)) }
+                                        IconButton({ onDownload(index) },enabled = busy.isBlank(),modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Download,"下载${episode.name}",Modifier.size(20.dp)) }
+                                        IconButton({ onEpisodeWeb(index) },modifier = Modifier.size(36.dp)) { Icon(Icons.Outlined.Language,"打开${episode.name}网页",Modifier.size(20.dp)) }
+                                    }
+                                }
+                            }
+                        }
+                        if(row.size < 2) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+    }
+}

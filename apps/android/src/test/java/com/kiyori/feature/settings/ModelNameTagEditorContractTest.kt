@@ -111,9 +111,12 @@ class ModelNameTagEditorContractTest {
         assertTrue(picker.contains("onApplySelection(selectedModels)"))
         assertTrue(picker.contains("checked = isSelected"))
         assertFalse(picker.contains("enabled = !isExisting"))
-        assertTrue(picker.contains(".heightIn(min = 56.dp)"))
-        assertTrue(picker.contains(".heightIn(min = 360.dp, max = 720.dp)"))
-        assertFalse(picker.contains(".fillMaxHeight("))
+        // 当前共用抽屉提供视口约束；搜索、操作和可滚动列表使用自适应高度。
+        assertTrue(picker.contains(".heightIn(min = 40.dp)"))
+        assertTrue(picker.contains(".heightIn(min = 48.dp)"))
+        assertTrue(picker.contains(".fillMaxHeight()"))
+        assertTrue(picker.contains(".weight(1f)"))
+        assertFalse(picker.contains(".heightIn(min = 360.dp, max = 720.dp)"))
         assertFalse(picker.contains(".height(48.dp)"))
     }
 

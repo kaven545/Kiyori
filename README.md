@@ -189,11 +189,10 @@ Ubuntu 内的执行身份不等于 Android 系统 Root。`super_admin:terminal` 
 
 工具箱提供以下已经接入的领域入口，具体功能和设备验收边界以对应指南为准：
 
-| 入口 | 当前能力与准备 |
-| --- | --- |
-| [音乐播放器](docs/user-guide/music_player.md) | 搜索、本地曲库、列表、队列、歌词和下载；AI 音乐助手调用同一工作区。在线播放需要用户导入并启用兼容音源，实际服务与音质由音源决定。 |
-| [文档工作台](docs/user-guide/document_workbench.md) | 文本/代码编辑、TXT/EPUB 阅读、PDF 与 Office 文档查看、草稿及 AI 修订；格式和编辑能力按实际文档区分，高级办公处理需准备对应运行时。 |
-| [哔哩哔哩](docs/user-guide/bilibili_library.md) | 推荐、热门、番剧、影视、个人内容、评论及媒体/字幕下载；与设置账号、统一播放器和下载管理共用状态，会员、地区和 DRM 限制由来源平台决定。 |
+- **[音乐播放器](docs/user-guide/music_player.md)**：搜索、本地曲库、列表、队列、歌词和下载；AI 音乐助手调用同一工作区。在线播放需要用户导入并启用兼容音源，实际服务与音质由音源决定。
+- **[文档工作台](docs/user-guide/document_workbench.md)**：文本/代码编辑、TXT/EPUB 阅读、PDF 与 Office 文档查看、草稿及 AI 修订；格式和编辑能力按实际文档区分，高级办公处理需准备对应运行时。
+- **[哔哩哔哩](docs/user-guide/bilibili_library.md)**：推荐、热门、番剧、影视、个人内容、评论及媒体/字幕下载；与设置账号、统一播放器和下载管理共用状态，会员、地区和 DRM 限制由来源平台决定。
+- **[独立番剧](docs/user-guide/kazumi_anime.md)**：索引、时间表、追番、规则来源搜索与选集、观看历史和下载；复用共享浏览器、播放器与下载管理。来源可用性、验证码和媒体访问受站点限制，备份与同步需单独配置。
 
 ### 扩展、工具与工作流
 
@@ -337,7 +336,7 @@ git submodule sync -- libraries/terminal
 git submodule update --init --recursive libraries/terminal
 ```
 
-只初始化常规构建需要的 `libraries/terminal`；可选私有夜间构建子模块不属于 Debug 构建入口。
+`libraries/terminal` 是当前唯一子模块；旧私有夜间发布工具已退役，Debug 构建不需要它。
 克隆后按指南准备 `local.properties`、npm 依赖、WebChat、示例与大型 Android 输入。
 `libs.zip`、`models.zip`、`subpack.zip`、`jniLibs.zip` 并非都在 Git 中，不能跳过其校验。
 
@@ -444,6 +443,7 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 | 扩展、搜索与远程工具 | [扩展指南](docs/user-guide/extensions.md) |
 | 网络、缓存与设备特权 | [网络与媒体](docs/user-guide/network_and_media.md) |
 | 音乐、文档与哔哩哔哩 | [音乐](docs/user-guide/music_player.md) · [文档](docs/user-guide/document_workbench.md) · [哔哩哔哩](docs/user-guide/bilibili_library.md) |
+| 独立番剧、规则来源与同步 | [番剧使用指南](docs/user-guide/kazumi_anime.md) |
 | 隐私、导出与旧数据导入 | [数据与迁移](docs/user-guide/privacy_and_data.md) |
 | 从源码生成 APK | [构建指南](docs/doc-src/dev-core/BUILDING.md) |
 | 理解工程与运行时 | [项目上下文](CONTEXT.md) · [仓库架构](docs/doc-src/architecture/repository_architecture.md) · [领域契约](docs/doc-src/contracts/README.md) |
@@ -478,6 +478,6 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 
 Kiyori 基于 [Operit](https://github.com/AAswordman/Operit) 演进。感谢其作者与贡献者建立 AI、工具和 Android 集成基础；项目继续保留适用的作者信息、源码归属与许可证声明。终端通过独立的 [KiyoriTerminalCore](https://github.com/Kiyori-CN/KiyoriTerminalCore) 子模块集成。
 
-项目也使用或集成 mpv、FFmpeg、Anime4K、llama.cpp、MNN、QuickJS、Mihomo 等开源组件。具体来源、固定制品说明和组件许可见 [NOTICE](NOTICE)、[第三方法律资料](docs/legal/third_party) 与应用内开源协议页。
+项目也使用或集成 mpv、FFmpeg、Anime4K、llama.cpp、MNN、QuickJS、Mihomo 等开源组件，独立番剧参考 Kazumi 并随包保留 KazumiRules 来源与许可。具体来源、固定制品说明和组件许可见 [NOTICE](NOTICE)、[第三方法律资料](docs/legal/third_party) 与应用内开源协议页。
 
 本仓库按 **[GNU General Public License v3.0 或更高版本](LICENSE)** 提供。各组件的独立许可证、NOTICE 和对应源码义务仍分别适用；修改和分发时应同时遵守。Kiyori 的产品名称、图标、仓库与发行渠道由本项目独立维护。

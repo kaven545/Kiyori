@@ -1901,6 +1901,7 @@ fun ModelPromptsSettingsScreen(
             isExportGenerating = false
         }
 
+        val exportQrFailedMessage = stringResource(R.string.unknown_error)
         LaunchedEffect(exportTavernJson, exportColorCount) {
             if (exportTavernJson.isBlank()) return@LaunchedEffect
             exportErrorMessage = ""
@@ -1917,7 +1918,7 @@ fun ModelPromptsSettingsScreen(
                 }
             } catch (e: Exception) {
                 AppLogger.e("ColorQrExport", "Failed to generate color QR export", e)
-                exportErrorMessage = context.getString(R.string.unknown_error)
+                exportErrorMessage = exportQrFailedMessage
             }
             isExportGenerating = false
         }

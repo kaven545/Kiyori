@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -61,6 +62,15 @@ internal class PlayerSession private constructor(context: Context) {
     private val _state = MutableStateFlow(PlayerSessionState())
 
     val state: StateFlow<PlayerSessionState> = _state.asStateFlow()
+    private val localControls = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 32)
+    val controlChanges = localControls.asSharedFlow()
+    private var applyingRemoteControl = false
+    /** 远端同步命令仍经过原播放器入口，但不再作为本地命令回传。 */
+    fun applyRemoteControl(paused: Boolean,position: Double?) {
+        requireMainThread(); applyingRemoteControl = true
+        try { if(paused != state.value.paused) setPaused(paused); position?.let(::seekTo) }
+        finally { applyingRemoteControl = false }
+    }
     val companions = PlayerCompanions(appContext, mainScope)
     private var subtitleJob: kotlinx.coroutines.Job? = null
     private var subtitleRevision = 0L
@@ -1203,7 +1213,7 @@ internal class PlayerSession private constructor(context: Context) {
                             else -> PlayerRuntimeMediaTransport.DIRECT.persistedId
                         },
                 )
-            preparePendingMediaTransport(request.requestId, request.uri, request.headers, request.externalAudioUri)
+            preparePendingMediaTransport(request.requestId, request.uri, request.headers, request.externalAudioUri,request.filterHlsAds)
             when (_state.value.runtimeState) {
                 PlayerRuntimeState.STOPPED,
                 PlayerRuntimeState.DEAD,
@@ -1487,11 +1497,13 @@ internal class PlayerSession private constructor(context: Context) {
         }
         if (_state.value.hasMedia && (pendingMediaLoad != null || _state.value.runtimeState == PlayerRuntimeState.BINDING)) {
             _state.value = _state.value.copy(paused = paused)
+            if(!applyingRemoteControl) localControls.tryEmit(false)
             return
         }
         if (!_state.value.hasMedia || !_state.value.runtimeState.acceptsCommands()) return
         if (runtimeConnection.setPaused(paused) != null) {
             _state.value = _state.value.copy(paused = paused)
+            if(!applyingRemoteControl) localControls.tryEmit(false)
             PlayerDebugLogBuffer.append(
                 PlayerDebugLogLevel.DEBUG,
                 TAG,
@@ -1532,9 +1544,10 @@ internal class PlayerSession private constructor(context: Context) {
                 TAG,
                 "合并跳转目标 position=$target activeCommand=$pendingUserSeekCommandId",
             )
+            if(!applyingRemoteControl) localControls.tryEmit(true)
             return
         }
-        sendUserSeekCommand(target)
+        if(sendUserSeekCommand(target) && !applyingRemoteControl) localControls.tryEmit(true)
     }
 
     private fun sendUserSeekCommand(target: Double): Boolean {
@@ -2275,6 +2288,7 @@ internal class PlayerSession private constructor(context: Context) {
         uri: String,
         headers: Map<String, String>,
         externalAudioUri: String? = null,
+        filterHlsAds: Boolean = false,
     ) {
         if (!isPlayerNetworkMediaUri(uri)) {
             _state.value =
@@ -2285,7 +2299,7 @@ internal class PlayerSession private constructor(context: Context) {
         }
         val resolver = PlayerMediaTransportResolver(appContext).also { mediaTransportResolver = it }
         mainScope.launch(Dispatchers.IO) {
-            val result = runCatching { resolver.resolveNetworkTransport(requestId, uri, headers, externalAudioUri) }
+            val result = runCatching { resolver.resolveNetworkTransport(requestId, uri, headers, externalAudioUri,filterHlsAds) }
             withContext(Dispatchers.Main.immediate) {
                 if (_state.value.request?.requestId != requestId || mediaTransportResolver !== resolver) {
                     resolver.close()

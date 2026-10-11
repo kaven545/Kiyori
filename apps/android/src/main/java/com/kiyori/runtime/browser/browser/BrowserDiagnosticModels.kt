@@ -36,6 +36,7 @@ internal enum class BrowserDiagnosticScope {
 @Immutable
 internal data class BrowserDiagnosticEntry(
     val timestamp: Long,
+    val firstTimestamp: Long = timestamp,
     val sequence: Long = 0L,
     val repeatCount: Int = 1,
     val level: BrowserDiagnosticLevel,
@@ -49,15 +50,28 @@ internal data class BrowserDiagnosticEntry(
     val details: Map<String, String> = emptyMap(),
 )
 
+@Immutable
+internal data class BrowserDiagnosticRetention(
+    val retainedEntries: Int = 0,
+    val retainedCharacters: Long = 0,
+    val evictedEntries: Long = 0,
+    val evictedOccurrences: Long = 0,
+)
+
 internal class BrowserDiagnosticLog(
     private val maxEntries: Int = MAX_ENTRIES,
+    private val maxCharacters: Long = 2_000_000L,
 ) {
     private val lock = Any()
     private val entries = mutableListOf<BrowserDiagnosticEntry>()
     private var nextSequence = 0L
+    private var retainedCharacters = 0L
+    private var evictedEntries = 0L
+    private var evictedOccurrences = 0L
 
     init {
         require(maxEntries > 0) { "maxEntries must be positive" }
+        require(maxCharacters > 0) { "maxCharacters must be positive" }
     }
 
     fun append(entry: BrowserDiagnosticEntry) {
@@ -83,8 +97,13 @@ internal class BrowserDiagnosticLog(
             }
             nextSequence += 1L
             entries += sanitized.copy(sequence = nextSequence)
-            if (entries.size > maxEntries) {
-                entries.subList(0, entries.size - maxEntries).clear()
+            retainedCharacters += diagnosticCharacterCount(sanitized)
+            // 淘汰完整事件而非截断错误尾部；单个超大事件单独保留，报告明确显示容量。
+            while (entries.size > maxEntries || (retainedCharacters > maxCharacters && entries.size > 1)) {
+                val removed = entries.removeAt(0)
+                retainedCharacters -= diagnosticCharacterCount(removed)
+                evictedEntries++
+                evictedOccurrences += removed.repeatCount
             }
         }
     }
@@ -92,15 +111,24 @@ internal class BrowserDiagnosticLog(
     fun snapshot(): List<BrowserDiagnosticEntry> =
         synchronized(lock) { entries.toList() }
 
+    fun retention(): BrowserDiagnosticRetention = synchronized(lock) {
+        BrowserDiagnosticRetention(entries.size, retainedCharacters, evictedEntries, evictedOccurrences)
+    }
+
     fun clear(scope: BrowserDiagnosticScope, sessionId: String?) {
         synchronized(lock) {
             when (scope) {
-                BrowserDiagnosticScope.ALL_SESSIONS -> entries.clear()
+                BrowserDiagnosticScope.ALL_SESSIONS -> {
+                    entries.clear()
+                    evictedEntries = 0
+                    evictedOccurrences = 0
+                }
                 BrowserDiagnosticScope.CURRENT_SESSION -> {
                     if (sessionId == null) return
                     entries.removeAll { entry -> entry.sessionId == sessionId }
                 }
             }
+            retainedCharacters = entries.sumOf(::diagnosticCharacterCount)
         }
     }
 
@@ -108,6 +136,9 @@ internal class BrowserDiagnosticLog(
         internal const val MAX_ENTRIES = 1_000
     }
 }
+
+private fun diagnosticCharacterCount(entry: BrowserDiagnosticEntry): Long =
+    entry.message.length.toLong() + entry.details.entries.sumOf { (key, value) -> key.length.toLong() + value.length } + 256L
 
 internal fun filterBrowserDiagnosticEntries(
     entries: List<BrowserDiagnosticEntry>,
@@ -147,11 +178,18 @@ internal fun filterBrowserDiagnosticEntries(
 
 internal fun formatBrowserDiagnosticReport(
     entries: List<BrowserDiagnosticEntry>,
+    retention: BrowserDiagnosticRetention? = null,
+    selection: String = "",
 ): String {
     val timestampFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
     return buildString {
         appendLine("Kiyori Browser Diagnostics")
         appendLine("entries=${entries.size}")
+        appendLine("format=2 timezone=${java.util.TimeZone.getDefault().id} redaction=credentials-and-query-values")
+        if (selection.isNotBlank()) appendLine("selection=$selection")
+        retention?.let {
+            appendLine("retainedEntries=${it.retainedEntries} retainedCharacters=${it.retainedCharacters} evictedEntries=${it.evictedEntries} evictedOccurrences=${it.evictedOccurrences}")
+        }
         entries
             .asSequence()
             .map(::sanitizeBrowserDiagnosticEntry)
@@ -168,16 +206,22 @@ internal fun formatBrowserDiagnosticReport(
                 append(entry.category.name)
                 append("] ")
                 append(entry.event)
+                append(" sequence=").append(entry.sequence)
                 entry.sessionId?.let { sessionId -> append(" session=").append(sessionId) }
                 entry.profile?.let { profile -> append(" profile=").append(profile.wireName) }
                 entry.documentToken?.let { token -> append(" document=").append(token) }
                 entry.host.takeIf(String::isNotBlank)?.let { host -> append(" host=").append(host) }
-                entry.message.takeIf(String::isNotBlank)?.let { message -> append(" message=").append(message) }
-                entry.details.forEach { (key, value) ->
-                    append(' ').append(key).append('=').append(value)
-                }
                 if (entry.repeatCount > 1) append(" repeatCount=").append(entry.repeatCount)
                 appendLine()
+                if (entry.repeatCount > 1) appendLine("  firstAt=${timestampFormat.format(Date(entry.firstTimestamp))}")
+                entry.message.takeIf(String::isNotBlank)?.let { message ->
+                    appendLine("  message:")
+                    message.lineSequence().forEach { appendLine("    $it") }
+                }
+                entry.details.forEach { (key, value) ->
+                    appendLine("  $key:")
+                    value.lineSequence().forEach { appendLine("    $it") }
+                }
             }
     }.trimEnd()
 }
@@ -185,7 +229,7 @@ internal fun formatBrowserDiagnosticReport(
 internal fun sanitizeBrowserDiagnosticEntry(
     entry: BrowserDiagnosticEntry,
 ): BrowserDiagnosticEntry {
-    val sanitizedMessage = sanitizeBrowserDiagnosticMessage(entry.message)
+    val sanitizedMessage = sanitizeBrowserDiagnosticMessage(entry.message, Int.MAX_VALUE, preserveLines = true)
     val sanitizedDetails =
         entry.details
             .asSequence()
@@ -223,7 +267,7 @@ private fun shouldCoalesceBrowserDiagnostic(
 internal fun sanitizeBrowserDiagnosticUrl(rawUrl: String): String {
     val trimmed = rawUrl.trim()
     if (trimmed.isBlank()) return ""
-    val uri = runCatching { URI(trimmed) }.getOrNull()
+    val uri = runCatching { URI(trimmed.replace("<redacted>", "%3Credacted%3E")) }.getOrNull()
     val scheme = uri?.scheme?.lowercase(Locale.ROOT)
     val host = uri?.host?.lowercase(Locale.ROOT)
     if (uri != null && scheme != null && host != null) {
@@ -251,10 +295,14 @@ internal fun sanitizeBrowserDiagnosticUrl(rawUrl: String): String {
                 append("://")
                 append(displayHost)
                 port?.let { value -> append(':').append(value) }
-                append(sanitizeBrowserDiagnosticUrlPath(uri.rawPath.orEmpty().ifBlank { "/" }))
+                append(sanitizeBrowserDiagnosticUrlPath(uri.rawPath.orEmpty().ifBlank { "/" }).replace("%3Credacted%3E", "<redacted>"))
                 query?.let { value -> append('?').append(value) }
+                // 只保留明确的 SPA 路径片段；OAuth 等普通 fragment 仍整体移除。
+                uri.rawFragment?.takeIf { it.startsWith('/') }?.let { route ->
+                    append('#').append(sanitizeBrowserDiagnosticUrlPath(route.substringBefore('?')))
+                    if (route.contains('?')) append("?<redacted>")
+                }
             }
-            .take(MAX_URL_LENGTH)
     }
     if (scheme != null) {
         return when (scheme) {
@@ -306,18 +354,31 @@ private fun sanitizeBrowserDiagnosticValue(key: String, rawValue: String): Strin
     ) {
         return sanitizeBrowserDiagnosticUrl(rawValue)
     }
-    return sanitizeBrowserDiagnosticMessage(rawValue, MAX_DETAIL_VALUE_LENGTH)
+    return sanitizeBrowserDiagnosticMessage(rawValue, Int.MAX_VALUE, preserveLines = true)
 }
 
 private fun sanitizeBrowserDiagnosticMessage(
     rawMessage: String,
     maxLength: Int = MAX_MESSAGE_LENGTH,
+    preserveLines: Boolean = false,
 ): String {
-    var value = rawMessage.replace(Regex("https?://[^\\s]+"), "<url>")
+    val urls = mutableListOf<String>()
+    var value = rawMessage.replace(DIAGNOSTIC_HTTP_URL_REGEX) { match ->
+        // Chrome stack 的 :line:column 是定位信息，不能一起当成 query 值删掉。
+        val position = DIAGNOSTIC_STACK_POSITION_REGEX.find(match.value)?.value.orEmpty()
+        urls += sanitizeBrowserDiagnosticUrl(match.value.removeSuffix(position)) + position
+        "\u0000KIYORI_DIAGNOSTIC_URL_${urls.lastIndex}\u0000"
+    }
     value = value.replace(SENSITIVE_HEADER_REGEX, "$1=<redacted>")
     value = value.replace(SENSITIVE_ASSIGNMENT_REGEX, "$1=<redacted>")
+    value = value.replace(SENSITIVE_JSON_REGEX, "$1\"<redacted>\"")
     value = value.replace(SENSITIVE_BEARER_REGEX, "Bearer <redacted>")
-    return value.replace(Regex("\\s+"), " ").trim().take(maxLength)
+    // 长堆栈可能有数千个来源 URL，逐个 String.replace 会为每个 frame 重扫全文。
+    value = DIAGNOSTIC_URL_MARKER_REGEX.replace(value) { marker ->
+        urls.getOrNull(marker.groupValues[1].toIntOrNull() ?: -1) ?: marker.value
+    }
+    return (if (preserveLines) value.replace("\r\n", "\n").replace('\r', '\n') else value.replace(Regex("\\s+"), " "))
+        .trim().take(maxLength)
 }
 
 private fun String.isUntrustedPageContentKey(): Boolean {
@@ -337,13 +398,17 @@ private const val MAX_EVENT_LENGTH = 64
 private const val MAX_ID_LENGTH = 96
 private const val MAX_HOST_LENGTH = 128
 private const val MAX_MESSAGE_LENGTH = 280
-private const val MAX_DETAIL_FIELDS = 12
+// 页面/frame/媒体错误字段加网络环境后最多 13 项，不能把末尾媒体错误正文丢掉。
+private const val MAX_DETAIL_FIELDS = 16
 private const val MAX_DETAIL_KEY_LENGTH = 48
-private const val MAX_DETAIL_VALUE_LENGTH = 180
 private const val MAX_QUERY_KEY_LENGTH = 48
 private const val MAX_URL_LENGTH = 512
 private const val BROWSER_DIAGNOSTIC_COALESCE_WINDOW_MILLIS = 1_000L
 private const val MAX_REPEAT_COUNT = 1_000_000
+
+private val DIAGNOSTIC_HTTP_URL_REGEX = Regex("https?://(?:<redacted>|[^\\s<>\"'])+")
+private val DIAGNOSTIC_STACK_POSITION_REGEX = Regex(":\\d+:\\d+$")
+private val DIAGNOSTIC_URL_MARKER_REGEX = Regex("\u0000KIYORI_DIAGNOSTIC_URL_(\\d+)\u0000")
 
 private val SENSITIVE_KEY_NAMES =
     setOf(
@@ -383,3 +448,6 @@ private val SENSITIVE_ASSIGNMENT_REGEX =
     Regex(
         "(?i)\\b(cookie|set-cookie|authorization|proxy[-_ ]?authorization|bearer|token|access[-_ ]?token|refresh[-_ ]?token|secret|password|passwd|api[-_ ]?key|signature|sig|credential)\\b\\s*[:=]\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s,;&#]+)",
     )
+private val SENSITIVE_JSON_REGEX = Regex(
+    "(?i)(\"(?:cookie|set-cookie|authorization|token|access[-_]?token|refresh[-_]?token|secret|password|passwd|api[-_]?key|signature|credential)\"\\s*:\\s*)(?:\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'|[^,}\\s]+)",
+)

@@ -78,6 +78,7 @@ import com.kiyori.platform.util.AppLogger
 @Composable
 fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
     val context = LocalContext.current
+    val tokenResetMessage = stringResource(R.string.external_http_chat_token_reset)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val settingsColors = LocalKiyoriSettingsColors.current
@@ -587,7 +588,7 @@ adb shell am broadcast \
                                     text = newToken,
                                     label = "external-http-bearer-token",
                                     successMessage =
-                                        context.getString(R.string.external_http_chat_token_reset),
+                                        tokenResetMessage,
                                 )
                                 showResetTokenDialog = false
                             } catch (cancelled: CancellationException) {

@@ -121,6 +121,7 @@ fun CharacterCardDialog(
     var fullScreenEditField by remember { mutableStateOf("") }
 
     val context = LocalContext.current
+    val toolAccessRequiredMessage = stringResource(R.string.character_card_tool_access_requires_use_package)
     val scope = rememberCoroutineScope()
     val useEnglish = remember(context) {
         LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
@@ -964,7 +965,7 @@ fun CharacterCardDialog(
                             ) {
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.character_card_tool_access_requires_use_package),
+                                    toolAccessRequiredMessage,
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 return@Button

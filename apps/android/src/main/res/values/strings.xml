@@ -6149,6 +6149,7 @@
     <string name="web_session_user_agent_site_unavailable">当前页面没有可设置UA的域名</string>
     <string name="web_session_network_log">网络日志</string>
     <string name="web_session_diagnostics">诊断日志</string>
+    <string name="web_session_diagnostics_capture_summary">复制/导出当前范围全部 %1$d 条；已淘汰 %2$d 条。点击记录展开，长按选择文本。</string>
     <string name="web_session_diagnostics_scope_current">当前标签</string>
     <string name="web_session_diagnostics_scope_all">全部会话</string>
     <string name="web_session_diagnostics_filter_all">全部</string>
