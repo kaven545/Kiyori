@@ -159,14 +159,16 @@ internal fun PlayerFloatingWindow(
             }
             key(state.request?.requestId, state.loadGeneration, state.runtimeGeneration, canSeek) {
                 PlayerFloatingProgress(state, interactive = controls && state.error == null && !state.loading,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = edgeHeight + (4 * visualScale).dp).fillMaxWidth(),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = if (controls || state.error != null) edgeHeight + (4 * visualScale).dp else 0.dp).fillMaxWidth(),
                     onActive = { seeking = it; interact() }, onSeek = { target ->
                         val live = session.state.value
                         // 触点属于按下时的媒体；切集、重连和错误后的迟到 UP 不能操作新视频。
                         if (live.request?.requestId == state.request?.requestId && live.loadGeneration == state.loadGeneration &&
                             live.runtimeGeneration == state.runtimeGeneration && !live.loading && live.error == null &&
                             live.durationSeconds.isFinite() && live.durationSeconds > 0.0) session.seekTo(target)
-                    }, hitHeight = ((PlayerControlGeometry.timeRow + PlayerControlGeometry.seekRow) * visualScale).dp, scale = visualScale)
+                    }, hitHeight = ((PlayerControlGeometry.timeRow + PlayerControlGeometry.seekRow) * visualScale).dp,
+                    scale = visualScale, docked = !controls && state.error == null)
             }
         }
     } }

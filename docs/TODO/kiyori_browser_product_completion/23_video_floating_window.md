@@ -1,5 +1,21 @@
 # 视频自由小窗设计与验收
 
+## 2026-10-12 隐藏控件贴底进度
+
+- 基线：干净 `main@3f185a8201879d933fcd096429bdad46d3797a9f`；用户要求隐藏UI时进度贴底，延续提交推送授权。
+- 隐藏状态移除底栏和时间行占位，仅在窗口底边绘制2×scale dp细线，无圆点、文字或seek热区；
+  单击画面恢复控件后，进度回到底栏上方的同比位置。加载/错误但控件仍显示时保持原有布局，不误判为隐藏。
+- 范围仅为控制层位置与状态投影，不改视频输出、媒体owner、权限及数据。验证显示切换、像素位置和无隐藏seek动作，
+  串行Debug核验后精确提交推送；设备圆角合成与触控保持 `verification_pending`。
+- 本地验收：`PlayerChromeLayoutTest.hiddenControlsDockProgressAtBottomWithoutSeekTargetAndRestoreOnTap` 通过，
+  1项、0失败/错误/跳过；200×112实际Compose绘制验证底边细线、旧轨道消失，真实MotionEvent验证隐藏后无seek动作、恢复后可seek。
+  正式准备检查通过；本轮文档与差异检查通过。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功，239 tasks（23 executed），单launcher、脚本代理及播放器打包检查通过。
+  标准Debug APK为593,912,272 bytes，`2026-10-12 01:35:23 +08:00`生成；
+  SHA-256 `41224009798f7fac52d15434b207cd5660fb3c32204335fed601f16470e6992b`。
+  Build Tools37.0.0确认 `com.kiyori / 1 / 0.1.0 / arm64-v8a`、单launcher、V2单signer与16KiB ZIP对齐；
+  原目录旁车已刷新。候选提交新鲜克隆与远端ref在最终交付核对，未执行设备安装或现场验收。
+
 ## 2026-10-12 现场反馈与统一比例
 
 - 基线：干净 `main@3820d2e4b9c821fe6dd2298963dc067c01845723`。用户截图确认最小窗进度过高，要求参考全屏位置并同比缩放；

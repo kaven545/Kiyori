@@ -27,6 +27,7 @@ internal fun PlayerFloatingProgress(
     onSeek: (Double) -> Unit,
     hitHeight: Dp = 48.dp,
     scale: Float = 1f,
+    docked: Boolean = false,
 ) {
     var draft by remember { mutableStateOf<Double?>(null) }
     var gestureDuration by remember { mutableDoubleStateOf(0.0) }
@@ -44,8 +45,8 @@ internal fun PlayerFloatingProgress(
     val fraction = (position / displayDuration).toFloat().coerceIn(0f, 1f)
     val accent = Color(0xFF68A9FF)
     if (!interactive) {
-        Canvas(modifier.height(hitHeight)) {
-            val y = size.height - (PlayerControlGeometry.seekRow / 2 * scale).dp.toPx()
+        Canvas(modifier.height(if (docked) (2 * scale).dp else hitHeight)) {
+            val y = if (docked) size.height / 2 else size.height - (PlayerControlGeometry.seekRow / 2 * scale).dp.toPx()
             drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, y), Offset(size.width, y), strokeWidth = (2 * scale).dp.toPx())
             drawLine(accent, Offset(0f, y), Offset(size.width * fraction, y), strokeWidth = (2 * scale).dp.toPx())
         }

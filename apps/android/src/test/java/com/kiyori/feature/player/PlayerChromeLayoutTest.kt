@@ -380,6 +380,41 @@ class PlayerChromeLayoutTest {
         }
     }
 
+    @Test fun hiddenControlsDockProgressAtBottomWithoutSeekTargetAndRestoreOnTap() {
+        val session = com.kiyori.runtime.player.PlayerSession.getInstance(org.robolectric.RuntimeEnvironment.getApplication())
+        renderPolish("hidden-progress", 200, 112, dynamicFrames = true, inspect = { host, frame ->
+            fun tap() {
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    val event = android.view.MotionEvent.obtain(0L, 10L, action, 100f, 40f, 0)
+                    try { assertTrue(host.dispatchTouchEvent(event)) } finally { event.recycle() }
+                }
+                repeat(3) {
+                    frame(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+                    host.forceLayout()
+                    host.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(112, View.MeasureSpec.EXACTLY))
+                    host.layout(0, 0, 200, 112)
+                }
+            }
+            fun seeks(node: androidx.compose.ui.semantics.SemanticsNode): Int =
+                (if (node.config.getOrNull(SemanticsActions.SetProgress) != null) 1 else 0) + node.children.sumOf(::seeks)
+            fun root() = (host.getChildAt(0) as ViewRootForTest).semanticsOwner.rootSemanticsNode
+            assertEquals(1, seeks(root()))
+            tap()
+            assertEquals("隐藏态不能保留seek热区", 0, seeks(root()))
+            val bitmap = android.graphics.Bitmap.createBitmap(200, 112, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                host.draw(android.graphics.Canvas(bitmap))
+                assertTrue("底边必须显示蓝色细进度", android.graphics.Color.blue(bitmap.getPixel(100, 111)) > 100)
+                assertTrue("旧上方轨道必须消失", android.graphics.Color.blue(bitmap.getPixel(100, 77)) < 60)
+            } finally { bitmap.recycle() }
+            tap()
+            assertEquals("显示控件应恢复seek", 1, seeks(root()))
+        }) {
+            PlayerFloatingWindow(session, PlayerSessionState(paused = true, durationSeconds = 100.0, positionSeconds = 75.0),
+                { _, _ -> }, {}, {}, {}, {})
+        }
+    }
+
     @Test fun floatingTextureAndWindowOutlineFollowSizeWithoutStartingRuntime() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val session = com.kiyori.runtime.player.PlayerSession.getInstance(context)
