@@ -6,6 +6,17 @@ status: partial
 
 ## 当前范围
 
+### 2026-10-11 全仓验收与 Git 交付
+
+本专项现有实现已随全仓提交 `23c02f90ac0610b676a90de7ef819d61485d0e84` 正常推送 `main`。
+以下较早记录中的“不提交、推送”与旧 APK 摘要保留其当轮授权和观察意义，不能作为当前交付状态。
+共享折叠控件当前归属 `ui/components/KiyoriFilterExpansion.kt`，两个索引复用同一 UI 控件；
+资料提交取消窗口、AtomicFile 备份恢复及跨实例凭据读写互斥已修复并有八项新增回归。
+最终全量 app JVM 4,386 项无失败、8 条件跳过，AndroidTest 编译、现行 Lint 与实际 native Debug
+APK 审计通过。完整验收、签名指纹、APK SHA-256 和清理边界统一见
+[全仓整理记录](../documentation_system_refinement/index.md)，不在此重复维护摘要。
+设备播放、真实来源、账号同步和高密度弹幕现场验收继续为 `verification_pending`。
+
 ### 2026-10-11 个人页、追番、规则与弹幕体验
 
 本轮目标：统一独立番剧和哔哩番剧索引的“更多筛选 / 收起更多”箭头、较小字号和紧凑间隙；

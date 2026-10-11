@@ -20,7 +20,7 @@ updated: 2026-10-11
 | 01 基线与发现 | Git/子模块、正式准备、结构链接、遗留改动与垃圾盘点 | 已完成 |
 | 02 修复与文档 | 根据失败修复根因，精简上下文、修正过期事实和补齐导航 | 实现与本地回归完成 |
 | 03 验证 | Python/Node、Android 测试与 Lint；串行最终 Debug、APK 身份/签名/ABI | 本地验收完成；现场 verification_pending |
-| 04 候选与推送 | 精确暂存审计、候选树、新鲜克隆、正常 push、远端 ref 与清洁状态 | 暂存审查完成；候选与远端核验待完成 |
+| 04 候选与推送 | 精确暂存审计、候选树、新鲜克隆、正常 push、远端 ref 与清洁状态 | 已完成；本记录随收尾文档提交 |
 
 ### README 变更说明
 
@@ -63,7 +63,10 @@ updated: 2026-10-11
 - 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 4m 43s`，单一启动入口、代理/播放器打包检查通过。标准 APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，593,912,272 bytes，SHA-256 `ec7eabd595bca8b6731119df7f8b3475beb35548e23c9b52f85526cc83d23a2b`。
 - 实际 APK 审计通过：native、`com.kiyori`、`0.1.0 / 1`、minSdk 26 / targetSdk 36、arm64-v8a；70 个 native 库满足 16 KiB ELF/ZIP 对齐，关键 DEX/JNI、唯一 libc++ 和两个辅助 APK 身份/签名核验通过。主 APK 签名锚点独立从配置 keystore 的公共证书读取，SHA-256 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e`。
 - 审计环境：构建守护进程使用固定 JDK 27，但命令环境的 `JAVA_HOME/current` 指向 21，首次严格审计因此拒绝；仅在审计命令进程内显式选择 `toolchains.json` 固定的 `jdk-27+35` 后通过，未修改全局 junction 或放宽检查。`export_android.py` 生成本地旁车；`audit_android.py --expected-certificate-sha256 <上述公共指纹>` 检查实际 APK，`deviceVerified=false`。
-- 候选树、新鲜克隆与远端交付在提交阶段记录；原 APK 与本地恢复证据不进入 Git。
+- 功能与整理提交：`23c02f90ac0610b676a90de7ef819d61485d0e84`，244 文件。候选 `check_repo_hygiene.py`、`check_markdown_links.py`、`check_localizations.py` 均 0 errors / 0 warnings；新鲜克隆 PASS，同步固定 terminal 可获取性。该检查验证候选源码与子模块，不是新机器完整构建或设备验收。
+- 本地化候选诊断另记录 670 缺失翻译、583 与中文相同值、16 含汉字的非中文值；本轮新增两条入口文案六语言齐备，没有新增候选错误。上述历史诊断需按语义分辨，不宣称全项目国际化债务清零。
+- 普通 `git push origin main` 完成；本地 HEAD、origin/main 与 `git ls-remote origin refs/heads/main` 一致为上述交付 SHA，工作区干净，terminal main 同样干净。本轮验收记录与番剧专项指针随后单独提交；最终 ref 以收尾推送核对为准，不重写历史。
+- 当前开发状态：本轮实现、本地验收和源码交付完成；设备交互、真实来源/账号、母语审校、远端 CI 以及既有迁移专项仍保持各自 `verification_pending` / 历史债务，不把未执行层改成完成。原 APK、隔离缓存与本地恢复证据不进入 Git。
 
 ## 2026-10-08 架构、文档与开发状态深度审查
 
