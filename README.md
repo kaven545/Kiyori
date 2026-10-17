@@ -1,12 +1,13 @@
 <div align="center">
   <img src="apps/android/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori 标志">
   <h1>Kiyori</h1>
-  <p><strong>面向 Android 的 AGI 协作系统</strong></p>
+  <p><strong>人与 AI 共用的工作环境 · 从 Android 迈向全平台</strong></p>
   <p>让人与 AI 在同一个工作环境中理解信息、使用工具、完成任务。</p>
   <p>AI 对话 · 终端 · 浏览器 · 播放器 · 文件管理 · 可扩展工作流</p>
   <p>
     <a href="#开始使用">开始使用</a> ·
     <a href="#核心能力">核心能力</a> ·
+    <a href="docs/user-guide/project_overview.md">项目导览</a> ·
     <a href="#从源码构建">源码构建</a> ·
     <a href="docs/README.md">文档中心</a> ·
     <a href="https://github.com/Kiyori-CN/Kiyori/issues">问题反馈</a> ·
@@ -22,14 +23,14 @@
 
 > 本仓库是唯一 **Kiyori 主项目**，正在同仓迁向 Flutter/Dart/Rust 自有架构，优先 Android 与 Windows。完整 Android 宿主仍使用 Kotlin，安装包为 `com.kiyori`；Windows 当前为基础接入验证入口。[Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) 停止独立开发，源码与历史只读参考。已有 `com.kiyori` 安装可能来自历史原生或 Flutter，安装前需核对来源、签名和数据，详见 [身份与数据契约](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md)。
 
-**Kiyori 致力于打造全球最强的 Android AGI 系统，让 AI 对话、终端、浏览器、播放器、文件管理器与扩展工具逐步形成全面的人机协作环境。**
+**Kiyori 将 AI 对话、浏览器、终端、文件、文档与媒体连接成一个可观察、可操作的人机协作工作环境。** 当前完整应用以 Android 为基础，正在通过 Flutter/Dart 与 Rust 逐领域重构，目标覆盖 Android、Windows、Linux、macOS 与 iOS。
 
 我们希望你能够在手机上提出目标，与 AI 共同研究和制定方案，使用真实网页、终端和文件完成工作，再检查过程与结果。可以把这种目标体验理解为“手机上的 Codex”：围绕任务协作，把讨论、操作和产物连接起来，并针对 Android 的触控、权限、存储与生命周期重新设计。
 
-这里的 **AGI 是长期研发方向，“全球最强”是项目追求的目标**。当前 Kiyori 是基于 Operit 演进的独立 Android 应用，已经具备 AI、浏览器、终端、文件与媒体等能力底座，正在持续完善跨模块协作与设备体验。
+**AGI 是长期研发方向。** Kiyori 基于 Operit 等开源基础演进，已有 Android 上的 AI、浏览器、终端、文件与媒体能力；Windows 已有基础接入，其他平台与完整业务迁移分阶段推进。首次查看可从[项目导览与代表任务](docs/user-guide/project_overview.md)了解实现、上游与验证边界。
 
 > [!IMPORTANT]
-> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 提供当前 `com.kiyori / 0.1.0+1` 的 Debug hybrid 安装包，也可从源码构建。开发期自有应用与辅助 APK 的版本固定为 `0.1.0 / 1`，不同构建以 SHA-256 区分。安装前核对包名、签名与摘要；旧 `versionCode 45` 主应用不能普通覆盖降级，旧无障碍支持和 Desktop 也需重装，详见[安装限制](docs/doc-src/dev-core/cross_platform_android_upgrade.md)。卸载会删除对应应用的私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
+> **项目尚未正式发行。** [内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) 提供 `com.kiyori / 0.1.0+1` 的 Android ARM64 Debug native 与 hybrid 附件。首次体验按发布页说明选择 native 包；hybrid 用于 Flutter/Rust 过渡接入验证。核对同批校验文件与对应源码说明，也可从源码构建。开发期自有应用与辅助 APK 的版本固定为 `0.1.0 / 1`，不同构建以 SHA-256 区分。安装前核对包名、签名与摘要；旧 `versionCode 45` 主应用不能普通覆盖降级，旧无障碍支持和 Desktop 也需重装，详见[安装限制](docs/doc-src/dev-core/cross_platform_android_upgrade.md)。卸载会删除对应应用的私有数据，请先完成可恢复备份。功能实现、自动检查、真机体验和正式发行分别验收；各专项的实际状态见 [开发任务索引](docs/TODO/README.md)。
 
 ## 目录
 

@@ -1,12 +1,13 @@
 <div align="center">
   <img src="apps/android/src/main/assets/logo.svg" width="128" height="128" alt="Kiyori logo">
   <h1>Kiyori</h1>
-  <p><strong>A collaborative AGI system for Android</strong></p>
+  <p><strong>A shared workspace for people and AI · Growing beyond Android</strong></p>
   <p>People and AI working in the same environment to understand information, use tools, and complete tasks.</p>
   <p>AI Chat · Terminal · Browser · Player · Files · Extensible Workflows</p>
   <p>
     <a href="#getting-started">Get started</a> ·
     <a href="#core-capabilities">Capabilities</a> ·
+    <a href="docs/user-guide/project_overview.md">Project tour (中文)</a> ·
     <a href="#building-from-source">Build from source</a> ·
     <a href="docs/README.md">Documentation</a> ·
     <a href="https://github.com/Kiyori-CN/Kiyori/issues">Issues</a> ·
@@ -22,14 +23,14 @@
 
 > This repository is the sole **Kiyori main project**, migrating in place to its own Flutter/Dart/Rust architecture, with Android and Windows first. The complete Android host retains Kotlin and application ID `com.kiyori`; Windows currently has a foundation verification entry. [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) has stopped independent development and remains a read-only source and history reference. An existing `com.kiyori` installation may be historical native Kiyori or Flutter; identify its origin, signature and data before installing. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
 
-**Kiyori aims to build the world's most capable Android AGI system, bringing AI chat, a terminal, a browser, a media player, file management, and extensible tools into a comprehensive environment for human-AI collaboration.**
+**Kiyori connects AI chat, browsing, a terminal, files, documents, and media in a workspace where people can observe and control real tasks.** Android is the current complete application. An incremental Flutter/Dart and Rust migration targets Android, Windows, Linux, macOS, and iOS.
 
 We want you to be able to set a goal on your phone, investigate and plan with AI, work with real web pages, commands, and files, and inspect both the process and the result. Think of the intended interaction as "Codex on a phone": collaboration organized around tasks, connecting discussion, action, and artifacts, with the experience designed for Android touch input, permissions, storage, and application lifecycles.
 
-**AGI describes the long-term research direction; "the world's most capable" is an ambition.** Today, Kiyori is an independent Android application evolving from Operit. It already has foundations for AI, browsing, terminal execution, files, and media, while integration across these areas and the device experience continue to develop.
+**AGI is a long-term research direction.** Kiyori builds on Operit and other open-source foundations. Android has the working AI, browser, terminal, file, and media environment; Windows has foundation integration, while other platforms and full domain migration remain staged work. The [project tour (中文)](docs/user-guide/project_overview.md) explains representative tasks, upstream boundaries, and verification limits.
 
 > [!IMPORTANT]
-> **There is no stable release yet.** The [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides a Debug hybrid APK for the current `com.kiyori / 0.1.0+1`; building from source is also supported. Kiyori applications and companion APKs keep development version `0.1.0 / 1`; use SHA-256 to distinguish builds. Verify the package, signature and digest before installation. The main app cannot normally downgrade from `versionCode 45` to `1`, and the previous accessibility support and Desktop APKs require reinstallation; see the [installation restrictions](docs/doc-src/dev-core/cross_platform_android_upgrade.md). Uninstalling deletes the corresponding app's private data, so first make a recoverable backup. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
+> **There is no stable release yet.** The [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides Android ARM64 Debug native and hybrid APKs for `com.kiyori / 0.1.0+1`. Follow the release instructions and choose native for a first evaluation; hybrid verifies transitional Flutter/Rust integration. Check the matching checksum and corresponding-source notes. Building from source is also supported. Kiyori applications and companion APKs keep development version `0.1.0 / 1`; use SHA-256 to distinguish builds. Verify the package, signature and digest before installation. The main app cannot normally downgrade from `versionCode 45` to `1`, and the previous accessibility support and Desktop APKs require reinstallation; see the [installation restrictions](docs/doc-src/dev-core/cross_platform_android_upgrade.md). Uninstalling deletes the corresponding app's private data, so first make a recoverable backup. Implementation, automated checks, physical-device behavior, and release readiness are evaluated separately. See the [development plans](docs/TODO/README.md) for each workstream.
 
 ## Contents
 

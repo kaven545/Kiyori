@@ -1014,6 +1014,7 @@
 | [music_player.md](user-guide/music_player.md) | 音乐播放器 |
 | [network_and_media.md](user-guide/network_and_media.md) | 网络、媒体与特权能力 |
 | [privacy_and_data.md](user-guide/privacy_and_data.md) | 隐私、数据与迁移 |
+| [project_overview.md](user-guide/project_overview.md) | Kiyori 项目导览与代表任务 |
 | [toolbox.md](user-guide/toolbox.md) | 工具箱 |
 | [video_player.md](user-guide/video_player.md) | 内置视频播放器 |
 
