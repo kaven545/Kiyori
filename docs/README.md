@@ -12,6 +12,7 @@
 | 目标 | 文档 |
 | --- | --- |
 | 了解产品定位与当前能力 | [`README.md`](../README.md) |
+| 查看 Android 实机界面与代表任务 | [实机截图](user-guide/interface_gallery.md) · [项目导览](user-guide/project_overview.md) |
 | 从安装到日常使用 | [用户指南](user-guide/README.md) |
 | 独立番剧的规则、播放、下载与同步 | [番剧指南](user-guide/kazumi_anime.md) · [番剧契约](doc-src/contracts/kazumi_anime.md) |
 | 阅读英文项目介绍 | [`README.en.md`](../README.en.md) |

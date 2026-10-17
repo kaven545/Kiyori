@@ -1,11 +1,13 @@
 # Kiyori 使用指南
 
-从第一次安装到浏览、AI、扩展与媒体配置，按实际需要阅读。Kiyori 当前为未公开发行的开发版，支持 Android 8.0+ ARM64。
+从第一次安装到浏览、AI、扩展与媒体配置，按实际需要阅读。Kiyori 当前为尚无稳定发行的开发版，支持 Android 8.0+ ARM64。
 
 | 目标 | 指南 |
 | --- | --- |
+| 查看实机界面并找到功能入口 | [实机截图导览](interface_gallery.md) |
 | 快速了解项目、上游与代表任务 | [项目导览](project_overview.md) |
 | 获取开发版并开始浏览、配置 AI | [首次使用](getting_started.md) |
+| 按任务查找工具箱入口 | [工具箱](toolbox.md) |
 | 文件管理、对话工作区与默认输出 | [文件、工作区与 AI 产物](files_and_workspaces.md) |
 | 阅读文档、编辑文本与 AI 修订 | [文档工作台](document_workbench.md) |
 | 音乐搜索、曲库、歌词与 AI 播放 | [音乐播放器](music_player.md) |

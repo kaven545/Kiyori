@@ -1009,6 +1009,7 @@
 | [extensions.md](user-guide/extensions.md) | 扩展与工具使用 |
 | [files_and_workspaces.md](user-guide/files_and_workspaces.md) | 文件、工作区与 AI 产物 |
 | [getting_started.md](user-guide/getting_started.md) | 首次使用 |
+| [interface_gallery.md](user-guide/interface_gallery.md) | Kiyori 界面与实机截图导览 |
 | [kazumi_anime.md](user-guide/kazumi_anime.md) | 番剧使用指南 |
 | [memory_knowledge.md](user-guide/memory_knowledge.md) | 管理记忆与知识 |
 | [music_player.md](user-guide/music_player.md) | 音乐播放器 |

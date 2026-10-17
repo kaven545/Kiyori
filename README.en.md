@@ -21,6 +21,25 @@
   </p>
 </div>
 
+## On-device screenshots
+
+Android screenshots provided by the author on 2026-10-17, with only the top system status bar removed. They show the captured interface; the exact APK/source baseline was not supplied. They do not establish feature parity across platforms or acceptance of the current build. Click an image to view the full-size copy.
+
+<p align="center">
+  <a href="docs/assets/screenshots/android-2026-10-17/home.png"><img src="docs/assets/screenshots/android-2026-10-17/home.png" width="30%" alt="Home"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/ai-chat.png"><img src="docs/assets/screenshots/android-2026-10-17/ai-chat.png" width="30%" alt="AI chat"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/browser.png"><img src="docs/assets/screenshots/android-2026-10-17/browser.png" width="30%" alt="Browser"></a>
+</p>
+
+<p align="center">
+  <a href="docs/assets/screenshots/android-2026-10-17/toolbox.png"><img src="docs/assets/screenshots/android-2026-10-17/toolbox.png" width="30%" alt="Toolbox"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/files-dual-pane.png"><img src="docs/assets/screenshots/android-2026-10-17/files-dual-pane.png" width="30%" alt="Dual-pane files"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/extensions.png"><img src="docs/assets/screenshots/android-2026-10-17/extensions.png" width="30%" alt="AI extensions"></a>
+</p>
+
+Home · AI chat · Browser / Toolbox · Dual-pane files · AI extensions. The browser displays the third-party GoTab page; the AI answer is model output rather than a capability guarantee. [All nine screenshots and entry guide (中文)](docs/user-guide/interface_gallery.md).
+
+
 > This repository is the sole **Kiyori main project**, migrating in place to its own Flutter/Dart/Rust architecture, with Android and Windows first. The complete Android host retains Kotlin and application ID `com.kiyori`; Windows currently has a foundation verification entry. [Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) has stopped independent development and remains a read-only source and history reference. An existing `com.kiyori` installation may be historical native Kiyori or Flutter; identify its origin, signature and data before installing. See the [identity and data contract](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md).
 
 **Kiyori connects AI chat, browsing, a terminal, files, documents, and media in a workspace where people can observe and control real tasks.** Android is the current complete application. An incremental Flutter/Dart and Rust migration targets Android, Windows, Linux, macOS, and iOS.
@@ -34,6 +53,7 @@ We want you to be able to set a goal on your phone, investigate and plan with AI
 
 ## Contents
 
+- [On-device screenshots](#on-device-screenshots)
 - [Project vision](#project-vision)
 - [How people and AI collaborate](#how-people-and-ai-collaborate)
 - [Capability overview](#capability-overview)
@@ -259,7 +279,7 @@ The toolbox brings together the document workbench, built-in utilities, and tool
 | Application ID | `com.kiyori` |
 | Version | See the download notes, [build configuration](apps/android/build.gradle.kts), and actual APK. |
 | Storage | Reserve space for the APK, terminal environment, models, workspaces, and downloads; requirements vary with usage |
-| Acquisition | Download the Debug hybrid APK from the [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal), or build from source below; verify the version, signature and backup before installation |
+| Acquisition | Choose the native Debug APK for a first evaluation; hybrid is for transitional integration verification. Download from the [internal pre-release](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal), or build from source below; verify the version, signature and backup before installation |
 
 The current APK does not target devices or emulators that support only 32-bit ARM or x86/x86_64. Kiyori and Operit have different application IDs and can be installed as independent apps. Data migration requires explicit import.
 
@@ -436,7 +456,7 @@ See [privacy, data, and migration](docs/user-guide/privacy_and_data.md). The ful
 | Question | Answer |
 | --- | --- |
 | Has Kiyori achieved AGI or fully autonomous phone operation? | AGI is a research direction. Execution depends on implemented tools, models, permissions, and device conditions. |
-| Is there an official APK? | The [internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides a Debug hybrid APK for `com.kiyori / 0.1.0+1`, not a stable release; building from source is also supported. Verify the package, signature and SHA-256 before installation; check the backup and downgrade restrictions for an existing `45` installation. |
+| Is there an official APK? | The [internal asset](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal) provides native and hybrid Debug APKs for `com.kiyori / 0.1.0+1`, not a stable release; building from source is also supported. Verify the package, signature and SHA-256 before installation; check the backup and downgrade restrictions for an existing `45` installation. |
 | Are an API key, Root, or Shizuku required? | Ordinary browsing needs none of them. Configure model authentication, local models, and privileges only for the features you use. |
 | Can I work offline or connect to a desktop model? | Configure local inference and remote services separately. `localhost` on the phone refers to the phone; online tools still need a network. |
 | Are Chrome extensions and all Playwright APIs supported? | Kiyori provides its own extension format, userscripts, and an implemented subset of browser APIs. |

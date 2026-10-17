@@ -21,6 +21,25 @@
   </p>
 </div>
 
+## 实机截图
+
+以下为作者于 2026-10-17 提供的 Android 实机截图，仅裁除顶部系统状态栏。截图展示拍摄时的界面，未附对应 APK／源码基线；不据此认定当前构建或其他平台已验收。点击图片可查看大图。
+
+<p align="center">
+  <a href="docs/assets/screenshots/android-2026-10-17/home.png"><img src="docs/assets/screenshots/android-2026-10-17/home.png" width="30%" alt="首页"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/ai-chat.png"><img src="docs/assets/screenshots/android-2026-10-17/ai-chat.png" width="30%" alt="AI 对话"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/browser.png"><img src="docs/assets/screenshots/android-2026-10-17/browser.png" width="30%" alt="浏览器"></a>
+</p>
+
+<p align="center">
+  <a href="docs/assets/screenshots/android-2026-10-17/toolbox.png"><img src="docs/assets/screenshots/android-2026-10-17/toolbox.png" width="30%" alt="工具箱"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/files-dual-pane.png"><img src="docs/assets/screenshots/android-2026-10-17/files-dual-pane.png" width="30%" alt="双栏文件管理"></a>
+  <a href="docs/assets/screenshots/android-2026-10-17/extensions.png"><img src="docs/assets/screenshots/android-2026-10-17/extensions.png" width="30%" alt="AI 扩展"></a>
+</p>
+
+首页 · AI 对话 · 浏览器／工具箱 · 双栏文件管理 · AI 扩展。浏览器中的 GoTab 为第三方网页；AI 回复属于模型输出，能力范围以本文及用户指南为准。[查看全部 9 张截图与入口导览](docs/user-guide/interface_gallery.md)。
+
+
 > 本仓库是唯一 **Kiyori 主项目**，正在同仓迁向 Flutter/Dart/Rust 自有架构，优先 Android 与 Windows。完整 Android 宿主仍使用 Kotlin，安装包为 `com.kiyori`；Windows 当前为基础接入验证入口。[Kiyori Flutter](https://github.com/Kiyori-CN/Kiyori-flutter) 停止独立开发，源码与历史只读参考。已有 `com.kiyori` 安装可能来自历史原生或 Flutter，安装前需核对来源、签名和数据，详见 [身份与数据契约](docs/TODO/formal_development_readiness/04_identity_and_data_migration.md)。
 
 **Kiyori 将 AI 对话、浏览器、终端、文件、文档与媒体连接成一个可观察、可操作的人机协作工作环境。** 当前完整应用以 Android 为基础，正在通过 Flutter/Dart 与 Rust 逐领域重构，目标覆盖 Android、Windows、Linux、macOS 与 iOS。
@@ -34,6 +53,7 @@
 
 ## 目录
 
+- [实机截图](#实机截图)
 - [项目愿景](#项目愿景)
 - [人与 AI 如何协作](#人与-ai-如何协作)
 - [能力总览](#能力总览)
@@ -252,7 +272,7 @@ OpenAI 搜索、Brave 搜索和学术工具使用各自的配置；Bilibili 工�
 | 应用标识 | `com.kiyori` |
 | 版本 | 以下载页说明、[构建配置](apps/android/build.gradle.kts) 与实际 APK 为准 |
 | 存储 | 为 APK、终端环境、模型、工作区与下载分别预留空间；需求随使用方式变化 |
-| 获取方式 | 下载[内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)的 Debug hybrid APK，或按下文从源码构建；安装前核对版本、签名和备份 |
+| 获取方式 | 下载[内测预发布](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)的 native Debug APK 作为首次体验；hybrid 用于过渡接入验证，也可按下文从源码构建；安装前核对版本、签名和备份 |
 
 当前 APK 不适用于仅支持 32 位 ARM 或 x86/x86_64 的设备与模拟器。旧 Operit 与 Kiyori 使用不同 application ID，可以作为独立应用安装，数据迁移需显式导入。
 
@@ -426,7 +446,7 @@ Android 系统权限、工具是否允许调用、具体操作风险是不同层
 | 问题 | 说明与下一步 |
 | --- | --- |
 | 已经实现 AGI 或完全自主操作手机了吗？ | AGI 是长期研发方向。当前执行范围取决于工具实现、模型、权限与设备条件。 |
-| 有官方 APK 吗？ | [内测附件](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)提供 `com.kiyori / 0.1.0+1` 的 Debug hybrid APK，尚非稳定发行；也可从源码构建。安装前核对包名、签名与 SHA-256；旧 `45` 安装先核对备份和降级限制。 |
+| 有官方 APK 吗？ | [内测附件](https://github.com/Kiyori-CN/Kiyori/releases/tag/v0.1.0-internal)提供 `com.kiyori / 0.1.0+1` 的 native 与 hybrid Debug APK，首次体验选 native，尚非稳定发行；也可从源码构建。安装前核对包名、签名与 SHA-256；旧 `45` 安装先核对备份和降级限制。 |
 | 必须有 API Key、Root 或 Shizuku 吗？ | 普通浏览不需要；云模型需认证，端侧推理需模型，特权按功能启用。 |
 | 能离线或连接电脑上的模型吗？ | 端侧推理与远程服务分别配置；手机上的 `localhost` 指手机本身。联网工具仍需网络。 |
 | 支持 Chrome 扩展与完整 Playwright 吗？ | 当前提供 Kiyori 扩展格式、用户脚本与项目实现的浏览器 API 子集。 |
