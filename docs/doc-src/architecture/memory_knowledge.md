@@ -21,7 +21,8 @@ Kiyori 为 Android 应用，已有结构化库及图关系；照搬桌面 Markdo
 
 记忆库由内置原生 `MemoryLibraryPlugin` 组合，随应用交付，不具有 ToolPkg 的安装、停用或
 卸载语义。`PluginRegistry` 分别投影 `toolbox.memory_library`、原有十二个记忆 AI 工具及
-Application scope 中首帧后启动的自动保存任务。AI 抽屉通过工具箱进入，不再保留独立列表项；
+Application scope 中首帧后启动的自动保存任务。记忆库默认投影为 AI 抽屉快捷项，同时保留工具箱入口；
+快捷项的增删、顺序与颜色由同一 `ToolboxPreferences` 持有，不复制插件路由或业务状态。
 `native.memory_base` 与 `NavItem.MemoryBase` 继续解释已有路由。用户档案工具不属于该插件。
 入口声明不会打开数据库、启动轮询或取得授权；工具依旧经过原工具权限与角色绑定链。
 

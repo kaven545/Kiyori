@@ -567,6 +567,8 @@ M05A2_EXPECTED_QUALIFIED_REFERENCES = {
     "KiyoriSemanticColors": {
         "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatComponents.kt",
+        "apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt",
+        "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSemanticIconBadge.kt",
     },
 }
 M05A2_M04B_SEMANTIC_SNAPSHOT_REPLACEMENTS = {'m04b-ai-drawer-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriSemanticTone': 'com.kiyori.design.theme.KiyoriSemanticTone'}, 'm04b-primary-navigation-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriBottomNavigationSelectedFillColor': 'com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor'}, 'm04b-software-home-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriSemanticTone': 'com.kiyori.design.theme.KiyoriSemanticTone', 'com.ai.assistance.operit.ui.theme.kiyoriWeatherSunColor': 'com.kiyori.design.theme.kiyoriWeatherSunColor', 'com.ai.assistance.operit.ui.theme.resolveColors': 'com.kiyori.design.theme.resolveColors'}}

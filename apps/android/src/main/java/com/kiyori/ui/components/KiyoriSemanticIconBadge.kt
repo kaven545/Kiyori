@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSemanticColors
 import com.kiyori.design.theme.resolveColors
 
 @Composable
@@ -27,8 +28,9 @@ fun KiyoriSemanticIconBadge(
     shape: Shape = RoundedCornerShape(12.dp),
     enabled: Boolean = true,
     toneIsAuthoritative: Boolean = false,
+    colorsOverride: KiyoriSemanticColors? = null,
 ) {
-    val colors = kiyoriIconColors(imageVector, tone, toneIsAuthoritative)
+    val colors = colorsOverride ?: kiyoriIconColors(imageVector, tone, toneIsAuthoritative)
     val alpha = if (enabled) 1f else 0.38f
     Surface(
         modifier = modifier.size(containerSize),

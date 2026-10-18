@@ -7,12 +7,15 @@ import com.kiyori.app.ai.screens.ScreenRouteRegistry
 import com.kiyori.integration.ai.navigation.AppRouteCatalog
 import com.kiyori.runtime.extensions.plugins.memory.MemoryLibraryPlugin
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.data.preferences.defaultAiDrawerShortcuts
+import com.kiyori.feature.toolbox.aiDrawerShortcutTools
+import com.kiyori.feature.toolbox.buildToolboxCatalog
 import org.junit.Assert.*
 import org.junit.Test
 import org.mockito.Mockito.*
 
 class MemoryLibraryPluginTest {
-    @Test fun staticCatalogHasOneMemoryToolAndNoDrawerEntryWithLegacyRouteRetained() {
+    @Test fun memoryPluginHasOneDeclarationProjectedToBothToolboxAndDefaultDrawerShortcut() {
         val context = mock(Context::class.java)
         `when`(context.getString(anyInt())).thenReturn("Localized title")
         val model = AppRouteCatalog.buildStatic(context)
@@ -21,6 +24,9 @@ class MemoryLibraryPluginTest {
         assertEquals(1, entries.size)
         assertEquals(NavigationSurface.TOOLBOX, entries.single().surface)
         assertEquals(MemoryLibraryPlugin.TOOLBOX_ENTRY_ID, entries.single().entryId)
+        val shortcuts = aiDrawerShortcutTools(buildToolboxCatalog(model.navigationEntries), defaultAiDrawerShortcuts)
+        assertEquals(listOf(MemoryLibraryPlugin.TOOLBOX_ENTRY_ID), shortcuts.map { it.id })
+        assertEquals(route, shortcuts.single().entry?.routeId)
         assertEquals(Screen.MemoryBase, ScreenRouteRegistry.buildScreen(route, emptyMap()))
     }
 

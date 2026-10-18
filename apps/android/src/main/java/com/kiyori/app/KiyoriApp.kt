@@ -270,6 +270,8 @@ fun KiyoriApp(
         remember(navigationModel) {
             navigationModel.navigationEntries.filter { entry ->
                 entry.surface == NavigationSurface.MAIN_SIDEBAR_AI ||
+                    // 快捷访问复用同一工具入口与一级子栈缓存，扩展停用时按同一目录清理缓存。
+                    entry.surface == NavigationSurface.TOOLBOX ||
                     entry.surface == NavigationSurface.MAIN_SIDEBAR_TOOLS ||
                     entry.surface == NavigationSurface.MAIN_SIDEBAR_PLUGINS ||
                     entry.entryId == "main.settings"

@@ -22,6 +22,7 @@ import kotlinx.serialization.json.Json
 private val Context.toolboxDataStore by preferencesDataStore(name = "kiyori_toolbox")
 
 internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "kiyori.music")
+internal val defaultAiDrawerShortcuts = listOf("toolbox.memory_library")
 
 internal data class ToolboxDisplayPreferences(
     val favorites: List<String> = defaultToolboxFavorites,
@@ -29,6 +30,7 @@ internal data class ToolboxDisplayPreferences(
     val categoryOrders: Map<String, List<String>> = emptyMap(),
     val colors: Map<String, String> = emptyMap(),
     val layout: ToolboxLayout = ToolboxLayout(),
+    val aiDrawerShortcuts: List<String> = defaultAiDrawerShortcuts,
 )
 
 /** 常用、分类顺序与折叠共用一个持久来源；新增键缺省为空，兼容原有设置。 */
@@ -39,6 +41,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val categoryOrdersKey = stringPreferencesKey("category_orders")
     private val colorsKey = stringPreferencesKey("tool_colors")
     private val layoutKey = stringPreferencesKey("layout_v1")
+    private val aiDrawerShortcutsKey = stringPreferencesKey("ai_drawer_shortcuts_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
     private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
@@ -50,6 +53,9 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             }.orEmpty(),
             colors = values[colorsKey]?.let { Json.decodeFromString<Map<String, String>>(it) }.orEmpty(),
             layout = readLayout(values),
+            aiDrawerShortcuts = values[aiDrawerShortcutsKey]?.let {
+                Json.decodeFromString<List<String>>(it).filter(String::isNotBlank).distinct()
+            } ?: defaultAiDrawerShortcuts,
         )
     val data = store.data.onStart {
         // 在首次发出偏好前原子迁移；纯函数幂等，导入旧备份后再次订阅也能正确合并。
@@ -62,6 +68,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
                 values[categoryOrdersKey] = Json.encodeToString(merged.categoryOrders)
                 values[colorsKey] = Json.encodeToString(merged.colors)
                 values[layoutKey] = Json.encodeToString(merged.layout)
+                values[aiDrawerShortcutsKey] = Json.encodeToString(merged.aiDrawerShortcuts)
             }
         }
     }.map { values ->
@@ -80,6 +87,16 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
 
     suspend fun clearToolColors() {
         store.edit { it.remove(colorsKey) }
+    }
+
+    /** 空列表是用户明确移除全部快捷项；不能按“缺省”重新插入记忆库。 */
+    suspend fun updateAiDrawerShortcuts(transform: (List<String>) -> List<String>) {
+        store.edit { values ->
+            val current = readDisplay(values).aiDrawerShortcuts
+            val updated = transform(current)
+            require(updated.all(String::isNotBlank))
+            values[aiDrawerShortcutsKey] = Json.encodeToString(updated.distinct())
+        }
     }
 
     suspend fun createGroup(title: String) {

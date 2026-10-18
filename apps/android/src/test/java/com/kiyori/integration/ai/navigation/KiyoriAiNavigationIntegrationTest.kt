@@ -11,6 +11,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OperitNavigationIntegrationTest {
+    @Test fun `toolbox shortcut retains the same route identity and AI primary source`() {
+        val tool = navigationEntry("toolbox.memory_library", "native.memory_base", kind = NavigationEntryKind.HOST)
+            .copy(surface = NavigationSurface.TOOLBOX)
+        val root = listOf(tool).toOperitExternalRouteEntry(tool.routeId, emptyMap(), RouteEntrySource.AI_DRAWER)
+        assertEquals(tool.entryId, root.navigationRootEntryId)
+        assertEquals(tool.routeId, root.routeId)
+        assertEquals(RouteEntrySource.AI_DRAWER, root.source)
+        assertEquals("kiyori.ai.root:toolbox.memory_library", root.instanceId)
+    }
+
     @Test
     fun `unknown route waits until ToolPkg discovery is complete`() {
         assertEquals(

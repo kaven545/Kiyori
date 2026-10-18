@@ -2,6 +2,7 @@ package com.kiyori.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,6 +28,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_HORIZONTAL_PADDING_DP
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_VERTICAL_PADDING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSemanticColors
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
@@ -193,24 +196,28 @@ fun KiyoriDrawerQuickAction(
 @Composable
 fun KiyoriDrawerNavigationRow(
     icon: ImageVector,
-    tone: KiyoriSemanticTone,
+    tone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
     toneIsAuthoritative: Boolean = false,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     label: String,
+    onLongClick: (() -> Unit)? = null,
+    colorsOverride: KiyoriSemanticColors? = null,
 ) {
     val uiTokens = rememberKiyoriUiTokens()
-    val colors = kiyoriIconColors(icon, tone, toneIsAuthoritative)
+    val colors = colorsOverride ?: kiyoriIconColors(icon, tone, toneIsAuthoritative)
     Surface(
-        onClick = onClick,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .semantics { this.selected = selected }
                 .padding(horizontal = 12.dp, vertical = 2.dp)
-                .heightIn(min = 44.dp),
-        enabled = enabled,
+                .heightIn(min = 44.dp)
+                .clip(KiyoriUiShapes.control)
+                .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick,
+                    onLongClickLabel = if (onLongClick != null) "$label 的快捷访问设置" else null,
+                    onLongClick = onLongClick),
         shape = KiyoriUiShapes.control,
         color =
             if (selected) {
@@ -236,6 +243,7 @@ fun KiyoriDrawerNavigationRow(
                 containerSize = 30.dp,
                 iconSize = 18.dp,
                 toneIsAuthoritative = toneIsAuthoritative,
+                colorsOverride = colorsOverride,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(

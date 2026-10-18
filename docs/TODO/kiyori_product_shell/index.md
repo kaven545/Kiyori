@@ -10,6 +10,29 @@ legacy_design_reference: 24a2dfa91f0a4166dc58e5c4732d11861173f766
 
 ## 当前进度
 
+### 2026-10-19 AI 抽屉快捷访问与记忆双入口
+
+- 起点：`main / 86792d990ccdcf1f882cc71ad22562105f4f16f6`，工作区干净；用户要求完成实现并全部提交推送。
+- 目标：记忆默认保留在 AI 助手下方且工具箱同时存在；工具箱长按添加快捷访问，AI 抽屉快捷项
+  长按打开同款底部抽屉，支持移除、置顶/置底、前移/后移和配色。
+- 设计：沿用 `ToolboxPreferences`，新增 `ai_drawer_shortcuts_v1` 稳定 ID 列表，缺键默认记忆，
+  显式空列表尊重用户移除；快捷顺序独立于常用及分组，颜色共用原工具色板键。
+  从唯一工具目录投影可用入口，停用时隐藏而不删除配置；文档/音乐委派 Shell 原 owner，
+  页面型工具复用 AI 一级子栈，动作型扩展仍走原防重与权限链。
+- 范围：偏好及合并、工具箱菜单、快捷列表与长按抽屉、共享行长按语义与图标颜色覆盖、Shell
+  接线、定向测试和权威文档。固定三项、底栏几何、工具业务/数据、插件启停与数据库不变。
+- 风险与回滚：写入在 DataStore 事务内重算，保留并发新增和停用 ID；读写失败可见，不写空值兜底；
+  自身移除保存后仍等待菜单退出动画。撤销本轮代码即可，新增显示偏好键不接管任何业务事实。
+- 验收计划：默认与移除持久化、并发去重、隐藏 ID 顺序、配色与常用隔离、旧引用合并、
+  点击/长按语义及深浅色大字体布局、导航子栈；文档/架构检查、串行 Debug 与实际 APK 审计，
+  候选提交新鲜克隆、推送并核对远端。真机触控/Back/TalkBack 保持 `verification_pending`。
+- 结果：实现完成。`ToolboxPreferencesTest`、`AiDrawerShortcutsTest`、`MemoryLibraryPluginTest`、
+  `OperitNavigationIntegrationTest`、`KiyoriTopBarLayoutTest` 等定向 Android 测试通过（构建任务
+  `:app:testDebugUnitTest` 成功）；架构边界单测 124 项、文档检查（576 文件/0 问题）、正式准备检查
+  和 `git diff --check` 通过。串行 `:app:assembleDebug` 成功，APK 已核对为 `com.kiyori`、
+  `0.1.0 / 1`、`arm64-v8a`、单 signer，SHA-256 为 `A13F6C90B598C9C6EC9A5FBC0C3D5B432CE84BEA62DD3F9EDB2D43AA4CFA019A`。
+  提交与 `main` 远端核对完成后，真机触控、Back、TalkBack 仍保留 `verification_pending`。
+
 ### 2026-10-09 工具箱默认分组与文档设置入口整理
 
 - 目标：工具箱显示“文档、音乐”，初始常用仅这两项；默认用途整理为影音阅读、文本处理、AI 助手、开发调试、设备管理、未分组；移除全局文档设置入口、子路由和搜索索引。

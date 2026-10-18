@@ -13,5 +13,6 @@ internal fun mergeBilibiliToolPreferences(value: ToolboxDisplayPreferences): Too
         return (map - biliToolIds.toSet()) + if (selected == null) emptyMap() else mapOf(BILIBILI_TOOL_ID to selected)
     }
     return value.copy(favorites = ids(value.favorites), categoryOrders = value.categoryOrders.mapValues { ids(it.value) },
-        colors = merge(value.colors), layout = value.layout.copy(assignments = merge(value.layout.assignments)))
+        colors = merge(value.colors), aiDrawerShortcuts = ids(value.aiDrawerShortcuts),
+        layout = value.layout.copy(assignments = merge(value.layout.assignments)))
 }

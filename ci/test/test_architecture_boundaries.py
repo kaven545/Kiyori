@@ -2803,6 +2803,17 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             encoding="utf-8",
         )
 
+        # 共享设计组件内部的类型引用不属于外部 consumer import 快照，仍须覆盖精确引用边界。
+        for relative_path in M05A2_EXPECTED_QUALIFIED_REFERENCES["KiyoriSemanticColors"]:
+            if relative_path in imports_by_path:
+                continue
+            source_path = root / relative_path
+            source_path.parent.mkdir(parents=True, exist_ok=True)
+            source_path.write_text(
+                "val direct = com.kiyori.design.theme.KiyoriSemanticColors::class\n",
+                encoding="utf-8",
+            )
+
         ownership = architecture_root / "package-ownership.toml"
         ownership.write_text(
             "schema_version = 1\n"

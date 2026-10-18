@@ -1007,6 +1007,16 @@ internal fun KiyoriAppShell(
             onDismiss = { latestOnStateChange(latestState.closeAiDrawer()) },
             onClose = onCloseAi,
             onEntrySelected = onAiDrawerEntrySelected,
+            onOpenDocument = {
+                if (latestState.isAiDrawerOpen) {
+                    latestOnStateChange(latestState.closeAiDrawer())
+                    DocumentWorkspace.getInstance(catalogContext).showLibrary()
+                }
+            },
+            onOpenMusic = {
+                if (latestState.isAiDrawerOpen) latestOnStateChange(latestState.closeAiDrawer()
+                    .copy(musicVisible = true, musicSessionOpen = true))
+            },
             modifier = Modifier.fillMaxSize().zIndex(40f),
         )
         DocumentWorkbenchHost(onOpenOffice = onOpenDocumentOffice, fileManager = fileManagerViewModel, onFilesChanged = {

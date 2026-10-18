@@ -415,3 +415,10 @@ Application 归一化哈希并移除旧 scheduler import。路由目录新增原
 主键与结果；稳定版本文字和 AppDatabase 哈希按实际迁移与定向回归更新。Room 实体映射的
 工具协调适配归 data，Bangumi 账号的壳/领域装配归 integration，番剧设置入口由宿主注入。
 不扩大 forbidden import 豁免，不修改 ObjectBox 模型、实体 UID、权限或子模块 gitlink。
+
+## AI 抽屉快捷访问（2026-10-19）
+
+根导航目录包含工具箱入口，使快捷工具复用同一 AI 一级子栈和失效缓存清理；Shell 将文档、
+音乐入口委派既有 owner。根与 Shell 的精确哈希仅随此接线更新；抽屉精确 import 清单
+新增唯一 `AiDrawerToolShortcuts` 投影。显示状态继续归 ToolboxPreferences，没有增加依赖豁免。
+共享导航行/图标徽标显式接收同一主题颜色值，语义颜色引用清单只新增这两个已审阅的 UI 消费者。

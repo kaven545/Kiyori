@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.Shortcut
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -305,6 +306,12 @@ internal fun ToolboxPage(
                         onClick = { scope.launch {
                             if (preferences.save { updateFavorites { if (tool.id in it) it - tool.id else it + tool.id } }) dismiss()
                         } })
+                    val inAiDrawer = tool.id in display.aiDrawerShortcuts
+                    ToolboxMenuAction(if (inAiDrawer) "已添加到 AI 左抽屉" else "添加到 AI 左抽屉", Icons.AutoMirrored.Outlined.Shortcut,
+                        enabled = preferences.value != null && !preferences.saving && !inAiDrawer,
+                        onClick = { scope.launch {
+                            if (preferences.save { updateAiDrawerShortcuts { it + tool.id } }) dismiss()
+                        } })
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     listOf(
                         Triple(ToolboxMove.FIRST, "置顶", Icons.Outlined.VerticalAlignTop),
@@ -417,7 +424,7 @@ internal fun toolboxColors(tool: ToolboxItem, assignments: Map<String, String>) 
         ?: com.kiyori.ui.components.kiyoriIconColors(tool.icon)
 
 @Composable
-private fun ToolboxMenuAction(label: String, icon: ImageVector,
+internal fun ToolboxMenuAction(label: String, icon: ImageVector,
     enabled: Boolean = true, onClick: () -> Unit) {
     val colors = com.kiyori.ui.components.kiyoriIconColors(icon)
     TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

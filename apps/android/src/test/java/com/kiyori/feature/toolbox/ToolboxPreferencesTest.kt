@@ -40,6 +40,49 @@ class ToolboxPreferencesTest {
 
     @After fun close() = runBlocking { scope.cancel(); job.join() }
 
+    @Test fun `memory is the only default drawer shortcut and explicit removal survives reload`() = runBlocking {
+        assertEquals(listOf("toolbox.memory_library"), preferences.data.first().aiDrawerShortcuts)
+        preferences.updateAiDrawerShortcuts { emptyList() }
+        assertTrue(ToolboxPreferences(store).data.first().aiDrawerShortcuts.isEmpty())
+        assertEquals(defaultToolboxFavorites, preferences.data.first().favorites)
+    }
+
+    @Test fun `concurrent shortcut additions are idempotent and preserve unrelated display preferences`() = runBlocking {
+        preferences.setToolColor("toolbox.memory_library", "BROWSER")
+        preferences.updateFavorites { listOf("custom") }
+        (1..20).map { index -> async(Dispatchers.Default) {
+            preferences.updateAiDrawerShortcuts { it + "tool-$index" + "tool-$index" }
+        } }.awaitAll()
+        val state = preferences.data.first()
+        assertEquals(21, state.aiDrawerShortcuts.size)
+        assertEquals((1..20).map { "tool-$it" }.toSet() + "toolbox.memory_library", state.aiDrawerShortcuts.toSet())
+        assertEquals("BROWSER", state.colors["toolbox.memory_library"])
+        assertEquals(listOf("custom"), state.favorites)
+    }
+
+    @Test fun `shortcut ordering preserves disabled extensions and never changes toolbox order`() = runBlocking {
+        preferences.updateAiDrawerShortcuts { listOf("a", "disabled", "b") }
+        preferences.updateCategoryOrder("AI") { listOf("b", "a") }
+        preferences.updateAiDrawerShortcuts { stored ->
+            mergeToolboxVisibleOrder(stored, moveToolboxItem(stored.filter { it != "disabled" }, "b", ToolboxMove.FIRST))
+        }
+        assertEquals(listOf("b", "disabled", "a"), preferences.data.first().aiDrawerShortcuts)
+        assertEquals(listOf("b", "a"), preferences.data.first().categoryOrders["AI"])
+        preferences.updateAiDrawerShortcuts { it - "a" }
+        assertEquals(listOf("b", "disabled"), preferences.data.first().aiDrawerShortcuts)
+    }
+
+    @Test fun `invalid shortcut writes do not change persisted state and legacy aliases migrate once`() = runBlocking {
+        store.edit { it[stringPreferencesKey("ai_drawer_shortcuts_v1")] =
+            "[\"toolbox.bilibili_library\",\"disabled\",\"toolbox.bilibili_bangumi\"]" }
+        assertEquals(listOf("toolbox.bilibili", "disabled"), preferences.data.first().aiDrawerShortcuts)
+        assertFalse(store.data.first()[stringPreferencesKey("ai_drawer_shortcuts_v1")]!!.contains("bilibili_library"))
+        val before = preferences.data.first()
+        try { preferences.updateAiDrawerShortcuts { it + " " }; fail("blank ID accepted") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals(before, preferences.data.first())
+    }
+
     @Test fun `bilibili migration commits merged references before first emission`() = runBlocking {
         store.edit {
             it[stringPreferencesKey("favorites")] = "[\"toolbox.bilibili_bangumi\",\"other\",\"toolbox.bilibili_library\"]"

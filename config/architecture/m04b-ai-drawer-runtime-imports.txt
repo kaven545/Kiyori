@@ -7,6 +7,7 @@ com.kiyori.ui.components.KiyoriDrawerNavigationRow
 com.kiyori.ui.components.KiyoriDrawerQuickAction
 com.kiyori.ui.components.KiyoriDrawerStatusHeader
 com.kiyori.feature.toolbox.buildToolboxCatalog
+com.kiyori.feature.toolbox.AiDrawerToolShortcuts
 com.kiyori.app.ai.navigation.LocalAppNavigationModel
 com.kiyori.app.ai.navigation.NavigationEntrySpec
 com.kiyori.app.ai.navigation.NavigationSurface

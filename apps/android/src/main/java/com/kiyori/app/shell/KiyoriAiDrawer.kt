@@ -59,6 +59,7 @@ import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.feature.toolbox.buildToolboxCatalog
+import com.kiyori.feature.toolbox.AiDrawerToolShortcuts
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriDrawerFooter
@@ -88,6 +89,8 @@ internal fun KiyoriModalAiDrawer(
     onDismiss: () -> Unit,
     onClose: () -> Unit,
     onEntrySelected: (NavigationEntrySpec) -> Unit,
+    onOpenDocument: () -> Unit,
+    onOpenMusic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -173,6 +176,8 @@ internal fun KiyoriModalAiDrawer(
                     isNetworkAvailable = isNetworkAvailable,
                     networkType = networkType,
                     onEntrySelected = onEntrySelected,
+                    onOpenDocument = onOpenDocument,
+                    onOpenMusic = onOpenMusic,
                     onCollapse = onDismiss,
                     onClose = onClose,
                 )
@@ -189,6 +194,8 @@ private fun KiyoriAiDrawerContent(
     isNetworkAvailable: Boolean,
     networkType: String,
     onEntrySelected: (NavigationEntrySpec) -> Unit,
+    onOpenDocument: () -> Unit,
+    onOpenMusic: () -> Unit,
     onCollapse: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -301,6 +308,9 @@ private fun KiyoriAiDrawerContent(
                     onClick = { onEntrySelected(entry) },
                 )
             }
+            AiDrawerToolShortcuts(enabled = isOpen, selectedEntryId = selectedEntryId,
+                onOpenTool = { tool -> tool.entry?.let(onEntrySelected) },
+                onOpenDocument = onOpenDocument, onOpenMusic = onOpenMusic)
 
             if (pluginEntries.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))
