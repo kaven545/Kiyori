@@ -1,10 +1,12 @@
 # Kiyori 跨平台重构实施与验收
 
 本专项是跨平台阶段状态与恢复的唯一入口。整体重构为**部分完成**：同仓基础链、搜索和
-类型化平台端口、Rust AI 编译/投影已有实现；真实 HTTP、Room writer、工具执行账本、主 UI
-parity 与旧数据覆盖升级尚未接管。双 APK 构建通过只证明本机工程基线。
+类型化平台端口已有实现。2026-10-18 Android background Responses 已接通共享 Rust 请求编译、
+原 HTTP 客户端、Room 提交回执、Rust 流投影及原工具权限/CAS 账本，本地真实 HTTP/Room/工具
+集成通过；真实 Android 模型请求与现场仍待验收（DeepSeek 端点协议探针已通过）。数据库和工具执行仍由原唯一 owner 持有，
+主 UI parity、其余领域与旧数据覆盖升级没有据此完成。构建成功只证明本机工程基线。
 
-本轮限定工程整理与主代码交付已完成：`a23d914152ca1f513924362b04a4fe7bf3fc9cce`
+2026-10-09 限定工程整理与主代码交付已完成：`a23d914152ca1f513924362b04a4fe7bf3fc9cce`
 经候选树/仓库卫生/新鲜克隆验证后已推送 main，观察时本地/跟踪/远端一致、工作区干净。
 本页随后归档收尾结果，不改变已审计构建输入；后续业务重构须新请求。
 
@@ -138,12 +140,40 @@ workspace、共享 crates/packages 与原生适配改动，一并验证后提交
 
 ## 阶段与进入条件
 
+### 2026-10-18 Rust 工具协调与 R3 可靠性续接
+
+- 目标与范围：保留 `main / a75ebf2cc604f3e178296f1986718dd70076579c` 的全部已有改动，先审计 R3 提交、恢复、取消和 unknown，再实现共享 Rust 工具协调规则和 Android 薄适配；不迁移 UI、真实 handler、权限系统、Keystore 或 Room writer，不提交、不推送、不操作设备。
+- 实施阶段：核对唯一 owner → Rust typed 状态与身份规则 → JNI 和原 Room 事务接线 → 拒绝/批准/并发/取消/重启/失败提交回归 → 串行 Debug 构建和实际包审计。影响 `kiyori_core`、`kiyori_runtime_jni`、原执行仓储/工具管理器、原账本 schema 及对应合同/测试。
+- 已实现：Rust 纯转换器校验 provider/response/call、canonical 参数及 SHA-256、operation/resource/generation/attempt；原 Room 事务仍是唯一 CAS，提交前的 `execute` 候选不能交给 handler。拒绝权限入原账本；终态重放复用结果；旧 owner 的 running 恢复为 unknown，已完成结果不重跑。JSON 是现有 JNI ABI，Kotlin 边界收窄为固定 Action/Decision/Receipt。
+- R3 根因修复：原取消接口仅检查 HTTP 2xx；现在共享核心核对匹配 response 的 `cancelled` 回执，受理或未终结响应保留 `CANCELLING`。工具结果提交失败保留 `UNKNOWN` 与 operationId，完成通知在 Room 成功后发布。
+- 数据与回滚：原 `tool_invocation_ledger` schema 25→26 仅加协调元数据；旧 `RUNNING` 转 `UNKNOWN`，其余主键和结果保留。元数据在原事务内惰性补齐；不新增数据库、账本或执行 owner。安装前仍需原备份；回滚采用后续修复及兼容迁移，不能将旧版本程序直接打开 schema 26 当作已支持路径。
+- 验收与当前状态：`verification_pending`。Rust workspace 最终 99 项、Android/JNI/Room 定向 76 项、APK 审计工具 7 项通过；JNI 严格 Clippy 通过，core 严格 Clippy 被 9 处既有 lint 阻止，未扩大修改范围。最终 Debug APK 与完整静态审计通过，扩展矩阵、摘要、DeepSeek 实测差异和完整结果见 [R3 证据](03_r3_evidence.md#2026-10-18-工具调用协调器与取消回执)。Android 权限 UI、Keystore、实际进程终止重启、覆盖升级、真实模型在 Android 的整链与远端 CI 单列待验收。
+
+### 2026-10-18 继续 Rust 运行时接入
+
+- 目标：用户已明确本轮以 Android 实际 AI 请求、流式响应、Room 提交和工具执行整条链路为验收范围；Windows 主 UI 和全部领域迁移不属于本轮。先使实际请求复用共享 Rust 编译器，再闭合原网络/提交/工具链路。
+- 基线：`main / a75ebf2cc604f3e178296f1986718dd70076579c`，已有模型用量、播放器、番剧、网络与文档等未提交修改全部保留；不提交、不推送、不安装或改变设备。
+- 实现：独立 `kiyori_runtime_jni` 薄适配，请求转换、工具发现、缓存键和 HTTP 失败分类委托共享核心；background 请求通过原 Room writer 回执解锁 Rust 流投影，再进入原工具权限/CAS 账本。删除旧 Kotlin 请求转换与缓存 canonical/hash 实现，保留仍服务非 background 端点的响应解析与用量 owner。复用通用 `BuildRustJniTask`，闭合 native/hybrid 打包、宿主 JVM 测试、CI 和实际 APK 审计。
+- 验收：Rust core/FFI、真实 JVM/JNI Unicode 与错误边界、全部共享请求夹具与受影响 Kotlin 回归；最后串行 Debug 构建与实际库/签名/身份/16 KB 审计。
+- 风险与回滚：严格坏 metadata/超限等请求在提交前明确拒绝，禁止静默回到旧编译器。回滚限于本次代码差异；HTTP、代理、Room、授权与工具账本继续由原 owner 持有，旧数据与设备现场独立验收。
+- 状态：`verification_pending`；本地完整链路测试及最终 APK 审计通过，真实模型/Android 现场待验收。原网络、Room writer 与工具账本保持唯一 owner，不将接线表述为数据库或所有平台已迁移。
+- 本地证据：补齐零序号后 Rust workspace 89 项测试通过；新增 JNI crate 严格 Clippy（`--no-deps`）通过；真实 JVM/JNI 验证中文、emoji、NUL、null/孤立 UTF-16 代理项拒绝、输入限制、HTTP unknown/重试/过期、工具发现、缓存和会话关闭。最终合并回归 XML 为 36 个 suite、149 项应用测试、0 失败/错误/跳过，另有 1 项构建任务测试通过；APK 审计工具和 CI 路由 28 项测试通过。
+- 完整链路：`RustResponsesRoomToolIntegrationTest` 使用真实 loopback HTTP、JNI/Rust、Room、审计事务及原 `ToolExecutionManager`；5 个 provider 事件和游标持久化后输出正文/工具，拒绝权限时不执行，允许后真实计算 `6*7=42`，再次提交同一调用复用账本结果，实际执行总数为 1。模型事件由本地夹具提供，权限决定、handler 注册表和插件目录使用测试替身；执行管理器、Room/审计、CAS 账本及计算器为真实实现，Android Keystore 使用独立临时 JCE 密钥隔离。此证据不包含权限界面、真实密钥或模型供应商验收。
+- 修复记录：保留原工具历史/Responses 协议异常类型；Robolectric 首次 SQLite 加载被 JDK 文件系统 SPI 的 SSHD 安全 registrar 跨 classloader 错误遮蔽，测试配置统一 SSHD 的父加载器后真实 SQLite 集成通过。未替换数据库或降低断言。首次错误合并 Gradle 过滤导致测试范围扩大，已取消该次执行，最终使用逐任务过滤范围。
+- 协议边界：官方完整 SSE 示例的 `response.created` 从 0 开始，事件参考单例也存在从 1 开始的示例；Rust/Room/恢复 URL 统一允许首条原序号 0 或既有 1，之后严格连续，`-1` 仍仅表示尚未提交。不重编号、不修改 schema。集成夹具使用 0 起始且中间 delta 不携带额外 `response_id`，并阻塞真实 writer 验证提交前无可见输出；顶层错误的有序终态也必须先入 Room 才抛出失败。
+- 范围外检查：含依赖的严格 Clippy 报告既有核心 9 处 lint；JNI crate 的独立严格检查通过，没有为此批量改写核心。原生标识清单只适配新增 JNI 装载点和通用构建任务的两个精确库名配置，实际 APK 审计继续检查对应库和符号，不放宽无关架构边界。
+- 架构复核：最终检查仅剩既有番剧/设置改动的 4 项依赖错误（`KiyoriBangumiAccountSection` 两项、`AnimeMinePage` 与 `AnimeStoragePage` 各一项）；本轮 JNI 标识错误已消除，没有加入豁免或改写无关功能。新增失败集成用例曾因 `Config.NONE` 缺少产品本地化资源失败，测试仅隔离错误字符串格式后全部断言通过。
+- 最终构建：串行 `:app:assembleDebug --no-daemon --console=plain` 成功，3m 7s、240 项任务（27 执行、213 up-to-date）。实际 native Debug 包 `build/android/app/outputs/apk/debug/app-debug.apk` 为 `com.kiyori / 0.1.0 / 1`、591,314,709 字节，SHA-256 `e450b6a637634b7f088caa6270d5a9c08bc09274f4f8c35bf8c084570a454534`；导出旁车已刷新，来源为本节基线加未提交工作区，不能视为已形成候选提交。
+- 实包审计：独立 keystore 公共证书锚点 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e` 核验成功；71 个 native 库、AI 运行时 7 个 JNI 导出、搜索 JNI/DEX、单 signer/V2、ZIP/ELF 16 KB、唯一 C++ runtime 与动态符号闭合、两份辅助 APK 身份/签名/字节一致性全部通过。报告位于忽略的 `work/rust-refactor-final-apk-audit.json`，`deviceVerified=false`。
+- 现场边界：只读 `adb devices -l` 当前无连接目标；未通过 ADB 安装、启动或修改设备。用户反馈该 Debug APK 已在手机安装并使用无明显问题，但电脑端尚未取得设备日志或 UI 现场证据。
+- 2026-10-18 真实供应商探针：使用用户临时提供的 DeepSeek 凭据，仅在当前进程内请求 `https://api.deepseek.com/v1/models` 与 `/v1/responses`，未写入仓库、日志或专项记录。模型列表返回 HTTP 200（`deepseek-flash`、`deepseek-v4-pro`）；`deepseek-flash` 的 Responses 非流式请求返回 `completed` 与 `42`，SSE 请求返回 `response.created`、reasoning 增量、`function_call`（参数 `a=6,b=7`）和 `response.completed`；带原始 reasoning item、function call 与 `function_call_output=42` 的续答返回 HTTP 200 和最终 `42`。省略 reasoning replay 时服务端明确返回 HTTP 400，证明真实 DeepSeek thinking 工具回合必须回放 reasoning item；该探针证明供应商协议可用及当前回放合同有真实端点依据，不替代 Android UI、权限界面、Room 现场、Keystore、取消/重启和覆盖升级验收。凭据不在记录中保留。
+
 | 阶段 | 工作与影响范围 | 退出证据 | 当前状态 |
 | --- | --- | --- | --- |
 | R0 设计与环境 | 正式文档、toolchains、项目激活/预检；最新稳定组合 | 来源/版本/路径准确；原生基线、环境缺项与组合验证可复核 | `completed_local_scope` |
 | R1 基础链 | workspace、core/FFI、共享 Dart、Android module、Windows runner、构建入口 | 完整混合 APK，Windows 实际引擎/Rust 调用；Android 桥接现场单列 | `verification_pending_android`；本机构建/引擎通过 |
 | R2 原生能力探针 | 文件授权、共享 browser、可见 terminal、资源生命周期 | 人工与桥接/AI 操作同一真实实例；错误、取消、关闭与恢复 | `in_progress`；共享搜索、人工文本端口与平台测试通过，真实 AI 授权命令未接管 |
-| R3 首条完整流程 | AI/模型/会话/审计、工具授权、资源与执行账本 | 对话→授权→真实工具→可观察产物；旧数据导入与 unknown 恢复 | `in_progress`；Rust 请求编译/投影/提交确认及原 Kotlin 提交边界已验证，真实 HTTP/Room/工具账本未接管 |
+| R3 首条完整流程 | AI/模型/会话/审计、工具授权、资源与执行账本 | 对话→授权→真实工具→可观察产物；旧数据导入与 unknown 恢复 | `in_progress`；Android background HTTP→Rust→Room→原授权/工具账本本地集成通过，DeepSeek Responses 真实协议探针通过；Android 现场和旧数据验收仍 pending |
 | R4 逐领域接管 | 浏览器/下载、文件/终端、媒体/文档、知识、扩展、账号/自动化 | 每领域 parity、数据、性能、负路径和旧消费者接管 | `planned` |
 | R5 Android 主入口 | Flutter runner 接管 Manifest/后台/分享/深链等，移除过渡宿主 | 完整覆盖升级、原生适配归位、失效实现无活动引用 | `planned` |
 | R6 其余平台 | Apple/Linux 当日稳定工具准备、实际平台适配与分发 | 对应原生构建/运行、平台能力与限制明确 | `planned` |
@@ -169,9 +199,10 @@ R1 的基础探针不能打开或接管现有业务数据库。R2/R3 业务切�
 
 ## 后续接管与停止条件
 
-后续需用户新请求后选择一个完整领域：优先连接真实模型 HTTP、同 response 恢复和
-唯一 Room writer 的提交回执，覆盖写前/写后 unknown、取消、进程重启、重复确认和错误持久化；
-再接工具权限/CAS 执行账本，最后推进逐领域 UI parity 与 Android 主入口。
+2026-10-18 用户已恢复开发，并限定先跑通 Android AI→流→Room→工具链路。
+当前首要完成该接线的最终包、真实模型端点与 Android 现场验收；同 response 恢复、
+写前/写后 unknown、取消、进程重启、重复确认与错误持久化仍须按各自证据等级记录，
+不能以本地成功计算替代全部现场故障演练。后续再按用户范围推进逐领域 UI parity 与 Android 主入口。
 首个业务 owner 切换必须有数据恢复点、全部消费者与现场验收，不以内部身份页代替首页。
 旧持久化、JNI/AIDL 与 launcher 逐契约退出；Apple/Linux 等到对应宿主与准确工具准备后进入。
-本轮工程整理、双包审计与提交推送完成后关闭本轮 Goal，整体专项保持部分完成。
+此前工程整理、双包审计与提交推送轮次已经关闭；当前 Android 链路验收与整体专项分别记录状态。

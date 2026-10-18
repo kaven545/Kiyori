@@ -10,12 +10,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 与 Rust include_str! 消费同一份正式夹具；Robolectric 提供原 Android Base64 实现。 */
+/** Android 真实 JNI 与 Rust include_str! 消费同一份正式夹具，覆盖严格错误边界。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class ResponsesRequestSharedParityTest {
     @Test
-    fun originalAdapterMatchesSharedWireFixturesWithoutMutatingHistory() {
+    fun nativeAdapterMatchesAllSharedWireFixturesWithoutMutatingHistory() {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "toolchains.json").isFile }
         val fixtures = JSONObject(File(root, "tools/cross_platform/test/responses_request_parity.json").readText(Charsets.UTF_8))
@@ -23,7 +23,6 @@ class ResponsesRequestSharedParityTest {
         var checked = 0
         for (index in 0 until fixtures.length()) {
             val case = fixtures.getJSONObject(index)
-            if (!case.getBoolean("kotlin")) continue
             val source = case.getJSONObject("source")
             val original = source.toString()
             if (case.has("error")) {
@@ -38,7 +37,7 @@ class ResponsesRequestSharedParityTest {
             assertEquals("Source mutated: ${case.getString("name")}", original, source.toString())
             checked++
         }
-        assertEquals("Shared parity case coverage changed", 26, checked)
+        assertEquals("Shared parity case coverage changed", 29, checked)
     }
 
     @Test

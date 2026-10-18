@@ -96,7 +96,7 @@ impl CommittedResponsesStream {
         let sequence = parsed
             .get("sequence_number")
             .and_then(Value::as_u64)
-            .filter(|sequence| *sequence > 0 && *sequence <= i64::MAX as u64);
+            .filter(|sequence| *sequence <= i64::MAX as u64);
         let Some(sequence) = sequence else {
             self.abandon();
             return Err(CommitError::InvalidEvent);
@@ -244,11 +244,13 @@ impl CommittedResponsesStream {
         payload: &str,
         receipt: &EventCommitIdentity,
     ) -> Result<(), CommitError> {
-        let next = self
+        let ordered = self
             .committed
             .as_ref()
-            .map_or(1, |cursor| cursor.sequence_number + 1);
-        if receipt.sequence_number != next {
+            .map_or(receipt.sequence_number <= 1, |cursor| {
+                receipt.sequence_number == cursor.sequence_number + 1
+            });
+        if !ordered {
             self.abandon();
             return Err(CommitError::IdentityConflict);
         }
@@ -286,6 +288,35 @@ impl CommittedResponsesStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zero_and_legacy_origins_replay_the_exact_committed_cursor_without_renumbering() {
+        for origin in [0, 1] {
+            let created = serde_json::json!({"type":"response.created","sequence_number":origin,"response":{"id":"r"}}).to_string();
+            let mut original = CommittedResponsesStream::new("exec".into()).unwrap();
+            let receipt = original.prepare(&created).unwrap();
+            assert_eq!(receipt.sequence_number, origin);
+            original.confirm(&receipt, false).unwrap();
+            assert_eq!(original.committed_cursor().unwrap().sequence_number, origin);
+            let mut restored = CommittedResponsesStream::new("exec".into()).unwrap();
+            restored.replay_committed(&created, &receipt).unwrap();
+            let terminal = serde_json::json!({"type":"response.completed","sequence_number":origin+1,"response":{"id":"r","status":"completed","output":[]}}).to_string();
+            let receipt = restored.prepare(&terminal).unwrap();
+            assert!(
+                restored
+                    .confirm(&receipt, false)
+                    .unwrap()
+                    .unwrap()
+                    .completed_tools
+                    .is_some()
+            );
+            restored.finish().unwrap();
+        }
+        let mut gap = CommittedResponsesStream::new("exec".into()).unwrap();
+        assert!(
+            gap.prepare(r#"{"type":"response.created","sequence_number":2,"response":{"id":"r"}}"#)
+                .is_err()
+        );
+    }
     fn created() -> &'static str {
         r#"{"type":"response.created","sequence_number":1,"response":{"id":"r"}}"#
     }

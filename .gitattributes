@@ -27,3 +27,6 @@ tools/ffmpegkit_native_build/overlay/** -text !eol
 # Anime4K assets are hash-locked third-party source files. Preserve their
 # upstream whitespace exactly instead of rewriting bytes that MPV consumes.
 apps/android/src/main/assets/shaders/*.glsl -text !eol -whitespace
+
+# Protobuf geodata must retain its upstream bytes and must never be treated as text.
+apps/android/src/main/assets/network/geodata/*.dat binary

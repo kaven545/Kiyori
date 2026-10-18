@@ -1,0 +1,218 @@
+//! Android 真实请求复用共享协议核心；此薄适配不读取配置、密钥，不创建网络或数据库。
+use jni::JNIEnv;
+use jni::objects::{JClass, JString};
+use jni::sys::{JNI_FALSE, jboolean, jint, jstring};
+use kiyori_core::assistant::responses_execution::{
+    ResumeAction, SubmissionAction, classify_resume, classify_submission,
+};
+use kiyori_core::assistant::responses_request::compile_request;
+use serde_json::{Value, json};
+
+mod committed;
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_memory_KiyoriMemoryCore_planDocument(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        kiyori_core::memory::plan_document_json(source).map_err(str::to_owned)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_memory_KiyoriMemoryCore_projectGraph(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        kiyori_core::memory::graph_projection_json(source).map_err(str::to_owned)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_classifyCancellationReceipt(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        let input: Value =
+            serde_json::from_str(source).map_err(|_| "RESPONSES_CANCEL_INVALID_RECEIPT")?;
+        let confirmed = kiyori_core::assistant::responses_execution::cancellation_confirmed(
+            input["responseId"]
+                .as_str()
+                .ok_or("RESPONSES_CANCEL_INVALID_RECEIPT")?,
+            input["receipt"]
+                .as_str()
+                .ok_or("RESPONSES_CANCEL_INVALID_RECEIPT")?,
+        )
+        .map_err(|_| "RESPONSES_CANCEL_INVALID_RECEIPT")?;
+        Ok(json!({"confirmed":confirmed}).to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_coordinateToolInvocation(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        kiyori_core::assistant::tool_invocation::coordinate_json(source)
+            .map_err(|error| error.to_string())
+    })
+}
+
+/// Java UTF-16 与 modified UTF-8 严格转换，不把无效代理项替换后发送到供应商。
+/// panic 与协议失败都止于 JNI 边界；绝不返回部分请求或退回另一套编译器。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileRequest(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+    plain_reasoning_replay: jboolean,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        compile_request(source, plain_reasoning_replay != JNI_FALSE)
+            .map_err(|error| error.to_string())
+    })
+}
+
+fn run_json(
+    env: &mut JNIEnv,
+    source: JString,
+    operation: impl FnOnce(&str) -> Result<String, String>,
+) -> jstring {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+        || -> Result<String, String> {
+            let source = read_string(env, &source, 16 * 1024 * 1024)?;
+            if source.len() > 16 * 1024 * 1024 {
+                return Err("RESPONSES_REQUEST_LIMIT".into());
+            }
+            // 核心错误仅含稳定机器标识，不包含历史正文或凭据。
+            let json = operation(&source)?;
+            if json.len() > 16 * 1024 * 1024 {
+                return Err("RESPONSES_REQUEST_LIMIT".into());
+            }
+            Ok(json)
+        },
+    ));
+    match result {
+        Ok(Ok(json)) => env
+            .new_string(json)
+            .map(|value| value.into_raw())
+            .unwrap_or(std::ptr::null_mut()),
+        result => {
+            // JNI 自身已有 pending exception 时保留它，避免覆盖 OOM/非法参数。
+            if !env.exception_check().unwrap_or(true) {
+                let message = match result {
+                    Ok(Err(error)) => error,
+                    Err(_) => "RESPONSES_JNI_PANIC".into(),
+                    Ok(Ok(_)) => unreachable!(),
+                };
+                let _ = env.throw_new("java/lang/IllegalStateException", message);
+            }
+            std::ptr::null_mut()
+        }
+    }
+}
+
+fn read_string(env: &mut JNIEnv, source: &JString, max_units: i32) -> Result<String, String> {
+    // UTF-16 code units 是 UTF-8 字节数的下界；在复制整个请求前先拒绝超限输入。
+    let length = env
+        .call_method(source, "length", "()I", &[])
+        .and_then(|value| value.i())
+        .map_err(|_| "RESPONSES_JNI_INVALID_STRING")?;
+    if length > max_units {
+        return Err("RESPONSES_REQUEST_LIMIT".into());
+    }
+    let java = env
+        .get_string(source)
+        .map_err(|_| "RESPONSES_JNI_INVALID_STRING")?;
+    // jni 0.21 的 String::from(JavaStr) 在 CESU-8 解码失败时会 lossy 替换；协议正文和
+    // 执行身份都不允许这种静默变化。复用 jni 已锁定的 cesu8，显式拒绝孤立 UTF-16 代理项。
+    cesu8::from_java_cesu8(java.to_bytes())
+        .map(|value| value.into_owned())
+        .map_err(|_| "RESPONSES_JNI_INVALID_STRING".into())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileToolDiscovery(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+    enabled: jboolean,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        let tools: Value =
+            serde_json::from_str(source).map_err(|_| "RESPONSES_REQUEST_INVALID_FIELD")?;
+        let tools = tools.as_array().ok_or("RESPONSES_REQUEST_INVALID_FIELD")?;
+        let result = kiyori_core::assistant::tool_discovery::compile(tools, enabled != JNI_FALSE)
+            .map_err(|error| error.to_string())?;
+        Ok(json!({
+            "tools": result.tools,
+            "deferredFunctionCount": result.deferred_function_count,
+            "toolSearchAdded": result.tool_search_added,
+        })
+        .to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compilePromptCacheKey(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        let input: Value =
+            serde_json::from_str(source).map_err(|_| "RESPONSES_REQUEST_INVALID_FIELD")?;
+        let messages = input["messages"]
+            .as_array()
+            .ok_or("RESPONSES_REQUEST_INVALID_FIELD")?;
+        let namespace = input["namespace"]
+            .as_str()
+            .ok_or("RESPONSES_REQUEST_INVALID_FIELD")?;
+        let model = input["model"]
+            .as_str()
+            .ok_or("RESPONSES_REQUEST_INVALID_FIELD")?;
+        let tool_call = input["toolCall"]
+            .as_bool()
+            .ok_or("RESPONSES_REQUEST_INVALID_FIELD")?;
+        let tools = input.get("tools").filter(|value| !value.is_null());
+        let key =
+            kiyori_core::assistant::prompt_cache::key(messages, tools, namespace, model, tool_call)
+                .map_err(|error| error.to_string())?;
+        Ok(json!({"key": key}).to_string())
+    })
+}
+
+/// 固定 wire 编码：0=失败，1=允许原策略重试，2=POST unknown / GET 过期。
+/// 决策不执行重试；宿主仍持有 body 提交阶段、代理、退避与取消。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_classifyHttpFailure(
+    _env: JNIEnv,
+    _class: JClass,
+    status: jint,
+    resume: jboolean,
+) -> jint {
+    let Ok(status) = u16::try_from(status) else {
+        return 0;
+    };
+    if resume != JNI_FALSE {
+        match classify_resume(status) {
+            ResumeAction::Fail => 0,
+            ResumeAction::RetrySameResponse => 1,
+            ResumeAction::Expire => 2,
+        }
+    } else {
+        match classify_submission(status) {
+            SubmissionAction::Fail => 0,
+            SubmissionAction::RetryExplicitRejection => 1,
+            SubmissionAction::SubmissionUnknown => 2,
+        }
+    }
+}

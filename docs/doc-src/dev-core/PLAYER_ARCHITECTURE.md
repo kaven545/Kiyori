@@ -1,5 +1,10 @@
 # 播放器架构
 
+全屏画面横向滑动将临时目标投影到底栏进度与时间，不提前 seek；正常松手立即提交并同时隐藏控制层、反馈及常驻进度线。取消、多指接管、锁定或换片清除预览而不提交。
+弹幕使用逐帧媒体时钟，正常播放只以至多 5% 的速度变化消化采样误差；迟到快照、暂停和缓冲不向后重置绘制位置，明确 seek 和新加载才能重定位。播放快照停更一秒时冻结。
+长按加速、精确定位、章节进度和进度条缩略图默认开启；已有用户显式设置保留。缩略图仍受同一 demuxer 缓存和本地安全提取条件限制。
+哔哩画质选择由请求提供实际可用选项及解析闭包，`PlayerSession` 串行替换当前加载：解析期间继续旧视频，提交时取最新位置并保留暂停、倍速、队列、弹幕与 Surface。切换仍受网络和解码首帧耗时影响，无可见停顿须现场验收。
+
 Kiyori 只有一套播放器运行时。全屏、Browser 悬浮、外部视频、设置、媒体候选与下载动作都调用既有所有者，不创建第二个 Browser、播放器内核或下载数据库。
 
 听视频沿用当前加载，只关闭视频输出并交接到现有音乐页，字幕按原时钟投影；内部协议、临时队列
@@ -35,7 +40,8 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 在线选集的内存解析回调由 PlayerSession 在切集时执行，关闭、新播放与运行时异常按代际取消。
 详情见[哔哩番剧](../contracts/bilibili_bangumi.md)。
 
-独立单线程 thumbnail executor 仅对非网络媒体直接调用 `grabThumbnailFast`。网络视频只有同一 demuxer 已证明 `FULL_VIDEO / COMPLETE` 后，才通过 `dump-cache` 导出小片段到 `cacheDir/player-seek-preview`，把本地片段交给提取器；普通 HTTP(S) URL 不开启无请求头的独立连接。
+独立单线程 thumbnail executor 对本地文件或 SAF 复制句柄使用 `MediaMetadataRetriever.OPTION_CLOSEST` 提取目标帧，并限制输出大小；设备不支持的解码明确返回失败，不静默换提取器。网络视频按唯一 demuxer 的实际 `seekable-ranges` 核对目标，部分缓存也可通过 `dump-cache` 导出小片段到 `cacheDir/player-seek-preview`，不另开远程连接。
+片段起点先用 mpv 缓存关键帧探针对齐，避免把请求起点误作重基起点；探针临时禁用 AB 循环并在 `finally` 恢复全部属性，保留播放位置。主进程使用 100ms 分桶、有界图片缓存、单个 IPC 与最新目标合并；拖动首次立即请求，正常超时/不可用明确结束加载。片段仅在实际解码前准备，解码后释放。
 
 最多保留一个活动提取和一个最新 pending，每秒两个位置桶，AIDL 返回最大 320px Bitmap。过期、活动、关闭及异常退出残留都按规范私有目录清理。
 

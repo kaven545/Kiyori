@@ -3,6 +3,8 @@ package com.kiyori.feature.anime
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -38,9 +40,9 @@ import com.kiyori.ui.components.KiyoriSearchField
 }
 
 @Composable internal fun AnimeToggleRow(title: String,description: String,checked: Boolean,onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().toggleable(checked,role = Role.Switch,onValueChange = onChange).padding(vertical = 4.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) { Text(title,style = MaterialTheme.typography.bodyMedium)
             if(description.isNotBlank()) Text(description,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Switch(checked,onChange)
+        Switch(checked,null)
     }
 }

@@ -134,7 +134,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
                     items(related,key = { "related:${it.id}" }) { item ->
                         Surface(onClick = { onRelated(item) },modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.surfaceContainerLow) {
                             Row(Modifier.padding(8.dp),horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(item.cover,item.name,Modifier.width(64.dp).height(92.dp).clip(RoundedCornerShape(10.dp)),contentScale = ContentScale.Crop)
+                                AsyncImage(animeDisplayImage(item.cover),item.name,Modifier.width(64.dp).height(92.dp).clip(RoundedCornerShape(10.dp)),contentScale = ContentScale.Crop)
                                 Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(item.name,style = MaterialTheme.typography.titleSmall,fontWeight = FontWeight.SemiBold)
                                     Text(item.date,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -174,13 +174,13 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
 @Composable private fun AnimeDetailHeader(subject: AnimeSubject,status: String?,onCollect: (String) -> Unit) {
     Box(Modifier.fillMaxWidth()) {
         if(subject.cover.isNotBlank()) {
-            AsyncImage(subject.cover,null,Modifier.matchParentSize().blur(30.dp),contentScale = ContentScale.Crop,alpha = .35f)
+            AsyncImage(animeDisplayImage(subject.cover),null,Modifier.matchParentSize().blur(30.dp),contentScale = ContentScale.Crop,alpha = .35f)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface.copy(alpha = .5f),MaterialTheme.colorScheme.surface))))
         }
         Column(Modifier.fillMaxWidth().padding(start = 16.dp,end = 16.dp,top = 16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(subject.name,style = MaterialTheme.typography.headlineSmall,fontWeight = FontWeight.SemiBold)
             Layout(content = {
-                AsyncImage(subject.cover,"${subject.name}封面",Modifier.clip(RoundedCornerShape(14.dp)),contentScale = ContentScale.Crop)
+                AsyncImage(animeDisplayImage(subject.cover),"${subject.name}封面",Modifier.clip(RoundedCornerShape(14.dp)),contentScale = ContentScale.Crop)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if(subject.originalName.isNotBlank() && subject.originalName != subject.name) Text(subject.originalName,style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("放送开始",style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -240,7 +240,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
 @Composable private fun AnimePersonRow(item: AnimeInformationItem,clickable: Boolean,onClick: () -> Unit) {
     Surface(onClick = onClick,enabled = clickable && item.id > 0,modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 6.dp),shape = RoundedCornerShape(14.dp),color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.padding(12.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if(item.image.isNotBlank()) AsyncImage(item.image,null,Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),contentScale = ContentScale.Crop)
+            if(item.image.isNotBlank()) AsyncImage(animeDisplayImage(item.image),null,Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),contentScale = ContentScale.Crop)
             else Icon(Icons.Outlined.PersonOutline,null,Modifier.size(40.dp),tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.title,style = MaterialTheme.typography.titleSmall)

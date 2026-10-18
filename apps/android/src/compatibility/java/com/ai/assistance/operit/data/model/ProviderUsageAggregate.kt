@@ -38,6 +38,8 @@ data class ProviderUsageAggregate(
     val providerCacheWriteTokens: Long = 0L,
     val providerOutputTokens: Long = 0L,
     val providerReasoningTokens: Long = 0L,
+    val providerReasoningMetricRequestCount: Int = 0,
+    val providerCacheWriteMetricRequestCount: Int = 0,
 ) {
     init {
         require(requestCount >= 0) { "requestCount must not be negative" }
@@ -68,6 +70,8 @@ data class ProviderUsageAggregate(
         require(providerReasoningTokens >= 0L) {
             "providerReasoningTokens must not be negative"
         }
+        require(providerReasoningMetricRequestCount in 0..providerUsageRequestCount)
+        require(providerCacheWriteMetricRequestCount in 0..providerUsageRequestCount)
         require(providerCacheMetricPromptTokens <= providerTotalInputTokens) {
             "providerCacheMetricPromptTokens must be within providerTotalInputTokens"
         }
@@ -157,6 +161,10 @@ data class ProviderUsageAggregate(
                     providerReasoningTokens,
                     other.providerReasoningTokens,
                 ),
+            providerReasoningMetricRequestCount = saturatedProviderUsageIntSum(
+                providerReasoningMetricRequestCount, other.providerReasoningMetricRequestCount),
+            providerCacheWriteMetricRequestCount = saturatedProviderUsageIntSum(
+                providerCacheWriteMetricRequestCount, other.providerCacheWriteMetricRequestCount),
         )
     }
 }

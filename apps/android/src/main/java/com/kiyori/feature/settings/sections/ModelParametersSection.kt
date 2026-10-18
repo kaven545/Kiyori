@@ -400,6 +400,15 @@ fun ModelParametersSection(
                     exit = shrinkVertically() + fadeOut()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (com.ai.assistance.operit.data.model.getModelList(config.modelName).any {
+                            it == "gpt-6.1-sol" || it == "gpt-6-astra"
+                        }) {
+                        Text(
+                            text = stringResource(R.string.settings_gpt_required_reasoning),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     // 参数描述
                     Text(
                         text = stringResource(R.string.parameters_description),

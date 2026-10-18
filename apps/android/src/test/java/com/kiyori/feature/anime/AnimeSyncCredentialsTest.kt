@@ -44,6 +44,30 @@ class AnimeSyncCredentialsTest {
         assertTrue(disk.isFile)
     }
 
+    @Test fun independentAccountAndDavUpdatesDoNotLoseEachOthersFields() {
+        val root = temporary.newFolder()
+        val first = AnimeSyncCredentials(context(root)) { key }
+        val second = AnimeSyncCredentials(context(root)) { key }
+        first.write(JSONObject().put("marker","preserved"))
+        val started = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+        val writers = listOf("accountSetting","davSetting").mapIndexed { index,field -> Thread {
+            started.countDown()
+            try {
+                check(release.await(5,TimeUnit.SECONDS))
+                (if(index == 0) first else second).update { it.put(field,index) }
+            } catch(e: Throwable) { failure.compareAndSet(null,e) }
+        } }
+        writers.forEach(Thread::start)
+        assertTrue(started.await(5,TimeUnit.SECONDS)); release.countDown()
+        writers.forEach { it.join(5000); assertFalse(it.isAlive) }
+        assertNull(failure.get())
+        val saved = first.read()
+        assertEquals("preserved",saved.getString("marker"))
+        assertEquals(0,saved.getInt("accountSetting")); assertEquals(1,saved.getInt("davSetting"))
+    }
+
     @Test fun malformedEnvelopeRemainsAvailableForRecovery() {
         val root = temporary.newFolder()
         val disk = File(root, "anime/sync-secrets.bin")

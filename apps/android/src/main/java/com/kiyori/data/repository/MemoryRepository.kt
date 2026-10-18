@@ -32,6 +32,7 @@ import com.kiyori.capability.ai.memory.MemoryGraphNode
 import com.kiyori.capability.ai.memory.MemoryGraphNodeType
 import com.kiyori.data.audit.ConversationAuditRedactor
 import com.kiyori.data.preferences.MemorySearchSettingsPreferences
+import com.kiyori.platform.memory.KiyoriMemoryCore
 import com.kiyori.platform.services.CloudEmbeddingService
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.platform.util.TextSegmenter
@@ -901,6 +902,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             existingImport()?.let { return@withContext it }
             addMemoryToIndexInternal(documentMemory)
             store.runInTx {
+                requireUniqueTitle(documentMemory)
                 memoryBox.put(documentMemory)
                 chunks.forEach { it.memory.target = documentMemory }
                 chunkBox.put(chunks)
@@ -918,16 +920,32 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
     // --- Memory CRUD Operations ---
 
+    /** 必须在事实提交的同一事务调用；网络等待前的预检不能阻止两个并发创建。 */
+    private fun requireUniqueTitle(memory: Memory) {
+        if (memory.archived || isFolderPlaceholderMemory(memory)) return
+        memoryBox.query(Memory_.title.equal(memory.title, QueryBuilder.StringOrder.CASE_SENSITIVE))
+            .build().use { query ->
+                query.find().firstOrNull { existing ->
+                    existing.id != memory.id && !existing.archived &&
+                        normalizeStoredFolderPath(existing.folderPath) == normalizeStoredFolderPath(memory.folderPath) &&
+                        MemoryLibraryPolicy.kind(existing) == MemoryLibraryPolicy.kind(memory)
+                }?.let { existing ->
+                    throw IllegalArgumentException("同目录已存在同名条目（uuid: ${existing.uuid}），请更新已有条目或更换标题。")
+                }
+            }
+    }
+
     /**
      * Creates or updates a memory, automatically generating its embedding.
      * @param memory The memory object to be saved.
      * @return The ID of the saved memory.
      */
     suspend fun saveMemory(memory: Memory): Long = withContext(Dispatchers.IO){
+        val expectedUpdatedAt = memory.updatedAt.time
         val cloudConfig = searchSettingsPreferences.loadCloudEmbedding()
         val previousDimension = memory.id.takeIf { it > 0L }
             ?.let { existingId -> memoryBox.get(existingId)?.embedding?.vector?.size }
-        memory.title = ConversationAuditRedactor.redactText(memory.title).value
+        memory.title = ConversationAuditRedactor.redactText(memory.title.trim()).value
         memory.content = ConversationAuditRedactor.redactText(memory.content).value
         memory.source = ConversationAuditRedactor.redactText(memory.source).value
         memory.folderPath?.let(::validateFolderPath)
@@ -939,11 +957,17 @@ class MemoryRepository(private val context: Context, profileId: String) {
             memory.embedding = generateEmbedding(textForEmbedding, cloudConfig)
         }
         markEmbedding(memory, cloudConfig)
-        memory.updatedAt = Date()
+        memory.updatedAt = Date(maxOf(System.currentTimeMillis(), expectedUpdatedAt + 1))
         synchronized(indexLock) {
             // 缓存失效先于事实提交：磁盘错误不能让已保存条目表现为失败并诱发重复创建。
             addMemoryToIndexInternal(memory, previousDimension = previousDimension)
-            memoryBox.put(memory)
+            store.callInTx(java.util.concurrent.Callable {
+                if (memory.id != 0L) check(memoryBox.get(memory.id)?.updatedAt?.time == expectedUpdatedAt) {
+                    "条目已被其他操作修改，请刷新后重试"
+                }
+                requireUniqueTitle(memory)
+                memoryBox.put(memory)
+            })
         }
     }
 
@@ -1078,6 +1102,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val sourceMemory = link.source.target
 
         link.type = type
+        require(weight.isFinite() && weight in 0f..1f) { "关系权重必须是 0 到 1 的有限数值" }
         link.weight = weight
         link.description = description
         linkBox.put(link)
@@ -1582,53 +1607,30 @@ class MemoryRepository(private val context: Context, profileId: String) {
             com.kiyori.platform.util.AppLogger.d("MemoryRepo", "--- Semantic Search Completed ---")
         }
 
-        // 4. Graph-based expansion: Boost scores of connected memories based on edge weights
-        // Take top-scoring memories as "seed nodes" and propagate scores through edges
-        val topMemoriesForExpansion = if (effectiveEdgeWeight > 0.0) {
-            scores.entries.sortedByDescending { it.value }.take(10)
-        } else {
-            emptyList()
-        }
-
-        var edgesTraversed = 0
-        val graphPropagationWeight = effectiveEdgeWeight
-        val basePropagationScore = 0.03 * effectiveEdgeWeight // Give a minimum score boost for any connection
-
-        topMemoriesForExpansion.forEach { (sourceId, _) ->
-            val sourceMemory = memoriesToSearch.find { it.id == sourceId } ?: return@forEach
-            val sourceScore = scores[sourceId] ?: 0.0
-            
-            // 重置关系缓存以获取最新连接
-            sourceMemory.links.reset()
-            sourceMemory.backlinks.reset()
-            
-            // Propagate score through outgoing links
-            sourceMemory.links.forEach { link ->
-                val targetMemory = link.target.target
-                if (targetMemory != null && memoriesToSearch.any { it.id == targetMemory.id }) {
-                    // 边权重越高，传播的分数越多
-                    val propagatedScore = (sourceScore * link.weight * graphPropagationWeight) + basePropagationScore
-                    scores[targetMemory.id] = scores.getOrDefault(targetMemory.id, 0.0) + propagatedScore
-                    getScoreParts(targetMemory.id).edgeScore += propagatedScore
-                    edgesTraversed++
+        // Rust 冻结种子分数并限定目标范围；主库只按种子读取关系，避免全图扫描。
+        val scopedById = memoriesToSearch.associateBy { it.id }
+        val seedProjection = KiyoriMemoryCore.graph(scopedById.keys, scores, emptyList(), effectiveEdgeWeight)
+        val graphEdges = buildList {
+            seedProjection.seedIds.forEach { sourceId ->
+                ensureActive()
+                val source = scopedById.getValue(sourceId)
+                source.links.reset()
+                source.backlinks.reset()
+                source.links.forEach { link ->
+                    if (link.target.targetId in scopedById) add(KiyoriMemoryCore.Edge(sourceId, link.target.targetId, link.weight.toDouble()))
                 }
-            }
-            
-            // Propagate score through incoming links (backlinks)
-            sourceMemory.backlinks.forEach { link ->
-                val targetMemory = link.source.target
-                if (targetMemory != null && memoriesToSearch.any { it.id == targetMemory.id }) {
-                    // 边权重越高，传播的分数越多
-                    val propagatedScore = (sourceScore * link.weight * graphPropagationWeight) + basePropagationScore
-                    scores[targetMemory.id] = scores.getOrDefault(targetMemory.id, 0.0) + propagatedScore
-                    getScoreParts(targetMemory.id).edgeScore += propagatedScore
-                    edgesTraversed++
+                source.backlinks.forEach { link ->
+                    if (link.source.targetId in scopedById) add(KiyoriMemoryCore.Edge(sourceId, link.source.targetId, link.weight.toDouble()))
                 }
             }
         }
-        if (edgesTraversed > 0) {
-            com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Graph expansion: ${edgesTraversed} edges traversed")
+        val projection = if (graphEdges.isEmpty()) seedProjection else
+            KiyoriMemoryCore.graph(scopedById.keys, scores, graphEdges, effectiveEdgeWeight)
+        projection.boosts.forEach { boost ->
+            scores[boost.id] = scores.getOrDefault(boost.id, 0.0) + boost.score
+            getScoreParts(boost.id).edgeScore += boost.score
         }
+        val edgesTraversed = projection.traversed
 
         // 5. Fuse results using RRF and return sorted list
         if (scores.isEmpty()) {
@@ -1647,14 +1649,17 @@ class MemoryRepository(private val context: Context, profileId: String) {
             )
         }
 
-        // 添加相关性阈值过滤，避免返回不相关的记忆
+        // 网络等待期间发生的移动、归档或编辑不能把旧范围结果重新发布到界面/Agent。
+        ensureActive()
+        val scoredMemoryMap = memoryBox.get(scores.keys.toList()).filterNotNull()
+            .filter { current -> scopedById[current.id]?.updatedAt?.time == current.updatedAt.time &&
+                scopedById[current.id]?.archived == current.archived &&
+                scopedById[current.id]?.folderPath == current.folderPath }
+            .associateBy { it.id }
+        scores.keys.retainAll(scoredMemoryMap.keys)
         val filteredScores = scores.entries.filter { it.value >= effectiveRelevanceThreshold }
-
-        com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Final results: ${filteredScores.size}/${scores.size} above threshold")
-
-        // 只显示前3个结果的分数
-        val sortedScoresForLogging = scores.entries.sortedByDescending { it.value }
-        val scoredMemoryMap = memoryBox.get(scores.keys.toList()).filterNotNull().associateBy { it.id }
+        val sortedScoresForLogging = scores.entries.sortedWith(
+            compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key })
         sortedScoresForLogging.take(3).forEach { (id, score) ->
             val memory = scoredMemoryMap[id] ?: memoriesToSearch.find { it.id == id }
             if (memory != null) {
@@ -1662,7 +1667,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             }
         }
 
-        val candidateRows = sortedScoresForLogging.map { (memoryId, totalScore) ->
+        val candidateRows = sortedScoresForLogging.filter { it.key in scoredMemoryMap }.map { (memoryId, totalScore) ->
             val memory = scoredMemoryMap[memoryId]
             val parts = scorePartsByMemoryId[memoryId] ?: SearchScoreParts()
             MemorySearchDebugCandidate(
@@ -1692,7 +1697,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             scoredCount = scores.size,
             passedThresholdCount = filteredScores.size,
             candidates = candidateRows,
-            finalResultIds = filteredScores.sortedByDescending { it.value }.map { it.key }
+            finalResultIds = filteredScores.filter { it.key in scoredMemoryMap }.sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key }).map { it.key }
         )
 
         if (filteredScores.isEmpty()) {
@@ -1703,10 +1708,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
             )
         }
 
-        val sortedMemoryIds = filteredScores.sortedByDescending { it.value }.map { it.key }
+        val sortedMemoryIds = filteredScores.filter { it.key in scoredMemoryMap }.sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key }).map { it.key }
 
         // Fetch the sorted entities from the database
-        val sortedMemories = memoryBox.get(sortedMemoryIds).filterNotNull()
+        val sortedMemories = sortedMemoryIds.mapNotNull(scoredMemoryMap::get)
 
         // 7. Semantic Deduplication
         // deduplicateBySemantics(sortedMemories)
@@ -2469,6 +2474,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         if (titleChanged || nextFolder != normalizeStoredFolderPath(draft.folderPath)) {
             findMemoriesByTitle(newTitle.trim()).firstOrNull { existing ->
                 existing.id != draft.id && !existing.archived &&
+                    MemoryLibraryPolicy.kind(existing) == newLibraryKind &&
                     normalizeStoredFolderPath(existing.folderPath) == nextFolder
             }?.let { existing ->
                 throw IllegalArgumentException("同目录已存在同名条目（uuid: ${existing.uuid}），请换一个标题或目录。")
@@ -2480,7 +2486,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         // 更新记忆属性
         draft.apply {
-            title = ConversationAuditRedactor.redactText(newTitle).value
+            title = ConversationAuditRedactor.redactText(newTitle.trim()).value
             content = ConversationAuditRedactor.redactText(newContent).value
             contentType = newContentType
             source = ConversationAuditRedactor.redactText(newSource).value
@@ -2522,6 +2528,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             if (needsReEmbedding) addMemoryToIndexInternal(draft, previousDimension = previousDimension)
             store.runInTx {
                 check(memoryBox.get(draft.id)?.updatedAt?.time == expectedUpdatedAt) { "条目已被其他操作修改，请刷新后重试" }
+                requireUniqueTitle(draft)
                 memoryBox.put(draft)
             }
         }
@@ -2545,6 +2552,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
         // 追加必须基于库里的最新正文。沿用调用方手里的快照会在两次续写之间丢掉先写入的那条，
         // 而追加本身没有“覆盖”语义，重新读取不会掩盖任何冲突。
         val current = requireNotNull(memoryBox.get(memory.id)) { "日记已被删除" }
+        require(MemoryLibraryPolicy.kind(current) == MemoryLibraryPolicy.DIARY) { "只有日记可以续写" }
+        require(!current.archived) { "已归档的日记需要先恢复才能续写" }
         updateMemory(
             memory = current,
             newTitle = current.title,

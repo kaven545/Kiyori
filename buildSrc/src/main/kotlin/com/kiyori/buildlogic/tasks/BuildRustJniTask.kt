@@ -3,11 +3,13 @@ package com.kiyori.buildlogic.tasks
 import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.LocalState
 import org.gradle.api.tasks.OutputDirectory
@@ -19,7 +21,7 @@ import org.gradle.work.DisableCachingByDefault
 @DisableCachingByDefault(
     because = "The output is built by the machine-local Rust and Android NDK toolchains."
 )
-abstract class BuildNativeRipgrepTask @Inject constructor(
+abstract class BuildRustJniTask @Inject constructor(
     private val execOperations: ExecOperations,
 ) : DefaultTask() {
     @get:InputFile
@@ -38,13 +40,12 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val cargoToolchainFile: RegularFileProperty
 
-    @get:InputFile
+    @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val searchManifestFile: RegularFileProperty
+    abstract val dependencyInputs: ConfigurableFileCollection
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val searchSourceDirectory: DirectoryProperty
+    @get:Input
+    abstract val libraryName: Property<String>
 
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -74,6 +75,8 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
     @TaskAction
     fun build() {
         val target = rustTarget.get()
+        val library = libraryName.get()
+        check(library.matches(Regex("[a-z][a-z0-9_]*"))) { "Invalid Rust JNI library name" }
         val apiLevel = androidApiLevel.get()
         val osName = System.getProperty("os.name").lowercase()
         val hostTag =
@@ -81,7 +84,7 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
                 osName.contains("windows") -> "windows-x86_64"
                 osName.contains("linux") -> "linux-x86_64"
                 osName.contains("mac") || osName.contains("darwin") -> "darwin-x86_64"
-                else -> error("Unsupported native ripgrep build host: $osName")
+                else -> error("Unsupported Rust JNI build host: $osName")
             }
         val linkerName =
             "aarch64-linux-android${apiLevel}-clang" +
@@ -91,7 +94,7 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
                 .resolve("toolchains/llvm/prebuilt/$hostTag/bin/$linkerName")
                 .canonicalFile
         check(linker.isFile) {
-            "Android linker for native ripgrep was not found: $linker"
+            "Android linker for $library was not found: $linker"
         }
 
         val cargoTargetRoot = cargoTargetDirectory.get().asFile
@@ -117,19 +120,19 @@ abstract class BuildNativeRipgrepTask @Inject constructor(
         }.assertNormalExitValue()
 
         val builtLibrary =
-            cargoTargetRoot.resolve("$target/release/libkiyori_search_jni.so")
+            cargoTargetRoot.resolve("$target/release/lib$library.so")
         check(builtLibrary.isFile && builtLibrary.length() > 0L) {
-            "Cargo did not produce native ripgrep: $builtLibrary"
+            "Cargo did not produce $library: $builtLibrary"
         }
 
         val generatedRoot = outputDirectory.get().asFile
         check(!generatedRoot.exists() || generatedRoot.deleteRecursively()) {
-            "Unable to clear generated native ripgrep directory: $generatedRoot"
+            "Unable to clear generated Rust JNI directory: $generatedRoot"
         }
         val abiDirectory = generatedRoot.resolve("arm64-v8a")
         check(abiDirectory.mkdirs() || abiDirectory.isDirectory) {
-            "Unable to create generated native ripgrep ABI directory: $abiDirectory"
+            "Unable to create generated Rust JNI ABI directory: $abiDirectory"
         }
-        builtLibrary.copyTo(abiDirectory.resolve("libkiyori_search_jni.so"), overwrite = true)
+        builtLibrary.copyTo(abiDirectory.resolve("lib$library.so"), overwrite = true)
     }
 }

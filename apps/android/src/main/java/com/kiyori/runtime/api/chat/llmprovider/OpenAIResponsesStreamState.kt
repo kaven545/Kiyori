@@ -158,7 +158,7 @@ internal class OpenAIResponsesExecutionState private constructor(
     ) {
         val expectedSequence =
             ProviderExecutionEntity.expectedNextSequence(lastAppliedSequence)
-        if (event.sequenceNumber != expectedSequence) {
+        if (!ProviderExecutionEntity.acceptsNextSequence(lastAppliedSequence, event.sequenceNumber)) {
             throw OpenAIResponsesProtocolException(
                 "Responses event sequence gap: expected $expectedSequence, " +
                     "received ${event.sequenceNumber}"
@@ -290,6 +290,7 @@ internal class OpenAIResponsesExecutionState private constructor(
 
             "response.failed",
             "response.error",
+            "error",
             -> {
                 status = ProviderExecutionStatus.FAILED
                 terminalEventType = eventType

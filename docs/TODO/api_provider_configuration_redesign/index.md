@@ -1,5 +1,204 @@
 # 模型与 API 供应商及协议重构
 
+## 2026-10-13 用量统计、思考档位与连续对话验证
+
+状态：`local_complete / verification_pending`。起点 `main / 2f22694958a542b13713e2b1a784ea5484af2733`；
+承接工作区已有模型、统计、播放器等未提交修改，仅补齐本次 AI 范围，不提交推送。
+
+目标与阶段：
+
+1. 核对协议 usage、请求档位、单请求/工具 hop、消息/模型累计及缓存覆盖率的唯一所有者。
+2. 修复同一请求分段 usage 丢字段与异常缓存指标，确保请求间隔离、思考不重复计入输出。
+3. 以合成稳定前缀验证授权端点的 Chat Completions / Responses、各档位与连续历史；
+   不支持、真实零、未报告与未知提交分别记录，不自动换协议、模型或重放 POST。
+4. 定向协议/状态/持久化回归、Rust 协议一致性检查、文档检查与串行 Debug APK。
+
+范围：复用现有 Provider、`ProviderUsageSnapshot`、聚合、消息持久化和统计投影；
+增加 Room 24→25 的两个默认未知覆盖字段，闭合既有消息/变体/聊天及归档映射；
+不改变原有数值、代理 owner、产品版本或其他产品领域。凭据只驻留测试进程，
+报告仅保存端点别名、协议/模型/档位、数值和脱敏状态；不发送用户对话或源码。
+风险与回滚：网关返回字段或能力可能与官方不同，只报告实测；仅撤销本轮精确补丁。
+Android 网络、设置切换、取消与进程恢复现场仍需单独验收。
+
+本轮实现：
+
+- OpenAI 单请求按字段合并累计 usage，下一请求隔离；空细分不遮蔽另一协议形状的字段，
+  无效终态不保留先前命中，真实输出后不再把工具 XML 计入本地输出估算。
+- Gemini 同样保留一个请求的原始累计字段，先到缓存或 thoughts 不被后到的输入/
+  candidates 覆盖；真实输出之后的文本不再追加估算，无效新输入不沿用旧报告。
+- 失败 Responses 终态先保留供应商 usage，再传播异常；不自动重放已提交请求。
+- 缓存读取、写入、未缓存输入互斥；写入字段独立报告，不推断读取为零。
+  Anthropic/Gemini/插件的异常细分不污染旧接口命中数；兼容 prompt 总数不被放大。
+- 推理与缓存写入的覆盖数贯通消息、变体、聊天、模型 DataStore、Parcel 与 JSON 归档；
+  新明确零可恢复，旧零值保持未知。Room 24→25 六条 ALTER 只追加默认 0 字段。
+- DeepSeek Chat/Responses/Anthropic 共用五档映射，Chat 关闭思考时去掉旧 effort，
+  不读取无关程度设置。统计工具数据投影位于 data/model，避免兼容层反向依赖 feature UI。
+
+测试说明：真实流式矩阵调用 Kiyori OpenAI Provider，以固定合成指令和连续历史覆盖关闭/
+五档及每档两轮；失败回合不追加历史、不重放同一 POST。探针读取静默 60 秒、整次 90 秒，
+不同于应用普通 GPT 读取静默 180 秒；探针超时只能证明本次等待界限，不能宣称应用同样超时。
+GPT 6.1 关闭思考在本地明确拒绝。官方 DeepSeek 使用用户确认的 `deepseek-flash`；
+Sekiro 使用模型列表核实的 `deepseek-v4.1-flash`。独立原生 HTTP 验证与 Provider 流式验证分开。
+JVM Android Context 字符串及 Base64 必须用真实语义的测试实现，旧测试宿主的空值错误
+不能被报告为供应商或 Android 产品故障；最终矩阵单独保留证据。
+
+2026-10-13 完整矩阵：108 次真实流式请求全部完成，6 个 GPT 关闭思考组合在本地拒绝，
+没有发送非法 `none`。每个 GPT 档位两轮、每个 DeepSeek 关闭/档位两轮；成功返回的字段
+逐项对照原始 usage，hop 消费一次且累计不重复。缓存率为本次合成样本的 token 加权值：
+
+| 端点 / 模型 | Chat 完成 | Responses 完成 | 缓存字段覆盖 Chat / Responses | 读取率 Chat / Responses |
+| --- | --- | --- | --- | --- |
+| pipio.io / gpt-6.1-sol | 10/10 | 10/10 | 2/10 · 10/10 | 90.49% · 0.00% |
+| ai-pixel.online / gpt-6.1-sol | 10/10 | 10/10 | 7/10 · 10/10 | 75.44% · 29.85% |
+| sekirocloud.shop / gpt-6.1-sol | 10/10 | 10/10 | 5/10 · 10/10 | 77.56% · 71.05% |
+| sekirocloud.shop / deepseek-v4.1-flash | 12/12 | 12/12 | 12/12 · 12/12 | 68.41% · 71.22% |
+| api.deepseek.com / deepseek-flash | 12/12 | 12/12 | 12/12 · 12/12 | 94.66% · 94.94% |
+
+以上矩阵验证 usage 口径，未注入应用自动生成的缓存路由键；路由键由生产编译器单独补测。
+不能把覆盖 2/10 的 Chat 比率解释为全部请求比率，也不能承诺这些数值适用于用户现场。
+思考覆盖同样保留差异：官方 Chat 10/12、Responses 12/12；Sekiro DeepSeek Chat 12/12、
+Responses 0/12。真实未报告不按思考正文长度反推。独立官方 Anthropic HTTP 12/12 完成，
+缓存读取 30976 / 输入 48496（63.87%）；无推理 token 细分。Sekiro 的 `/v1/messages`
+六个档位首轮均为 403 `This group does not allow /v1/messages dispatch`，未绕过权限。
+
+早期新合成会话遇到 ai-pixel HTTP 200 内 `Our servers are currently overloaded`，
+Sekiro GPT Chat 遇到探针 SocketTimeout；不自动补发，不能保证供应商持续可用。
+早期未配置 JVM Base64 的 Responses 伪错误已隔离，不能计为产品或服务商故障。
+最终矩阵与汇总位于 `build/reports/ai-usage/20261013-final-live.jsonl`、
+`20261013-final-summary.json`；全部 572 个定向 JVM 测试通过，0 失败/错误/跳过，
+套件摘要另存 `20261013-full-suite-summary.json`。Rust usage 7 测试通过；
+Room 实际六条迁移 SQL 的定向回归及宿主 SQLite 行保留/默认未知验证通过。
+架构 `m03 --require-main`、正式准备与文档 574 文件检查通过；设备层保持待验证。
+
+生产 `buildPromptCacheKey` 路由补测：三个 GPT Responses 各 low 两轮，6/6 完成，
+第二轮 pipio 3456/3667（94.25%）、ai-pixel 2816/3678（76.56%）、Sekiro 6912/8047
+（85.90%）缓存读取；原始字段与 Provider 统计一致。不是受控 A/B 因果实验，也不保证远端
+命中率；证据 `20261013-cache-route.jsonl`。补测及缓存/异常终态回归 17 个测试通过。
+收尾 Gemini 分段输入/缓存/思考、迟到文本与无效终态回归及相关原生协议检查 40 个测试通过，
+0 失败；`20261013-native-final-suite-summary.json` 保留最终结果。不再次运行付费矩阵。
+
+默认配置收尾：官方预设 Chat/Responses/Anthropic 的新配置统一采用已实测的
+`deepseek-flash`，修正此前中转专有名称写入官方预设导致的新配置 400；不修改已保存模型
+或端点。Sekiro 仍使用目录给出的 `deepseek-v4.1-flash`，不自动替换其名称。
+默认配置、跨协议思考与分段 usage 收尾回归 16 个测试通过，0 失败/错误/跳过；
+结果保留于 `20261013-defaults-final-suite-summary.json`。上述补测有重叠，不累加为独立测试数。
+
+最终串行 `gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（2 分 23 秒）。
+APK：`build/android/app/outputs/apk/debug/app-debug.apk`，601654369 字节，2026-10-13
+13:06:55（Asia/Shanghai）；实际身份 `com.kiyori / 0.1.0 / 1`，native 模式，45 个 dex。
+ZIP 完整性无坏条目、v2 签名验证通过；生产导出器同步 `.sha256` 与 `build-info.json`，
+包括辅助 APK 的实际身份核对。SHA-256：
+`e9ad517d155a098639476ef3ebb6c3f6c0238c0ea1817f85e829a8a8fa4d6eeb`。
+最终差异空白检查通过，工作区变更文本及本轮报告未发现密钥形状；测试进程结束，
+临时凭据引用清除。HEAD 与 origin/main 跟踪 ref 均未改变，不提交推送、不操作设备。
+手机代理链路、真实设置切换/停止/聊天切换、进程恢复与 Room 覆盖升级保持
+`verification_pending`；Gemini/其他未提供账号的原生供应商只具备本地协议回归证据。
+
+## 2026-10-12 对话稳定性与统计全链排查
+
+状态：`local_complete / verification_pending`；承接本页上一节的 46 个未提交变更，保持同一 main/HEAD。
+用户更正附件为 AI 审计；浏览器附件不作为本次证据。原诊断与凭据不复制到仓库。
+
+已观察：成功首轮 0.312 秒完成上传，13.056 秒收到响应头，服务商报告 5202 输入、缓存 0。
+第二轮 TLS 握手关闭，六次提交前 attempt 和 31 秒指数退避；第三轮请求体已发后用户停止，
+不能通过重复 POST 判定远端结果。成功请求走 HTTP 代理；失败握手的代理/地址族未保留。
+
+已实现：
+
+1. 真实合成流式重复前缀测时，区分服务商缓存零、排队等待与客户端丢统计。
+2. 按已验证供应商边界处理连接复用，限制提交前 TLS 失败重试等待，保持未知提交单次提交。
+3. 补齐失败/取消 hop 的用量闭合与最近请求耗时，统计覆盖率包含未报告请求；
+   消息详情与脚注采用服务商来源，避免把本地公共前缀估算当作供应商缓存。
+4. 保留握手失败阶段、代理类型及地址族；提示原因与阶段，日志只含脱敏元数据。
+5. 定向故障注入、统计投影和既有模型/压缩回归；文档及串行 Debug APK。
+
+范围边界：不切换端点/模型、不关闭 TLS 验证、不绕过应用代理、不重发未知提交；
+DeepSeek 已有 fresh HTTP/1.1 现场合同保持。仅本轮差异可回滚；Android 代理现场单列待验证。
+
+本轮合成真实测试（2026-10-12，固定 developer 前缀、同一缓存路由键、两轮不同 user 输入，
+low 流式 Responses；仅合成数据，失败不重放）：
+
+| 端点 | 轮次与响应头耗时 | 服务商报告缓存 | 已确认边界 |
+| --- | --- | --- | --- |
+| pipio.io | 200 completed；5.944 秒 / 18.708 秒 | 0/7224；7040/7224，97.45% | 高缓存读取仍可能等待首包；应用不保证服务商排队时间 |
+| ai-pixel.online | 200 completed；7.981 秒 / 9.385 秒 | 两轮均 0/7235 | 相同前缀和路由键不保证中转命中 |
+| sekirocloud.shop | 首轮传输失败 | 未报告 | 结果未知，不执行第二轮或自动重放 |
+
+实现补充：普通 GPT Responses 使用连接池与 HTTP/2、HTTP/1.1 协商，读取静默超时为 180 秒；
+TLS 关闭仅重试一次，证书/主机身份错误不重试。实际路由选择继续由原代理 owner 负责。
+失败/取消在 finally 闭合 Provider hop，模型累计请求数与供应商报告覆盖率在同一事务写入；
+普通非成功回合另存聊天累计但不触发 Completed，历史删除/截断取消不重新保存聊天。
+不按 Socket closed 字符串吞掉真实失败；消息详情和脚注不再把旧本地缓存估算当作供应商缓存。
+明确报告零值、未报告和本地估算分别展示。
+
+本轮验证：10 个定向 JVM 套件共 65 测试通过，0 失败、0 错误；真实 Provider 重复 TLS
+故障注入只尝试两次；GPT 连续请求连接序号 0/1，DeepSeek 仍为 0/0；未知提交禁止重放继续通过。
+文档检查 574 文件、0 问题，差异空白检查通过，60 个最终变更文件未发现凭据形状。
+密钥仅驻留合成测试进程内存，测试内核已重置；本轮临时检查脚本已删除。
+最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功；APK 为
+`build/android/app/outputs/apk/debug/app-debug.apk`，589807052 字节，2026-10-12 15:11:24
+（Asia/Shanghai），`com.kiyori / 0.1.0 / 1`。ZIP 完整性检查无坏条目，45 个 dex。
+SHA-256：`e70f1e00e6b618a518529f15fd1dcafe44771f7057e81dd994d3a728af061049`。
+未安装或操作设备、不提交推送。
+手机代理链路、失败/取消面板更新、重启后的累计恢复与连续工具轮次保持 `verification_pending`。
+
+## 2026-10-12 上下文设置、自动压缩与 GPT 6.1 Sol
+
+状态：`local_complete / verification_pending`，实现、定向真实 API、回归与 Debug APK 已完成；
+Android 设置交互、取消、聊天切换与长会话连续压缩现场待验收。起点
+`main / 2f22694958a542b13713e2b1a784ea5484af2733`，工作区干净。
+用户授权本地实现和指定中转的合成真实测试，不提交推送、不操作设备。
+
+目标与计划：
+
+1. 新配置上下文默认 272K、最大 1050K；消息数触发默认关闭，保留已有显式设置。
+2. 总结可选比例或绝对 Token 阈值，绝对阈值默认输入 240K，默认仍采用既有 70% 比例。
+   沿用原单位 `1K = 1024 Token`，不静默迁移既有窗口单位；阈值必须为正数且小于上下文预算。
+3. 移除 Android/WebChat Max 开关及工具声明，旧开启配置转换为显式长窗口；外部旧字段保持
+   可读 false，尝试开启明确失败。保留模型思考档位 `max`。
+4. DeepSeek 默认 `deepseek-v4.1-flash`，OpenAI 默认 `gpt-6.1-sol` 和 Responses；不覆盖既有模型或协议。
+5. GPT 6.1 Sol 五档为 `low / medium / high / xhigh / max`，不支持 `none`；原生工具需 Responses。
+   不将本机 Codex 的 `ultra / persistent` 编排配置当作供应商 API 参数，不导入本机凭据或端点。
+6. 自动压缩成功提交并重算窗口后才发送冻结的输入、附件和回复引用；失败明确停止，
+   取消不续发，不把阈值临时加 0.5。多轮历史保留最近一轮完整问答；摘要改为去重任务检查点。
+   原始历史、范围 digest、路由、工具闭合与写锁验证继续由原 owner 保证。
+7. 定向 JVM、Rust usage、WebChat 类型检查、文档和串行 Debug APK；现场验收单列。
+
+风险与回滚：仅本轮精确差异可撤销，不修改用户数据库，不调用 `/responses/compact` 或自动切换协议。
+目前使用 Kiyori 既有摘要事务，不宣称复制 Codex 的加密 compaction item。
+1050K 是配置上限，实际中转容量未通过百万 Token 请求测试；估算不等于服务端精确计数。
+官方 GPT 6.1 Sol 的 272K 价格边界采用十进制 Token，不能把既有 K 单位直接视为价格保证。
+
+真实合成测试（2026-10-12，无凭据落盘、无请求自动重发）：
+
+| 端点/模型 | 已观察结果 | 边界 |
+| --- | --- | --- |
+| pipio.io / gpt-6.1-sol | Responses low、max、high 流式 completed；固定前缀第二轮缓存 8960/9122，约 98.22%；max 请求推理 20/输出 27 | 未验证大窗口容量与 Android 网络现场 |
+| ai-pixel.online / gpt-6.1-sol | Responses low completed；固定前缀一次缓存 8960/9129，约 98.15% | 另一轮固定前缀请求超时，结果未知，不重发 |
+| sekirocloud.shop / gpt-6.1-sol | high 流式 completed，缓存 3840/4394，约 87.39% | 首次非流式请求超时，不重发 |
+| sekirocloud.shop / deepseek-v4.1-flash | 模型目录含目标；Chat 200，输入 500、缓存 256、输出 1 | 旧名 deepseek-flash 返回 model_not_found；一次目录请求发生传输错误 |
+
+发现并修复：空 `prompt_tokens_details` 会遮挡 Responses 的 `input_tokens_details`；Kotlin 与 Rust
+按输入总数字段选择对应 details。用量统计继续区分缓存未报告与真实零，读取/写入/普通输入不重复相加。
+保存总结开关或阈值现在保留自定义规则与绝对阈值，审计记录压缩模式及阈值。
+
+本轮验证（2026-10-12）：
+
+- JVM：10 个定向套件共 66 测试通过，覆盖模型默认值/旧 Max、五档思考、协议约束、
+  真实 Provider 的 SSE 用量接收、缓存来源、阈值边界与压缩事务；最终发送状态调整后，
+  `MessageProcessingDelegateTest / ConversationCompactionContractTest / AutoCompactionThresholdTest`
+  三个套件共 28 测试再次通过（含重复回归），0 失败、0 错误。
+- `cargo test -p kiyori_core assistant::usage --locked`：6 通过。
+- WebChat `typecheck / build / sync:android-assets` 通过；最终 APK 内 7 个 WebChat 文件
+  与本轮 dist 逐字节一致。压缩等待期间新草稿、附件和回复引用不会被清理覆盖；
+  规则读取失败明确阻断压缩；取消在续发前再次检查。
+- 文档检查：574 文件、0 问题；`git diff --check` 通过。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 最终成功；标准 APK 为
+  `build/android/app/outputs/apk/debug/app-debug.apk`，589804656 字节，`0.1.0 / 1`；SHA-256：
+  `85d646dd0dbc37259f8f9bde62b0bf44c480b440e74acd1641bc362454a0a3a2`。
+- 本轮 46 个变更/新增文件的凭据形状检查无命中；测试只发送合成内容，未保存 API 密钥。
+  `main` 与起点 HEAD 保持不变，没有提交推送，未操作 Android 设备。
+
 ## 2026-09-17 Responses 工具事务与回答保存修复
 
 状态：`local_complete / verification_pending`。起点

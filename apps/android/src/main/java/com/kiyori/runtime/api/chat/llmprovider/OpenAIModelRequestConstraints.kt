@@ -6,12 +6,12 @@ import org.json.JSONObject
 /** 已核实的模型限制在提交前处理；不切换模型、协议或用户思考意图。 */
 internal object OpenAIModelRequestConstraints {
     fun apply(request: JSONObject, profile: ModelCapabilityProfile) {
-        if (profile.modelFamily != "gpt-6-astra") return
+        if (profile.modelFamily !in setOf("gpt-6-astra", "gpt-6.1-sol")) return
         val responses = profile.reasoningWireFormat == ReasoningWireFormat.RESPONSES
         require(responses || request.optJSONArray("tools").let { it == null || it.length() == 0 }) {
-            "gpt-6-astra 的原生工具调用需要 OpenAI Responses 协议；请在模型配置中选择 Responses。"
+            "${profile.modelFamily} 的原生工具调用需要 OpenAI Responses 协议；请在模型配置中选择 Responses。"
         }
-        // 旧配置的采样参数在 Astra 没有定义；按模型合同移除，不能发送后再重试。
+        // 这两类模型没有定义旧采样参数；按模型合同移除，不能发送后再重试。
         listOf("temperature", "top_p", "top_logprobs", "logprobs").forEach(request::remove)
         if (!responses && request.has("max_tokens")) {
             if (!request.has("max_completion_tokens")) {

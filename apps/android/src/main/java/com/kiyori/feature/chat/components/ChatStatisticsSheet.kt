@@ -149,12 +149,12 @@ private fun ChatStatisticsSheet(
         stringResource(R.string.chat_stats_output_label) to if (recent) reportedTokens(speed?.outputTokens) else tokens(usage.providerOutputTokens, hasUsage),
         stringResource(R.string.chat_stats_total_label) to tokens(usage.providerTotalTokens, hasUsage),
         stringResource(R.string.chat_stats_reasoning_label) to if (recent) reportedTokens(speed?.reasoningTokens)
-            else tokens(usage.providerReasoningTokens, usage.providerReasoningTokens > 0),
+            else tokens(usage.providerReasoningTokens, usage.providerReasoningMetricRequestCount > 0 || usage.providerReasoningTokens > 0),
     )
     val cacheRows = listOf(
         stringResource(R.string.chat_stats_cache_read_label) to tokens(usage.providerCacheReadTokens, hasCache),
         stringResource(R.string.chat_stats_cache_write_label) to if (recent) reportedTokens(speed?.cacheWriteTokens)
-            else tokens(usage.providerCacheWriteTokens, usage.providerCacheWriteTokens > 0),
+            else tokens(usage.providerCacheWriteTokens, usage.providerCacheWriteMetricRequestCount > 0 || usage.providerCacheWriteTokens > 0),
         stringResource(R.string.chat_stats_uncached_label) to tokens(usage.providerUncachedInputTokens, hasUsage),
         stringResource(R.string.chat_stats_cache_rate_label) to
             (ChatStatisticsFormatter.formatCacheHitRate(usage.cacheHitRate) ?: unavailable),
@@ -170,6 +170,10 @@ private fun ChatStatisticsSheet(
         stringResource(R.string.chat_stats_cache_coverage_label) to ChatStatisticsFormatter.formatCoverage(
             usage.providerCacheMetricRequestCount, usage.providerUsageRequestCount,
         ),
+        (stringResource(R.string.chat_stats_reasoning_label) + " · " + stringResource(R.string.chat_stats_usage_coverage_label)) to
+            ChatStatisticsFormatter.formatCoverage(usage.providerReasoningMetricRequestCount, usage.providerUsageRequestCount),
+        (stringResource(R.string.chat_stats_cache_write_label) + " · " + stringResource(R.string.chat_stats_usage_coverage_label)) to
+            ChatStatisticsFormatter.formatCoverage(usage.providerCacheWriteMetricRequestCount, usage.providerUsageRequestCount),
     )
     val usageNote = stringResource(R.string.chat_stats_usage_note)
     val coverageNote = stringResource(R.string.chat_stats_coverage_note)

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
+import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
@@ -152,6 +153,12 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     var summaryCustomRulesInput by remember(currentConfig?.id) {
         mutableStateOf(currentConfig?.summaryCustomRules.orEmpty())
     }
+    var useAbsoluteSummaryThreshold by remember(currentConfig?.id) { mutableStateOf(currentConfig?.summaryTriggerMode == SummaryTriggerMode.TOKENS) }
+    var summaryTokenLimitInput by remember(currentConfig?.id) { mutableStateOf(formatFloatValue(currentConfig?.summaryTokenLimit)) }
+    LaunchedEffect(currentConfig?.id, currentConfig?.summaryTriggerMode, currentConfig?.summaryTokenLimit) {
+        useAbsoluteSummaryThreshold = currentConfig?.summaryTriggerMode == SummaryTriggerMode.TOKENS
+        summaryTokenLimitInput = formatFloatValue(currentConfig?.summaryTokenLimit)
+    }
     var summaryError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(currentConfig?.id, currentConfig?.contextLength) {
@@ -183,6 +190,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     val errorSaveFailed = stringResource(id = R.string.model_config_error_save_failed)
     val errorSummaryThresholdRange =
         stringResource(id = R.string.model_config_error_summary_threshold_range)
+    val errorAbsoluteThresholdRange = stringResource(R.string.settings_summary_token_limit_error)
     val errorValidMessageCount = stringResource(id = R.string.model_config_error_valid_message_count)
 
     var showResetHistoryDialog by remember { mutableStateOf(false) }
@@ -200,7 +208,9 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                 enableSummary,
                 summaryTokenThresholdInput,
                 enableSummaryByMessageCount,
-                summaryMessageCountThresholdInput
+                summaryMessageCountThresholdInput,
+                useAbsoluteSummaryThreshold,
+                summaryTokenLimitInput
             )
         },
         modelConfigManager = modelConfigManager,
@@ -208,6 +218,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
         errorValidMaxContextLength = errorValidMaxContextLength,
         errorSaveFailed = errorSaveFailed,
         errorSummaryThresholdRange = errorSummaryThresholdRange,
+        errorAbsoluteThresholdRange = errorAbsoluteThresholdRange,
         errorValidMessageCount = errorValidMessageCount,
         onContextErrorChange = { contextError = it },
         onSummaryErrorChange = { summaryError = it }
@@ -276,6 +287,10 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                     contextError = contextError,
                     enableSummary = enableSummary,
                     onEnableSummaryChange = { enableSummary = it },
+                    useAbsoluteSummaryThreshold = useAbsoluteSummaryThreshold,
+                    onUseAbsoluteSummaryThresholdChange = { useAbsoluteSummaryThreshold = it },
+                    summaryTokenLimitInput = summaryTokenLimitInput,
+                    onSummaryTokenLimitInputChange = { summaryTokenLimitInput = it },
                     summaryTokenThresholdInput = summaryTokenThresholdInput,
                     onSummaryTokenThresholdInputChange = {
                         summaryTokenThresholdInput = it
@@ -369,6 +384,7 @@ private fun ContextSummaryAutoSaveEffects(
     errorValidMaxContextLength: String,
     errorSaveFailed: String,
     errorSummaryThresholdRange: String,
+    errorAbsoluteThresholdRange: String,
     errorValidMessageCount: String,
     onContextErrorChange: (String?) -> Unit,
     onSummaryErrorChange: (String?) -> Unit
@@ -385,9 +401,9 @@ private fun ContextSummaryAutoSaveEffects(
                 val contextValue = contextText.toFloatOrNull()
                 val maxValue = maxText.toFloatOrNull()
                 when {
-                    contextValue == null || contextValue <= 0f ->
+                    contextValue == null || !contextValue.isFinite() || contextValue <= 0f ->
                         onContextErrorChange(errorValidContextLength)
-                    maxValue == null || maxValue <= 0f ->
+                    maxValue == null || !maxValue.isFinite() || maxValue < contextValue ->
                         onContextErrorChange(errorValidMaxContextLength)
                     else -> {
                         val current = latestConfig ?: return@collectLatest
@@ -401,7 +417,7 @@ private fun ContextSummaryAutoSaveEffects(
                                 configId = current.id,
                                 contextLength = contextValue,
                                 maxContextLength = maxValue,
-                                enableMaxContextMode = current.enableMaxContextMode
+                                enableMaxContextMode = false
                             )
                             onContextErrorChange(null)
                         } catch (e: Exception) {
@@ -431,6 +447,8 @@ private fun ContextSummaryAutoSaveEffects(
                 val summaryTokenThresholdInput = it[1] as String
                 val enableSummaryByMessageCount = it[2] as Boolean
                 val summaryMessageCountThresholdInput = it[3] as String
+                val useAbsoluteSummaryThreshold = it[4] as Boolean
+                val summaryTokenLimitInput = it[5] as String
 
                 if (!enableSummary) {
                     if (current.enableSummary) {
@@ -455,10 +473,13 @@ private fun ContextSummaryAutoSaveEffects(
                     return@collectLatest
                 }
 
-                val threshold = summaryTokenThresholdInput.toFloatOrNull()
+                val threshold = if (useAbsoluteSummaryThreshold) current.summaryTokenThreshold else summaryTokenThresholdInput.toFloatOrNull()
+                val tokenLimit = if (useAbsoluteSummaryThreshold) summaryTokenLimitInput.toFloatOrNull() else current.summaryTokenLimit
+                val triggerMode = if (useAbsoluteSummaryThreshold) SummaryTriggerMode.TOKENS else SummaryTriggerMode.RATIO
                 val messageCount = summaryMessageCountThresholdInput.toIntOrNull()
                 when {
-                    threshold == null || threshold <= 0f || threshold >= 1f ->
+                    useAbsoluteSummaryThreshold && (tokenLimit == null || !tokenLimit.isFinite() || tokenLimit <= 0f || tokenLimit >= minOf(current.contextLength, current.maxContextLength)) -> onSummaryErrorChange(errorAbsoluteThresholdRange)
+                    !useAbsoluteSummaryThreshold && (threshold == null || !threshold.isFinite() || threshold <= 0f || threshold >= 1f) ->
                         onSummaryErrorChange(errorSummaryThresholdRange)
                     enableSummaryByMessageCount && (messageCount == null || messageCount <= 0) ->
                         onSummaryErrorChange(errorValidMessageCount)
@@ -472,6 +493,8 @@ private fun ContextSummaryAutoSaveEffects(
                         val isNoOp =
                             current.enableSummary == enableSummary &&
                                 current.summaryTokenThreshold == threshold &&
+                                current.summaryTriggerMode == triggerMode &&
+                                current.summaryTokenLimit == tokenLimit &&
                                 current.enableSummaryByMessageCount == enableSummaryByMessageCount &&
                                 current.summaryMessageCountThreshold == nextMessageCount
                         if (isNoOp) {
@@ -482,7 +505,9 @@ private fun ContextSummaryAutoSaveEffects(
                             modelConfigManager.updateSummarySettings(
                                 configId = current.id,
                                 enableSummary = enableSummary,
-                                summaryTokenThreshold = threshold,
+                                summaryTokenThreshold = threshold ?: current.summaryTokenThreshold,
+                                summaryTriggerMode = triggerMode,
+                                summaryTokenLimit = tokenLimit,
                                 enableSummaryByMessageCount = enableSummaryByMessageCount,
                                 summaryMessageCountThreshold = nextMessageCount
                             )
@@ -598,6 +623,10 @@ private fun RenderContextSummaryConfigSections(
     enableSummary: Boolean,
     onEnableSummaryChange: (Boolean) -> Unit,
     summaryTokenThresholdInput: String,
+    useAbsoluteSummaryThreshold: Boolean,
+    onUseAbsoluteSummaryThresholdChange: (Boolean) -> Unit,
+    summaryTokenLimitInput: String,
+    onSummaryTokenLimitInputChange: (String) -> Unit,
     onSummaryTokenThresholdInputChange: (String) -> Unit,
     enableSummaryByMessageCount: Boolean,
     onEnableSummaryByMessageCountChange: (Boolean) -> Unit,
@@ -658,13 +687,31 @@ private fun RenderContextSummaryConfigSections(
         onCheckedChange = onEnableSummaryChange,
         backgroundColor = componentBackgroundColor
     )
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_summary_absolute),
+        subtitle = stringResource(R.string.settings_summary_absolute_desc),
+        checked = useAbsoluteSummaryThreshold,
+        onCheckedChange = onUseAbsoluteSummaryThresholdChange,
+        enabled = enableSummary,
+        backgroundColor = componentBackgroundColor,
+    )
+    SettingsInputField(
+        title = stringResource(R.string.settings_summary_token_limit),
+        subtitle = stringResource(R.string.settings_summary_token_limit_desc),
+        value = summaryTokenLimitInput,
+        onValueChange = onSummaryTokenLimitInputChange,
+        enabled = enableSummary && useAbsoluteSummaryThreshold,
+        backgroundColor = componentBackgroundColor,
+        allowDecimal = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
     SettingsInputField(
         title = stringResource(id = R.string.settings_summary_threshold),
         subtitle = stringResource(id = R.string.settings_summary_threshold_subtitle),
         value = summaryTokenThresholdInput,
         onValueChange = onSummaryTokenThresholdInputChange,
         backgroundColor = componentBackgroundColor,
-        enabled = enableSummary,
+        enabled = enableSummary && !useAbsoluteSummaryThreshold,
         allowDecimal = true,
         keyboardOptions =
             KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)

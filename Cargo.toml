@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/kiyori_core", "crates/kiyori_ffi", "crates/kiyori_search", "crates/kiyori_search_jni"]
+members = ["crates/kiyori_core", "crates/kiyori_ffi", "crates/kiyori_search", "crates/kiyori_search_jni", "crates/kiyori_runtime_jni"]
 resolver = "3"
 
 [workspace.package]

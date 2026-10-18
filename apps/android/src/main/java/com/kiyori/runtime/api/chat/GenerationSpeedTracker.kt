@@ -72,9 +72,9 @@ internal class GenerationSpeedTracker(
     }
 
     @Synchronized
-    fun complete(usage: ProviderUsageSnapshot): GenerationSpeed? =
+    fun complete(usage: ProviderUsageSnapshot, successful: Boolean = true): GenerationSpeed? =
         if (invalid) null else {
-            val measured = sample(if (usage.outputTokensReported && usage.source != ProviderUsageSource.UNAVAILABLE) usage.outputTokens else 0,
+            val measured = sample(if (successful && usage.outputTokensReported && usage.source != ProviderUsageSource.UNAVAILABLE) usage.outputTokens else 0,
                 estimated = usage.source != ProviderUsageSource.PROVIDER)
                 ?: GenerationSpeed(null, usage.source != ProviderUsageSource.PROVIDER)
             measured.copy(

@@ -1,6 +1,6 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
-
+import com.kiyori.platform.ai.KiyoriResponsesCore
 
 /**
  * Background Responses 在取得 response ID 前后具有不同的重试安全边界。
@@ -23,20 +23,18 @@ internal object OpenAIResponsesHttpFailurePolicy {
     }
 
     fun classifySubmission(statusCode: Int): SubmissionAction =
-        when {
-            statusCode == 429 -> SubmissionAction.RETRY_EXPLICIT_REJECTION
-            statusCode == 408 || statusCode == 409 || statusCode in 500..599 ->
-                SubmissionAction.SUBMISSION_UNKNOWN
-            else -> SubmissionAction.FAIL
+        when (KiyoriResponsesCore.classifyHttpFailure(statusCode, resume = false)) {
+            0 -> SubmissionAction.FAIL
+            1 -> SubmissionAction.RETRY_EXPLICIT_REJECTION
+            2 -> SubmissionAction.SUBMISSION_UNKNOWN
+            else -> error("RESPONSES_JNI_HTTP_POLICY_INVALID")
         }
 
     fun classifyResume(statusCode: Int): ResumeAction =
-        when {
-            statusCode == 404 || statusCode == 410 -> ResumeAction.EXPIRE
-            statusCode == 408 ||
-                statusCode == 409 ||
-                statusCode == 429 ||
-                statusCode in 500..599 -> ResumeAction.RETRY_SAME_RESPONSE
-            else -> ResumeAction.FAIL
+        when (KiyoriResponsesCore.classifyHttpFailure(statusCode, resume = true)) {
+            0 -> ResumeAction.FAIL
+            1 -> ResumeAction.RETRY_SAME_RESPONSE
+            2 -> ResumeAction.EXPIRE
+            else -> error("RESPONSES_JNI_HTTP_POLICY_INVALID")
         }
 }

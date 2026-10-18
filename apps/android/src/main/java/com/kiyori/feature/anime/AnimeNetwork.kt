@@ -17,6 +17,7 @@ import kotlin.coroutines.resumeWithException
 internal class AnimeNetwork(
     private val client: OkHttpClient = OkHttpClient.Builder().applyKiyoriNetworkProxy(KiyoriNetworkModule.APP_SERVICES)
         .retryOnConnectionFailure(false).callTimeout(25, TimeUnit.SECONDS).build(),
+    private val bangumiAccess: () -> AnimeBangumiAccess = { AnimeBangumiAccess.DIRECT },
 ) {
     /** 解析出的地址必须返回媒体正文，不能把站点错误页或仅有后缀的失败请求当成可播放。 */
     suspend fun verifyMedia(url: String,headers: Map<String,String>): String? = suspendCancellableCoroutine { continuation ->
@@ -48,7 +49,9 @@ internal class AnimeNetwork(
         })
     }
     suspend fun request(spec: AnimeRuleRequest): String {
-        val request = Request.Builder().url(animeUrl(spec.url)).header("User-Agent", ANIME_USER_AGENT)
+        val credentialed = animeBangumiHasCredentials(spec.headers)
+        val request = Request.Builder().url(animeBangumiUrl(animeUrl(spec.url).toHttpUrl(), bangumiAccess(), credentialed))
+            .header("User-Agent", ANIME_USER_AGENT)
         spec.headers.forEach { (k,v) -> request.header(k,v) }
         if(spec.method != "GET") {
             val body = if(spec.bodyType == "form") FormBody.Builder().apply {
@@ -77,7 +80,14 @@ internal class AnimeNetwork(
                     val source = body.source()
                     require(!source.request(8L * 1024 * 1024 + 1)) { "响应超过 8 MB 限制" }
                     // 尊重站点 charset；GBK 规则网站不能按 UTF-8 破坏条目名称。
-                    source.readByteArray().toString(body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
+                    source.readByteArray().toString(body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8).also { text ->
+                        if (request.url.host == "api.bgmapi.com" && text.trimStart().startsWith('{')) {
+                            val result = JSONObject(text)
+                            check(result.optInt("code") == 0 && (result.isNull("error") || result.opt("error") == false)) {
+                                "Bangumi 镜像返回接口错误，请重试或在存储设置中选择原站直连"
+                            }
+                        }
+                    }
                 } }
                 if(continuation.isActive) result.fold({ continuation.resume(it) }, { continuation.resumeWithException(it) })
             }
@@ -116,6 +126,11 @@ internal class AnimeNetwork(
         return AnimeSearchPage(raw.map { AnimeSubject.parse(it.getJSONObject("subject")) },total,if(raw.isEmpty()) total else offset + raw.size)
     }
     suspend fun calendar(): Map<Int,List<AnimeSubject>> {
+        if (bangumiAccess() == AnimeBangumiAccess.MIRROR) {
+            val days = JSONArray(get("https://api.bgmapi.com/calendar")).animeObjects()
+            return (1..7).associateWith { day -> days.firstOrNull { it.optJSONObject("weekday")?.optInt("id") == day }
+                ?.optJSONArray("items").animeObjects().map { AnimeSubject.parse(it).copy(weekday = day) } }
+        }
         val json = JSONObject(get("https://next.bgm.tv/p1/calendar"))
         return (1..7).associateWith { day -> json.optJSONArray(day.toString()).animeObjects()
             .map { AnimeSubject.parse(it.getJSONObject("subject")).copy(weekday = day) } }

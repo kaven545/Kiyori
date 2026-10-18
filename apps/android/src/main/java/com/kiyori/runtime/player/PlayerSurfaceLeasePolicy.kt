@@ -270,6 +270,11 @@ internal fun beginFullscreenToFloatingTransfer(
     )
 }
 
+/** attach/detach ACK 前不能替换 pendingTarget，否则在途原生 Surface 会失去唯一租约身份。 */
+internal fun canRequestPlayerFloatingTransfer(state: PlayerSurfaceLeaseState): Boolean =
+    state.nativeState != PlayerNativeSurfaceState.ATTACHING &&
+        state.nativeState != PlayerNativeSurfaceState.DETACHING
+
 internal fun requestFullscreenActivityFinish(
     state: PlayerSurfaceLeaseState,
 ): PlayerSurfaceLeaseState {

@@ -1371,8 +1371,6 @@
     <string name="theme_statusbar_hidden">Ocultar barra de estado</string>
     <string name="theme_statusbar_hidden_desc">Al activarlo, la barra de estado se ocultará por completo, obteniendo más espacio de visualización</string>
     <string name="microphone_permission_denied">No se ha obtenido el permiso de micrófono, no se puede activar la función de ventana flotante</string>
-    <string name="max_mode_title">Modo Max</string>
-    <string name="max_mode_info">El Modo Max (modo de contexto超大) usará una ventana de contexto de %2$sk al activarse, y volverá a %1$sk al desactivarse. Puede personalizar estos valores en la configuración.</string>
     <string name="ui_automation_in_progress">Ejecutando tarea de interfaz...</string>
     <string name="reset_successful">Restablecimiento exitoso</string>
     <string name="reset_default_character">Restablecer tarjeta de personaje predeterminada</string>
@@ -3207,7 +3205,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
 
     <string name="show_message_timing_stats">Mostrar estadísticas de tiempo de mensajes</string>
     <string name="show_message_timing_stats_description">Mostrar el tiempo del primer paquete y el tiempo de generación en la parte inferior de los mensajes de IA</string>
-    <string name="chat_message_token_stats_compact">token: %1$d ↑ %3$d (caché: %2$d) ↓ %4$d</string>
+    <string name="chat_message_token_stats_compact">token: %1$s ↑ %3$s (caché: %2$s) ↓ %4$s</string>
     <string name="chat_message_timing_stats_compact">tiempo: %1$s (primer %2$s generar %3$s)</string>
     <string name="global_user_name">Nombre de usuario global</string>
     <string name="system_display_settings">Configuración de pantalla del sistema</string>
@@ -4600,6 +4598,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="openai_error_api_request_failed_with_status">Error en la solicitud a la API. Código de estado: %1$d. Mensaje de error: %2$s</string>
     <string name="openai_error_response_failed">Error al obtener la respuesta de la IA: %1$s</string>
     <string name="openai_error_connection_timeout">Tiempo de espera agotado o conexión interrumpida. Reintentos: %1$d. Detalles: %2$s</string>
+    <string name="openai_error_tls_connection_failed">Falló el enlace TLS o la verificación de identidad tras %1$d reintentos. Revisa la ruta de red, el proxy y la conexión del proveedor.</string>
     <string name="openai_error_response_empty">La respuesta de la API está vacía.</string>
     <string name="openai_error_stream_output_empty">La solicitud del modelo terminó antes de recibir una salida visible.\nCódigo de diagnóstico: %1$s\nExporta el registro de diagnóstico.</string>
     <string name="openai_error_parse_response_failed">Error al analizar la respuesta: %1$s</string>
@@ -6078,7 +6077,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_stats_output_label">Salida acumulada</string>
     <string name="chat_stats_total_label">Tokens totales</string>
     <string name="chat_stats_reasoning_label">Detalle de razonamiento (si existe)</string>
-    <string name="chat_stats_usage_note">Solo incluye el uso del proveedor ya registrado; el turno activo se añade después. Total = entrada + salida. El razonamiento está incluido en la salida; si no se informa el detalle, se registra como 0.</string>
+    <string name="chat_stats_usage_note">Solo incluye solicitudes registradas con informes completos de entrada y salida; el turno activo se añade después. Total = entrada + salida; el razonamiento forma parte de la salida. El razonamiento y las escrituras de caché distinguen cero informado de datos no disponibles y conservan la cobertura. Los registros antiguos sin cobertura siguen siendo desconocidos.</string>
     <string name="chat_stats_cache_section">Caché de instrucciones</string>
     <string name="chat_stats_cache_read_label">Lectura de caché</string>
     <string name="chat_stats_cache_write_label">Escritura de caché</string>
@@ -6361,4 +6360,11 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="kiyori_display_reset_confirm">¿Restaurar la visualización global y los ajustes de ejecución Root? Se reemplazarán estas preferencias. Se conservarán chats, archivos y cuentas.</string>
     <string name="kiyori_theme_reset_confirm">Restaurar la apariencia y borrar el tema del personaje o grupo actual. Se conservan los chats, archivos y datos de la cuenta.</string>
     <string name="kiyori_settings_operation_failed">La operación falló. Inténtalo de nuevo.</string>
+    <string name="settings_summary_absolute">Usar un umbral absoluto de compresión automática</string>
+    <string name="settings_summary_absolute_desc">Activado: límite de tokens. Desactivado: proporción del contexto.</string>
+    <string name="settings_summary_token_limit">Umbral de compresión automática (K tokens)</string>
+    <string name="settings_summary_token_limit_desc">Por ejemplo, 240K; debe ser inferior al contexto. 1K = 1024 tokens.</string>
+    <string name="settings_summary_token_limit_error">Introduce un umbral positivo inferior al contexto.</string>
+    <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra requieren razonamiento: low, medium, high, xhigh, max. Usa Responses para herramientas nativas. Los parámetros de muestreo no se aplican.</string>
+    <string name="chat_stats_local_estimate">Estimación local; caché del proveedor no informada</string>
 </resources>

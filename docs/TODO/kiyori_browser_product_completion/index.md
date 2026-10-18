@@ -10,6 +10,40 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 
 # 浏览器产品能力连续完善
 
+## 2026-10-18 平板小窗与 HLS 离线播放修复
+
+- 状态：`verification_pending`；基线 `main@a75ebf2cc604f3e178296f1986718dd70076579c`，保留已有播放器、番剧、网络及 AI 未提交改动；不提交推送，不操作设备。
+- 目标：修复离线清单资源路径、旧包打开与 MP4 重封装，以及平板系统小窗窗口上下文；复用唯一 PlayerSession、BrowserDownloadManager 与 FFmpeg。
+- 证据：用户报告为 vivo 平板 Android 16，本地 content URI 打开后出现 `/file:` 路径及清单解析失败；示例网络清单返回 HTTP 200，包含 455 个自行携带签名参数的相对 TS 分片和 ENDLIST。完整签名地址不入库。
+- 计划：规范化离线 file URI，旧包通过有界会话副本兼容；overlay 使用显示绑定 WindowContext；核对分片请求身份与合并参数，执行定向回归、文档检查、串行 Debug 构建与 APK 核验。
+- 非目标：不更换内核、下载器、代理或数据 owner，不静默改变用户缓存设置，不把播放缓存当作离线下载。
+- 风险与回滚：只撤销本轮补丁；旧包资源保持原位，临时清单随解析器释放；手机/平板、多窗口、Surface 交接、真实下载及 Android FFmpeg 保持独立现场验收。
+- 用户补充确认：“缓存”指下载后的 m3u8 无法离线播放；本轮不调整完整播放缓存资格。
+- 已实现：新包 `file:///` URI、旧包打开与合并共用有界清单副本、本地 HLS 单次 lavf 解复用；播放和合并均使用真实解码路径，音轨按编码由 muxer 选择位流过滤。原始清单不改写，失败保留源包，重命名兼容旧 URI。
+- 自动验证（2026-10-18）：`BrowserDownloadPolicyTest`、`BrowserDownloadM3u8RuntimeTest`、`PlayerLocalHlsTest`、`PlayerMediaResolverLocalHlsTest`、`PlayerSurfaceLeasePolicyTest`、`PlayerFloatingLifecyclePolicyTest` 共 `57/57`，零失败/错误/跳过。新增测试 Provider 登记遗漏及测试 API 类型参数错误已修正；最后一轮整体通过。
+- 宿主 FFmpeg 9.0.1 实验证据：合成 H264+AAC、H264+AC3 的离线 HLS，在含中文、空格和 `#` 的目录中，转义 file URI 无法合并；真实路径两者均生成有效 MP4，ffprobe 确认视频与对应音轨；对 AC3 强制 AAC 过滤器单独复现失败。固定 mpv 源码确认 HLS 分片也使用 libav IO，因此播放快照同样必须解码路径。它不替代 Android FFmpeg 运行时验收。
+- 最终验证：路径修正后的六套回归再次 `57/57` 通过；正式准备、`git diff --check` 与文档检查（576 文件零问题）通过。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功，`1m18s / 239 tasks`；单 launcher、脚本代理与播放器打包校验通过。实际 `build/android/app/outputs/apk/debug/app-debug.apk`，2026-10-18 02:19:53 +08:00，601654369 bytes，`com.kiyori / 0.1.0 / 1 / arm64-v8a / native`。
+- APK 静态审计通过：V2 单 signer 与既有 Kiyori 主包证书一致，70 个 native 库的 ELF/ZIP 16 KiB 对齐、C++ 唯一运行时与符号闭包、搜索 JNI 和 DEX 模式通过；旁车刷新，不复制历史 APK。SHA-256：`5ae2ae88a93595cca630c14c74c678c7f2608979ce62f4b5bee44de27a47b0b0`。
+- 交付边界：实现、回归、宿主 FFmpeg 和 APK 静态证据具备；未操作设备，平板全屏/小窗往返、断网离线包 seek/音画同步及 Android 内置 FFmpeg 合并仍为 `verification_pending`。未提交推送，HEAD 不变，终端子模块干净。
+
+## 2026-10-13 播放器体验与规则代理
+
+- 目标：全屏横滑期间底栏进度同步预览，松手 seek 并隐藏控制层；弹幕按帧平滑校准；哔哩播放中可选画质并保留位置；四项播放功能默认开启。
+- 网络范围：核对真实订阅规则与 DNS，修复浏览器资源直连到播放器的交接；复用唯一代理、播放器与网站设置 owner，不添加失败自动直连。
+- 实施顺序：播放器手势/时钟/默认值 → 哔哩画质解析与当前会话加载 → 订阅规则及网络路由 → Kazumi Bangumi 访问研究与适配。
+- 验证：风险对应 JVM 回归、文档检查、差异审阅、串行 `:app:assembleDebug` 与实际 APK 元数据。真实手势、弹幕观感、在线画质及 Android 网络保持 `verification_pending`。
+- 基线：`main / 2f22694958a542b13713e2b1a784ea5484af2733`；保留已有 AI 相关未提交修改；本轮不提交、不推送、不操作设备。回滚仅撤销本轮允许清单的补丁。
+- 实现：横滑预览投影底栏，松手一次提交并立即隐藏控制层及常驻进度；弹幕用连续帧时钟校准；哔哩画质保留当前媒体身份、最新位置与未完成 seek 目标；已有显式关闭的偏好保持不变。
+- 代理根因：实订阅的两条 CN 直连 GEOIP 及 DNS fallback 条件曾被清洗丢弃。保留离线地理规则与解析条件，播放器复用网站资源域名直连；旧订阅必须更新一次重新导入。
+- 本地证据（2026-10-13）：13 个 JVM suite 共 `150/150`，零失败/错误/跳过；同版本 Mihomo Windows 宿主 `-t` 成功解析 CN GeoIP、CN/gfw GeoSite 与逻辑规则。宿主配置校验不等同 Android 网站播放验收。
+- 收尾：正式准备、文档 `574` 文件零问题、差异检查通过；串行 Debug `1m52s / 239 tasks` 成功，单 launcher、脚本代理和播放器打包校验通过。实际 APK `build/android/app/outputs/apk/debug/app-debug.apk`，2026-10-13 02:09:39 +08:00，594003554 bytes；`com.kiyori / 0.1.0 / 1 / arm64-v8a`，V2 单 signer 与 16 KiB ZIP 对齐通过，离线数据入包摘要一致。SHA-256：`5f8967130025be6a68294330baa525d12a5839172555a04b3340ac621d6a4f98`。
+- 状态：本地实现及 APK 已交付；Android 手势、弹幕观感、在线画质可见停顿、真实订阅节点和目标网站媒体仍为 `verification_pending`，未提交推送。
+- 本轮续修目标：缓存区间缩略图快速准确提取及有界请求调度；连续弹幕消除正常播放反向校准；哔哩详情自动悬浮播放。先核对 native 提取/IPC 和唯一 Surface owner，再做定向回归及串行 Debug；不操作设备，不提交推送，保留原补丁与 AI 修改。
+- 续修实现：缩略图改为实际缓存区间提取，100ms 分桶与会话/运行时图片缓存；立即提交首个目标，后续目标合并，单 IPC 加 4 秒失败反馈。缓存片段按核心关键帧起点重基后由 Android 近邻帧解码，临时 AB 属性完整恢复，不添加远程提帧请求；Android 不支持的编码明确提示不可用。弹幕正常播放及缓冲切换不因迟到快照后退，小幅误差限于 5% 速度校准，显式 seek 允许重新定位。哔哩详情首次资源就绪自动消费一次悬浮播放，复用原会话与权限流程。
+- 续修回归：9 个 JVM suite 共 `146/146`，零失败/错误/跳过；涵盖缩略图区间/分桶、弹幕迟到回报和显式 seek、番剧后台解析及 12 路完整结果、来源失败/取消及哔哩接口。Android 缓存导出/解码、AB 循环现场、弹幕帧时间、悬浮权限及首播保持 `verification_pending`。
+- 续修收尾（2026-10-13 03:04 +08:00）：文档 `574` 文件零问题、正式准备和差异检查通过；串行 Debug `2m32s / 239 tasks` 成功，单 launcher、脚本代理和播放器打包校验通过。实际 APK `build/android/app/outputs/apk/debug/app-debug.apk`，2026-10-13 03:04:00 +08:00，598125312 bytes；`com.kiyori / 0.1.0 / 1 / arm64-v8a`，V2 单 signer、16 KiB ZIP 对齐通过。SHA-256：`a27cea239d3b00fc680350ead3d566206736486406169d494dc2ed07e9e35b3f`。本地实现交付、设备待验证；未提交推送，既有 AI 和前轮修改保留。
+
 ## 2026-10-12 小窗控制层统一比例
 
 - 后续隐藏态调整：[控件隐藏时进度贴底](23_video_floating_window.md#2026-10-12-隐藏控件贴底进度)，显示时保持同比布局。
@@ -87,6 +121,8 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-18 平板小窗与 HLS 离线播放修复](#2026-10-18-平板小窗与-hls-离线播放修复)
+- [2026-10-13 播放器体验与规则代理](#2026-10-13-播放器体验与规则代理)
 - [2026-10-12 小窗控制层统一比例](#2026-10-12-小窗控制层统一比例)
 - [2026-10-12 悬浮播放器紧凑交互](#2026-10-12-悬浮播放器紧凑交互)
 - [2026-10-11 AGE 兼容性调查与完整诊断](#2026-10-11-age-兼容性调查与完整诊断)

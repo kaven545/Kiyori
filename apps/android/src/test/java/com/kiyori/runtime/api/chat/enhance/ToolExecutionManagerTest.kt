@@ -11,6 +11,13 @@ import org.junit.Test
 
 class ToolExecutionManagerTest {
     @Test
+    fun sameCallIdInDifferentResponsesRemainsTwoDistinctInvocations() {
+        val first = ToolInvocation(tool = AITool(name = "calculate"), rawText = "", responseLocation = IntRange.EMPTY,
+            providerName = "OPENAI_RESPONSES", providerCallId = "call", providerResponseId = "response-1")
+        val second = first.copy(providerResponseId = "response-2")
+        assertEquals(listOf(first, second), ToolExecutionManager.normalizeProviderInvocations(listOf(first, first, second)))
+    }
+    @Test
     fun runtimeChatContextSurvivesDispatcherChangesAndDoesNotLeakBetweenCalls() = kotlinx.coroutines.runBlocking {
         val contexts = (1..12).map { ToolExecutionManager.ToolRuntimeContext(callerChatId = "chat-$it") }
         kotlinx.coroutines.coroutineScope {

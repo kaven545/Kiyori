@@ -2174,9 +2174,15 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_max_context_mode",
-                                        type = "boolean",
-                                        description = "optional, use max_context_length as active context",
+                                        name = "summary_trigger_mode",
+                                        type = "string",
+                                        description = "optional, RATIO or TOKENS (absolute auto-compaction threshold)",
+                                        required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "summary_token_limit",
+                                        type = "number",
+                                        description = "optional, absolute auto-compaction threshold in K tokens (1K=1024), positive and below context_length",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -2355,9 +2361,15 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_max_context_mode",
-                                        type = "boolean",
-                                        description = "optional, use max_context_length as active context",
+                                        name = "summary_trigger_mode",
+                                        type = "string",
+                                        description = "optional, RATIO or TOKENS (absolute auto-compaction threshold)",
+                                        required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "summary_token_limit",
+                                        type = "number",
+                                        description = "optional, absolute auto-compaction threshold in K tokens (1K=1024), positive and below context_length",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5200,9 +5212,15 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_max_context_mode",
-                                        type = "boolean",
-                                        description = "可选，是否启用最大上下文模式（启用后使用 max_context_length）",
+                                        name = "summary_trigger_mode",
+                                        type = "string",
+                                        description = "optional, RATIO or TOKENS (absolute auto-compaction threshold)",
+                                        required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "summary_token_limit",
+                                        type = "number",
+                                        description = "optional, absolute auto-compaction threshold in K tokens (1K=1024), positive and below context_length",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5381,9 +5399,15 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_max_context_mode",
-                                        type = "boolean",
-                                        description = "可选，是否启用最大上下文模式（启用后使用 max_context_length）",
+                                        name = "summary_trigger_mode",
+                                        type = "string",
+                                        description = "optional, RATIO or TOKENS (absolute auto-compaction threshold)",
+                                        required = false
+                                    ),
+                                    ToolParameterSchema(
+                                        name = "summary_token_limit",
+                                        type = "number",
+                                        description = "optional, absolute auto-compaction threshold in K tokens (1K=1024), positive and below context_length",
                                         required = false
                                     ),
                                     ToolParameterSchema(

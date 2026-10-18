@@ -106,6 +106,11 @@ internal class PlayerSession private constructor(context: Context) {
     private var queueResolveJob: kotlinx.coroutines.Job? = null
     private var queueResolveGeneration = 0L
     private var pendingThumbnailCommandId: Long? = null
+    private var pendingThumbnailPosition: Double? = null
+    private var thumbnailTimeout: kotlinx.coroutines.Job? = null
+    private val seekPreviewCache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
     private var activeLongPressSpeedBoost: ActiveLongPressSpeedBoost? = null
     private val pendingScreenshots = LinkedHashMap<Long, PendingScreenshot>()
 
@@ -208,12 +213,7 @@ internal class PlayerSession private constructor(context: Context) {
                     }
                     PlayerRuntimeCommandType.THUMBNAIL -> {
                         if (pendingThumbnailCommandId == commandId) {
-                            pendingThumbnailCommandId = null
-                            _state.value =
-                                _state.value.copy(
-                                    seekPreview =
-                                        _state.value.seekPreview?.copy(loading = false),
-                                )
+                            completeSeekPreview(null, message)
                         }
                         PlayerDebugLogBuffer.append(
                             PlayerDebugLogLevel.WARN,
@@ -642,16 +642,7 @@ internal class PlayerSession private constructor(context: Context) {
                     return
                 }
                 pendingThumbnailCommandId = null
-                val preview = _state.value.seekPreview ?: return
-                _state.value =
-                    _state.value.copy(
-                        seekPreview =
-                            preview.copy(
-                                positionSeconds = positionSeconds,
-                                bitmap = bitmap,
-                                loading = false,
-                            ),
-                    )
+                completeSeekPreview(bitmap, if (bitmap == null) "此位置无法提取预览" else null)
             }
 
             override fun onRuntimeDisconnected(runtimeGeneration: Long, expected: Boolean) {
@@ -1080,6 +1071,68 @@ internal class PlayerSession private constructor(context: Context) {
         }
     }
 
+    private var qualitySwitchJob: kotlinx.coroutines.Job? = null
+
+    fun switchQuality(quality: Int) {
+        requireMainThread()
+        val original = _state.value
+        val request = original.request ?: return
+        val resolve = request.resolveQuality ?: return
+        if (quality == request.selectedQuality || original.loading || original.seeking || queueResolveJob?.isActive == true ||
+            original.runtimeState != PlayerRuntimeState.ACTIVE) return
+        require(request.qualityOptions.any { it.id == quality }) { "所选画质不可用" }
+        qualitySwitchJob?.cancel()
+        val loadGeneration = original.loadGeneration
+        _state.value = original.copy(companionLoading = true, companionError = null)
+        qualitySwitchJob = mainScope.launch {
+            var prepared: PlayerMediaTransportResolver? = null
+            try {
+                val next = resolve(quality)
+                val resolved = playerQualityReplacement(request, next, quality)
+                val resolver = PlayerMediaTransportResolver(appContext)
+                prepared = resolver
+                val transport = withContext(Dispatchers.IO) {
+                    resolver.resolveNetworkTransport(resolved.requestId, resolved.uri, resolved.headers, resolved.externalAudioUri, resolved.filterHlsAds)
+                }
+                var current = _state.value
+                if (current.request?.requestId != request.requestId || current.loadGeneration != loadGeneration) return@launch
+                if (current.request?.source != request.source || current.request?.isVideoListening == true) {
+                    _state.value = current.copy(companionLoading = false)
+                    return@launch
+                }
+                endLongPressSpeedBoost()
+                current = _state.value
+                // 解析期间旧视频继续播放；仅提交时取最新位置，保留暂停、倍速、队列、弹幕和 Surface。
+                val config = settingsStore.current.toRuntimeConfig(shaderManager.resolveShaderFiles(current.anime4KMode))
+                val previous = mediaTransportResolver
+                mediaTransportResolver = resolver
+                prepared = null
+                val position = playerQualityStartPosition(current)
+                pendingUserSeekCommandId = null
+                pendingUserSeekLoadCommandId = null
+                pendingUserSeekCommandTargetSeconds = null
+                pendingThumbnailCommandId = null
+                pendingMediaLoad = PendingMediaLoad(resolved.requestId, resolved.uri, resolved.headers, config, current.speed,
+                    transport.target, transport.transport.persistedId, transport.externalAudioTarget, position)
+                _state.value = current.copy(request = resolved, loadGeneration = current.loadGeneration + 1,
+                    mediaTransport = transport.transport.persistedId, companionLoading = false, seekPreview = null,
+                    pendingSeekTargetSeconds = null, seeking = false, positionSeconds = position)
+                try { startPendingMediaLoad() } finally { previous?.close() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (_state.value.request?.requestId == request.requestId &&
+                    (_state.value.loadGeneration == loadGeneration ||
+                        _state.value.loadGeneration == loadGeneration + 1 && _state.value.request?.selectedQuality == quality)) {
+                    _state.value = _state.value.copy(companionLoading = false, companionError = "画质切换失败，请检查网络及账号权限")
+                    PlayerDebugLogBuffer.append(PlayerDebugLogLevel.ERROR, TAG, "画质切换失败 type=${error.javaClass.simpleName}")
+                }
+            } finally {
+                prepared?.close()
+            }
+        }
+    }
+
     fun open(request: PlayerMediaRequest, presentation: PlayerPresentation) {
         requireMainThread()
         check(_state.value.runtimeState != PlayerRuntimeState.CLOSING) { "播放器正在关闭，请稍后重试" }
@@ -1110,6 +1163,10 @@ internal class PlayerSession private constructor(context: Context) {
         clearDiagnostics: Boolean,
     ) {
         requireMainThread()
+        clearSeekPreview()
+        seekPreviewCache.evictAll()
+        qualitySwitchJob?.cancel()
+        qualitySwitchJob = null
         listeningCommand = null
         listeningSubtitleJob?.cancel(); listeningSubtitleJob = null
         listeningVideoRequest = null
@@ -1290,6 +1347,7 @@ internal class PlayerSession private constructor(context: Context) {
         requireMainThread()
         val snapshot = _state.value
         if (!snapshot.hasMedia || snapshot.presentation != PlayerPresentation.FULLSCREEN_PLAYER) return null
+        if (!canRequestPlayerFloatingTransfer(snapshot.surfaceLease)) return null
         endLongPressSpeedBoost()
         if (snapshot.surfaceLease.transferTarget == PlayerSurfaceRole.FLOATING) return snapshot.surfaceLease.fullscreenFinishRequestId
         if (snapshot.surfaceLease.currentOwner != null && snapshot.surfaceLease.phase != PlayerSurfaceTransferPhase.FULLSCREEN_ACTIVE) return null
@@ -1956,24 +2014,31 @@ internal class PlayerSession private constructor(context: Context) {
         ) {
             return
         }
-        val target = positionSeconds.coerceIn(0.0, snapshot.durationSeconds)
+        val lastBucket = ((kotlin.math.ceil(snapshot.durationSeconds * 10.0) - 1.0) / 10.0).coerceAtLeast(0.0)
+        val target = playerSeekPreviewPosition(positionSeconds.coerceIn(0.0, snapshot.durationSeconds)).coerceAtMost(lastBucket)
         val previous = snapshot.seekPreview
-        if (
-            previous != null &&
-                kotlin.math.abs(previous.positionSeconds - target) < 0.25 &&
-                (previous.loading || previous.bitmap != null)
-        ) {
+        val cached = seekPreviewCache.get("$loadCommandId:$target")
+        if (cached != null) {
+            _state.value = snapshot.copy(seekPreview = PlayerSeekPreview(target, cached, false))
             return
         }
+        if (previous?.positionSeconds == target && (previous.loading || previous.bitmap != null)) return
         _state.value =
             snapshot.copy(
                 seekPreview =
                     PlayerSeekPreview(
                         positionSeconds = target,
-                        bitmap = previous?.bitmap,
+                        bitmap = null,
                         loading = true,
                     ),
             )
+        // 一次只发一个 IPC；其余移动仅改最新目标，避免提帧排队和迟到图片覆盖新位置。
+        if (pendingThumbnailCommandId != null) return
+        dispatchSeekPreview(loadCommandId, target)
+    }
+
+    private fun dispatchSeekPreview(loadCommandId: Long, target: Double) {
+        pendingThumbnailPosition = target
         val commandId =
             runtimeConnection.requestThumbnail(
                 loadCommandId = loadCommandId,
@@ -1981,18 +2046,44 @@ internal class PlayerSession private constructor(context: Context) {
                 maxSize = SEEK_PREVIEW_MAX_SIZE,
             )
         if (commandId == null) {
+            pendingThumbnailPosition = null
             _state.value =
                 _state.value.copy(
-                    seekPreview = _state.value.seekPreview?.copy(loading = false),
+                    seekPreview = _state.value.seekPreview?.copy(loading = false, message = "播放器暂时无法提取预览"),
                 )
             return
         }
         pendingThumbnailCommandId = commandId
+        thumbnailTimeout?.cancel()
+        thumbnailTimeout = mainScope.launch {
+            delay(4000)
+            if (pendingThumbnailCommandId == commandId) {
+                pendingThumbnailCommandId = null
+                completeSeekPreview(null, "预览提取超时，请重试")
+            }
+        }
+    }
+
+    private fun completeSeekPreview(bitmap: android.graphics.Bitmap?, message: String?) {
+        thumbnailTimeout?.cancel()
+        pendingThumbnailCommandId = null
+        val completedPosition = pendingThumbnailPosition ?: return
+        pendingThumbnailPosition = null
+        val load = lastLoadCommandId ?: return
+        bitmap?.let { seekPreviewCache.put("$load:$completedPosition", it) }
+        val preview = _state.value.seekPreview ?: return
+        if (preview.positionSeconds == completedPosition) {
+            _state.value = _state.value.copy(seekPreview = preview.copy(bitmap = bitmap, loading = false, message = message))
+        } else if (preview.loading) {
+            dispatchSeekPreview(load, preview.positionSeconds)
+        }
     }
 
     fun clearSeekPreview() {
         requireMainThread()
         pendingThumbnailCommandId = null
+        pendingThumbnailPosition = null
+        thumbnailTimeout?.cancel()
         if (_state.value.seekPreview != null) {
             _state.value = _state.value.copy(seekPreview = null)
         }
@@ -2027,6 +2118,10 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun close() {
         requireMainThread()
+        clearSeekPreview()
+        seekPreviewCache.evictAll()
+        qualitySwitchJob?.cancel()
+        qualitySwitchJob = null
         listeningCommand = null
         listeningSubtitleJob?.cancel(); listeningSubtitleJob = null
         companions.close()
@@ -2255,7 +2350,7 @@ internal class PlayerSession private constructor(context: Context) {
                     transportId = transport.persistedId,
                     audioOnly = audioOnly,
                     initialPaused = snapshot.paused,
-                    initialPositionSeconds = if (audioOnly) musicInitialPosition else 0.0,
+                    initialPositionSeconds = if (audioOnly) musicInitialPosition else pending.initialPositionSeconds,
                     initialVolume = if (audioOnly) _music.value.volume else 1.0,
                     externalAudioTarget = pending.externalAudioTarget,
                 ),
@@ -2955,6 +3050,7 @@ internal class PlayerSession private constructor(context: Context) {
         val target: String?,
         val transportId: String?,
         val externalAudioTarget: String? = null,
+        val initialPositionSeconds: Double = 0.0,
     )
 
     private data class SurfaceParcel(

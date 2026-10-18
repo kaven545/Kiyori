@@ -51,10 +51,6 @@ const INFO_COPY = {
     title: '思考程度',
     description: '仅在思考模式下生效；GPT-5.6 系列使用 5 档，其它模型保持原有 4 档。'
   },
-  maxMode: {
-    title: 'Max模式',
-    description: '开启后使用更大的上下文窗口。'
-  },
   memory: {
     title: '记忆',
     description: '切换当前对话使用的记忆配置。'
@@ -705,7 +701,6 @@ export function ClassicChatSettingsBar({
         level: clampThinkingQualityLevel(inputSettings.thinking_quality_level)
       }
     : null;
-  const enableMaxContextMode = inputSettings?.enable_max_context_mode ?? false;
   const enableMemoryAutoUpdate = inputSettings?.enable_memory_auto_update ?? false;
   const enableAutoRead = inputSettings?.enable_auto_read ?? false;
   const enableTools = inputSettings?.enable_tools ?? false;
@@ -826,16 +821,6 @@ export function ClassicChatSettingsBar({
                   onToggleTools={() => {
                     void onUpdateInputSettings({ enable_tools: !enableTools });
                   }}
-                />
-
-                <ClassicSettingItem
-                  checked={enableMaxContextMode}
-                  icon={LinkIcon}
-                  onInfoClick={() => openInfo(INFO_COPY.maxMode)}
-                  onToggle={() => {
-                    void onUpdateInputSettings({ enable_max_context_mode: !enableMaxContextMode });
-                  }}
-                  title="Max模式"
                 />
 
                 <div className="classic-settings-divider" />

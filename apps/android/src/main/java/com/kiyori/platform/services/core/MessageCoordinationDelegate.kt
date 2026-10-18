@@ -48,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -409,7 +410,7 @@ class MessageCoordinationDelegate(
         val chatId =
             chatHistoryDelegate.currentChatId.value
                 ?: throw IllegalStateException(context.getString(R.string.chat_no_active_conversation))
-        if (messageProcessingDelegate.isChatLoading(chatId)) {
+        if (messageProcessingDelegate.isChatLoading(chatId) || _isSendTriggeredSummarizing.value) {
             throw IllegalStateException(context.getString(R.string.chat_regenerate_busy))
         }
         repairAssistantReplayHistoryBeforeBoundary(
@@ -475,7 +476,7 @@ class MessageCoordinationDelegate(
                         .toLong()
                         .coerceIn(0L, Int.MAX_VALUE.toLong())
                         .toInt(),
-                tokenUsageThreshold = chatContextSettings.summaryTokenThreshold.toDouble(),
+                tokenUsageThreshold = chatContextSettings.summaryTokenThreshold,
                 chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
                 chatModelIndexOverride = resolvedChatModelIndexOverride,
                 memorySpaceIdOverride = resolvedMemorySpaceIdOverride,
@@ -564,13 +565,15 @@ class MessageCoordinationDelegate(
         // 自动续聊由总结消息中的续接指令驱动，不能消费用户尚未提交的编辑器状态。
         val shouldReadComposerState = !isBackgroundSend && !isAutoContinuation
         val effectiveMessageTextOverride = if (isAutoContinuation) "" else messageTextOverride
+            ?: if (shouldReadComposerState) messageProcessingDelegate.userMessage.value.text else null
+        val replyForSend = if (shouldReadComposerState) uiBridge.getReplyToMessage() else null
         // 获取当前聊天ID和工作区路径
         val chatId = chatIdOverride ?: chatHistoryDelegate.currentChatId.value
         if (chatId == null) {
             uiStateDelegate.showErrorMessage(context.getString(R.string.chat_no_active_conversation))
             return
         }
-        if (messageProcessingDelegate.isChatLoading(chatId)) {
+        if (messageProcessingDelegate.isChatLoading(chatId) || _isSendTriggeredSummarizing.value) {
             AppLogger.w(TAG, "发送消息已忽略：chat 正在处理上一回合, chatId=$chatId")
             return
         }
@@ -712,17 +715,68 @@ class MessageCoordinationDelegate(
         }
 
         // 当前请求使用的Token使用率阈值，默认使用配置值
-        var tokenUsageThresholdForSend = chatContextSettings.summaryTokenThreshold.toDouble()
+        val tokenUsageThresholdForSend = chatContextSettings.summaryTokenThreshold
+        val pendingInputTokens = ChatUtils.estimateTokenCount(effectiveMessageTextOverride.orEmpty()).coerceAtLeast(0)
         val maxTokensForSend =
             (chatContextSettings.effectiveContextLength * 1024)
                 .toLong()
                 .coerceIn(0L, Int.MAX_VALUE.toLong())
                 .toInt()
 
+        val proxySenderName = proxySenderNameOverride?.takeIf { it.isNotBlank() }
+
+        // 如果是proxy sender，视为关闭记忆自动更新
+        val shouldEnableMemoryAutoUpdate = if (proxySenderName.isNullOrBlank()) {
+            apiConfigDelegate.enableMemoryAutoUpdate.value
+        } else {
+            false
+        }
+
+        val dispatchMessage: () -> Unit = {
+            // 调用messageProcessingDelegate发送消息，并传递附件信息和工作区路径
+            messageProcessingDelegate.sendUserMessage(
+                attachments = currentAttachments,
+                chatId = chatId,
+                messageTextOverride = effectiveMessageTextOverride,
+                consumeComposerDraft = shouldReadComposerState && messageTextOverride == null && !isAutoContinuation,
+                persistedGroupInput = persistedGroupInput,
+                proxySenderNameOverride = proxySenderName,
+                workspacePath = workspacePath,
+                workspaceEnv = workspaceEnv,
+                promptFunctionType = promptFunctionType,
+                roleCardId = roleCardId,
+                enableThinking = apiConfigDelegate.enableThinkingMode.value,
+                enableMemoryAutoUpdate = shouldEnableMemoryAutoUpdate,
+                maxTokens = maxTokensForSend,
+                tokenUsageThreshold = tokenUsageThresholdForSend,
+                replyToMessage = replyForSend,
+                isAutoContinuation = isAutoContinuation,
+                enableSummary = !forceDisableSummary && !isBackgroundSend && chatContextSettings.enableSummary,
+                chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
+                chatModelIndexOverride = resolvedChatModelIndexOverride,
+                memorySpaceIdOverride = resolvedMemorySpaceIdOverride,
+                suppressUserMessageInHistory = suppressUserMessageInHistory,
+                isGroupOrchestrationTurn = isGroupOrchestrationTurn,
+                groupParticipantNamesText = groupParticipantNamesText,
+                turnOptions = turnOptions
+            )
+
+            // 只有在非续写（即用户主动发送）时才清空附件和UI状态
+            if (!isBackgroundSend && !isContinuation && chatHistoryDelegate.currentChatId.value == chatId) {
+                // 压缩等待期间新编辑的附件和回复引用属于下一次发送。
+                if (attachmentDelegate.attachments.value == currentAttachments) {
+                    if (currentAttachments.isNotEmpty()) attachmentDelegate.clearAttachments()
+                    uiBridge.resetAttachmentPanelState()
+                }
+                if (uiBridge.getReplyToMessage() == replyForSend) uiBridge.clearReplyToMessage()
+            }
+        }
+
         // 如果不是续写，检查是否需要总结
-        if (turnOptions.persistTurn && !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
+        if (turnOptions.persistTurn && !forceDisableSummary && !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
             val currentMessages = runBlocking { chatHistoryDelegate.getCurrentRuntimeChatHistorySnapshot() }
-            val currentTokens = tokenStatsDelegate.currentWindowSizeFlow.value
+            val currentTokens = (tokenStatsDelegate.getLastCurrentWindowSize(chatId) + pendingInputTokens)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
 
             val isShouldGenerateSummary = AIMessageManager.shouldGenerateSummary(
                 messages = currentMessages,
@@ -743,68 +797,31 @@ class MessageCoordinationDelegate(
                             chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
                             chatModelIndexOverride = resolvedChatModelIndexOverride,
                             roleCardIdOverride = roleCardId,
+                            preserveLatestTurn = true,
                         )
                     }
                 if (compactionPlan != null) {
-                    // 异步生成总结，不阻塞当前消息发送。提交前会在原聊天的写锁中重新验证范围。
+                    // 压缩生成不阻塞 UI；成功提交并重算窗口后才发送冻结的用户输入。
                     launchAsyncSummaryForSend(
                         compactionPlan = compactionPlan,
                         roleCardId = roleCardId,
                         chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
                         chatModelIndexOverride = resolvedChatModelIndexOverride,
                         memorySpaceIdOverride = resolvedMemorySpaceIdOverride,
+                        maxTokens = maxTokensForSend,
+                        tokenUsageThreshold = tokenUsageThresholdForSend,
+                        onCompacted = dispatchMessage,
+                        pendingInputTokens = pendingInputTokens,
                     )
 
-                    // 本次请求的Token阈值在原基础上增加 0.5
-                    tokenUsageThresholdForSend += 0.5
+                    return
                 }
+                uiStateDelegate.showErrorMessage(context.getString(R.string.chat_summarize_failed_no_valid_summary))
+                return
             }
         }
 
-        val proxySenderName = proxySenderNameOverride?.takeIf { it.isNotBlank() }
-
-        // 如果是proxy sender，视为关闭记忆自动更新
-        val shouldEnableMemoryAutoUpdate = if (proxySenderName.isNullOrBlank()) {
-            apiConfigDelegate.enableMemoryAutoUpdate.value
-        } else {
-            false
-        }
-
-        // 调用messageProcessingDelegate发送消息，并传递附件信息和工作区路径
-        messageProcessingDelegate.sendUserMessage(
-            attachments = currentAttachments,
-            chatId = chatId,
-            messageTextOverride = effectiveMessageTextOverride,
-            persistedGroupInput = persistedGroupInput,
-            proxySenderNameOverride = proxySenderName,
-            workspacePath = workspacePath,
-            workspaceEnv = workspaceEnv,
-            promptFunctionType = promptFunctionType,
-            roleCardId = roleCardId,
-            enableThinking = apiConfigDelegate.enableThinkingMode.value,
-            enableMemoryAutoUpdate = shouldEnableMemoryAutoUpdate,
-            maxTokens = maxTokensForSend,
-            tokenUsageThreshold = tokenUsageThresholdForSend,
-            replyToMessage = if (shouldReadComposerState) uiBridge.getReplyToMessage() else null,
-            isAutoContinuation = isAutoContinuation,
-            enableSummary = !forceDisableSummary && !isBackgroundSend && chatContextSettings.enableSummary,
-            chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
-            chatModelIndexOverride = resolvedChatModelIndexOverride,
-            memorySpaceIdOverride = resolvedMemorySpaceIdOverride,
-            suppressUserMessageInHistory = suppressUserMessageInHistory,
-            isGroupOrchestrationTurn = isGroupOrchestrationTurn,
-            groupParticipantNamesText = groupParticipantNamesText,
-            turnOptions = turnOptions
-        )
-
-        // 只有在非续写（即用户主动发送）时才清空附件和UI状态
-        if (!isBackgroundSend && !isContinuation) {
-            if (currentAttachments.isNotEmpty()) {
-                attachmentDelegate.clearAttachments()
-            }
-            uiBridge.resetAttachmentPanelState()
-            uiBridge.clearReplyToMessage()
-        }
+        dispatchMessage()
     }
 
     private fun shouldRunGroupOrchestration(
@@ -1441,7 +1458,7 @@ class MessageCoordinationDelegate(
             messages = currentMessages,
             currentTokens = currentTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             maxTokens = maxTokens,
-            tokenUsageThreshold = chatContextSettings.summaryTokenThreshold.toDouble(),
+            tokenUsageThreshold = chatContextSettings.summaryTokenThreshold,
             enableSummary = chatContextSettings.enableSummary,
             enableSummaryByMessageCount = chatContextSettings.enableSummaryByMessageCount,
             summaryMessageCountThreshold = chatContextSettings.summaryMessageCountThreshold
@@ -1712,7 +1729,7 @@ class MessageCoordinationDelegate(
                 messages = compactionPlan.sourceMessages,
                 autoContinue = false,
                 isGroupChat = isGroupChat,
-                summaryCustomRules = readSummaryCustomRules(),
+                summaryCustomRules = readSummaryCustomRules(compactionPlan.snapshot.routeIdentity.configId),
             ) ?: return false
         chatHistoryDelegate.recordConversationCompactionGenerated(
             snapshot = compactionPlan.snapshot,
@@ -1891,7 +1908,11 @@ class MessageCoordinationDelegate(
         roleCardId: String?,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
-        memorySpaceIdOverride: String? = null
+        memorySpaceIdOverride: String? = null,
+        maxTokens: Int,
+        tokenUsageThreshold: Double,
+        onCompacted: () -> Unit,
+        pendingInputTokens: Int,
     ) {
         val originalChatId = compactionPlan.snapshot.chatId
 
@@ -1907,8 +1928,9 @@ class MessageCoordinationDelegate(
 
         val asyncSummaryJob =
             coroutineScope.launch {
+            var readyToSend = false
             try {
-                val service = getEnhancedAiService() ?: return@launch
+                val service = getEnhancedAiService() ?: error(context.getString(R.string.chat_ai_service_unavailable_summarize))
                 chatHistoryDelegate.recordConversationCompactionRequested(
                     compactionPlan.snapshot
                 )
@@ -1917,7 +1939,7 @@ class MessageCoordinationDelegate(
                 val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == originalChatId }
                 val isGroupChat = currentChat?.characterGroupId != null
 
-                val summaryCustomRules = readSummaryCustomRules()
+                val summaryCustomRules = readSummaryCustomRules(compactionPlan.snapshot.routeIdentity.configId)
                 val generatedSummary = AIMessageManager.summarizeMemoryWithUsage(
                     enhancedAiService = service,
                     messages = compactionPlan.sourceMessages,
@@ -1927,7 +1949,7 @@ class MessageCoordinationDelegate(
                     providerRequestContext = com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext.create(
                         originalChatId, compactionPlan.snapshot.rangeEndTimestamp, 0,
                     ),
-                ) ?: return@launch
+                ) ?: error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
                 chatHistoryDelegate.recordConversationCompactionGenerated(
                     snapshot = compactionPlan.snapshot,
                     summaryMessage = generatedSummary.message,
@@ -1955,16 +1977,20 @@ class MessageCoordinationDelegate(
                         "Async compaction commit rejected: chatId=$originalChatId, " +
                             "decision=${commitResult.decision}",
                     )
-                    return@launch
+                    error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
                 }
 
-                refreshStableContextWindow(
+                val compactedWindow = refreshStableContextWindow(
                     chatId = originalChatId,
                     roleCardId = roleCardId,
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
                     memorySpaceIdOverride = memorySpaceIdOverride
-                )
+                ) ?: error("压缩后无法重新计算上下文窗口。")
+                require(compactedWindow.toDouble() + pendingInputTokens < maxTokens * tokenUsageThreshold) {
+                    "压缩后的上下文仍达到自动压缩阈值，请提高预算或调整总结规则。"
+                }
+                readyToSend = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -2002,6 +2028,11 @@ class MessageCoordinationDelegate(
                     sendTriggeredSummaryJob = null
                 }
             }
+            if (readyToSend) {
+                // 最后一次挂起到清理状态之间也可能收到取消，不能再续发冻结的消息。
+                coroutineContext.ensureActive()
+                onCompacted()
+            }
         }
         sendTriggeredSummaryJob = asyncSummaryJob
     }
@@ -2013,6 +2044,7 @@ class MessageCoordinationDelegate(
         chatModelIndexOverride: Int?,
         roleCardIdOverride: String? = null,
         afterAnchorTimestampOverride: Long? = null,
+        preserveLatestTurn: Boolean = false,
     ): ConversationCompactionPlan? {
         val routeIdentity =
             resolveConversationCompactionRouteIdentity(
@@ -2028,6 +2060,7 @@ class MessageCoordinationDelegate(
                     messages = messages,
                     routeIdentity = routeIdentity,
                     afterAnchorTimestampOverride = afterAnchorTimestampOverride,
+                    preserveLatestTurn = preserveLatestTurn,
                 )
         ) {
             is ConversationCompactionPlanResult.Ready -> result.plan
@@ -2147,7 +2180,7 @@ class MessageCoordinationDelegate(
             chatHistoryDelegate.recordConversationCompactionRequested(
                 compactionPlan.snapshot
             )
-            val summaryCustomRules = readSummaryCustomRules()
+            val summaryCustomRules = readSummaryCustomRules(compactionPlan.snapshot.routeIdentity.configId)
             val generatedSummary =
                 AIMessageManager.summarizeMemoryWithUsage(
                     enhancedAiService = service,
@@ -2289,7 +2322,7 @@ class MessageCoordinationDelegate(
     }
 
     /** 从当前聊天绑定的模型配置中读取自定义总结规则 */
-    suspend fun readSummaryCustomRules(): String? {
+    suspend fun readSummaryCustomRules(configIdOverride: String? = null): String? {
         return try {
             val functionalConfigManager = FunctionalConfigManager(context)
             val modelConfigManager = ModelConfigManager(context)
@@ -2297,15 +2330,17 @@ class MessageCoordinationDelegate(
             modelConfigManager.initializeIfNeeded()
             val functionMappings = functionalConfigManager.functionConfigMappingWithIndexFlow.first()
             val chatMapping = functionMappings[FunctionType.CHAT] ?: FunctionConfigMapping()
-            if (chatMapping.configId.isNotBlank()) {
-                val config = modelConfigManager.getModelConfigFlow(chatMapping.configId).first()
+            val configId = configIdOverride?.takeIf { it.isNotBlank() } ?: chatMapping.configId
+            if (configId.isNotBlank()) {
+                val config = modelConfigManager.getModelConfigFlow(configId).first()
                 config.summaryCustomRules.takeIf { it.isNotBlank() }
             } else {
                 null
             }
         } catch (e: Exception) {
             AppLogger.w(TAG, "读取自定义总结规则失败", e)
-            null
+            // 规则读取失败必须进入压缩失败链，不能静默丢掉用户约束。
+            throw e
         }
     }
 }

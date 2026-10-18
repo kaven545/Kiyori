@@ -55,6 +55,60 @@ import org.mockito.kotlin.whenever
 
 class OpenAIResponsesSubmissionFaultInjectionTest {
     @Test
+    fun successfulCancelHttpRequiresMatchingCancelledReceipt() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val provider = createDeepSeekResponsesProvider(server, mock())
+            for (status in listOf("in_progress", "cancelling", "completed", "cancelled")) {
+                server.enqueue(MockResponse().setBody("{\"id\":\"response-cancel\",\"status\":\"$status\"}"))
+                assertEquals(status == "cancelled", provider.cancelResponsesExecution("response-cancel"))
+                val request = server.takeRequest()
+                assertEquals("POST", request.method)
+                assertEquals("/v1/responses/response-cancel/cancel", request.path)
+            }
+            for (body in listOf("", "{}", "{\"id\":\"other\",\"status\":\"cancelled\"}")) {
+                server.enqueue(MockResponse().setBody(body))
+                assertTrue(runCatching { provider.cancelResponsesExecution("response-cancel") }.isFailure)
+                server.takeRequest()
+            }
+        }
+    }
+
+    @Test
+    fun repeatedHandshakeClosureStopsAfterTwoAttemptsWithoutSubmittingAnyBody() = runTest {
+        Mockito.mockStatic(AppLogger::class.java).use {
+            val attempts = AtomicInteger()
+            val client = OkHttpClient.Builder().retryOnConnectionFailure(false)
+                .addInterceptor { chain ->
+                    attempts.incrementAndGet()
+                    val trace = requireNotNull(chain.request().tag(LlmRequestTraceContext::class.java))
+                    trace.state.markConnecting("HTTP", "IPv4")
+                    trace.state.markTlsHandshake()
+                    trace.state.markConnectionFailed()
+                    throw javax.net.ssl.SSLHandshakeException("connection closed")
+                }.build()
+            try {
+                val provider = FaultInjectionResponsesProvider(
+                    endpoint = "https://local-test.invalid/v1/responses",
+                    persistence = RepositoryOpenAIResponsesExecutionPersistence(mock()),
+                    supportsStreamResumption = false, clientOverride = client)
+                val notices = mutableListOf<String>()
+                val failure = runCatching {
+                    provider.sendMessage(context = createContext(), chatHistory = testHistory("handshake"),
+                        modelParameters = emptyList(), enableThinking = true, stream = true,
+                        onTokensUpdated = { _, _, _ -> }, onNonFatalError = { notices.add(it) },
+                        enableRetry = true).collect { error("No request body was submitted") }
+                }.exceptionOrNull()
+                assertTrue(failure is IOException)
+                assertEquals(2, attempts.get())
+                assertEquals(1, notices.size)
+            } finally {
+                client.dispatcher.executorService.shutdown()
+            }
+        }
+    }
+
+    @Test
     fun responsesRequestsHaveDistinctCorrelationIdsAndRespectCustomHeaders() = runTest {
         Mockito.mockStatic(AppLogger::class.java).use {
             MockWebServer().use { server ->
@@ -325,7 +379,7 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
     }
 
     @Test
-    fun httpClientTransportPolicy_keepsDefaultPoolingAndIsolatesResponsesConnections() {
+    fun httpClientTransportPolicy_poolsGptAndIsolatesDeepSeekConnections() {
         val defaultPolicy =
             LlmHttpClientProtocolPolicy.policyFor(
                 ProtocolServiceKind.OPENAI_CHAT_GENERIC
@@ -342,11 +396,16 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
         assertEquals(10, defaultPolicy.maxIdleConnections)
         assertEquals(false, defaultPolicy.retryOnConnectionFailure)
         assertEquals(
-            listOf(Protocol.HTTP_1_1),
+            listOf(Protocol.HTTP_2, Protocol.HTTP_1_1),
             responsesPolicy.protocols,
         )
-        assertEquals(0, responsesPolicy.maxIdleConnections)
+        assertEquals(10, responsesPolicy.maxIdleConnections)
         assertEquals(false, responsesPolicy.retryOnConnectionFailure)
+        val deepSeekResponsesPolicy = LlmHttpClientProtocolPolicy.policyFor(
+            ProtocolServiceKind.OPENAI_RESPONSES, isolateResponses = true)
+        assertEquals(listOf(Protocol.HTTP_1_1), deepSeekResponsesPolicy.protocols)
+        assertEquals(0, deepSeekResponsesPolicy.maxIdleConnections)
+        assertEquals(false, deepSeekResponsesPolicy.retryOnConnectionFailure)
 
         val deepSeekChatPolicy =
             LlmHttpClientProtocolPolicy.policyFor(ProtocolServiceKind.DEEPSEEK_CHAT)
@@ -356,6 +415,30 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
         )
         assertEquals(0, deepSeekChatPolicy.maxIdleConnections)
         assertEquals(false, deepSeekChatPolicy.retryOnConnectionFailure)
+    }
+
+    @Test
+    fun gptResponses_reusesTheConnectionAcrossSequentialRequests() {
+        MockWebServer().use { server ->
+            repeat(2) { server.enqueue(MockResponse().setBody("ok")) }
+            server.start()
+            val client = LlmHttpClientProtocolPolicy.policyFor(ProtocolServiceKind.OPENAI_RESPONSES)
+                .applyTo(OkHttpClient.Builder()).build()
+            try {
+                repeat(2) {
+                    client.newCall(Request.Builder().url(server.url("/v1/responses"))
+                        .post("{}".toRequestBody()).build()).execute().use { response ->
+                        assertEquals("ok", response.body?.string())
+                    }
+                }
+                assertEquals(listOf(0, 1), List(2) {
+                    requireNotNull(server.takeRequest(5, TimeUnit.SECONDS)).sequenceNumber
+                })
+            } finally {
+                client.connectionPool.evictAll()
+                client.dispatcher.executorService.shutdown()
+            }
+        }
     }
 
     @Test
@@ -1069,6 +1152,7 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
         private val astraQualityLevel: Int? = null,
         headers: Map<String, String> = emptyMap(),
         toolsEnabled: Boolean = false,
+        clientOverride: OkHttpClient? = null,
     ) : OpenAIProvider(
         apiEndpoint = endpoint,
         apiKeyProvider =
@@ -1081,7 +1165,7 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
         customHeaders = headers,
         enableToolCall = toolsEnabled,
         client =
-            LlmHttpClientProtocolPolicy.responsesPolicy
+            clientOverride ?: LlmHttpClientProtocolPolicy.responsesPolicy
                 .applyTo(
                     OkHttpClient.Builder()
                         .dns(dns)

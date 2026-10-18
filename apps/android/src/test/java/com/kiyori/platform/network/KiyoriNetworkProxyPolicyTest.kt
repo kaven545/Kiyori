@@ -313,6 +313,20 @@ class KiyoriNetworkProxyPolicyTest {
         assertEquals(Proxy.Type.HTTP, selector.select(URI("https://other.test"))[0].type())
     }
 
+    @Test fun `player shares browser site decisions without changing unrelated module routes`() {
+        assertTrue(sharesBrowserSiteProxyRules(KiyoriNetworkModule.BROWSER))
+        assertTrue(sharesBrowserSiteProxyRules(KiyoriNetworkModule.PLAYER))
+        KiyoriNetworkModule.entries.filter { it !in setOf(KiyoriNetworkModule.BROWSER, KiyoriNetworkModule.PLAYER) }
+            .forEach { assertFalse(sharesBrowserSiteProxyRules(it)) }
+        val system = Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("system.test", 8080))
+        val selector = ScopedKiyoriProxySelector(Proxy.NO_PROXY, true, { true }, true,
+            object : java.net.ProxySelector() {
+                override fun select(uri: URI?) = listOf(system)
+                override fun connectFailed(uri: URI?, address: java.net.SocketAddress?, error: java.io.IOException?) = Unit
+            })
+        assertEquals(listOf(system), selector.select(URI("https://cdn.example.com/segment.ts")))
+    }
+
     private fun usableSubscription(): KiyoriProxySubscription =
         KiyoriProxySubscription(
             id = "subscription-1",

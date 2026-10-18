@@ -94,6 +94,7 @@ internal object ConversationAuditMarkdownRenderer {
                 appendLine("- provider usage coverage: ${message.providerUsageRequestCount}/${message.providerRequestCount}; cache metric coverage: ${message.providerCacheMetricRequestCount}/${message.providerUsageRequestCount}")
                 if (message.providerUsageRequestCount > 0) {
                     appendLine("- provider tokens: input=${message.providerTotalInputTokens}, uncachedInput=${message.providerUncachedInputTokens}, output=${message.providerOutputTokens}, reasoning=${message.providerReasoningTokens}")
+                    appendLine("- provider detail coverage: reasoning=${message.providerReasoningMetricRequestCount}, cacheWrite=${message.providerCacheWriteMetricRequestCount}")
                 } else appendLine("- provider tokens: not_reported（上方 tokens 为历史兼容字段，不代表供应商本轮明确报告）")
                 if (message.providerCacheMetricRequestCount > 0) {
                     appendLine("- provider cache: read=${message.providerCacheReadTokens}, write=${message.providerCacheWriteTokens}, measuredPrompt=${message.providerCacheMetricPromptTokens}")

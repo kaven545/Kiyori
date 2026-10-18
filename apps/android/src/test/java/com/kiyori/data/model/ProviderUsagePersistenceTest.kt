@@ -18,6 +18,29 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ProviderUsagePersistenceTest {
+    @Test
+    fun reportedZeroDetailCoverageSurvivesMessageVariantAndArchiveRoundTrip() {
+        val knownZero = ProviderUsageAggregate(requestCount = 1, providerUsageRequestCount = 1,
+            providerTotalInputTokens = 100, providerUncachedInputTokens = 100, providerOutputTokens = 5,
+            providerReasoningMetricRequestCount = 1, providerCacheWriteMetricRequestCount = 1)
+        val message = ChatMessage("ai", "answer").withProviderUsageAggregate(knownZero)
+        val entity = MessageEntity.fromChatMessage("chat", message, 0)
+        assertEquals(1, entity.toChatMessage().providerReasoningMetricRequestCount)
+        assertEquals(1, entity.toChatMessage().providerCacheWriteMetricRequestCount)
+        val variant = MessageVariantEntity.fromChatMessage("chat", message.timestamp, 1, message)
+        val archived = OperitArchivedMessageVariant.fromEntity(variant)
+        val json = Json { encodeDefaults = true }
+        val restored = json.decodeFromString<OperitArchivedMessageVariant>(json.encodeToString(archived))
+            .toEntity("chat", message.timestamp).applyTo(message, 2)
+        assertEquals(1, restored.providerReasoningMetricRequestCount)
+        assertEquals(1, restored.providerCacheWriteMetricRequestCount)
+        assertEquals(0L, restored.providerReasoningTokens)
+        assertEquals(0L, restored.providerCacheWriteTokens)
+        val legacy = json.decodeFromString<ChatMessage>("""{"sender":"ai","providerRequestCount":1,"providerUsageRequestCount":1}""")
+        assertEquals(0, legacy.providerReasoningMetricRequestCount)
+        assertEquals(0, legacy.providerCacheWriteMetricRequestCount)
+        assertEquals(1, (knownZero + ProviderUsageAggregate(requestCount = 1)).providerReasoningMetricRequestCount)
+    }
     private val usage =
         ProviderUsageAggregate(
             requestCount = 3,

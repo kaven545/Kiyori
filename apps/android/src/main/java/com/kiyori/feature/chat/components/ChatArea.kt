@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components
 
+import com.ai.assistance.operit.data.model.messageTokenStatistics
+
 import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -1417,7 +1419,7 @@ private fun MessageCopyPreviewBottomSheet(
 }
 
 private fun hasDisplayableTokenStats(message: ChatMessage): Boolean {
-    return message.inputTokens > 0 || message.cachedInputTokens > 0 || message.outputTokens > 0
+    return message.providerRequestCount > 0 || message.inputTokens > 0 || message.outputTokens > 0
 }
 
 private fun hasDisplayableTimingStats(message: ChatMessage): Boolean {
@@ -1459,15 +1461,18 @@ private fun MessageFooterBar(
     val context = LocalContext.current
     val observableResources = LocalResources.current
     val tokenSummary =
-        remember(message.inputTokens, message.cachedInputTokens, message.outputTokens) {
-            val totalTokens = message.inputTokens + message.outputTokens
+        remember(message.inputTokens, message.outputTokens, message.providerRequestCount,
+            message.providerTotalInputTokens, message.providerOutputTokens,
+            message.providerCacheReadTokens, message.providerUsageRequestCount, message.providerCacheMetricRequestCount) {
+            val stats = message.messageTokenStatistics()
+            val unavailable = context.getString(R.string.chat_stats_unavailable)
             context.getString(
                 R.string.chat_message_token_stats_compact,
-                totalTokens,
-                message.cachedInputTokens,
-                message.inputTokens,
-                message.outputTokens,
-            )
+                stats.total?.toString() ?: unavailable,
+                stats.cached?.toString() ?: unavailable,
+                stats.input?.toString() ?: unavailable,
+                stats.output?.toString() ?: unavailable,
+            ) + if (stats.estimated) " · " + context.getString(R.string.chat_stats_local_estimate) else ""
         }
     val timeSummary =
         remember(message.waitDurationMs, message.outputDurationMs) {

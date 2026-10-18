@@ -69,6 +69,8 @@ internal fun PlayerScreen(
     var controlsInteractionRevision by remember { mutableLongStateOf(0L) }
     var showPlaybackLog by remember { mutableStateOf(false) }
     var activePanel by remember { mutableStateOf<PlayerPanel?>(null) }
+    var gestureSeekPreview by remember(state.loadGeneration) { mutableStateOf<Double?>(null) }
+    var hideAllChromeAfterSeek by remember(state.request?.requestId) { mutableStateOf(false) }
     val companions by session.companions.state.collectAsState()
     LaunchedEffect(state.companionError) {
         state.companionError?.takeIf { activePanel == null }?.let {
@@ -179,6 +181,7 @@ internal fun PlayerScreen(
                     )
                 ) {
                     PlayerControlsTapAction.SHOW_CONTROLS -> {
+                        hideAllChromeAfterSeek = false
                         controlsVisible = true
                         registerControlsInteraction()
                     }
@@ -194,10 +197,18 @@ internal fun PlayerScreen(
                 gestureInteractionActive = active
                 if (!active) registerControlsInteraction()
             },
+            onSeekPreviewChanged = { gestureSeekPreview = it },
+            onSeekCommitted = {
+                hideAllChromeAfterSeek = true
+                showPlaybackLog = false
+                controlsVisible = false
+                unlockButtonsVisible = false
+                activePanel = null
+            },
             modifier = Modifier.fillMaxSize(),
         )
         PlayerDanmakuLayer(state, companions, settings.danmaku)
-        if (settings.controls.persistentProgress && !controlsVisible && state.durationSeconds > 0) {
+        if (settings.controls.persistentProgress && !hideAllChromeAfterSeek && !controlsVisible && state.durationSeconds > 0) {
             androidx.compose.material3.LinearProgressIndicator(
                 progress = { (state.positionSeconds / state.durationSeconds).toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
@@ -271,10 +282,11 @@ internal fun PlayerScreen(
                     controlsVisible
                 },
             enter = fadeIn(),
-            exit = fadeOut(),
+            exit = if (hideAllChromeAfterSeek) androidx.compose.animation.ExitTransition.None else fadeOut(),
             modifier = Modifier.fillMaxSize(),
         ) {
             PlayerControls(
+                gestureSeekPreview = gestureSeekPreview,
                 state = state,
                 settings = settings,
                 session = session,

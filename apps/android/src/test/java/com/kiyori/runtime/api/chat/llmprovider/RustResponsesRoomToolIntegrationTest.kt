@@ -1,0 +1,443 @@
+package com.kiyori.runtime.api.chat.llmprovider
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome
+import com.ai.assistance.operit.api.chat.llmprovider.OpenAIProvider
+import com.ai.assistance.operit.core.chat.hooks.PromptTurn
+import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
+import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.data.model.*
+import com.kiyori.data.audit.*
+import com.kiyori.data.repository.ProviderExecutionRepository
+import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Action
+import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Decision
+import com.kiyori.feature.permissions.ToolPermissionSystem
+import com.kiyori.platform.util.stream.StreamCollector
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
+import com.kiyori.runtime.extensions.toolpkg.PackageManager
+import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.runtime.tools.AIToolHookDecision
+import com.kiyori.runtime.tools.ToolExecutor
+import com.kiyori.runtime.tools.builtin.standard.StandardCalculator
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.spy
+import org.mockito.kotlin.whenever
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * 真实 loopback HTTP + JNI/Rust + Room/审计事务 + 原执行管理器/CAS/计算器。
+ * 模型事件、权限决定和注册表使用测试替身，不请求供应商或宣称权限 UI/Keystore 已验收。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE, application = Application::class)
+class RustResponsesRoomToolIntegrationTest {
+    @Test
+    fun requestStreamCommitPermissionAndExactlyOnceToolExecutionUseTheProductionChain() = runBlocking {
+        // 明确初始化真实 SQLite native runtime，使宿主缺项直接报告，避免 SQLiteOpenHelper
+        // 的重开路径用后续 nativeOpen 未注册错误遮蔽第一次加载失败。
+        org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
+        val context: Application = RuntimeEnvironment.getApplication()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val crypto = LocalTestCrypto()
+        val audit = ConversationAuditRepository::class.java.getDeclaredConstructor(
+            AppDatabase::class.java, ConversationAuditPayloadStore::class.java, ConversationAuditCrypto::class.java,
+        ).apply { isAccessible = true }.newInstance(database, ConversationAuditPayloadStore(context, crypto), crypto)
+        val databaseField = AppDatabase::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
+        val auditField = ConversationAuditRepository::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
+        val previousDatabase = databaseField.get(null)
+        val previousAudit = auditField.get(null)
+        databaseField.set(null, database)
+        auditField.set(null, audit)
+        try {
+            val repository = ProviderExecutionRepository.from(context)
+            database.chatDao().insertChat(ChatEntity(id = "chain-chat", title = "fixture", createdAt = 1L, updatedAt = 1L))
+            MockWebServer().use { server ->
+                server.start()
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(events()))
+                val persistence = BlockingPersistence(RepositoryOpenAIResponsesExecutionPersistence(repository))
+                val provider = LocalProvider(server.url("/v1/responses").toString(), persistence)
+                val output = StringBuilder()
+                val response = async(Dispatchers.Default) {
+                    provider.sendMessage(
+                        context = context,
+                        chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = "计算 6*7")),
+                        modelParameters = emptyList(), enableThinking = true, stream = true,
+                        providerRequestContext = ProviderRequestContext("chain-execution", "chain-chat", 10L, 0, 0),
+                        onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false,
+                    ).collect { text ->
+                        val stored = requireNotNull(repository.getExecution("chain-execution"))
+                        assertTrue("Visible text preceded durable commit", stored.lastAppliedSequence >= 1L)
+                        if (text.contains("<tool")) assertEquals(ProviderExecutionStatus.COMPLETED.name, stored.status)
+                        output.append(text)
+                    }
+                }
+                try {
+                    withTimeout(30_000) { persistence.entered.await() }
+                    assertEquals("Candidate escaped while the real writer was blocked", "", output.toString())
+                    assertEquals(0L, repository.getExecution("chain-execution")?.lastAppliedSequence)
+                } finally {
+                    persistence.release.complete(Unit)
+                }
+                response.await()
+                val sent = JSONObject(server.takeRequest().body.readUtf8())
+                assertTrue(sent.has("input"))
+                assertFalse(sent.has("messages"))
+                assertEquals(1, server.requestCount)
+                assertEquals(5, repository.getEvents("chain-execution").size)
+                assertEquals(4L, repository.getExecution("chain-execution")?.lastAppliedSequence)
+                assertTrue(output.toString().contains("计算结果"))
+                val invocations = ToolExecutionManager.extractToolInvocations(output.toString())
+                assertEquals(1, invocations.size)
+                assertEquals("call-calc", invocations.single().providerCallId)
+                assertEquals("response-chain", invocations.single().providerResponseId)
+
+                val calls = AtomicInteger()
+                val handler = mock<AIToolHandler>()
+                val permission = mock<ToolPermissionSystem>()
+                val packages = mock<PackageManager>()
+                whenever(packages.getAvailablePackages()).thenReturn(emptyMap())
+                whenever(handler.getToolPermissionSystem()).thenReturn(permission)
+                whenever(handler.checkToolInterception(any())).thenReturn(AIToolHookDecision.Allow)
+                whenever(handler.getToolExecutorOrActivate("calculate")).thenReturn(object : ToolExecutor {
+                    override fun invoke(tool: AITool): ToolResult {
+                        calls.incrementAndGet()
+                        val expression = tool.parameters.single { it.name == "expression" }.value
+                        return ToolResult(tool.name, true, StandardCalculator.calculateExpression(expression))
+                    }
+                })
+                val collector = object : StreamCollector<String> { override suspend fun emit(value: String) {} }
+                whenever(permission.checkToolPermission(any())).thenReturn(false)
+                val deniedInvocations = invocations.map { it.copy(providerCallId = "call-denied") }
+                val denied = ToolExecutionManager.executeInvocations(deniedInvocations, context, handler, packages, collector, callerChatId = "chain-chat")
+                assertFalse(denied.single().success)
+                assertEquals(0, calls.get())
+                assertEquals(ToolInvocationStatus.DENIED.name,
+                    database.toolInvocationLedgerDao().getInvocation("OPENAI_RESPONSES", "response-chain", "call-denied")?.status)
+
+                whenever(permission.checkToolPermission(any())).thenReturn(true)
+                repeat(2) {
+                    val results = ToolExecutionManager.executeInvocations(invocations, context, handler, packages, collector, callerChatId = "chain-chat")
+                    assertTrue(results.single().success)
+                    assertTrue(results.single().result.toString().contains("42"))
+                }
+                assertEquals("Repeated committed call executed twice", 1, calls.get())
+                val ledger = database.toolInvocationLedgerDao().getInvocation("OPENAI_RESPONSES", "response-chain", "call-calc")
+                assertEquals(ToolInvocationStatus.COMPLETED.name, ledger?.status)
+                assertTrue(requireNotNull(ledger).operationId.startsWith("tool_"))
+                assertEquals(1L, ledger.executionAttempt)
+                // 已提交结果的重放也不能绕过当前权限；拒绝时不泄露结果且不重做。
+                whenever(permission.checkToolPermission(any())).thenReturn(false)
+                val revoked = ToolExecutionManager.executeInvocations(invocations, context, handler, packages, collector, callerChatId = "chain-chat")
+                assertFalse(revoked.single().success)
+                assertEquals(1, calls.get())
+                whenever(permission.checkToolPermission(any())).thenReturn(true)
+                assertTrue(requireNotNull(database.conversationAuditDao().getAudit("chain-chat")).eventCount > 5L)
+
+                // 顶层 error 不能绕过 durable 失败事件的 Room 提交；失败不产生正文或工具。
+                // Config.NONE 不加载产品字符串资源；只隔离本地化格式，仍使用同一真实 Room writer。
+                val failureContext = spy<Context>(context)
+                doReturn("Provider response failed: fixture failure").whenever(failureContext).getString(any(), any())
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+                    "data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"response-failure\",\"status\":\"in_progress\"}}\n\n" +
+                        "data: {\"type\":\"response.error\",\"sequence_number\":1,\"response_id\":\"response-failure\",\"error\":{\"code\":\"fixture_failure\",\"message\":\"fixture failure\"}}\n\n"))
+                val failure = runCatching {
+                    provider.sendMessage(
+                        context = failureContext, chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = "failure fixture")),
+                        modelParameters = emptyList(), enableThinking = true, stream = true,
+                        providerRequestContext = ProviderRequestContext("chain-failure", "chain-chat", 11L, 0, 0),
+                        onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false,
+                    ).collect { error("Failure must not publish text or tools") }
+                }.exceptionOrNull()
+                assertTrue("Unexpected failure: ${failure?.stackTraceToString()}", failure is OpenAIResponsesTerminalException)
+                assertEquals(2, repository.getEvents("chain-failure").size)
+                assertEquals(1L, repository.getExecution("chain-failure")?.lastAppliedSequence)
+                assertEquals(ProviderExecutionStatus.FAILED.name, repository.getExecution("chain-failure")?.status)
+                assertEquals(2, server.requestCount)
+                assertEquals(1, calls.get())
+            }
+        } finally {
+            databaseField.set(null, previousDatabase)
+            auditField.set(null, previousAudit)
+            database.close()
+        }
+    }
+
+    @Test
+    fun roomSerializesConcurrentClaimsAndRejectsIdentityAndGenerationConflicts() = withLedger { repository, database ->
+        val pending = register(repository, "concurrent")
+        val approved = repository.coordinateToolInvocation(pending, Action.APPROVE).invocation
+        val start = CompletableDeferred<Unit>()
+        val contenders = (1..2).map {
+            async(Dispatchers.Default) { start.await(); repository.coordinateToolInvocation(approved, Action.CLAIM) }
+        }
+        start.complete(Unit)
+        val claims = contenders.map { it.await() }
+        assertEquals(1, claims.count { it.decision == Decision.EXECUTE })
+        assertEquals(1, claims.count { it.decision == Decision.ALREADY_RUNNING })
+        val running = claims.single { it.decision == Decision.EXECUTE }.invocation
+        assertEquals(1L, running.executionAttempt)
+        val failure = runCatching { register(repository, "concurrent", "{\"expression\":\"5*7\"}") }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("IDENTITY_CONFLICT"))
+        for (stale in listOf(running.copy(authorizationGeneration = "old"), running.copy(resourceIdentity = "another"),
+            running.copy(operationId = "another"), running.copy(executionAttempt = 0))) {
+            assertTrue(runCatching { repository.coordinateToolInvocation(stale, Action.COMPLETE, "42") }.isFailure)
+        }
+        val completed = repository.coordinateToolInvocation(running, Action.COMPLETE, "{\"result\":42}")
+        assertEquals(Decision.REUSE, completed.decision)
+        assertEquals(ToolInvocationStatus.COMPLETED.name,
+            database.toolInvocationLedgerDao().getInvocation("p", "r", "concurrent")?.status)
+        assertEquals(Decision.REUSE, repository.coordinateToolInvocation(approved, Action.CLAIM).decision)
+        assertEquals(completed.invocation.operationId, register(repository, "concurrent").operationId)
+    }
+
+    @Test
+    fun cancellationRequiresOwnerReceiptAndUnknownCannotBeReclaimed() = withLedger { repository, database ->
+        val pending = register(repository, "cancel")
+        val approved = repository.coordinateToolInvocation(pending, Action.APPROVE).invocation
+        val running = repository.coordinateToolInvocation(approved, Action.CLAIM).invocation
+        val cancelling = repository.coordinateToolInvocation(running, Action.REQUEST_CANCEL)
+        assertEquals(Decision.CANCELLING, cancelling.decision)
+        assertEquals(Decision.CANCELLING, repository.coordinateToolInvocation(approved, Action.CLAIM).decision)
+        val unknown = repository.coordinateToolInvocation(cancelling.invocation, Action.UNKNOWN)
+        assertEquals(Decision.UNKNOWN, unknown.decision)
+        assertEquals(running.operationId, unknown.invocation.operationId)
+        assertEquals(Decision.UNKNOWN, repository.coordinateToolInvocation(approved, Action.CLAIM).decision)
+        assertTrue(runCatching { repository.coordinateToolInvocation(unknown.invocation, Action.CONFIRM_CANCELLED) }.isFailure)
+        val resolved = repository.coordinateToolInvocation(running, Action.COMPLETE, "42")
+        assertEquals(Decision.REUSE, resolved.decision)
+        val second = repository.coordinateToolInvocation(register(repository, "cancel-before-claim"), Action.REQUEST_CANCEL)
+        assertEquals(ToolInvocationStatus.CANCELLING.name, second.invocation.status)
+        assertEquals(Decision.CANCELLED, repository.coordinateToolInvocation(second.invocation, Action.CONFIRM_CANCELLED).decision)
+        assertEquals(ToolInvocationStatus.CANCELLED.name,
+            database.toolInvocationLedgerDao().getInvocation("p", "r", "cancel-before-claim")?.status)
+    }
+
+    @Test
+    fun repositoryRecreationRestoresCompletedAndInvalidatesPriorOwnerAuthorization() = withLedger { repository, database ->
+        val dao = database.toolInvocationLedgerDao()
+        val pending = register(repository, "restart")
+        val approved = repository.coordinateToolInvocation(pending, Action.APPROVE).invocation
+        // 只替换测试行的进程代际，模拟旧进程退出；恢复仍走生产仓储和 Rust。
+        val old = approved.copy(authorizationGeneration = "previous-process")
+        dao.updateCoordinatedInvocation(old)
+        val recovered = register(repository, "restart")
+        assertEquals(ToolInvocationStatus.PENDING.name, recovered.status)
+        assertNotEquals(old.authorizationGeneration, recovered.authorizationGeneration)
+        assertTrue(runCatching { repository.coordinateToolInvocation(old, Action.APPROVE) }.isFailure)
+        val running = repository.coordinateToolInvocation(repository.coordinateToolInvocation(recovered, Action.APPROVE).invocation, Action.CLAIM).invocation
+        dao.updateCoordinatedInvocation(running.copy(authorizationGeneration = "previous-process"))
+        val unknown = register(repository, "restart")
+        assertEquals(ToolInvocationStatus.UNKNOWN.name, unknown.status)
+        assertEquals(running.operationId, unknown.operationId)
+        assertEquals(Decision.UNKNOWN, repository.coordinateToolInvocation(unknown, Action.CLAIM).decision)
+
+        val another = register(repository, "completed")
+        val claimed = repository.coordinateToolInvocation(repository.coordinateToolInvocation(another, Action.APPROVE).invocation, Action.CLAIM).invocation
+        val completed = repository.coordinateToolInvocation(claimed, Action.COMPLETE, "42").invocation
+        dao.updateCoordinatedInvocation(completed.copy(authorizationGeneration = "previous-process"))
+        val restored = register(repository, "completed")
+        assertEquals(ToolInvocationStatus.COMPLETED.name, restored.status)
+        assertEquals("42", restored.resultJson)
+        assertEquals(completed.operationId, restored.operationId)
+    }
+
+    @Test
+    fun rollbackCannotPublishCompletionAndLegacyRowsRetainTheirOriginalIdentity() = withLedger { repository, database ->
+        val pending = register(repository, "rollback")
+        val running = repository.coordinateToolInvocation(repository.coordinateToolInvocation(pending, Action.APPROVE).invocation, Action.CLAIM).invocation
+        database.openHelper.writableDatabase.execSQL("CREATE TRIGGER fail_tool_commit BEFORE UPDATE ON tool_invocation_ledger WHEN NEW.status = 'COMPLETED' BEGIN SELECT RAISE(ABORT, 'fixture commit failure'); END")
+        assertTrue(runCatching { repository.coordinateToolInvocation(running, Action.COMPLETE, "42") }.isFailure)
+        assertEquals(ToolInvocationStatus.RUNNING.name, database.toolInvocationLedgerDao().getInvocation("p", "r", "rollback")?.status)
+        val unknown = repository.coordinateToolInvocation(running, Action.UNKNOWN)
+        assertEquals(Decision.UNKNOWN, unknown.decision)
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_tool_commit")
+
+        val legacy = rawInvocation("legacy").copy(status = ToolInvocationStatus.COMPLETED.name, resultJson = "42", startedAt = 1L)
+        database.toolInvocationLedgerDao().insertIgnoringDuplicate(legacy)
+        val restored = register(repository, "legacy")
+        assertEquals("legacy", restored.callId)
+        assertEquals("exec", restored.localExecutionId)
+        assertEquals("42", restored.resultJson)
+        assertEquals(1L, restored.executionAttempt)
+        assertEquals(ToolInvocationStatus.COMPLETED.name, restored.status)
+    }
+
+    private suspend fun register(repository: ProviderExecutionRepository, call: String, arguments: String = "{\"expression\":\"6*7\"}") =
+        repository.registerToolInvocation(rawInvocation(call, arguments)).invocation
+
+    @Test
+    fun handlerResultCommitFailureRemainsUnknownWithoutPublishingSuccessOrExecutingAgain() = withLedger { repository, database ->
+        val context: Application = RuntimeEnvironment.getApplication()
+        val handler = mock<AIToolHandler>()
+        val permission = mock<ToolPermissionSystem>()
+        val packages = mock<PackageManager>()
+        whenever(packages.getAvailablePackages()).thenReturn(emptyMap())
+        whenever(handler.getToolPermissionSystem()).thenReturn(permission)
+        whenever(permission.checkToolPermission(any())).thenReturn(true)
+        whenever(handler.checkToolInterception(any())).thenReturn(AIToolHookDecision.Allow)
+        val calls = AtomicInteger()
+        whenever(handler.getToolExecutorOrActivate("calculate")).thenReturn(object : ToolExecutor {
+            override fun invoke(tool: AITool): ToolResult {
+                calls.incrementAndGet()
+                return ToolResult(tool.name, true, StandardCalculator.calculateExpression("6*7"))
+            }
+        })
+        val invocation = ToolInvocation(tool = AITool("calculate", listOf(ToolParameter("expression", "6*7"))),
+            rawText = "", responseLocation = IntRange.EMPTY, providerName = "p", providerResponseId = "r", providerCallId = "commit-failure")
+        val output = StringBuilder()
+        val collector = object : StreamCollector<String> { override suspend fun emit(value: String) { output.append(value) } }
+        database.openHelper.writableDatabase.execSQL("CREATE TRIGGER fail_tool_result BEFORE UPDATE ON tool_invocation_ledger WHEN NEW.status = 'COMPLETED' BEGIN SELECT RAISE(ABORT, 'fixture commit failure'); END")
+        val failure = runCatching {
+            ToolExecutionManager.executeInvocations(listOf(invocation), context, handler, packages, collector, callerChatId = "chat")
+        }.exceptionOrNull()
+        assertNotNull(failure)
+        assertEquals(1, calls.get())
+        assertEquals("", output.toString())
+        org.mockito.kotlin.verify(handler, org.mockito.kotlin.never()).notifyToolExecutionResult(any(), any())
+        val stored = database.toolInvocationLedgerDao().getInvocation("p", "r", "commit-failure")
+        assertEquals(ToolInvocationStatus.UNKNOWN.name, stored?.status)
+        assertEquals("TOOL_RESULT_COMMIT_UNKNOWN", stored?.errorMessage)
+        assertNotNull(stored?.operationId)
+        val repeated = ToolExecutionManager.executeInvocations(listOf(invocation), context, handler, packages, collector, callerChatId = "chat")
+        assertFalse(repeated.single().success)
+        assertEquals(1, calls.get())
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_tool_result")
+    }
+
+    private fun rawInvocation(call: String, arguments: String = "{\"expression\":\"6*7\"}"): ToolInvocationLedgerEntity =
+        ToolInvocationLedgerEntity(provider = "p", remoteResponseId = "r", callId = call, localExecutionId = "exec",
+            toolName = "calculate", argumentsJson = arguments,
+            argumentsSha256 = java.security.MessageDigest.getInstance("SHA-256").digest(arguments.toByteArray()).joinToString("") { "%02x".format(it) },
+            status = ToolInvocationStatus.PENDING.name, createdAt = 1L, updatedAt = 1L)
+
+    private fun withLedger(block: suspend kotlinx.coroutines.CoroutineScope.(ProviderExecutionRepository, AppDatabase) -> Unit) = runBlocking {
+        org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
+        val context: Application = RuntimeEnvironment.getApplication()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        val crypto = LocalTestCrypto()
+        val audit = ConversationAuditRepository::class.java.getDeclaredConstructor(AppDatabase::class.java,
+            ConversationAuditPayloadStore::class.java, ConversationAuditCrypto::class.java).apply { isAccessible = true }
+            .newInstance(database, ConversationAuditPayloadStore(context, crypto), crypto)
+        val dbField = AppDatabase::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
+        val auditField = ConversationAuditRepository::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
+        val previousDb = dbField.get(null)
+        val previousAudit = auditField.get(null)
+        dbField.set(null, database)
+        auditField.set(null, audit)
+        try {
+            database.chatDao().insertChat(ChatEntity(id = "chat", title = "fixture", createdAt = 1L, updatedAt = 1L))
+            database.providerExecutionDao().insertExecution(ProviderExecutionEntity(localExecutionId = "exec", chatId = "chat",
+                messageTimestamp = 1L, variantIndex = 0, hopOrdinal = 0, provider = "p", modelName = "fixture",
+                transportKind = "RESPONSES", requestFingerprint = "fixture", status = ProviderExecutionStatus.COMPLETED.name,
+                remoteResponseId = "r", createdAt = 1L, updatedAt = 1L))
+            block(ProviderExecutionRepository.from(context), database)
+        } finally {
+            dbField.set(null, previousDb)
+            auditField.set(null, previousAudit)
+            database.close()
+        }
+    }
+
+    /** 仅阻塞调用时机，实际 append 仍走原 Repository/Room/审计事务。 */
+    private class BlockingPersistence(private val delegate: OpenAIResponsesExecutionPersistence) : OpenAIResponsesExecutionPersistence by delegate {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        override suspend fun appendEvent(
+            localExecutionId: String, remoteResponseId: String, sequenceNumber: Long, eventType: String,
+            payloadJson: String, nextMessageState: MessageProviderStateEntity, terminalEventType: String?,
+            lastErrorCode: String?, lastErrorMessage: String?, completedAt: Long?, receivedAt: Long,
+        ): ProviderEventAppendOutcome {
+            if (localExecutionId == "chain-execution" && sequenceNumber == 1L) {
+                entered.complete(Unit)
+                release.await()
+            }
+            return delegate.appendEvent(localExecutionId, remoteResponseId, sequenceNumber, eventType, payloadJson,
+                nextMessageState, terminalEventType, lastErrorCode, lastErrorMessage, completedAt, receivedAt)
+        }
+    }
+
+    private class LocalProvider(endpoint: String, private val persistence: OpenAIResponsesExecutionPersistence) : OpenAIProvider(
+        apiEndpoint = endpoint, apiKeyProvider = SingleApiKeyProvider("loopback-fixture"), modelName = "gpt-5.6-sol",
+        client = OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
+        providerType = ApiProviderType.OPENAI_RESPONSES, endpointProtocol = ApiProtocol.OPENAI_RESPONSES, enableToolCall = true,
+    ) {
+        override val useResponsesApi = true
+        override val supportsResponsesStreamResumption = true
+        override val responseExecutionDispatcher = Dispatchers.IO
+        internal override fun createResponsesExecutionPersistence(context: Context) = persistence
+        override fun createRequestBody(context: Context, chatHistory: List<PromptTurn>, modelParameters: List<ModelParameter<*>>,
+            enableThinking: Boolean, stream: Boolean, availableTools: List<ToolPrompt>?, preserveThinkInHistory: Boolean): RequestBody {
+            val input = JSONObject().put("model", modelName).put("stream", stream).put("background", true).put("store", false)
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", chatHistory.single().content)))
+            return OpenAIResponsesPayloadAdapter.toResponsesRequest(input).toString().toRequestBody("application/json".toMediaType())
+        }
+    }
+
+    private fun events(): String {
+        val arguments = """{"expression":"6*7"}"""
+        val tool = JSONObject().put("type", "function_call").put("id", "fc-calc").put("call_id", "call-calc")
+            .put("name", "calculate").put("arguments", arguments)
+        val message = JSONObject().put("type", "message").put("id", "message-chain")
+            .put("content", JSONArray().put(JSONObject().put("type", "output_text").put("text", "计算结果")))
+        val values = listOf(
+            JSONObject().put("type", "response.created").put("response", JSONObject().put("id", "response-chain").put("status", "in_progress")),
+            JSONObject().put("type", "response.output_text.delta").put("item_id", "message-chain")
+                .put("output_index", 0).put("content_index", 0).put("delta", "计算结果"),
+            JSONObject().put("type", "response.output_item.added").put("output_index", 1).put("item", JSONObject(tool.toString()).put("arguments", "")),
+            JSONObject().put("type", "response.function_call_arguments.delta").put("output_index", 1).put("item_id", "fc-calc").put("delta", arguments),
+            JSONObject().put("type", "response.completed").put("response", JSONObject().put("id", "response-chain").put("status", "completed")
+                .put("output", JSONArray().put(message).put(tool)).put("usage", JSONObject().put("input_tokens", 10).put("output_tokens", 5))),
+        )
+        return values.mapIndexed { index, value ->
+            "data: ${value.put("sequence_number", index)}\n\n"
+        }.joinToString("")
+    }
+
+    /** 仅测试 JVM 的独立临时密钥；不替换 Android Keystore，不读取用户密钥。 */
+    private class LocalTestCrypto : ConversationAuditCrypto {
+        private val key = KeyGenerator.getInstance("AES").apply { init(128) }.generateKey()
+        private val signing = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        override fun encrypt(plaintext: ByteArray): ConversationAuditEncryptedBytes {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+            return ConversationAuditEncryptedBytes(cipher.doFinal(plaintext), Base64.getEncoder().encodeToString(cipher.iv), "AES/GCM/NoPadding", "test-only")
+        }
+        override fun decrypt(ciphertext: ByteArray, nonceBase64: String, keyAlias: String): ByteArray =
+            Cipher.getInstance("AES/GCM/NoPadding").run { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.getDecoder().decode(nonceBase64))); doFinal(ciphertext) }
+        override fun sign(value: ByteArray): ConversationAuditSignature = ConversationAuditSignature(
+            Signature.getInstance("SHA256withECDSA").run { initSign(signing.private); update(value); Base64.getEncoder().encodeToString(sign()) },
+            requireSigningPublicKeyBase64(), "SHA256withECDSA")
+        override fun requireSigningPublicKeyBase64(): String = Base64.getEncoder().encodeToString(signing.public.encoded)
+        override fun verify(value: ByteArray, signatureBase64: String, publicKeyBase64: String, algorithm: String): Boolean =
+            Signature.getInstance(algorithm).run { initVerify(signing.public); update(value); verify(Base64.getDecoder().decode(signatureBase64)) }
+    }
+}

@@ -9,6 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationCompactionContractTest {
+    @Test fun automaticCompactionRetainsTheLatestCompletedTurnVerbatim() {
+        val messages = listOf(message("user", "old task", 10), message("ai", "old result", 20),
+            message("user", "latest exact constraint", 30), message("ai", "latest exact result", 40))
+        val plan = (ConversationCompactionContract.plan("chat", messages, route,
+            preserveLatestTurn = true) as ConversationCompactionPlanResult.Ready).plan
+        assertEquals(messages.take(2), plan.sourceMessages)
+        assertEquals(messages.takeLast(2), plan.tailMessages)
+        assertEquals(30L, plan.snapshot.afterAnchorTimestamp)
+        val single = (ConversationCompactionContract.plan("chat", messages.take(2), route,
+            preserveLatestTurn = true) as ConversationCompactionPlanResult.Ready).plan
+        assertEquals(messages.take(2), single.sourceMessages)
+        assertTrue(single.tailMessages.isEmpty())
+    }
+
     private val route =
         ConversationCompactionRouteIdentity(
             configId = "deepseek",

@@ -4,6 +4,10 @@
 
 ## 插件解析与输入同步
 
+- `NativeCapabilityPlugin` 是随宿主交付的原生组合合同，分别声明导航、原工具注册与首帧后
+  Application scope 任务；它没有 ToolPkg 的动态安装、停用或卸载语义。记忆库插件复用原
+  ObjectBox/权限/空间，用户档案和备份仍归原 owner；细节见[记忆架构](../architecture/memory_knowledge.md)。
+
 - 插件 `console.warn` 保留 `warn` 级别并经已有执行监听器和应用日志 owner 发布，不能降成 `info`。
 - `xai_draw` 的可选 `XAI_API_BASE_URL` 定义完整 HTTP(S) API 根地址；缺省为
   `https://api.x.ai/v1`，不自动添加版本路径，不接受 URI 凭据、query 或 fragment。视频任务固定

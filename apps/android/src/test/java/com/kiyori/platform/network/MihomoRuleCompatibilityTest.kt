@@ -29,8 +29,8 @@ class MihomoRuleCompatibilityTest {
             "AND,((src_ip_asn,123),(NETWORK,tcp)),DIRECT",
             "NOT,((DOMAIN,example.com),(NETWORK,tcp)),DIRECT",
         )
-        assertEquals(3, result.summary.ruleCount)
-        assertEquals(5, result.summary.unsupportedRuleCount)
+        assertEquals(4, result.summary.ruleCount)
+        assertEquals(4, result.summary.unsupportedRuleCount)
     }
 
     @Test fun `duplicates remain ordered and count accurately`() {

@@ -225,7 +225,7 @@ interface ProviderExecutionDao {
 
         val expectedSequence =
             ProviderExecutionEntity.expectedNextSequence(execution.lastAppliedSequence)
-        if (event.sequenceNumber != expectedSequence) {
+        if (!ProviderExecutionEntity.acceptsNextSequence(execution.lastAppliedSequence, event.sequenceNumber)) {
             throw ProviderSequenceGapException(
                 localExecutionId = event.localExecutionId,
                 expectedSequence = expectedSequence,

@@ -16,7 +16,7 @@ internal object OpenAIPromptCachePolicy {
     fun markStablePrefix(request: JSONObject, profile: ModelCapabilityProfile) {
         if (profile.providerContractAuthority != ProviderContractAuthority.OPENAI_OFFICIAL ||
             profile.reasoningWireFormat != ReasoningWireFormat.RESPONSES ||
-            profile.modelFamily !in setOf("gpt-5.6", "gpt-6-astra")) return
+            profile.modelFamily !in setOf("gpt-5.6", "gpt-6-astra", "gpt-6.1-sol")) return
         // 显式缓存模式/断点是调用方策略，不能悄悄扩大缓存写入范围或改变收费。
         if (request.optJSONObject("prompt_cache_options")?.has("mode") == true) return
         val input = request.optJSONArray("input") ?: return

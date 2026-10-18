@@ -58,7 +58,6 @@ import com.kiyori.platform.util.SkillRepoZipPoolManager
 import com.kiyori.platform.util.TextSegmenter
 import com.kiyori.platform.util.crash.CrashProcessIdentity
 import com.kiyori.platform.util.crash.CrashReportStore
-import com.kiyori.runtime.api.chat.library.MemoryAutoSaveScheduler
 import com.kiyori.runtime.chat.AIMessageManager
 import com.kiyori.runtime.extensions.plugins.PluginRegistry
 import com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleEvent
@@ -111,7 +110,6 @@ class KiyoriApplication :
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var memoryAutoSaveScheduler: MemoryAutoSaveScheduler? = null
     private val mainInitializationLock = Any()
     private var mainUiPrerequisitesInitialized = false
     @Volatile
@@ -309,8 +307,7 @@ class KiyoriApplication :
         applicationScope.launch { startGlobalAIForegroundServiceIfNeeded() }
         KiyoriLogger.d(TAG, "【启动计时】AIForegroundService 持久后台职责检查已提交 - ${System.currentTimeMillis() - startTime}ms")
 
-        memoryAutoSaveScheduler = MemoryAutoSaveScheduler(applicationContext, applicationScope)
-            .also { it.start() }
+        PluginRegistry.onApplicationReady(applicationContext, applicationScope)
         KiyoriLogger.d(TAG, "【启动计时】长期记忆自动保存轮询器启动完成 - ${System.currentTimeMillis() - startTime}ms")
 
         applicationScope.launch {

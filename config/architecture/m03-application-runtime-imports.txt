@@ -2,7 +2,6 @@
 com.ai.assistance.operit.BuildConfig
 com.ai.assistance.operit.R
 com.ai.assistance.operit.api.chat.AIForegroundService
-com.kiyori.runtime.api.chat.library.MemoryAutoSaveScheduler
 com.ai.assistance.operit.core.application.ActivityLifecycleManager
 com.kiyori.runtime.chat.AIMessageManager
 com.ai.assistance.operit.core.config.SystemPromptConfig

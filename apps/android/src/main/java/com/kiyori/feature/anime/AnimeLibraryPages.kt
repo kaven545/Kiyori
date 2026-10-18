@@ -176,7 +176,7 @@ import java.time.ZoneId
     }
     AlertDialog(onDismissRequest = onClose,title = { Text(item.title) },text = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if(item.image.isNotBlank()) item { AsyncImage(item.image,item.title,Modifier.fillMaxWidth().heightIn(max = 260.dp)) }
+            if(item.image.isNotBlank()) item { AsyncImage(animeDisplayImage(item.image),item.title,Modifier.fillMaxWidth().heightIn(max = 260.dp)) }
             item { Text(item.description.ifBlank { "此角色暂无简介" }) }
             item { Text("角色评论",style = MaterialTheme.typography.titleSmall) }
             if(loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

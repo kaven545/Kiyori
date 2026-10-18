@@ -395,3 +395,23 @@ AI 抽屉的品牌/网络头部、三入口卡片与导航行提取为共享 UI�
 回到 AI 根和软件首页；Shell 新增音乐关闭接线，沿用原 Session 停止并关闭可见/会话标记。
 根与归一化 Shell 哈希只随上述行为更新，AI import 清单新增唯一 `KiyoriDrawerFooter`。
 图标颜色复用设计层 `KiyoriIconRole`，不增加主题、导航或播放状态所有者。
+
+## Rust 运行时 JNI 接入（2026-10-18）
+
+新增独立 `kiyori_runtime_jni` 装载点，精确 native 清单同步为 12 个 `System.loadLibrary`。
+搜索与运行时复用 `BuildRustJniTask` 后，库文件名由受校验的 `libraryName` 统一生成；
+原先两处搜索库文件名字面量断言改为两种库各自唯一的任务配置断言。
+实际 APK 审计继续检查搜索库文件/导出，并新增运行时库与七个 JNI 导出检查；
+这项调整不扩大包级依赖或原生标识豁免。
+
+## 记忆插件与候选树收口（2026-10-18）
+
+记忆调度从 Application 的直接字段构造迁至原生插件的首帧后组合入口；仅更新已审阅的
+Application 归一化哈希并移除旧 scheduler import。路由目录新增原生插件声明的工具箱投影，
+对应路由目录哈希与精确 import 同步；插件运行时只返回中性 DTO，不依赖 app Screen。
+记忆 JNI 复用运行时库，装载点由 12 变 13；实际 APK 要求两个 memory JNI 导出。
+
+既有未提交工作包含 Room 24→25 用量覆盖字段及 25→26 工具调用协调元数据迁移，保持原行、
+主键与结果；稳定版本文字和 AppDatabase 哈希按实际迁移与定向回归更新。Room 实体映射的
+工具协调适配归 data，Bangumi 账号的壳/领域装配归 integration，番剧设置入口由宿主注入。
+不扩大 forbidden import 豁免，不修改 ObjectBox 模型、实体 UID、权限或子模块 gitlink。

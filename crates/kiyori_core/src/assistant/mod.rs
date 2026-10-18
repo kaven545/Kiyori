@@ -1,4 +1,4 @@
-//! 自有模型协议核心；纯协议解析不拥有授权、副作用身份或持久化状态。
+//! 自有模型协议与工具协调规则；持久化、权限界面和真实副作用仍由宿主唯一 owner 持有。
 pub mod committed_responses;
 pub mod model_profile;
 pub mod model_request;
@@ -10,4 +10,5 @@ pub mod responses_features;
 pub mod responses_request;
 pub mod responses_tools;
 pub mod tool_discovery;
+pub mod tool_invocation;
 pub mod usage;

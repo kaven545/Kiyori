@@ -1384,6 +1384,7 @@ internal class BrowserDownloadManager private constructor(
     suspend fun mergeM3u8PackageToMp4(taskId: String): Result<BrowserDownloadTaskRecord> =
         withContext(Dispatchers.IO) {
             var temporaryOutput: File? = null
+            var temporaryPlaylist: File? = null
             var completedOutput: File? = null
             var reservedOutputPath: String? = null
             var taskUpdated = false
@@ -1396,6 +1397,13 @@ internal class BrowserDownloadManager private constructor(
                 require(browserM3u8PackageDirectoryFor(playlistFile).isDirectory) {
                     "M3U8离线包资源目录不存在"
                 }
+                // 与播放器共用历史 URI 规范化；只写会话副本，合并失败保留完整源包。
+                temporaryPlaylist = playlistFile.inputStream().use {
+                    com.kiyori.runtime.player.snapshotPlayerLocalHls(
+                        it, File(appContext.cacheDir, "browser-hls-merge"), playlistFile.toURI().toString(), localFilePaths = true,
+                    )
+                }
+                requireNotNull(temporaryPlaylist) { "离线包不是有效 HLS 清单" }
                 val outputFile =
                     synchronized(tasks) {
                         val resolved =
@@ -1420,15 +1428,13 @@ internal class BrowserDownloadManager private constructor(
                             "-allowed_extensions",
                             "ALL",
                             "-i",
-                            playlistFile.absolutePath,
+                            requireNotNull(temporaryPlaylist).absolutePath,
                             "-map",
                             "0:v:0?",
                             "-map",
                             "0:a:0?",
                             "-c",
                             "copy",
-                            "-bsf:a",
-                            "aac_adtstoasc",
                             "-movflags",
                             "+faststart",
                             "-f",
@@ -1495,6 +1501,7 @@ internal class BrowserDownloadManager private constructor(
                     taskId = taskId,
                 )
             }.also {
+                temporaryPlaylist?.delete()
                 reservedOutputPath?.let { path ->
                     synchronized(tasks) {
                         transientReservedDestinationPaths.remove(path)

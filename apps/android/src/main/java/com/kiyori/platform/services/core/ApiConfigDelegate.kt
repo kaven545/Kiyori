@@ -7,6 +7,8 @@ import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
+import com.ai.assistance.operit.data.model.effectiveContextLength
+import com.ai.assistance.operit.data.model.effectiveSummaryTokenThreshold
 import com.ai.assistance.operit.data.model.ModelConfigDefaults
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getValidModelIndex
@@ -38,7 +40,7 @@ data class ChatContextSettings(
     val maxContextLength: Float,
     val enableMaxContextMode: Boolean,
     val effectiveContextLength: Float,
-    val summaryTokenThreshold: Float,
+    val summaryTokenThreshold: Double,
     val enableSummary: Boolean,
     val enableSummaryByMessageCount: Boolean,
     val summaryMessageCountThreshold: Int
@@ -95,16 +97,11 @@ class ApiConfigDelegate(
     private val _maxContextLength =
             MutableStateFlow(ModelConfigDefaults.DEFAULT_MAX_CONTEXT_LENGTH)
     val maxContextLengthSetting: StateFlow<Float> = _maxContextLength.asStateFlow()
-    private val _enableMaxContextMode =
-            MutableStateFlow(ModelConfigDefaults.DEFAULT_ENABLE_MAX_CONTEXT_MODE)
-    val enableMaxContextMode: StateFlow<Boolean> = _enableMaxContextMode.asStateFlow()
-
     val contextLength: StateFlow<Float> = combine(
-        _enableMaxContextMode,
         _contextLength,
         _maxContextLength
-    ) { isMaxMode, normalLength, maxLength ->
-        if (isMaxMode) maxLength else normalLength
+    ) { normalLength, maxLength ->
+        minOf(normalLength, maxLength)
     }.stateIn(
             configScope,
             kotlinx.coroutines.flow.SharingStarted.Eagerly,
@@ -242,22 +239,12 @@ class ApiConfigDelegate(
                     ModelConfigDefaults.DEFAULT_MAX_CONTEXT_LENGTH
                 )
 
-    val effectiveEnableMaxContextMode: StateFlow<Boolean> =
-            effectiveChatConfig
-                .map { config -> config.enableMaxContextMode }
-                .stateIn(
-                    configScope,
-                    kotlinx.coroutines.flow.SharingStarted.Eagerly,
-                    ModelConfigDefaults.DEFAULT_ENABLE_MAX_CONTEXT_MODE
-                )
-
     val effectiveContextLength: StateFlow<Float> =
             combine(
-                effectiveEnableMaxContextMode,
                 effectiveBaseContextLength,
                 effectiveMaxContextLengthSetting
-            ) { isMaxMode, normalLength, maxLength ->
-                if (isMaxMode) maxLength else normalLength
+            ) { normalLength, maxLength ->
+                minOf(normalLength, maxLength)
             }
                 .stateIn(
                     configScope,
@@ -267,7 +254,7 @@ class ApiConfigDelegate(
 
     val effectiveSummaryTokenThreshold: StateFlow<Float> =
             effectiveChatConfig
-                .map { config -> config.summaryTokenThreshold }
+                .map { config -> config.effectiveSummaryTokenThreshold.toFloat() }
                 .stateIn(
                     configScope,
                     kotlinx.coroutines.flow.SharingStarted.Eagerly,
@@ -370,8 +357,7 @@ class ApiConfigDelegate(
         _apiProviderType.value = config.apiProviderType
         _contextLength.value = config.contextLength
         _maxContextLength.value = config.maxContextLength
-        _enableMaxContextMode.value = config.enableMaxContextMode
-        _summaryTokenThreshold.value = config.summaryTokenThreshold
+        _summaryTokenThreshold.value = config.effectiveSummaryTokenThreshold.toFloat()
         _enableSummary.value = config.enableSummary
         _enableSummaryByMessageCount.value = config.enableSummaryByMessageCount
         _summaryMessageCountThreshold.value = config.summaryMessageCountThreshold
@@ -379,14 +365,14 @@ class ApiConfigDelegate(
 
     private fun buildChatContextSettings(configId: String, config: ModelConfigData): ChatContextSettings {
         val effectiveContextLength =
-            if (config.enableMaxContextMode) config.maxContextLength else config.contextLength
+            config.effectiveContextLength
         return ChatContextSettings(
             configId = configId,
             baseContextLength = config.contextLength,
             maxContextLength = config.maxContextLength,
-            enableMaxContextMode = config.enableMaxContextMode,
+            enableMaxContextMode = false,
             effectiveContextLength = effectiveContextLength,
-            summaryTokenThreshold = config.summaryTokenThreshold,
+            summaryTokenThreshold = config.effectiveSummaryTokenThreshold,
             enableSummary = config.enableSummary,
             enableSummaryByMessageCount = config.enableSummaryByMessageCount,
             summaryMessageCountThreshold = config.summaryMessageCountThreshold
@@ -732,19 +718,6 @@ class ApiConfigDelegate(
         }
     }
 
-    fun toggleEnableMaxContextMode() {
-        configScope.launch {
-            val configId = resolveEditableChatConfigId()
-            val current = modelConfigManager.getModelConfig(configId) ?: return@launch
-            val newValue = !current.enableMaxContextMode
-            modelConfigManager.updateContextSettings(
-                    configId = configId,
-                    contextLength = current.contextLength,
-                    maxContextLength = current.maxContextLength,
-                    enableMaxContextMode = newValue
-            )
-        }
-    }
     /** 切换启用总结功能 */
     fun toggleEnableSummary() {
         configScope.launch {

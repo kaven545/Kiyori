@@ -139,6 +139,8 @@ object ConversationAuditProviderRequestRecorder {
             "maxContextLength" to config.maxContextLength,
             "enableMaxContextMode" to config.enableMaxContextMode,
             "summaryTokenThreshold" to config.summaryTokenThreshold,
+            "summaryTriggerMode" to config.summaryTriggerMode.name,
+            "summaryTokenLimit" to config.summaryTokenLimit,
             "enableSummary" to config.enableSummary,
             "enableSummaryByMessageCount" to config.enableSummaryByMessageCount,
             "summaryMessageCountThreshold" to config.summaryMessageCountThreshold,

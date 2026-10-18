@@ -302,9 +302,12 @@ class PlayerAssetsTest(unittest.TestCase):
         self.assertNotIn('"stream-end"', engine_source)
         self.assertIn('MPVLib.getPropertyNode("demuxer-cache-state")', engine_source)
         self.assertIn('MPVLib.command(\n                "dump-cache"', engine_source)
-        self.assertIn("prepareThumbnailSource(source, bucketPosition)", service_source)
+        self.assertIn("prepareThumbnailSource(request.originalSource, request.responsePositionSeconds)", service_source)
         self.assertIn("activeThumbnailRequest", service_source)
-        self.assertIn("state.fullVideoCacheComplete", models_source)
+        preview_policy = models_source.split("internal fun canRequestPlayerSeekPreview(", 1)[1].split("@Immutable", 1)[0]
+        self.assertNotIn("state.fullVideoCacheComplete", preview_policy)
+        self.assertIn("!settingsEnabled", preview_policy)
+        self.assertIn("state.durationSeconds <= 0.0", preview_policy)
         self.assertIn("canRequestPlayerSeekPreview(", session_source)
         self.assertNotIn(
             "requestUri.startsWith(\"http://\"",

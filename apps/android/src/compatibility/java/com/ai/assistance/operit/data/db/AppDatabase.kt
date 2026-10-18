@@ -47,7 +47,7 @@ import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
         ConversationMessageProjectionEntity::class,
         ConversationAuditSealEntity::class,
     ],
-    version = 24,
+    version = 26,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -672,6 +672,30 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+        internal val MIGRATION_24_25 =
+            object : Migration(24, 25) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    // 旧零值无法证明字段曾被报告，保留未知覆盖，不反推历史事实。
+                    listOf("chats", "messages", "message_variants").forEach { table ->
+                        listOf("providerReasoningMetricRequestCount", "providerCacheWriteMetricRequestCount").forEach { column ->
+                            db.execSQL("ALTER TABLE `$table` ADD COLUMN `$column` INTEGER NOT NULL DEFAULT 0")
+                        }
+                    }
+                }
+            }
+
+        internal val MIGRATION_25_26 =
+            object : Migration(25, 26) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    // 原行/结果/身份不变。旧 RUNNING 没有可证明的 owner 回执，保留未知而不重跑。
+                    listOf("operationId", "resourceIdentity", "authorizationGeneration").forEach { column ->
+                        db.execSQL("ALTER TABLE `tool_invocation_ledger` ADD COLUMN `$column` TEXT NOT NULL DEFAULT ''")
+                    }
+                    db.execSQL("ALTER TABLE `tool_invocation_ledger` ADD COLUMN `executionAttempt` INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("UPDATE `tool_invocation_ledger` SET `status` = 'UNKNOWN', `errorMessage` = 'TOOL_OWNER_RESTARTED', `executionAttempt` = 1 WHERE `status` = 'RUNNING'")
+                }
+            }
+
         // 定义从版本2到3的迁移
         private val MIGRATION_2_3 =
             object : Migration(2, 3) {
@@ -795,7 +819,9 @@ abstract class AppDatabase : RoomDatabase() {
                                 MIGRATION_20_21,
                                 MIGRATION_21_22,
                                 MIGRATION_22_23,
-                                MIGRATION_23_24
+                                MIGRATION_23_24,
+                                MIGRATION_24_25,
+                                MIGRATION_25_26
                             ) // 添加新的迁移
                             .build()
                     INSTANCE = instance

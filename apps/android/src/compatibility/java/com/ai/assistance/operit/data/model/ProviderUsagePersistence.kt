@@ -14,6 +14,8 @@ fun ChatHistory.toProviderUsageAggregate(): ProviderUsageAggregate =
         providerCacheWriteTokens = providerCacheWriteTokens,
         providerOutputTokens = providerOutputTokens,
         providerReasoningTokens = providerReasoningTokens,
+        providerReasoningMetricRequestCount = providerReasoningMetricRequestCount,
+        providerCacheWriteMetricRequestCount = providerCacheWriteMetricRequestCount,
     )
 
 fun ChatEntity.toProviderUsageAggregate(): ProviderUsageAggregate =
@@ -28,6 +30,8 @@ fun ChatEntity.toProviderUsageAggregate(): ProviderUsageAggregate =
         providerCacheWriteTokens = providerCacheWriteTokens,
         providerOutputTokens = providerOutputTokens,
         providerReasoningTokens = providerReasoningTokens,
+        providerReasoningMetricRequestCount = providerReasoningMetricRequestCount,
+        providerCacheWriteMetricRequestCount = providerCacheWriteMetricRequestCount,
     )
 
 fun ChatMessage.toProviderUsageAggregate(): ProviderUsageAggregate =
@@ -42,6 +46,8 @@ fun ChatMessage.toProviderUsageAggregate(): ProviderUsageAggregate =
         providerCacheWriteTokens = providerCacheWriteTokens,
         providerOutputTokens = providerOutputTokens,
         providerReasoningTokens = providerReasoningTokens,
+        providerReasoningMetricRequestCount = providerReasoningMetricRequestCount,
+        providerCacheWriteMetricRequestCount = providerCacheWriteMetricRequestCount,
     )
 
 fun ChatMessage.withProviderUsageAggregate(
@@ -58,4 +64,6 @@ fun ChatMessage.withProviderUsageAggregate(
         providerCacheWriteTokens = usage.providerCacheWriteTokens,
         providerOutputTokens = usage.providerOutputTokens,
         providerReasoningTokens = usage.providerReasoningTokens,
+        providerReasoningMetricRequestCount = usage.providerReasoningMetricRequestCount,
+        providerCacheWriteMetricRequestCount = usage.providerCacheWriteMetricRequestCount,
     )

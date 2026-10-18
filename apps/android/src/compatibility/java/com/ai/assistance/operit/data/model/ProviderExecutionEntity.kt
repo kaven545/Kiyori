@@ -72,13 +72,12 @@ data class ProviderExecutionEntity(
 
     companion object {
         const val NO_APPLIED_SEQUENCE = -1L
-        const val FIRST_EVENT_SEQUENCE = 1L
+        const val FIRST_EVENT_SEQUENCE = 0L
+        const val LEGACY_FIRST_EVENT_SEQUENCE = 1L
 
         /**
-         * OpenAI Responses 的 sequence_number 从 1 开始。
-         *
-         * 不能把尚未应用事件的 -1 哨兵直接加一，否则首个 response.created 会被误判为
-         * sequence gap，且失败发生在任何可见正文到达之前。
+         * -1 仅表示尚未提交，官方完整 SSE 示例的首条为 0；旧 1 起始记录保持原值。
+         * 此函数返回最早的下一序号，首条兼容判断统一使用 acceptsNextSequence。
          */
         fun expectedNextSequence(lastAppliedSequence: Long): Long {
             require(lastAppliedSequence >= NO_APPLIED_SEQUENCE) {
@@ -89,6 +88,13 @@ data class ProviderExecutionEntity(
             } else {
                 Math.addExact(lastAppliedSequence, 1L)
             }
+        }
+
+        /** 不改写供应商序号；首条兼容 0/旧 1，之后严格连续，不能跳过丢失事件。 */
+        fun acceptsNextSequence(lastAppliedSequence: Long, nextSequence: Long): Boolean {
+            val expected = expectedNextSequence(lastAppliedSequence)
+            return nextSequence == expected ||
+                (lastAppliedSequence == NO_APPLIED_SEQUENCE && nextSequence == LEGACY_FIRST_EVENT_SEQUENCE)
         }
     }
 }

@@ -999,7 +999,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             return listOf(Proxy.NO_PROXY)
         }
         if (
-            module == KiyoriNetworkModule.BROWSER &&
+            sharesBrowserSiteProxyRules(module) &&
                 !isSystemHttpProxyActive() &&
                 isBrowserSiteProxyDisabled(host)
         ) {
@@ -1011,7 +1011,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             return listOf(Proxy.NO_PROXY)
         }
         if (snapshot.usesSystemProxy) return systemProxySelector.select(uri)
-        if (module == KiyoriNetworkModule.BROWSER && isBrowserSiteProxyDisabled(host)) {
+        if (sharesBrowserSiteProxyRules(module) && isBrowserSiteProxyDisabled(host)) {
             return listOf(Proxy.NO_PROXY)
         }
         return listOf(snapshot.endpoint?.toJavaProxy() ?: Proxy.NO_PROXY)
@@ -1051,7 +1051,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             proxy = snapshot.endpoint?.toJavaProxy() ?: Proxy.NO_PROXY,
             proxyPrivateNetworks = snapshot.config.proxyPrivateNetworks,
             browserSiteProxyDisabled =
-                if (module == KiyoriNetworkModule.BROWSER) {
+                if (sharesBrowserSiteProxyRules(module)) {
                     ::isBrowserSiteProxyDisabled
                 } else {
                     { false }
@@ -2201,6 +2201,9 @@ internal class KiyoriSystemProxySelector(
         if (uri != null) platformSelector()?.connectFailed(uri, socketAddress, error)
     }
 }
+
+internal fun sharesBrowserSiteProxyRules(module: KiyoriNetworkModule): Boolean =
+    module == KiyoriNetworkModule.BROWSER || module == KiyoriNetworkModule.PLAYER
 
 internal class ScopedKiyoriProxySelector(
     private val proxy: Proxy,

@@ -32,7 +32,8 @@
 | `FileAccessPort` | Android 临时 content URI 与 Windows 临时原生只读句柄；资源读取由 resolver 验权，关闭桥不撤销其他 owner 的持久 SAF 权限 |
 | `TerminalPort` | Android 经原权限系统和 runner 附着同一 TerminalManager；Windows ConPTY 与 Flutter VT 屏幕投影尚未接入 AI 命令账本或 SSH |
 | `BrowserPort` | Android 引用既有 WebSession/WebView，导航批准后核对文档/代际；受理不等于网页就绪，关闭桥不销毁用户会话；Windows 浏览器未接入 |
-| Rust Responses / typed FFI | 纯 SSE 投影、请求编译、恢复决策与提交确认；网络、配置、审计、数据库仍由 Kotlin owner 持有，EOF 不等于成功，工具候选不授予执行权 |
+| Rust Responses / typed FFI 与 JNI | Android 请求转换、工具发现、缓存键和 HTTP 失败分类委托共享核心；background 流在原 Room writer 确认后释放 Rust 投影与工具候选，网络、配置、审计、数据库和工具授权仍由原 owner 持有；EOF 不等于成功，候选不授予执行权 |
+| Rust 工具调用协调 | 共享核心校验稳定调用身份、参数、operation/resource/授权代际与 attempt，原 Room 事务持有唯一 CAS；拒绝、取消中、unknown 和已提交结果分别保留，原权限系统与 handler 仍负责真实执行 |
 
 各端口的生命周期、UTF-8 读取、资源限制、请求缓存摘要和提交确认规则由
 [跨语言边界](docs/doc-src/contracts/cross_platform_runtime_boundary.md)维护，验收见跨平台专项。
@@ -52,7 +53,7 @@
 | 音乐 | 工具箱入口；复用 `PlayerSession`，`MusicPlaybackService` 只负责系统媒体控制；视频占用后手动恢复音乐 | [音乐架构与阶段方案](docs/doc-src/architecture/music_player.md) |
 | 应用代理 | 主进程 `KiyoriNetworkProxyManager`、一个加密配置、一个 Mihomo；各请求按统一路由执行 | [网络路由](docs/doc-src/contracts/network_proxy.md) |
 | 设置 | 产品设置与 AI 助手设置各有领域所有者，共用来源保持的设置会话 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
-| 产品账号 | `BilibiliAccountRepository` 持有哔哩哔哩账号与设备绑定加密凭据；浏览器由用户显式导入，AI 哔哩工具包默认由宿主复用此账号，凭据不进入插件环境变量 | [哔哩哔哩账号](docs/doc-src/contracts/bilibili_account.md) |
+| 产品账号 | `BilibiliAccountRepository` 持有哔哩哔哩账号与设备绑定加密凭据，AI 哔哩工具包默认复用此账号；`AnimeBangumiAccount` 投影 Bangumi 身份，凭据归原 `AnimeSyncCredentials`；设置与工具箱共用账号，浏览器由用户显式导入，凭据不进入备份或插件环境变量 | [哔哩哔哩账号](docs/doc-src/contracts/bilibili_account.md)、[番剧](docs/doc-src/contracts/kazumi_anime.md) |
 | 工具箱 | Shell 持有底栏与 AI 抽屉共用入口和来源返回；`ToolboxCatalog` 投影注册目录，`ToolboxPreferences` 持有常用、用途分组、归属、顺序、折叠与稳定颜色；执行沿用各工具 owner | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
 | 独立番剧 | `AnimeRepository` 持有规则、追番、历史与下载关联；来源解析、播放和下载委托原浏览器/播放器/下载 owner，同步凭据独立加密且不进入备份 | [番剧](docs/doc-src/contracts/kazumi_anime.md) |
 | AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
@@ -61,7 +62,7 @@
 | 平台 | `KiyoriPaths`、`KiyoriExportPreferences`、`KiyoriLogger`、权限目录及终端分别持有布局、主动导出根、日志、权限事实和会话 | [平台与存储](docs/doc-src/contracts/platform_storage.md) |
 | AI 产物 | `KiyoriArtifactStoragePolicy` 持有默认保存偏好；`ArtifactStorageAccess` 只投影已有对话工作区，工具不复制路径状态 | [产物存储](docs/doc-src/contracts/artifact_storage.md) |
 | 文档工作台 | `DocumentWorkspace` 持有活动正文、后台窗口快照、修订、阅读进度与草稿；Shell 挂载一次模态 Host 并提供文件管理原索引；单个 Office 引擎只服务活动文档 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
-| 记忆与知识 | `MemoryRepository` 持有同一空间内的记忆、日记、知识、归档、关系和派生向量；日记结构由 `MemoryDiaryPolicy` 解析；`user.md` 仍由用户档案所有者维护 | [记忆与知识](docs/doc-src/architecture/memory_knowledge.md) |
+| 记忆与知识 | 内置 `MemoryLibraryPlugin` 组合工具箱入口、工具与后台任务；`MemoryRepository` 持有同一空间内的事实与派生向量；Rust `memory` 持有分块与图扩展算法，日记结构由 `MemoryDiaryPolicy` 解析；`user.md` 仍由用户档案所有者维护 | [记忆与知识](docs/doc-src/architecture/memory_knowledge.md) |
 
 ## 高频不变量
 

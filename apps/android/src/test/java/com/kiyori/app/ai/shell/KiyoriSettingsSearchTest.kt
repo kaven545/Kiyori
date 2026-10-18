@@ -30,6 +30,10 @@ class KiyoriSettingsSearchTest {
         assertEquals(kiyoriAiAssistantSettingsGroups.sumOf { it.entries.size }, catalog.count { it.id.startsWith("ai.") })
         assertEquals(kiyoriBrowserSettingsGroups.sumOf { it.entries.size }, catalog.count { it.id.startsWith("browser.") })
         assertTrue(catalog.all { it.title.isNotBlank() && it.path.isNotBlank() })
+        val bangumi = searchKiyoriSettings(catalog,"Bangumi").first()
+        assertEquals("account.bangumi",bangumi.id)
+        assertEquals("设置 › 我的账号",bangumi.path)
+        assertTrue(searchKiyoriSettings(catalog,"追番 令牌").any { it.id == "account.bangumi" })
         assertTrue(catalog.filter { it.target is KiyoriSettingsSearchTarget.Page }.all {
             (it.target as KiyoriSettingsSearchTarget.Page).route !in listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.SEARCH, KiyoriSettingsRoute.SCANNER)
         })

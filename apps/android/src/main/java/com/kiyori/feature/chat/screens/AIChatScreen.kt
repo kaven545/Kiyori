@@ -377,7 +377,6 @@ val actualViewModel: ChatViewModel =
     val enableThinkingMode by actualViewModel.enableThinkingMode.collectAsState() // 收集思考模式状态
     val thinkingQualityLevel by actualViewModel.thinkingQualityLevel.collectAsState()
     val enableMemoryAutoUpdate by actualViewModel.enableMemoryAutoUpdate.collectAsState()
-    val enableMaxContextMode by actualViewModel.enableMaxContextMode.collectAsState()
     val enableTools by actualViewModel.enableTools.collectAsState()
     val toolPromptVisibility by actualViewModel.toolPromptVisibility.collectAsState()
     val toolPromptOrder by actualViewModel.toolPromptOrder.collectAsState()
@@ -1104,10 +1103,6 @@ val actualViewModel: ChatViewModel =
                                     onToggleMemoryAutoUpdate = {
                                         actualViewModel.toggleMemoryAutoUpdate()
                                     },
-                                    enableMaxContextMode = enableMaxContextMode,
-                                    onToggleEnableMaxContextMode = {
-                                        actualViewModel.toggleEnableMaxContextMode()
-                                    },
                                     summaryTokenThreshold = summaryTokenThreshold,
                                     onSummaryTokenThresholdChange = {
                                         actualViewModel.updateSummaryTokenThreshold(it)
@@ -1174,7 +1169,6 @@ val actualViewModel: ChatViewModel =
                                 isWorkspaceOpen = isWorkspaceOpen,
                                 enableThinkingMode = enableThinkingMode,
                                 thinkingQualityLevel = thinkingQualityLevel,
-                                enableMaxContextMode = enableMaxContextMode,
                                 featureStates = featureStates,
                                 enableMemoryAutoUpdate = enableMemoryAutoUpdate,
                                 isAutoReadEnabled = isAutoReadEnabled,
@@ -1656,7 +1650,6 @@ private fun ChatInputBottomBar(
     isWorkspaceOpen: Boolean,
     enableThinkingMode: Boolean,
     thinkingQualityLevel: Int,
-    enableMaxContextMode: Boolean,
     featureStates: Map<String, Boolean>,
     enableMemoryAutoUpdate: Boolean,
     isAutoReadEnabled: Boolean,
@@ -2144,8 +2137,6 @@ private fun ChatInputBottomBar(
                 onToggleThinkingMode = actualViewModel::toggleThinkingMode,
                 thinkingQualityLevel = thinkingQualityLevel,
                 onThinkingQualityLevelChange = actualViewModel::updateThinkingQualityLevel,
-                enableMaxContextMode = enableMaxContextMode,
-                onToggleEnableMaxContextMode = actualViewModel::toggleEnableMaxContextMode,
                 currentChatId = currentChatId,
                 featureStates = featureStates,
                 onToggleFeature = actualViewModel::toggleFeature,

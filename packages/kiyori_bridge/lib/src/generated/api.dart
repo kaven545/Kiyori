@@ -25,6 +25,24 @@ Future<String> compileResponsesRequest({
   plainReasoningReplay: plainReasoningReplay,
 );
 
+/// 工作线程规划 UTF-16 分块；返回偏移 JSON，不创建文档、文件授权或数据库。
+Future<String> planMemoryDocument({
+  required int clientProtocolVersion,
+  required String text,
+}) => RustLib.instance.api.crateApiPlanMemoryDocument(
+  clientProtocolVersion: clientProtocolVersion,
+  text: text,
+);
+
+/// 输入仅为宿主已限定范围的数字快照；图关系不授予跨空间读取能力。
+Future<String> projectMemoryGraph({
+  required int clientProtocolVersion,
+  required String snapshotJson,
+}) => RustLib.instance.api.crateApiProjectMemoryGraph(
+  clientProtocolVersion: clientProtocolVersion,
+  snapshotJson: snapshotJson,
+);
+
 /// 一个入口连接 profile/意图/历史/工具发现/缓存/feature；FRB 工作线程执行。
 Future<ModelRequestCompilation> compileModelResponsesRequest({
   required int clientProtocolVersion,

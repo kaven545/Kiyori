@@ -75,18 +75,18 @@ object ApiProviderConfigs {
     private val configs: Map<ApiProviderType, ProviderApiConfig> = listOf(
         ProviderApiConfig(
             providerType = ApiProviderType.OPENAI,
-            defaultProtocol = ApiProtocol.OPENAI_CHAT_COMPLETIONS,
+            defaultProtocol = ApiProtocol.OPENAI_RESPONSES,
             protocolConfigs =
                 linkedMapOf(
                     ApiProtocol.OPENAI_CHAT_COMPLETIONS to
                         protocolConfig(
-                            defaultModelName = "gpt-4o",
+                            defaultModelName = "gpt-6.1-sol",
                             defaultApiEndpoint = "https://api.openai.com/v1/chat/completions",
                             defaultModelListEndpoint = "https://api.openai.com/v1/models",
                         ),
                     ApiProtocol.OPENAI_RESPONSES to
                         protocolConfig(
-                            defaultModelName = "gpt-4o",
+                            defaultModelName = "gpt-6.1-sol",
                             defaultApiEndpoint = "https://api.openai.com/v1/responses",
                             defaultModelListEndpoint = "https://api.openai.com/v1/models",
                         ),
@@ -95,7 +95,7 @@ object ApiProviderConfigs {
         singleProtocolConfig(
             providerType = ApiProviderType.OPENAI_RESPONSES,
             protocol = ApiProtocol.OPENAI_RESPONSES,
-            defaultModelName = "gpt-4o",
+            defaultModelName = "gpt-6.1-sol",
             defaultApiEndpoint = "https://api.openai.com/v1/responses",
             defaultModelListEndpoint = "https://api.openai.com/v1/models",
         ),
@@ -184,20 +184,20 @@ object ApiProviderConfigs {
                 linkedMapOf(
                     ApiProtocol.OPENAI_CHAT_COMPLETIONS to
                         protocolConfig(
-                            defaultModelName = "deepseek-v4-flash",
+                            defaultModelName = "deepseek-flash",
                             defaultApiEndpoint =
                                 "https://api.deepseek.com/v1/chat/completions",
                             defaultModelListEndpoint = "https://api.deepseek.com/v1/models",
                         ),
                     ApiProtocol.OPENAI_RESPONSES to
                         protocolConfig(
-                            defaultModelName = "deepseek-v4-flash",
+                            defaultModelName = "deepseek-flash",
                             defaultApiEndpoint = "https://api.deepseek.com/v1/responses",
                             defaultModelListEndpoint = "https://api.deepseek.com/v1/models",
                         ),
                     ApiProtocol.ANTHROPIC_MESSAGES to
                         protocolConfig(
-                            defaultModelName = "deepseek-v4-flash",
+                            defaultModelName = "deepseek-flash",
                             defaultApiEndpoint =
                                 "https://api.deepseek.com/anthropic/v1/messages",
                             defaultModelListEndpoint = "https://api.deepseek.com/v1/models",

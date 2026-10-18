@@ -13,16 +13,13 @@ import org.snakeyaml.engine.v2.common.FlowStyle
 
 private val EXTERNAL_DATA_RULE_TYPES =
     setOf(
-        "GEOSITE",
-        "GEOIP",
-        "SRC-GEOIP",
         "IP-ASN",
         "SRC-IP-ASN",
         "RULE-SET",
     )
 
 private val NESTED_EXTERNAL_DATA_RULE_PATTERN =
-    Regex("(?i)(?:^|[,(])\\s*(?:GEOSITE|GEOIP|SRC-GEOIP|IP-ASN|SRC-IP-ASN|RULE-SET)\\s*,")
+    Regex("(?i)(?:^|[,(])\\s*(?:IP-ASN|SRC-IP-ASN|RULE-SET)\\s*,")
 
 internal fun isMihomoRuleExternalDataDependent(
     type: KiyoriNetworkRuleType,
@@ -238,7 +235,7 @@ object MihomoConfigSanitizer {
             .firstOrNull { rule -> isMihomoRuleExternalDataDependent(rule.type, rule.pattern) }
             ?.let { rule ->
                 invalid(
-                    "The enabled custom rule ${rule.type.wireName} requires external GeoIP, GeoSite, ASN, or rule-provider data.",
+                    "The enabled custom rule ${rule.type.wireName} requires external ASN or rule-provider data.",
                 )
             }
 
@@ -255,6 +252,9 @@ object MihomoConfigSanitizer {
                 "secret" to controllerSecret,
                 "find-process-mode" to "off",
                 "geo-auto-update" to false,
+                // 随 APK 固定提供 GeoIP/GeoSite，不让配置校验或启动下载外部数据库。
+                "geodata-mode" to true,
+                "geodata-loader" to "memconservative",
             )
         if (proxyResult.accepted.isNotEmpty()) {
             runtime["proxies"] = proxyResult.accepted.map(NamedMapping::mapping)
@@ -819,7 +819,11 @@ object MihomoConfigSanitizer {
         dns["enable"] = true
         dns["respect-rules"] = false
         dns["ipv6"] = false
-        dns.remove("proxy-server-nameserver")
+        // 节点 DNS 保持独立，避免删除后与业务解析共享污染/缓存；不得重新进入规则图。
+        dns["enhanced-mode"] = "redir-host"
+        dns.remove("fake-ip-range")
+        dns.remove("fake-ip-range6")
+        dns.remove("follow-rule")
         sanitizeDnsFallbackFilter(dns.remove("fallback-filter"))?.let { sanitized ->
             dns["fallback-filter"] = sanitized
         }
@@ -836,15 +840,7 @@ object MihomoConfigSanitizer {
     private fun sanitizeDnsFallbackFilter(raw: Any?): Map<String, Any?>? {
         if (raw == null) return null
         val filter = deepCopyMap(stringKeyMap(raw, "dns fallback-filter")).toMutableMap()
-        // The runtime directory intentionally contains no external GeoSite/GeoIP databases.
-        // Retaining these selectors makes `mihomo -t` perform an unowned network download
-        // before Kiyori has a working proxy route, so the generated configuration is not
-        // self-contained and cannot start on the target device.
-        // Mihomo defaults fallback-filter.geoip to true when the key is absent. An explicit
-        // false is required; removing the key would still download geoip.metadb during `-t`.
-        filter["geoip"] = false
-        filter.remove("geoip-code")
-        filter.remove("geosite")
+        // 本地数据库已经随包提供；保留 CN/gfw 判断，否则订阅的 DNS 分流会改变含义。
         return filter
     }
 
@@ -866,7 +862,7 @@ object MihomoConfigSanitizer {
 
     private fun isExternalDnsMatcher(raw: String): Boolean {
         val matcher = raw.trim().lowercase()
-        return matcher.startsWith("geosite:") || matcher.startsWith("rule-set:")
+        return matcher.startsWith("rule-set:")
     }
 
     private fun loadSingleRoot(

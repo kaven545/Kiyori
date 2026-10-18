@@ -383,8 +383,6 @@ internal class PlayerRuntimeService : Service() {
                     lastPlaybackSnapshot = null
                     currentMediaSource = target
                     lastMediaIdentitySnapshot = null
-                    pendingThumbnailRequest?.temporaryFile?.delete()
-                    activeThumbnailRequest?.temporaryFile?.delete()
                     pendingThumbnailRequest = null
                     thumbnailCache.evictAll()
                     PlayerRuntimeProcessState.update(
@@ -407,6 +405,7 @@ internal class PlayerRuntimeService : Service() {
                         initialPositionSeconds = request.initialPositionSeconds,
                         initialVolume = request.initialVolume,
                         externalAudioTarget = request.externalAudioTarget,
+                        localHls = transport == PlayerRuntimeMediaTransport.LOCAL_DESCRIPTOR && mediaResolver?.isLocalHls == true,
                     )
                     startProgressEmitter()
                     emitCommandCompleted(commandId)
@@ -705,43 +704,27 @@ internal class PlayerRuntimeService : Service() {
                         (positionSeconds * THUMBNAIL_BUCKETS_PER_SECOND)
                             .roundToInt()
                             .coerceAtLeast(0) / THUMBNAIL_BUCKETS_PER_SECOND
-                    val cacheKey = "$source|$bucketPosition|$maxSize"
+                    val cacheKey = "$loadCommandId|$source|$bucketPosition|$maxSize"
                     thumbnailCache.get(cacheKey)?.let { bitmap ->
                         emitThumbnailReady(commandId, bucketPosition, bitmap)
                         return@post
                     }
                     pendingThumbnailRequest?.let { superseded ->
-                        superseded.temporaryFile?.delete()
                         emitThumbnailReady(
                             superseded.commandId,
                             superseded.responsePositionSeconds,
                             null,
                         )
                     }
-                    val preparedSource =
-                        try {
-                            requireNotNull(engine) { "播放器运行时尚未初始化" }
-                                .prepareThumbnailSource(source, bucketPosition)
-                        } catch (error: Exception) {
-                            emitCommandFailure(
-                                commandId = commandId,
-                                operation = "提取进度缩略图",
-                                message = error.message ?: error.javaClass.simpleName,
-                            )
-                            return@post
-                        }
                     pendingThumbnailRequest =
                         PendingThumbnailRequest(
                             runtimeGeneration = runtimeGeneration,
                             commandId = commandId,
                             loadCommandId = loadCommandId,
                             originalSource = source,
-                            extractionSource = preparedSource.source,
-                            extractionPositionSeconds = preparedSource.positionSeconds,
                             responsePositionSeconds = bucketPosition,
                             maxSize = maxSize,
                             cacheKey = cacheKey,
-                            temporaryFile = preparedSource.temporaryFile,
                         )
                     startNextThumbnailRequest()
                 }
@@ -965,8 +948,6 @@ internal class PlayerRuntimeService : Service() {
 
     private fun closeRuntimeResources() {
         stopProgressEmitter()
-        pendingThumbnailRequest?.temporaryFile?.delete()
-        activeThumbnailRequest?.temporaryFile?.delete()
         pendingThumbnailRequest = null
         activeThumbnailRequest = null
         thumbnailCache.evictAll()
@@ -1008,17 +989,24 @@ internal class PlayerRuntimeService : Service() {
                     )
                     return
                 }
+        // 只给真正将要解码的最新请求导出片段，排队期间不得反复 dump-cache。
+        val prepared = try { activeEngine.prepareThumbnailSource(request.originalSource, request.responsePositionSeconds) }
+        catch (error: Exception) {
+            emitCommandFailure(request.commandId, "提取进度缩略图", error.message ?: "无法准备缩略图")
+            return
+        }
         thumbnailWorkerRunning = true
         activeThumbnailRequest = request
         thumbnailExecutor.execute {
             val result =
                 runCatching {
                     activeEngine.grabThumbnail(
-                        source = request.extractionSource,
-                        positionSeconds = request.extractionPositionSeconds,
+                        source = prepared.source,
+                        positionSeconds = prepared.positionSeconds,
                         maxSize = request.maxSize,
                     )
                 }
+            prepared.temporaryFile?.delete()
             runtimeHandler.post {
                 val stillCurrent =
                     request.runtimeGeneration == runtimeGeneration &&
@@ -1049,7 +1037,6 @@ internal class PlayerRuntimeService : Service() {
                         null,
                     )
                 }
-                request.temporaryFile?.delete()
                 if (activeThumbnailRequest === request) {
                     activeThumbnailRequest = null
                 }
@@ -1093,7 +1080,7 @@ internal class PlayerRuntimeService : Service() {
         const val MAX_DIAGNOSTIC_STACK_FRAMES = 8
         const val THUMBNAIL_THREAD_NAME = "KiyoriPlayerThumbnail"
         const val THUMBNAIL_CACHE_MAX_KB = 20 * 1024
-        const val THUMBNAIL_BUCKETS_PER_SECOND = 2.0
+        const val THUMBNAIL_BUCKETS_PER_SECOND = 10.0
     }
 }
 
@@ -1126,10 +1113,7 @@ private data class PendingThumbnailRequest(
     val commandId: Long,
     val loadCommandId: Long,
     val originalSource: String,
-    val extractionSource: String,
-    val extractionPositionSeconds: Double,
     val responsePositionSeconds: Double,
     val maxSize: Int,
     val cacheKey: String,
-    val temporaryFile: File?,
 )

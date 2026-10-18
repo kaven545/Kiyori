@@ -72,6 +72,24 @@ class GenerationSpeedTrackerTest {
     }
 
     @Test
+    fun unsuccessfulRequestRetainsDurationAndUsageWithoutClaimingGenerationSpeed() {
+        val tracker = tracker()
+        now = 2_000
+        tracker.onContent("partial output")
+        now = 3_000
+        tracker.onContent("more partial output")
+        tracker.stop()
+        val failed = tracker.complete(usage(), successful = false)!!
+        assertNull(failed.tokensPerSecond)
+        assertEquals(3_000L, failed.requestDurationMs)
+        assertEquals(120L, failed.providerUsage!!.providerOutputTokens)
+        val missing = tracker.complete(usage(source = ProviderUsageSource.UNAVAILABLE), successful = false)!!
+        assertEquals(1, missing.providerUsage!!.requestCount)
+        assertEquals(0, missing.providerUsage!!.providerCacheMetricRequestCount)
+        assertNull(missing.providerUsage!!.cacheHitRate)
+    }
+
+    @Test
     fun rollbackInvalidatesOnlyThatRequest() {
         val tracker = tracker()
         tracker.onContent("rolled back")

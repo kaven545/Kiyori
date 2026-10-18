@@ -96,7 +96,7 @@ class MessageProcessingDelegate(
         private val showErrorMessage: (String) -> Unit,
         private val updateChatTitle: (chatId: String, title: String) -> Unit,
         private val getChatTitle: (chatId: String) -> String?,
-        private val onTurnComplete:
+        private val onTurnStatisticsReady:
             suspend (chatId: String?, service: EnhancedAIService, nextWindowSize: Int?, turnOptions: ChatTurnOptions) -> Unit,
         private val onTokenLimitExceeded: suspend (
             chatId: String?,
@@ -379,6 +379,7 @@ class MessageProcessingDelegate(
 
         lateinit var service: EnhancedAIService
         var serviceForTurnComplete: EnhancedAIService? = null
+        var providerExecutionStarted: Boolean = false
         var characterName: String? = null
         var avatarUri: String? = null
         var currentRoleName: String = ""
@@ -889,7 +890,11 @@ class MessageProcessingDelegate(
         userMessageDraftsByChatId[chatId] = value
     }
 
-    private fun clearUserMessageDraft(chatId: String) {
+    private fun clearUserMessageDraft(chatId: String, expectedText: String? = null) {
+        val currentText = if (activeDraftChatId == chatId) _userMessage.value.text
+            else userMessageDraftsByChatId[chatId]?.text.orEmpty()
+        // 等待压缩时允许编辑草稿；只消费本次实际发送的文本。
+        if (expectedText != null && currentText != expectedText) return
         userMessageDraftsByChatId.remove(chatId)
         if (activeDraftChatId == chatId) {
             _userMessage.value = TextFieldValue("")
@@ -938,6 +943,7 @@ class MessageProcessingDelegate(
             attachments: List<AttachmentInfo> = emptyList(),
             chatId: String,
             messageTextOverride: String? = null,
+            consumeComposerDraft: Boolean = false,
             persistedGroupInput: ChatMessage? = null,
             proxySenderNameOverride: String? = null,
             workspacePath: String? = null,
@@ -985,8 +991,8 @@ class MessageProcessingDelegate(
         val originalMessageText = rawMessageText.trim()
         var messageText = originalMessageText
         
-        if (messageTextOverride == null) {
-            clearUserMessageDraft(chatId)
+        if (messageTextOverride == null || consumeComposerDraft) {
+            clearUserMessageDraft(chatId, expectedText = rawMessageText)
         }
         resetCurrentTurnToolInvocationCount(chatId)
         chatRuntime.responseStream = null
@@ -1200,6 +1206,18 @@ class MessageProcessingDelegate(
                 }
             } finally {
                 ensureAssistantTurnTerminalOutcome(state)
+                // 失败/取消也需保存供应商报告覆盖率，但不能触发 Completed 通知。
+                // 请求准备失败时服务可能还带着上一轮累计，必须排除未启动的本轮。
+                if (state.terminalOutcome != "completed" && state.providerExecutionStarted &&
+                    state.terminalCancellationSource != AssistantTurnCancellationSource.DESTRUCTIVE_HISTORY_MUTATION) {
+                    withContext(NonCancellable) {
+                        try {
+                            onTurnStatisticsReady(state.activeChatId, state.service, null, state.turnOptions)
+                        } catch (statisticsError: Exception) {
+                            AppLogger.e(TAG, "Failed to persist unsuccessful turn statistics", statisticsError)
+                        }
+                    }
+                }
                 val finalizeMessageStartTime = messageTimingNow()
                 val deferTurnCompleteToAsyncJob =
                     if (
@@ -1815,6 +1833,7 @@ class MessageProcessingDelegate(
                 providerRequestContext = providerRequestContext,
                 operationId = state.turnId,
             )
+        state.providerExecutionStarted = true
         if (state.effectivePersistTurn) {
             conversationAuditRepository.appendEvent(
                 ConversationAuditEventRequest(
@@ -2919,7 +2938,7 @@ class MessageProcessingDelegate(
             TAG,
             "回合完成: chatId=$activeChatId, nextWindow=$nextWindowSize, service=${service.javaClass.simpleName}"
         )
-        onTurnComplete(activeChatId, service, nextWindowSize, turnOptions)
+        onTurnStatisticsReady(activeChatId, service, nextWindowSize, turnOptions)
     }
 
     private suspend fun finalizeMessageAndNotify(

@@ -88,15 +88,18 @@ enum class ApiProtocol {
 }
 
 object ModelConfigDefaults {
-        const val DEFAULT_CONTEXT_LENGTH = 64.0f
-        const val DEFAULT_MAX_CONTEXT_LENGTH = 200.0f
+        const val DEFAULT_CONTEXT_LENGTH = 272.0f
+        const val DEFAULT_MAX_CONTEXT_LENGTH = 1050.0f
         const val DEFAULT_ENABLE_MAX_CONTEXT_MODE = false
         const val DEFAULT_ENABLE_TOOL_CALL = true
         const val DEFAULT_SUMMARY_TOKEN_THRESHOLD = 0.70f
         const val DEFAULT_ENABLE_SUMMARY = true
-        const val DEFAULT_ENABLE_SUMMARY_BY_MESSAGE_COUNT = true
+        const val DEFAULT_ENABLE_SUMMARY_BY_MESSAGE_COUNT = false
         const val DEFAULT_SUMMARY_MESSAGE_COUNT_THRESHOLD = 16
 }
+
+@Serializable
+enum class SummaryTriggerMode { RATIO, TOKENS }
 
 /** 表示完整的模型配置，包括API设置和模型参数 */
 @Serializable
@@ -150,6 +153,8 @@ data class ModelConfigData(
         val maxContextLength: Float = ModelConfigDefaults.DEFAULT_MAX_CONTEXT_LENGTH,
         val enableMaxContextMode: Boolean = ModelConfigDefaults.DEFAULT_ENABLE_MAX_CONTEXT_MODE,
         val summaryTokenThreshold: Float = ModelConfigDefaults.DEFAULT_SUMMARY_TOKEN_THRESHOLD,
+        val summaryTriggerMode: SummaryTriggerMode = SummaryTriggerMode.RATIO,
+        val summaryTokenLimit: Float = 240.0f, // K，与既有上下文单位一致
         val enableSummary: Boolean = ModelConfigDefaults.DEFAULT_ENABLE_SUMMARY,
         val enableSummaryByMessageCount: Boolean =
                 ModelConfigDefaults.DEFAULT_ENABLE_SUMMARY_BY_MESSAGE_COUNT,
@@ -215,7 +220,12 @@ data class ModelConfigSummary(
  */
 fun Json.decodeModelConfigDataWithLegacyProtocol(rawConfig: String): ModelConfigData {
     val persistedFields = parseToJsonElement(rawConfig).jsonObject
-    val decoded = decodeFromString<ModelConfigData>(rawConfig)
+    val original = decodeFromString<ModelConfigData>(rawConfig)
+    // Max 已移除；旧配置的长窗口意图转为显式预算，避免升级后静默缩短窗口。
+    val decoded = if (original.enableMaxContextMode) original.copy(
+        contextLength = original.maxContextLength,
+        enableMaxContextMode = false,
+    ) else original
     if ("apiProtocol" in persistedFields) {
         return decoded
     }
@@ -228,6 +238,15 @@ fun Json.decodeModelConfigDataWithLegacyProtocol(rawConfig: String): ModelConfig
     }
     return decoded
 }
+
+/** 唯一配置投影；绝对阈值转换为现有压缩链使用的比例，不创建另一套触发器。 */
+val ModelConfigData.effectiveContextLength: Float
+    get() = minOf(contextLength, maxContextLength)
+
+val ModelConfigData.effectiveSummaryTokenThreshold: Double
+    get() = if (summaryTriggerMode == SummaryTriggerMode.TOKENS) {
+        summaryTokenLimit.toDouble() / effectiveContextLength.toDouble()
+    } else summaryTokenThreshold.toDouble()
 
 private val MODEL_NAME_INPUT_SEPARATOR = Regex("[,，\\r\\n]+")
 

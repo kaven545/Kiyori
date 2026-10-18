@@ -1,5 +1,10 @@
 package com.kiyori.runtime.extensions.plugins
 
+import android.content.Context
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.kiyori.runtime.extensions.plugins.memory.MemoryLibraryPlugin
+import com.kiyori.runtime.tools.AIToolHandler
+import kotlinx.coroutines.CoroutineScope
 import com.kiyori.runtime.extensions.plugins.toolbox.ToolboxPlugin
 import com.kiyori.runtime.extensions.plugins.toolpkg.ToolPkgCommonBridgePlugin
 import com.kiyori.runtime.extensions.plugins.workflow.WorkflowLifecyclePlugin
@@ -12,7 +17,27 @@ interface OperitPlugin {
     fun register()
 }
 
+/** 随宿主交付的原生能力；声明入口不启动后台工作，也不创建第二份数据。 */
+interface NativeCapabilityPlugin : OperitPlugin {
+    fun toolboxEntries(context: Context): List<NativeCapabilityToolboxEntry>
+    fun registerTools(handler: AIToolHandler, context: Context)
+    fun onApplicationReady(context: Context, scope: CoroutineScope)
+}
+
+/** 声明层只给出稳定路由 ID；具体 Screen 和来源返回由 integration 宿主适配。 */
+data class NativeCapabilityToolboxEntry(
+    val entryId: String,
+    val routeId: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val category: String,
+    val order: Int,
+)
+
 object PluginRegistry {
+    // 静态目录也能在完整初始化之前读取；安装与工具注册分别由原宿主阶段驱动，避免递归初始化。
+    private val capabilities: List<NativeCapabilityPlugin> = listOf(MemoryLibraryPlugin)
     private val plugins = CopyOnWriteArrayList<OperitPlugin>()
     private val installedPluginIds = ConcurrentHashMap.newKeySet<String>()
 
@@ -33,6 +58,7 @@ object PluginRegistry {
         register(ToolboxPlugin)
         register(ToolPkgCommonBridgePlugin)
         register(WorkflowLifecyclePlugin)
+        capabilities.forEach(::register)
         installAll()
     }
 
@@ -43,5 +69,16 @@ object PluginRegistry {
                 plugin.register()
             }
         }
+    }
+
+    fun nativeToolboxEntries(context: Context): List<NativeCapabilityToolboxEntry> =
+        capabilities.flatMap { it.toolboxEntries(context) }
+
+    fun registerNativeTools(handler: AIToolHandler, context: Context) {
+        capabilities.forEach { it.registerTools(handler, context) }
+    }
+
+    fun onApplicationReady(context: Context, scope: CoroutineScope) {
+        capabilities.forEach { it.onApplicationReady(context.applicationContext, scope) }
     }
 }

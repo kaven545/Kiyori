@@ -11,6 +11,7 @@
 - [线程与资源](#线程与资源)
 - [Responses 请求编译与失败决策](#responses-请求编译与失败决策)
 - [平台能力与权限](#平台能力与权限)
+- [工具调用协调与唯一账本](#工具调用协调与唯一账本)
 - [敏感数据与审计](#敏感数据与审计)
 - [接管交接协议](#接管交接协议)
 
@@ -198,8 +199,12 @@ EOF 丢弃未闭合事件并明确失败；正常帧边界 EOF 仍只表示传�
 真实模型网络执行，本模块尚未接入默认产品数据或 AI 工具链。
 
 `assistant::responses_tools` 与不透明 `ResponsesToolStreamDecoder` 只解析一条响应的工具组。
-每个 JSON event 必须携带从 1 开始连续的 `sequence_number` 与稳定 response identity，
-沿用原执行账本的首事件契约；恢复续接需另以原账本身份装配，不猜测新的序号起点。
+每个 JSON event 必须携带真实 `sequence_number` 与稳定 response identity。
+官方[创建接口完整流示例](https://developers.openai.com/api/reference/resources/responses/methods/create)
+从 `0` 开始，[事件参考](https://developers.openai.com/api/reference/resources/responses/streaming-events)
+另有 `1` 起始示例。首条仅兼容 `0` 或已有 `1` 起始格式，此后严格逐条递增，不跳号、不重编号。
+Room 的 `-1` 仍只表示尚未提交，已存事件及 schema 不改写；恢复必须读取真实已提交游标，
+合法 `0` 不能当作未提交状态丢弃。
 delta 按稳定 item/call 身份和 output_index 追加，不能按文本前缀去重。completed 文档须有
 一致 status 与完整 observed 工具集合，参数必须是完整单个 JSON object，名称/身份/参数冲突
 或缺项/重复均在整组发布前失败。最多 128 calls、单参数 1 MiB、总组 4 MiB、身份 4 KiB；
@@ -246,6 +251,12 @@ Rust async 执行器不能阻塞等待 UI 线程同步回调；双向调用需�
 
 `assistant::responses_request` 将调用者提供的 Chat-style JSON 编译为 Responses wire JSON；
 异步 `compileResponsesRequest` 仅转换请求，不发送 HTTP、不读配置、不改历史或数据库。
+Android 实际 `OpenAIResponsesPayloadAdapter.toResponsesRequest` 通过独立
+`kiyori_runtime_jni` / `KiyoriResponsesCore.compileRequest` 调用同一个核心，旧 Kotlin 请求转换
+已经退出；JNI 不拥有网络、配置、Room 或工具权限。错误以不含正文的机器标识明确抛出，
+没有备用编译器。JNI 在复制前检查长度，严格解码 JVM modified UTF-8 并拒绝孤立 UTF-16
+代理项，不使用 `jni 0.21` 的 lossy 字符串转换；直接复用其已经锁定的 `cesu8 1.1.0`，
+没有引入新版本或远端服务。最终 UTF-8 字节限制仍由核心核对。
 保留额外用户参数，转换 max_tokens、response_format、reasoning_effort 与嵌套 function tools；
 已有 max_output_tokens / reasoning.effort 优先，plain reasoning 模式保留 system 指令层级。
 历史工具调用按稳定 ID 与精确参数身份去重，平行结果允许逆序，孤儿、缺失、冲突在提交前失败。
@@ -259,7 +270,8 @@ base64 0.23.1 用于原 metadata 的可选 padding 与空白解码，regex 复�
 正式共享夹具由 Rust、原 Kotlin JVM 与 Windows 真 FFI 消费，严格新错误边界单独标记。
 `assistant::tool_discovery` 纯工具发现编译保留原 8 个延迟函数门槛、即时工具名单和已有
 tool_search 配置，输入不修改；enabled 必须来自模型能力事实，不能从工具数量猜端点支持。
-该模块已接入纯统一编译 FFI；真实产品 provider 仍使用 Kotlin 请求 owner。
+该模块由统一编译 FFI 与 Android `OpenAIResponsesToolSearchCompiler` 的 JNI 薄适配共用；
+真实模型能力与请求装配仍由 Kotlin owner 提供。非法工具元素明确拒绝，不静默丢弃。
 `assistant::model_request` 只编译调用者提供的已确认 profile 与用户五档思考意图；
 验证完整质量映射、wire/summary/replay 兼容和非空缓存命名空间。不支持关闭思考时明确拒绝，
 不生成默认档位；关闭思考不启用 summary/encrypted replay，background/store 只来自显式能力。
@@ -275,7 +287,7 @@ tool_search 配置，输入不修改；enabled 必须来自模型能力事实，
 用户已设置缓存键、模式、额度与 summary 保持原合同。JSON null tools 不参与自动分组。
 此入口尚未成为实际产品默认 provider；Kotlin HTTP、配置与数据 owner 继续持有真实调用。
 
-`assistant::prompt_cache` 与 Kotlin `PromptCacheCanonical` 共享 Kiyori v2 路由格式：
+`assistant::prompt_cache` 沿用原 Kotlin canonical 实现的 Kiyori v2 路由格式：
 摘要输入以 `kiyori:prompt-cache:v2|` 开始，保留 namespace/model/toolCall/tools 和连续
 system/developer anchors，动态用户轮次不进入分组。对象键按 UTF-16 排序，逗号空格分隔；
 字符串采用标准 JSON 转义，数值采用有限 binary64 的 16 位十六进制位模式，正负零统一。
@@ -284,11 +296,15 @@ system/developer anchors，动态用户轮次不进入分组。对象键按 UTF-
 SHA-256 前 48 hex 加 `kiyori_resp_`；这是远端缓存分组，无持久化消费者，变更只使首次分组
 重新建立。不得复用该摘要作为请求、恢复、工具或审计身份。
 sha2 0.11.0 是此纯核心摘要所需的锁定依赖，不引入网络能力。
+Android `buildPromptCacheKey` 同样经 JNI 调用该共享实现，旧 Kotlin canonical/hash 实现已经退出；
+namespace/model/toolCall/messages/tools 来自原 owner，动态轮次不改变缓存分组。
 
 `assistant::responses_execution` 只解释宿主确认的 HTTP 失败与已提交恢复游标，不创建网络或账本。
+Android 实际 `OpenAIResponsesHttpFailurePolicy` 经同一 JNI 调用共享失败分类，wire 编码显式映射，
+不依赖 enum ordinal，也不把超范围 Int 截断为另一 HTTP 状态；HTTP 客户端仍执行原请求与退避。
 POST 429 为显式拒绝；408/409/5xx 为 submission unknown，不授权重新 POST。
 已知 response 的 GET 404/410 过期，408/409/429/5xx 仅支持重试同一 response。
-恢复 ID 非空且不超过 4 KiB，序号必须在正 Long 范围；调用者须从唯一持久化 writer 的已提交
+恢复 ID 非空且不超过 4 KiB，序号必须在非负 Long 范围；调用者须从唯一持久化 writer 的已提交
 事件取得游标，DTO 校验不能证明其已持久化，也不能代替权限、URL 编码、代理或事务校验。
 
 `assistant::committed_responses` 在统一 decoder 前提供纯提交确认边界：prepare 只返回待写事件
@@ -301,9 +317,15 @@ POST 429 为显式拒绝；408/409/5xx 为 submission unknown，不授权重新 
 `ProviderEventCommitPort` 已接线，串行 readCommitted→prepare→append→confirm；重复事件只交
 唯一 writer 校验原字节，确认后无投影、游标不倒退，重建事件必须完整单调，不能跳号/重放。
 已存 completed 不再读取网络或重复工具；新 completed 明确收尾，不等待中转 EOF/[DONE]。
-Kotlin 原实际请求路径也采用隔离候选和 commit Mutex，真实 Room append 成功后才推进 owner；
-失败、unknown、取消不污染已提交投影，回执核对原字节和 SHA-256。Rust 尚未替换实际 Room
-产品 owner；Windows 文件事务夹具只证明端口及引擎接线，不代替 Android 数据库现场。
+Android background/可恢复请求通过 `kiyori_runtime_jni` 接入同一提交投影：原 Kotlin 隔离候选和
+commit Mutex 负责向唯一 Room writer 提交消息快照与审计，Rust 核对 writer 回执后才发布正文、
+思考和完整工具组；确认的重复事件不重发，失败终态先入账，再由宿主保留供应商错误详情和用量。
+原始工具组进入同一个 markup、权限检查与 CAS 执行账本，不直接执行 Rust 候选。
+失败、unknown、取消不污染已提交投影，回执核对原字节和 SHA-256。JNI 句柄为不复用的单调编号，
+每个执行显式 close 等待在途同步动作并释放会话；错误和取消路径也必须释放，不依赖 GC。
+非 background 端点尚无远端序号/恢复合同，继续走原显式能力路径；不是失败后的自动切换。
+Rust 没有创建第二个数据库 writer；Windows 文件夹具与 JVM/Room 集成证据不代替 Android
+Keystore、真实模型端点、设备和升级现场验收。
 
 ## 平台能力与权限
 
@@ -315,6 +337,34 @@ Kotlin 原实际请求路径也采用隔离候选和 commit Mutex，真实 Room 
 Android SAF URI、Windows/Unix 路径、Apple bookmark 不能混为同一可执行路径。
 资源引用由核心解释，平台 adapter 解析真实授权；路径规范化、遍历、软链接、TOCTOU 和撤销
 在实际打开操作处校验，不能只在 UI 输入时检查一次。
+
+## 工具调用协调与唯一账本
+
+`assistant::tool_invocation` 只计算类型化规则；Android 通过现有 JNI JSON string ABI 和固定的
+`Action/Decision/Receipt` 薄适配使用它，其他宿主可消费相同 core 类型。未接入的入口不能宣称已迁移。
+原 `ProviderExecutionRepository` 在同一 Room 写事务中读取、校验和更新原账本行，事务成功后才返回
+`execute` 或已提交结果。Rust 不建立第二个内存 registry、CAS、数据库、权限 owner 或 handler。
+
+稳定身份为 provider、response ID、call ID；operationId 绑定上述身份和 local execution，
+资源绑定当前 chat/execution。参数采用递归 UTF-16 键序 canonical JSON 与 SHA-256，
+保留数字词法和精度、数组顺序、字符串类型；同身份参数或工具名冲突拒绝执行。
+原字节摘要先验证后 canonical，兼容旧账本已经保存的参数字节，不改历史主键或 call ID。
+
+`PENDING → APPROVED → RUNNING → COMPLETED/FAILED` 表示等待原权限批准、领取和 owner 回执。
+`DENIED` 为持久拒绝；`CANCELLING` 仍占用领取，只有实际 owner 的确认才能成为 `CANCELLED`。
+`UNKNOWN` 保存 operationId/attempt，不能自动回到 pending 或重做；原 owner 的明确结果可收束它。
+`COMPLETED` 仅表示已提交的真实工具结果，结果里的 success/error 决定 UI 成败，不能只据此显示成功。
+消费者取消、超时和结果提交失败不能证明副作用未发生；完成通知必须在原账本提交之后发布。
+
+权限回调和执行回执绑定 operation/resource/generation/attempt；旧代际和旧 attempt 不能完成新操作。
+已提交结果的复用仍须经过原权限和暴露检查，不能在权限撤销后直接披露旧结果。
+进程 epoch 只识别旧 owner，不能授予权限。重启后的旧 running/cancelling 变 unknown，
+未领取的旧批准回到 pending 并更新授权代际；已完成调用复用原结果，不自动执行。
+schema 25→26 在原工具表增加协调元数据，旧 running 保留为 unknown；不新增持久化 owner。
+权限 UI、ToolPermissionSystem、Keystore、系统句柄和具体 handler 始终仍归原宿主。
+
+模型取消的 HTTP 2xx 只表示受理。共享核心要求返回相同 response ID 和 `cancelled` 状态，
+否则原执行仍保留 `CANCELLING` 或明确错误；取消与并发完成不能互相伪造终态。
 
 ## 敏感数据与审计
 

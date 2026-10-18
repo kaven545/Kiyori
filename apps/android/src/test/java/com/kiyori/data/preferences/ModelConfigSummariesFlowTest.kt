@@ -28,6 +28,23 @@ import org.mockito.Mockito
 
 class ModelConfigSummariesFlowTest {
     @Test
+    fun `summary switches preserve rules and absolute threshold and reject conflicting budget`() = runBlocking {
+        val manager = ModelConfigManager(Mockito.mock(Context::class.java), TestStore())
+        val saved = ModelConfigData(id = "summary", name = "summary", summaryCustomRules = "keep paths",
+            summaryTriggerMode = com.ai.assistance.operit.data.model.SummaryTriggerMode.TOKENS, summaryTokenLimit = 240f)
+        manager.saveModelConfig(saved)
+        val updated = manager.updateSummarySettings(saved.id, false, 0.8f, false, 20)
+        assertEquals("keep paths", updated.summaryCustomRules)
+        assertEquals(240f, updated.summaryTokenLimit)
+        assertEquals(saved.summaryTriggerMode, updated.summaryTriggerMode)
+        var rejected = false
+        try { manager.updateContextSettings(saved.id, 200f, 1050f, false) }
+        catch (_: IllegalArgumentException) { rejected = true }
+        assertTrue(rejected)
+        assertEquals(272f, manager.getModelConfig(saved.id)!!.contextLength)
+    }
+
+    @Test
     fun `test parameters come from frozen config instead of later saved edits`() = runBlocking {
         val manager = ModelConfigManager(Mockito.mock(Context::class.java), TestStore())
         val frozen = ModelConfigData(id = "fixed", name = "Fixed", temperature = 0.25f, temperatureEnabled = true)

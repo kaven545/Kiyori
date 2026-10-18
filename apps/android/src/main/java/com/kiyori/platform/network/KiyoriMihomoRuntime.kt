@@ -382,6 +382,7 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                     val configFile = validationDirectory.resolve(CONFIG_FILE_NAME)
                     configFile.writeText(runtimeConfig.yaml, Charsets.UTF_8)
                     restrictToOwner(configFile)
+                    prepareGeodata(validationDirectory)
                     testConfiguration(
                         launcher = launcher,
                         core = core,
@@ -748,6 +749,7 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         configFile.writeText(runtimeConfig.yaml, Charsets.UTF_8)
         restrictToOwner(configFile)
 
+        prepareGeodata(workDirectory)
         testConfiguration(launcher, core, configFile, workDirectory)
         val generation = runtimeGeneration.incrementAndGet()
         val startedAtEpochMillis = System.currentTimeMillis()
@@ -1536,6 +1538,30 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         ByteArray(byteCount)
             .also(random::nextBytes)
             .joinToString("") { byte -> "%02x".format(byte) }
+
+    private fun prepareGeodata(directory: File) {
+        val files = mapOf(
+            "geoip.dat" to "116cc0f03d48991962f7f9cdbbcf53d45d89777f9c3cd1a663210853e5df6093",
+            "geosite.dat" to "c951c1afc331ea82a46f568785d73d5bd1bcc99626739639ae9dfaa3f6aa6e71",
+        )
+        files.forEach { (name, expected) ->
+            val target = directory.resolve(name)
+            val digest = MessageDigest.getInstance("SHA-256")
+            appContext.assets.open("network/geodata/$name").use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == expected) { "Bundled Mihomo geodata checksum mismatch: $name" }
+            restrictToOwner(target)
+        }
+    }
 
     private fun sha256(value: String): String = sha256Utf8 { append(value) }
 

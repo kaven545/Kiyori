@@ -158,6 +158,21 @@ class LlmTransportDiagnosticsTest {
     }
 
     @Test
+    fun failedHandshakeKeepsItsPhaseAndRouteBeforeRequestSubmission() {
+        val state = LlmRequestTraceState()
+        state.markConnecting("HTTP", "IPv4")
+        state.markTlsHandshake()
+        state.markConnectionFailed()
+        val diagnostics = state.snapshot(javax.net.ssl.SSLHandshakeException("connection closed"))
+        assertEquals(LlmTransportStage.TLS_HANDSHAKE, diagnostics.stage)
+        assertEquals("LLM_TRANSPORT_TLS_HANDSHAKE_FAILED", diagnostics.diagnosticCode)
+        assertEquals("HTTP", diagnostics.proxyType)
+        assertEquals("IPv4", diagnostics.addressFamily)
+        assertFalse(diagnostics.requestBodyStarted)
+        assertFalse(diagnostics.responseHeadersReceived)
+    }
+
+    @Test
     fun correlationIdIsHashedAndBounded() {
         val first = LlmTransportDiagnostics.redactCorrelationId("response-id")
         val second = LlmTransportDiagnostics.redactCorrelationId("response-id")

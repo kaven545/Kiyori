@@ -64,6 +64,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
     var subtitleVersion by remember { mutableIntStateOf(0) }
     var videoKey by rememberSaveable(part?.key) { mutableStateOf("") }
     var audioKey by rememberSaveable(part?.key) { mutableStateOf("") }
+    var automaticallyPlayedPart by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(BiliDownloadMode.MERGED) }
     var format by rememberSaveable { mutableStateOf(BiliSubtitleFormat.SRT) }
     var subtitleLanguage by rememberSaveable { mutableStateOf("") }
@@ -94,6 +95,17 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
             audioKey = result.audio.firstOrNull { it.key == audioKey }?.key
                 ?: result.audio.firstOrNull { it.id == 30280 }?.key ?: result.audio.firstOrNull()?.key.orEmpty()
             streams = result
+            // 封面点击已经表达播放意图；只消费一次，不因账号刷新、画质选择或返回详情重播。
+            if (automaticallyPlayedPart != part.key) {
+                val video = result.video.firstOrNull { it.key == videoKey }
+                if (video != null) {
+                    automaticallyPlayedPart = part.key
+                    try {
+                        actions.play(detail, part, video, result.audio.firstOrNull { it.key == audioKey }, result,
+                            com.kiyori.runtime.player.PlayerPresentation.FLOATING_PLAYER)
+                    } catch (e: Exception) { message = bangumiError(e) }
+                }
+            }
         } catch (c: CancellationException) { throw c }
         catch (e: Exception) { streamsError = bangumiError(e) }
     }
@@ -225,7 +237,7 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                     BiliChoice("视频编码", videos.filter { it.id == video?.id }, video, { it.codecLabel }, !busy) { videoKey = it.key }
                     BiliChoice("音质", streams!!.audio, audio, { "${it.label} · ${it.codecLabel}" }, !busy) { audioKey = it.key }
                     video?.let { v -> Text(listOf(if (v.width > 0) "${v.width} × ${v.height}" else "", v.frameRate.takeIf { it.isNotBlank() }?.let { "$it fps" }.orEmpty(), "${v.bandwidth / 1000} kbps").filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Button(onClick = { runAction { actions.play(detail, part, requireNotNull(video), audio); "已打开播放器" } }, enabled = !busy && video != null,
+                    Button(onClick = { runAction { actions.play(detail, part, requireNotNull(video), audio, requireNotNull(streams)); "已打开播放器" } }, enabled = !busy && video != null,
                         modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
                         Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("使用内置播放器播放", fontSize = 13.sp)
                     }

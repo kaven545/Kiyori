@@ -11,6 +11,10 @@ import javax.xml.xpath.XPathConstants
 import javax.xml.xpath.XPathFactory
 import java.net.URLEncoder
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlinx.coroutines.ensureActive
+
+private val animeRuleParsingDispatcher = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(
+    (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 4))
 
 internal data class AnimeRuleRequest(
     val url: String, val method: String = "GET", val headers: Map<String, String> = emptyMap(),
@@ -157,10 +161,17 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
             bodyType, renderValue(config.opt("body"), vars))
     }
     suspend fun search(rule: AnimeRule, keyword: String): List<AnimeSourceItem> {
-        val request = searchRequest(rule, keyword)
-        return parseSearch(rule, fetch(request), request)
+        val request = kotlinx.coroutines.withContext(animeRuleParsingDispatcher) { searchRequest(rule, keyword) }
+        val raw = fetch(request)
+        // 网络挂起后会恢复调用者线程；DOM/XPath 不能跟着回到 Compose 主线程。
+        return kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
+            ensureActive()
+            parseSearch(rule, raw, request)
+        }
     }
     fun parseSearch(rule: AnimeRule, raw: String, request: AnimeRuleRequest = searchRequest(rule, "")): List<AnimeSourceItem> {
+        val queries = mutableMapOf<String, javax.xml.xpath.XPathExpression>()
+        fun xpath(node: Node, expression: String) = xpath(node, expression, queries)
         val j = rule.json
         if (j.optString("searchMode", "xpath") == "api") {
             val c = j.getJSONObject("searchApiConfig")
@@ -201,6 +212,8 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         return parseChapters(rule, fetch(request), source)
     }
     fun parseChapters(rule: AnimeRule, raw: String, source: String): List<AnimeRoad> {
+        val queries = mutableMapOf<String, javax.xml.xpath.XPathExpression>()
+        fun xpath(node: Node, expression: String) = xpath(node, expression, queries)
         val j = rule.json
         if (j.optString("chapterMode", "xpath") != "api") return xpath(html(raw), j.getString("chapterRoads")).mapIndexedNotNull { i, road ->
             val episodes = xpath(road, j.getString("chapterResult")).mapIndexedNotNull { epIndex, ep ->
@@ -255,7 +268,7 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         }
     }
     private fun html(raw: String): Node = W3CDom().namespaceAware(false).fromJsoup(Jsoup.parse(raw))
-    private fun xpath(node: Node, expression: String): List<Node> {
+    private fun xpath(node: Node, expression: String, queries: MutableMap<String, javax.xml.xpath.XPathExpression>): List<Node> {
         // xpath_selector 3.0.2 的空表达式与裸 // 没有 selector step，返回当前节点。
         // 官方 XY 的 searchResult 为空，取 searchList 当前 a；aafun 用 // 表示单线路。
         // 不改写原 JSON，也不能扩成全部后代而造成串线或重复剧集。
@@ -263,7 +276,9 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         // Dart xpath_selector 的 // 是相对于当前节点；JAXP 中要显式加 .，否则会越过线路边界。
         val normalized = animeXPath(expression)
         val query = if (node !is org.w3c.dom.Document && normalized.startsWith("//")) ".$normalized" else normalized
-        val nodes = XPathFactory.newInstance().newXPath().evaluate(query, node, XPathConstants.NODESET) as NodeList
+        // 同一个列表不为每个结果反复建立工厂和编译表达式；缓存只属于本次解析，线程间不共享 JAXP 对象。
+        val compiled = queries.getOrPut(query) { XPathFactory.newInstance().newXPath().compile(query) }
+        val nodes = compiled.evaluate(node, XPathConstants.NODESET) as NodeList
         return (0 until nodes.length).map(nodes::item)
     }
 }

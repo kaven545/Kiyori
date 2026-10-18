@@ -606,9 +606,9 @@ class BrowserDownloadPolicyTest {
             ),
             result.resources.map { resource -> resource.sourceUrl to resource.localFileName },
         )
-        assertTrue(result.playlistContent.contains("URI=\"file:/offline/video.m3u8.files/resource_0.bin\""))
-        assertTrue(result.playlistContent.contains("URI=\"file:/offline/video.m3u8.files/resource_1.mp4\""))
-        assertTrue(result.playlistContent.contains("file:/offline/video.m3u8.files/segment_0.ts"))
+        assertTrue(result.playlistContent.contains("URI=\"file:///offline/video.m3u8.files/resource_0.bin\""))
+        assertTrue(result.playlistContent.contains("URI=\"file:///offline/video.m3u8.files/resource_1.mp4\""))
+        assertTrue(result.playlistContent.contains("file:///offline/video.m3u8.files/segment_0.ts"))
         assertTrue(result.playlistContent.contains("#EXTINF:4,"))
     }
 

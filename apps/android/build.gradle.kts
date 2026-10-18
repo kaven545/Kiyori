@@ -1,5 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
-import com.kiyori.buildlogic.tasks.BuildNativeRipgrepTask
+import com.kiyori.buildlogic.tasks.BuildRustJniTask
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
 import com.kiyori.buildlogic.tasks.PrepareMihomoRuntimeTask
@@ -1097,15 +1097,15 @@ val prepareOfficeRuntime =
     }
 
 val buildNativeRipgrep =
-    tasks.register<BuildNativeRipgrepTask>("buildNativeRipgrep") {
+    tasks.register<BuildRustJniTask>("buildNativeRipgrep") {
         description = "Builds the arm64 native ripgrep library packaged by every Android variant."
         cargoManifestFile.set(rootProject.layout.projectDirectory.file("crates/kiyori_search_jni/Cargo.toml"))
         cargoLockFile.set(rootProject.layout.projectDirectory.file("Cargo.lock"))
         cargoWorkspaceFile.set(rootProject.layout.projectDirectory.file("Cargo.toml"))
         cargoToolchainFile.set(rootProject.layout.projectDirectory.file("rust-toolchain.toml"))
         rustSourceDirectory.set(rootProject.layout.projectDirectory.dir("crates/kiyori_search_jni/src"))
-        searchManifestFile.set(rootProject.layout.projectDirectory.file("crates/kiyori_search/Cargo.toml"))
-        searchSourceDirectory.set(rootProject.layout.projectDirectory.dir("crates/kiyori_search/src"))
+        dependencyInputs.from(rootProject.file("crates/kiyori_search/Cargo.toml"), rootProject.file("crates/kiyori_search/src"))
+        libraryName.set("kiyori_search_jni")
         rustTarget.set("aarch64-linux-android")
         rustToolchain.set("1.99.0")
         androidApiLevel.set(26)
@@ -1114,6 +1114,45 @@ val buildNativeRipgrep =
         cargoTargetDirectory.set(layout.buildDirectory.dir("native-ripgrep/cargo-target"))
         outputDirectory.set(layout.buildDirectory.dir("generated/nativeRipgrep/jniLibs"))
     }
+
+val buildNativeRuntime =
+    tasks.register<BuildRustJniTask>("buildNativeRuntime") {
+        description = "Builds the shared Rust protocol runtime used by Android Responses requests."
+        cargoManifestFile.set(rootProject.layout.projectDirectory.file("crates/kiyori_runtime_jni/Cargo.toml"))
+        cargoLockFile.set(rootProject.layout.projectDirectory.file("Cargo.lock"))
+        cargoWorkspaceFile.set(rootProject.layout.projectDirectory.file("Cargo.toml"))
+        cargoToolchainFile.set(rootProject.layout.projectDirectory.file("rust-toolchain.toml"))
+        rustSourceDirectory.set(rootProject.layout.projectDirectory.dir("crates/kiyori_runtime_jni/src"))
+        dependencyInputs.from(rootProject.file("crates/kiyori_core/Cargo.toml"), rootProject.file("crates/kiyori_core/src"), rootProject.file("tools/cross_platform/test"))
+        libraryName.set("kiyori_runtime_jni")
+        rustTarget.set("aarch64-linux-android")
+        rustToolchain.set("1.99.0")
+        androidApiLevel.set(26)
+        ndkVersion.set(providers.gradleProperty("kiyori.android.ndkVersion"))
+        ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
+        cargoTargetDirectory.set(layout.buildDirectory.dir("native-runtime/cargo-target"))
+        outputDirectory.set(layout.buildDirectory.dir("generated/nativeRuntime/jniLibs"))
+    }
+
+// JVM 回归也调用真实 JNI。库写入专用 host 目录，不混入 Android 的 ARM64 产物。
+val hostRuntimeDirectory = layout.buildDirectory.dir("native-runtime/host")
+val buildHostRuntime = tasks.register<Exec>("buildHostRuntime") {
+    workingDir(rootProject.projectDir)
+    executable(if (System.getProperty("os.name").lowercase().contains("windows")) "cargo.exe" else "cargo")
+    args("+1.99.0", "build", "--locked", "-p", "kiyori_runtime_jni", "--target-dir", hostRuntimeDirectory.get().asFile.absolutePath)
+    inputs.files(rootProject.file("Cargo.toml"), rootProject.file("Cargo.lock"), rootProject.file("rust-toolchain.toml"))
+    inputs.dir(rootProject.file("crates/kiyori_runtime_jni"))
+    inputs.dir(rootProject.file("crates/kiyori_core"))
+    inputs.dir(rootProject.file("tools/cross_platform/test"))
+    outputs.file(hostRuntimeDirectory.map { it.file("debug/${System.mapLibraryName("kiyori_runtime_jni")}") })
+}
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(buildHostRuntime)
+    jvmArgs("-Djava.library.path=${hostRuntimeDirectory.get().asFile.resolve("debug").absolutePath}")
+    // 完整套件共用 Robolectric 沙箱，并含大型订阅编译回归；默认 512 MB 会耗尽，
+    // 让后续无关布局测试也失败。显式提供堆预算，CI 与本地执行相同的全部断言。
+    maxHeapSize = "3g"
+}
 
 val buildShellIdentityLauncher =
     tasks.register<BuildShellIdentityLauncherTask>("buildShellIdentityLauncher") {
@@ -1186,6 +1225,9 @@ androidComponents {
                 "Android variant ${variant.name} does not expose a JNI libs source directory."
             }
         jniLibs.addGeneratedSourceDirectory(buildNativeRipgrep) {
+            it.outputDirectory
+        }
+        jniLibs.addGeneratedSourceDirectory(buildNativeRuntime) {
             it.outputDirectory
         }
         jniLibs.addGeneratedSourceDirectory(prepareMihomoRuntime) {

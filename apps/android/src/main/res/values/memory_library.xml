@@ -1,4 +1,5 @@
 <resources>
+    <string name="memory_library_plugin_description">管理记忆、日记与知识，按角色空间检索和整理</string>
     <string name="library_memories">记忆</string>
     <string name="library_knowledge">知识</string>
     <string name="library_diaries">日记</string>

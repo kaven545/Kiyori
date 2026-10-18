@@ -3,6 +3,7 @@
 pub const BRIDGE_PROTOCOL_VERSION: u32 = 1;
 
 pub mod assistant;
+pub mod memory;
 pub mod transport;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

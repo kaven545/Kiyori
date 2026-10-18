@@ -8,6 +8,7 @@ import java.util.Locale
 internal data class ProviderToolCallKey(
     val providerName: String,
     val callId: String,
+    val responseId: String? = null,
 )
 
 internal data class ProviderToolCallSignature(
@@ -31,11 +32,13 @@ internal object ProviderToolCallIdentityContract {
     fun key(
         providerName: String?,
         callId: String?,
+        responseId: String? = null,
     ): ProviderToolCallKey? {
         val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return ProviderToolCallKey(
             providerName = providerName?.trim()?.uppercase(Locale.ROOT).orEmpty(),
             callId = normalizedCallId,
+            responseId = responseId?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

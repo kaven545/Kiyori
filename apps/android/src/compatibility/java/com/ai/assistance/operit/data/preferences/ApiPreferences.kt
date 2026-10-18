@@ -127,6 +127,10 @@ class ApiPreferences private constructor(private val context: Context) {
 
         fun getProviderReasoningTokensKey(providerModel: String) =
                 longPreferencesKey("provider_reasoning_${providerModel.replace(":", "_")}")
+        fun getProviderReasoningMetricRequestCountKey(providerModel: String) =
+                intPreferencesKey("provider_reasoning_metric_request_count_${providerModel.replace(":", "_")}")
+        fun getProviderCacheWriteMetricRequestCountKey(providerModel: String) =
+                intPreferencesKey("provider_cache_write_metric_request_count_${providerModel.replace(":", "_")}")
 
         // 计费方式键
         fun getBillingModeKey(providerModel: String) =
@@ -243,7 +247,7 @@ class ApiPreferences private constructor(private val context: Context) {
 
         // API 配置默认值
         const val DEFAULT_API_ENDPOINT = "https://api.deepseek.com/v1/chat/completions"
-        const val DEFAULT_MODEL_NAME = "deepseek-v4-flash"
+        const val DEFAULT_MODEL_NAME = "deepseek-v4.1-flash"
     }
 
     @Serializable
@@ -746,8 +750,9 @@ class ApiPreferences private constructor(private val context: Context) {
                 preferences[key] = saturatedProviderUsageIntSum(current, value)
             }
 
-            // request_count_* is the established public request counter and is
-            // incremented by the existing request boundary exactly once.
+            // 同一事务保存请求分母和报告覆盖；分开写会短暂产生覆盖大于请求数的非法快照，
+            // 也会在两次写盘之间中断时永久遗漏失败/取消请求。
+            addInt(getRequestCountKey(providerModel), usage.requestCount)
             addInt(
                 getProviderUsageRequestCountKey(providerModel),
                 usage.providerUsageRequestCount,
@@ -784,6 +789,8 @@ class ApiPreferences private constructor(private val context: Context) {
                 getProviderReasoningTokensKey(providerModel),
                 usage.providerReasoningTokens,
             )
+            addInt(getProviderReasoningMetricRequestCountKey(providerModel), usage.providerReasoningMetricRequestCount)
+            addInt(getProviderCacheWriteMetricRequestCountKey(providerModel), usage.providerCacheWriteMetricRequestCount)
         }
     }
 
@@ -823,6 +830,8 @@ class ApiPreferences private constructor(private val context: Context) {
                     preferences,
                     getProviderReasoningTokensKey(providerModel).name,
                 ),
+            providerReasoningMetricRequestCount = preferences[getProviderReasoningMetricRequestCountKey(providerModel)] ?: 0,
+            providerCacheWriteMetricRequestCount = preferences[getProviderCacheWriteMetricRequestCountKey(providerModel)] ?: 0,
         )
     }
 
@@ -968,6 +977,9 @@ class ApiPreferences private constructor(private val context: Context) {
             preferences[getProviderCacheWriteTokensKey(providerModel)] = 0L
             preferences[getProviderOutputTokensKey(providerModel)] = 0L
             preferences[getProviderReasoningTokensKey(providerModel)] = 0L
+            preferences[getProviderReasoningMetricRequestCountKey(providerModel)] = 0
+            preferences[getProviderCacheWriteMetricRequestCountKey(providerModel)] = 0
+            preferences[getProviderCacheMetricPromptTokensKey(providerModel)] = 0L
         }
     }
 

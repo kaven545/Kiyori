@@ -381,13 +381,13 @@ internal data class PlayerSettings(
     val anime4KMode: Anime4KMode = Anime4KMode.OFF,
     val rememberAnime4KMode: Boolean = false,
     val volumeBoostEnabled: Boolean = false,
-    val preciseSeeking: Boolean = false,
+    val preciseSeeking: Boolean = true,
     val seekStepSeconds: Int = 10,
     val doubleTapAction: PlayerDoubleTapAction = PlayerDoubleTapAction.PLAY_PAUSE,
     val doubleTapSeekSeconds: Int = 10,
-    val longPressSpeedBoostEnabled: Boolean = false,
+    val longPressSpeedBoostEnabled: Boolean = true,
     val chapterBarEnabled: Boolean = true,
-    val seekbarThumbnailEnabled: Boolean = false,
+    val seekbarThumbnailEnabled: Boolean = true,
     val autoPlayNext: Boolean = true,
     val queueEndBehavior: PlayerQueueEndBehavior = PlayerQueueEndBehavior.CLOSE,
     val networkCachePolicy: PlayerNetworkCachePolicy = PlayerNetworkCachePolicy.BALANCED,
@@ -403,6 +403,8 @@ internal data class PlayerSettings(
 )
 
 internal val FRESH_INSTALL_PLAYER_SETTINGS = PlayerSettings()
+
+internal data class PlayerQualityOption(val id: Int, val label: String)
 
 @Immutable
 internal data class PlayerMediaRequest(
@@ -430,6 +432,9 @@ internal data class PlayerMediaRequest(
     val filterHlsAds: Boolean = false,
     // 听视频沿用当前加载和授权，仅当前进程有效，不进入音乐恢复文件。
     val isVideoListening: Boolean = false,
+    val qualityOptions: List<PlayerQualityOption> = emptyList(),
+    val selectedQuality: Int? = null,
+    val resolveQuality: (suspend (Int) -> PlayerMediaRequest)? = null,
 ) {
     init {
         require(requestId.isNotBlank()) { "Player request ID is blank" }
@@ -471,6 +476,7 @@ internal data class PlayerSeekPreview(
     val positionSeconds: Double,
     val bitmap: Bitmap?,
     val loading: Boolean,
+    val message: String? = null,
 ) {
     init {
         require(positionSeconds.isFinite() && positionSeconds >= 0.0) {
@@ -589,7 +595,8 @@ internal fun canRequestPlayerSeekPreview(
     ) {
         return false
     }
-    return !isPlayerNetworkMediaUri(request.uri) || state.fullVideoCacheComplete
+    // 是否存在目标区间由唯一 demuxer 核对；部分缓存不能被整部完成标志挡住。
+    return true
 }
 
 @Immutable

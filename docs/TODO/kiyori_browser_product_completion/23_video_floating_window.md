@@ -1,5 +1,15 @@
 # 视频自由小窗设计与验收
 
+## 2026-10-18 平板窗口上下文与在途 Surface 交接
+
+- 系统 overlay 的 WindowManager、ComposeView、密度与配置回调来自显示绑定的 WindowContext；
+  Android 11 前保持原 Service 窗口入口。修复 Service 资源无法反映大屏/分屏可视容器配置的问题，
+  不调整小窗控件、几何策略或媒体所有权。
+- 全屏 Surface 正在原生 attach/detach 时，小窗请求等待 ACK；不能提前改写 pendingTarget，
+  否则迟到 ACK 失去身份，旧画面和新小窗均无法取得租约。服务保留进入意图，在下一状态更新继续交接。
+- 本轮计划、最终自动化与产物证据见[专项入口](index.md#2026-10-18-平板小窗与-hls-离线播放修复)。
+  vivo Android 16、平板多窗口与实际 Surface 合成保持 `verification_pending`。
+
 ## 2026-10-12 隐藏控件贴底进度
 
 - 基线：干净 `main@3f185a8201879d933fcd096429bdad46d3797a9f`；用户要求隐藏UI时进度贴底，延续提交推送授权。

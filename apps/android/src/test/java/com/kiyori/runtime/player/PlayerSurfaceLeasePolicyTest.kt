@@ -9,6 +9,23 @@ import org.junit.Test
 
 class PlayerSurfaceLeasePolicyTest {
     @Test
+    fun floatingTransferWaitsForNativeAttachAckWithoutLosingPendingIdentity() {
+        val prepared = preparePlayerSurfaceLease(PlayerSurfaceLeaseState(), PlayerSurfaceRole.FULLSCREEN)
+        val registration = registerPlayerSurfaceOwner(prepared, PlayerSurfaceRole.FULLSCREEN, "tablet")
+        val generation = requireNotNull(registration.generation)
+        val attaching = beginPendingPlayerSurfaceAttach(registration.state, PlayerSurfaceRole.FULLSCREEN, "tablet", generation)
+        assertFalse(canRequestPlayerFloatingTransfer(attaching))
+        val active = activatePendingPlayerSurface(attaching, PlayerSurfaceRole.FULLSCREEN, "tablet", generation)
+        assertTrue(canRequestPlayerFloatingTransfer(active))
+        val transfer = beginFullscreenToFloatingTransfer(active)
+        val detaching = beginPlayerSurfaceDetach(transfer, PlayerSurfaceRole.FULLSCREEN, "tablet", generation)
+        assertFalse(canRequestPlayerFloatingTransfer(detaching))
+        val detached = completePlayerSurfaceDetach(detaching)
+        assertTrue(canRequestPlayerFloatingTransfer(detached))
+        assertEquals(PlayerSurfaceRole.FLOATING, detached.pendingTarget?.role)
+    }
+
+    @Test
     fun firstSurfaceBecomesActiveOnlyAfterRegistrationAndAttach() {
         val prepared =
             preparePlayerSurfaceLease(

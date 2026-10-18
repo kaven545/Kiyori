@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
     var selectedEpisodes by remember(roads,roadIndex) { mutableStateOf(emptySet<Int>()) }
     var reverse by remember(roads,roadIndex) { mutableStateOf(false) }
     val selected = roads?.getOrNull(roadIndex)
+    val groupedSources = remember(sources) { sources.orEmpty().groupBy { it.ruleKey } }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     var firstExpanded by remember { mutableStateOf(false) }
     val sourceScroll = rememberLazyListState()
@@ -61,7 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
             } }
             if(rules.isEmpty()) item { AnimeMessage("请先在规则管理中添加来源") }
             rules.forEach { rule ->
-                val results = sources.orEmpty().filter { it.ruleKey == rule.key }
+                val results = groupedSources[rule.key].orEmpty()
                 val status = statuses[rule.key] ?: if(results.isEmpty()) "待检索" else "${results.size} 个结果"
                 item(key = "source:${rule.key}") {
                     Surface(onClick = { expanded = if(rule.key in expanded) expanded - rule.key else expanded + rule.key },

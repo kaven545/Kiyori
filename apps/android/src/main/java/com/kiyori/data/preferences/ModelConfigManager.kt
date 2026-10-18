@@ -541,7 +541,14 @@ class ModelConfigManager(
             maxContextLength: Float,
             enableMaxContextMode: Boolean
     ): ModelConfigData {
+        require(contextLength.isFinite() && contextLength > 0f && maxContextLength.isFinite() && maxContextLength >= contextLength) {
+            "上下文长度必须为正数，且不能超过最大上下文长度。"
+        }
+        require(!enableMaxContextMode) { "Max 模式已移除，请调整上下文长度。" }
         return updateConfigInternal(configId) {
+            require(it.summaryTriggerMode != com.ai.assistance.operit.data.model.SummaryTriggerMode.TOKENS || it.summaryTokenLimit < contextLength) {
+                "自动压缩阈值必须小于上下文长度。"
+            }
             it.copy(
                     contextLength = contextLength,
                     maxContextLength = maxContextLength,
@@ -556,15 +563,28 @@ class ModelConfigManager(
             summaryTokenThreshold: Float,
             enableSummaryByMessageCount: Boolean,
             summaryMessageCountThreshold: Int,
-            summaryCustomRules: String = ""
+            summaryCustomRules: String? = null,
+            summaryTriggerMode: com.ai.assistance.operit.data.model.SummaryTriggerMode? = null,
+            summaryTokenLimit: Float? = null,
     ): ModelConfigData {
         return updateConfigInternal(configId) {
+            val nextMode = summaryTriggerMode ?: it.summaryTriggerMode
+            val nextLimit = summaryTokenLimit ?: it.summaryTokenLimit
+            require(summaryTokenThreshold.isFinite() && summaryTokenThreshold > 0f && summaryTokenThreshold < 1f) {
+                "压缩比例必须大于 0 且小于 1。"
+            }
+            require(nextMode != com.ai.assistance.operit.data.model.SummaryTriggerMode.TOKENS ||
+                (nextLimit.isFinite() && nextLimit > 0f && nextLimit < minOf(it.contextLength, it.maxContextLength))) {
+                "自动压缩阈值必须为正数且小于上下文长度。"
+            }
             it.copy(
                     enableSummary = enableSummary,
                     summaryTokenThreshold = summaryTokenThreshold,
                     enableSummaryByMessageCount = enableSummaryByMessageCount,
                     summaryMessageCountThreshold = summaryMessageCountThreshold,
-                    summaryCustomRules = summaryCustomRules
+                    summaryCustomRules = summaryCustomRules ?: it.summaryCustomRules,
+                    summaryTriggerMode = summaryTriggerMode ?: it.summaryTriggerMode,
+                    summaryTokenLimit = summaryTokenLimit ?: it.summaryTokenLimit,
             )
         }
     }

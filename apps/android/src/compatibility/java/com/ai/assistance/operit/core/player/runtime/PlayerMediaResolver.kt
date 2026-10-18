@@ -2,10 +2,12 @@ package com.ai.assistance.operit.core.player.runtime
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.net.toUri
 import com.kiyori.runtime.player.PlayerDebugLogBuffer
 import com.kiyori.runtime.player.PlayerDebugLogLevel
+import com.kiyori.runtime.player.snapshotPlayerLocalHls
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -49,12 +51,24 @@ internal fun isPlayerMediaProxyBridgeTarget(target: String): Boolean {
 internal class PlayerMediaResolver(context: Context) {
     private val appContext = context.applicationContext
     private var contentFileDescriptor: ParcelFileDescriptor? = null
+    private var localHlsSnapshot: File? = null
+    val isLocalHls: Boolean get() = localHlsSnapshot != null
 
     fun resolveLocal(uriText: String): String {
         close()
         val uri = uriText.toUri()
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
             "content" -> {
+                val name = appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                val mime = appContext.contentResolver.getType(uri).orEmpty()
+                if (name?.endsWith(".m3u8", ignoreCase = true) == true || mime.contains("mpegurl", ignoreCase = true)) {
+                    localHlsSnapshot = requireNotNull(appContext.contentResolver.openInputStream(uri)).use {
+                        snapshotPlayerLocalHls(it, File(appContext.cacheDir, "player-local-hls"))
+                    }
+                    localHlsSnapshot?.let { return it.absolutePath }
+                }
                 val descriptor =
                     requireNotNull(appContext.contentResolver.openFileDescriptor(uri, "r")) {
                         "Cannot open content URI"
@@ -62,12 +76,21 @@ internal class PlayerMediaResolver(context: Context) {
                 contentFileDescriptor = descriptor
                 "fd://${descriptor.fd}"
             }
-            "file" -> requireNotNull(uri.path) { "File URI has no path" }
+            "file" -> resolveFile(File(requireNotNull(uri.path) { "File URI has no path" }))
             "http", "https" -> uriText
             "rtsp", "rtmp", "rtmps" -> uriText
-            null -> File(uriText).absolutePath
+            null -> resolveFile(File(uriText))
             else -> error("Unsupported player URI scheme: ${uri.scheme}")
         }
+    }
+
+    private fun resolveFile(file: File): String {
+        if (file.extension.equals("m3u8", ignoreCase = true)) {
+            localHlsSnapshot = file.inputStream().use {
+                snapshotPlayerLocalHls(it, File(appContext.cacheDir, "player-local-hls"), file.toURI().toString())
+            }
+        }
+        return localHlsSnapshot?.absolutePath ?: file.absolutePath
     }
 
     fun close() {
@@ -76,6 +99,8 @@ internal class PlayerMediaResolver(context: Context) {
                 Log.w(TAG, "Failed to close player content descriptor", error)
             }
         contentFileDescriptor = null
+        localHlsSnapshot?.delete()
+        localHlsSnapshot = null
     }
 
     private companion object {

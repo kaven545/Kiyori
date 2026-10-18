@@ -16,7 +16,9 @@ import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.data.audit.ConversationAuditSavedOutput
 import com.kiyori.data.preferences.CharacterCardToolAccessResolver
 import com.kiyori.data.repository.ProviderExecutionRepository
-import com.kiyori.data.repository.ToolInvocationClaim
+import com.kiyori.data.repository.KiyoriToolInvocationCoordinator
+import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Action
+import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Decision
 import com.kiyori.platform.storage.KiyoriPaths
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
@@ -433,6 +435,7 @@ object ToolExecutionManager {
                 ProviderToolCallIdentityContract.key(
                     providerName = invocation.providerName,
                     callId = invocation.providerCallId,
+                    responseId = invocation.providerResponseId,
                 )
             if (key == null) {
                 normalized.add(invocation)
@@ -712,13 +715,34 @@ object ToolExecutionManager {
             emitToolResult(result.copy(toolName = resolveDisplayToolName(invocation.tool)), invocation, collector)
         }
 
+        // 在权限弹窗前登记稳定身份。已完成结果仍经过原权限/暴露检查，避免权限撤销后泄露结果。
+        val authorizationReceipts = mutableMapOf<Int, ToolInvocationLedgerEntity>()
+        val settledIndices = mutableSetOf<Int>()
+        for ((index, invocation) in normalizedInvocations.withIndex()) {
+            val receipt = prepareToolLedgerRegistration(invocation, providerExecutionRepository) ?: continue
+            authorizationReceipts[index] = receipt
+            val observed = requireNotNull(providerExecutionRepository).coordinateToolInvocation(receipt, Action.INSPECT)
+            if (observed.decision !in setOf(Decision.AWAIT_AUTHORIZATION, Decision.AUTHORIZED, Decision.REUSE)) {
+                publication.complete(index, providerResultForInvocation(resultForLedger(observed), invocation))
+                settledIndices.add(index)
+            }
+        }
+        suspend fun recordAuthorization(index: Int, granted: Boolean) {
+            val receipt = authorizationReceipts[index] ?: return
+            authorizationReceipts[index] = requireNotNull(providerExecutionRepository).coordinateToolInvocation(
+                receipt, if (granted) Action.APPROVE else Action.DENY,
+            ).invocation
+        }
+
         // 1. 顶层工具暴露模式拦截
         val toolExposurePermittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
         for ((index, invocation) in normalizedInvocations.withIndex()) {
+            if (index in settledIndices) continue
             val deniedResult = buildToolExposureDeniedResult(context, invocation, toolExposureMode)
             if (deniedResult == null) {
                 toolExposurePermittedInvocations.add(IndexedValue(index, invocation))
             } else {
+                recordAuthorization(index, false)
                 appendToolResultAudit(
                     repository = conversationAuditRepository,
                     chatId = callerChatId,
@@ -746,6 +770,7 @@ object ToolExecutionManager {
             if (deniedResult == null) {
                 roleCardPermittedInvocations.add(IndexedValue(index, invocation))
             } else {
+                recordAuthorization(index, false)
                 appendToolResultAudit(
                     repository = conversationAuditRepository,
                     chatId = callerChatId,
@@ -768,6 +793,7 @@ object ToolExecutionManager {
                 AIToolHookDecision.Allow -> {
                     val (hasPermission, errorResult) =
                         checkToolPermission(toolHandler, invocation, toolExposureMode)
+                    recordAuthorization(index, hasPermission)
                     if (hasPermission) {
                         permittedInvocations.add(IndexedValue(index, invocation))
                     } else {
@@ -786,6 +812,7 @@ object ToolExecutionManager {
                 }
 
                 is AIToolHookDecision.Block -> {
+                    recordAuthorization(index, false)
                     val interceptedResult =
                         toolHandler.buildToolInterceptionResult(
                             resolveDisplayToolName(invocation.tool),
@@ -847,6 +874,7 @@ object ToolExecutionManager {
                         collector = collector,
                         runtimeContext = toolRuntimeContext,
                         providerExecutionRepository = providerExecutionRepository,
+                        authorizationReceipt = authorizationReceipts[index],
                         conversationAuditRepository = conversationAuditRepository,
                         callerChatId = callerChatId,
                     )
@@ -864,6 +892,7 @@ object ToolExecutionManager {
                     collector = collector,
                     runtimeContext = toolRuntimeContext,
                     providerExecutionRepository = providerExecutionRepository,
+                    authorizationReceipt = authorizationReceipts[index],
                     conversationAuditRepository = conversationAuditRepository,
                     callerChatId = callerChatId,
                 )
@@ -886,6 +915,7 @@ object ToolExecutionManager {
         collector: StreamCollector<String>,
         runtimeContext: ToolRuntimeContext,
         providerExecutionRepository: ProviderExecutionRepository?,
+        authorizationReceipt: ToolInvocationLedgerEntity?,
         conversationAuditRepository: ConversationAuditRepository?,
         callerChatId: String?,
     ): ToolResult {
@@ -895,6 +925,7 @@ object ToolExecutionManager {
         return withContext(toolRuntimeContextThreadLocal.asContextElement(runtimeContext)) {
             var ledgerIdentity: ToolLedgerIdentity? = null
             var ledgerSettled = false
+            var ownerResultReady = false
             try {
                 val ledgerClaim =
                     ToolExecutionLifecycle.acquire(
@@ -902,6 +933,7 @@ object ToolExecutionManager {
                             prepareToolLedgerClaim(
                                 invocation = invocation,
                                 repository = providerExecutionRepository,
+                                authorizationReceipt = authorizationReceipt,
                             )
                         },
                         received = { claim ->
@@ -966,13 +998,14 @@ object ToolExecutionManager {
                         summary = "工具不可用",
                     )
 
-                    toolHandler.notifyToolExecutionResult(invocation.tool, notAvailableResult)
+                    ownerResultReady = true
                     completeToolLedger(
                         repository = providerExecutionRepository,
                         identity = ledgerIdentity,
                         result = notAvailableResult,
                     )
                     ledgerSettled = ledgerIdentity != null
+                    toolHandler.notifyToolExecutionResult(invocation.tool, notAvailableResult)
                     return@withContext providerResultForInvocation(notAvailableResult, invocation)
                 }
 
@@ -1029,13 +1062,14 @@ object ToolExecutionManager {
                         summary = "工具执行未返回结果",
                     )
 
-                    toolHandler.notifyToolExecutionResult(invocation.tool, emptyResult)
+                    ownerResultReady = true
                     completeToolLedger(
                         repository = providerExecutionRepository,
                         identity = ledgerIdentity,
                         result = emptyResult,
                     )
                     ledgerSettled = ledgerIdentity != null
+                    toolHandler.notifyToolExecutionResult(invocation.tool, emptyResult)
                     return@withContext providerResultForInvocation(emptyResult, invocation)
                 }
 
@@ -1044,6 +1078,13 @@ object ToolExecutionManager {
                         displayToolName = displayToolName,
                         collectedResults = collectedResults,
                     )
+                ownerResultReady = true
+                completeToolLedger(
+                    repository = providerExecutionRepository,
+                    identity = ledgerIdentity,
+                    result = finalResult,
+                )
+                ledgerSettled = ledgerIdentity != null
                 appendToolResultAudit(
                     repository = conversationAuditRepository,
                     chatId = callerChatId,
@@ -1063,12 +1104,6 @@ object ToolExecutionManager {
                         },
                 )
                 toolHandler.notifyToolExecutionResult(invocation.tool, finalResult)
-                completeToolLedger(
-                    repository = providerExecutionRepository,
-                    identity = ledgerIdentity,
-                    result = finalResult,
-                )
-                ledgerSettled = ledgerIdentity != null
                 return@withContext providerResultForInvocation(finalResult, invocation)
             } catch (error: Exception) {
                 ToolExecutionLifecycle.settleFailure(
@@ -1079,6 +1114,7 @@ object ToolExecutionManager {
                                 repository = providerExecutionRepository,
                                 identity = ledgerIdentity,
                                 error = error,
+                                resultCommitUnknown = ownerResultReady,
                             )
                         }
                     },
@@ -1088,11 +1124,11 @@ object ToolExecutionManager {
                                 ConversationAuditEventRequest(
                                     chatId = callerChatId,
                                     category = "TOOL",
-                                    eventType = "TOOL_CALL_FAILED",
+                                    eventType = if (ownerResultReady || error is CancellationException) "TOOL_CALL_UNKNOWN" else "TOOL_CALL_FAILED",
                                     actor = "KIYORI",
-                                    summary = "工具执行抛出异常：$displayToolName",
+                                    summary = if (ownerResultReady || error is CancellationException) "工具执行结果待确认：$displayToolName" else "工具执行抛出异常：$displayToolName",
                                     providerCallId = invocation.providerCallId,
-                                    terminalState = "FAILED",
+                                    terminalState = if (ownerResultReady || error is CancellationException) "UNKNOWN" else "FAILED",
                                     completeness = ConversationAuditCompletenessStatus.IN_PROGRESS,
                                     payloads = listOf(
                                         ConversationAuditPayloadInput.text(
@@ -1117,141 +1153,76 @@ object ToolExecutionManager {
         }
     }
 
-    private data class ToolLedgerIdentity(
-        val provider: String,
-        val remoteResponseId: String,
-        val callId: String,
-    )
+    private data class ToolLedgerIdentity(val receipt: ToolInvocationLedgerEntity)
 
     private sealed interface ToolLedgerClaim {
         data class Execute(val identity: ToolLedgerIdentity) : ToolLedgerClaim
-
         data class Reuse(val result: ToolResult) : ToolLedgerClaim
-
         data class DoNotExecute(val result: ToolResult) : ToolLedgerClaim
+    }
+
+    private suspend fun prepareToolLedgerRegistration(
+        invocation: ToolInvocation,
+        repository: ProviderExecutionRepository?,
+    ): ToolInvocationLedgerEntity? {
+        val remoteResponseId = invocation.providerResponseId?.takeIf { it.isNotBlank() } ?: return null
+        requireNotNull(repository) { "Provider execution repository is required for provider-native tool calls" }
+        val provider = requireNotNull(invocation.providerName?.takeIf { it.isNotBlank() })
+        val callId = requireNotNull(invocation.providerCallId?.takeIf { it.isNotBlank() })
+        val execution = requireNotNull(repository.getExecutionByRemoteResponse(provider, remoteResponseId))
+        val arguments = canonicalToolArguments(invocation)
+        val now = System.currentTimeMillis()
+        return repository.registerToolInvocation(ToolInvocationLedgerEntity(
+            provider = provider, remoteResponseId = remoteResponseId, callId = callId,
+            localExecutionId = execution.localExecutionId, toolName = invocation.tool.name,
+            argumentsJson = arguments, argumentsSha256 = sha256(arguments),
+            status = ToolInvocationStatus.PENDING.name, createdAt = now, updatedAt = now,
+        )).invocation
+    }
+
+    private fun resultForLedger(receipt: KiyoriToolInvocationCoordinator.Receipt): ToolResult {
+        if (receipt.decision == Decision.REUSE) return decodeToolResult(requireNotNull(receipt.invocation.resultJson))
+        return ToolResult(
+            toolName = receipt.invocation.toolName, success = false, result = StringResultData(""),
+            error = receipt.invocation.errorMessage ?: "TOOL_INVOCATION_${receipt.decision.wire.uppercase(java.util.Locale.ROOT)}",
+        )
     }
 
     private suspend fun prepareToolLedgerClaim(
         invocation: ToolInvocation,
         repository: ProviderExecutionRepository?,
+        authorizationReceipt: ToolInvocationLedgerEntity?,
     ): ToolLedgerClaim? {
-        val provider = invocation.providerName
-        val remoteResponseId = invocation.providerResponseId
-        val callId = invocation.providerCallId
-        if (remoteResponseId.isNullOrBlank()) {
-            // Chat Completions 仍需保留原始 call_id 供下一 hop 重放，但没有 response_id 时不存在
-            // 可持久化执行身份，不能把它误接入 Responses exactly-once 账本。
-            return null
-        }
-        requireNotNull(repository) {
-            "Provider execution repository is required for provider-native tool calls"
-        }
-        require(!provider.isNullOrBlank()) { "Provider-native tool call has no provider name" }
-        require(!remoteResponseId.isNullOrBlank()) {
-            "Provider-native tool call has no response ID"
-        }
-        require(!callId.isNullOrBlank()) { "Provider-native tool call has no call ID" }
-
-        val execution =
-            repository.getExecutionByRemoteResponse(provider, remoteResponseId)
-                ?: error(
-                    "Provider execution not found for $provider/$remoteResponseId"
-                )
-        val argumentsJson = canonicalToolArguments(invocation)
-        val now = System.currentTimeMillis()
-        repository.registerToolInvocation(
-            ToolInvocationLedgerEntity(
-                provider = provider,
-                remoteResponseId = remoteResponseId,
-                callId = callId,
-                localExecutionId = execution.localExecutionId,
-                toolName = invocation.tool.name,
-                argumentsJson = argumentsJson,
-                argumentsSha256 = sha256(argumentsJson),
-                status = ToolInvocationStatus.PENDING.name,
-                createdAt = now,
-                updatedAt = now,
-            )
-        )
-
-        return when (
-            val claim =
-                repository.claimToolInvocation(
-                    provider = provider,
-                    remoteResponseId = remoteResponseId,
-                    callId = callId,
-                )
-        ) {
-            is ToolInvocationClaim.Claimed ->
-                ToolLedgerClaim.Execute(
-                    ToolLedgerIdentity(provider, remoteResponseId, callId)
-                )
-
-            is ToolInvocationClaim.Completed -> {
-                val resultJson =
-                    claim.invocation.resultJson
-                        ?: error(
-                            "Completed tool ledger row has no result for " +
-                                "$provider/$remoteResponseId/$callId"
-                        )
-                ToolLedgerClaim.Reuse(decodeToolResult(resultJson))
-            }
-
-            is ToolInvocationClaim.AlreadyRunning ->
-                ToolLedgerClaim.DoNotExecute(
-                    ToolResult(
-                        toolName = invocation.tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error =
-                            "The provider tool call is already running; Kiyori will not execute it twice.",
-                    )
-                )
-
-            is ToolInvocationClaim.Failed ->
-                ToolLedgerClaim.DoNotExecute(
-                    ToolResult(
-                        toolName = invocation.tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error =
-                            claim.invocation.errorMessage
-                                ?: "The provider tool call previously failed and will not be executed again.",
-                    )
-                )
+        // Chat Completions/人工入口无持久 response 身份，继续由原权限/执行 owner 服务。
+        if (invocation.providerResponseId.isNullOrBlank()) return null
+        val receipt = requireNotNull(repository).coordinateToolInvocation(requireNotNull(authorizationReceipt), Action.CLAIM)
+        return when (receipt.decision) {
+            Decision.EXECUTE -> ToolLedgerClaim.Execute(ToolLedgerIdentity(receipt.invocation))
+            Decision.REUSE -> ToolLedgerClaim.Reuse(resultForLedger(receipt))
+            else -> ToolLedgerClaim.DoNotExecute(resultForLedger(receipt))
         }
     }
 
     private suspend fun completeToolLedger(
-        repository: ProviderExecutionRepository?,
-        identity: ToolLedgerIdentity?,
-        result: ToolResult,
+        repository: ProviderExecutionRepository?, identity: ToolLedgerIdentity?, result: ToolResult,
     ) {
-        if (repository == null || identity == null) {
-            return
-        }
-        repository.completeToolInvocation(
-            provider = identity.provider,
-            remoteResponseId = identity.remoteResponseId,
-            callId = identity.callId,
-            resultJson = encodeToolResult(result),
-        )
+        if (repository == null || identity == null) return
+        repository.coordinateToolInvocation(identity.receipt, Action.COMPLETE, encodeToolResult(result))
     }
 
     private suspend fun failToolLedger(
-        repository: ProviderExecutionRepository?,
-        identity: ToolLedgerIdentity?,
-        error: Exception,
+        repository: ProviderExecutionRepository?, identity: ToolLedgerIdentity?, error: Exception,
+        resultCommitUnknown: Boolean,
     ) {
-        if (repository == null || identity == null) {
-            return
-        }
-        repository.failToolInvocation(
-            provider = identity.provider,
-            remoteResponseId = identity.remoteResponseId,
-            callId = identity.callId,
-            errorMessage = error.message ?: error::class.java.simpleName,
-        )
+        if (repository == null || identity == null) return
+        // 协程取消/超时只证明消费者退出，不能证明平台副作用已停止。保留 operationId 等待 owner 查询。
+        repository.coordinateToolInvocation(identity.receipt,
+            if (error is CancellationException || resultCommitUnknown) Action.UNKNOWN else Action.FAIL,
+            when {
+                resultCommitUnknown -> "TOOL_RESULT_COMMIT_UNKNOWN"
+                error is CancellationException -> "TOOL_CANCEL_UNCONFIRMED"
+                else -> error.message ?: error::class.java.simpleName
+            })
     }
 
     private suspend fun emitToolResult(

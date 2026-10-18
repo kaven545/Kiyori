@@ -146,7 +146,8 @@ private class LlmNetworkEventListener(
     }
 
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
-        traceContext?.state?.markConnecting()
+        traceContext?.state?.markConnecting(proxy.type().name,
+            if (inetSocketAddress.address is Inet6Address) "IPv6" else if (inetSocketAddress.address is Inet4Address) "IPv4" else null)
         log("connectStart", "target=${formatSocketAddress(inetSocketAddress)}, proxy=${proxy.type()}")
     }
 
@@ -297,14 +298,14 @@ internal data class LlmHttpClientTransportPolicy(
 }
 
 internal object SharedHttpClient {
-    private fun build(policy: LlmHttpClientTransportPolicy): OkHttpClient {
+    private fun build(policy: LlmHttpClientTransportPolicy, responseReadTimeoutSeconds: Long = 1000): OkHttpClient {
         val builder =
             OkHttpClient.Builder()
                 .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_SERVICES)
                 // Increase the connection timeout to handle slow networks better.
                 .connectTimeout(60, TimeUnit.SECONDS)
                 // Set long read/write timeouts for streaming responses.
-                .readTimeout(1000, TimeUnit.SECONDS)
+                .readTimeout(responseReadTimeoutSeconds, TimeUnit.SECONDS)
                 .writeTimeout(1000, TimeUnit.SECONDS)
                 .eventListenerFactory(LlmNetworkEventListenerFactory)
         return policy.applyTo(builder).build()
@@ -328,9 +329,14 @@ internal object SharedHttpClient {
         build(LlmHttpClientProtocolPolicy.deepSeekChatPolicy)
     }
 
-    fun forServiceKind(serviceKind: ProtocolServiceKind): OkHttpClient =
+    // 普通 OpenAI Responses 复用连接，避免每轮重新握手；保留自动 POST 恢复关闭。
+    private val openAiResponsesInstance: OkHttpClient by lazy {
+        build(LlmHttpClientProtocolPolicy.defaultPolicy, responseReadTimeoutSeconds = 180)
+    }
+
+    fun forServiceKind(serviceKind: ProtocolServiceKind, isolateResponses: Boolean = false): OkHttpClient =
         when (serviceKind) {
-            ProtocolServiceKind.OPENAI_RESPONSES -> responsesInstance
+            ProtocolServiceKind.OPENAI_RESPONSES -> if (isolateResponses) responsesInstance else openAiResponsesInstance
             ProtocolServiceKind.DEEPSEEK_CHAT -> deepSeekChatInstance
             else -> instance
         }
@@ -366,12 +372,12 @@ internal object LlmHttpClientProtocolPolicy {
     val defaultProtocols: List<Protocol> = defaultPolicy.protocols
     val responsesProtocols: List<Protocol> = responsesPolicy.protocols
 
-    fun usesIsolatedClient(serviceKind: ProtocolServiceKind): Boolean =
-        serviceKind == ProtocolServiceKind.OPENAI_RESPONSES ||
+    fun usesIsolatedClient(serviceKind: ProtocolServiceKind, isolateResponses: Boolean = false): Boolean =
+        (serviceKind == ProtocolServiceKind.OPENAI_RESPONSES && isolateResponses) ||
             serviceKind == ProtocolServiceKind.DEEPSEEK_CHAT
 
-    fun policyFor(serviceKind: ProtocolServiceKind): LlmHttpClientTransportPolicy =
-        if (usesIsolatedClient(serviceKind)) {
+    fun policyFor(serviceKind: ProtocolServiceKind, isolateResponses: Boolean = false): LlmHttpClientTransportPolicy =
+        if (usesIsolatedClient(serviceKind, isolateResponses)) {
             responsesPolicy
         } else {
             defaultPolicy
@@ -469,7 +475,8 @@ object AIServiceFactory {
                 providerType = providerType,
                 apiProtocol = config.apiProtocol,
             )
-        val httpClient = SharedHttpClient.forServiceKind(protocolRoute.serviceKind)
+        val httpClient = SharedHttpClient.forServiceKind(protocolRoute.serviceKind,
+            isolateResponses = DeepSeekModelContract.applies(protocolRoute.identityProviderType, config.modelName))
 
         if (protocolRoute.serviceKind == ProtocolServiceKind.OPENAI_RESPONSES) {
             return OpenAIResponsesProvider(

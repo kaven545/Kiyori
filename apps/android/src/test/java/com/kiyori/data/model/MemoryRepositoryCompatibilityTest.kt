@@ -17,6 +17,9 @@ import io.objectbox.BoxStore
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +28,44 @@ import org.mockito.Mockito.*
 
 class MemoryRepositoryCompatibilityTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun concurrentCreatesHaveOneWinnerAndNoOrphanTags() = withRepository { repository, store ->
+        val outcomes = coroutineScope {
+            (1..8).map { index -> async(Dispatchers.IO) {
+                runCatching { repository.createMemory("同名", "正文 $index", tags = listOf("标签$index")) }
+            } }.awaitAll()
+        }
+        assertEquals(1, outcomes.count { it.isSuccess })
+        assertEquals(1L, store.boxFor(Memory::class.java).count())
+        assertEquals(1L, store.boxFor(MemoryTag::class.java).count())
+    }
+
+    @Test fun archivedDiaryCannotBeReopenedByStaleSnapshot() = withRepository { repository, store ->
+        val memory = requireNotNull(repository.createMemory("日记", "开篇", libraryKind = "diary"))
+        repository.setArchived(memory.id, true)
+        try {
+            repository.appendDiaryEntry(memory, "不能写入")
+            fail("stale snapshot bypassed archive")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("归档"))
+        }
+        val current = store.boxFor(Memory::class.java).get(memory.id)
+        assertTrue(current.archived)
+        assertFalse(current.content.contains("不能写入"))
+    }
+
+    @Test fun staleGenericSaveCannotOverwriteNewerEdit() = withRepository { repository, _ ->
+        val memory = requireNotNull(repository.createMemory("标题", "原文"))
+        repository.updateMemory(memory, "标题", "新修订")
+        memory.content = "旧快照"
+        try {
+            repository.saveMemory(memory)
+            fail("stale save accepted")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("修改"))
+        }
+        assertEquals("新修订", repository.findMemoryById(memory.id)?.content)
+    }
 
     private fun withRepository(block: suspend (MemoryRepository, BoxStore) -> Unit) = runBlocking(Dispatchers.IO) {
         val profile = "test-${UUID.randomUUID()}"

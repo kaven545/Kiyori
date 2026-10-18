@@ -75,8 +75,10 @@ internal class BiliLibraryActions(private val context: Context, private val api:
             headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to part.referer),
         ).id
     }
-    fun play(detail: BiliDetail, part: BiliPart, video: BiliStream, audio: BiliStream?) {
-        fun request(p: BiliPart, v: BiliStream, a: BiliStream?) = PlayerMediaRequest(
+    fun play(detail: BiliDetail, part: BiliPart, video: BiliStream, audio: BiliStream?, available: BiliStreams,
+        presentation: PlayerPresentation = PlayerPresentation.FULLSCREEN_PLAYER) {
+        val needsPermission = presentation == PlayerPresentation.FLOATING_PLAYER && !android.provider.Settings.canDrawOverlays(context)
+        fun request(p: BiliPart, v: BiliStream, a: BiliStream?, streams: BiliStreams): PlayerMediaRequest = PlayerMediaRequest(
             "bili-${p.key}-${System.nanoTime()}", v.url, "${detail.title} · ${p.title}",
             headers = mapOf("User-Agent" to BANGUMI_UA, "Referer" to p.referer), source = PlayerMediaSource.BILIBILI,
             externalAudioUri = a?.url, bilibiliCid = p.cid, persistPlaybackHistory = false, originalSource = p.referer, originalSourceType = "bilibili",
@@ -86,18 +88,32 @@ internal class BiliLibraryActions(private val context: Context, private val api:
                     api.subtitleText(subtitle, BiliSubtitleFormat.SRT)
                 }
             } },
+            qualityOptions = streams.video.distinctBy { it.id }.sortedByDescending { it.id }.map { PlayerQualityOption(it.id, it.label) },
+            selectedQuality = v.id,
+            resolveQuality = { quality ->
+                // URL 有时效；切换时重新解析并严格核对返回画质，不把权限降级冒充成功。
+                val next = api.streams(p, quality)
+                val selected = next.video.firstOrNull { it.id == quality && it.codecFamily == v.codecFamily }
+                    ?: next.video.firstOrNull { it.id == quality }
+                    ?: throw BangumiException("当前账号无法播放所选画质，请检查权限")
+                request(p, selected, next.audio.firstOrNull { it.id == a?.id } ?: next.audio.firstOrNull(), next)
+            },
         )
         val queue = detail.parts.map { p ->
-            val base = if (p.key == part.key) request(p, video, audio) else
+            val base = if (p.key == part.key) request(p, video, audio, available) else
                 PlayerMediaRequest("bili-${p.key}", p.referer, "${detail.title} · ${p.title}", source = PlayerMediaSource.BILIBILI, persistPlaybackHistory = false)
             base.copy(resolveForPlayback = {
                 val streams = api.streams(p, video.id)
                 val v = streams.video.firstOrNull { it.id == streams.quality && it.codecFamily == video.codecFamily }
                     ?: streams.video.firstOrNull { it.id == streams.quality } ?: throw BangumiException("当前分集没有可播放视频")
-                request(p, v, streams.audio.firstOrNull { it.id == audio?.id } ?: streams.audio.firstOrNull())
+                request(p, v, streams.audio.firstOrNull { it.id == audio?.id } ?: streams.audio.firstOrNull(), streams)
             })
         }
-        PlayerSession.getInstance(context).openQueue(queue, detail.parts.indexOfFirst { it.key == part.key }, PlayerPresentation.FULLSCREEN_PLAYER)
-        context.startActivity(PlayerActivity.createReuseSessionIntent(context).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        val player = PlayerSession.getInstance(context)
+        player.openQueue(queue, detail.parts.indexOfFirst { it.key == part.key },
+            if (needsPermission) PlayerPresentation.FULLSCREEN_PLAYER else presentation)
+        if (needsPermission || presentation == PlayerPresentation.FULLSCREEN_PLAYER)
+            context.startActivity(PlayerActivity.createReuseSessionIntent(context, requestFloating = needsPermission)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

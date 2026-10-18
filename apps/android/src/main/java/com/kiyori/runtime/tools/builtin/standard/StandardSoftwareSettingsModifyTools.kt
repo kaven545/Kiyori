@@ -1663,11 +1663,16 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             config.copy(maxContextLength = value.coerceAtLeast(1f))
         }
         applyBoolean("enable_max_context_mode") { config, value ->
-            config.copy(enableMaxContextMode = value)
+            require(!value) { "Max 模式已移除，请调整 context_length。" }
+            config.copy(enableMaxContextMode = false)
         }
         applyFloat("summary_token_threshold") { config, value ->
             config.copy(summaryTokenThreshold = value.coerceIn(0f, 1f))
         }
+        applyString("summary_trigger_mode") { config, value ->
+            config.copy(summaryTriggerMode = com.ai.assistance.operit.data.model.SummaryTriggerMode.valueOf(value.uppercase()))
+        }
+        applyFloat("summary_token_limit") { config, value -> config.copy(summaryTokenLimit = value) }
         applyBoolean("enable_summary") { config, value -> config.copy(enableSummary = value) }
         applyBoolean("enable_summary_by_message_count") { config, value ->
             config.copy(enableSummaryByMessageCount = value)
@@ -1738,6 +1743,15 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             updated = updated.copy(llamaOffloadKqv = false)
         }
 
+        require(updated.contextLength.isFinite() && updated.contextLength > 0f &&
+            updated.maxContextLength.isFinite() && updated.maxContextLength >= updated.contextLength) {
+            "context_length must be positive and no larger than max_context_length"
+        }
+        require(updated.summaryTriggerMode != com.ai.assistance.operit.data.model.SummaryTriggerMode.TOKENS ||
+            (updated.summaryTokenLimit.isFinite() && updated.summaryTokenLimit > 0f &&
+                updated.summaryTokenLimit < minOf(updated.contextLength, updated.maxContextLength))) {
+            "summary_token_limit must be positive and below context_length"
+        }
         return updated to changedFields.distinct()
     }
 
@@ -1774,6 +1788,8 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             maxContextLength = config.maxContextLength,
             enableMaxContextMode = config.enableMaxContextMode,
             summaryTokenThreshold = config.summaryTokenThreshold,
+            summaryTriggerMode = config.summaryTriggerMode.name,
+            summaryTokenLimit = config.summaryTokenLimit,
             enableSummary = config.enableSummary,
             enableSummaryByMessageCount = config.enableSummaryByMessageCount,
             summaryMessageCountThreshold = config.summaryMessageCountThreshold,

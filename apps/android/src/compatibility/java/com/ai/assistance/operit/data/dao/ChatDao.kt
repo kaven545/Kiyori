@@ -72,7 +72,9 @@ interface ChatDao {
             providerCacheReadTokens = :providerCacheReadTokens,
             providerCacheWriteTokens = :providerCacheWriteTokens,
             providerOutputTokens = :providerOutputTokens,
-            providerReasoningTokens = :providerReasoningTokens
+            providerReasoningTokens = :providerReasoningTokens,
+            providerReasoningMetricRequestCount = :providerReasoningMetricRequestCount,
+            providerCacheWriteMetricRequestCount = :providerCacheWriteMetricRequestCount
         WHERE id = :chatId
         """
     )
@@ -92,6 +94,8 @@ interface ChatDao {
         providerCacheWriteTokens: Long,
         providerOutputTokens: Long,
         providerReasoningTokens: Long,
+        providerReasoningMetricRequestCount: Int,
+        providerCacheWriteMetricRequestCount: Int,
     )
 
     /** 更新聊天标题 */

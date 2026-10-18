@@ -41,6 +41,9 @@ interface AIService {
     /** 获取供应商:模型标识符，格式如"DEEPSEEK:deepseek-chat" */
     val providerModel: String
 
+    /** 后台总结等无用户思考开关的任务，仍必须遵守模型不能关闭思考的合同。 */
+    val requiresThinking: Boolean get() = false
+
     /** 重置token计数器 */
     fun resetTokenCounts()
 

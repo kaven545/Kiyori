@@ -36,40 +36,16 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
 
 @Composable internal fun AnimeUtilityPage(
     page: AnimePage,repo: AnimeRepository,state: AnimeLibraryState,network: AnimeNetwork,run: AnimeRun,
-    notice: (String) -> Unit,error: (String) -> Unit,onHistory: (AnimeHistoryEntry) -> Unit,onOpenPage: (AnimePage) -> Unit,
+    notice: (String) -> Unit,error: (String) -> Unit,onHistory: (AnimeHistoryEntry) -> Unit,onOpenPage: (AnimePage) -> Unit,onBrowserLogin: (String) -> Unit = {},
+    registerBack: ((() -> Boolean)?) -> Unit = {},onLeave: () -> Unit = {},
 ) {
     val context = LocalContext.current
     when(page) {
         AnimePage.RULES -> AnimeRuleManagementPage(repo,state,network,run,notice,error)
-        AnimePage.SYNC -> AnimeSyncPage(repo,network,run,notice,error)
+        AnimePage.COLLECTION_SYNC, AnimePage.DEVICE_SYNC -> AnimeSyncPage(repo,network,run,notice,error,page == AnimePage.COLLECTION_SYNC,onBrowserLogin,registerBack,onLeave)
         AnimePage.HISTORY -> AnimeHistoryPage(state,run,repo,onHistory)
         AnimePage.DOWNLOADS -> AnimeDownloadsPage(repo,state,run,notice)
-        AnimePage.DANMAKU -> {
-            val store = remember(context) { PlayerSettingsStore.getInstance(context) }
-            val settings by store.state.collectAsState()
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-                com.kiyori.feature.player.PlayerDanmakuSettingsContent(settings,store,settingsPage = true)
-                AnimeMessage("播放时可在内置播放器的弹幕面板搜索弹弹Play剧集、导入 XML/JSON 或加载网络弹幕。")
-            }
-        }
-        AnimePage.STORAGE -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp,vertical = 6.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AnimePanel("番剧资料") {
-                Text("${state.rules.size} 条规则 · ${state.library.size} 部追番 · ${state.history.size} 条历史",style = MaterialTheme.typography.bodyMedium)
-                Text("规则与观看资料保存在应用私有目录；清除应用数据前请先导出备份。",style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton({ onOpenPage(AnimePage.SYNC) },Modifier.fillMaxWidth()) { Text("备份与恢复资料") }
-            }
-            AnimePanel("隐私") {
-                AnimeToggleRow("无痕观看","不新增搜索与观看历史，已有记录保留",state.privateMode) { enabled -> run("更新隐私模式") { repo.update { it.copy(privateMode = enabled) } } }
-                OutlinedButton({ onOpenPage(AnimePage.HISTORY) },Modifier.fillMaxWidth()) { Text("管理观看记录") }
-            }
-            AnimePanel("离线文件","下载目录、文件和任务由 Kiyori 下载管理器统一管理。") {
-                Button({ onOpenPage(AnimePage.DOWNLOADS) },Modifier.fillMaxWidth()) { Text("管理下载文件") }
-                OutlinedButton({ onOpenPage(AnimePage.DOWNLOAD_SETTINGS) },Modifier.fillMaxWidth()) { Text("下载目录与任务设置") }
-            }
-        }
-        AnimePage.THEME -> Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("番剧沿用 Kiyori 全局主题、字体和图标颜色。可在应用设置 → 外观与主题中修改。")
-        }
+        AnimePage.STORAGE -> AnimeStoragePage(repo,state,run,onOpenPage)
         else -> Unit
     }
 }
@@ -112,9 +88,9 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
     val fileExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if(uri != null) run("导出规则") { writeAnimeDocument(context,uri,exportText); notice("规则已导出") }
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(12.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.rules.size} 个已安装来源",Modifier.weight(1f),style = MaterialTheme.typography.titleSmall)
+    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${state.rules.size} 个已安装来源",Modifier.fillMaxWidth(),style = MaterialTheme.typography.titleSmall)
             TextButton({ importOptions = !importOptions }) { Text(if(importOptions) "收起导入" else "导入") }
             TextButton({ repositoryOptions = !repositoryOptions }) { Text(if(repositoryOptions) "收起仓库" else "仓库") }
         } }

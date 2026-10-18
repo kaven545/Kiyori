@@ -39,12 +39,14 @@ TCP 分片、心跳、轮询、页面停留时间和其他无业务意义的活�
 
 ## 数据模型
 
-Room 数据库版本 24 包含七张审计表，并在 `chats`、`messages` 与
+Room 数据库版本 25 包含七张审计表，并在 `chats`、`messages` 与
 `message_variants` 上保存 provider usage v2 的请求覆盖计数、互斥输入 token 桶、输出、
 reasoning 细分以及仅覆盖已报告 cache metric hop 的 prompt 分母。22→23 增加 provider usage
 projection；23→24 增加 `providerCacheMetricPromptTokens`，并把无法恢复该分母的旧
 `providerCacheMetricRequestCount` 重置为未报告。旧行中的零值表示历史版本未提供对应 provider
-指标，不表示供应商明确报告了零缓存命中。
+指标，不表示供应商明确报告了零缓存命中。24→25 添加推理与缓存写入的字段报告覆盖，
+默认 0 表示旧覆盖未知；原 token 数值与消息内容不改写。新请求明确报告的 0 由覆盖计数证明，
+与未报告区分，并随消息变体、聊天、模型累计和归档保存。
 
 | 表 | 责任 |
 | --- | --- |

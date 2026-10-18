@@ -8,6 +8,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PromptCacheUsageRegressionTest {
+    @Test fun nativeWriteOnlyDoesNotInventCacheReadCoverageAndMalformedPromptRetainsTotal() {
+        val anthropic = AnthropicUsagePayloadAdapter.parse(JSONObject("""{"input_tokens":20,"cache_creation_input_tokens":80,"output_tokens":5}"""))!!
+        assertEquals(ProviderCacheMetricState.NOT_REPORTED, anthropic.cacheMetricState)
+        assertEquals(80, anthropic.cacheCreationInputTokens)
+        val toolPkg = ToolPkgUsagePayloadAdapter.parse(JSONObject("""{"input":20,"cacheWrite":80,"output":5}"""))!!
+        assertEquals(ProviderCacheMetricState.NOT_REPORTED, toolPkg.cacheMetricState)
+        val invalid = AnthropicUsagePayloadAdapter.parse(JSONObject("""{"prompt_tokens":100,"cached_tokens":150,"output_tokens":5}"""))!!
+        assertEquals(100, invalid.totalInputTokens)
+        assertEquals(ProviderCacheMetricState.INVALID, invalid.cacheMetricState)
+    }
     @Test fun partialUsageDoesNotBecomeCompleteProviderCoverage() {
         val partial = ProviderUsageSnapshot("model", ApiProtocol.ANTHROPIC_MESSAGES,
             100, 20, 80, 0, 0, 0, ProviderCacheMetricState.REPORTED, ProviderUsageSource.PROVIDER,

@@ -94,6 +94,8 @@ internal fun PlayerGestureLayer(
     onSingleTap: () -> Unit,
     onInteraction: () -> Unit,
     onGestureActiveChanged: (Boolean) -> Unit,
+    onSeekPreviewChanged: (Double?) -> Unit,
+    onSeekCommitted: () -> Unit,
     modifier: Modifier,
 ) {
     val activity = LocalContext.current as PlayerActivity
@@ -118,6 +120,8 @@ internal fun PlayerGestureLayer(
     val latestOnSingleTap by rememberUpdatedState(onSingleTap)
     val latestOnInteraction by rememberUpdatedState(onInteraction)
     val latestOnGestureActiveChanged by rememberUpdatedState(onGestureActiveChanged)
+    val latestOnSeekPreviewChanged by rememberUpdatedState(onSeekPreviewChanged)
+    val latestOnSeekCommitted by rememberUpdatedState(onSeekCommitted)
     var size by remember { mutableStateOf(IntSize.Zero) }
     var feedback by remember { mutableStateOf<PlayerGestureFeedback?>(null) }
     var feedbackRevision by remember { mutableLongStateOf(0L) }
@@ -153,6 +157,7 @@ internal fun PlayerGestureLayer(
                 longPressBoostActive = false
             }
             latestOnGestureActiveChanged(false)
+            latestOnSeekPreviewChanged(null)
         }
     }
 
@@ -235,6 +240,7 @@ internal fun PlayerGestureLayer(
                         try {
                             do {
                                 val event = awaitPointerEvent()
+                                if (event.changes.any { it.id != down.id && it.pressed }) break
                                 val pointer =
                                     event.changes.firstOrNull { change -> change.id == down.id }
                                         ?: break
@@ -258,6 +264,8 @@ internal fun PlayerGestureLayer(
                                     movedBeyondSlop = true
                                     longPressJob?.cancel()
                                     dragActive = true
+                                    pendingSingleTap?.cancel()
+                                    lastTapTimeMillis = 0L
                                     if (gestureAllowed) {
                                         gestureActiveReported = true
                                         latestOnGestureActiveChanged(true)
@@ -296,6 +304,7 @@ internal fun PlayerGestureLayer(
                                             val target =
                                                 (basePosition + delta).coerceIn(0.0, duration)
                                             pendingSeek = target
+                                            latestOnSeekPreviewChanged(target)
                                             feedback =
                                                 PlayerGestureFeedback(
                                                     title = formatPlayerTime(target),
@@ -378,7 +387,10 @@ internal fun PlayerGestureLayer(
                                         latestOnInteraction()
                                     } else if (dragActive) {
                                         if (gestureAllowed) {
-                                            pendingSeek?.let(session::seekTo)
+                                            pendingSeek?.let { target ->
+                                                session.seekTo(target)
+                                                latestOnSeekCommitted()
+                                            }
                                             feedback = null
                                             verticalProgress = null
                                             feedbackPersistent = false
@@ -479,6 +491,8 @@ internal fun PlayerGestureLayer(
                                 }
                             } while (event.changes.any { change -> change.pressed })
                         } finally {
+                            // 预览仅属于本次输入；取消或松手都必须清除，不能提交取消的目标。
+                            latestOnSeekPreviewChanged(null)
                             pointerPressed = false
                             longPressJob?.cancel()
                             // 包含系统接管、多指取消和组件退出；拖动提示不能等延时任务清除。

@@ -2546,7 +2546,9 @@ data class ModelConfigResultItem(
     val requestLimitPerMinute: Int,
     val maxConcurrentRequests: Int,
     val useMultipleApiKeys: Boolean,
-    val apiKeyPoolCount: Int
+    val apiKeyPoolCount: Int,
+    val summaryTriggerMode: String = "RATIO",
+    val summaryTokenLimit: Float = 240f,
 )
 
 /** 功能模型绑定条目 */

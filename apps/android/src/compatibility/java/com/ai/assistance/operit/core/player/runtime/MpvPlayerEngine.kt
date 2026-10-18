@@ -5,6 +5,8 @@ import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
 import android.util.Log
@@ -19,6 +21,7 @@ import com.kiyori.runtime.player.PlayerSettings
 import com.kiyori.runtime.player.PlayerTrack
 import com.kiyori.runtime.player.PlayerVideoFitMode
 import com.kiyori.runtime.player.isPlayerNetworkMediaUri
+import com.kiyori.runtime.player.playerSeekPreviewRange
 import com.kiyori.runtime.player.sanitizePlayerDiagnosticMessage
 import com.kiyori.runtime.player.shortPlayerDiagnosticId
 import java.io.File
@@ -345,6 +348,7 @@ internal class MpvPlayerEngine(
         initialPositionSeconds: Double = 0.0,
         initialVolume: Double = 1.0,
         externalAudioTarget: String? = null,
+        localHls: Boolean = false,
     ) = callMpv("加载媒体") {
         check(initialized) { "mpv engine is not initialized" }
         listeningVideoTrack = null
@@ -397,7 +401,14 @@ internal class MpvPlayerEngine(
         // 每次加载都清除上一个媒体的外部音轨；append 按单个原始 URL 处理，避免逗号被拆成多个选项。
         MPVLib.command("change-list", "audio-files", "clr", "")
         externalAudioTarget?.let { MPVLib.command("change-list", "audio-files", "append", it) }
-        MPVLib.command("loadfile", target, "replace")
+        // 本地 HLS 必须交给 lavf 整体解复用；普通 M3U 解析器会逐分片打开，丢失时间线与密钥。
+        // file-local 选项随本次 load 释放，不污染下一条普通媒体。
+        if (localHls) {
+            MPVLib.command("loadfile", target, "replace", "-1",
+                "demuxer=lavf,demuxer-lavf-format=hls,demuxer-lavf-o=allowed_extensions=ALL")
+        } else {
+            MPVLib.command("loadfile", target, "replace")
+        }
     }
 
     fun setVolume(volume: Double) = callMpv("设置音乐音量") {
@@ -639,7 +650,26 @@ internal class MpvPlayerEngine(
             "Player thumbnail position is invalid"
         }
         require(maxSize in 64..512) { "Player thumbnail size is invalid" }
-        MPVLib.grabThumbnailFast(source, positionSeconds, maxSize)
+        // 原 grabThumbnailFast 接受前后 5 秒并跳过非参考帧；预览必须按目标帧精确解码。
+        val retriever = MediaMetadataRetriever()
+        var descriptor: android.os.ParcelFileDescriptor? = null
+        try {
+            if (source.startsWith("fd://")) {
+                // SAF 的 fd 属于当前 load；复制句柄供提帧使用，不能交给提取器关闭播放句柄。
+                descriptor = android.os.ParcelFileDescriptor.fromFd(source.removePrefix("fd://").toInt())
+                retriever.setDataSource(descriptor.fileDescriptor)
+            } else retriever.setDataSource(source)
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: maxSize
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: maxSize
+            val scale = maxSize.toDouble() / maxOf(width, height, 1)
+            if (Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime((positionSeconds * 1e6).toLong(),
+                MediaMetadataRetriever.OPTION_CLOSEST, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+            else retriever.getFrameAtTime((positionSeconds * 1e6).toLong(), MediaMetadataRetriever.OPTION_CLOSEST)?.let { frame ->
+                val result = Bitmap.createScaledBitmap(frame, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true)
+                if (result !== frame) frame.recycle()
+                result
+            }
+        } finally { try { retriever.release() } finally { descriptor?.close() } }
     }
 
     fun prepareThumbnailSource(
@@ -653,18 +683,17 @@ internal class MpvPlayerEngine(
         if (!isPlayerNetworkMediaUri(source)) {
             return@callMpv MpvThumbnailSource(source, positionSeconds)
         }
-        check(fullVideoCachePhase == PlayerFullVideoCachePhase.COMPLETE) {
-            "在线媒体尚未完成完整缓存"
-        }
+        val ranges = MPVLib.getPropertyNode("demuxer-cache-state")?.asMap()?.get("seekable-ranges")?.asArray().orEmpty()
+            .map { it["start"]?.asDouble() to it["end"]?.asDouble() }
+        val range = playerSeekPreviewRange(positionSeconds, ranges) ?: error("此位置尚未缓存")
         val duration = MPVLib.getPropertyDouble("duration")
             ?.takeIf { value -> value.isFinite() && value > 0.0 }
-            ?: error("完整缓存媒体缺少有效时长")
+            ?: error("预览媒体缺少有效时长")
         val excerptStart =
-            (positionSeconds - THUMBNAIL_CACHE_EXCERPT_LEAD_SECONDS).coerceAtLeast(0.0)
+            (positionSeconds - THUMBNAIL_CACHE_EXCERPT_LEAD_SECONDS).coerceAtLeast(range.first)
         val excerptEnd =
             (positionSeconds + THUMBNAIL_CACHE_EXCERPT_TAIL_SECONDS)
-                .coerceAtMost(duration)
-                .coerceAtLeast(excerptStart + 0.25)
+                .coerceAtMost(minOf(duration, range.second))
         val excerptDirectory =
             appContext.cacheDir.resolve(THUMBNAIL_CACHE_EXCERPT_DIRECTORY).also { directory ->
                 check(directory.exists() || directory.mkdirs()) {
@@ -678,11 +707,11 @@ internal class MpvPlayerEngine(
                 excerptDirectory,
             )
         try {
-            // 只从唯一 mpv demuxer 的已完成缓存导出目标附近的小片段。直接把远程 URL 交给
-            // grabThumbnailFast 会建立缺少浏览器请求头的第二连接，并且无法利用当前完整缓存。
+            val alignedStart = alignedThumbnailCacheStart(excerptStart, excerptEnd)
+            // 只从唯一 demuxer 的目标缓存区间导出小片段；提帧不另开远程连接。
             MPVLib.command(
                 "dump-cache",
-                excerptStart.toString(),
+                alignedStart.toString(),
                 excerptEnd.toString(),
                 excerptFile.absolutePath,
             )
@@ -691,12 +720,33 @@ internal class MpvPlayerEngine(
             }
             MpvThumbnailSource(
                 source = excerptFile.absolutePath,
-                positionSeconds = positionSeconds - excerptStart,
+                positionSeconds = (positionSeconds - alignedStart).coerceAtLeast(0.0),
                 temporaryFile = excerptFile,
             )
         } catch (error: Exception) {
             excerptFile.delete()
             throw error
+        }
+    }
+
+    /** dump-cache 会从关键帧导出并重基时间，必须先用核心的缓存探针取真实起点。
+     * 临时禁用 AB 循环并在 finally 恢复全部值；只在串行 runtime 线程执行，不改变播放位置。
+     */
+    private fun alignedThumbnailCacheStart(start: Double, end: Double): Double {
+        val savedA = checkNotNull(MPVLib.getPropertyString("ab-loop-a")) { "无法保存 AB 循环起点" }
+        val savedB = checkNotNull(MPVLib.getPropertyString("ab-loop-b")) { "无法保存 AB 循环终点" }
+        val savedCount = checkNotNull(MPVLib.getPropertyString("ab-loop-count")) { "无法保存 AB 循环次数" }
+        try {
+            MPVLib.setPropertyString("ab-loop-count", "0")
+            MPVLib.setPropertyDouble("ab-loop-a", start)
+            MPVLib.setPropertyDouble("ab-loop-b", end)
+            MPVLib.command("no-osd", "ab-loop-align-cache")
+            return MPVLib.getPropertyDouble("ab-loop-a")?.takeIf { it.isFinite() && it <= start }
+                ?: error("缓存关键帧起点不可用")
+        } finally {
+            MPVLib.setPropertyString("ab-loop-a", savedA)
+            MPVLib.setPropertyString("ab-loop-b", savedB)
+            MPVLib.setPropertyString("ab-loop-count", savedCount)
         }
     }
 

@@ -231,7 +231,7 @@ class ChatServiceCore(
             getChatTitle = { chatId ->
                 chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }?.title
             },
-            onTurnComplete = { chatId, service, nextWindowSize, turnOptions ->
+            onTurnStatisticsReady = { chatId, service, nextWindowSize, turnOptions ->
                 tokenStatisticsDelegate.updateCumulativeStatistics(chatId, service)
                 val (inputTokens, outputTokens) = tokenStatisticsDelegate.getCumulativeTokenCounts(chatId)
                 val windowSize = nextWindowSize?.toLong() ?: tokenStatisticsDelegate.getLastCurrentWindowSize(chatId)

@@ -1,6 +1,6 @@
 # R3 AI 核心与导出历史证据
 
-本页保存 2026-10-09 工程整理前的原始观察、失败根因与阶段验收。
+本页保存 2026-10-09 工程整理前的原始观察、失败根因与阶段验收，以及明确标注日期的后续增量。
 当前状态以[专项入口](index.md)为准；正文中的“正在运行”、Goal active、停止与未提交描述均为历史，
 不代表当前进程或持续授权。work 中历史 APK 的保留/清理见[本轮整理](04_engineering_delivery.md)，
 被清理路径仅用于追溯原摘要，不表示制品仍存在。
@@ -10,6 +10,7 @@
 <summary>本页导航</summary>
 
 - [R3 Rust AI 流式协议基础增量](#r3-rust-ai-流式协议基础增量)
+- [2026-10-18 工具调用协调器与取消回执](#2026-10-18-工具调用协调器与取消回执)
 - [下一步与恢复](#下一步与恢复)
 
 </details>
@@ -49,6 +50,37 @@ Responses 工具流进一步校验稳定 `sequence_number`、response identity�
 Room 恢复快照丢失，尽管实时工具解析正常；本批直接修正为按已验连续 sequence 追加，
 补恢复快照/重复输入/重放拒绝测试，不改 schema 或 owner。Rust 工具流同步拒绝
 `response.error` 失败终态。验收为定向 JVM、Rust 与最终完整标准 APK。
+
+## 2026-10-18 工具调用协调器与取消回执
+
+本轮基线 `main / a75ebf2cc604f3e178296f1986718dd70076579c`，既有脏工作区保留，
+terminal 固定 `3563bb08d35667b39f7cb04231f91d87f3e97bb7`；ADB 无设备。未提交、未推送。
+
+### 实现与所有权
+
+- `assistant/tool_invocation.rs` 是无状态规则转换器，定义 request、identity、authorization、state、command、decision、receipt 与稳定错误；不维护内存账本或第二个 CAS。宿主在原 Room 写事务中读取当前行、调用 Rust、更新同一行并提交，之后才能返回可执行决定。
+- 稳定主键仍为 provider/response/call。operationId 由这些值和 local execution 的 JSON 数组摘要产生；资源绑定 chat/execution，授权 generation 持久化，执行 attempt 在唯一领取时递增。参数按 UTF-16 键序 canonical，保留数字原文与字符串类型，避免 binary64 精度损失；参数冲突明确拒绝。
+- 原权限 UI、ToolPermissionSystem、ToolExecutionManager、handler、Keystore 和 ProviderExecutionRepository/Room owner 保留。先登记再请求权限，策略/Hook/用户拒绝均持久化 `DENIED`，不能因重放而重新执行。同一已完成调用通过当前权限检查后复用原结果；批量去重包含 response ID，不合并不同响应中的相同 call ID。
+- 执行中、取消中与 unknown 均不可重领；取消请求只得到 `CANCELLING`，owner 确认才可变 `CANCELLED`。消费者取消/超时或结果提交失败保留 `UNKNOWN`，等待原 owner 查询或权威回执，不自动重试。
+- schema 25→26 扩展原表 operationId、resourceIdentity、authorizationGeneration、executionAttempt。旧 running 迁移为 unknown；旧已完成结果与主键不改。重启后批准需重新授权，旧 generation 回调被拒绝；进行中的旧 owner 状态恢复为 unknown。
+- R3 修复：原模型取消路径把 HTTP 2xx 直接视为取消成功；改为 Rust 校验匹配 response ID 的 `cancelled` 回执。非终结/竞争终态保留待确认，缺失/错误身份回执明确失败。既有提交前不发布、重放不重复发布、失败终态先入 Room、unknown POST 不自动重发的实现继续复用。
+
+### 本地验证与待验收
+
+- Rust 最终 `cargo test --workspace`：99 项通过、0 失败；新增协调器 9 项，取消回执 1 项。`cargo clippy -p kiyori_runtime_jni --no-deps --all-targets -- -D warnings` 通过。
+- core 严格 Clippy 已执行但未通过：`request_compiler.rs`、`responses.rs`、`responses_request.rs`、`responses_tools.rs` 共 9 处既有 `collapsible_if`、`manual_strip`、`derivable_impls`；新协调模块没有新增诊断，未禁用规则或批量改动无关文件。
+- 最终 `:app:testDebugUnitTest` 使用 11 个定向类过滤器：76 项通过，0 失败/错误/跳过；其中 `RustResponsesRoomToolIntegrationTest` 6 项、schema 迁移 1 项、提交故障注入 23 项。覆盖并发只有一个执行权、参数/资源/授权代际冲突、取消与 unknown、旧 owner 恢复、完成提交触发器失败、legacy 结果恢复、跨 response 去重及复用结果前重新验权。日志为 `work/tool-coordinator-reviewed-jvm.log`，实际 XML 位于 `build/android/app/test-results/testDebugUnitTest/`。
+- 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功，1m 2s，240 项任务；实包审计通过，`com.kiyori / 0.1.0 / 1`、ARM64、71 个 native 库、新 JNI 导出、单 launcher、V2 签名、ZIP/ELF 16 KB、唯一 C++ runtime/符号闭合及两份辅助 APK 均已核验。APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，596435577 字节，SHA-256 `3e162d5052cd02fcb56084edea4cf19feaae60fc9ae1d972f02590ec0148fc74`。审计报告为 `work/tool-coordinator-final-apk-audit.json`；日志为 `work/tool-coordinator-final-debug.log`。该包由完整当前脏工作树构建，包含保留的既有改动。
+- 审计工具回归 `python -B -m unittest ci.test.test_android_audit`：7 项通过（含两个新增 JNI 缺失导出负路径）；正式开发准备 PASS，文档 576 文件零问题，`git diff --check` 通过。项目 Python 均使用 `.venv/Scripts/python.exe`；无候选提交，未运行 fresh-clone 或远端 CI。
+- 设备权限 UI、Android Keystore、真实 kill/relaunch、原有数据覆盖升级、真实 Android 模型链路、Windows/Flutter 工具入口和远端 CI 为 `verification_pending`。JVM 模拟旧 owner 不是现场进程重启证据；loopback 权限决定替身不是系统授权验收。
+- 真实端点新观察：使用本轮临时凭据在进程内执行 `/v1/models` 与 Responses 探针；SSE 收到 reasoning/function call，参数 `a=6,b=7` 正确，完整回放原 output 与 `function_call_output=42` 后 HTTP 200、最终正文为 `42`。本轮省略 reasoning 的对照请求也返回 HTTP 200，未复现先前记录的 400；历史观察保留，不能据其推断当前服务必然拒绝。产品继续保留可用的原 reasoning item，服务端显式错误仍按失败处理。首个探针请求格式曾返回 400，调整测试请求后通过；未在产品增加静默 fallback，未保存凭据、完整请求或响应正文。
+
+定向回归包含 `AppDatabaseToolCoordinatorMigrationTest`、`ToolExecutionLifecycleTest`、
+`ToolExecutionManagerTest`、`ToolResultPublicationTest`、`CrossProtocolReasoningTest`、
+`DeepseekCanonicalRequestTest`、`OpenAIResponsesResumeUrlTest`、
+`OpenAIResponsesSubmissionFaultInjectionTest`、`ProviderToolCallIdentityContractTest`、
+`ResponsesRequestSharedParityTest` 和 `RustResponsesRoomToolIntegrationTest`。
+测试使用原 `:app:testDebugUnitTest --no-daemon --console=plain`，每个完整类名分别传入一个 `--tests`。
 
 ## 下一步与恢复
 

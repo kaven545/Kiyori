@@ -46,7 +46,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 internal enum class PlayerPanel(val title: String) {
-    SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"),
+    SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"), QUALITY("画质"),
     QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
     ANIME4K("Anime4K 超分"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速"), SYNCPLAY("Syncplay 一起看"), ANIME_COMMENTS("分集资料与评论"), ANIME_CAST("远程投屏")
 }
@@ -89,6 +89,15 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
             (importError ?: state.companionError)?.let { PlayerPanelNotice(it, true) }
             if (state.companionLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             when (page) {
+                PlayerPanel.QUALITY -> {
+                    val request = state.request
+                    request?.qualityOptions?.forEach { quality ->
+                        PlayerPanelAction(quality.label, if (state.companionLoading) "正在切换画质" else "保持当前播放位置", Icons.Outlined.HighQuality,
+                            selected = request.selectedQuality == quality.id, enabled = !state.companionLoading && !state.loading && !state.seeking) {
+                            session.switchQuality(quality.id); onDismiss()
+                        }
+                    }
+                }
                 PlayerPanel.SYNCPLAY -> com.kiyori.integration.ai.AnimeSyncplayPanel()
                 PlayerPanel.ANIME_CAST -> com.kiyori.integration.ai.AnimeCastPanel()
                 PlayerPanel.ANIME4K -> Anime4KMode.entries.forEach { mode ->
@@ -298,8 +307,8 @@ internal fun PlayerPanelNotice(text: String, error: Boolean = false) {
 
 @Composable
 internal fun PlayerPanelAction(title: String, description: String, icon: ImageVector, selected: Boolean = false,
-    modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
+    modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(icon, null, Modifier.size(20.dp), tint = Color.White)

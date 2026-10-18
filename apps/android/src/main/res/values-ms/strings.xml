@@ -549,8 +549,6 @@
     <string name="microphone_permission_required">Kebenaran Mikrofon Diperlukan</string>
     <string name="microphone_permission_denied">Kebenaran mikrofon tidak diperoleh, fungsi tetingkap terapung tidak dapat diaktifkan</string>
     <string name="tool_result">Keputusan Pelaksanaan Alatan</string>
-    <string name="max_mode_title">Mod Max</string>
-    <string name="max_mode_info">Max Mode (mod konteks sangat besar) apabila diaktifkan akan menggunakan tetingkap konteks %2$sk, apabila dilumpuhkan akan kembali ke %1$sk. Anda boleh menyesuaikan nilai-nilai ini dalam tetapan.</string>
     <string name="references">Rujukan:</string>
     <string name="ui_automation_in_progress">Melaksanakan tugas antara muka...</string>
     <string name="settings">Tetapan</string>
@@ -4226,6 +4224,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="openai_error_api_request_failed_with_status">Permintaan API gagal, kod status: %1$d, mesej ralat: %2$s</string>
     <string name="openai_error_response_failed">Gagal mendapatkan respons AI: %1$s</string>
     <string name="openai_error_connection_timeout">Sambungan tamat masa atau terputus, telah mencuba semula %1$d kali: %2$s</string>
+    <string name="openai_error_tls_connection_failed">Jabat tangan TLS atau pengesahan identiti gagal selepas %1$d cubaan semula. Semak laluan rangkaian, proksi dan sambungan penyedia.</string>
     <string name="openai_error_response_empty">Respons API kosong</string>
     <string name="openai_error_stream_output_empty">Permintaan model tamat sebelum sebarang output yang boleh dilihat diterima.\nKod diagnostik: %1$s\nEksport log diagnostik.</string>
     <string name="openai_error_parse_response_failed">Gagal menghuraikan respons: %1$s</string>
@@ -5006,7 +5005,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="show_message_token_stats_description">Paparkan maklumat ringkas token naik/turun dan cache di bahagian bawah mesej AI</string>
     <string name="show_message_timing_stats">Tunjukkan ringkasan masa mesej</string>
     <string name="show_message_timing_stats_description">Paparkan masa paket pertama dan penjanaan di bahagian bawah mesej AI</string>
-    <string name="chat_message_token_stats_compact">token: %1$d ↑ %3$d (cache: %2$d) ↓ %4$d</string>
+    <string name="chat_message_token_stats_compact">token: %1$s ↑ %3$s (cache: %2$s) ↓ %4$s</string>
     <string name="chat_message_timing_stats_compact">masa: %1$s (pertama %2$s jana %3$s)</string>
     <string name="chat_auto_update_memory_failed">Gagal mengemas kini memori secara automatik: %1$s</string>
 
@@ -5968,7 +5967,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_stats_output_label">Jumlah output</string>
     <string name="chat_stats_total_label">Jumlah token</string>
     <string name="chat_stats_reasoning_label">Butiran penaakulan (jika tersedia)</string>
-    <string name="chat_stats_usage_note">Hanya penggunaan penyedia yang telah direkodkan; giliran aktif ditambah kemudian. Jumlah = input + output. Penaakulan termasuk dalam output; butiran yang tidak dilaporkan direkodkan sebagai 0.</string>
+    <string name="chat_stats_usage_note">Jumlah hanya merangkumi permintaan direkodkan dengan laporan input dan output lengkap; giliran aktif ditambah kemudian. Jumlah = input + output; penaakulan sebahagian daripada output. Penaakulan dan penulisan cache membezakan sifar dilaporkan daripada data tidak tersedia serta menyimpan liputan medan. Rekod lama tanpa liputan kekal tidak diketahui.</string>
     <string name="chat_stats_cache_section">Cache prompt</string>
     <string name="chat_stats_cache_read_label">Bacaan cache</string>
     <string name="chat_stats_cache_write_label">Penulisan cache</string>
@@ -6251,4 +6250,11 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="kiyori_display_reset_confirm">Pulihkan tetapan paparan global dan pelaksanaan Root? Pilihan ini akan diganti. Sembang, fail dan akaun dikekalkan.</string>
     <string name="kiyori_theme_reset_confirm">Pulihkan rupa lalai dan kosongkan tema watak atau kumpulan semasa. Sembang, fail dan data akaun dikekalkan.</string>
     <string name="kiyori_settings_operation_failed">Operasi gagal. Sila cuba lagi.</string>
+    <string name="settings_summary_absolute">Gunakan ambang pemampatan automatik mutlak</string>
+    <string name="settings_summary_absolute_desc">Aktif: had token. Tidak aktif: nisbah konteks.</string>
+    <string name="settings_summary_token_limit">Ambang pemampatan automatik (K token)</string>
+    <string name="settings_summary_token_limit_desc">Contohnya 240K; mesti di bawah panjang konteks. 1K = 1024 token.</string>
+    <string name="settings_summary_token_limit_error">Masukkan ambang positif di bawah panjang konteks.</string>
+    <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra memerlukan penaakulan: low, medium, high, xhigh, max. Gunakan Responses untuk alat natif. Parameter pensampelan tidak terpakai.</string>
+    <string name="chat_stats_local_estimate">Anggaran setempat; cache penyedia tidak dilaporkan</string>
 </resources>

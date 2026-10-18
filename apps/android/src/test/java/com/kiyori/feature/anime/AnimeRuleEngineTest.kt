@@ -15,6 +15,30 @@ import org.junit.Test
 import java.util.Base64
 
 class AnimeRuleEngineTest {
+    @Test fun parallelSearchParsesAwayFromCallerAndKeepsAllSources() = runBlocking {
+        val caller = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "anime-ui-test") }.asCoroutineDispatcher()
+        try {
+            val html = "<ul id='search'>" + (1..180).joinToString("") { "<li><a href='/show/$it'>标题$it</a></li>" } + "</ul>"
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val parsing = withContext(caller) {
+                val work = async { AnimeRuleEngine { started.complete(Unit); release.await(); html }.search(AnimeRule.parse(xpathRule()), "test") }
+                started.await()
+                release.complete(Unit)
+                // 搜索恢复后立即排队一个 UI 工作；CPU 解析不能占住同一线程。
+                val heartbeat = async { "ui-ready" }
+                assertEquals("ui-ready", heartbeat.await())
+                work.await()
+            }
+            assertEquals(180, parsing.size)
+            assertEquals("/show/180", parsing.last().source)
+            val results = (1..12).map { index -> async {
+                AnimeRuleEngine { delay(5); html }.search(AnimeRule.parse(xpathRule("source$index")), "test")
+            } }.awaitAll()
+            assertEquals(12, results.size)
+            assertTrue(results.all { it.size == 180 })
+        } finally { caller.close() }
+    }
     private fun xpathRule(name: String = "fixture") = JSONObject().put("name",name).put("api","8")
         .put("baseURL","https://example.org/").put("searchURL","https://example.org/search?q=@keyword")
         .put("searchList","//ul[@id='search']/li").put("searchName","//a").put("searchResult","//a")

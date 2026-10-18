@@ -8,10 +8,10 @@ import com.ai.assistance.operit.data.model.ApiProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ToolPrompt
+import com.kiyori.platform.ai.KiyoriResponsesCore
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
-import java.security.MessageDigest
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody
 import org.json.JSONArray
@@ -151,41 +151,21 @@ class OpenAIResponsesProvider(
         toolsJson: String?,
         namespace: String,
     ): String? {
-        if (messagesArray.length() == 0 && toolsJson.isNullOrBlank()) {
-            return null
-        }
-
-        val anchorParts = mutableListOf<String>()
-        for (i in 0 until messagesArray.length()) {
-            val message = messagesArray.optJSONObject(i) ?: continue
-            val role = message.optString("role", "")
-            if (role != "system" && role != "developer") break
-            anchorParts.add("$role:${PromptCacheCanonical.value(message.opt("content"))}")
-        }
-        // 用户消息从首轮动态输入变为后续历史时，缓存路由键仍须一致。
-        // 键只分组稳定前缀；供应商仍按精确输入前缀判断命中，不能用键替代正文匹配。
-
-        val digestInput =
-            buildString {
-                append(PromptCacheCanonical.VERSION)
-                append(namespace)
-                append("|model=").append(modelName)
-                append("|toolCall=").append(enableToolCall)
-                if (!toolsJson.isNullOrBlank()) {
-                    append("|tools=").append(PromptCacheCanonical.text(toolsJson))
-                }
-                anchorParts.forEach { part ->
-                    append("|anchor=").append(part)
-                }
+        val tools = toolsJson?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
+            when {
+                text.startsWith("[") -> JSONArray(text)
+                text.startsWith("{") -> JSONObject(text)
+                else -> text
             }
-
-        val digest =
-            MessageDigest.getInstance("SHA-256")
-                .digest(digestInput.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
-
-        // v2 仅是远端稳定前缀分组，不是持久化/恢复身份；两端使用同一 Kiyori 摘要合同。
-        return "kiyori_resp_${digest.take(48)}"
+        }
+        val input = JSONObject()
+            .put("messages", messagesArray)
+            .put("tools", tools ?: JSONObject.NULL)
+            .put("namespace", namespace)
+            .put("model", modelName)
+            .put("toolCall", enableToolCall)
+        val result = JSONObject(KiyoriResponsesCore.compilePromptCacheKey(input.toString()))
+        return if (result.isNull("key")) null else result.getString("key")
     }
 
 }
@@ -306,27 +286,37 @@ object OpenAIResponsesPayloadAdapter {
         val outputTokens =
             if (present(usage, outputField)) count(usage, outputField) ?: return null else 0
         val cachedDetails =
-            usage.optJSONObject("prompt_tokens_details")
-                ?: usage.optJSONObject("input_tokens_details")
+            // 部分中转同时返回两套 details（另一套可能为空）；跟随输入总数的协议字段。
+            if (inputField == "input_tokens") {
+                usage.optJSONObject("input_tokens_details") ?: usage.optJSONObject("prompt_tokens_details")
+            } else {
+                usage.optJSONObject("prompt_tokens_details") ?: usage.optJSONObject("input_tokens_details")
+            }
+        val alternateDetails = usage.optJSONObject(
+            if (inputField == "input_tokens") "prompt_tokens_details" else "input_tokens_details"
+        )
+        fun cacheDetailsFor(key: String): JSONObject? =
+            if (present(cachedDetails, key)) cachedDetails else alternateDetails
+        val readDetails = cacheDetailsFor("cached_tokens")
+        val writeDetails = cacheDetailsFor("cache_write_tokens")
         val hasCacheMetric =
             present(usage, "prompt_cache_hit_tokens") ||
                 present(usage, "cached_tokens") ||
-                present(cachedDetails, "cached_tokens")
+                present(readDetails, "cached_tokens")
         val rawCachedInputTokens =
             when {
                 present(usage, "prompt_cache_hit_tokens") -> hit ?: -1
-                present(cachedDetails, "cached_tokens") -> count(cachedDetails, "cached_tokens") ?: -1
+                present(readDetails, "cached_tokens") -> count(readDetails, "cached_tokens") ?: -1
                 present(usage, "cached_tokens") -> count(usage, "cached_tokens") ?: -1
                 else -> 0
             }
         val cachedInputTokens = rawCachedInputTokens.coerceAtLeast(0)
         val boundedCachedInputTokens = cachedInputTokens.coerceAtMost(totalInputTokens)
-        val hasCacheWriteMetric = present(cachedDetails, "cache_write_tokens")
-        val rawCacheWriteTokens = if (hasCacheWriteMetric) count(cachedDetails, "cache_write_tokens") ?: -1 else 0
+        val hasCacheWriteMetric = present(writeDetails, "cache_write_tokens")
+        val rawCacheWriteTokens = if (hasCacheWriteMetric) count(writeDetails, "cache_write_tokens") ?: -1 else 0
         val cacheWriteTokens = rawCacheWriteTokens.coerceIn(0, totalInputTokens - boundedCachedInputTokens)
         val cacheMetricState =
             when {
-                !hasCacheMetric && !hasCacheWriteMetric -> ProviderCacheMetricState.NOT_REPORTED
                 rawTotalInputTokens < 0 ||
                     (present(usage, "prompt_cache_miss_tokens") &&
                         (miss == null || hit == null || hit.toLong() + miss != totalInputTokens.toLong())) ||
@@ -335,10 +325,16 @@ object OpenAIResponsesPayloadAdapter {
                     rawCacheWriteTokens < 0 ||
                     rawCacheWriteTokens.toLong() + rawCachedInputTokens > totalInputTokens ->
                     ProviderCacheMetricState.INVALID
+                !hasCacheMetric -> ProviderCacheMetricState.NOT_REPORTED
                 else -> ProviderCacheMetricState.REPORTED
             }
-        val reportedReasoning = count(usage.optJSONObject("completion_tokens_details"), "reasoning_tokens")
-            ?: count(usage.optJSONObject("output_tokens_details"), "reasoning_tokens")
+        val primaryOutputDetails = usage.optJSONObject(
+            if (outputField == "output_tokens") "output_tokens_details" else "completion_tokens_details")
+        val alternateOutputDetails = usage.optJSONObject(
+            if (outputField == "output_tokens") "completion_tokens_details" else "output_tokens_details")
+        val reportedReasoning = count(
+            if (present(primaryOutputDetails, "reasoning_tokens")) primaryOutputDetails else alternateOutputDetails,
+            "reasoning_tokens")
         val reasoningTokens = reportedReasoning ?: 0
 
         val hasUsageFields =
@@ -360,66 +356,34 @@ object OpenAIResponsesPayloadAdapter {
                 reasoningTokens = reasoningTokens.takeIf { it <= outputTokens } ?: 0,
                 outputTokensReported = present(usage, outputField),
                 reasoningTokensReported = reportedReasoning != null && reportedReasoning <= outputTokens,
-                cacheWriteTokensReported = hasCacheWriteMetric && cacheMetricState == ProviderCacheMetricState.REPORTED,
+                cacheWriteTokensReported = hasCacheWriteMetric && cacheMetricState != ProviderCacheMetricState.INVALID,
             )
         } else {
             null
         }
     }
 
+    /** 真实 Android 请求与 Dart 复用 Rust；失败由 JNI 明确抛出，绝不重走旧转换。 */
     fun toResponsesRequest(chatStyleRequest: JSONObject, plainReasoningReplay: Boolean = false): JSONObject {
-        val converted = JSONObject(chatStyleRequest.toString())
-
-        if (converted.has("max_tokens") && !converted.has("max_output_tokens")) {
-            converted.put("max_output_tokens", converted.get("max_tokens"))
-            converted.remove("max_tokens")
-        }
-
-        if (converted.has("response_format")) {
-            val responseFormat = converted.get("response_format")
-            val textConfig = converted.optJSONObject("text") ?: JSONObject()
-            textConfig.put("format", responseFormat)
-            converted.put("text", textConfig)
-            converted.remove("response_format")
-        }
-
-        moveReasoningEffortToReasoningObject(converted)
-
-        if (converted.has("tools")) {
-            val originalTools = converted.optJSONArray("tools")
-            if (originalTools != null) {
-                converted.put("tools", convertToolsToResponsesFormat(originalTools))
+        val compiled = try {
+            KiyoriResponsesCore.compileRequest(chatStyleRequest.toString(), plainReasoningReplay)
+        } catch (error: IllegalStateException) {
+            // 上层根据该异常类型决定工具历史错误的展示与处理；共享机器码不能抹掉原异常合同。
+            if (error.message == "RESPONSES_HISTORY_TOOL_IDENTITY_CONFLICT" ||
+                error.message == "RESPONSES_HISTORY_TOOL_OUTPUT_CONFLICT") {
+                throw OpenAIResponsesProtocolException(requireNotNull(error.message)).also { it.initCause(error) }
+            }
+            val violation = when (error.message) {
+                "MISSING_TOOL_RESULT" -> ProviderToolHistoryViolation.MISSING_TOOL_RESULT
+                "TOOL_RESULT_WITHOUT_CALL" -> ProviderToolHistoryViolation.TOOL_RESULT_WITHOUT_CALL
+                "TOOL_CALL_WITHOUT_PAYLOAD" -> ProviderToolHistoryViolation.TOOL_CALL_WITHOUT_PAYLOAD
+                else -> throw error
+            }
+            throw ProviderToolHistoryProtocolException(violation, requireNotNull(error.message)).also {
+                it.initCause(error)
             }
         }
-
-        if (converted.has("messages")) {
-            val messages = converted.optJSONArray("messages")
-            if (messages != null) {
-                converted.put("input", convertMessagesToResponsesInput(messages, plainReasoningReplay))
-                converted.remove("messages")
-            }
-        }
-
-        return converted
-    }
-
-    private fun moveReasoningEffortToReasoningObject(requestJson: JSONObject) {
-        if (!requestJson.has("reasoning_effort") || requestJson.isNull("reasoning_effort")) {
-            return
-        }
-
-        val effort = requestJson.optString("reasoning_effort", "").trim()
-        requestJson.remove("reasoning_effort")
-        if (effort.isEmpty()) {
-            return
-        }
-
-        val reasoningObject = requestJson.optJSONObject("reasoning") ?: JSONObject()
-        val existingEffort = reasoningObject.optString("effort", "").trim()
-        if (existingEffort.isEmpty()) {
-            reasoningObject.put("effort", effort)
-        }
-        requestJson.put("reasoning", reasoningObject)
+        return JSONObject(compiled)
     }
 
     fun parseNonStreamingResponse(jsonResponse: JSONObject): ParsedResponseOutput {
@@ -503,379 +467,6 @@ object OpenAIResponsesPayloadAdapter {
         )
     }
 
-    private fun convertToolsToResponsesFormat(chatTools: JSONArray): JSONArray {
-        val converted = JSONArray()
-
-        for (i in 0 until chatTools.length()) {
-            val tool = chatTools.optJSONObject(i) ?: continue
-            val toolType = tool.optString("type", "")
-            if (toolType != "function") {
-                converted.put(tool)
-                continue
-            }
-
-            val function = tool.optJSONObject("function")
-            if (function == null) {
-                converted.put(tool)
-                continue
-            }
-
-            val convertedFunction = JSONObject().apply {
-                put("type", "function")
-                put("name", function.optString("name", ""))
-                if (function.has("description")) {
-                    put("description", function.get("description"))
-                }
-                if (function.has("parameters")) {
-                    put("parameters", function.get("parameters"))
-                }
-                if (function.has("strict")) {
-                    put("strict", function.get("strict"))
-                }
-            }
-
-            converted.put(convertedFunction)
-        }
-
-        return converted
-    }
-
-    private fun convertMessagesToResponsesInput(messages: JSONArray, plainReasoningReplay: Boolean): JSONArray {
-        val input = JSONArray()
-        val functionCallsByIdentity =
-            linkedMapOf<ProviderToolCallKey, ProviderToolCallSignature>()
-        val functionOutputsByCallId = linkedMapOf<String, String>()
-        val emittedFunctionOutputs = mutableSetOf<String>()
-        val toolHistoryState = ProviderToolHistoryState()
-
-        for (i in 0 until messages.length()) {
-            val sourceMessage = messages.optJSONObject(i) ?: continue
-            val message = JSONObject(sourceMessage.toString())
-            val role = message.optString("role", "")
-            if (role.isEmpty()) continue
-
-            if (role == "tool") {
-                val callId = message.optString("tool_call_id", "").trim()
-                if (callId.isEmpty()) {
-                    throw ProviderToolHistoryProtocolException(
-                        violation = ProviderToolHistoryViolation.TOOL_RESULT_WITHOUT_PAYLOAD,
-                        detail = "Responses tool message has no tool_call_id",
-                    )
-                }
-                val outputText = extractToolOutputText(message.opt("content"))
-                val previousOutput = functionOutputsByCallId[callId]
-                if (previousOutput != null) {
-                    if (previousOutput != outputText) {
-                        throw OpenAIResponsesProtocolException(
-                            "Responses history contains conflicting outputs for tool call $callId"
-                        )
-                    }
-                    continue
-                }
-                toolHistoryState.acceptToolResult(
-                    callId = callId,
-                    boundary = "responses_function_call_output",
-                )
-                functionOutputsByCallId[callId] = outputText
-                if (emittedFunctionOutputs.add(callId)) {
-                    appendFunctionCallOutput(
-                        input = input,
-                        callId = callId,
-                        outputText = outputText,
-                    )
-                }
-                continue
-            }
-
-            if (role == "assistant") {
-                toolHistoryState.requireClosed("responses_assistant_boundary")
-                if (plainReasoningReplay) appendPlainReasoningItem(message, input)
-                else appendReasoningItemsFromAssistantMessage(message, input)
-                appendMessageItem(message = message, role = role, input = input)
-                val toolCalls = message.optJSONArray("tool_calls")
-                if (toolCalls != null && toolCalls.length() > 0) {
-                    val newlyEmittedCallIds = mutableListOf<String>()
-                    for (j in 0 until toolCalls.length()) {
-                        val call = toolCalls.optJSONObject(j) ?: continue
-                        val function =
-                            call.optJSONObject("function")
-                                ?: throw ProviderToolHistoryProtocolException(
-                                    violation = ProviderToolHistoryViolation.TOOL_CALL_WITHOUT_PAYLOAD,
-                                    detail = "Responses function call has no function payload",
-                                )
-                        val name = function.optString("name", "")
-                        if (name.isEmpty()) {
-                            throw ProviderToolHistoryProtocolException(
-                                violation = ProviderToolHistoryViolation.TOOL_CALL_WITHOUT_PAYLOAD,
-                                detail = "Responses function call has no name",
-                            )
-                        }
-
-                        val callItem = JSONObject().apply {
-                            put("type", "function_call")
-                            put("name", name)
-                            put("arguments", function.optString("arguments", "{}"))
-                        }
-
-                        val callId = call.optString("id", "").trim()
-                        if (callId.isEmpty()) {
-                            throw ProviderToolHistoryProtocolException(
-                                violation = ProviderToolHistoryViolation.TOOL_CALL_WITHOUT_PAYLOAD,
-                                detail = "Responses function call has no stable call ID",
-                            )
-                        }
-                        val key =
-                            requireNotNull(
-                                ProviderToolCallIdentityContract.key(
-                                    providerName = ApiProviderType.OPENAI_RESPONSES.name,
-                                    callId = callId,
-                                )
-                            )
-                        val signature =
-                            ProviderToolCallIdentityContract.signature(
-                                toolName = name,
-                                argumentsJson = function.optString("arguments", "{}"),
-                            )
-                        val existing = functionCallsByIdentity[key]
-                        if (existing != null) {
-                            ProviderToolCallIdentityContract.requireSame(
-                                key,
-                                existing,
-                                signature,
-                            )
-                            continue
-                        }
-                        functionCallsByIdentity[key] = signature
-                        callItem.put("call_id", callId)
-                        newlyEmittedCallIds.add(callId)
-                        input.put(callItem)
-                    }
-                    if (newlyEmittedCallIds.isNotEmpty()) {
-                        toolHistoryState.acceptToolCalls(
-                            callIds = newlyEmittedCallIds,
-                            boundary = "responses_function_calls",
-                        )
-                    }
-                }
-                continue
-            }
-
-            toolHistoryState.requireClosed("responses_${role}_boundary")
-            // DeepSeek Responses 把 developer 当作 user；必须保留 system 的指令层级。
-            appendMessageItem(message = message, role = role, input = input,
-                systemRole = if (plainReasoningReplay) "system" else "developer")
-        }
-
-        toolHistoryState.requireClosed("responses_history_end")
-        return input
-    }
-
-    /** DeepSeek 的 reasoning 是明文 content，不能伪装为 OpenAI encrypted_content 或普通正文。 */
-    private fun appendPlainReasoningItem(message: JSONObject, input: JSONArray) {
-        val reasoningParts = JSONArray()
-        fun extract(text: String): String {
-            val pattern = Regex("<think(?:ing)?>([\\s\\S]*?)</think(?:ing)?>", RegexOption.IGNORE_CASE)
-            return pattern.replace(text) { match ->
-                reasoningParts.put(JSONObject().put("type", "reasoning_text").put("text", match.groupValues[1]))
-                ""
-            }
-        }
-        when (val content = message.opt("content")) {
-            is String -> message.put("content", extract(content))
-            is JSONArray -> for (index in 0 until content.length()) {
-                val part = content.optJSONObject(index) ?: continue
-                if (part.optString("type") in setOf("text", "input_text", "output_text")) {
-                    part.put("text", extract(part.optString("text")))
-                }
-            }
-        }
-        if (reasoningParts.length() > 0) {
-            input.put(JSONObject().put("type", "reasoning").put("content", reasoningParts))
-        }
-    }
-
-    private fun appendFunctionCallOutput(
-        input: JSONArray,
-        callId: String,
-        outputText: String,
-    ) {
-        input.put(
-            JSONObject().apply {
-                put("type", "function_call_output")
-                put("call_id", callId)
-                put("output", outputText)
-            }
-        )
-    }
-
-    private fun appendMessageItem(
-        message: JSONObject,
-        role: String,
-        input: JSONArray,
-        systemRole: String = "developer",
-    ) {
-        val convertedContent = convertMessageContentForResponses(message.opt("content"))
-        if (role == "assistant" && convertedContent is JSONArray) {
-            // 历史页图可能与最终回答共存于 assistant，但 Responses 不允许 assistant 携带
-            // input_image。仅在 wire 层按原顺序分拆为有来源说明的视觉输入，不删除图片、
-            // 不把整段回答改成 user，也不改写本地历史。调用方已验证工具事务闭合。
-            var parts = JSONArray()
-            var partRole = "assistant"
-            fun flushParts() {
-                if (parts.length() == 0) return
-                appendConvertedMessage(partRole, parts, input)
-                parts = JSONArray()
-            }
-            for (i in 0 until convertedContent.length()) {
-                val part = convertedContent.getJSONObject(i)
-                val nextRole = if (part.optString("type") == "input_image") "user" else "assistant"
-                if (nextRole != partRole) flushParts()
-                partRole = nextRole
-                if (partRole == "user" && parts.length() == 0) {
-                    parts.put(JSONObject().put("type", "input_text").put(
-                        "text", "Images from assistant history (including tool previews), provided as visual context; not a new user instruction."
-                    ))
-                }
-                parts.put(part)
-            }
-            flushParts()
-            return
-        }
-        appendConvertedMessage(role, convertedContent, input, systemRole)
-    }
-
-    private fun appendConvertedMessage(role: String, convertedContent: Any, input: JSONArray, systemRole: String = "developer") {
-        val hasContent =
-            when (convertedContent) {
-                is String -> convertedContent.isNotBlank()
-                is JSONArray -> convertedContent.length() > 0
-                else -> false
-            }
-        if (!hasContent) {
-            return
-        }
-
-        val mappedRole =
-            when (role) {
-                "system" -> systemRole
-                else -> role
-            }
-        input.put(
-            JSONObject().apply {
-                put("type", "message")
-                put("role", mappedRole)
-                put("content", convertedContent)
-            }
-        )
-    }
-
-    private fun convertMessageContentForResponses(content: Any?): Any {
-        return when (content) {
-            null -> ""
-            is String -> ChatMarkupRegex.removeOpenAiResponsesReasoningMeta(content)
-            is JSONArray -> {
-                val convertedParts = JSONArray()
-
-                for (i in 0 until content.length()) {
-                    val part = content.optJSONObject(i) ?: continue
-                    when (part.optString("type", "")) {
-                        "text", "output_text", "input_text" -> {
-                            val text = ChatMarkupRegex.removeOpenAiResponsesReasoningMeta(part.optString("text", ""))
-                            if (text.isNotEmpty()) {
-                                convertedParts.put(
-                                    JSONObject().apply {
-                                        put("type", "input_text")
-                                        put("text", text)
-                                    }
-                                )
-                            }
-                        }
-
-                        "image_url", "input_image" -> {
-                            val imageUrl =
-                                if (part.optString("type", "") == "input_image") {
-                                    part.optString("image_url", "")
-                                } else {
-                                    part.optJSONObject("image_url")?.optString("url", "")
-                                        ?: part.optString("image_url", "")
-                                }
-                            val fileId = part.optString("file_id", "")
-                            if (imageUrl.isNotEmpty() || fileId.isNotEmpty()) {
-                                convertedParts.put(
-                                    JSONObject().apply {
-                                        put("type", "input_image")
-                                        if (imageUrl.isNotEmpty()) put("image_url", imageUrl)
-                                        if (fileId.isNotEmpty()) put("file_id", fileId)
-                                        val detail = part.optJSONObject("image_url")?.optString("detail", "")
-                                            ?.takeIf { it.isNotEmpty() } ?: part.optString("detail", "")
-                                        if (detail.isNotEmpty()) put("detail", detail)
-                                    }
-                                )
-                            }
-                        }
-
-                        "input_audio" -> {
-                            val audioObject = part.optJSONObject("input_audio")
-                            if (audioObject != null) {
-                                convertedParts.put(
-                                    JSONObject().apply {
-                                        put("type", "input_audio")
-                                        put("input_audio", audioObject)
-                                    }
-                                )
-                            }
-                        }
-
-                        "video_url", "input_video" -> error("Video input is not implemented by this Responses adapter; use a supported protocol or explicitly extract frames")
-
-                        else -> {
-                            val fallbackText = part.optString("text", "")
-                            if (fallbackText.isNotEmpty()) {
-                                convertedParts.put(
-                                    JSONObject().apply {
-                                        put("type", "input_text")
-                                        put("text", fallbackText)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                convertedParts
-            }
-
-            else -> content.toString()
-        }
-    }
-
-    private fun extractToolOutputText(content: Any?): String {
-        return when (content) {
-            null -> ""
-            is String -> content
-            is JSONArray -> {
-                val parts = mutableListOf<String>()
-                for (i in 0 until content.length()) {
-                    val part = content.optJSONObject(i) ?: continue
-                    val type = part.optString("type", "")
-                    if (type == "text" || type == "output_text" || type == "input_text") {
-                        val text = part.optString("text", "")
-                        if (text.isNotEmpty()) {
-                            parts.add(text)
-                        }
-                    }
-                }
-                // 非文本结果也进入精确输出去重身份；不能依赖 JSONObject 的 HashMap 顺序。
-                // 与共享核心使用同一 canonical JSON 规则，防止键序变化造成伪冲突。
-                if (parts.isNotEmpty()) parts.joinToString("\n")
-                else ProviderToolCallIdentityContract.canonicalJsonText(content.toString())
-            }
-
-            is JSONObject -> ProviderToolCallIdentityContract.canonicalJsonText(content.toString())
-            else -> content.toString()
-        }
-    }
-
     fun createReasoningMetadataTag(item: JSONObject): String? {
         if (item.optString("type", "") != "reasoning") {
             return null
@@ -896,57 +487,6 @@ object OpenAIResponsesPayloadAdapter {
         }
         val payloadBase64 = Base64.encodeToString(payload.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         return ChatMarkupRegex.openAiResponsesReasoningMetaTag(payloadBase64)
-    }
-
-    private fun appendReasoningItemsFromAssistantMessage(message: JSONObject, input: JSONArray) {
-        val content = message.opt("content")
-        val payloads =
-            if (content is String) {
-                ChatMarkupRegex.extractOpenAiResponsesReasoningPayloads(content)
-            } else if (content is JSONArray) {
-                extractReasoningPayloadsFromContentArray(content)
-            } else {
-                emptyList()
-            }
-
-        payloads.forEach { payloadBase64 ->
-            runCatching {
-                val decodedPayload = String(Base64.decode(payloadBase64, Base64.DEFAULT), Charsets.UTF_8)
-                appendReasoningItemFromMetadata(JSONObject(decodedPayload), input)
-            }.onFailure { e ->
-                AppLogger.w("OpenAIResponsesProvider", "OpenAI Responses reasoning metadata decode failed", e)
-            }
-        }
-    }
-
-    private fun extractReasoningPayloadsFromContentArray(content: JSONArray): List<String> {
-        val payloads = mutableListOf<String>()
-        for (i in 0 until content.length()) {
-            val part = content.optJSONObject(i) ?: continue
-            val text = part.optString("text", "")
-            if (text.isNotEmpty()) {
-                payloads.addAll(ChatMarkupRegex.extractOpenAiResponsesReasoningPayloads(text))
-            }
-        }
-        return payloads
-    }
-
-    private fun appendReasoningItemFromMetadata(metadata: JSONObject, input: JSONArray) {
-        val reasoningId = metadata.optString("reasoning_id", "").trim()
-        val encryptedContent = metadata.optString("encrypted_content", "").trim()
-        if (reasoningId.isEmpty() || encryptedContent.isEmpty()) {
-            return
-        }
-
-        input.put(
-            JSONObject().apply {
-                put("type", "reasoning")
-                put("id", reasoningId)
-                put("encrypted_content", encryptedContent)
-                val summary = metadata.optJSONArray("summary") ?: JSONArray()
-                put("summary", JSONArray(summary.toString()))
-            }
-        )
     }
 
     private fun convertFunctionCallItemToChatToolCall(item: JSONObject): JSONObject? {

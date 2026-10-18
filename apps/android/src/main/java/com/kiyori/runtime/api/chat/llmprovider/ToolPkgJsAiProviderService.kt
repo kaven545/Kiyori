@@ -67,7 +67,7 @@ internal object ToolPkgUsagePayloadAdapter {
                 when {
                     counts.filterNotNull().any { it.invalid } ->
                         ProviderCacheMetricState.INVALID
-                    cachedInput != null || cacheWrite != null ->
+                    cachedInput != null ->
                         ProviderCacheMetricState.REPORTED
                     else ->
                         ProviderCacheMetricState.NOT_REPORTED
@@ -655,12 +655,13 @@ internal class ToolPkgJsAiProviderService(
                 else -> ProviderCacheMetricState.NOT_REPORTED
             }
 
+        val reportedCacheRead = if (cacheMetricState == ProviderCacheMetricState.REPORTED) cachedInputTokens else 0L
         currentInputTokenCount =
-            (uncachedInputTokens + cacheWriteTokens)
+            (uncachedInputTokens + cacheWriteTokens + cachedInputTokens - reportedCacheRead)
                 .coerceAtMost(Int.MAX_VALUE.toLong())
                 .toInt()
         currentCachedInputTokenCount =
-            cachedInputTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            reportedCacheRead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         currentOutputTokenCount =
             outputTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         latestProviderUsageSnapshot =

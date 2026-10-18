@@ -44,14 +44,13 @@ internal fun PlayerDanmakuLayer(state: PlayerSessionState, companions: PlayerCom
         }
     }
     var time by remember { mutableDoubleStateOf(state.positionSeconds) }
-    LaunchedEffect(state.positionSeconds, state.paused, state.buffering, state.loading, state.seeking, state.speed) {
-        val anchor = SystemClock.elapsedRealtimeNanos()
-        time = state.positionSeconds
-        if (!state.paused && !state.buffering && !state.loading && !state.seeking) {
-            while (true) withFrameNanos {
-                // 播放快照暂时停更时冻结，避免缓冲状态迟到导致弹幕脱离视频。
-                time = state.positionSeconds + ((SystemClock.elapsedRealtimeNanos() - anchor) / 1e9).coerceAtMost(0.35) * state.speed
-            }
+    val latestState by rememberUpdatedState(state)
+    LaunchedEffect(state.loadGeneration) {
+        val clock = PlayerDanmakuClock()
+        while (true) withFrameNanos {
+            val current = latestState
+            time = clock.frame(current.positionSeconds, SystemClock.elapsedRealtimeNanos(),
+                !current.paused && !current.buffering && !current.loading && !current.seeking, current.speed, current.seeking)
         }
     }
     Canvas(Modifier.fillMaxSize().onSizeChanged {

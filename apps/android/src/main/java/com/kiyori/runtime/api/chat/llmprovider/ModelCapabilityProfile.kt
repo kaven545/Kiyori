@@ -179,12 +179,15 @@ object ModelCapabilityResolver {
         val isOfficialResponses = isOfficialOpenAi && isResponses
         val isDeepSeekResponses =
             DeepSeekModelContract.applies(providerIdentityType, modelName) && isResponses
+        val isDeepSeekChat = DeepSeekModelContract.applies(providerIdentityType, modelName) &&
+            reasoningWireFormat == ReasoningWireFormat.CHAT_COMPLETIONS
         val isGpt56Family = normalizedModel.startsWith("gpt-5.6")
+        val isSol61 = Regex("gpt-6\\.1-sol(?:-\\d{4}-\\d{2}-\\d{2})?").matches(normalizedModel)
         val isAstra = normalizedModel == "gpt-6-astra" ||
             Regex("gpt-6-astra-\\d{4}-\\d{2}-\\d{2}").matches(normalizedModel)
 
-        if ((isGpt56Family || isAstra) && !isDeepSeekResponses && reasoningWireFormat != ReasoningWireFormat.NONE) {
-            val family = if (isAstra) "gpt-6-astra" else "gpt-5.6"
+        if ((isGpt56Family || isAstra || isSol61) && !isDeepSeekResponses && reasoningWireFormat != ReasoningWireFormat.NONE) {
+            val family = if (isAstra) "gpt-6-astra" else if (isSol61) "gpt-6.1-sol" else "gpt-5.6"
             val tier =
                 when (normalizedModel) {
                     "gpt-5.6-sol" -> "sol"
@@ -201,7 +204,7 @@ object ModelCapabilityResolver {
             return ModelCapabilityProfile(
                 profileId = "$contractId-$family-$tier-v2",
                 modelFamily = family,
-                supportsDisabledThinking = !isAstra,
+                supportsDisabledThinking = !(isAstra || isSol61),
                 providerContractAuthority = providerContractAuthority,
                 reasoningWireFormat = reasoningWireFormat,
                 supportedReasoningEfforts = FIVE_LEVEL_REASONING.toSet(),
@@ -274,12 +277,12 @@ object ModelCapabilityResolver {
                     ProviderContractAuthority.OPENAI_COMPATIBLE -> "openai-compatible"
                     ProviderContractAuthority.NOT_APPLICABLE -> "provider"
                 }
-            if (isDeepSeekResponses) {
+            if (isDeepSeekResponses || isDeepSeekChat) {
                 return ModelCapabilityProfile(
-                    profileId = "deepseek-responses-at-most-once-v2",
+                    profileId = if (isDeepSeekResponses) "deepseek-responses-at-most-once-v2" else "deepseek-chat-v2",
                     modelFamily = normalizedModel.ifBlank { "deepseek" },
                     providerContractAuthority = providerContractAuthority,
-                    reasoningWireFormat = ReasoningWireFormat.RESPONSES,
+                    reasoningWireFormat = reasoningWireFormat,
                     supportedReasoningEfforts = DeepSeekReasoningPolicy.qualityMapping.toSet(),
                     qualityLevelToReasoningEffort = DeepSeekReasoningPolicy.qualityMapping,
                     reasoningSummary = ReasoningSummaryCapability.NONE,
@@ -287,7 +290,8 @@ object ModelCapabilityResolver {
                     // DeepSeek does not expose a proven response resume contract, but a submitted
                     // Responses request must still be sent at most once when its outcome is unknown.
                     executionPersistence =
-                        ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE,
+                        if (isDeepSeekResponses) ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
+                        else ExecutionPersistenceCapability.NONE,
                     promptCache = PromptCacheCapability.NONE,
                     promptCacheNamespace = null,
                     toolSchema = ToolSchemaCapability.BASELINE,

@@ -437,7 +437,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             build/android/app/native-ripgrep/cargo-target
-          key: kiyori-search-arm64-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kiyori_search/Cargo.toml', 'crates/kiyori_search_jni/Cargo.toml') }}
+            build/android/app/native-runtime
+          key: kiyori-rust-arm64-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/kiyori_search/Cargo.toml', 'crates/kiyori_search_jni/Cargo.toml', 'crates/kiyori_core/Cargo.toml', 'crates/kiyori_runtime_jni/Cargo.toml') }}
 
       - name: Prepare native ripgrep toolchain
         if: steps.plan.outputs.android_full == 'true'
@@ -447,16 +448,22 @@ jobs:
           rustup toolchain install 1.99.0 --profile minimal
           rustup target add --toolchain 1.99.0 aarch64-linux-android
 
-      - name: Verify shared code search and host JNI
+      - name: Verify shared Rust core and host JNI
         if: steps.plan.outputs.android_full == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          cargo +1.99.0 test --locked -p kiyori_search
-          cargo +1.99.0 build --locked -p kiyori_search_jni
+          cargo +1.99.0 test --locked -p kiyori_search -p kiyori_core
+          cargo +1.99.0 build --locked -p kiyori_search_jni -p kiyori_runtime_jni
           java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
             tools/cross_platform/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java \
             target/debug/libkiyori_search_jni.so
+          java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
+            tools/cross_platform/test/jni_runtime/com/kiyori/platform/ai/KiyoriResponsesCore.java \
+            target/debug/libkiyori_runtime_jni.so
+          java --enable-native-access=ALL-UNNAMED -Xcheck:jni \
+            tools/cross_platform/test/jni_runtime/com/kiyori/platform/memory/KiyoriMemoryCore.java \
+            target/debug/libkiyori_runtime_jni.so
 
       - name: Run Android JVM checks
         if: steps.plan.outputs.android_jvm == 'true'

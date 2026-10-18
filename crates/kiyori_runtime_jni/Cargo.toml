@@ -1,0 +1,15 @@
+[package]
+name = "kiyori_runtime_jni"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kiyori_core.workspace = true
+jni = "=0.21.1"
+serde_json.workspace = true
+cesu8 = "=1.1.0"

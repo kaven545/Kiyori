@@ -19,6 +19,7 @@ import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.audit.ConversationAuditProviderAttemptRecorder
 import com.kiyori.data.repository.ProviderExecutionRepository
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.ai.KiyoriCommittedResponsesStream
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.LocaleUtils
@@ -39,7 +40,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ApiKeyProvider
 import com.kiyori.runtime.api.chat.llmprovider.ChatToolCallAccumulator
 import com.kiyori.runtime.api.chat.llmprovider.CompiledModelRequest
 import com.kiyori.runtime.api.chat.llmprovider.DeepSeekModelContract
-import com.kiyori.runtime.api.chat.llmprovider.DeepSeekReasoningPolicy
+import com.kiyori.runtime.api.chat.llmprovider.ProviderCacheMetricState
 import com.kiyori.runtime.api.chat.llmprovider.EndpointCompleter
 import com.kiyori.runtime.api.chat.llmprovider.ExecutionPersistenceCapability
 import com.kiyori.runtime.api.chat.llmprovider.HttpStatusCodeException
@@ -211,6 +212,7 @@ open class OpenAIProvider(
 
     @Volatile
     private var latestProviderUsageSnapshot: ProviderUsageSnapshot? = null
+    private val usageObservation = com.kiyori.runtime.api.chat.llmprovider.OpenAIUsageObservation()
 
     @Synchronized
     override fun consumeLatestProviderUsageSnapshot(): ProviderUsageSnapshot? {
@@ -258,6 +260,9 @@ open class OpenAIProvider(
     override val cachedInputTokenCount: Int
         get() = tokenCacheManager.cachedInputTokenCount
 
+    override val requiresThinking: Boolean
+        get() = !modelCapabilityProfile.supportsDisabledThinking
+
     // 供应商:模型标识符
     override val providerModel: String
         get() = "${providerType.name}:$modelName"
@@ -266,9 +271,20 @@ open class OpenAIProvider(
         usage: JSONObject?,
         onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit
     ) {
-        val parsed = OpenAIResponsesPayloadAdapter.parseUsageCounts(usage) ?: return
-        tokenCacheManager.updateActualTokens(parsed.actualInputTokens + parsed.cacheWriteTokens, parsed.cachedInputTokens)
-        tokenCacheManager.setOutputTokens(parsed.outputTokens)
+        if (usage == null) return
+        val parsed = usageObservation.observe(usage)
+        if (parsed == null) {
+            // 新观测含无效总数时不能沿用此前完整快照作为最终供应商证据。
+            if (usage.length() > 0) {
+                latestProviderUsageSnapshot = null
+                tokenCacheManager.updateActualTokens(0, 0)
+            }
+            return
+        }
+        val reportedCached = if (parsed.cacheMetricState == ProviderCacheMetricState.REPORTED)
+            parsed.cachedInputTokens else 0
+        tokenCacheManager.updateActualTokens(parsed.totalInputTokens - reportedCached, reportedCached)
+        if (parsed.outputTokensReported) tokenCacheManager.setOutputTokens(parsed.outputTokens)
         latestProviderUsageSnapshot =
             ProviderUsageSnapshot(
                 providerModel = providerModel,
@@ -287,7 +303,7 @@ open class OpenAIProvider(
             )
         onTokensUpdated(
             parsed.totalInputTokens,
-            parsed.cachedInputTokens,
+            reportedCached,
             tokenCacheManager.outputTokenCount
         )
     }
@@ -342,6 +358,8 @@ open class OpenAIProvider(
     // 重置token计数
     override fun resetTokenCounts() {
         tokenCacheManager.resetTokenCounts()
+        usageObservation.clear()
+        latestProviderUsageSnapshot = null
     }
 
     protected open fun customizeFinalRequestObject(
@@ -633,12 +651,12 @@ open class OpenAIProvider(
             createRequestBodyInternal(context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory)
         if (!useResponsesApi && DeepSeekModelContract.applies(providerType, modelName)) {
             val request = JSONObject(jsonString)
-            request.put("thinking", JSONObject().put("type", if (enableThinking) "enabled" else "disabled"))
+            // 关闭思考不使用程度设置，避免为无关配置阻塞请求组装。
+            val quality = if (enableThinking) {
+                runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
+            } else 1
+            DeepSeekModelContract.applyChatReasoning(request, enableThinking, quality)
             DeepSeekModelContract.applyThinkingOutputLimit(request, modelName, enableThinking, responses = false)
-            if (enableThinking && !request.has("reasoning_effort")) {
-                val quality = runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
-                request.put("reasoning_effort", DeepSeekReasoningPolicy.effort(quality))
-            }
             return createJsonRequestBody(request.toString())
         }
         if (!supportsOpenAiChatReasoningEffort()) {
@@ -1470,7 +1488,11 @@ open class OpenAIProvider(
                     if (reasoning) state.reasoningCharacterCount += content.length
                     else state.visibleCharacterCount += content.length
                 }
-                tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(content))
+                // usage 后可能仍需补发完整工具 XML/文本快照。UI 投影不额外消耗服务端 token，
+                // 已有真实输出总数时不能再把本地字符估算叠到计费用量上。
+                if (latestProviderUsageSnapshot?.outputTokensReported != true) {
+                    tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(content))
+                }
                 onTokensUpdated(
                     tokenCacheManager.totalInputTokenCount,
                     tokenCacheManager.cachedInputTokenCount,
@@ -1487,7 +1509,9 @@ open class OpenAIProvider(
                 streamingState?.let { state ->
                     state.reasoningCharacterCount += thinkContent.length
                 }
-                tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(thinkContent))
+                if (latestProviderUsageSnapshot?.outputTokensReported != true) {
+                    tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(thinkContent))
+                }
                 onTokensUpdated(
                     tokenCacheManager.totalInputTokenCount,
                     tokenCacheManager.cachedInputTokenCount,
@@ -1567,10 +1591,13 @@ open class OpenAIProvider(
         }
 
         val newRetryCount = retryCount + 1
-        if (newRetryCount > maxRetries) {
-            AppLogger.e("AIService", "【发送消息】$errorText 且达到最大重试次数($maxRetries)", exception)
+        val effectiveMaxRetries = LlmRetryPolicy.connectionRetryLimit(exception, maxRetries)
+        if (newRetryCount > effectiveMaxRetries) {
+            AppLogger.e("AIService", "【发送消息】$errorText 且达到最大重试次数($effectiveMaxRetries)", exception)
             throw IOException(
-                context.getString(R.string.openai_error_connection_timeout, maxRetries, errorText),
+                if (exception is javax.net.ssl.SSLHandshakeException || exception is javax.net.ssl.SSLPeerUnverifiedException)
+                    context.getString(R.string.openai_error_tls_connection_failed, retryCount)
+                else context.getString(R.string.openai_error_connection_timeout, retryCount, errorText),
                 exception
             )
         }
@@ -2024,7 +2051,7 @@ open class OpenAIProvider(
         )
     }
 
-    private suspend fun cancelResponsesExecution(responseId: String) {
+    internal suspend fun cancelResponsesExecution(responseId: String): Boolean {
         require(responseId.isNotBlank()) { "responseId must not be blank" }
         val currentApiKey = apiKeyProvider.getApiKey().trim()
         val endpointUrl = EndpointCompleter.completeEndpoint(apiEndpoint, endpointProtocol)
@@ -2047,7 +2074,7 @@ open class OpenAIProvider(
         }
 
         val cancelCall = client.newCall(builder.build())
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             cancelCall.execute().use { response ->
                 if (!response.isSuccessful) {
                     val errorBody = response.body?.string().orEmpty()
@@ -2059,6 +2086,10 @@ open class OpenAIProvider(
                         statusCode = response.code,
                     )
                 }
+                val receipt = response.body?.string().orEmpty()
+                JSONObject(com.kiyori.platform.ai.KiyoriResponsesCore.classifyCancellationReceipt(
+                    JSONObject().put("responseId", responseId).put("receipt", receipt).toString(),
+                )).getBoolean("confirmed")
             }
         }
     }
@@ -2204,7 +2235,10 @@ open class OpenAIProvider(
     private data class ResponsesPersistenceSession(
         val repository: OpenAIResponsesExecutionPersistence,
         val executionState: OpenAIResponsesExecutionState,
-    )
+    ) : AutoCloseable {
+        val projection = KiyoriCommittedResponsesStream(executionState.localExecutionId)
+        override fun close() = projection.close()
+    }
 
     /**
      * 流式响应处理状态
@@ -2335,6 +2369,64 @@ open class OpenAIProvider(
             "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
         }
         emitCompletedTools(calls, state, emitter)
+    }
+
+    /** Rust 只在 Room 提交确认后返回投影；工具组仍进入原 markup→授权→执行账本。 */
+    private suspend fun processCommittedResponsesStreamingEvent(
+        context: Context,
+        event: JSONObject,
+        projection: JSONObject,
+        state: StreamingState,
+        emitter: StreamEmitter,
+        onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
+    ) {
+        if (projection.getBoolean("generationFailed")) {
+            // 保留供应商失败详情、截断原因及真实用量；此分支没有成功或工具候选。
+            processResponsesStreamingEvent(context, event, state, emitter, onTokensUpdated)
+            return
+        }
+        val update = projection.optJSONObject("update") ?: return // writer 确认的重复事件不重发。
+        val eventType = event.getString("type")
+        state.lastResponsesEventType = eventType
+        state.lastResponsesSequenceNumber = update.getLong("sequenceNumber")
+        state.remoteResponseId = update.getString("responseId")
+        if (eventType.startsWith("response.function_call_arguments.") ||
+            event.optJSONObject("item")?.optString("type") == "function_call") {
+            require(enableToolCall) { "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled" }
+        }
+        if (eventType.startsWith("response.image_generation_call.")) {
+            val normalized = JSONObject(event.toString()).put("type",
+                eventType.removePrefix("response.").replace("image_generation_call.", "image_generation."))
+            if (tryHandleOpenAiImageResponse(normalized, emitter, state)) return
+        }
+        if (update.getBoolean("reasoningObserved")) {
+            state.reasoningObserved = true
+            ensureResponsesReasoningProjectionStarted(state, emitter)
+        }
+        val reasoning = update.getString("reasoningDelta")
+        if (reasoning.isNotEmpty()) emitCompletedResponsesReasoningText(reasoning, state, emitter)
+        val text = update.getString("textDelta")
+        if (text.isNotEmpty()) processContentDelta("", text, state, emitter)
+        val metadata = update.getJSONArray("reasoningItems")
+        for (index in 0 until metadata.length()) {
+            OpenAIResponsesPayloadAdapter.createReasoningMetadataTag(JSONObject(metadata.getString(index)))?.let { tag ->
+                if (state.isInReasoningMode) {
+                    state.isInReasoningMode = false
+                    emitter.emitTag("</think>")
+                    state.hasEmittedThinkStart = false
+                }
+                emitter.emitTag(tag)
+            }
+        }
+        val calls = update.optJSONArray("completedTools")
+        if (calls != null) {
+            require(enableToolCall || calls.length() == 0) {
+                "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
+            }
+            emitCompletedTools((0 until calls.length()).map { calls.getJSONObject(it) }, state, emitter)
+            applyUsageToCounters(event.optJSONObject("response")?.optJSONObject("usage"), onTokensUpdated)
+            state.hasCompletedResponsesTerminal = true
+        }
     }
 
     private fun requireResponsesOutputIndex(event: JSONObject): Int {
@@ -2550,9 +2642,10 @@ open class OpenAIProvider(
                 state.hasCompletedResponsesTerminal = true
             }
 
-            "response.failed", "response.error" -> {
+            "response.failed", "response.error", "error" -> {
                 val error = jsonResponse.optJSONObject("error")
                 val responseObj = jsonResponse.optJSONObject("response")
+                applyUsageToCounters(responseObj?.optJSONObject("usage"), onTokensUpdated)
                 val errorMessage =
                     error?.optString("message", "")
                         ?.takeIf { it.isNotBlank() }
@@ -2616,11 +2709,15 @@ open class OpenAIProvider(
         payload: JSONObject,
         session: ResponsesPersistenceSession,
         streamingState: StreamingState,
-    ): Boolean {
+    ): JSONObject {
         val executionState = session.executionState
-        val appended = executionState.commitEvent(payload) { event, candidate ->
+        // Rust 只准备不可见候选。实际原字节写入、审计和游标仍由原 Room writer 原子持有。
+        session.projection.prepare(payload.toString())
+        var committed: com.ai.assistance.operit.data.model.ProviderExecutionEventEntity? = null
+        var duplicate = false
+        executionState.commitEvent(payload) { event, candidate ->
             val now = System.currentTimeMillis()
-            session.repository.appendEvent(
+            val outcome = session.repository.appendEvent(
                 localExecutionId = executionState.localExecutionId,
                 remoteResponseId = event.remoteResponseId,
                 sequenceNumber = event.sequenceNumber,
@@ -2633,12 +2730,22 @@ open class OpenAIProvider(
                 completedAt = now.takeIf { candidate.isTerminal },
                 receivedAt = now,
             )
+            committed = outcome.event
+            duplicate = outcome is com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome.Duplicate
+            outcome
         }
-        if (!appended) {
-            return false
-        }
+        val event = requireNotNull(committed) { "Responses writer returned no committed event" }
+        // 确认材料从 writer 的成功结果取得；绝不把 prepare 候选伪装成提交回执。
+        val projection = session.projection.confirm(JSONObject()
+            .put("localExecutionId", event.localExecutionId)
+            .put("responseId", event.remoteResponseId)
+            .put("sequenceNumber", event.sequenceNumber)
+            .put("eventType", event.eventType)
+            .put("payloadSha256", event.payloadSha256)
+            .put("duplicate", duplicate))
+        if (event.eventType == "response.completed") session.projection.finish()
         streamingState.providerResponseId = executionState.remoteResponseId
-        return true
+        return projection
     }
 
     /**
@@ -2859,20 +2966,27 @@ open class OpenAIProvider(
                         // 才归类为协议处理错误，不能让缓冲尾部交付掩盖原始 EOF。
                         throw eventReader.pendingReadFailure ?: malformed
                     }
-                    throwIfOpenAiErrorPayload(context, jsonResponse)
+                    val durableResponsesFailure = useResponsesApi && responsesPersistenceSession != null &&
+                        jsonResponse.has("sequence_number") && when (jsonResponse.optString("type")) {
+                            "response.failed", "response.error", "response.incomplete", "response.cancelled", "error" -> true
+                            else -> false
+                        }
+                    // 有序语义失败事件也属于账本事实；通用 error 检查不能在 Room 提交之前短路。
+                    // 不带序号的 HTTP/供应商错误仍按原错误入口处理，不虚构 durable 事件身份。
+                    if (!durableResponsesFailure) throwIfOpenAiErrorPayload(context, jsonResponse)
 
                     if (useResponsesApi) {
-                        if (
-                            responsesPersistenceSession != null &&
-                                !persistResponsesEventBeforeEmission(
-                                    payload = jsonResponse,
-                                    session = responsesPersistenceSession,
-                                    streamingState = state,
-                                )
-                        ) {
-                            continue
+                        if (responsesPersistenceSession != null) {
+                            val projection = persistResponsesEventBeforeEmission(
+                                payload = jsonResponse,
+                                session = responsesPersistenceSession,
+                                streamingState = state,
+                            )
+                            processCommittedResponsesStreamingEvent(context, jsonResponse, projection, state, emitter, onTokensUpdated)
+                        } else {
+                            // 非 background 端点没有远端序号/持久化合同，继续由原显式能力路径处理。
+                            processResponsesStreamingEvent(context, jsonResponse, state, emitter, onTokensUpdated)
                         }
-                        processResponsesStreamingEvent(context, jsonResponse, state, emitter, onTokensUpdated)
                         // response.completed 已是终态；不能再等待中转关闭 socket 或额外 [DONE]，
                         // 否则后续 idle timeout 会把已完成回答误报为传输中断。
                         if (state.hasCompletedResponsesTerminal || responsesPersistenceSession?.executionState?.isTerminal == true) {
@@ -3046,236 +3160,205 @@ open class OpenAIProvider(
         val maxRetries = LlmRetryPolicy.MAX_RETRY_ATTEMPTS
         var retryCount = 0
 
-        while (true) {
-            checkCancellation(context, session)
-            val responseId = executionState.remoteResponseId
-            val attemptNumber = retryCount + 1
-            val requestTraceId =
-                if (responseId == null) {
-                    "resp_submit_${attemptNumber}_${UUID.randomUUID()}"
-                } else {
-                    "resp_resume_${attemptNumber}_${UUID.randomUUID()}"
-                }
-            val request =
-                if (responseId == null) {
-                    createRequest(
-                        requestBody = requestBody,
-                        requestTraceId = requestTraceId,
-                        stream = true,
-                        attemptNumber = attemptNumber,
-                        localExecutionId = providerRequestContext.localExecutionId,
-                    )
-                } else {
-                    createResponsesResumeRequest(
-                        responseId = responseId,
-                        startingAfter = executionState.lastAppliedSequence,
-                        requestTraceId = requestTraceId,
-                        attemptNumber = attemptNumber,
-                        localExecutionId = providerRequestContext.localExecutionId,
-                    )
-            }
-            val call = client.newCall(request)
-            streamSessionGate.bindCall(session, call) {
-                if (!call.isCanceled()) call.cancel()
-            }
-            val transportDiagnostics = request
-                .tag(LlmRequestTraceContext::class.java)
-                ?.state
-            recordProviderAttemptAudit(
-                context = context,
-                request = request,
-                providerRequestContext = providerRequestContext,
-                eventType = "PROVIDER_ATTEMPT_CREATED",
-                summary =
+        try {
+            while (true) {
+                checkCancellation(context, session)
+                val responseId = executionState.remoteResponseId
+                val attemptNumber = retryCount + 1
+                val requestTraceId =
                     if (responseId == null) {
-                        "已创建 Responses 提交 attempt"
+                        "resp_submit_${attemptNumber}_${UUID.randomUUID()}"
                     } else {
-                        "已创建 Responses 续接 attempt"
-                    },
-                attemptNumber = attemptNumber,
-                requestFingerprint =
-                    request.tag(LlmRequestTraceContext::class.java)
-                        ?.requestSummary
-                        ?.requestDigest,
-                submissionState = if (responseId == null) "NOT_STARTED" else "RESUME_REQUEST",
-                retrySafety = if (responseId == null) "UNDECIDED" else "RESUME_SAME_RESPONSE",
-                transport = transportDiagnostics?.snapshot(),
-                providerCallId = responseId,
-                streamingState = streamingState,
-            )
-
-            try {
-                withContext(responseExecutionDispatcher) {
-                    val response = call.execute()
-                    streamSessionGate.bindResponse(session, response) { response.close() }
-                    try {
-                        response.use {
-                            recordProviderAttemptAudit(
-                            context = context,
-                            request = request,
-                            providerRequestContext = providerRequestContext,
-                            eventType = "PROVIDER_RESPONSE_HEADERS_RECEIVED",
-                            summary = "Responses attempt 已收到响应头",
+                        "resp_resume_${attemptNumber}_${UUID.randomUUID()}"
+                    }
+                val request =
+                    if (responseId == null) {
+                        createRequest(
+                            requestBody = requestBody,
+                            requestTraceId = requestTraceId,
+                            stream = true,
                             attemptNumber = attemptNumber,
-                            requestFingerprint =
-                                request.tag(LlmRequestTraceContext::class.java)
-                                    ?.requestSummary
-                                    ?.requestDigest,
-                            submissionState = "RESPONSE_HEADERS_RECEIVED",
-                            retrySafety = "NO_RETRY_AFTER_SUBMISSION",
-                            transport = transportDiagnostics?.snapshotForHttpStatus(response.code),
-                            providerCallId = executionState.remoteResponseId,
-                            streamingState = streamingState,
+                            localExecutionId = providerRequestContext.localExecutionId,
                         )
-                        if (!response.isSuccessful) {
-                            val errorBody =
-                                response.body?.string()
-                                    ?: context.getString(R.string.openai_error_no_error_details)
-                            val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
-                            throw OpenAiHttpResponseException(
-                                message =
-                                    context.getString(
-                                        R.string.openai_error_api_request_failed_with_status,
-                                        response.code,
-                                        errorSummary.exceptionDetail(),
-                                    ),
-                                statusCode = response.code,
-                            )
-                        }
-
-                        val responseBody =
-                            response.body
-                                ?: throw IOException(
-                                    context.getString(R.string.openai_error_response_empty)
-                                )
-                        recordProviderAttemptAudit(
-                            context = context,
-                            request = request,
-                            providerRequestContext = providerRequestContext,
-                            eventType = "PROVIDER_RESPONSE_BODY_STARTED",
-                            summary = "Responses attempt 开始读取响应体",
+                    } else {
+                        createResponsesResumeRequest(
+                            responseId = responseId,
+                            startingAfter = executionState.lastAppliedSequence,
+                            requestTraceId = requestTraceId,
                             attemptNumber = attemptNumber,
-                            requestFingerprint =
-                                request.tag(LlmRequestTraceContext::class.java)
-                                    ?.requestSummary
-                                    ?.requestDigest,
-                            submissionState = "RESPONSE_BODY_STARTED",
-                            retrySafety = "NO_RETRY_AFTER_SUBMISSION",
-                            transport = transportDiagnostics?.snapshot(),
-                            providerCallId = executionState.remoteResponseId,
-                            streamingState = streamingState,
+                            localExecutionId = providerRequestContext.localExecutionId,
                         )
-                            processStreamingResponse(
-                                reader = responseBody.charStream().buffered(),
-                                emitter = emitter,
-                                onTokensUpdated = onTokensUpdated,
+                }
+                val call = client.newCall(request)
+                streamSessionGate.bindCall(session, call) {
+                    if (!call.isCanceled()) call.cancel()
+                }
+                val transportDiagnostics = request
+                    .tag(LlmRequestTraceContext::class.java)
+                    ?.state
+                recordProviderAttemptAudit(
+                    context = context,
+                    request = request,
+                    providerRequestContext = providerRequestContext,
+                    eventType = "PROVIDER_ATTEMPT_CREATED",
+                    summary =
+                        if (responseId == null) {
+                            "已创建 Responses 提交 attempt"
+                        } else {
+                            "已创建 Responses 续接 attempt"
+                        },
+                    attemptNumber = attemptNumber,
+                    requestFingerprint =
+                        request.tag(LlmRequestTraceContext::class.java)
+                            ?.requestSummary
+                            ?.requestDigest,
+                    submissionState = if (responseId == null) "NOT_STARTED" else "RESUME_REQUEST",
+                    retrySafety = if (responseId == null) "UNDECIDED" else "RESUME_SAME_RESPONSE",
+                    transport = transportDiagnostics?.snapshot(),
+                    providerCallId = responseId,
+                    streamingState = streamingState,
+                )
+
+                try {
+                    withContext(responseExecutionDispatcher) {
+                        val response = call.execute()
+                        streamSessionGate.bindResponse(session, response) { response.close() }
+                        try {
+                            response.use {
+                                recordProviderAttemptAudit(
                                 context = context,
-                                session = session,
-                                state = streamingState,
-                                responsesPersistenceSession = persistenceSession,
+                                request = request,
+                                providerRequestContext = providerRequestContext,
+                                eventType = "PROVIDER_RESPONSE_HEADERS_RECEIVED",
+                                summary = "Responses attempt 已收到响应头",
+                                attemptNumber = attemptNumber,
+                                requestFingerprint =
+                                    request.tag(LlmRequestTraceContext::class.java)
+                                        ?.requestSummary
+                                        ?.requestDigest,
+                                submissionState = "RESPONSE_HEADERS_RECEIVED",
+                                retrySafety = "NO_RETRY_AFTER_SUBMISSION",
+                                transport = transportDiagnostics?.snapshotForHttpStatus(response.code),
+                                providerCallId = executionState.remoteResponseId,
+                                streamingState = streamingState,
                             )
+                            if (!response.isSuccessful) {
+                                val errorBody =
+                                    response.body?.string()
+                                        ?: context.getString(R.string.openai_error_no_error_details)
+                                val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
+                                throw OpenAiHttpResponseException(
+                                    message =
+                                        context.getString(
+                                            R.string.openai_error_api_request_failed_with_status,
+                                            response.code,
+                                            errorSummary.exceptionDetail(),
+                                        ),
+                                    statusCode = response.code,
+                                )
+                            }
+
+                            val responseBody =
+                                response.body
+                                    ?: throw IOException(
+                                        context.getString(R.string.openai_error_response_empty)
+                                    )
+                            recordProviderAttemptAudit(
+                                context = context,
+                                request = request,
+                                providerRequestContext = providerRequestContext,
+                                eventType = "PROVIDER_RESPONSE_BODY_STARTED",
+                                summary = "Responses attempt 开始读取响应体",
+                                attemptNumber = attemptNumber,
+                                requestFingerprint =
+                                    request.tag(LlmRequestTraceContext::class.java)
+                                        ?.requestSummary
+                                        ?.requestDigest,
+                                submissionState = "RESPONSE_BODY_STARTED",
+                                retrySafety = "NO_RETRY_AFTER_SUBMISSION",
+                                transport = transportDiagnostics?.snapshot(),
+                                providerCallId = executionState.remoteResponseId,
+                                streamingState = streamingState,
+                            )
+                                processStreamingResponse(
+                                    reader = responseBody.charStream().buffered(),
+                                    emitter = emitter,
+                                    onTokensUpdated = onTokensUpdated,
+                                    context = context,
+                                    session = session,
+                                    state = streamingState,
+                                    responsesPersistenceSession = persistenceSession,
+                                )
+                            }
+                        } finally {
+                            streamSessionGate.clearResponse(session, response)
                         }
-                    } finally {
-                        streamSessionGate.clearResponse(session, response)
-                    }
-                }
-
-                when (executionState.status) {
-                    ProviderExecutionStatus.COMPLETED -> {
-                        recordProviderAttemptAudit(
-                            context = context,
-                            request = request,
-                            providerRequestContext = providerRequestContext,
-                            eventType = "PROVIDER_ATTEMPT_COMPLETED",
-                            summary = "Responses attempt 完成并收到明确终态",
-                            attemptNumber = attemptNumber,
-                            requestFingerprint =
-                                request.tag(LlmRequestTraceContext::class.java)
-                                    ?.requestSummary
-                                    ?.requestDigest,
-                            submissionState = "COMPLETED",
-                            retrySafety = "NO_RETRY",
-                            transport = transportDiagnostics?.snapshot(),
-                            providerCallId = executionState.remoteResponseId,
-                            streamingState = streamingState,
-                            terminalState = "COMPLETED",
-                            completeness = ConversationAuditCompletenessStatus.IN_PROGRESS,
-                        )
-                        logFinalOutput(
-                            "AIService",
-                            receivedContent,
-                            "Resumable Responses final output summary: ",
-                        )
-                        return
                     }
 
-                    ProviderExecutionStatus.FAILED,
-                    ProviderExecutionStatus.INCOMPLETE,
-                    ProviderExecutionStatus.CANCELLED,
-                    ProviderExecutionStatus.EXPIRED,
-                    -> throw IOException(
-                        executionState.lastErrorMessage
-                            ?: "Responses execution ended with ${executionState.status}"
-                    )
+                    when (executionState.status) {
+                        ProviderExecutionStatus.COMPLETED -> {
+                            recordProviderAttemptAudit(
+                                context = context,
+                                request = request,
+                                providerRequestContext = providerRequestContext,
+                                eventType = "PROVIDER_ATTEMPT_COMPLETED",
+                                summary = "Responses attempt 完成并收到明确终态",
+                                attemptNumber = attemptNumber,
+                                requestFingerprint =
+                                    request.tag(LlmRequestTraceContext::class.java)
+                                        ?.requestSummary
+                                        ?.requestDigest,
+                                submissionState = "COMPLETED",
+                                retrySafety = "NO_RETRY",
+                                transport = transportDiagnostics?.snapshot(),
+                                providerCallId = executionState.remoteResponseId,
+                                streamingState = streamingState,
+                                terminalState = "COMPLETED",
+                                completeness = ConversationAuditCompletenessStatus.IN_PROGRESS,
+                            )
+                            logFinalOutput(
+                                "AIService",
+                                receivedContent,
+                                "Resumable Responses final output summary: ",
+                            )
+                            return
+                        }
 
-                    else -> throw OpenAIResponsesProtocolException(
-                        "Responses stream returned without a terminal state"
-                    )
-                }
-            } catch (error: UserCancellationException) {
-                recordProviderAttemptAudit(
-                    context = context,
-                    request = request,
-                    providerRequestContext = providerRequestContext,
-                    eventType = "PROVIDER_ATTEMPT_CANCELLED",
-                    summary = "Responses attempt 被用户取消",
-                    attemptNumber = attemptNumber,
-                    requestFingerprint =
-                        request.tag(LlmRequestTraceContext::class.java)
-                            ?.requestSummary
-                            ?.requestDigest,
-                    submissionState = submissionStateFor(transportDiagnostics?.snapshot(error)),
-                    retrySafety = "NO_RETRY_USER_CANCELLED",
-                    transport = transportDiagnostics?.snapshot(error),
-                    providerCallId = executionState.remoteResponseId,
-                    streamingState = streamingState,
-                    failureCode = "USER_STOP",
-                    throwable = error,
-                    terminalState = "CANCELLED",
-                    completeness = ConversationAuditCompletenessStatus.PARTIAL,
-                )
-                withContext(NonCancellable) {
-                    finalizeResponsesCancellation(
+                        ProviderExecutionStatus.FAILED,
+                        ProviderExecutionStatus.INCOMPLETE,
+                        ProviderExecutionStatus.CANCELLED,
+                        ProviderExecutionStatus.EXPIRED,
+                        -> throw IOException(
+                            executionState.lastErrorMessage
+                                ?: "Responses execution ended with ${executionState.status}"
+                        )
+
+                        else -> throw OpenAIResponsesProtocolException(
+                            "Responses stream returned without a terminal state"
+                        )
+                    }
+                } catch (error: UserCancellationException) {
+                    recordProviderAttemptAudit(
                         context = context,
-                        repository = repository,
-                        executionState = executionState,
+                        request = request,
+                        providerRequestContext = providerRequestContext,
+                        eventType = "PROVIDER_ATTEMPT_CANCELLED",
+                        summary = "Responses attempt 被用户取消",
+                        attemptNumber = attemptNumber,
+                        requestFingerprint =
+                            request.tag(LlmRequestTraceContext::class.java)
+                                ?.requestSummary
+                                ?.requestDigest,
+                        submissionState = submissionStateFor(transportDiagnostics?.snapshot(error)),
+                        retrySafety = "NO_RETRY_USER_CANCELLED",
+                        transport = transportDiagnostics?.snapshot(error),
+                        providerCallId = executionState.remoteResponseId,
+                        streamingState = streamingState,
+                        failureCode = "USER_STOP",
+                        throwable = error,
+                        terminalState = "CANCELLED",
+                        completeness = ConversationAuditCompletenessStatus.PARTIAL,
                     )
-                }
-                throw error
-            } catch (error: CancellationException) {
-                recordProviderAttemptAudit(
-                    context = context,
-                    request = request,
-                    providerRequestContext = providerRequestContext,
-                    eventType = "PROVIDER_ATTEMPT_CANCELLED",
-                    summary = "Responses attempt 收到取消信号",
-                    attemptNumber = attemptNumber,
-                    requestFingerprint =
-                        request.tag(LlmRequestTraceContext::class.java)
-                            ?.requestSummary
-                            ?.requestDigest,
-                    submissionState = submissionStateFor(transportDiagnostics?.snapshot(error)),
-                    retrySafety = "NO_RETRY_CANCELLATION",
-                    transport = transportDiagnostics?.snapshot(error),
-                    providerCallId = executionState.remoteResponseId,
-                    streamingState = streamingState,
-                    failureCode =
-                        if (streamSessionGate.isCancelled(session)) "USER_STOP" else "CANCELLATION",
-                    throwable = error,
-                    terminalState = "CANCELLED",
-                    completeness = ConversationAuditCompletenessStatus.PARTIAL,
-                )
-                if (streamSessionGate.isCancelled(session)) {
                     withContext(NonCancellable) {
                         finalizeResponsesCancellation(
                             context = context,
@@ -3283,72 +3366,226 @@ open class OpenAIProvider(
                             executionState = executionState,
                         )
                     }
-                }
-                throw error
-            } catch (error: Exception) {
-                val attemptDiagnosticsSnapshot = transportDiagnostics?.snapshot(error)
-                recordProviderAttemptAudit(
-                    context = context,
-                    request = request,
-                    providerRequestContext = providerRequestContext,
-                    eventType = "PROVIDER_ATTEMPT_FAILED",
-                    summary = "Responses attempt 失败",
-                    attemptNumber = attemptNumber,
-                    requestFingerprint =
-                        request.tag(LlmRequestTraceContext::class.java)
-                            ?.requestSummary
-                            ?.requestDigest,
-                    submissionState = submissionStateFor(attemptDiagnosticsSnapshot),
-                    retrySafety =
-                        if (executionState.remoteResponseId != null) {
-                            "RESUME_SAME_RESPONSE"
-                        } else {
-                            "NO_RETRY_SUBMISSION_UNKNOWN"
-                        },
-                    transport = attemptDiagnosticsSnapshot,
-                    providerCallId = executionState.remoteResponseId,
-                    streamingState = streamingState,
-                    failureCode =
-                        attemptDiagnosticsSnapshot?.diagnosticCode
-                            ?: error.javaClass.simpleName,
-                    throwable = error,
-                    terminalState = "FAILED",
-                    completeness = ConversationAuditCompletenessStatus.PARTIAL,
-                )
-                if (executionState.isTerminal) {
                     throw error
-                }
-
-                when {
-                    error is OpenAIResponsesTerminalException -> {
-                        repository.updateStatus(
-                            localExecutionId = providerRequestContext.localExecutionId,
-                            status = ProviderExecutionStatus.FAILED,
-                            lastErrorCode = error.eventType,
-                            lastErrorMessage = error.message,
-                            completedAt = System.currentTimeMillis(),
-                        )
+                } catch (error: CancellationException) {
+                    recordProviderAttemptAudit(
+                        context = context,
+                        request = request,
+                        providerRequestContext = providerRequestContext,
+                        eventType = "PROVIDER_ATTEMPT_CANCELLED",
+                        summary = "Responses attempt 收到取消信号",
+                        attemptNumber = attemptNumber,
+                        requestFingerprint =
+                            request.tag(LlmRequestTraceContext::class.java)
+                                ?.requestSummary
+                                ?.requestDigest,
+                        submissionState = submissionStateFor(transportDiagnostics?.snapshot(error)),
+                        retrySafety = "NO_RETRY_CANCELLATION",
+                        transport = transportDiagnostics?.snapshot(error),
+                        providerCallId = executionState.remoteResponseId,
+                        streamingState = streamingState,
+                        failureCode =
+                            if (streamSessionGate.isCancelled(session)) "USER_STOP" else "CANCELLATION",
+                        throwable = error,
+                        terminalState = "CANCELLED",
+                        completeness = ConversationAuditCompletenessStatus.PARTIAL,
+                    )
+                    if (streamSessionGate.isCancelled(session)) {
+                        withContext(NonCancellable) {
+                            finalizeResponsesCancellation(
+                                context = context,
+                                repository = repository,
+                                executionState = executionState,
+                            )
+                        }
+                    }
+                    throw error
+                } catch (error: Exception) {
+                    val attemptDiagnosticsSnapshot = transportDiagnostics?.snapshot(error)
+                    recordProviderAttemptAudit(
+                        context = context,
+                        request = request,
+                        providerRequestContext = providerRequestContext,
+                        eventType = "PROVIDER_ATTEMPT_FAILED",
+                        summary = "Responses attempt 失败",
+                        attemptNumber = attemptNumber,
+                        requestFingerprint =
+                            request.tag(LlmRequestTraceContext::class.java)
+                                ?.requestSummary
+                                ?.requestDigest,
+                        submissionState = submissionStateFor(attemptDiagnosticsSnapshot),
+                        retrySafety =
+                            if (executionState.remoteResponseId != null) {
+                                "RESUME_SAME_RESPONSE"
+                            } else {
+                                "NO_RETRY_SUBMISSION_UNKNOWN"
+                            },
+                        transport = attemptDiagnosticsSnapshot,
+                        providerCallId = executionState.remoteResponseId,
+                        streamingState = streamingState,
+                        failureCode =
+                            attemptDiagnosticsSnapshot?.diagnosticCode
+                                ?: error.javaClass.simpleName,
+                        throwable = error,
+                        terminalState = "FAILED",
+                        completeness = ConversationAuditCompletenessStatus.PARTIAL,
+                    )
+                    if (executionState.isTerminal) {
                         throw error
                     }
-                    error is OpenAIResponsesEventProcessingException -> {
-                        repository.updateStatus(
-                            localExecutionId = providerRequestContext.localExecutionId,
-                            status = ProviderExecutionStatus.FAILED,
-                            lastErrorCode = "RESPONSES_PROTOCOL_ERROR",
-                            lastErrorMessage = error.cause?.message ?: error.message,
-                            completedAt = System.currentTimeMillis(),
-                        )
-                        throw error
-                    }
 
-                    executionState.remoteResponseId != null -> {
-                        if (error is HttpStatusCodeException) {
+                    when {
+                        error is OpenAIResponsesTerminalException -> {
+                            repository.updateStatus(
+                                localExecutionId = providerRequestContext.localExecutionId,
+                                status = ProviderExecutionStatus.FAILED,
+                                lastErrorCode = error.eventType,
+                                lastErrorMessage = error.message,
+                                completedAt = System.currentTimeMillis(),
+                            )
+                            throw error
+                        }
+                        error is OpenAIResponsesEventProcessingException -> {
+                            repository.updateStatus(
+                                localExecutionId = providerRequestContext.localExecutionId,
+                                status = ProviderExecutionStatus.FAILED,
+                                lastErrorCode = "RESPONSES_PROTOCOL_ERROR",
+                                lastErrorMessage = error.cause?.message ?: error.message,
+                                completedAt = System.currentTimeMillis(),
+                            )
+                            throw error
+                        }
+
+                        executionState.remoteResponseId != null -> {
+                            if (error is HttpStatusCodeException) {
+                                when (
+                                    OpenAIResponsesHttpFailurePolicy.classifyResume(
+                                        error.statusCode
+                                    )
+                                ) {
+                                    OpenAIResponsesHttpFailurePolicy.ResumeAction.FAIL -> {
+                                        repository.updateStatus(
+                                            localExecutionId =
+                                                providerRequestContext.localExecutionId,
+                                            status = ProviderExecutionStatus.FAILED,
+                                            lastErrorCode = "HTTP_${error.statusCode}",
+                                            lastErrorMessage = error.message,
+                                            completedAt = System.currentTimeMillis(),
+                                        )
+                                        throw error
+                                    }
+
+                                    OpenAIResponsesHttpFailurePolicy.ResumeAction.EXPIRE -> {
+                                        repository.updateStatus(
+                                            localExecutionId =
+                                                providerRequestContext.localExecutionId,
+                                            status = ProviderExecutionStatus.EXPIRED,
+                                            lastErrorCode = "HTTP_${error.statusCode}",
+                                            lastErrorMessage = error.message,
+                                            completedAt = System.currentTimeMillis(),
+                                        )
+                                        throw error
+                                    }
+
+                                    OpenAIResponsesHttpFailurePolicy.ResumeAction.RETRY_SAME_RESPONSE ->
+                                        Unit
+                                }
+                            }
+                            val interrupted =
+                                if (error is OpenAIResponsesTransportInterruptedException) {
+                                    error
+                                } else {
+                                    OpenAIResponsesTransportInterruptedException(
+                                        responseId = requireNotNull(executionState.remoteResponseId),
+                                        lastAppliedSequence = executionState.lastAppliedSequence,
+                                        cause =
+                                            if (error is IOException) {
+                                                error
+                                            } else {
+                                                IOException(error.message, error)
+                                            },
+                                    )
+                                }
+                            repository.updateStatus(
+                                localExecutionId = providerRequestContext.localExecutionId,
+                                status = ProviderExecutionStatus.DISCONNECTED,
+                                lastErrorCode = "STREAM_INTERRUPTED",
+                                lastErrorMessage = interrupted.cause?.message ?: interrupted.message,
+                            )
+                            retryCount =
+                                handleRetryableError(
+                                    context = context,
+                                    session = session,
+                                    exception = interrupted,
+                                    retryCount = retryCount,
+                                    maxRetries = maxRetries,
+                                    enableRetry = enableRetry,
+                                    onNonFatalError = onNonFatalError,
+                                ) { errorText, retryNumber ->
+                                    "【Responses连接中断，正在续接同一响应（第${retryNumber}次）：$errorText】"
+                                }
+                            recordProviderAttemptAudit(
+                                context = context,
+                                request = request,
+                                providerRequestContext = providerRequestContext,
+                                eventType = "PROVIDER_RETRY_SCHEDULED",
+                                summary = "Responses 将续接同一 response",
+                                attemptNumber = attemptNumber,
+                                requestFingerprint =
+                                    request.tag(LlmRequestTraceContext::class.java)
+                                        ?.requestSummary
+                                        ?.requestDigest,
+                                submissionState = "RESPONSE_BODY_INTERRUPTED",
+                                retrySafety = "RESUME_SAME_RESPONSE",
+                                transport = attemptDiagnosticsSnapshot,
+                                providerCallId = executionState.remoteResponseId,
+                                streamingState = streamingState,
+                                failureCode = "STREAM_INTERRUPTED",
+                                completeness = ConversationAuditCompletenessStatus.PARTIAL,
+                            )
+                            repository.beginResume(providerRequestContext.localExecutionId)
+                        }
+
+                        error is HttpStatusCodeException -> {
                             when (
-                                OpenAIResponsesHttpFailurePolicy.classifyResume(
+                                OpenAIResponsesHttpFailurePolicy.classifySubmission(
                                     error.statusCode
                                 )
                             ) {
-                                OpenAIResponsesHttpFailurePolicy.ResumeAction.FAIL -> {
+                                OpenAIResponsesHttpFailurePolicy.SubmissionAction.RETRY_EXPLICIT_REJECTION -> {
+                                    retryCount =
+                                        handleRetryableError(
+                                            context = context,
+                                            session = session,
+                                            exception = error,
+                                            retryCount = retryCount,
+                                            maxRetries = maxRetries,
+                                            enableRetry = enableRetry,
+                                            onNonFatalError = onNonFatalError,
+                                        ) { errorText, retryNumber ->
+                                            "【Responses提交被明确拒绝，正在进行第${retryNumber}次重试：$errorText】"
+                                        }
+                                    recordProviderAttemptAudit(
+                                        context = context,
+                                        request = request,
+                                        providerRequestContext = providerRequestContext,
+                                        eventType = "PROVIDER_RETRY_SCHEDULED",
+                                        summary = "Responses 收到明确拒绝，按策略重新提交",
+                                        attemptNumber = attemptNumber,
+                                        requestFingerprint =
+                                            request.tag(LlmRequestTraceContext::class.java)
+                                                ?.requestSummary
+                                                ?.requestDigest,
+                                        submissionState = "PROVIDER_REJECTED",
+                                        retrySafety = "EXPLICIT_PROVIDER_REJECTION",
+                                        transport = attemptDiagnosticsSnapshot,
+                                        streamingState = streamingState,
+                                        failureCode = "HTTP_${error.statusCode}",
+                                        completeness = ConversationAuditCompletenessStatus.PARTIAL,
+                                    )
+                                }
+
+                                OpenAIResponsesHttpFailurePolicy.SubmissionAction.FAIL -> {
                                     repository.updateStatus(
                                         localExecutionId =
                                             providerRequestContext.localExecutionId,
@@ -3360,179 +3597,61 @@ open class OpenAIProvider(
                                     throw error
                                 }
 
-                                OpenAIResponsesHttpFailurePolicy.ResumeAction.EXPIRE -> {
+                                OpenAIResponsesHttpFailurePolicy.SubmissionAction.SUBMISSION_UNKNOWN -> {
+                                    val diagnostics =
+                                        transportDiagnostics?.snapshotForHttpStatus(error.statusCode)
                                     repository.updateStatus(
                                         localExecutionId =
                                             providerRequestContext.localExecutionId,
-                                        status = ProviderExecutionStatus.EXPIRED,
-                                        lastErrorCode = "HTTP_${error.statusCode}",
-                                        lastErrorMessage = error.message,
-                                        completedAt = System.currentTimeMillis(),
+                                        status = ProviderExecutionStatus.SUBMISSION_UNKNOWN,
+                                        lastErrorCode = "HTTP_${error.statusCode}_SUBMISSION_UNKNOWN",
+                                        lastErrorMessage =
+                                            appendTransportDiagnostics(error.message, diagnostics),
                                     )
-                                    throw error
+                                    throw OpenAIResponsesSubmissionUnknownException(
+                                        localExecutionId =
+                                            providerRequestContext.localExecutionId,
+                                        cause =
+                                            if (error is IOException) {
+                                                error
+                                            } else {
+                                                IOException(error.message, error)
+                                            },
+                                        transportDiagnostics = diagnostics,
+                                    )
                                 }
-
-                                OpenAIResponsesHttpFailurePolicy.ResumeAction.RETRY_SAME_RESPONSE ->
-                                    Unit
                             }
                         }
-                        val interrupted =
-                            if (error is OpenAIResponsesTransportInterruptedException) {
-                                error
-                            } else {
-                                OpenAIResponsesTransportInterruptedException(
-                                    responseId = requireNotNull(executionState.remoteResponseId),
-                                    lastAppliedSequence = executionState.lastAppliedSequence,
-                                    cause =
-                                        if (error is IOException) {
-                                            error
-                                        } else {
-                                            IOException(error.message, error)
-                                        },
-                                )
-                            }
-                        repository.updateStatus(
-                            localExecutionId = providerRequestContext.localExecutionId,
-                            status = ProviderExecutionStatus.DISCONNECTED,
-                            lastErrorCode = "STREAM_INTERRUPTED",
-                            lastErrorMessage = interrupted.cause?.message ?: interrupted.message,
-                        )
-                        retryCount =
-                            handleRetryableError(
-                                context = context,
-                                session = session,
-                                exception = interrupted,
-                                retryCount = retryCount,
-                                maxRetries = maxRetries,
-                                enableRetry = enableRetry,
-                                onNonFatalError = onNonFatalError,
-                            ) { errorText, retryNumber ->
-                                "【Responses连接中断，正在续接同一响应（第${retryNumber}次）：$errorText】"
-                            }
-                        recordProviderAttemptAudit(
-                            context = context,
-                            request = request,
-                            providerRequestContext = providerRequestContext,
-                            eventType = "PROVIDER_RETRY_SCHEDULED",
-                            summary = "Responses 将续接同一 response",
-                            attemptNumber = attemptNumber,
-                            requestFingerprint =
-                                request.tag(LlmRequestTraceContext::class.java)
-                                    ?.requestSummary
-                                    ?.requestDigest,
-                            submissionState = "RESPONSE_BODY_INTERRUPTED",
-                            retrySafety = "RESUME_SAME_RESPONSE",
-                            transport = attemptDiagnosticsSnapshot,
-                            providerCallId = executionState.remoteResponseId,
-                            streamingState = streamingState,
-                            failureCode = "STREAM_INTERRUPTED",
-                            completeness = ConversationAuditCompletenessStatus.PARTIAL,
-                        )
-                        repository.beginResume(providerRequestContext.localExecutionId)
-                    }
 
-                    error is HttpStatusCodeException -> {
-                        when (
-                            OpenAIResponsesHttpFailurePolicy.classifySubmission(
-                                error.statusCode
+                        else -> {
+                            val ioError =
+                                if (error is IOException) {
+                                    error
+                                } else {
+                                    IOException(error.message, error)
+                                }
+                            val diagnostics = transportDiagnostics?.snapshot(ioError)
+                            repository.updateStatus(
+                                localExecutionId = providerRequestContext.localExecutionId,
+                                status = ProviderExecutionStatus.SUBMISSION_UNKNOWN,
+                                lastErrorCode = "SUBMISSION_UNKNOWN",
+                                lastErrorMessage =
+                                    appendTransportDiagnostics(ioError.message, diagnostics),
                             )
-                        ) {
-                            OpenAIResponsesHttpFailurePolicy.SubmissionAction.RETRY_EXPLICIT_REJECTION -> {
-                                retryCount =
-                                    handleRetryableError(
-                                        context = context,
-                                        session = session,
-                                        exception = error,
-                                        retryCount = retryCount,
-                                        maxRetries = maxRetries,
-                                        enableRetry = enableRetry,
-                                        onNonFatalError = onNonFatalError,
-                                    ) { errorText, retryNumber ->
-                                        "【Responses提交被明确拒绝，正在进行第${retryNumber}次重试：$errorText】"
-                                    }
-                                recordProviderAttemptAudit(
-                                    context = context,
-                                    request = request,
-                                    providerRequestContext = providerRequestContext,
-                                    eventType = "PROVIDER_RETRY_SCHEDULED",
-                                    summary = "Responses 收到明确拒绝，按策略重新提交",
-                                    attemptNumber = attemptNumber,
-                                    requestFingerprint =
-                                        request.tag(LlmRequestTraceContext::class.java)
-                                            ?.requestSummary
-                                            ?.requestDigest,
-                                    submissionState = "PROVIDER_REJECTED",
-                                    retrySafety = "EXPLICIT_PROVIDER_REJECTION",
-                                    transport = attemptDiagnosticsSnapshot,
-                                    streamingState = streamingState,
-                                    failureCode = "HTTP_${error.statusCode}",
-                                    completeness = ConversationAuditCompletenessStatus.PARTIAL,
-                                )
-                            }
-
-                            OpenAIResponsesHttpFailurePolicy.SubmissionAction.FAIL -> {
-                                repository.updateStatus(
-                                    localExecutionId =
-                                        providerRequestContext.localExecutionId,
-                                    status = ProviderExecutionStatus.FAILED,
-                                    lastErrorCode = "HTTP_${error.statusCode}",
-                                    lastErrorMessage = error.message,
-                                    completedAt = System.currentTimeMillis(),
-                                )
-                                throw error
-                            }
-
-                            OpenAIResponsesHttpFailurePolicy.SubmissionAction.SUBMISSION_UNKNOWN -> {
-                                val diagnostics =
-                                    transportDiagnostics?.snapshotForHttpStatus(error.statusCode)
-                                repository.updateStatus(
-                                    localExecutionId =
-                                        providerRequestContext.localExecutionId,
-                                    status = ProviderExecutionStatus.SUBMISSION_UNKNOWN,
-                                    lastErrorCode = "HTTP_${error.statusCode}_SUBMISSION_UNKNOWN",
-                                    lastErrorMessage =
-                                        appendTransportDiagnostics(error.message, diagnostics),
-                                )
-                                throw OpenAIResponsesSubmissionUnknownException(
-                                    localExecutionId =
-                                        providerRequestContext.localExecutionId,
-                                    cause =
-                                        if (error is IOException) {
-                                            error
-                                        } else {
-                                            IOException(error.message, error)
-                                        },
-                                    transportDiagnostics = diagnostics,
-                                )
-                            }
+                            throw OpenAIResponsesSubmissionUnknownException(
+                                localExecutionId = providerRequestContext.localExecutionId,
+                                cause = ioError,
+                                transportDiagnostics = diagnostics,
+                            )
                         }
                     }
-
-                    else -> {
-                        val ioError =
-                            if (error is IOException) {
-                                error
-                            } else {
-                                IOException(error.message, error)
-                            }
-                        val diagnostics = transportDiagnostics?.snapshot(ioError)
-                        repository.updateStatus(
-                            localExecutionId = providerRequestContext.localExecutionId,
-                            status = ProviderExecutionStatus.SUBMISSION_UNKNOWN,
-                            lastErrorCode = "SUBMISSION_UNKNOWN",
-                            lastErrorMessage =
-                                appendTransportDiagnostics(ioError.message, diagnostics),
-                        )
-                        throw OpenAIResponsesSubmissionUnknownException(
-                            localExecutionId = providerRequestContext.localExecutionId,
-                            cause = ioError,
-                            transportDiagnostics = diagnostics,
-                        )
-                    }
+                } finally {
+                    streamSessionGate.clearCall(session, call)
                 }
-            } finally {
-                streamSessionGate.clearCall(session, call)
             }
+        } finally {
+            // 覆盖成功、断流重试耗尽、事务失败/unknown、主动取消和异常退出。
+            persistenceSession.close()
         }
     }
 
@@ -3560,7 +3679,15 @@ open class OpenAIProvider(
         }
 
         try {
-            cancelResponsesExecution(responseId)
+            if (!cancelResponsesExecution(responseId)) {
+                repository.updateStatus(
+                    localExecutionId = executionState.localExecutionId,
+                    status = ProviderExecutionStatus.CANCELLING,
+                    lastErrorCode = "REMOTE_CANCEL_UNCONFIRMED",
+                    lastErrorMessage = "Remote cancellation accepted without a cancelled receipt",
+                )
+                return
+            }
             repository.updateStatus(
                 localExecutionId = executionState.localExecutionId,
                 status = ProviderExecutionStatus.CANCELLED,
@@ -3600,6 +3727,9 @@ open class OpenAIProvider(
             val session = streamSessionGate.begin()
             try {
             latestProviderUsageSnapshot = null
+            usageObservation.clear()
+            // 保留本地历史计算缓存，但请求未编译/失败时不能沿用上一请求的真实输入计数。
+            tokenCacheManager.updateActualTokens(0, 0)
             // 重置输出token计数（输入token由TokenCacheManager管理）
             tokenCacheManager.addOutputTokens(-tokenCacheManager.outputTokenCount)
             onTokensUpdated(
@@ -4114,7 +4244,7 @@ open class OpenAIProvider(
                         throw chatFailure
                     }
 
-                    val willRetry = enableRetry && retryCount < maxRetries
+                    val willRetry = enableRetry && retryCount < LlmRetryPolicy.connectionRetryLimit(e, maxRetries)
                     if (!willRetry) {
                         recordProviderAttemptAudit(
                             context = context,
@@ -4135,6 +4265,11 @@ open class OpenAIProvider(
                             streamingState = attemptStreamingState,
                             completeness = ConversationAuditCompletenessStatus.PARTIAL,
                         )
+                        if (e is javax.net.ssl.SSLHandshakeException || e is javax.net.ssl.SSLPeerUnverifiedException) {
+                            throw wrapChatTransportFailure(
+                                IOException(context.getString(R.string.openai_error_tls_connection_failed, retryCount), e),
+                                providerRequestContext, attemptDiagnostics)
+                        }
                         throw chatFailure
                     }
                     recordProviderAttemptAudit(

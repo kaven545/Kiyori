@@ -27,6 +27,8 @@ data class ChatHistory(
     val providerCacheWriteTokens: Long = 0L,
     val providerOutputTokens: Long = 0L,
     val providerReasoningTokens: Long = 0L,
+    val providerReasoningMetricRequestCount: Int = 0,
+    val providerCacheWriteMetricRequestCount: Int = 0,
     val group: String? = null,
     val displayOrder: Long = 0L,
     val workspace: String? = null,

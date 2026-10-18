@@ -26,10 +26,16 @@ class OpenAIResponsesResumeUrlTest {
                 OpenAIResponsesResumeUrl.build(
                     responsesEndpoint = "https://api.openai.com/v1/responses",
                     responseId = "resp_123",
-                    startingAfter = 0L,
+                    startingAfter = -1L,
                 )
             }.exceptionOrNull()
 
         assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun build_preservesARealCommittedZeroCursor() {
+        val url = OpenAIResponsesResumeUrl.build("https://api.openai.com/v1/responses", "resp_zero", 0L)
+        assertEquals("0", url.queryParameter("starting_after"))
     }
 }

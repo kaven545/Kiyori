@@ -38,6 +38,21 @@ pub fn compile_responses_request(
     )?)
 }
 
+/// 工作线程规划 UTF-16 分块；返回偏移 JSON，不创建文档、文件授权或数据库。
+pub fn plan_memory_document(client_protocol_version: u32, text: String) -> anyhow::Result<String> {
+    kiyori_core::verify_protocol(client_protocol_version)?;
+    kiyori_core::memory::plan_document_json(&text).map_err(|code| anyhow::anyhow!(code))
+}
+
+/// 输入仅为宿主已限定范围的数字快照；图关系不授予跨空间读取能力。
+pub fn project_memory_graph(
+    client_protocol_version: u32,
+    snapshot_json: String,
+) -> anyhow::Result<String> {
+    kiyori_core::verify_protocol(client_protocol_version)?;
+    kiyori_core::memory::graph_projection_json(&snapshot_json).map_err(|code| anyhow::anyhow!(code))
+}
+
 pub enum ModelProviderContract {
     OpenAi,
     Compatible,

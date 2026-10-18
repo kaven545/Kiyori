@@ -179,6 +179,8 @@ fun ConversationAuditExportSnapshot.toOperitArchivedChat(
             providerCacheWriteTokens = chat.providerCacheWriteTokens,
             providerOutputTokens = chat.providerOutputTokens,
             providerReasoningTokens = chat.providerReasoningTokens,
+            providerReasoningMetricRequestCount = chat.providerReasoningMetricRequestCount,
+            providerCacheWriteMetricRequestCount = chat.providerCacheWriteMetricRequestCount,
             group = chat.group,
             displayOrder = chat.displayOrder,
             workspace = chat.workspace,

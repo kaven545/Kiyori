@@ -164,11 +164,13 @@ class GeminiProvider(
 
     @Volatile
     private var latestProviderUsageSnapshot: ProviderUsageSnapshot? = null
+    private var usageMetadataObservation = JSONObject()
 
     @Synchronized
     override fun consumeLatestProviderUsageSnapshot(): ProviderUsageSnapshot? {
         val snapshot = latestProviderUsageSnapshot
         latestProviderUsageSnapshot = null
+        usageMetadataObservation = JSONObject()
         return snapshot
     }
 
@@ -194,6 +196,7 @@ class GeminiProvider(
     override fun resetTokenCounts() {
         tokenCacheManager.resetTokenCounts()
         latestProviderUsageSnapshot = null
+        usageMetadataObservation = JSONObject()
     }
 
     override suspend fun calculateInputTokens(
@@ -1122,6 +1125,8 @@ class GeminiProvider(
         val session = streamSessionGate.begin()
         try {
         latestProviderUsageSnapshot = null
+        usageMetadataObservation = JSONObject()
+        tokenCacheManager.updateActualTokens(0, 0)
         val requestId = System.currentTimeMillis().toString()
         // 重置输出token计数（保留输入历史缓存）
         tokenCacheManager.addOutputTokens(-tokenCacheManager.outputTokenCount)
@@ -1591,35 +1596,27 @@ class GeminiProvider(
         json: JSONObject,
         onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
     ) {
-    // 提取实际的token使用数据
-    GeminiUsagePayloadAdapter.parse(json.optJSONObject("usageMetadata"))?.let { parsed ->
-        val previous = latestProviderUsageSnapshot
-        val totalInputTokens =
-            parsed.totalInputTokens?.toLong()
-                ?: previous?.totalInputTokens
-                ?: 0L
-        val cachedInputTokens =
-            parsed.cachedInputTokens?.toLong()
-                ?: previous?.cacheReadTokens
-                ?: 0L
+    val update = json.optJSONObject("usageMetadata") ?: return
+    // Gemini 的 candidates 是可见输出，thoughts 是独立细分；分块累计字段先合并，
+    // 否则后来的 candidates 会覆盖先前 thoughts，或先到的缓存会被零输入裁掉。
+    for (key in listOf("promptTokenCount", "cachedContentTokenCount", "candidatesTokenCount", "thoughtsTokenCount")) {
+        if (ProviderUsageNumbers.present(update, key)) usageMetadataObservation.put(key, update.get(key))
+    }
+    GeminiUsagePayloadAdapter.parse(usageMetadataObservation)?.let { parsed ->
+        // 观测已保留缺失字段；此处 null 是未报告或无效，不能再用旧投影回填。
+        val totalInputTokens = parsed.totalInputTokens?.toLong() ?: 0L
+        val cachedInputTokens = parsed.cachedInputTokens?.toLong() ?: 0L
         // 流式尾块可能只更新总输入；必须用同一快照重新分桶，不能沿用旧未缓存输入。
         val boundedCacheReadTokens = cachedInputTokens.coerceAtMost(totalInputTokens)
         val uncachedInputTokens = (totalInputTokens - boundedCacheReadTokens).coerceAtLeast(0L)
-        val outputTokens =
-            parsed.outputTokens?.toLong()
-                ?: previous?.outputTokens
-                ?: 0L
-        val reasoningTokens =
-            parsed.reasoningTokens?.toLong()
-                ?: previous?.reasoningTokens
-                ?: 0L
+        val outputTokens = parsed.outputTokens?.toLong() ?: 0L
+        val reasoningTokens = parsed.reasoningTokens?.toLong() ?: 0L
         val cacheMetricState =
             when {
-                cachedInputTokens > totalInputTokens || parsed.cacheMetricState == ProviderCacheMetricState.INVALID ||
-                    previous?.cacheMetricState == ProviderCacheMetricState.INVALID ->
+                (parsed.totalInputTokens != null && cachedInputTokens > totalInputTokens) ||
+                    parsed.cacheMetricState == ProviderCacheMetricState.INVALID ->
                     ProviderCacheMetricState.INVALID
-                parsed.cacheMetricState == ProviderCacheMetricState.REPORTED ||
-                    previous?.cacheMetricState == ProviderCacheMetricState.REPORTED ->
+                parsed.cacheMetricState == ProviderCacheMetricState.REPORTED ->
                     ProviderCacheMetricState.REPORTED
                 else -> ProviderCacheMetricState.NOT_REPORTED
             }
@@ -1635,17 +1632,16 @@ class GeminiProvider(
                 reasoningTokens = reasoningTokens,
                 cacheMetricState = cacheMetricState,
                 source = ProviderUsageSource.PROVIDER,
-                inputTokensReported = parsed.totalInputTokens != null || previous?.inputTokensReported == true,
-                outputTokensReported = parsed.outputTokens != null || previous?.outputTokensReported == true,
-                reasoningTokensReported = parsed.reasoningTokens != null || previous?.reasoningTokensReported == true,
+                inputTokensReported = parsed.totalInputTokens != null,
+                outputTokensReported = parsed.outputTokens != null,
+                reasoningTokensReported = parsed.reasoningTokens != null,
             )
         latestProviderUsageSnapshot = snapshot
 
+        val reportedCacheRead = if (cacheMetricState == ProviderCacheMetricState.REPORTED) boundedCacheReadTokens else 0L
         tokenCacheManager.updateActualTokens(
-            actualInput =
-                uncachedInputTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            cachedInput =
-                boundedCacheReadTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            actualInput = (totalInputTokens - reportedCacheRead).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            cachedInput = reportedCacheRead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         )
         parsed.outputTokens?.let {
             tokenCacheManager.setOutputTokens(it)
@@ -1660,7 +1656,7 @@ class GeminiProvider(
 
         onTokensUpdated(
             snapshot.totalInputTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            snapshot.cacheReadTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            reportedCacheRead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             tokenCacheManager.outputTokenCount
         )
     }
@@ -1884,8 +1880,10 @@ class GeminiProvider(
                     }
 
                     // 估算token
-                    val tokens = ChatUtils.estimateTokenCount(text)
-                    tokenCacheManager.addOutputTokens(tokens)
+                    if (latestProviderUsageSnapshot?.outputTokensReported != true) {
+                        val tokens = ChatUtils.estimateTokenCount(text)
+                        tokenCacheManager.addOutputTokens(tokens)
+                    }
                     onTokensUpdated(
                             tokenCacheManager.totalInputTokenCount,
                             tokenCacheManager.cachedInputTokenCount,

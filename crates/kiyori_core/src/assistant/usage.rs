@@ -125,15 +125,32 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
     } else {
         0
     };
+    // 与 Kotlin 协议适配器一致：按输入总数选择对应 details，避免另一套空桶遮挡缓存。
+    let (primary_details, secondary_details) = if input == "input_tokens" {
+        ("input_tokens_details", "prompt_tokens_details")
+    } else {
+        ("prompt_tokens_details", "input_tokens_details")
+    };
     let details = usage
-        .get("prompt_tokens_details")
+        .get(primary_details)
         .filter(|v| v.is_object())
-        .or_else(|| usage.get("input_tokens_details").filter(|v| v.is_object()))
+        .or_else(|| usage.get(secondary_details).filter(|v| v.is_object()))
         .unwrap_or(&Value::Null);
+    let alternate_details = usage.get(secondary_details).unwrap_or(&Value::Null);
+    let read_details = if present(details, "cached_tokens") {
+        details
+    } else {
+        alternate_details
+    };
+    let write_details = if present(details, "cache_write_tokens") {
+        details
+    } else {
+        alternate_details
+    };
     let cached = if present(usage, "prompt_cache_hit_tokens") {
         hit
-    } else if present(details, "cached_tokens") {
-        count(details, "cached_tokens")
+    } else if present(read_details, "cached_tokens") {
+        count(read_details, "cached_tokens")
     } else if present(usage, "cached_tokens") {
         count(usage, "cached_tokens")
     } else {
@@ -141,18 +158,16 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
     };
     let has_cache = present(usage, "prompt_cache_hit_tokens")
         || present(usage, "cached_tokens")
-        || present(details, "cached_tokens");
-    let has_write = present(details, "cache_write_tokens");
+        || present(read_details, "cached_tokens");
+    let has_write = present(write_details, "cache_write_tokens");
     let write = if has_write {
-        count(details, "cache_write_tokens")
+        count(write_details, "cache_write_tokens")
     } else {
         Some(0)
     };
     let bounded_cached = cached.unwrap_or(0).min(total);
     let bounded_write = write.unwrap_or(0).min(total - bounded_cached);
-    let cache_metric_state = if !has_cache && !has_write {
-        CacheMetricState::NotReported
-    } else if (present(usage, "prompt_cache_miss_tokens")
+    let cache_metric_state = if (present(usage, "prompt_cache_miss_tokens")
         && hit.zip(miss).map(|(h, m)| h as u64 + m as u64) != Some(total as u64))
         || cached.is_none()
         || cached.is_some_and(|v| v > total)
@@ -162,18 +177,23 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
             .is_none_or(|(h, w)| h as u64 + w as u64 > total as u64)
     {
         CacheMetricState::Invalid
+    } else if !has_cache {
+        CacheMetricState::NotReported
     } else {
         CacheMetricState::Reported
     };
-    let reasoning = usage
-        .get("completion_tokens_details")
-        .and_then(|v| count(v, "reasoning_tokens"))
-        .or_else(|| {
-            usage
-                .get("output_tokens_details")
-                .and_then(|v| count(v, "reasoning_tokens"))
-        })
-        .filter(|v| *v <= output_tokens);
+    let (primary_output, alternate_output) = if output == "output_tokens" {
+        ("output_tokens_details", "completion_tokens_details")
+    } else {
+        ("completion_tokens_details", "output_tokens_details")
+    };
+    let primary_output = usage.get(primary_output).unwrap_or(&Value::Null);
+    let output_details = if present(primary_output, "reasoning_tokens") {
+        primary_output
+    } else {
+        usage.get(alternate_output).unwrap_or(&Value::Null)
+    };
+    let reasoning = count(output_details, "reasoning_tokens").filter(|v| *v <= output_tokens);
     Some(UsageCounts {
         total_input_tokens: total,
         actual_input_tokens: total - bounded_cached - bounded_write,
@@ -184,7 +204,7 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
         cache_metric_state,
         output_tokens_reported: present(usage, output),
         reasoning_tokens_reported: reasoning.is_some(),
-        cache_write_tokens_reported: has_write && cache_metric_state == CacheMetricState::Reported,
+        cache_write_tokens_reported: has_write && cache_metric_state != CacheMetricState::Invalid,
     })
 }
 
@@ -192,6 +212,20 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn empty_primary_details_does_not_hide_reported_read_and_write() {
+        let usage = parse_usage(&json!({"input_tokens":100,"input_tokens_details":{},
+            "prompt_tokens_details":{"cached_tokens":60,"cache_write_tokens":20},"output_tokens":5})).unwrap();
+        assert_eq!(usage.cached_input_tokens, 60);
+        assert_eq!(usage.cache_write_tokens, 20);
+        assert_eq!(usage.actual_input_tokens, 20);
+        assert_eq!(usage.cache_metric_state, CacheMetricState::Reported);
+        let write_only = parse_usage(&json!({"input_tokens":100,
+            "input_tokens_details":{"cache_write_tokens":20},"output_tokens":5}))
+        .unwrap();
+        assert_eq!(write_only.cache_metric_state, CacheMetricState::NotReported);
+    }
 
     #[test]
     fn exact_decimal_never_rounds_fraction_or_overflow_into_tokens() {
@@ -230,6 +264,16 @@ mod tests {
         assert_eq!(usage.cache_metric_state, CacheMetricState::NotReported);
         assert!(!usage.output_tokens_reported);
         assert_eq!(usage.output_tokens, 0);
+    }
+
+    #[test]
+    fn responses_details_are_not_hidden_by_empty_chat_details() {
+        let usage = parse_usage(&json!({"input_tokens":9122,"output_tokens":5,
+            "prompt_tokens_details":{},"input_tokens_details":{"cached_tokens":8960}}))
+        .unwrap();
+        assert_eq!(usage.cached_input_tokens, 8960);
+        assert_eq!(usage.actual_input_tokens, 162);
+        assert_eq!(usage.cache_metric_state, CacheMetricState::Reported);
     }
 
     #[test]

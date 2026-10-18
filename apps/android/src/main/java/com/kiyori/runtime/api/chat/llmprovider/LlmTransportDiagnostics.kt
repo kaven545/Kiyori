@@ -90,8 +90,10 @@ internal class LlmRequestTraceState {
         stage = LlmTransportStage.DNS_LOOKUP
     }
 
-    fun markConnecting() {
+    fun markConnecting(actualProxyType: String? = null, actualAddressFamily: String? = null) {
         connectStarted = true
+        proxyType = actualProxyType
+        addressFamily = actualAddressFamily
         stage = LlmTransportStage.CONNECTING
     }
 
@@ -111,7 +113,7 @@ internal class LlmRequestTraceState {
 
     fun markConnectionFailed() {
         connectionFailed = true
-        stage = LlmTransportStage.FAILED
+        // 保留失败发生的阶段，否则握手失败会失去代理事实与明确未提交的证据。
     }
 
     fun markConnectionAcquired(
@@ -189,6 +191,8 @@ internal class LlmRequestTraceState {
                     "LLM_TRANSPORT_COMPLETED"
                 failure == null && !connectionFailed ->
                     "LLM_TRANSPORT_IN_PROGRESS"
+                connectionFailed && stage == LlmTransportStage.TLS_HANDSHAKE ->
+                    "LLM_TRANSPORT_TLS_HANDSHAKE_FAILED"
                 connectionFailed ->
                     "LLM_TRANSPORT_CONNECT_FAILED"
                 responseBodyStarted ->

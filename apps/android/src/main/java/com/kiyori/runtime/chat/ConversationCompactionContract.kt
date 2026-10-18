@@ -163,6 +163,7 @@ object ConversationCompactionContract {
         messages: List<ChatMessage>,
         routeIdentity: ConversationCompactionRouteIdentity,
         afterAnchorTimestampOverride: Long? = null,
+        preserveLatestTurn: Boolean = false,
     ): ConversationCompactionPlanResult {
         if (messages.isEmpty()) {
             return rejected(
@@ -185,7 +186,11 @@ object ConversationCompactionContract {
             return rejected(ConversationCompactionRejection.TOOL_HISTORY_INVALID, detail)
         }
 
-        val boundaryIndex = messages.indexOfLast { it.sender == "ai" }
+        val lastAssistantIndex = messages.indexOfLast { it.sender == "ai" }
+        val latestUserIndex = messages.take(lastAssistantIndex.coerceAtLeast(0)).indexOfLast { it.sender == "user" }
+        val earlierAssistantIndex = messages.take(latestUserIndex.coerceAtLeast(0)).indexOfLast { it.sender == "ai" }
+        // 自动压缩有多轮可选时保留最近的完整问答原文；单轮仍可压缩，避免永远越不过阈值。
+        val boundaryIndex = if (preserveLatestTurn && earlierAssistantIndex >= 0) earlierAssistantIndex else lastAssistantIndex
         if (boundaryIndex < 0) {
             return rejected(
                 ConversationCompactionRejection.NO_COMPLETED_ASSISTANT_TURN,

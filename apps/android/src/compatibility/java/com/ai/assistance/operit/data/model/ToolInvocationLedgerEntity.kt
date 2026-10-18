@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.data.model
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 
@@ -36,6 +37,10 @@ data class ToolInvocationLedgerEntity(
     val updatedAt: Long,
     val startedAt: Long? = null,
     val completedAt: Long? = null,
+    @ColumnInfo(defaultValue = "''") val operationId: String = "",
+    @ColumnInfo(defaultValue = "''") val resourceIdentity: String = "",
+    @ColumnInfo(defaultValue = "''") val authorizationGeneration: String = "",
+    @ColumnInfo(defaultValue = "0") val executionAttempt: Long = 0,
 ) {
     init {
         require(provider.isNotBlank()) { "provider must not be blank" }
@@ -48,6 +53,7 @@ data class ToolInvocationLedgerEntity(
             "argumentsSha256 must be lowercase SHA-256"
         }
         require(status.isNotBlank()) { "status must not be blank" }
+        require(executionAttempt >= 0) { "executionAttempt must not be negative" }
         require(createdAt > 0L) { "createdAt must be positive" }
         require(updatedAt >= createdAt) { "updatedAt cannot precede createdAt" }
         require(startedAt == null || startedAt >= createdAt) { "startedAt cannot precede createdAt" }
@@ -63,7 +69,12 @@ data class ToolInvocationLedgerEntity(
 
 enum class ToolInvocationStatus {
     PENDING,
+    APPROVED,
     RUNNING,
+    CANCELLING,
     COMPLETED,
     FAILED,
+    DENIED,
+    CANCELLED,
+    UNKNOWN,
 }

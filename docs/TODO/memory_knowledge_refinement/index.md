@@ -4,6 +4,70 @@ status: verification_pending
 
 # 记忆与知识库重构
 
+## 2026-10-18 内置原生插件与 Rust 共享算法
+
+起点 `main / a75ebf2cc604f3e178296f1986718dd70076579c`；已有模型用量、播放器、
+番剧、网络代理与 Rust 工具协调等未提交改动。用户明确选择内置原生能力插件，授权本轮
+完成后将全部已审阅改动提交推送。实现及本地回归已完成，现场保持 `verification_pending`。
+
+- 目标：记忆库退出 AI 抽屉独立列表，保留工具箱「AI 助手」入口；由同一个原生插件声明
+  导航、原有十二个 AI 工具和首帧后自动保存任务，保持完整原生页面、空间、权限和备份。
+- 非目标：不创建 ToolPkg 安装/卸载开关，不更换 ObjectBox 或 schema，不迁移数据文件，
+  不接管 `user.md`，不建设第二个 Flutter 业务库，不安装或操作设备。
+- 源码调查：`ScreenRouteRegistry` / `AppRouteCatalog` / `ToolboxCatalog` 负责路由投影；
+  `ToolRegistration`、`MemoryQueryToolExecutor`、`MemoryLibrary`、`MemoryAutoSaveScheduler`
+  分别负责工具装配、角色范围、提取和后台候选；`MemoryRepository` 及 ObjectBox 负责唯一事实；
+  `MemoryViewModel`、Provider、备份和网页选择器继续消费同一仓储。
+- 方案：复用 `PluginRegistry` 扩展原生能力合同，入口声明不触发安装或后台 IO；宿主阶段
+  分别装配导航、工具与 Application scope。Rust 接管 UTF-16 文档分块规划、图扩展种子选择
+  与冻结分数传播；Android JNI 与 Dart 异步 FFI 共用核心，不传实体、密钥或授权。
+- 取舍：替换数据库会把插件边界问题变成无必要的旧库迁移风险；完整页面改为脚本 DSL 会
+  重写已有目录、日记草稿和文档阅读交互。保留这些 owner，将纯计算从平台中抽离。
+- 修复范围：图扩展受遍历顺序影响、关系范围判断的线性扫描、并发同名写入、通用保存旧快照
+  覆盖、旧快照续写已归档日记，以及检索等待期间变化条目的旧范围发布。
+- 阶段：调查、设计、实现、Rust/JNI/ObjectBox/路由回归已完成；最终串行 Debug APK 与
+  全部候选树审计、提交、新鲜克隆、推送和远端 ref 按下方实际证据收口。
+- 风险：原生库缺失或跨语言输入错误明确失败；同名失败保留原 UUID；不吞错误或使用旧算法
+  回退。图分数修正可能改变历史排序，固定种子和 ID 同分顺序提供可复核结果。
+- 回滚：以新修复/撤销提交恢复本轮代码，数据库格式、实体 UID、备份、目录与产品版本不变；
+  新数据仍是原结构，不需要逆迁移。此前未提交内容按各自领域审阅，不混入私密运行产物。
+- 验收：Rust 纯算法、真实 JNI 大整数/UTF-16、ObjectBox 并发与旧数据/备份、插件工具与导航、
+  文档/架构/候选树检查及实际 APK。真机 Back、大字体、IME、旧设备库、真实嵌入供应商、
+  大库性能和远端 CI 不以本地构建替代。
+
+### 本轮验证证据
+
+2026-10-18 本地验证：
+
+- `cargo test --locked -p kiyori_core -p kiyori_search`：核心 80 项、搜索 16 项通过；
+  `cargo check --locked -p kiyori_ffi` 通过。FRB 生成 Dart 异步记忆入口，与 Android JNI 共用核心；
+  `flutter analyze --no-pub packages/kiyori_bridge` 无问题。
+- 定向 `*Memory*Test` / `*Toolbox*Test`：114 项、19 个套件通过，覆盖真实 JNI 的 UTF-16
+  边界与大整数 ID、导航/十二工具、ObjectBox 并发创建、旧快照及日记归档冲突。
+- `:app:testDebugUnitTest :buildSrc:test`：全量 JVM 4489 项、709 个套件，0 失败、9 跳过；
+  buildSrc 20 项、5 个套件通过。首轮发现旧协议断言、番剧测试宿主和全量测试 512 MB 堆耗尽；
+  已保留旧 OpenAI 配置语义、修正宿主注入并以 3 GB 堆复跑通过。同等预算写入正式 Test 配置，
+  不依赖本地临时 init script 才能复现。跳过的可选现场/真实供应商测试不算通过证据。
+- 两个独立 Java fixture 使用真实 JNI 与 `-Xcheck:jni` 通过，包含 memory 及既有 Responses。
+- `ci/test` Python 全量 476 项通过、2 跳过；Web `typecheck` 与生产 `build` 通过。
+- 文档检查 576 文件、0 问题；架构边界和正式准备检查通过。全部交付文件审计排除密钥、
+  私密配置、工作记录与运行产物；离线 geodata 依 NOTICE 的固定摘要和许可证核对，
+  101 字节 ONNX 测试输入保留；ObjectBox 模型与起点逐项一致，terminal gitlink 不变。
+- 既有未提交 Rust 工具协调、用量覆盖、模型参数、播放器、番剧与网络代理工作一并纳入回归；
+  Room 24→26 为这些既有工作所需，记忆插件不变更 ObjectBox schema。跨层装配归回 data /
+  integration，精确架构快照同步，未扩大依赖豁免。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain` 通过；格式收口后再次构建
+  确认 Rust 产物与最终源码一致。原生 APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，
+  594833057 字节，SHA-256 `78c734acf09ee5dc6fe04b2c4f79e7e10bdca88c9b07aec6e4c85b7315b8a684`。
+  正式 APK 审计通过：`com.kiyori` / `0.1.0` / `1`、ARM64、71 个 native 库的 ELF 16 KB、
+  ZIP 16 KB、唯一 C++ runtime 及动态符号闭合、搜索/Responses/记忆 JNI 与 DEX、辅助 APK
+  内容/签名一致。签名锚点来自本机独立发布公钥证书，摘要
+  `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e`；
+  首次误用默认 Debug 证书时审计明确拒绝，核实本机 Debug 复用发布签名配置后再独立核验通过。
+- 候选提交须完成新鲜克隆及远端 ref 核对后交付；具体提交与远端结果由交付记录保存。
+  设备安装、旧设备数据库、Back/IME/TalkBack、大库性能、真实嵌入/自动提取和远端 CI 未验收，
+  保持 `verification_pending`。
+
 ## 2026-09-15 日记内容类型引入轮
 
 起点 `main / bb1bcfb5d`，工作区带上一轮遗留的日记分段草稿；用户授权实现、构建、提交推送。

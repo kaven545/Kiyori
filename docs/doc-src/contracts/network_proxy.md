@@ -18,7 +18,9 @@
 - 导入边界明确分类单文档 UTF-8 Clash/Mihomo YAML mapping、逐行 URI 节点列表，以及标准或 URL-safe Base64 编码的 URI 列表。URI 当前转换 VLESS、Hysteria2/Hy2、Trojan 和无插件 Shadowsocks；未知协议或字段计入“不支持”，无效凭据、端口与编码计入“拒绝”，零可用节点不保存。摘要保存输入格式、可用、隔离、拒绝和不支持数量。
 - VLESS 仅保留可验证的 TCP、WebSocket、gRPC、TLS 与 Reality 字段；Hysteria2 保留 SNI、证书跳过、证书指纹、Salamander 混淆和端口跳跃。未知字段不静默丢弃。YAML 继续拒绝重复键、无有效出站和非法 provider。
 - 订阅 URL、清洗后的 YAML 和控制器密钥由 Android Keystore 加密，保存在 no-backup 私有目录。
-- 内嵌核心只监听随机 loopback mixed-port，不启用 TUN、LAN 入站或订阅 Controller。依赖外部 GeoSite/GeoIP/ASN 或远程 rule-provider 的规则被明确计数排除，校验不在代理启动前下载数据库。
+- 内嵌核心只监听随机 loopback mixed-port，不启用 TUN、LAN 入站或订阅 Controller。GeoIP/GeoSite 使用随 APK 固定的离线数据，保留相应订阅、自定义和逻辑规则；ASN 与远程 rule-provider 依赖仍明确计数排除。校验、probe、主运行目录在 `-t` 前复制并验证 SHA-256，`geodata-mode=true / geo-auto-update=false`，不在启动时下载数据库。
+- 离线数据固定为 MetaCubeX/meta-rules-dat `4a2afc7ba1b88bff15c3f8f54a45fc6f9ed4bab3`；大小、摘要、来源与许可证随 `assets/network/geodata/NOTICE.txt` 分发。数据缺失、损坏或不存在的分类由校验明确拒绝，不改成默认代理/直连。升级前已丢弃的规则需显式更新订阅重新导入。
+- 订阅 DNS 的 CN/gfw fallback 判断、独立节点解析与可用 GeoSite nameserver-policy 保留；无 TUN 的应用 mixed-port 采用 `redir-host`，不保留 fake-IP 地址范围。`respect-rules=false` 保持解析不重新进入业务路由图。
 - RULE 中命中 DIRECT 仍由核心转发 CONNECT/TCP，核心退出会中断该连接；它不同于模块 DIRECT 绕过内置核心。
 - 内嵌核心从固定版本源码构建，输入与验证见 [Mihomo 构建契约](../../../tools/mihomo_runtime/README.md)。
   Linux splice 的读、写 `EINTR` 只继续原系统调用，保留当前字节位置，不终止连接或重发应用请求；
@@ -60,7 +62,7 @@
 
 ## 播放器传输与诊断
 
-- 主进程 PlayerSession 每个 HTTP(S) 请求解析一次 `PLAYER` 路由，并持有 `PlayerMediaStreamBridge`。桥接只监听 `127.0.0.1`，覆盖 mpv `http-proxy` 无法代理 HTTPS 的路径。
+- 主进程 PlayerSession 每个 HTTP(S) 请求解析一次 `PLAYER` 路由，并持有 `PlayerMediaStreamBridge`。桥接只监听 `127.0.0.1`，覆盖 mpv `http-proxy` 无法代理 HTTPS 的路径。`PLAYER` 与 `BROWSER` 共用网站设置的显式直连域名判断；HLS 子清单、分片、外部音轨及重定向按实际目标域名选路，不复制域名 registry，不绕过系统 HTTP/PAC。
 - `:player` 只接收已解析目标与 transport ID，不创建代理 manager、不观察或修改 Mihomo；系统网络快照中 `proxy=absent` 不等于应用路由直连。
 - 分段下载必须收到 `206`；服务端忽略 Range 返回 `200` 时明确失败，不能把完整响应写入分段文件。
 - 主进程日志记录 generation、就绪、端口健康、耗时、核心尾行和明确停止原因；播放器进程只记录被动网络与 native 证据。

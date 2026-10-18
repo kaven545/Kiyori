@@ -15,6 +15,7 @@ import com.kiyori.app.ai.navigation.RouteSpec
 import com.kiyori.app.ai.screens.Screen
 import com.kiyori.app.ai.screens.ScreenRouteRegistry
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
+import com.kiyori.runtime.extensions.plugins.PluginRegistry
 import com.kiyori.runtime.extensions.toolpkg.TOOLPKG_NAV_SURFACE_MAIN_SIDEBAR_PLUGINS
 import com.kiyori.runtime.extensions.toolpkg.TOOLPKG_NAV_SURFACE_TOOLBOX
 import com.kiyori.ui.common.NavItem
@@ -92,6 +93,12 @@ object AppRouteCatalog {
                 (
                     ScreenRouteRegistry.mainSidebarEntries(context) +
                         ScreenRouteRegistry.toolboxEntries(context) +
+                        PluginRegistry.nativeToolboxEntries(context).map { entry ->
+                            NavigationEntrySpec(entryId = entry.entryId, routeId = entry.routeId,
+                                surface = NavigationSurface.TOOLBOX, title = entry.title,
+                                description = entry.description, icon = entry.icon,
+                                category = entry.category, order = entry.order)
+                        } +
                         toolPkgNavigationEntries
                     )
                     .sortedWith(

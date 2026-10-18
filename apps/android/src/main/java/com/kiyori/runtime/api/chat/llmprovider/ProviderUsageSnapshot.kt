@@ -139,6 +139,7 @@ interface ProviderUsageReporting {
 fun ProviderUsageSnapshot.toProviderUsageAggregate(): ProviderUsageAggregate {
     val providerUsageReported = source == ProviderUsageSource.PROVIDER && inputTokensReported && outputTokensReported
     val cacheReported = providerUsageReported && cacheMetricState == ProviderCacheMetricState.REPORTED
+    val writeReported = providerUsageReported && cacheWriteTokensReported && cacheMetricState != ProviderCacheMetricState.INVALID
     return ProviderUsageAggregate(
         requestCount = 1,
         providerUsageRequestCount = if (providerUsageReported) 1 else 0,
@@ -165,12 +166,14 @@ fun ProviderUsageSnapshot.toProviderUsageAggregate(): ProviderUsageAggregate {
         // 原始异常数仍在 snapshot/审计中，不让统计异常中断对话或伪造缓存命中。
         providerUncachedInputTokens = when {
             cacheReported -> uncachedInputTokens
-            providerUsageReported -> totalInputTokens
+            providerUsageReported -> totalInputTokens - if (writeReported) cacheWriteTokens else 0L
             else -> 0L
         },
         providerCacheReadTokens = if (cacheReported) cacheReadTokens else 0L,
-        providerCacheWriteTokens = if (cacheReported) cacheWriteTokens else 0L,
+        providerCacheWriteTokens = if (cacheReported || writeReported) cacheWriteTokens else 0L,
         providerOutputTokens = if (providerUsageReported) outputTokens else 0L,
         providerReasoningTokens = if (providerUsageReported) reasoningTokens else 0L,
+        providerReasoningMetricRequestCount = if (providerUsageReported && reasoningTokensReported) 1 else 0,
+        providerCacheWriteMetricRequestCount = if (writeReported) 1 else 0,
     )
 }

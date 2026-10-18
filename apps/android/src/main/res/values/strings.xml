@@ -641,8 +641,6 @@
 
     <!-- AI Tools -->
     <string name="tool_result">工具执行结果</string>
-    <string name="max_mode_title">Max模式</string>
-    <string name="max_mode_info">Max Mode（超大上下文模式）开启后将使用 %2$sk 上下文窗口，关闭则回到 %1$sk。您可以在设置中自定义这些数值。</string>
     <string name="references">参考资料:</string>
     <string name="ui_automation_in_progress">正在执行界面任务...</string>
 
@@ -946,7 +944,7 @@
     <string name="chat_stats_output_label">输出</string>
     <string name="chat_stats_total_label">总用量</string>
     <string name="chat_stats_reasoning_label">推理细分（若有）</string>
-    <string name="chat_stats_usage_note">累计仅含输入和输出完整报告且已入账的请求，可能来自不同模型；进行中的回合稍后计入。总用量 = 输入 + 输出；推理属于输出细分。历史累计未区分推理、缓存写入的未提供和 0，没有正值时显示未提供。</string>
+    <string name="chat_stats_usage_note">累计仅含输入和输出完整报告且已入账的请求，可能来自不同模型；进行中的回合稍后计入。总用量 = 输入 + 输出；推理属于输出细分。推理和缓存写入区分明确报告 0 与未提供，并保留字段覆盖；旧历史未记录覆盖时仍为未知。</string>
     <string name="chat_stats_cache_section">提示词缓存</string>
     <string name="chat_stats_cache_read_label">缓存读取</string>
     <string name="chat_stats_cache_write_label">缓存写入</string>
@@ -3874,7 +3872,7 @@
     <string name="show_message_timing_stats_description">在 AI 消息底部显示首包与生成耗时</string>
     <string name="show_message_timestamp">显示消息时间</string>
     <string name="show_message_timestamp_description">在 AI 消息底部显示该条消息的时间</string>
-    <string name="chat_message_token_stats_compact">token: %1$d ↑ %3$d (cache: %2$d) ↓ %4$d</string>
+    <string name="chat_message_token_stats_compact">token: %1$s ↑ %3$s (cache: %2$s) ↓ %4$s</string>
     <string name="chat_message_timing_stats_compact">usage: %1$s (首 %2$s 生成 %3$s)</string>
     <string name="chat_message_timestamp_compact">time: %1$s</string>
     <string name="global_user_name">全局用户名字</string>
@@ -5291,6 +5289,7 @@
     <string name="openai_error_api_request_failed_with_status">API请求失败，状态码: %1$d，错误信息: %2$s</string>
     <string name="openai_error_response_failed">AI响应获取失败: %1$s</string>
     <string name="openai_error_connection_timeout">连接超时或中断，已重试 %1$d 次: %2$s</string>
+    <string name="openai_error_tls_connection_failed">TLS 握手或身份验证失败，已重试 %1$d 次，请检查当前网络路由、代理和服务商连接。</string>
     <string name="openai_error_response_empty">API响应为空</string>
     <string name="openai_error_stream_output_empty">模型请求在收到任何可见输出前结束。\n诊断码：%1$s\n请导出诊断日志。</string>
     <string name="openai_error_parse_response_failed">解析响应失败: %1$s</string>
@@ -6988,4 +6987,11 @@
     <string name="kiyori_display_reset_confirm">将恢复全局显示和 Root 执行设置。此操作会覆盖这些偏好，聊天、文件和账号数据保留。</string>
     <string name="kiyori_theme_reset_confirm">将恢复外观主题，并清除当前角色或群组的专属主题。聊天、文件和账号数据保留。</string>
     <string name="kiyori_settings_operation_failed">操作失败，请重试。</string>
+    <string name="settings_summary_absolute">使用绝对自动压缩阈值</string>
+    <string name="settings_summary_absolute_desc">开启时按 Token 数触发；关闭时按上下文比例触发。</string>
+    <string name="settings_summary_token_limit">自动压缩阈值（K Token）</string>
+    <string name="settings_summary_token_limit_desc">例如 240K；必须小于上下文长度。1K = 1024 Token。</string>
+    <string name="settings_summary_token_limit_error">请输入大于 0 且小于上下文长度的自动压缩阈值。</string>
+    <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra 必须开启思考；五档对应 low、medium、high、xhigh、max。原生工具请选择 Responses。采样参数不适用。</string>
+    <string name="chat_stats_local_estimate">本地估算；供应商缓存未报告</string>
 </resources>

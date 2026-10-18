@@ -51,6 +51,25 @@ impl fmt::Display for ResumeError {
 }
 impl std::error::Error for ResumeError {}
 
+/// HTTP 2xx 只证明取消请求被受理；只有匹配 response 的 cancelled 回执确认远端收束。
+pub fn cancellation_confirmed(response_id: &str, receipt: &str) -> Result<bool, ResumeError> {
+    if response_id.trim().is_empty() || response_id.len() > 4096 || receipt.len() > 1024 * 1024 {
+        return Err(ResumeError::MissingResponseIdentity);
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(receipt).map_err(|_| ResumeError::MissingResponseIdentity)?;
+    if value.get("id").and_then(serde_json::Value::as_str) != Some(response_id) {
+        return Err(ResumeError::MissingResponseIdentity);
+    }
+    match value.get("status").and_then(serde_json::Value::as_str) {
+        Some("cancelled") => Ok(true),
+        Some("queued" | "in_progress" | "cancelling" | "completed" | "failed" | "incomplete") => {
+            Ok(false)
+        }
+        _ => Err(ResumeError::MissingResponseIdentity),
+    }
+}
+
 /// 来源必须是宿主唯一账本的已提交事件。DTO 校验不能代替宿主事务/权限校验。
 pub struct ResumeCursor<'a> {
     pub response_id: &'a str,
@@ -65,8 +84,8 @@ impl<'a> ResumeCursor<'a> {
         if response_id.len() > 4096 {
             return Err(ResumeError::IdentityLimit);
         }
-        // 原宿主序号为正 Long；跨语言 u64 也不能接受溢出为负数的游标。
-        if starting_after == 0 || starting_after > i64::MAX as u64 {
+        // 已提交 0 是合法首事件；未提交状态由 Option/-1 表示，不与真实 0 混淆。
+        if starting_after > i64::MAX as u64 {
             return Err(ResumeError::UncommittedSequence);
         }
         Ok(Self {
@@ -79,6 +98,35 @@ impl<'a> ResumeCursor<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_requires_authoritative_terminal_receipt_for_the_same_response() {
+        for status in [
+            "queued",
+            "in_progress",
+            "cancelling",
+            "completed",
+            "failed",
+            "incomplete",
+        ] {
+            assert!(
+                !cancellation_confirmed(
+                    "r",
+                    &serde_json::json!({"id":"r","status":status}).to_string()
+                )
+                .unwrap()
+            );
+        }
+        assert!(cancellation_confirmed("r", r#"{"id":"r","status":"cancelled"}"#).unwrap());
+        for receipt in [
+            "",
+            "{}",
+            r#"{"id":"other","status":"cancelled"}"#,
+            r#"{"id":"r","status":"unknown"}"#,
+        ] {
+            assert!(cancellation_confirmed("r", receipt).is_err());
+        }
+    }
 
     #[test]
     fn shared_kotlin_http_fixtures_preserve_unknown_rejection_and_expiration() {
@@ -107,13 +155,19 @@ mod tests {
                 Err(ResumeError::MissingResponseIdentity)
             ));
         }
-        for sequence in [0, i64::MAX as u64 + 1, u64::MAX] {
+        for sequence in [i64::MAX as u64 + 1, u64::MAX] {
             assert!(matches!(
                 ResumeCursor::from_committed("response-a", sequence),
                 Err(ResumeError::UncommittedSequence)
             ));
         }
         let identity = "响应 /?%#😀";
+        assert_eq!(
+            ResumeCursor::from_committed(identity, 0)
+                .unwrap()
+                .starting_after,
+            0
+        );
         let cursor = ResumeCursor::from_committed(identity, i64::MAX as u64).unwrap();
         assert_eq!(cursor.response_id, identity);
         assert_eq!(cursor.starting_after, i64::MAX as u64);

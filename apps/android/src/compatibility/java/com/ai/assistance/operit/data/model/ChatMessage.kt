@@ -34,6 +34,8 @@ data class ChatMessage(
         val providerCacheWriteTokens: Long = 0L,
         val providerOutputTokens: Long = 0L,
         val providerReasoningTokens: Long = 0L,
+        val providerReasoningMetricRequestCount: Int = 0,
+        val providerCacheWriteMetricRequestCount: Int = 0,
         val providerCacheMetricPromptTokens: Long = 0L,
         @Transient
         val isVariantPreview: Boolean = false,
@@ -77,6 +79,8 @@ data class ChatMessage(
         providerOutputTokens = if (parcel.dataAvail() > 0) parcel.readLong() else 0L,
         providerReasoningTokens = if (parcel.dataAvail() > 0) parcel.readLong() else 0L,
         providerCacheMetricPromptTokens = if (parcel.dataAvail() > 0) parcel.readLong() else 0L,
+        providerReasoningMetricRequestCount = if (parcel.dataAvail() > 0) parcel.readInt() else 0,
+        providerCacheWriteMetricRequestCount = if (parcel.dataAvail() > 0) parcel.readInt() else 0,
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
@@ -107,6 +111,8 @@ data class ChatMessage(
         parcel.writeLong(providerOutputTokens)
         parcel.writeLong(providerReasoningTokens)
         parcel.writeLong(providerCacheMetricPromptTokens)
+        parcel.writeInt(providerReasoningMetricRequestCount)
+        parcel.writeInt(providerCacheWriteMetricRequestCount)
         // 不需要序列化contentStream，因为它是暂时性的
     }
 

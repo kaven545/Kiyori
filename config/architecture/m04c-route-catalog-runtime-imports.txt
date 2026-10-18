@@ -14,3 +14,4 @@ com.kiyori.app.ai.navigation.RouteRuntime
 com.kiyori.app.ai.navigation.RouteSpec
 com.kiyori.app.ai.screens.Screen
 com.kiyori.app.ai.screens.ScreenRouteRegistry
+com.kiyori.runtime.extensions.plugins.PluginRegistry

@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.BroadcastFrameClock
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.kiyori.app.ai.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.screens.Screen
 import com.kiyori.app.ai.screens.ScreenRouteRegistry
@@ -107,7 +109,7 @@ class AnimeScreenTest {
             ui.click("历史记录")
             assertFalse(ui.hasTab())
             ui.back()
-            assertTrue(ui.texts().contains("我的番剧"))
+            assertTrue(ui.texts().contains("登录 Bangumi"))
             assertTrue(ui.selected("我的"))
             ui.click("追番")
             assertTrue(ui.selected("想看 (0)"))
@@ -709,18 +711,117 @@ class AnimeScreenTest {
         } finally { server.shutdown() }
     }
 
-    @Test fun personalPagePairsHistoryAndDownloadsAndKeepsAllSettingsWithoutAbout() {
+    @Test fun personalPageUsesAccountVideoLinkAndSeparateSyncWithoutDuplicateSettings() {
         for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = 320,font = font,dark = dark,height = 1600).use { ui ->
             ui.click("我的")
+            assertTrue(ui.texts().contains("登录 Bangumi"))
+            assertTrue(ui.texts().contains("不登录也可正常使用番剧"))
+            assertTrue(ui.texts().contains("粘贴视频链接，解析并播放"))
+            ui.assertNoVerticalTextOverflow(); ui.screenshot("personal-home-${dark}-${font}x")
+            ui.click("登录 Bangumi")
+            assertTrue(ui.texts().contains("Access Token"))
+            ui.assertNoVerticalTextOverflow(); ui.screenshot("personal-login-${dark}-${font}x")
+            ui.click("Cookie")
+            assertTrue(ui.texts().contains("浏览器 UA"))
+            ui.assertNoVerticalTextOverflow(); ui.screenshot("personal-cookie-${dark}-${font}x")
+            ui.click("暂不登录")
             val history = ui.nodes().last { it.config.getOrNull(SemanticsActions.OnClick) != null && ui.containsLabel(it,"历史") }.boundsInRoot
             val downloads = ui.nodes().last { it.config.getOrNull(SemanticsActions.OnClick) != null && ui.containsLabel(it,"下载") }.boundsInRoot
             assertEquals(history.top,downloads.top,.1f); assertTrue(history.right <= downloads.left)
             assertFalse(ui.texts().contains("关于番剧"))
             ui.click("历史"); assertTrue(ui.texts().contains("还没有观看记录")); ui.back()
             ui.click("下载"); assertTrue(ui.texts().any { it.contains("还没有番剧下载") }); ui.back()
-            ui.scrollBy(800f); assertTrue(ui.texts().contains("网络设置")); assertTrue(ui.texts().contains("下载设置"))
+            ui.scrollBy(800f)
+            assertTrue(ui.texts().contains("追番同步")); assertTrue(ui.texts().contains("多设备同步"))
+            assertTrue(ui.texts().contains("设置"))
+            ui.click("设置"); assertEquals(1,ui.settingsOpens)
+            ui.click("追番同步"); assertTrue(ui.texts().contains("本地与 Bangumi")); ui.back()
+            ui.click("多设备同步"); assertTrue(ui.texts().contains("文件备份")); ui.back()
+            for(label in listOf("播放设置","弹幕设置","主题外观","下载设置","网络设置","关于番剧","同步备份")) assertFalse(ui.texts().contains(label))
             ui.assertNoVerticalTextOverflow(); ui.screenshot("personal-settings-${dark}-${font}x")
         }
+    }
+
+    @Test fun nestedPersonalPagesReturnToParentAndProtectUnsavedSyncSettings() {
+        host(width = 320,font = 2f,height = 1600).use { ui ->
+            ui.click("我的"); ui.scrollBy(5000f); ui.click("存储管理")
+            ui.click("文件备份与多设备同步")
+            ui.click("观看历史")
+            ui.back(); ui.awaitText("放弃未保存的同步设置？")
+            ui.click("继续编辑"); assertTrue(ui.texts().contains("资料范围"))
+            ui.back(); ui.click("放弃修改")
+            assertTrue(ui.texts().contains("历史与隐私"))
+            assertFalse(ui.hasTab())
+            ui.back(); assertTrue(ui.hasTab()); assertTrue(ui.selected("我的"))
+        }
+    }
+
+    @Test fun syncDraftSurvivesInactiveScreenAndPreviewListsEveryOperation() {
+        host(width = 320,font = 2f,height = 1200).use { ui ->
+            var active by mutableStateOf(true)
+            val repo = AnimeRepository.getInstance(ui.activity)
+            ui.view.setContent { CompositionLocalProvider(LocalIsCurrentScreen provides active,LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
+                KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) { AnimeSyncPage(repo,AnimeNetwork(),{ _,_ -> },{}, {},false,{}) }
+            } }
+            ui.awaitText("资料范围"); ui.scrollBy(5000f)
+            val field = ui.nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null }
+            field.config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString("http://dav.test/invalid.json")); ui.settle()
+            assertTrue(ui.texts().contains("请输入不含账号密码或片段的 HTTPS 文件地址"))
+            active = false; ui.settle(); active = true; ui.settle()
+            assertTrue(ui.nodes().any { it.config.getOrNull(SemanticsProperties.EditableText)?.text == "http://dav.test/invalid.json" })
+            ui.assertNoVerticalTextOverflow(); ui.screenshot("device-sync-edit-2.0x")
+            val entries = (1L..20L).map { AnimeLibraryEntry(AnimeSubject(it,"同步条目 $it"),"在看",it) }
+            val preview = AnimeBangumiPreparedSync(AnimeLibraryState(loading = false),emptyList(),AnimeBangumiProfile(1,"test","测试账号",""),
+                AnimeBangumiSyncPlan(entries,emptyList()),AnimeSyncPriority.LOCAL,true)
+            var confirmed = false
+            ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
+                KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) { AnimeBangumiSyncPreviewDialog(preview,{}, { confirmed = true }) }
+            } }
+            ui.settle(); ui.scrollBy(10000f); assertTrue(ui.texts().contains("同步条目 20 · 在看"))
+            ui.assertNoVerticalTextOverflow(); ui.screenshot("sync-preview-all-2.0x")
+            ui.click("确认同步"); assertTrue(confirmed)
+        }
+    }
+
+    @Test fun settingsBangumiUsesSharedLoginAndReadableTheme() {
+        for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = 320,font = font,dark = dark,height = 1200).use { ui ->
+            assertSame(AnimeBangumiAccount.getInstance(ui.activity),AnimeBangumiAccount.getInstance(ui.resourceContext))
+            ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,font),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
+                KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) { com.kiyori.design.theme.KiyoriSettingsTheme {
+                    Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)) {
+                    com.kiyori.integration.ai.KiyoriBangumiAccountSection()
+                    }
+                } }
+            } }
+            ui.awaitText("登录 Bangumi"); ui.assertNoVerticalTextOverflow(); ui.screenshot("settings-bangumi-${dark}-${font}x")
+            ui.click("登录 Bangumi"); assertTrue(ui.texts().contains("Access Token"))
+            ui.assertNoVerticalTextOverflow(); ui.screenshot("settings-bangumi-login-${dark}-${font}x")
+            ui.click("暂不登录")
+        }
+    }
+
+    @Test fun imageRecognitionExplainsEmptyResultsWithoutShowingStaleMatches() {
+        val server = okhttp3.mockwebserver.MockWebServer(); server.start()
+        try {
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"error":"","result":[]}"""))
+            val network = AnimeNetwork(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/search")).build())
+            }.build())
+            host(width = 320,font = 2f).use { ui ->
+                ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,2f),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
+                    KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
+                        val scope = rememberCoroutineScope()
+                        AnimeImageSearch(network,{ _,block -> scope.launch { block() } },{})
+                    }
+                } }
+                ui.settle()
+                ui.nodes().single { it.config.getOrNull(SemanticsActions.SetText) != null }.config[SemanticsActions.SetText].action!!
+                    .invoke(androidx.compose.ui.text.AnnotatedString("https://image.test/frame.jpg"))
+                ui.settle(); ui.click("识别图片网址"); ui.awaitText("未找到匹配番剧")
+                ui.assertNoVerticalTextOverflow(); ui.screenshot("image-recognition-empty-2.0x")
+                assertNotNull(server.takeRequest(1,java.util.concurrent.TimeUnit.SECONDS))
+            }
+        } finally { server.shutdown() }
     }
 
     @Test fun danmakuSettingsPreviewSourceTogglesShieldValidationAndResetUseOneStore() {
@@ -759,7 +860,7 @@ class AnimeScreenTest {
 
     @Test fun personalUtilityCardsRemainReadableAtNarrowLargeText() {
         for(dark in listOf(false,true)) for(font in listOf(1f,2f)) host(width = 320,font = font,dark = dark,height = 1200).use { ui ->
-            for(page in listOf(AnimePage.STORAGE,AnimePage.SYNC,AnimePage.IMAGE_SEARCH)) {
+            for(page in listOf(AnimePage.STORAGE,AnimePage.COLLECTION_SYNC,AnimePage.DEVICE_SYNC,AnimePage.IMAGE_SEARCH)) {
                 ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,font),LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                     KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) {
                         if(page == AnimePage.IMAGE_SEARCH) AnimeImageSearch(AnimeNetwork(),{ _,_ -> },{})
@@ -774,9 +875,9 @@ class AnimeScreenTest {
     private fun host(width: Int = 390,font: Float = 1f,dark: Boolean = false,active: Boolean = true,height: Int = 844,
         offline: Boolean = true,network: AnimeNetwork? = null): Host {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val ui = Host(controller.get(), width,height) { controller.pause().stop().destroy() }
+        val ui = Host(controller.get(), width,height,font) { controller.pause().stop().destroy() }
         ui.view.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, font),LocalIsCurrentScreen provides active,LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
+            CompositionLocalProvider(LocalDensity provides Density(1f, font),LocalIsCurrentScreen provides active,LocalAnimeOpenSettingsHome provides { ui.settingsOpens++ },LocalResources provides ui.resources,LocalContext provides ui.resourceContext) {
                 KiyoriTheme(colorScheme = resolveKiyoriColorScheme(dark)) {
                     AnimeScreen(offlinePreview = offline,networkOverride = network) { ui.exits++ }
                 }
@@ -788,9 +889,12 @@ class AnimeScreenTest {
         return ui
     }
 
-    private class Host(val activity: ComponentActivity,val width: Int,val height: Int,val dispose: () -> Unit) : java.io.Closeable {
+    private class Host(val activity: ComponentActivity,val width: Int,val height: Int,font: Float,val dispose: () -> Unit) : java.io.Closeable {
         // 与现有纯布局测试一致，只补充未装载的 Material 语义资源，不替换产品内容。
-        val resources = object : android.content.res.Resources(activity.resources.assets,activity.resources.displayMetrics,activity.resources.configuration) {
+        // 原生 Dialog 会从 Context 重建 Density，必须同时模拟系统配置，不能只覆盖页面 LocalDensity。
+        val resources = object : android.content.res.Resources(activity.resources.assets,
+            android.util.DisplayMetrics().apply { setTo(activity.resources.displayMetrics); scaledDensity = density*font },
+            android.content.res.Configuration(activity.resources.configuration).apply { fontScale = font }) {
             override fun getText(id: Int): CharSequence = when(id) {
                 androidx.compose.ui.R.string.default_error_message -> "输入无效"
                 androidx.compose.ui.R.string.state_on -> "开启"
@@ -839,6 +943,7 @@ class AnimeScreenTest {
             scope.launch { recomposer.runRecomposeAndApplyChanges() }
         }
         var exits = 0
+        var settingsOpens = 0
         fun settle() = repeat(12) {
             Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))

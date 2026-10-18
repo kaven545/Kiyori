@@ -91,7 +91,7 @@ $trustedSigner = '<完整64位SHA-256>'
 ```
 
 审计核对实际身份/版本/SDK/launcher、单 signer 的 V2 签名、ARM64、ELF/ZIP 16 KB、唯一
-C++ runtime/可见动态符号闭合、搜索 JNI/DEX、两模式 runtime 与 channel。库数量、包体与
+C++ runtime/可见动态符号闭合、搜索及 AI 运行时 JNI/DEX、两模式 runtime 与 channel。库数量、包体与
 完整摘要是观察值，不设硬编码数量。已有报告拒绝覆盖；错误非零退出，不冒充设备验收。
 原 work 审计脚本已退出；CI 的 native 完整构建复用相同入口，签名锚点从 runner keystore 公钥读取。
 
@@ -112,6 +112,20 @@ C++ runtime/可见动态符号闭合、搜索 JNI/DEX、两模式 runtime 与 ch
 本机清单/审计报告保留到 work；正式观察与精确清理摘要见跨平台专项。
 
 ## 平台消费者与定向验证
+
+Android Responses 请求转换由 `crates/kiyori_runtime_jni` 调用共享 `kiyori_core`；
+`buildNativeRuntime` 将 ARM64 库加入每个 APK 变体，`buildHostRuntime` 为 JVM 回归生成宿主库。
+两者输出分别在 `build/android/app/native-runtime/`，不提交，也不依赖手工复制库。
+请求编译发生在提交前，协议失败明确终止；HTTP/代理和数据库仍使用原 owner。
+实际 JNI ABI 检查可在构建宿主库后运行：
+
+```powershell
+. .\tools\cross_platform\activate.ps1 -Platform Windows
+cargo build --locked -p kiyori_runtime_jni
+# Windows 使用 dll；Linux/macOS 使用对应宿主动态库文件。
+$jniTestJavaRoot = & .\tools\cross_platform\select_gradle_jdk.ps1 -ManagedOnly
+& (Join-Path $jniTestJavaRoot 'bin/java.exe') --enable-native-access=ALL-UNNAMED -Xcheck:jni tools/cross_platform/test/jni_runtime/com/kiyori/platform/ai/KiyoriResponsesCore.java target/debug/kiyori_runtime_jni.dll
+```
 
 内部 Activity 在 app 的显式混合 Debug source set 编译，`foundation/manifest` library 只合并声明与
 Flutter 依赖，保留原 Debug receivers。内部页的 Android 宿主观察经 `kiyori_platform` 委派已有 owner；

@@ -6,6 +6,59 @@ status: partial
 
 ## 当前范围
 
+### 2026-10-13 设置账号接入与我的细节完善
+
+本轮目标：在设置“我的账号”加入 Bangumi，共用原账号与加密凭据；统一番剧我的及子页的视觉层级、导航、表单反馈和结果状态。
+按顺序接入账号与设置搜索，完善本地概览和分组，修正嵌套子页返回、同步表单草稿与预览、存储清理确认、以图搜番空结果反馈。
+保持游客、规则与原浏览器/播放器/下载 owner，沿用现有主题，不提交推送或操作设备、远端收藏。
+基线仍为 `main@2f22694958a542b13713e2b1a784ea5484af2733`，已有工作全部保留；增量回滚/审阅起点为 `work/anime-mine-refine-20261013/baseline`。
+验证：账号、同步、Compose 导航和设置搜索定向回归；深浅主题与窄屏大字体截图；文档检查与串行 Debug APK。
+当前状态：实现与本地验证完成，现场验收 `verification_pending`。
+
+- 设置“我的账号”新增 Bangumi 行，设置搜索可定位 Bangumi/追番令牌；与番剧共用同一账号实例、登录界面和加密 owner。原账号写入/退出在提交后立即发布状态，避免切线程时取消导致两入口短暂不一致。
+- 完善本地概览与语义分组、登录方式选择/显隐/取消、子页父级返回、同步草稿保护与重读失败提示、完整懒加载预览、WebDAV 输入校验、清理记录数确认和以图搜番空结果反馈。
+- 定向回归（2026-10-13）：账号 10、资料互通 12、凭据 5、Compose 32、设置搜索 5、设置页面 27，共 91 项通过，失败/错误/跳过均 0；原始 XML 留在 `work/anime-mine-refine-20261013/verification-91`。最后标签/文案调整后，32 项 Compose 再次通过。
+- 截图审阅覆盖深浅主题、320 dp 窄屏及 1/2 倍字体；测试同时设置系统 fontScale/scaledDensity，保证原生 Dialog 也使用大字体。实际发现并修正 UA 浮动标签换行挤压，WebDAV 标签同步收短；登录、设置账号、完整预览、空结果与错误字段截图位于 `build/android/app/outputs/anime-ui-qa`。
+- 最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m06s）；APK 601654369 字节，`com.kiyori / 0.1.0 / 1`，v2 签名与 16 KB zipalign 核验通过。SHA-256：`E30184617BBBAEA5FB78B9F42006487019AD7C834CA8C439F26DBDF041D985E5`。
+- 文档检查 574 文件/0 问题，正式准备与 `git diff --check` 通过；根 README 未修改，无新增文档，不执行新鲜克隆检查。既有工作保留，未提交推送、未操作设备或真实账号写入。
+- 待验收：Android 的设置/番剧/浏览器返回、软键盘与触控、链接播放，真实账号手动/自动同步和 WebDAV 服务；本地证据不关闭这些边界。
+
+### 2026-10-13 我的账号、链接播放与资料互通
+
+本轮契约：参考哔哩哔哩顶部账号卡片，提供可选 Bangumi Access Token / Cookie / 浏览器 Cookie 登录，默认推荐令牌，
+保留游客检索、追番、播放与备份；账号下方提供视频链接解析播放。
+按用户补充拆分为追番同步、多设备同步，保留以图搜番、规则管理、存储管理，底部设置交给 Shell 的设置首页。
+历史、下载快捷入口保留。子页围绕本地资料与账号同步完善，不复制播放器、浏览器或设置 owner。
+
+实施顺序：账号协议与加密凭据兼容；卡片、登录和链接播放；同步策略预览、并发资料保护与存储分组；
+定向账号/同步/Compose 回归、文档检查与串行 Debug APK。旧站 Cookie 携带原登录 UA，
+凭据仅发往 Bangumi 原站，不进入镜像、备份、日记或日志。登录不隐含上传。
+官方依据为 Bangumi `dev-docs/api.yaml` 与 `server-private` 的认证和收藏实现；
+同步页面参考本地 Kazumi `2768c230407d5fd8a57716160ba1a85a99161581` 的
+`pages/settings/sync/sync_settings_page.dart`、`bangumi_sync_page.dart`，保持 Kiyori 原 owner 与主题。
+
+基线 `main@2f22694958a542b13713e2b1a784ea5484af2733`，已有番剧、播放器、网络及 AI 未提交工作全部保留；
+本轮回滚以 `work/anime-mine-20261013/baseline` 为增量审阅起点，不 reset/clean。
+不提交、推送、安装或操作设备。真实账号写入、浏览器 Cookie 现场获取、页面触控与播放仍需现场验收。
+当前状态：实现与本地验证完成，现场验收 `verification_pending`。
+
+- 账号原站只读实测：Access Token 的 v0/me 与 p1/me 均 HTTP 200，v0 动画收藏分页返回有效 total/data 与 ISO 更新时间；所提供旧站 Cookie 使用内置安卓 UA 后 p1/me HTTP 200。仅记录状态和字段形状，不保存凭据、身份或收藏内容，未执行账号写入。
+- 本地定向回归（2026-10-13）：`AnimeBangumiAccountTest` 8、`AnimeLibraryParityTest` 12、`AnimeScreenTest` 28、`AnimeSyncCredentialsTest` 5，共 53 项通过，0 失败/错误/跳过。覆盖 Cookie 原始编码与 UA、令牌兼容、原站请求、p1/v0 解析、评分保留、来源条目排除、删除与并发编辑、完整条目资料保留、原子配置更新、精简菜单及统一设置入口。
+- Compose 截图覆盖深浅主题和 1/2 倍字体；审阅首页、令牌登录、追番同步、多设备同步及存储页面。截图位于 `build/android/app/outputs/anime-ui-qa`，属于本地 Robolectric 证据。
+- 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m40s），标准 APK `build/android/app/outputs/apk/debug/app-debug.apk` 已核验 `com.kiyori`、`0.1.0/1`，签名及 16 KB zipalign 检查通过；使用当前完整工作区构建，保留其他既有改动。
+- 文档结构检查与正式准备检查通过；未新增文档，不修改根 README，不执行候选提交/新鲜克隆检查。
+- 待验收：真实账号写入及自动追番同步、WebDAV 真实服务、Android 浏览器 Cookie 获取、链接解析与 mpv 播放、触控与页面返回。游客使用无需登录，登录不隐含远端上传。
+
+### 2026-10-13 无应用代理的 Bangumi 资料访问
+
+- 核对 Kazumi 本地源码与当前官方网络实现：提供直连、ECH、镜像；新镜像搜索/评论带应用签名，不复制其凭据。Kiyori 本轮实现明确的公开 v0 镜像与图片加速，ECH、原站评论和账号同步保留现有边界。
+- 本机关闭 HTTP 环境代理的读取探测：`api.bgmapi.com` 公开条目、POST 搜索、周历返回 HTTP 200 且结构正确；`api.bgm.tv` 同次探测超时。该结果不等同 Android/所有运营商可达。
+- `AnimeRepository` 持有本机访问方式；列表、详情和封面使用同一设置，失败不自动换源。用户/账号/凭据请求不外发到公共镜像。
+- 验证队列：URL/凭据边界 JVM 回归、Debug APK；Android 首次加载、封面与网络切换保持 `verification_pending`。
+- 本地证据（2026-10-13）：7 项访问方式/凭据/接口错误/本机偏好回归通过；使用应用 User-Agent、关闭 HTTP 环境代理获取公开条目 HTTP 200，封面加速返回 HTTP 200 `image/jpeg`。镜像对缺少适当 User-Agent 的探测可返回 403，不能将任意探针与实际应用请求混为一谈。
+- 本轮 Debug 构建与 APK 签名、对齐及摘要已核验，统一证据见[播放器与规则代理收尾](../kiyori_browser_product_completion/index.md#2026-10-13-播放器体验与规则代理)；Android 无代理首次加载与封面保持待验收，未提交推送。
+- 性能续修：来源抽屉搜索采用 12 路有界网络并发，DOM/XPath/JSON 解析移入 2–4 路后台 CPU 调度；每次解析复用 XPath 表达式，缓存规则排序和来源分组，避免每行扫描全部结果。保持全部启用规则、独立失败、到达顺序、验证与关闭取消。新增回归覆盖 12 路完整结果、大列表解析和调用线程响应；本轮 9 组 146 项播放器/番剧/哔哩回归零失败。实际 Android 帧时间、真实站点吞吐保持 `verification_pending`。
+
 ### 2026-10-11 全仓验收与 Git 交付
 
 本专项现有实现已随全仓提交 `23c02f90ac0610b676a90de7ef819d61485d0e84` 正常推送 `main`。

@@ -90,24 +90,47 @@ class AndroidAuditTest(unittest.TestCase):
             audit.audit_apk(Path(self.directory.name), self.apk, foundation=False,
                             expected_certificate="a" * 64, tools={})
 
-    def test_actual_zip_and_dex_reject_wrong_mode_retired_or_missing_search(self):
-        def write(*, forbidden=False, missing=False, hybrid_dex=False):
+    def test_actual_zip_and_dex_reject_wrong_mode_retired_or_missing_jni(self):
+        def write(*, forbidden=False, missing=False, missing_runtime=False, hybrid_dex=False):
             with zipfile.ZipFile(self.apk, "w") as package:
                 package.writestr("lib/arm64-v8a/libc++_shared.so", b"runtime")
                 if not missing:
                     package.writestr(audit.SEARCH_LIBRARY, b"search")
+                if not missing_runtime:
+                    package.writestr(audit.RUNTIME_LIBRARY, b"protocol")
                 classes = [f"L{name};" for name in audit.COMMON_CLASSES]
                 if hybrid_dex:
                     classes += [f"L{name};" for name in audit.HYBRID_CLASSES]
                 if forbidden:
                     classes.append("Lcom/ai/assistance/operit/util/ripgrep/NativeRipgrep;")
                 package.writestr("classes.dex", "".join(classes).encode())
-        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL}, set())):
+        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS, set())):
             write()
-            self.assertEqual(audit.verify_native_contents(self.apk, foundation=False)["nativeLibraries"], 2)
-            for changes in ({"forbidden": True}, {"missing": True}, {"hybrid_dex": True}):
+            self.assertEqual(audit.verify_native_contents(self.apk, foundation=False)["nativeLibraries"], 3)
+            for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"hybrid_dex": True}):
                 write(**changes)
                 with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    audit.verify_native_contents(self.apk, foundation=False)
+
+        # 库文件存在但导出缺失也必须失败，不能由同名库或 DEX 类冒充接线成功。
+        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL}, set())):
+            write()
+            with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
+                audit.verify_native_contents(self.apk, foundation=False)
+
+        for method in ("coordinateToolInvocation", "classifyCancellationReceipt"):
+            symbol = f"Java_com_kiyori_platform_ai_KiyoriResponsesCore_{method}"
+            with self.subTest(method=method), patch.object(audit, "inspect_elf", return_value=(
+                    [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
+                write()
+                with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
+                    audit.verify_native_contents(self.apk, foundation=False)
+
+        for symbol in audit.MEMORY_SYMBOLS:
+            with self.subTest(symbol=symbol), patch.object(audit, "inspect_elf", return_value=(
+                    [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
+                write()
+                with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
                     audit.verify_native_contents(self.apk, foundation=False)
 
 

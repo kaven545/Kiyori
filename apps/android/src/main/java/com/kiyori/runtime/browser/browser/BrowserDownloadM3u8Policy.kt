@@ -185,7 +185,14 @@ internal fun rewriteBrowserM3u8UriAttribute(line: String, replacementUri: String
 internal fun resolveBrowserM3u8Url(baseUrl: String, value: String): String {
     require(baseUrl.isNotBlank()) { "Browser M3U8 base URL is blank" }
     require(value.isNotBlank()) { "Browser M3U8 URL value is blank" }
-    return URI(baseUrl).resolve(value).toString()
+    val resolved = URI(baseUrl).resolve(value)
+    // mpv 仅把 scheme:// 识别为协议。Java URI.resolve 会将 file:/// 收缩成
+    // file:/，随后离线分片被当作相对文件路径，导致 /file: 加载失败。
+    return if (resolved.scheme.equals("file", ignoreCase = true) && resolved.rawAuthority == null) {
+        "file://${resolved.rawPath}"
+    } else {
+        resolved.toString()
+    }
 }
 
 internal fun resolveBrowserM3u8NetworkUrl(baseUrl: String, value: String): String {

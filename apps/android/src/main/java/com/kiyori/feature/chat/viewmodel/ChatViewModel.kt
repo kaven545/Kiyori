@@ -304,9 +304,6 @@ class ChatViewModel(
     val maxContextLengthInK: StateFlow<Float> by lazy {
         apiConfigDelegate.effectiveMaxContextLengthSetting
     }
-    val enableMaxContextMode: StateFlow<Boolean> by lazy {
-        apiConfigDelegate.effectiveEnableMaxContextMode
-    }
 
     // 聊天历史相关
     val chatHistory: StateFlow<List<ChatMessage>> by lazy { chatHistoryDelegate.chatHistory }
@@ -693,9 +690,6 @@ class ChatViewModel(
         apiConfigDelegate.updateMaxContextLength(length)
     }
 
-    fun toggleEnableMaxContextMode() {
-        apiConfigDelegate.toggleEnableMaxContextMode()
-    }
 
     fun updateSummaryTokenThreshold(threshold: Float) {
         apiConfigDelegate.updateSummaryTokenThreshold(threshold)

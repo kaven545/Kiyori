@@ -46,6 +46,7 @@ Kiyori/
 ├── crates/
 │   ├── kiyori_core/                # 领域、应用服务、存储、平台端口
 │   ├── kiyori_ffi/                 # DTO、句柄、事件、桥接装配
+│   ├── kiyori_runtime_jni/         # Android 共享协议薄适配，无配置/网络/数据库副本
 │   └── kiyori_<adapter>/           # 推理/脚本/审计等有独立依赖的适配
 ├── libraries/                      # 当前原生库和固定子模块；不得先移动 vendor 树
 ├── extensions/                     # 将来由 Kiyori 交付的扩展

@@ -1,0 +1,19 @@
+Mihomo offline GeoIP and GeoSite data
+
+Upstream: MetaCubeX/meta-rules-dat, release commit
+4a2afc7ba1b88bff15c3f8f54a45fc6f9ed4bab3 (2026-10-12)
+https://github.com/MetaCubeX/meta-rules-dat/tree/4a2afc7ba1b88bff15c3f8f54a45fc6f9ed4bab3
+Source and generation pipeline:
+https://github.com/MetaCubeX/meta-rules-dat
+License: GNU General Public License v3.0 (LICENSE.txt included).
+Files are unmodified upstream release data. Kiyori disables runtime auto-update.
+
+geoip.dat: 16583067 bytes
+SHA-256: 116cc0f03d48991962f7f9cdbbcf53d45d89777f9c3cd1a663210853e5df6093
+geosite.dat: 4290986 bytes
+SHA-256: c951c1afc331ea82a46f568785d73d5bd1bcc99626739639ae9dfaa3f6aa6e71
+
+Upstream data contributors include Loyalsoldier/geoip, v2fly/domain-list-community,
+Loyalsoldier/domain-list-custom, felixonmars/dnsmasq-china-list, gfwlist/gfwlist,
+Loyalsoldier/cn-blocked-domain, blackmatrix7/ios_rule_script and the contributors
+listed in https://github.com/MetaCubeX/meta-rules-dat/blob/master/README.md.

@@ -79,6 +79,7 @@ internal object AnthropicUsagePayloadAdapter {
         val cacheCreationInputTokens: Int?,
         val outputTokens: Int?,
         val cacheMetricState: ProviderCacheMetricState,
+        val totalInputTokens: Int? = null,
     )
 
     fun parse(usage: JSONObject?): UsageCounts? {
@@ -169,11 +170,12 @@ internal object AnthropicUsagePayloadAdapter {
                 when {
                     inputInvalid || rawOutputTokens < 0 ->
                         ProviderCacheMetricState.INVALID
-                    cacheReadPresent || cacheCreationPresent ->
+                    cacheReadPresent ->
                         ProviderCacheMetricState.REPORTED
                     else ->
                         ProviderCacheMetricState.NOT_REPORTED
                 },
+            totalInputTokens = if (!directInputPresent && promptInputPresent) rawPromptTokens.takeIf { it >= 0 } else null,
         )
     }
 }
@@ -283,14 +285,20 @@ class ClaudeProvider(
             parsed.uncachedInputTokens?.toLong()
                 ?: previous?.uncachedInputTokens
                 ?: 0L
-        val cachedInputTokens =
+        val rawCachedInputTokens =
             parsed.cachedInputTokens?.toLong()
                 ?: previous?.cacheReadTokens
                 ?: 0L
-        val cacheCreationInputTokens =
+        val rawCacheCreationInputTokens =
             parsed.cacheCreationInputTokens?.toLong()
                 ?: previous?.cacheWriteTokens
                 ?: 0L
+        // 兼容网关的 prompt_tokens 是总数；异常细分不能把供应商总输入放大。
+        val totalInputTokens = parsed.totalInputTokens?.toLong()
+            ?: (uncachedInputTokens + rawCachedInputTokens + rawCacheCreationInputTokens)
+        val cachedInputTokens = rawCachedInputTokens.coerceAtMost(totalInputTokens)
+        val cacheCreationInputTokens = rawCacheCreationInputTokens.coerceAtMost(totalInputTokens - cachedInputTokens)
+        val boundedUncachedInputTokens = totalInputTokens - cachedInputTokens - cacheCreationInputTokens
         val outputTokens =
             parsed.outputTokens?.toLong()
                 ?: previous?.outputTokens
@@ -309,11 +317,8 @@ class ClaudeProvider(
             ProviderUsageSnapshot(
                 providerModel = providerModel,
                 protocol = ApiProtocol.ANTHROPIC_MESSAGES,
-                totalInputTokens =
-                    uncachedInputTokens +
-                        cachedInputTokens +
-                        cacheCreationInputTokens,
-                uncachedInputTokens = uncachedInputTokens,
+                totalInputTokens = totalInputTokens,
+                uncachedInputTokens = boundedUncachedInputTokens,
                 cacheReadTokens = cachedInputTokens,
                 cacheWriteTokens = cacheCreationInputTokens,
                 outputTokens = outputTokens,
@@ -326,13 +331,10 @@ class ClaudeProvider(
             )
         latestProviderUsageSnapshot = snapshot
 
+        val reportedCacheRead = if (cacheMetricState == ProviderCacheMetricState.REPORTED) cachedInputTokens else 0L
         tokenCacheManager.updateActualTokens(
-            actualInput =
-                (uncachedInputTokens + cacheCreationInputTokens)
-                    .coerceAtMost(Int.MAX_VALUE.toLong())
-                    .toInt(),
-            cachedInput =
-                cachedInputTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            actualInput = (totalInputTokens - reportedCacheRead).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            cachedInput = reportedCacheRead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         )
 
         if (overwriteOutputTokens && parsed.outputTokens != null) {
@@ -351,7 +353,7 @@ class ClaudeProvider(
 
         onTokensUpdated(
             snapshot.totalInputTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            snapshot.cacheReadTokens.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            reportedCacheRead.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             tokenCacheManager.outputTokenCount
         )
         return true

@@ -52,22 +52,6 @@ object MemoryLibraryPolicy {
     fun chunks(text: String): List<String> {
         require(text.isNotBlank()) { "文档没有可读取的文字" }
         require(text.length <= MAX_DOCUMENT_CHARS) { "文档超过 200 万字符，请拆分后导入" }
-        val result = mutableListOf<String>()
-        var start = 0
-        while (start < text.length) {
-            var end = minOf(start + CHUNK_CHARS, text.length)
-            if (end < text.length) {
-                val boundary = (end - 1 downTo start + CHUNK_CHARS / 2).firstOrNull {
-                    text[it] == '\n' || text[it] in "。！？.!?"
-                }
-                if (boundary != null) end = boundary + 1
-                if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
-            }
-            text.substring(start, end).takeIf { it.isNotBlank() }?.let(result::add)
-            if (end == text.length) break
-            start = maxOf(start + 1, end - CHUNK_OVERLAP)
-            if (Character.isLowSurrogate(text[start])) start++
-        }
-        return result
+        return com.kiyori.platform.memory.KiyoriMemoryCore.documentChunks(text)
     }
 }

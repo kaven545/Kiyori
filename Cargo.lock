@@ -630,6 +630,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiyori_runtime_jni"
+version = "0.1.0"
+dependencies = [
+ "cesu8",
+ "jni",
+ "kiyori_core",
+ "serde_json",
+]
+
+[[package]]
 name = "kiyori_search"
 version = "0.1.0"
 dependencies = [

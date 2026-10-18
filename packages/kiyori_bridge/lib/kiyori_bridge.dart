@@ -3,6 +3,8 @@ export 'src/generated/api.dart'
         CoreBuildIdentity,
         inspectCore,
         compileResponsesRequest,
+        planMemoryDocument,
+        projectMemoryGraph,
         compileModelResponsesRequest,
         ModelProviderContract,
         ResponsesRequestConfiguration,

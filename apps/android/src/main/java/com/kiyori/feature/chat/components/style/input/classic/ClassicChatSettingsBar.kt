@@ -113,8 +113,6 @@ fun ClassicChatSettingsBar(
     onContextLengthChange: (Float) -> Unit,
     enableMemoryAutoUpdate: Boolean,
     onToggleMemoryAutoUpdate: () -> Unit,
-    enableMaxContextMode: Boolean,
-    onToggleEnableMaxContextMode: () -> Unit,
     summaryTokenThreshold: Float,
     onSummaryTokenThresholdChange: (Float) -> Unit,
     onNavigateToUserPreferences: () -> Unit,
@@ -599,31 +597,7 @@ fun ClassicChatSettingsBar(
                                     showMenu = false
                                 }
                             )
-                            SettingItem(
-                                title = stringResource(R.string.max_mode_title),
-                                icon = Icons.Outlined.Whatshot,
-                                iconTint = if (enableMaxContextMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                isChecked = enableMaxContextMode,
-                                onToggle = onToggleEnableMaxContextMode,
-                                onInfoClick = {
-                                    val normalLengthText = if (baseContextLengthInK % 1f == 0f) {
-                                        baseContextLengthInK.toInt().toString()
-                                    } else {
-                                        String.format(java.util.Locale.getDefault(), "%.1f", baseContextLengthInK)
-                                    }
-                                    val maxLengthText = if (maxContextLengthInK % 1f == 0f) {
-                                        maxContextLengthInK.toInt().toString()
-                                    } else {
-                                        String.format(java.util.Locale.getDefault(), "%.1f", maxContextLengthInK)
-                                    }
-                                    infoPopupContent = context.getString(R.string.max_mode_title) to context.getString(
-                                        R.string.max_mode_info,
-                                        normalLengthText,
-                                        maxLengthText
-                                    )
-                                    showMenu = false
-                                }
-                            )
+
                             }
 
                             ClassicSettingsFoldSection(

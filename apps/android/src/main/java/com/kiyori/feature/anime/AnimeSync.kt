@@ -37,6 +37,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 
 /** 凭据只进入宿主私有加密文件；番剧备份绝不包含凭据。 */
 internal class AnimeSyncCredentials(context: Context, private val keyProvider: () -> SecretKey = ::key) {
@@ -70,8 +74,15 @@ internal class AnimeSyncCredentials(context: Context, private val keyProvider: (
         try { stream.write(encrypted.toString().toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
         catch(e: Exception) { file.failWrite(stream); throw e }
     }
+    /** 账号和 WebDAV 分别更新同一文件，读改写必须共用锁，防止覆盖另一侧的新配置。 */
+    fun update(change: (JSONObject) -> Unit) = synchronized(lock) {
+        val current = read(); change(current); write(current)
+    }
 }
 internal data class AnimeDavResponse(val code: Int,val text: String,val etag: String?)
+internal fun animeDavEndpoint(raw: String): okhttp3.HttpUrl = animeUrl(raw).toHttpUrl().also {
+    require(it.isHttps && it.fragment == null) { "WebDAV 需要不含账号密码或片段的 HTTPS 文件地址" }
+}
 private val animeDavSyncMutex = Mutex()
 internal class AnimeWebDav {
     private val client = OkHttpClient.Builder().applyKiyoriNetworkProxy(KiyoriNetworkModule.APP_SERVICES)
@@ -91,8 +102,7 @@ internal class AnimeWebDav {
         })
     }
     suspend fun sync(repo: AnimeRepository,url: String,user: String,password: String,selection: AnimeBackupSelection = AnimeBackupSelection(),player: PlayerSettingsStore? = null) = animeDavSyncMutex.withLock {
-        val endpoint = animeUrl(url).toHttpUrl()
-        require(endpoint.isHttps) { "WebDAV 凭据需要 HTTPS" }
+        val endpoint = animeDavEndpoint(url)
         val auth = Credentials.basic(user,password,Charsets.UTF_8)
         val get = request(Request.Builder().url(endpoint).header("Authorization",auth).build())
         require(get.code in listOf(200,404)) { "WebDAV 读取失败（HTTP ${get.code}）" }
@@ -121,143 +131,265 @@ internal class AnimeWebDav {
     }
 }
 internal val bangumiCollectionTypes = mapOf("想看" to 1,"看过" to 2,"在看" to 3,"搁置" to 4,"抛弃" to 5)
-private val animeAccountSyncMutex = Mutex()
-internal suspend fun readAnimeBangumi(network: AnimeNetwork,token: String): Pair<String,List<AnimeLibraryEntry>> {
-    require(token.isNotBlank()) { "请先配置 Bangumi Access Token" }
-    val headers = mapOf("Authorization" to "Bearer $token")
-    val user = JSONObject(network.request(AnimeRuleRequest("https://api.bgm.tv/v0/me",headers = headers))).getString("username")
+internal suspend fun readAnimeBangumi(network: AnimeNetwork,token: String): Pair<String,List<AnimeLibraryEntry>> =
+    readAnimeBangumi(network,AnimeBangumiSession.token(token)).let { it.first.username to it.second }
+internal suspend fun readAnimeBangumi(network: AnimeNetwork,session: AnimeBangumiSession): Pair<AnimeBangumiProfile,List<AnimeLibraryEntry>> {
+    val profile = animeBangumiProfile(network,session)
     val entries = mutableListOf<AnimeLibraryEntry>(); var offset = 0
     do {
-        val url = "https://api.bgm.tv/v0/users".toHttpUrl().newBuilder().addPathSegment(user).addPathSegment("collections")
-            .addQueryParameter("subject_type","2").addQueryParameter("limit","100").addQueryParameter("offset","$offset").build()
-        val j = JSONObject(network.request(AnimeRuleRequest(url.toString(),headers = headers)))
-        val list = j.optJSONArray("data").animeObjects()
-        list.forEach { entry ->
-            val status = bangumiCollectionTypes.entries.firstOrNull { it.value == entry.getInt("type") }?.key ?: error("未知收藏类型")
-            val timestamp = java.time.OffsetDateTime.parse(entry.getString("updated_at")).toInstant().toEpochMilli()
-            entries += AnimeLibraryEntry(AnimeSubject.parse(entry.getJSONObject("subject")),status,timestamp,AnimeReview.parse(entry))
-        }
-        offset += list.size; if(list.isEmpty()) break
-    } while(offset < j.optInt("total"))
-    return user to entries
+        val path = if(session.mode == AnimeBangumiLoginMode.COOKIE) "/collections/subjects?subjectType=2&limit=100&offset=$offset"
+            else "/users/${profile.username.toHttpUrlPath()}/collections?subject_type=2&limit=100&offset=$offset"
+        val j = JSONObject(network.request(session.request(path)))
+        val list = j.getJSONArray("data").animeObjects()
+        entries += list.map { parseAnimeBangumiCollection(it,session.mode) }
+        offset += list.size
+        if(list.isEmpty()) break
+    } while(offset < j.getInt("total"))
+    return profile to entries
 }
-internal suspend fun pullAnimeBangumi(repo: AnimeRepository,network: AnimeNetwork,token: String): String = animeAccountSyncMutex.withLock {
-    val (user,entries) = readAnimeBangumi(network,token)
-    repo.update(fromSync = true) { mergeAnimeLibraries(it,AnimeLibraryState(library = entries,loading = false)) }
-    "已同步 $user 的 ${entries.size} 部追番"
-}
+private fun String.toHttpUrlPath() = "https://api.bgm.tv/".toHttpUrl().newBuilder().addPathSegment(this).build().encodedPath.removePrefix("/")
 internal enum class AnimeSyncPriority(val label: String) { LOCAL("本地优先"), REMOTE("Bangumi 优先"), TIME("最新优先") }
 internal data class AnimeBangumiSyncPlan(val uploads: List<AnimeLibraryEntry>,val localUpdates: List<AnimeLibraryEntry>)
-internal fun planAnimeBangumiSync(local: List<AnimeLibraryEntry>,remote: List<AnimeLibraryEntry>,priority: AnimeSyncPriority): AnimeBangumiSyncPlan {
-    val a = local.filter { !it.subject.isSourceSubject }.associateBy { it.subject.id }; val b = remote.filter { !it.subject.isSourceSubject }.associateBy { it.subject.id }
+internal fun planAnimeBangumiSync(local: List<AnimeLibraryEntry>,remote: List<AnimeLibraryEntry>,priority: AnimeSyncPriority,
+    deleted: Map<Long,Long> = emptyMap()): AnimeBangumiSyncPlan {
+    val a = local.filter { !it.subject.isSourceSubject && it.subject.id > 0 }.associateBy { it.subject.id }
+    val b = remote.filter { !it.subject.isSourceSubject && it.subject.id > 0 }.associateBy { it.subject.id }
     val uploads = mutableListOf<AnimeLibraryEntry>(); val updates = mutableListOf<AnimeLibraryEntry>()
     (a.keys + b.keys).sorted().forEach { id ->
         val here = a[id]; val there = b[id]
         when {
-            here == null -> updates += requireNotNull(there)
+            here == null -> if(requireNotNull(there).updated > (deleted[id] ?: -1)) updates += there
             there == null -> uploads += here
             here.status != there.status || here.review != null && here.review != there.review -> {
                 val localWins = priority == AnimeSyncPriority.LOCAL || priority == AnimeSyncPriority.TIME && here.updated >= there.updated
                 if(localWins) uploads += here else updates += there
             }
+            // 本地未编辑评价时补入账号评价，不能把 null 当成清空远端评价的操作。
+            here.review == null && there.review != null -> updates += here.copy(review = there.review)
         }
     }
     return AnimeBangumiSyncPlan(uploads,updates)
 }
-internal suspend fun syncAnimeBangumi(repo: AnimeRepository,network: AnimeNetwork,token: String,priority: AnimeSyncPriority): String = animeAccountSyncMutex.withLock {
-    val snapshot = AnimeRepository.decode(repo.backup()).library
-    val (_,remote) = readAnimeBangumi(network,token)
-    val plan = planAnimeBangumiSync(snapshot,remote,priority)
-    for(entry in plan.uploads) publishAnimeReview(network,token,entry)
-    repo.update(fromSync = true) { current ->
-        val before = snapshot.associateBy { it.subject.id }
-        val changes = plan.localUpdates.filter { next -> current.library.firstOrNull { it.subject.id == next.subject.id } == before[next.subject.id] }
-        val ids = changes.map { it.subject.id }.toSet()
-        current.copy(library = current.library.filter { it.subject.id !in ids } + changes)
-    }
-    "已上传 ${plan.uploads.size} 部，更新本地 ${plan.localUpdates.size} 部"
+internal data class AnimeBangumiPreparedSync(val snapshot: AnimeLibraryState,val remote: List<AnimeLibraryEntry>,
+    val profile: AnimeBangumiProfile,val plan: AnimeBangumiSyncPlan,val priority: AnimeSyncPriority,val uploadOnly: Boolean)
+internal suspend fun prepareAnimeBangumiSync(repo: AnimeRepository,network: AnimeNetwork,session: AnimeBangumiSession,
+    priority: AnimeSyncPriority,uploadOnly: Boolean = false): AnimeBangumiPreparedSync {
+    val snapshot = AnimeRepository.decode(repo.backup())
+    val (profile,remote) = readAnimeBangumi(network,session)
+    val plan = if(uploadOnly) AnimeBangumiSyncPlan(snapshot.library.filter { !it.subject.isSourceSubject && it.subject.id > 0 },emptyList())
+        else planAnimeBangumiSync(snapshot.library,remote,priority,snapshot.deletedCollections)
+    return AnimeBangumiPreparedSync(snapshot,remote,profile,plan,priority,uploadOnly)
 }
+/** 网络期间的编辑/删除不能被旧快照复活；返回实际应用数，而非计划条数。 */
+internal fun applyAnimeBangumiUpdates(current: AnimeLibraryState,snapshot: AnimeLibraryState,updates: List<AnimeLibraryEntry>): AnimeLibraryState {
+    val before = snapshot.library.associateBy { it.subject.id }; val now = current.library.associateBy { it.subject.id }
+    val changes = updates.filter { next -> now[next.subject.id] == before[next.subject.id] &&
+        current.deletedCollections[next.subject.id] == snapshot.deletedCollections[next.subject.id] &&
+        next.updated > (current.deletedCollections[next.subject.id] ?: -1) }.map { next ->
+        // 收藏接口的 subject 是简版；同步收藏不能清空本地详情页保存的简介、信息与别名。
+        now[next.subject.id]?.let { next.copy(subject = it.subject) } ?: next
+    }
+    val ids = changes.map { it.subject.id }.toSet()
+    return current.copy(library = current.library.filter { it.subject.id !in ids } + changes)
+}
+internal suspend fun pullAnimeBangumi(repo: AnimeRepository,network: AnimeNetwork,session: AnimeBangumiSession): String {
+    val snapshot = AnimeRepository.decode(repo.backup())
+    val (profile,remote) = readAnimeBangumi(network,session)
+    val plan = planAnimeBangumiSync(snapshot.library,remote,AnimeSyncPriority.TIME,snapshot.deletedCollections)
+    var applied = 0
+    repo.update(fromSync = true) { current -> applyAnimeBangumiUpdates(current,snapshot,plan.localUpdates).also { after ->
+        applied = after.library.count { it != current.library.firstOrNull { old -> old.subject.id == it.subject.id } }
+    } }
+    return "读取 ${profile.nickname} 的 ${remote.size} 部收藏，合并 $applied 部；较新的本地编辑与删除保留"
+}
+internal suspend fun pullAnimeBangumi(repo: AnimeRepository,network: AnimeNetwork,token: String): String = animeAccountSyncMutex.withLock {
+    pullAnimeBangumi(repo,network,AnimeBangumiSession.token(token))
+}
+internal suspend fun executeAnimeBangumiSync(repo: AnimeRepository,network: AnimeNetwork,session: AnimeBangumiSession,prepared: AnimeBangumiPreparedSync): String {
+    require(animeBangumiProfile(network,session).id == prepared.profile.id) { "账号已变化，请重新预览同步" }
+    var uploaded = 0; var skipped = 0
+    for(entry in prepared.plan.uploads) {
+        val current = repo.state.value
+        if(current.library.firstOrNull { it.subject.id == entry.subject.id } != entry ||
+            current.deletedCollections[entry.subject.id] != prepared.snapshot.deletedCollections[entry.subject.id]) { skipped++; continue }
+        try { publishAnimeReview(network,session,entry); uploaded++ }
+        catch(e: CancellationException) { throw e }
+        catch(e: Exception) { throw IllegalStateException("追番同步未完成：已上传 $uploaded 部；本地资料保留，请重新预览后继续",e) }
+    }
+    var applied = 0
+    repo.update(fromSync = true) { current -> applyAnimeBangumiUpdates(current,prepared.snapshot,prepared.plan.localUpdates).also { after ->
+        applied = after.library.count { it != current.library.firstOrNull { old -> old.subject.id == it.subject.id } }
+    } }
+    return "上传 $uploaded 部，更新本地 $applied 部" + if(skipped > 0) "；$skipped 部本地已变更，请重新预览" else "；远端其他收藏保留"
+}
+internal suspend fun syncAnimeBangumi(repo: AnimeRepository,network: AnimeNetwork,token: String,priority: AnimeSyncPriority): String = animeAccountSyncMutex.withLock {
+    syncAnimeBangumi(repo,network,AnimeBangumiSession.token(token),priority)
+}
+internal suspend fun syncAnimeBangumi(repo: AnimeRepository,network: AnimeNetwork,session: AnimeBangumiSession,priority: AnimeSyncPriority): String =
+    executeAnimeBangumiSync(repo,network,session,prepareAnimeBangumiSync(repo,network,session,priority))
 internal suspend fun pushAnimeBangumi(repo: AnimeRepository,network: AnimeNetwork,token: String): String = animeAccountSyncMutex.withLock {
-    val entries = AnimeRepository.decode(repo.backup()).library.filter { !it.subject.isSourceSubject }
-    for(entry in entries) publishAnimeReview(network,token,entry)
-    "已上传 ${entries.size} 部追番及本地评分吐槽；远端其他条目保留"
+    val session = AnimeBangumiSession.token(token)
+    executeAnimeBangumiSync(repo,network,session,prepareAnimeBangumiSync(repo,network,session,AnimeSyncPriority.LOCAL,uploadOnly = true))
 }
 internal fun animeCollectionPayload(entry: AnimeLibraryEntry) = (entry.review?.json() ?: JSONObject())
     .put("type",bangumiCollectionTypes.getValue(entry.status))
-internal suspend fun publishAnimeReview(network: AnimeNetwork,token: String,entry: AnimeLibraryEntry) {
+internal suspend fun publishAnimeReview(network: AnimeNetwork,token: String,entry: AnimeLibraryEntry) =
+    publishAnimeReview(network,AnimeBangumiSession.token(token),entry)
+internal suspend fun publishAnimeReview(network: AnimeNetwork,session: AnimeBangumiSession,entry: AnimeLibraryEntry) {
     require(!entry.subject.isSourceSubject && entry.subject.id > 0) { "来源条目未关联 Bangumi，不能发布 Bangumi 收藏或评分" }
-    require(token.isNotBlank()) { "请先在同步备份中保存 Bangumi Access Token" }
-    network.request(AnimeRuleRequest("https://api.bgm.tv/v0/users/-/collections/${entry.subject.id}",
-        "POST",mapOf("Authorization" to "Bearer $token"),"json",animeCollectionPayload(entry)))
+    val payload = animeCollectionPayload(entry)
+    if(session.mode == AnimeBangumiLoginMode.COOKIE && entry.review == null) {
+        // p1 PUT 省略 rate 会被服务端按 0 处理；读取已有评分后显式保留，避免状态同步清空评分。
+        val subject = JSONObject(network.request(session.request("/subjects/${entry.subject.id}")))
+        payload.put("rate",subject.optJSONObject("interest")?.optInt("rate") ?: 0)
+    }
+    val path = if(session.mode == AnimeBangumiLoginMode.COOKIE) "/collections/subjects/${entry.subject.id}" else "/users/-/collections/${entry.subject.id}"
+    network.request(session.request(path,if(session.mode == AnimeBangumiLoginMode.COOKIE) "PUT" else "POST",payload))
 }
 
-@Composable internal fun AnimeSyncPage(repo: AnimeRepository,network: AnimeNetwork,run: AnimeRun,notice: (String) -> Unit,error: (String) -> Unit) {
+@Composable internal fun AnimeSyncPage(repo: AnimeRepository,network: AnimeNetwork,run: AnimeRun,notice: (String) -> Unit,error: (String) -> Unit,
+    collections: Boolean,onBrowserLogin: (String) -> Unit,registerBack: ((() -> Boolean)?) -> Unit = {},onLeave: () -> Unit = {}) {
     val context = LocalContext.current
+    val active = com.kiyori.app.ai.components.LocalIsCurrentScreen.current
     val secrets = remember(context) { AnimeSyncCredentials(context) }
+    val account = remember(context) { AnimeBangumiAccount.getInstance(context) }
+    val accountState by account.state.collectAsState()
+    val state by repo.state.collectAsState()
+    var configLoaded by remember { mutableStateOf(false) }
     var url by remember { mutableStateOf("") }; var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }; var token by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var exportText by remember { mutableStateOf("") }
-    var confirmPush by remember { mutableStateOf(false) }
-    var confirmSync by remember { mutableStateOf(false) }
+    var prepared by remember { mutableStateOf<AnimeBangumiPreparedSync?>(null) }
     var priority by remember { mutableStateOf(AnimeSyncPriority.TIME) }
     var automaticBangumi by remember { mutableStateOf(false) }
     var automaticDav by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(AnimeBackupSelection()) }
+    var login by remember { mutableStateOf(false) }
+    var dirty by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    var configError by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    var lastResult by remember { mutableStateOf<String?>(null) }
+    var accountId by remember { mutableStateOf(accountState.profile?.id) }
+    val interceptBack by rememberUpdatedState(newValue = { if(dirty) { discard = true; true } else false })
+    DisposableEffect(Unit) { registerBack { interceptBack() }; onDispose { registerBack(null) } }
+    LaunchedEffect(accountState.profile?.id) {
+        if(accountId != accountState.profile?.id) { automaticBangumi = false; accountId = accountState.profile?.id }
+    }
     val playerSettings = remember(context) { PlayerSettingsStore.getInstance(context) }
     var importUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    LaunchedEffect(Unit) {
-        try { val j = withContext(Dispatchers.IO) { secrets.read() }; url = j.optString("url"); user = j.optString("user"); password = j.optString("password"); token = j.optString("token")
+    LaunchedEffect(active,retry) {
+        if(!active) return@LaunchedEffect
+        try {
+            if(!dirty) {
+            val j = withContext(Dispatchers.IO) { secrets.read() }
+            url = j.optString("url"); user = j.optString("user"); password = j.optString("password")
             priority = AnimeSyncPriority.valueOf(j.optString("priority","TIME")); automaticBangumi = j.optBoolean("automaticBangumi")
-            automaticDav = j.optBoolean("automaticDav"); selection = j.optJSONObject("selection")?.let(AnimeBackupSelection::parse) ?: AnimeBackupSelection() }
-        catch(e: CancellationException) { throw e }
-        catch(e: Exception) { error("同步凭据读取失败，请重新配置") }
+            automaticDav = j.optBoolean("automaticDav"); selection = j.optJSONObject("selection")?.let(AnimeBackupSelection::parse) ?: AnimeBackupSelection()
+            configLoaded = true; configError = null
+            }
+            if(collections) account.refresh(network)
+        } catch(e: CancellationException) { throw e }
+        catch(e: Exception) { configError = "同步配置读取失败，原配置保留，请重试" }
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if(uri != null) run("导出番剧资料") { writeAnimeDocument(context,uri,exportText); notice("资料已导出；备份不含同步凭据") }
+        if(uri != null) run("导出番剧资料") { writeAnimeDocument(context,uri,exportText); notice("资料已导出；备份不含账号及同步凭据") }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> importUri = uri }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp,vertical = 6.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AnimePanel("本地备份","所选内容用于文件备份、恢复和 WebDAV，同步凭据不进入备份。") {
-        for((label,enabled) in listOf("追番" to selection.collections,"观看历史" to selection.history,"规则" to selection.rules,"搜索历史" to selection.searches,"弹幕屏蔽词" to selection.shields)) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(label,Modifier.weight(1f)); Checkbox(enabled,{ checked -> selection = when(label) {
-                "追番" -> selection.copy(collections = checked); "观看历史" -> selection.copy(history = checked); "规则" -> selection.copy(rules = checked)
-                "搜索历史" -> selection.copy(searches = checked); else -> selection.copy(shields = checked)
-            } })
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if(!configLoaded && configError == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        configError?.let { message -> AnimePanel("配置读取失败",message) { TextButton({ retry++ }) { Text("重新读取配置") } } }
+        lastResult?.let { AnimePanel("最近同步",it) {} }
+        if(configLoaded) {
+        if(collections) {
+            AnimeBangumiAccountCard(accountState) { login = true }
+            AnimePanel("本地与 Bangumi", "追番状态、评分、吐槽、标签和收藏可见性可互通；规则、下载和视频秒数进度留在本地。") {
+                val eligible = state.library.count { !it.subject.isSourceSubject && it.subject.id > 0 }
+                Text("可同步 $eligible 部 · 来源专属 ${state.library.size-eligible} 部",style = MaterialTheme.typography.bodyMedium)
+                Text("来源专属条目没有 Bangumi ID，不上传；仍可本地追番和多设备备份。",style = MaterialTheme.typography.bodySmall)
+                Text("本地取消追番不删除账号收藏；删除较旧的收藏不会被同步重新加入。",style = MaterialTheme.typography.bodySmall)
+                OutlinedButton({ run("读取 Bangumi 追番") { account.withSession { lastResult = pullAnimeBangumi(repo,network,it); notice(requireNotNull(lastResult)) } } },Modifier.fillMaxWidth(),enabled = accountState.mode != null && configLoaded) { Text("从 Bangumi 读取并合并") }
+            }
+            AnimePanel("同步策略","两边独有的收藏分别加入对方，已有收藏的冲突按策略处理。先预览，再确认写入账号。") {
+                AnimeChoiceMenu(priority.label,AnimeSyncPriority.entries.map { it.label }) { label -> priority = AnimeSyncPriority.entries.first { it.label == label }; dirty = true }
+                OutlinedButton({ run("预览双向追番同步") { account.withSession { prepared = prepareAnimeBangumiSync(repo,network,it,priority) } } },Modifier.fillMaxWidth(),enabled = accountState.mode != null && configLoaded) { Text("预览双向同步") }
+                OutlinedButton({ run("预览本地追番上传") { account.withSession { prepared = prepareAnimeBangumiSync(repo,network,it,AnimeSyncPriority.LOCAL,uploadOnly = true) } } },Modifier.fillMaxWidth(),enabled = accountState.mode != null && configLoaded && eligibleAnimeCount(state) > 0) { Text("预览上传本地追番") }
+                AnimeToggleRow("自动同步追番","保存开启后，进入番剧或本地收藏变更会按当前策略同步；会写入 Bangumi",automaticBangumi) { automaticBangumi = it; dirty = true }
+                Button({ run("保存追番同步设置") {
+                    animeAccountSyncMutex.withLock {
+                        val latest = withContext(Dispatchers.IO) { secrets.read() }
+                        val session = AnimeBangumiSession.saved(latest)
+                        require(!automaticBangumi || session != null) { "请先登录 Bangumi" }
+                        if(automaticBangumi) require(animeBangumiProfile(network,requireNotNull(session)).id == accountState.profile?.id) { "账号已变化，请重新配置自动同步" }
+                        withContext(Dispatchers.IO) { secrets.update { it.put("priority",priority.name).put("automaticBangumi",automaticBangumi) } }
+                    }
+                    dirty = false; AnimeAutomaticSync.getInstance(context).trigger(); notice("追番同步设置已保存")
+                } },Modifier.fillMaxWidth(),enabled = configLoaded) { Text("保存追番同步设置") }
+            }
+        } else {
+            AnimePanel("资料范围","文件备份与 WebDAV 共用所选范围。恢复按更新时间合并，未选内容保留。账号登录、本机偏好和离线下载文件不进入备份。") {
+                for((label,enabled) in listOf("追番与评价" to selection.collections,"观看历史" to selection.history,"来源规则" to selection.rules,"搜索历史" to selection.searches,"弹幕屏蔽词" to selection.shields)) Row(Modifier.fillMaxWidth().toggleable(enabled,role = Role.Checkbox) { checked -> dirty = true; selection = when(label) {
+                        "追番与评价" -> selection.copy(collections = checked); "观看历史" -> selection.copy(history = checked)
+                        "来源规则" -> selection.copy(rules = checked); "搜索历史" -> selection.copy(searches = checked); else -> selection.copy(shields = checked)
+                    } },verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(label,Modifier.weight(1f)); Checkbox(enabled,null)
+                }
+            }
+            AnimePanel("文件备份","保留一份本地 JSON 备份，也可通过文件在设备间传递。") {
+                Button({ run("准备备份") { exportText = createAnimeBackup(repo,selection,playerSettings); export.launch("kiyori-anime-backup.json") } },Modifier.fillMaxWidth(),enabled = selection.anySelected()) { Text("导出所选资料") }
+                OutlinedButton({ import.launch(arrayOf("application/json","text/*")) },Modifier.fillMaxWidth(),enabled = selection.anySelected()) { Text("导入并合并备份") }
+            }
+            AnimePanel("WebDAV 多设备同步","填写已有目录中 JSON 文件的 HTTPS 地址。先读取合并，再通过 ETag 防止覆盖其他设备的新资料。") {
+                val endpointValid = runCatching { animeDavEndpoint(url) }.isSuccess
+                OutlinedTextField(url,{ url = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("WebDAV 地址",maxLines = 1) },singleLine = true,
+                    isError = url.isNotBlank() && !endpointValid,keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,autoCorrectEnabled = false),
+                    supportingText = { if(url.isNotBlank() && !endpointValid) Text("请输入不含账号密码或片段的 HTTPS 文件地址") })
+                OutlinedTextField(user,{ user = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("用户名") },singleLine = true)
+                OutlinedTextField(password,{ password = it; dirty = true },Modifier.fillMaxWidth(),label = { Text("密码") },visualTransformation = PasswordVisualTransformation(),singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,autoCorrectEnabled = false))
+                OutlinedButton({ run("WebDAV 同步") { AnimeWebDav().sync(repo,url,user,password,selection,playerSettings); lastResult = "WebDAV 多设备同步完成"; notice(requireNotNull(lastResult)) } },Modifier.fillMaxWidth(),enabled = endpointValid && selection.anySelected() && configLoaded) { Text("立即双向同步") }
+                AnimeToggleRow("自动多设备同步","保存开启后，在进入番剧和本地资料变更时同步；会写入 WebDAV",automaticDav) { automaticDav = it; dirty = true }
+                Button({ run("保存多设备同步设置") {
+                    require(!automaticDav || endpointValid && selection.anySelected()) { "启用自动同步需要 HTTPS 文件地址与资料范围" }
+                    withContext(Dispatchers.IO) { secrets.update { it.put("url",url).put("user",user).put("password",password)
+                        .put("automaticDav",automaticDav).put("selection",selection.json()) } }
+                    dirty = false; AnimeAutomaticSync.getInstance(context).trigger(); notice("多设备同步设置已加密保存")
+                } },Modifier.fillMaxWidth(),enabled = configLoaded) { Text("保存多设备同步设置") }
+            }
         }
-        Button({ run("准备备份") { exportText = createAnimeBackup(repo,selection,playerSettings); export.launch("kiyori-anime-backup.json") } },Modifier.fillMaxWidth()) { Text("导出所选资料") }
-        OutlinedButton({ import.launch(arrayOf("application/json","text/*")) },Modifier.fillMaxWidth()) { Text("导入并合并备份") }
+        if(dirty) Text("有未保存的同步设置",style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.primary)
         }
-        AnimePanel("WebDAV 同步","填写已有目录中 JSON 文件的 HTTPS 地址。资料按更新时间合并，ETag 保护并发写入。") {
-        OutlinedTextField(url,{ url = it },Modifier.fillMaxWidth(),label = { Text("HTTPS 备份文件地址") },singleLine = true)
-        OutlinedTextField(user,{ user = it },Modifier.fillMaxWidth(),label = { Text("用户名") },singleLine = true)
-        OutlinedTextField(password,{ password = it },Modifier.fillMaxWidth(),label = { Text("密码") },visualTransformation = PasswordVisualTransformation(),singleLine = true)
-        Button({ run("WebDAV 同步") { AnimeWebDav().sync(repo,url,user,password,selection,playerSettings); notice("WebDAV 同步完成") } },Modifier.fillMaxWidth(),enabled = url.isNotBlank()) { Text("立即双向同步") }
-        AnimeToggleRow("自动 WebDAV","进入番剧与资料变更后同步，会写入服务器",automaticDav) { automaticDav = it }
-        }
-        AnimePanel("Bangumi 账号","使用个人设置中的 Access Token。仅同步本地已有条目的追番和评价，远端其他条目保留。") {
-        OutlinedTextField(token,{ token = it },Modifier.fillMaxWidth(),label = { Text("Access Token") },visualTransformation = PasswordVisualTransformation(),singleLine = true)
-        OutlinedButton({ run("读取 Bangumi 收藏") { notice(pullAnimeBangumi(repo,network,token)) } },Modifier.fillMaxWidth(),enabled = token.isNotBlank()) { Text("读取并合并 Bangumi 追番") }
-        OutlinedButton({ confirmPush = true },Modifier.fillMaxWidth(),enabled = token.isNotBlank()) { Text("上传追番状态至 Bangumi") }
-        AnimeChoiceMenu(priority.label,AnimeSyncPriority.entries.map { it.label },{ label -> priority = AnimeSyncPriority.entries.first { it.label == label } })
-        OutlinedButton({ confirmSync = true },Modifier.fillMaxWidth(),enabled = token.isNotBlank()) { Text("按策略双向同步") }
-        AnimeToggleRow("自动同步","进入番剧与追番变更后按策略同步，会写入账号",automaticBangumi) { automaticBangumi = it }
-        }
-        Button({ run("保存同步配置") {
-            if(token.isNotBlank()) network.request(AnimeRuleRequest("https://api.bgm.tv/v0/me",headers = mapOf("Authorization" to "Bearer $token")))
-            require(!automaticBangumi || token.isNotBlank()) { "启用自动同步前需要有效账号" }
-            require(!automaticDav || url.isNotBlank() && url.startsWith("https://")) { "启用自动 WebDAV 前需要 HTTPS 文件地址" }
-            withContext(Dispatchers.IO) { secrets.write(secrets.read().put("url",url).put("user",user).put("password",password).put("token",token)
-                .put("priority",priority.name).put("automaticBangumi",automaticBangumi).put("automaticDav",automaticDav).put("selection",selection.json())) }; AnimeAutomaticSync.getInstance(context).trigger(); notice("同步配置已验证并加密保存")
-        } },Modifier.fillMaxWidth()) { Text("保存同步配置") }
     }
-    importUri?.let { uri -> AlertDialog(onDismissRequest = { importUri = null },title = { Text("合并备份？") },text = { Text("规则按名称合并，追番和历史采用较新的记录；现有同步凭据保留。") },
+    if(discard) AlertDialog(onDismissRequest = { discard = false },title = { Text("放弃未保存的同步设置？") },
+        text = { Text("已保存配置和本地资料保留，本次表单修改将丢弃。") },
+        confirmButton = { TextButton({ dirty = false; discard = false; onLeave() }) { Text("放弃修改") } },
+        dismissButton = { TextButton({ discard = false }) { Text("继续编辑") } })
+    if(login) AnimeBangumiLoginDialog(accountState,network,{ login = false },{ automaticBangumi = false },
+        { site -> login = false; onBrowserLogin(site) },{ login = false })
+    importUri?.let { uri -> AlertDialog(onDismissRequest = { importUri = null },title = { Text("合并所选备份资料？") },
+        text = { Text("规则按名称合并，追番和历史采用较新的记录；本地偏好、下载文件与账号凭据保留。旧删除记录不会被复活。") },
         confirmButton = { TextButton({ run("恢复番剧资料") { restoreAnimeBackup(repo,readAnimeDocument(context,uri,16*1024*1024),selection,playerSettings); importUri = null; notice("所选资料已合并") } }) { Text("合并") } },
         dismissButton = { TextButton({ importUri = null }) { Text("取消") } }) }
-    if(confirmPush) AlertDialog(onDismissRequest = { confirmPush = false },title = { Text("上传本地追番及吐槽？") },text = { Text("将更新 Bangumi 账号对应条目的收藏状态，以及本地已保存的评分、吐槽与标签；未出现在本地的远端条目保留。") },
-        confirmButton = { TextButton({ run("上传 Bangumi 追番") { notice(pushAnimeBangumi(repo,network,token)); confirmPush = false } }) { Text("上传") } },
-        dismissButton = { TextButton({ confirmPush = false }) { Text("取消") } })
-    if(confirmSync) AlertDialog(onDismissRequest = { confirmSync = false },title = { Text("按「${priority.label}」双向同步？") },
-        text = { Text("本地独有条目上传，远端独有条目加入本地；冲突按所选策略更新状态与已保存的评价。远端条目不会被删除。") },
-        confirmButton = { TextButton({ run("双向同步 Bangumi") { notice(syncAnimeBangumi(repo,network,token,priority)); confirmSync = false } }) { Text("确认同步") } },
-        dismissButton = { TextButton({ confirmSync = false }) { Text("取消") } })
+    prepared?.let { preview ->
+        AnimeBangumiSyncPreviewDialog(preview,{ prepared = null }) { run("执行追番同步") {
+            account.withSession { lastResult = executeAnimeBangumiSync(repo,network,it,preview); notice(requireNotNull(lastResult)) }; prepared = null
+        } }
+    }
 }
+
+@Composable internal fun AnimeBangumiSyncPreviewDialog(preview: AnimeBangumiPreparedSync,onDismiss: () -> Unit,onConfirm: () -> Unit) {
+        val plan = preview.plan
+        AlertDialog(onDismissRequest = onDismiss,title = { Text(if(preview.uploadOnly) "确认上传本地追番？" else "确认「${preview.priority.label}」同步？") },
+            text = { LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text("账号：${preview.profile.nickname} · @${preview.profile.username}") }
+                item { Text("上传 ${plan.uploads.size} 部 · 更新本地 ${plan.localUpdates.size} 部") }
+                item { Text("上传包含本地已保存的评分、吐槽、标签和可见性；远端其他条目不会被删除。") }
+                for((label,entries) in listOf("上传" to plan.uploads,"更新本地" to plan.localUpdates)) {
+                    if(entries.isNotEmpty()) item { Text(label,style = MaterialTheme.typography.titleSmall) }
+                    items(entries,key = { "$label:${it.subject.id}" }) { Text("${it.subject.name} · ${it.status}",style = MaterialTheme.typography.bodySmall) }
+                }
+                if(plan.uploads.isEmpty() && plan.localUpdates.isEmpty()) item { Text("两边收藏已一致，无需写入。") }
+            } },confirmButton = { TextButton(onConfirm,enabled = plan.uploads.isNotEmpty() || plan.localUpdates.isNotEmpty()) { Text("确认同步") } },dismissButton = { TextButton(onDismiss) { Text("取消") } })
+}
+private fun eligibleAnimeCount(state: AnimeLibraryState) = state.library.count { !it.subject.isSourceSubject && it.subject.id > 0 }
+private fun AnimeBackupSelection.anySelected() = collections || history || rules || searches || shields

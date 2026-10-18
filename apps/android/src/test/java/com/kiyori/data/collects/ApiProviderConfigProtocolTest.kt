@@ -84,14 +84,21 @@ class ApiProviderConfigProtocolTest {
     }
 
     @Test
-    fun legacyProtocolInference_matchesEachBuiltInProviderDefault() {
+    fun legacyProtocolInference_preservesStoredConfigurationsWhenNewDefaultsChange() {
         ApiProviderType.entries.forEach { providerType ->
+            // 未写入 protocol 的旧 OpenAI 配置使用 Chat Completions；新建默认值不能改变旧端点语义。
+            val expected = if (providerType == ApiProviderType.OPENAI) {
+                ApiProtocol.OPENAI_CHAT_COMPLETIONS
+            } else {
+                ApiProviderConfigs.getDefaultProtocol(providerType)
+            }
             assertEquals(
-                "${providerType.name} legacy protocol differs from its catalog default",
-                ApiProviderConfigs.getDefaultProtocol(providerType),
+                "${providerType.name} legacy protocol changed",
+                expected,
                 ApiProtocol.fromProviderType(providerType),
             )
         }
+        assertEquals(ApiProtocol.OPENAI_RESPONSES, ApiProviderConfigs.getDefaultProtocol(ApiProviderType.OPENAI))
     }
 
     @Test

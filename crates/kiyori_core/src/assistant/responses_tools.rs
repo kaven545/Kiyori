@@ -55,17 +55,18 @@ pub struct ResponsesToolStream {
     response_id: String,
     completed: bool,
     failed: bool,
-    next_sequence: u64,
+    next_sequence: Option<u64>,
 }
 impl Default for ResponsesToolStream {
     fn default() -> Self {
-        // 与原 ProviderExecutionEntity.FIRST_EVENT_SEQUENCE=1 一致；恢复续接另按账本装配。
+        // 官方完整 SSE 示例从 0 开始；保留已存在的 1 起始流。仅首条可以二选一，
+        // 随后必须严格连续，不重编号，也不把缺失前缀当作合法恢复。
         Self {
             group: Default::default(),
             response_id: String::new(),
             completed: false,
             failed: false,
-            next_sequence: 1,
+            next_sequence: None,
         }
     }
 }
@@ -122,10 +123,13 @@ impl ResponsesToolStream {
             .and_then(Value::as_u64)
             .filter(|sequence| *sequence <= i64::MAX as u64)
             .ok_or(ToolProtocolError::EventSequence)?;
-        if sequence != self.next_sequence {
+        if self
+            .next_sequence
+            .map_or(sequence > 1, |next| sequence != next)
+        {
             return Err(ToolProtocolError::EventSequence);
         }
-        self.next_sequence += 1;
+        self.next_sequence = Some(sequence + 1);
         let response_id = match event.get("response") {
             Some(Value::Object(_)) => field(&event["response"], "id")?,
             None | Some(Value::Null) => field(event, "response_id")?,

@@ -179,7 +179,7 @@ internal suspend fun downloadBrowserM3u8(
 }
 
 internal fun packageDirectoryUri(directory: File): String =
-    directory.toURI().toString().let { uri ->
+    ("file://" + directory.toURI().rawPath).let { uri ->
         if (uri.endsWith('/')) uri else "$uri/"
     }
 
@@ -228,10 +228,10 @@ internal fun renameBrowserM3u8Package(
     require(!renamedDirectory.exists()) { "目标文件名的M3U8离线包已存在" }
     val originalPlaylist = currentPlaylistFile.readBytes()
     val rewrittenPlaylist =
-        String(originalPlaylist, StandardCharsets.UTF_8).replace(
-            packageDirectoryUri(currentDirectory),
-            packageDirectoryUri(renamedDirectory),
-        ).toByteArray(StandardCharsets.UTF_8)
+        String(originalPlaylist, StandardCharsets.UTF_8)
+            .replace(packageDirectoryUri(currentDirectory), packageDirectoryUri(renamedDirectory))
+            .replace(currentDirectory.toURI().toString(), packageDirectoryUri(renamedDirectory))
+            .toByteArray(StandardCharsets.UTF_8)
 
     require(currentPlaylistFile.renameTo(renamedPlaylistFile)) { "重命名失败" }
     try {

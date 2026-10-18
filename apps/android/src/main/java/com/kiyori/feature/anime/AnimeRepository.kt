@@ -33,6 +33,7 @@ internal data class AnimeLibraryState(
     val downloads: Map<String,AnimeHistoryEntry> = emptyMap(),
     val aliases: Map<Long,AnimeAliasEntry> = emptyMap(),
     val collectionPreferences: AnimeCollectionPreferences = AnimeCollectionPreferences(),
+    val bangumiAccess: AnimeBangumiAccess = AnimeBangumiAccess.MIRROR,
 )
 
 /** 番剧事实唯一 owner；先原子落盘再发布，不保存 Cookie、播放签名地址或 WebSession。 */
@@ -175,6 +176,7 @@ internal class AnimeRepository internal constructor(
                 put("privateMode",s.privateMode)
                 put("downloads",JSONObject(s.downloads.mapValues { it.value.json() }))
                 put("collectionPreferences",s.collectionPreferences.json())
+                put("bangumiAccess",s.bangumiAccess.id)
             } }.toString(2)
         fun decode(raw: String): AnimeLibraryState {
             require(raw.toByteArray(Charsets.UTF_8).size <= 16*1024*1024) { "备份超过 16 MB" }
@@ -202,7 +204,8 @@ internal class AnimeRepository internal constructor(
                 deletedSearches = timestamps("deletedSearches"),privateMode = j.optBoolean("privateMode"),
                 downloads = j.optJSONObject("downloads")?.let { values -> values.keys().asSequence().associateWith { AnimeHistoryEntry.parse(values.getJSONObject(it)) } }.orEmpty(),
                 aliases = j.optJSONObject("aliases")?.let { values -> values.keys().asSequence().associate { key -> key.toLong().also { require(it > 0) } to AnimeAliasEntry.parse(values.getJSONObject(key)) } }.orEmpty(),
-                collectionPreferences = j.optJSONObject("collectionPreferences")?.let(AnimeCollectionPreferences::parse) ?: AnimeCollectionPreferences())
+                collectionPreferences = j.optJSONObject("collectionPreferences")?.let(AnimeCollectionPreferences::parse) ?: AnimeCollectionPreferences(),
+                bangumiAccess = AnimeBangumiAccess.fromId(j.optString("bangumiAccess", AnimeBangumiAccess.MIRROR.id)))
         }
     }
 }

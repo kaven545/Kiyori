@@ -32,7 +32,10 @@ internal class AnimeAutomaticSync private constructor(private val context: Conte
                     val config = AnimeSyncCredentials(context).read()
                     val failures = mutableListOf<String>()
                     if(accountPending.getAndSet(false) && config.optBoolean("automaticBangumi")) try {
-                        syncAnimeBangumi(repo,AnimeNetwork(),config.getString("token"),AnimeSyncPriority.valueOf(config.optString("priority","TIME")))
+                        AnimeBangumiAccount.getInstance(context).withSession { session ->
+                            val latest = AnimeSyncCredentials(context).read()
+                            if(latest.optBoolean("automaticBangumi")) syncAnimeBangumi(repo,AnimeNetwork(),session,AnimeSyncPriority.valueOf(latest.optString("priority","TIME")))
+                        }
                     } catch(e: CancellationException) { throw e } catch(e: Exception) { failures += "Bangumi：${e.message}" }
                     if(config.optBoolean("automaticDav")) try {
                         val remaining = 30_000-(android.os.SystemClock.elapsedRealtime()-lastDav)
@@ -49,7 +52,7 @@ internal class AnimeAutomaticSync private constructor(private val context: Conte
                     mutable.value = null
                 } catch(e: CancellationException) { throw e }
                 catch(e: Exception) {
-                    mutable.value = "自动同步失败：${e.message ?: "请检查账号和网络"}；可到同步备份手动重试"
+                    mutable.value = "自动同步失败：${e.message ?: "请检查账号和网络"}；可到追番同步或多设备同步手动重试"
                     KiyoriLogger.e("AnimeAutomaticSync","自动同步失败",e)
                 }
             }

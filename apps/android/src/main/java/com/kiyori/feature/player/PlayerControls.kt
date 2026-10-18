@@ -102,6 +102,7 @@ internal fun PlayerControls(
     onLockChanged: (Boolean) -> Unit,
     onInteraction: () -> Unit,
     onSeekInteractionChanged: (Boolean) -> Unit,
+    gestureSeekPreview: Double? = null,
 ) {
     if (controlsLocked) {
         Box(Modifier.fillMaxSize()) {
@@ -139,6 +140,7 @@ internal fun PlayerControls(
             onPanel = onPanel,
             onInteraction = onInteraction,
             onSeekInteractionChanged = onSeekInteractionChanged,
+            gestureSeekPreview = gestureSeekPreview,
             modifier = Modifier.onSizeChanged { bottomBarHeight = with(density) { it.height.toDp() } },
         )
         PlayerAuxiliaryControls(
@@ -602,7 +604,7 @@ internal fun PlayerSeekPreviewCard(
                 )
             } else if (preview?.bitmap == null) {
                 Text(
-                    text = "正在准备预览",
+                    text = preview?.message ?: "此位置尚无预览",
                     color = Color.White.copy(alpha = 0.68f),
                     fontSize = 11.sp,
                 )

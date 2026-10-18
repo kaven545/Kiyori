@@ -42,6 +42,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+/** 宿主注入来源保持的设置入口；番剧页面不直接依赖产品壳。 */
+internal val LocalAnimeOpenSettingsHome = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 internal enum class AnimeTab(val label: String,val icon: ImageVector) {
     INDEX("索引",Icons.Outlined.Tune), TIMELINE("时间表",Icons.Outlined.DateRange),
     COLLECTION("追番",Icons.Outlined.FavoriteBorder), RULES("规则",Icons.Outlined.Extension), MINE("我的",Icons.Outlined.AccountCircle),
@@ -51,14 +54,11 @@ internal enum class AnimePage(val title: String,val icon: ImageVector,val descri
     IMAGE_SEARCH("以图搜番",Icons.Outlined.ImageSearch,"通过动画截图识别番剧"),
     HISTORY("历史记录",Icons.Outlined.History,"继续观看与进度记录"),
     DOWNLOADS("离线下载",Icons.Outlined.Download,"管理与播放离线番剧"),
-    DOWNLOAD_SETTINGS("下载设置",Icons.Outlined.DownloadForOffline,"目录、并发数与离线包装"),
-    NETWORK("网络设置",Icons.Outlined.Language,"沿用 Kiyori 应用代理"),
-    RULES("管理来源",Icons.Outlined.Extension,"导入、编辑和更新 Kazumi 规则"),
-    THEME("主题外观",Icons.Outlined.Palette,"沿用 Kiyori 全局主题与字号"),
-    PLAYER("播放设置",Icons.Outlined.PlayCircleOutline,"内置播放器、连播和 Anime4K"),
-    DANMAKU("弹幕设置",Icons.Outlined.Subtitles,"弹幕显示与屏蔽"),
-    SYNC("同步备份",Icons.Outlined.CloudSync,"追番与观看进度备份和同步"),
+    RULES("规则管理",Icons.Outlined.Extension,"导入、编辑和更新 Kazumi 规则"),
+    COLLECTION_SYNC("追番同步",Icons.Outlined.Sync,"Bangumi 收藏、评分与自动同步"),
+    DEVICE_SYNC("多设备同步",Icons.Outlined.CloudSync,"文件备份与 WebDAV 资料互通"),
     STORAGE("存储管理",Icons.Outlined.Storage,"番剧资料与下载文件"),
+    SETTINGS("设置",Icons.Outlined.Settings,"打开 Kiyori 设置首页"),
 }
 internal val animeTags = listOf("热门番组","日常","原创","校园","搞笑","奇幻","百合","恋爱","悬疑","热血","后宫","机战","轻改","偶像","治愈","异世界")
 internal val collectionFilters = listOf("全部","在看","想看","看过","搁置","抛弃")
@@ -66,10 +66,10 @@ internal val collectionSorts = listOf("最近变更","番剧名称","评分最�
 private val weekdays = listOf("周一","周二","周三","周四","周五","周六","周日")
 
 @Composable
-internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeNetwork? = null,onOpenEpisodeWeb: (AnimeRule,String) -> Unit = { _,_ -> },onBack: () -> Unit) {
+internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeNetwork? = null,onOpenEpisodeWeb: (AnimeRule,String) -> Unit = { _,_ -> },onBrowserLogin: (String) -> Unit = {},onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember(context) { AnimeRepository.getInstance(context) }
-    val network = remember(networkOverride) { networkOverride ?: AnimeNetwork() }
+    val network = remember(networkOverride,repo) { networkOverride ?: AnimeNetwork(bangumiAccess = { repo.state.value.bangumiAccess }) }
     val browserResolver = remember(context) { AnimeBrowserResolver(context) }
     val library by repo.state.collectAsState()
     val automaticSync = remember(context,offlinePreview) { if(offlinePreview) null else AnimeAutomaticSync.getInstance(context) }
@@ -110,7 +110,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     var sourceArrival by remember { mutableStateOf<List<String>>(emptyList()) }
     val sourceJobs = remember { mutableMapOf<String,Job>() }
     var sourceGeneration by remember { mutableIntStateOf(0) }
-    val sourceSemaphore = remember { Semaphore(4) }
+    val sourceSemaphore = remember { Semaphore(12) }
     var source by rememberSaveable { mutableStateOf("") }
     var roads by remember { mutableStateOf<List<AnimeRoad>?>(null) }
     var roadIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -141,6 +141,8 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     var searchFiltersMounted by remember { mutableStateOf(false) }
     var searchEditing by rememberSaveable { mutableStateOf(true) }
     var historyBack by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var utilityBack by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var pageParents by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var calendar by remember { mutableStateOf<Map<Int,List<AnimeSubject>>>(emptyMap()) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
@@ -161,7 +163,8 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     val active = LocalIsCurrentScreen.current
     LaunchedEffect(active,library.loading) { if(active && !library.loading && library.error == null) automaticSync?.trigger() }
     val selected = library.rules.firstOrNull { it.key == selectedRule }
-    val enabledRules = library.rules.filter { it.key !in library.disabled }
+    val enabledRules = remember(library.rules, library.disabled) { library.rules.filter { it.key !in library.disabled } }
+    val orderedSourceRules = remember(enabledRules, sourceArrival) { orderAnimeSourceRules(enabledRules,sourceArrival) }
     LaunchedEffect(library.loading) {
         if(!library.loading) { collectionFilter = library.collectionPreferences.filter; sort = library.collectionPreferences.sort }
     }
@@ -240,14 +243,19 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             character != null -> character = null
             operationLabel.isNotEmpty() -> cancelOperation()
             captcha != null -> captcha = null
+            utilityBack?.invoke() == true -> Unit
             // 来源/选集已属于底部面板，关闭面板后 Back 直接退详情，不消费不可见的旧子层。
             subjectId != null -> { subjectId = null; detail = null; roads = null; sourceItems = null; source = "" }
-            page != null -> page = null
+            page != null -> {
+                page = pageParents.lastOrNull()?.let(AnimePage::valueOf)
+                pageParents = ArrayList(pageParents.dropLast(1))
+            }
             else -> onBack()
         }
     }
     BackHandler(enabled = active,onBack = back)
     val open: (AnimePage) -> Unit = {
+        if(page != null && page != it) pageParents = ArrayList(pageParents + requireNotNull(page).name)
         cancelOperation(); focus.clearFocus(); page = it; error = null; notice = ""
         if(it == AnimePage.SEARCH) searchEditing = true
     }
@@ -281,10 +289,10 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         }
     }
     // 筛选/导航切换同时取消分页，防止旧查询追加到新列表；详情覆盖时也停止列表请求。
-    LaunchedEffect(tab,page,indexTags,indexYear,indexMonths,indexWeekdays,indexRating,indexSort,sourceRuleKey,submitted,searchSort,refresh,seasonMode,seasonYear,seasonQuarter,searchTags,searchYear,searchRating,searchMonths,searchWeekdays,searchEditing,active) {
+    LaunchedEffect(tab,page,indexTags,indexYear,indexMonths,indexWeekdays,indexRating,indexSort,sourceRuleKey,submitted,searchSort,refresh,seasonMode,seasonYear,seasonQuarter,searchTags,searchYear,searchRating,searchMonths,searchWeekdays,searchEditing,active,library.bangumiAccess) {
         cancelOperation()
     }
-    LaunchedEffect(tab,page,indexTags,indexYear,indexMonths,indexWeekdays,indexRating,indexSort,sourceRuleKey,submitted,searchSort,refresh,seasonMode,seasonYear,seasonQuarter,searchTags,searchYear,searchRating,searchMonths,searchWeekdays,searchEditing,subjectId,active) {
+    LaunchedEffect(tab,page,indexTags,indexYear,indexMonths,indexWeekdays,indexRating,indexSort,sourceRuleKey,submitted,searchSort,refresh,seasonMode,seasonYear,seasonQuarter,searchTags,searchYear,searchRating,searchMonths,searchWeekdays,searchEditing,subjectId,active,library.bangumiAccess) {
         loading = false
         if(!active || subjectId != null || sourceRuleKey != null) return@LaunchedEffect
         if(page == AnimePage.SEARCH && searchEditing) return@LaunchedEffect
@@ -307,7 +315,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         catch(e: Exception) { error = e.message ?: "内容加载失败" }
         finally { loading = false }
     }
-    LaunchedEffect(subjectId,detailRefresh) {
+    LaunchedEffect(subjectId,detailRefresh,library.bangumiAccess) {
         commentsGeneration++; commentsJob?.cancel(); commentsJob = null; commentsLoading = false
         val id = subjectId ?: return@LaunchedEffect
         if(offlinePreview) return@LaunchedEffect
@@ -383,22 +391,11 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             return
         }
     }
-    if(page == AnimePage.PLAYER && subjectId == null) {
-        com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage(onBack = back); return
-    }
-    if(page == AnimePage.THEME && subjectId == null) {
-        com.kiyori.feature.settings.screens.ThemeSettingsScreen(onBackPressed = back); return
-    }
-    if(page == AnimePage.DOWNLOAD_SETTINGS && subjectId == null) {
-        com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage(onBack = back); return
-    }
-    if(page == AnimePage.NETWORK && subjectId == null) {
-        com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage(onBack = back); return
-    }
     LaunchedEffect(page,searchEditing,subjectId,active) {
         if(page == AnimePage.SEARCH && searchEditing && subjectId == null && active) { requester.requestFocus(); keyboard?.show() }
     }
     LaunchedEffect(searchFiltersVisible) { if(searchFiltersVisible) searchFiltersMounted = true }
+    CompositionLocalProvider(LocalAnimeBangumiAccess provides library.bangumiAccess) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(modifier = Modifier.imePadding(),topBar = {
         if(subjectId != null) Unit
@@ -426,7 +423,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                 subjectId != null -> {
                     val subject = detail
                     if(subject == null) AnimeMessage(detailError ?: "加载番剧详情…")
-                    else AnimeDetail(subject,episodes,related,detailError,library,orderAnimeSourceRules(enabledRules,sourceArrival),selectedRule,{ cancelOperation(); selectedRule = it; sourceItems = null; roads = null },
+                    else AnimeDetail(subject,episodes,related,detailError,library,orderedSourceRules,selectedRule,{ cancelOperation(); selectedRule = it; sourceItems = null; roads = null },
                         sourceKeyword,{ sourceKeyword = it },sourceItems,roads,roadIndex,{ roadIndex = it },
                         onCollect = { status -> run("保存追番") { repo.collect(subject,status) } },
                         onSearch = { searchSources() },
@@ -480,7 +477,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                         }
                     }
                 }
-                page == AnimePage.IMAGE_SEARCH -> AnimeImageSearch(network,::run) { name -> page = AnimePage.SEARCH; submitSearch(name) }
+                page == AnimePage.IMAGE_SEARCH -> AnimeImageSearch(network,::run) { name -> open(AnimePage.SEARCH); submitSearch(name) }
                 page != null -> AnimeUtilityPage(requireNotNull(page),repo,library,network,::run,{ notice = it },{ error = it },
                     onHistory = { history ->
                         val rule = library.rules.firstOrNull { it.key == history.rule }
@@ -498,7 +495,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                                 AnimePlayback.getInstance(context).play(history.subject,rule,source,roadIndex,parsed[roadIndex],history.episode,history.position)
                             }
                         }
-                    },onOpenPage = open)
+                    },onOpenPage = open,onBrowserLogin = onBrowserLogin,registerBack = { utilityBack = it },onLeave = back)
                 else -> pageStates.SaveableStateProvider(tab.name) {
                     when(tab) {
                         AnimeTab.INDEX -> AnimeSubjectList(result,openSubject,loading,error,"暂无索引内容",offset < total,::loadMore,
@@ -523,7 +520,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                                 run("保存追番显示设置") { repo.update { it.copy(collectionPreferences = preferences) } }
                             },openSubject,::run,repo)
                         AnimeTab.RULES -> AnimeRulesPage(library,{ rule -> cancelOperation(); sourceRuleKey = rule.key; initialSourceName = ""; initialSourceUrl = "" },{ open(AnimePage.RULES) })
-                        AnimeTab.MINE -> AnimeMine(open,library)
+                        AnimeTab.MINE -> AnimeMine(open,library,network,offlinePreview,onBrowserLogin)
                     }
                 }
             }
@@ -558,8 +555,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             run(if(publish) "发布 Bangumi 评分吐槽" else "保存本地评分吐槽") {
                 val entry = AnimeLibraryEntry(subject,status,System.currentTimeMillis(),review)
                 if(publish) {
-                    val token = withContext(Dispatchers.IO) { AnimeSyncCredentials(context).read().optString("token") }
-                    publishAnimeReview(network,token,entry)
+                    AnimeBangumiAccount.getInstance(context).withSession { session -> publishAnimeReview(network,session,entry) }
                 }
                 repo.saveReview(subject,status,review); reviewVisible = false
                 notice = if(publish) "评分吐槽已发布并保存" else "评分吐槽已保存到本地"
@@ -570,6 +566,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         AnimeAliasDialog(subject,library.subjectAliases(subject),{ aliasVisible = false }) { values -> run("保存别名") { repo.saveAliases(subject,values) } }
     }
     episodeDialog?.let { number -> detail?.let { subject -> AnimeEpisodeDialog(subject,number) { episodeDialog = null } } }
+    }
 }
 
 @Composable internal fun AnimeBottomBar(selected: AnimeTab,onSelect: (AnimeTab) -> Unit) {
@@ -616,7 +613,7 @@ internal const val ANIME_COVER_COLUMNS = 3
     // 只投影番剧资料，封面几何、裁剪、标题及评分样式由哔哩哔哩原卡片统一持有。
     // 部分列表直接挂在 Column 下；显式沿用页面正文色，不依赖上层是否恰好存在 Surface。
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    BangumiCoverCard(BangumiCard(subject.id,subject.name,subject.cover,subtitle = subject.date,
+    BangumiCoverCard(BangumiCard(subject.id,subject.name,animeDisplayImage(subject.cover),subtitle = subject.date,
         corner = if(subject.episodes > 0) "${subject.episodes} 集" else "",
         score = if(subject.score.isFinite() && subject.score > 0) String.format(java.util.Locale.ROOT,"%.1f",subject.score) else ""),
         modifier,onClick)
@@ -647,36 +644,7 @@ internal const val ANIME_COVER_COLUMNS = 3
         }
     }
 }
-@Composable private fun AnimeMine(open: (AnimePage) -> Unit,state: AnimeLibraryState) {
-    val context = LocalContext.current
-    val downloads by remember(context) { com.kiyori.runtime.browser.browser.BrowserDownloadManager.getInstance(context) }.taskSnapshots.collectAsState()
-    val episodes = state.history.map { it.subject.id to it.episode }.distinct().size
-    val subjects = state.history.map { it.subject.id }.distinct().size
-    val downloadCount = downloads.count { it.sessionId?.startsWith("anime:") == true }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Surface(color = MaterialTheme.colorScheme.surfaceContainerLow,shape = MaterialTheme.shapes.medium) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = MaterialTheme.shapes.small,color = MaterialTheme.colorScheme.primaryContainer) {
-                    Icon(Icons.Outlined.AccountCircle,null,Modifier.padding(8.dp).size(26.dp),tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-                Column(Modifier.weight(1f)) { Text("我的番剧",style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.SemiBold)
-                    Text("${state.library.size} 部追番 · 已看 $subjects 部 / $episodes 集 · $downloadCount 个下载",style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-        } }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AnimeMineQuickCard("历史", "${state.history.size} 条记录", Icons.Outlined.History) { open(AnimePage.HISTORY) }
-                AnimeMineQuickCard("下载", if(downloadCount == 0) "暂无任务" else "$downloadCount 个任务", Icons.Outlined.Download) { open(AnimePage.DOWNLOADS) }
-            }
-        }
-        item { Text("内容与播放", Modifier.padding(start = 4.dp, top = 2.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
-        item { AnimeMineGroup(listOf(AnimePage.IMAGE_SEARCH,AnimePage.RULES,AnimePage.PLAYER,AnimePage.DANMAKU,AnimePage.THEME),open) }
-        item { Text("资料与连接", Modifier.padding(start = 4.dp, top = 2.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
-        item { AnimeMineGroup(listOf(AnimePage.SYNC,AnimePage.STORAGE,AnimePage.DOWNLOAD_SETTINGS,AnimePage.NETWORK),open) }
-    }
-}
-
-@Composable private fun RowScope.AnimeMineQuickCard(title: String,subtitle: String,icon: ImageVector,onClick: () -> Unit) {
+@Composable internal fun RowScope.AnimeMineQuickCard(title: String,subtitle: String,icon: ImageVector,onClick: () -> Unit) {
     Surface(onClick = onClick, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon,null,Modifier.size(22.dp),tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -686,7 +654,7 @@ internal const val ANIME_COVER_COLUMNS = 3
     }
 }
 
-@Composable private fun AnimeMineGroup(pages: List<AnimePage>,open: (AnimePage) -> Unit) {
+@Composable internal fun AnimeMineGroup(pages: List<AnimePage>,open: (AnimePage) -> Unit) {
     Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column { pages.forEachIndexed { index,page ->
             AnimeMineSettingRow(page,open)

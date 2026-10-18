@@ -21,6 +21,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
+import com.ai.assistance.operit.data.model.MessageTokenStatistics
+import com.ai.assistance.operit.data.model.messageTokenStatistics
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,11 +102,7 @@ fun MessageInfoDialog(
                 }
 
                 MessageInfoCard {
-                    MessageInfoTokenRow(
-                        inputTokens = message.inputTokens,
-                        outputTokens = message.outputTokens,
-                        cachedInputTokens = message.cachedInputTokens
-                    )
+                    MessageInfoTokenRow(message.messageTokenStatistics())
                 }
             }
         },
@@ -180,10 +178,9 @@ private fun MessageInfoTwoColumnRow(
 
 @Composable
 private fun MessageInfoTokenRow(
-    inputTokens: Int,
-    outputTokens: Int,
-    cachedInputTokens: Int
+    statistics: MessageTokenStatistics,
 ) {
+    val unavailable = stringResource(R.string.chat_stats_unavailable)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = stringResource(R.string.message_info_token_summary),
@@ -195,18 +192,19 @@ private fun MessageInfoTokenRow(
                 buildString {
                     append(stringResource(R.string.message_info_token_input_short))
                     append(" ")
-                    append(inputTokens)
+                    append(statistics.input?.toString() ?: unavailable)
                     append("  ")
                     append(stringResource(R.string.message_info_token_output_short))
                     append(" ")
-                    append(outputTokens)
+                    append(statistics.output?.toString() ?: unavailable)
                     append("  ")
                     append(stringResource(R.string.message_info_token_cached_short))
                     append(" ")
-                    append(cachedInputTokens)
+                    append(statistics.cached?.toString() ?: unavailable)
                 },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
+        if (statistics.estimated) Text(stringResource(R.string.chat_stats_local_estimate), style = MaterialTheme.typography.bodySmall)
     }
 }

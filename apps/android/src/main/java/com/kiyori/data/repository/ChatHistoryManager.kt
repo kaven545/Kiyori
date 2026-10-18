@@ -753,6 +753,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
             providerCacheWriteTokens = this.providerCacheWriteTokens,
             providerOutputTokens = this.providerOutputTokens,
             providerReasoningTokens = this.providerReasoningTokens,
+            providerReasoningMetricRequestCount = this.providerReasoningMetricRequestCount,
+            providerCacheWriteMetricRequestCount = this.providerCacheWriteMetricRequestCount,
             group = this.group, // 映射group字段
             displayOrder = this.displayOrder,
             workspace = this.workspace, // 映射workspace字段
@@ -2453,6 +2455,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         providerCacheWriteTokens = providerUsage.providerCacheWriteTokens,
                         providerOutputTokens = providerUsage.providerOutputTokens,
                         providerReasoningTokens = providerUsage.providerReasoningTokens,
+                        providerReasoningMetricRequestCount = providerUsage.providerReasoningMetricRequestCount,
+                        providerCacheWriteMetricRequestCount = providerUsage.providerCacheWriteMetricRequestCount,
                     )
                 }
             } catch (e: Exception) {
@@ -2997,6 +3001,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         providerCacheWriteTokens = entity.providerCacheWriteTokens,
                         providerOutputTokens = entity.providerOutputTokens,
                         providerReasoningTokens = entity.providerReasoningTokens,
+                        providerReasoningMetricRequestCount = entity.providerReasoningMetricRequestCount,
+                        providerCacheWriteMetricRequestCount = entity.providerCacheWriteMetricRequestCount,
                         group = entity.group,
                         displayOrder = entity.displayOrder,
                         workspace = entity.workspace,
@@ -3050,6 +3056,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     providerCacheWriteTokens = entity.providerCacheWriteTokens,
                     providerOutputTokens = entity.providerOutputTokens,
                     providerReasoningTokens = entity.providerReasoningTokens,
+                    providerReasoningMetricRequestCount = entity.providerReasoningMetricRequestCount,
+                    providerCacheWriteMetricRequestCount = entity.providerCacheWriteMetricRequestCount,
                     group = entity.group,
                     displayOrder = entity.displayOrder,
                     workspace = entity.workspace,

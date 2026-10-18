@@ -539,8 +539,6 @@
     <string name="microphone_permission_required">Diperlukan Izin Mikrofon</string>
     <string name="microphone_permission_denied">Izin mikrofon tidak diberikan, tidak dapat mengaktifkan fitur jendela mengambang</string>
     <string name="tool_result">Hasil eksekusi alat</string>
-    <string name="max_mode_title">Mode Max</string>
-    <string name="max_mode_info">Setelah Mode Max (Mode Konteks Super Besar) diaktifkan, akan menggunakan jendela konteks %2$sk, jika dimatikan akan kembali ke %1$sk. Anda dapat menyesuaikan nilai-nilai ini di pengaturan.</string>
     <string name="references">Referensi:</string>
     <string name="ui_automation_in_progress">Menjalankan tugas antarmuka...</string>
     <string name="settings">Pengaturan</string>
@@ -4213,6 +4211,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="openai_error_api_request_failed_with_status">Permintaan API gagal, kode status: %1$d, pesan kesalahan: %2$s</string>
     <string name="openai_error_response_failed">Gagal mendapatkan respons AI: %1$s</string>
     <string name="openai_error_connection_timeout">Koneksi timeout atau terputus, telah dicoba ulang %1$d kali: %2$s</string>
+    <string name="openai_error_tls_connection_failed">Handshake TLS atau verifikasi identitas gagal setelah %1$d percobaan ulang. Periksa rute jaringan, proxy, dan koneksi penyedia.</string>
     <string name="openai_error_response_empty">Respons API kosong</string>
     <string name="openai_error_stream_output_empty">Permintaan model berakhir sebelum keluaran yang terlihat diterima.\nKode diagnostik: %1$s\nEkspor log diagnostik.</string>
     <string name="openai_error_parse_response_failed">Gagal mem-parsing respons: %1$s</string>
@@ -5009,7 +5008,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="show_message_token_stats_description">Tampilkan informasi ringkas token naik/turun dan cache di bagian bawah pesan AI</string>
     <string name="show_message_timing_stats">Tampilkan statistik waktu pesan</string>
     <string name="show_message_timing_stats_description">Tampilkan waktu paket pertama dan waktu generasi di bagian bawah pesan AI</string>
-    <string name="chat_message_token_stats_compact">token: %1$d ↑ %3$d (cache: %2$d) ↓ %4$d</string>
+    <string name="chat_message_token_stats_compact">token: %1$s ↑ %3$s (cache: %2$s) ↓ %4$s</string>
     <string name="chat_message_timing_stats_compact">waktu: %1$s (pertama %2$s generasi %3$s)</string>
     <string name="chat_auto_update_memory_failed">Gagal memperbarui memori otomatis: %1$s</string>
 
@@ -5972,7 +5971,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_stats_output_label">Total keluaran</string>
     <string name="chat_stats_total_label">Total token</string>
     <string name="chat_stats_reasoning_label">Rincian penalaran (jika tersedia)</string>
-    <string name="chat_stats_usage_note">Hanya penggunaan penyedia yang sudah dicatat; giliran aktif ditambahkan nanti. Total = masukan + keluaran. Penalaran termasuk dalam keluaran; rincian yang tidak dilaporkan dicatat sebagai 0.</string>
+    <string name="chat_stats_usage_note">Total hanya mencakup permintaan tercatat dengan laporan input dan output lengkap; giliran aktif ditambahkan nanti. Total = input + output; penalaran adalah bagian dari output. Penalaran dan penulisan cache membedakan nol yang dilaporkan dari data tidak tersedia serta menyimpan cakupan bidang. Catatan lama tanpa cakupan tetap tidak diketahui.</string>
     <string name="chat_stats_cache_section">Cache prompt</string>
     <string name="chat_stats_cache_read_label">Pembacaan cache</string>
     <string name="chat_stats_cache_write_label">Penulisan cache</string>
@@ -6255,4 +6254,11 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="kiyori_display_reset_confirm">Pulihkan pengaturan tampilan global dan eksekusi Root? Preferensi ini akan diganti. Obrolan, berkas, dan akun tetap disimpan.</string>
     <string name="kiyori_theme_reset_confirm">Pulihkan tampilan default dan hapus tema karakter atau grup aktif. Chat, file, dan data akun tetap disimpan.</string>
     <string name="kiyori_settings_operation_failed">Operasi gagal. Silakan coba lagi.</string>
+    <string name="settings_summary_absolute">Gunakan ambang pemadatan otomatis absolut</string>
+    <string name="settings_summary_absolute_desc">Aktif: batas token. Nonaktif: rasio konteks.</string>
+    <string name="settings_summary_token_limit">Ambang pemadatan otomatis (K token)</string>
+    <string name="settings_summary_token_limit_desc">Contoh 240K; harus di bawah batas konteks. 1K = 1024 token.</string>
+    <string name="settings_summary_token_limit_error">Masukkan ambang positif di bawah batas konteks.</string>
+    <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra memerlukan penalaran: low, medium, high, xhigh, max. Gunakan Responses untuk alat native. Parameter sampling tidak berlaku.</string>
+    <string name="chat_stats_local_estimate">Estimasi lokal; cache penyedia tidak dilaporkan</string>
 </resources>

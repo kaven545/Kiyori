@@ -28,6 +28,8 @@ import com.kiyori.feature.player.resolvePlayerFloatingRect
 import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.player.PlayerPresentation
+import com.kiyori.runtime.player.PlayerDebugLogBuffer
+import com.kiyori.runtime.player.PlayerDebugLogLevel
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSurfaceRole
 import com.kiyori.runtime.player.next
@@ -39,6 +41,16 @@ internal class PlayerFloatingService : Service() {
     private val owner = ServiceLifecycleOwner()
     private lateinit var player: PlayerSession
     private lateinit var windows: WindowManager
+    private lateinit var windowContext: Context
+    private val windowCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            val previousDensity = density
+            density = windowContext.resources.displayMetrics.density
+            reflow(widthScale = density / previousDensity)
+        }
+        @Deprecated("Android no longer dispatches low-memory callbacks")
+        override fun onLowMemory() = Unit
+    }
     private var view: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
     private var bounds: PlayerFloatingBounds? = null
@@ -71,8 +83,15 @@ internal class PlayerFloatingService : Service() {
     override fun onCreate() {
         super.onCreate()
         player = PlayerSession.getInstance(this)
-        windows = getSystemService(WindowManager::class.java)
-        density = resources.displayMetrics.density
+        // Service 不是可视上下文；大屏/分屏的窗口资源和显示区域必须来自同一个 overlay 容器。
+        windowContext = if (Build.VERSION.SDK_INT >= 30) {
+            val display = requireNotNull(getSystemService(android.hardware.display.DisplayManager::class.java)
+                .getDisplay(Display.DEFAULT_DISPLAY))
+            createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        } else this
+        windows = windowContext.getSystemService(WindowManager::class.java)
+        density = windowContext.resources.displayMetrics.density
+        windowContext.registerComponentCallbacks(windowCallbacks)
         audio = getSystemService(android.media.AudioManager::class.java)
         audioFocus = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA)
@@ -106,6 +125,8 @@ internal class PlayerFloatingService : Service() {
             startForeground(NOTIFICATION, notification(player.state.value.paused))
             check(Settings.canDrawOverlays(this)) { "Overlay permission unavailable" }
             val snapshot = player.state.value
+            PlayerDebugLogBuffer.append("PlayerFloatingService",
+                "进入小窗 enterFromFullscreen=${intent?.getBooleanExtra("enterFromFullscreen", false)} phase=${snapshot.surfaceLease.phase} native=${snapshot.surfaceLease.nativeState}")
             if (!snapshot.hasMedia || snapshot.presentation == PlayerPresentation.AUDIO_ONLY) { stopSelf(); return START_NOT_STICKY }
             if (intent?.getStringExtra("requestId") != snapshot.request?.requestId) {
                 if (!collecting) stopSelf()
@@ -217,7 +238,7 @@ internal class PlayerFloatingService : Service() {
             title = "Kiyori 视频小窗"
         }
         params = layout
-        val compose = ComposeView(this).apply {
+        val compose = ComposeView(windowContext).apply {
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
@@ -234,6 +255,7 @@ internal class PlayerFloatingService : Service() {
         applyRect(layout)
         windows.addView(compose, layout)
         view = compose
+        PlayerDebugLogBuffer.append("PlayerFloatingService", "小窗已挂载 ${layout.width}x${layout.height} windowContext=${Build.VERSION.SDK_INT >= 30}")
     }
 
     private fun reflow(widthScale: Float = 1f) {
@@ -277,7 +299,7 @@ internal class PlayerFloatingService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val previousDensity = density
-        density = resources.displayMetrics.density
+        density = windowContext.resources.displayMetrics.density
         // 相对位置必须由旧像素矩形计算，先缩放旧矩形会破坏右/下边缘的定位比例。
         reflow(widthScale = density / previousDensity)
     }
@@ -295,6 +317,8 @@ internal class PlayerFloatingService : Service() {
     private fun fail(error: Exception) {
         if (stopping) return
         AppLogger.e("PlayerFloatingService", "Floating window failed: ${error.javaClass.simpleName}")
+        PlayerDebugLogBuffer.append(PlayerDebugLogLevel.ERROR, "PlayerFloatingService",
+            "小窗失败 type=${error.javaClass.simpleName} phase=${player.state.value.surfaceLease.phase} overlayPermission=${Settings.canDrawOverlays(this)}")
         Toast.makeText(this, "小窗无法显示，请检查悬浮窗权限后重试", Toast.LENGTH_LONG).show()
         stopping = true
         if (ownsFloating()) player.close()
@@ -320,6 +344,7 @@ internal class PlayerFloatingService : Service() {
         removeWindow()
         unregisterReceiver(screenReceiver)
         appOps.stopWatchingMode(permissionListener)
+        windowContext.unregisterComponentCallbacks(windowCallbacks)
         audio.abandonAudioFocusRequest(audioFocus)
         owner.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         owner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)

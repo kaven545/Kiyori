@@ -26,7 +26,7 @@ internal class WebChatInputSettingsBridge(
             thinkingQualityLevel = apiConfigDelegate.thinkingQualityLevel.first(),
             enableMemoryAutoUpdate = apiConfigDelegate.enableMemoryAutoUpdate.first(),
             enableAutoRead = apiConfigDelegate.enableAutoRead.first(),
-            enableMaxContextMode = apiConfigDelegate.effectiveEnableMaxContextMode.first(),
+            enableMaxContextMode = false,
             enableTools = apiConfigDelegate.enableTools.first(),
             disableStreamOutput = apiConfigDelegate.disableStreamOutput.first(),
             disableUserPreferenceDescription = apiConfigDelegate.disableUserPreferenceDescription.first(),
@@ -65,9 +65,7 @@ internal class WebChatInputSettingsBridge(
             }
         }
         request.enableMaxContextMode?.let { target ->
-            if (apiConfigDelegate.effectiveEnableMaxContextMode.value != target) {
-                apiConfigDelegate.toggleEnableMaxContextMode()
-            }
+            require(!target) { "Max 模式已移除，请在模型上下文设置中调整预算。" }
         }
         request.enableTools?.let { target ->
             if (apiConfigDelegate.enableTools.value != target) {

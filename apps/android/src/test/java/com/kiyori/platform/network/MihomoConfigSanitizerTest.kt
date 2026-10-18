@@ -136,14 +136,15 @@ class MihomoConfigSanitizerTest {
                 """.trimIndent(),
             )
 
-        assertEquals(6, sanitized.rules.size)
+        assertEquals(7, sanitized.rules.size)
         assertTrue(sanitized.rules.contains("IP-CIDR,10.0.0.0/8,DIRECT,no-resolve"))
         assertTrue(sanitized.rules.contains("AND,((DOMAIN,example.com),(NETWORK,udp)),DIRECT"))
-        assertEquals(1, sanitized.summary.unsupportedRuleCount)
+        assertTrue(sanitized.rules.contains("GEOIP,CN,DIRECT"))
+        assertEquals(0, sanitized.summary.unsupportedRuleCount)
     }
 
     @Test
-    fun `sanitizer removes external geodata providers and nested dependencies`() {
+    fun `sanitizer retains bundled geodata and removes unbundled dependencies`() {
         val sanitized =
             MihomoConfigSanitizer.sanitize(
                 """
@@ -164,11 +165,11 @@ class MihomoConfigSanitizerTest {
                 """.trimIndent(),
             )
 
-        assertEquals(listOf("DOMAIN-SUFFIX,example.com,DIRECT"), sanitized.rules)
-        assertEquals(6, sanitized.summary.unsupportedRuleCount)
+        assertEquals(listOf("GEOSITE,cn,DIRECT", "GEOIP,CN,DIRECT", "AND,((GEOSITE,cn),(DOMAIN,example.com)),DIRECT", "DOMAIN-SUFFIX,example.com,DIRECT"), sanitized.rules)
+        assertEquals(3, sanitized.summary.unsupportedRuleCount)
         assertFalse(sanitized.yaml.contains("rule-providers:"))
-        assertFalse(sanitized.yaml.contains("GEOSITE"))
-        assertFalse(sanitized.yaml.contains("GEOIP"))
+        assertTrue(sanitized.yaml.contains("GEOSITE"))
+        assertTrue(sanitized.yaml.contains("GEOIP"))
         assertFalse(sanitized.yaml.contains("RULE-SET"))
 
         val runtimeFromLegacyYaml =
@@ -193,7 +194,8 @@ class MihomoConfigSanitizerTest {
                 routingMode = KiyoriNetworkConnectionMode.RULE,
             )
         assertFalse(runtimeFromLegacyYaml.yaml.contains("rule-providers:"))
-        assertFalse(runtimeFromLegacyYaml.yaml.contains("GEOSITE"))
+        assertTrue(runtimeFromLegacyYaml.yaml.contains("GEOSITE"))
+        assertTrue(runtimeFromLegacyYaml.yaml.contains("geodata-mode: true"))
         assertFalse(runtimeFromLegacyYaml.yaml.contains("RULE-SET"))
         assertTrue(runtimeFromLegacyYaml.yaml.contains("DOMAIN,example.com,DIRECT"))
     }
@@ -219,10 +221,10 @@ class MihomoConfigSanitizerTest {
                     customRules =
                         listOf(
                             KiyoriNetworkProxyRule(
-                                id = "geoip",
-                                pattern = "CN",
+                                id = "asn",
+                                pattern = "1234",
                                 mode = KiyoriNetworkRuleMode.PROXY,
-                                type = KiyoriNetworkRuleType.GEOIP,
+                                type = KiyoriNetworkRuleType.IP_ASN,
                             ),
                         ),
                 )
@@ -293,7 +295,7 @@ class MihomoConfigSanitizerTest {
     }
 
     @Test
-    fun `dns sanitizer removes external geodata and rule set dependencies`() {
+    fun `dns sanitizer keeps offline geodata selectors and removes remote rule sets`() {
         val sanitized =
             MihomoConfigSanitizer.sanitize(
                 """
@@ -330,10 +332,11 @@ class MihomoConfigSanitizerTest {
         assertFalse(runtime.yaml.contains("listen:"))
         assertTrue(runtime.yaml.contains("respect-rules: false"))
         assertFalse(runtime.yaml.contains("proxy-server-nameserver:"))
-        assertFalse(runtime.yaml.contains("geoip: true"))
-        assertTrue(runtime.yaml.contains("geoip: false"))
-        assertFalse(runtime.yaml.contains("geoip-code:"))
-        assertFalse(runtime.yaml.contains("geosite:"))
+        assertTrue(runtime.yaml.contains("geoip: true"))
+        assertFalse(runtime.yaml.contains("geoip: false"))
+        assertTrue(runtime.yaml.contains("geoip-code:"))
+        assertTrue(runtime.yaml.contains("geosite:"))
+        assertTrue(runtime.yaml.contains("enhanced-mode: redir-host"))
         assertFalse(runtime.yaml.contains("rule-set:"))
         assertTrue(runtime.yaml.contains("+.example.org"))
         assertTrue(runtime.yaml.contains("203.0.113.0/24"))

@@ -114,8 +114,8 @@ class MihomoSubscriptionInputTest {
             appendLine("  - MATCH,策略组0")
         }
         val imported = MihomoSubscriptionInput.sanitize(raw)
-        assertEquals(9004, imported.summary.ruleCount)
-        assertEquals(1, imported.summary.unsupportedRuleCount)
+        assertEquals(9005, imported.summary.ruleCount)
+        assertEquals(0, imported.summary.unsupportedRuleCount)
         assertEquals(80, imported.summary.groupCount)
         val runtime = MihomoConfigSanitizer.buildRuntimeConfig(imported.yaml, 31001, 31002, "synthetic", KiyoriNetworkProxyConfig.DEFAULT_TEST_URL, KiyoriNetworkConnectionMode.RULE)
         imported.rules.forEach { assertTrue(runtime.yaml.contains(it)) }

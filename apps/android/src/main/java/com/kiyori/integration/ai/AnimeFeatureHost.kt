@@ -11,6 +11,8 @@ import com.kiyori.app.ai.components.LocalKiyoriOpenSettingsHome
 import com.kiyori.app.ai.components.LocalKiyoriOpenDownloadSettings
 import com.kiyori.feature.browser.appshell.KiyoriBrowserHome
 import com.kiyori.runtime.browser.browser.activateSessionOnMain
+import com.kiyori.runtime.browser.browser.WebSessionBrowserSettingsStore
+import com.kiyori.runtime.browser.browser.resolveWebSessionUserAgent
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
 import androidx.compose.ui.platform.LocalContext
 import com.kiyori.feature.anime.*
@@ -28,8 +30,13 @@ import com.kiyori.runtime.player.PlayerSession
     val openDownloadSettings = LocalKiyoriOpenDownloadSettings.current
     // Browser展示租约覆盖番剧，不移除原Compose树；返回保留来源、选集、滚动和抽屉展开事实。
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalIsCurrentScreen provides (active && episodeUrl == null)) {
-            AnimeScreen(onBack = onBack,onOpenEpisodeWeb = { rule,url -> episodeRule = rule; episodeUrl = url; pendingUrl = url })
+        CompositionLocalProvider(LocalIsCurrentScreen provides (active && episodeUrl == null),
+            LocalAnimeOpenSettingsHome provides openSettings) {
+            AnimeScreen(onBack = onBack,onOpenEpisodeWeb = { rule,url -> episodeRule = rule; episodeUrl = url; pendingUrl = url },
+                onBrowserLogin = { url ->
+                    val ua = resolveWebSessionUserAgent(WebSessionBrowserSettingsStore.getInstance(context).state.value,url,null).userAgent
+                    episodeRule = animeBrowserRule(url,ua); episodeUrl = url; pendingUrl = url
+                })
         }
         if(episodeUrl != null) {
             val close = { episodeUrl = null; pendingUrl = null }

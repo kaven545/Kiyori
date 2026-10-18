@@ -21,6 +21,25 @@ class BrowserDownloadM3u8RuntimeTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun `signed relative TS resources keep their own query and offline URIs use protocol slashes`() = runBlocking {
+        LoopbackServer().use { server ->
+            server.text("/vod/index.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg.ts?hash=a%2Bb%3D&expires=123\n#EXT-X-ENDLIST")
+            server.checkQuery("/vod/seg.ts", "hash=a%2Bb%3D&expires=123")
+            server.start()
+            val output = temporaryFolder.root.resolve("带 空格.m3u8")
+            val resources = browserM3u8PackageDirectoryFor(output)
+            newTransport().use { transport ->
+                val result = downloadBrowserM3u8(server.url("/vod/index.m3u8?playlist=other"), emptyMap(), transport,
+                    true, 3, output, resources)
+                assertTrue(result.isPackage)
+                val uri = output.readLines().first { it.startsWith("file:") }
+                assertTrue(uri.startsWith("file:///"))
+                assertEquals(resources.resolve("segment_0.ts").canonicalFile, java.io.File(java.net.URI(uri)).canonicalFile)
+            }
+        }
+    }
+
+    @Test
     fun `automatic merge follows highest bandwidth and downloads local package`() = runBlocking {
         LoopbackServer().use { server ->
             server.text("/master.m3u8", """
@@ -264,6 +283,19 @@ class BrowserDownloadM3u8RuntimeTest {
         assertTrue(renamed.readText().contains(packageDirectoryUri(browserM3u8PackageDirectoryFor(renamed))))
     }
 
+    @Test
+    fun `renaming a legacy package repairs single slash file URIs`() {
+        val current = temporaryFolder.newFile("old space.m3u8")
+        val resources = browserM3u8PackageDirectoryFor(current).also { it.mkdirs() }
+        resources.resolve("segment_0.ts").writeText("segment")
+        current.writeText("${resources.toURI()}segment_0.ts")
+        val renamed = temporaryFolder.root.resolve("new space.m3u8")
+        renameBrowserM3u8Package(current, renamed)
+        val uri = renamed.readText()
+        assertTrue(uri.startsWith("file:///"))
+        assertTrue(java.io.File(java.net.URI(uri)).isFile)
+    }
+
     private fun newTransport(
         retryDelay: (Long) -> Unit = {},
     ): BrowserDownloadTransport =
@@ -292,6 +324,13 @@ class BrowserDownloadM3u8RuntimeTest {
 
         fun text(path: String, content: String) {
             bytes(path, content.toByteArray(StandardCharsets.UTF_8), "application/vnd.apple.mpegurl")
+        }
+
+        fun checkQuery(path: String, expected: String) {
+            server.createContext(path) { exchange ->
+                if (exchange.requestURI.rawQuery == expected) exchange.respond(200, byteArrayOf(1, 2, 3), "video/mp2t")
+                else exchange.respond(403, ByteArray(0), "text/plain")
+            }
         }
 
         fun bytes(path: String, content: ByteArray, contentType: String = "application/octet-stream") {

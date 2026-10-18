@@ -15,6 +15,8 @@ import coil.compose.AsyncImage
 import com.kiyori.runtime.player.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -25,16 +27,20 @@ import org.json.JSONObject
     val context = LocalContext.current
     var imageUrl by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var searched by remember { mutableStateOf(false) }
     fun parse(raw: String) {
         val json = JSONObject(raw)
         require(json.optString("error").isBlank()) { json.optString("error") }
         results = json.optJSONArray("result").animeObjects()
+        searched = true
     }
     val chooseImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri != null) run("识别图片中的番剧") {
+            results = emptyList(); searched = false
             val bytes = withContext(Dispatchers.IO) { requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
                 val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
-                while(true) { val count = input.read(buffer); if(count < 0) break; require(output.size()+count <= 10*1024*1024) { "图片超过 10 MB" }; output.write(buffer,0,count) }
+                while(true) { currentCoroutineContext().ensureActive(); val count = input.read(buffer); if(count < 0) break; require(output.size()+count <= 10*1024*1024) { "图片超过 10 MB" }; output.write(buffer,0,count) }
+                require(output.size() > 0) { "图片为空，请重新选择" }
                 output.toByteArray()
             } }
             val mime = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
@@ -42,18 +48,21 @@ import org.json.JSONObject
                 .post(bytes.toRequestBody(mime.toMediaType())).build()))
         }
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(horizontal = 12.dp,vertical = 6.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { AnimePanel("动画截图","提交的图片会发送至 trace.moe 识别服务，结果可预览片段或继续搜索。") {
             Button({ chooseImage.launch(arrayOf("image/*")) },Modifier.fillMaxWidth()) { Text("选择截图并识别") }
         } }
         item { AnimePanel("图片网址") {
-            AnimeSearchBox(imageUrl,{ imageUrl = it },"图片 HTTP(S) 地址")
+            AnimeSearchBox(imageUrl,{ imageUrl = it },"图片 HTTP(S) 地址",keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,autoCorrectEnabled = false))
             OutlinedButton({ run("按图片网址识别") {
+            results = emptyList(); searched = false
             val url = "https://api.trace.moe/search".toHttpUrl().newBuilder().addQueryParameter("anilistInfo","2")
                 .addQueryParameter("url",animeUrl(imageUrl)).build()
             parse(network.get(url.toString()))
         } },Modifier.fillMaxWidth(),enabled = imageUrl.isNotBlank()) { Text("识别图片网址") }
         } }
+        if(results.isNotEmpty()) item { Text("识别结果 · ${results.size} 条",style = MaterialTheme.typography.titleSmall) }
+        if(searched && results.isEmpty()) item { AnimePanel("未找到匹配番剧","请尝试无遮挡的动画原始截图，避免黑边、拼图和大面积字幕。") {} }
         items(results.indices.toList(),key = { it }) { index ->
             val result = results[index]
             val anilist = result.optJSONObject("anilist")

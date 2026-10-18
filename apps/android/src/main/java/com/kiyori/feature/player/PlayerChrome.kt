@@ -32,6 +32,7 @@ import com.kiyori.runtime.player.PlayerSessionState
 import com.kiyori.runtime.player.PlayerSettings
 import com.kiyori.runtime.player.canListenToVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 
 @Composable
 internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSecond: Long, batteryText: String,
@@ -64,6 +65,9 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
 @Composable
 private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit, onListen: (() -> Unit)?, state: PlayerSessionState, onFloating: (() -> Unit)?) {
     Row {
+        if (state.request?.resolveQuality != null) PlayerChromeButton(Icons.Outlined.HighQuality, "画质", background = false) {
+            onInteraction(); onPanel(PlayerPanel.QUALITY)
+        }
         if (onFloating != null) PlayerChromeButton(Icons.Outlined.PictureInPictureAlt, "小窗播放", background = false) { onInteraction(); onFloating() }
         if (onListen != null) PlayerChromeButton(Icons.Outlined.Headphones, "听视频", background = false,
             enabled = canListenToVideo(state)) { onInteraction(); onListen() }
@@ -88,15 +92,21 @@ internal fun PlayerChromeButton(icon: ImageVector, label: String, background: Bo
 @Composable
 internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: PlayerSettings, session: PlayerSession,
     isPortrait: Boolean, onRotate: () -> Unit, onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit,
-    onSeekInteractionChanged: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    onSeekInteractionChanged: (Boolean) -> Unit, modifier: Modifier = Modifier, gestureSeekPreview: Double? = null) {
     var draft by remember(state.loadGeneration) { mutableStateOf<Double?>(null) }
     val duration = state.durationSeconds.coerceAtLeast(0.0)
-    val position = (draft ?: state.positionSeconds).coerceIn(0.0, duration.coerceAtLeast(0.01))
+    val position = (draft ?: gestureSeekPreview ?: state.positionSeconds).coerceIn(0.0, duration.coerceAtLeast(0.01))
     val chapters = if (settings.chapterBarEnabled) state.chapters else emptyList()
-    LaunchedEffect(draft, settings.seekbarThumbnailEnabled) {
-        val target = draft
-        if (target == null || !settings.seekbarThumbnailEnabled) session.clearSeekPreview()
-        else { delay(120); session.requestSeekPreview(target) }
+    val latestState by rememberUpdatedState(state)
+    LaunchedEffect(settings.seekbarThumbnailEnabled, state.loadGeneration) {
+        snapshotFlow { draft to latestState.bufferedPositionSeconds }.conflate().collect { (target, _) ->
+            if (target == null || !settings.seekbarThumbnailEnabled) session.clearSeekPreview()
+            else {
+                session.requestSeekPreview(target)
+                // 首次立即请求；持续拖动也发布最新目标，不重置 debounce 而永远等不到提帧。
+                delay(50)
+            }
+        }
     }
     if (draft != null && settings.seekbarThumbnailEnabled) PlayerSeekPreviewCard(state.seekPreview, position,
         chapterAtPosition(chapters, position), Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp))

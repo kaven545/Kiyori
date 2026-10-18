@@ -16,12 +16,13 @@ class PlayerPolicyTest {
         assertEquals(PlayerDecoderBackend.SOFTWARE, settings.decoderBackend)
         assertEquals(PlayerRenderingProfile.FAST, settings.renderingProfile)
         assertFalse(settings.rememberPlaybackSpeed)
-        assertFalse(settings.longPressSpeedBoostEnabled)
+        assertTrue(settings.longPressSpeedBoostEnabled)
         assertFalse(settings.rememberAnime4KMode)
         assertEquals(Anime4KMode.OFF, settings.anime4KMode)
         assertEquals(PlayerNetworkCachePolicy.BALANCED, settings.networkCachePolicy)
-        assertFalse(settings.preciseSeeking)
-        assertFalse(settings.seekbarThumbnailEnabled)
+        assertTrue(settings.preciseSeeking)
+        assertTrue(settings.chapterBarEnabled)
+        assertTrue(settings.seekbarThumbnailEnabled)
         assertFalse(PlayerSettings().followGravityRotation)
         assertEquals(PlayerDoubleTapAction.PLAY_PAUSE, PlayerSettings().doubleTapAction)
         assertTrue(PlayerSettings().screenshotDirectoryUri.isBlank())
@@ -518,7 +519,7 @@ class PlayerPolicyTest {
             )
 
         assertTrue(canRequestPlayerSeekPreview(settingsEnabled = true, state = localState))
-        assertFalse(canRequestPlayerSeekPreview(settingsEnabled = true, state = networkState))
+        assertTrue(canRequestPlayerSeekPreview(settingsEnabled = true, state = networkState))
         assertTrue(
             canRequestPlayerSeekPreview(
                 settingsEnabled = true,

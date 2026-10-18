@@ -43,6 +43,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
+import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.kiyori.app.ai.shell.KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP
@@ -1261,6 +1262,12 @@ private fun ContextSummarySettingsSection(
     var summaryTokenThresholdInput by remember(config.id) { mutableStateOf(formatFloatValue(config.summaryTokenThreshold)) }
     var enableSummaryByMessageCount by remember(config.id) { mutableStateOf(config.enableSummaryByMessageCount) }
     var summaryMessageCountThresholdInput by remember(config.id) { mutableStateOf(config.summaryMessageCountThreshold.toString()) }
+    var useAbsoluteSummaryThreshold by remember(config.id) { mutableStateOf(config.summaryTriggerMode == SummaryTriggerMode.TOKENS) }
+    var summaryTokenLimitInput by remember(config.id) { mutableStateOf(formatFloatValue(config.summaryTokenLimit)) }
+    LaunchedEffect(config.id, config.summaryTriggerMode, config.summaryTokenLimit) {
+        useAbsoluteSummaryThreshold = config.summaryTriggerMode == SummaryTriggerMode.TOKENS
+        summaryTokenLimitInput = formatFloatValue(config.summaryTokenLimit)
+    }
     var summaryError by remember { mutableStateOf<String?>(null) }
 
     var contextExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1270,6 +1277,7 @@ private fun ContextSummarySettingsSection(
     val errorValidMaxContextLength = stringResource(id = R.string.model_config_error_valid_max_context_length)
     val errorSaveFailed = stringResource(id = R.string.model_config_error_save_failed)
     val errorSummaryThresholdRange = stringResource(id = R.string.model_config_error_summary_threshold_range)
+    val errorAbsoluteThresholdRange = stringResource(R.string.settings_summary_token_limit_error)
     val errorValidMessageCount = stringResource(id = R.string.model_config_error_valid_message_count)
 
     LaunchedEffect(config.id, config.contextLength) {
@@ -1301,11 +1309,11 @@ private fun ContextSummarySettingsSection(
                 val maxValue = maxText.toFloatOrNull()
 
                 when {
-                    contextValue == null || contextValue <= 0f -> {
+                    contextValue == null || !contextValue.isFinite() || contextValue <= 0f -> {
                         contextError = errorValidContextLength
                     }
 
-                    maxValue == null || maxValue <= 0f -> {
+                    maxValue == null || !maxValue.isFinite() || maxValue < contextValue -> {
                         contextError = errorValidMaxContextLength
                     }
 
@@ -1324,7 +1332,7 @@ private fun ContextSummarySettingsSection(
                                 configId = current.id,
                                 contextLength = contextValue,
                                 maxContextLength = maxValue,
-                                enableMaxContextMode = current.enableMaxContextMode
+                                enableMaxContextMode = false
                             )
                             contextError = null
                         } catch (e: Exception) {
@@ -1346,7 +1354,9 @@ private fun ContextSummarySettingsSection(
                 enableSummary,
                 summaryTokenThresholdInput,
                 enableSummaryByMessageCount,
-                summaryMessageCountThresholdInput
+                summaryMessageCountThresholdInput,
+                useAbsoluteSummaryThreshold,
+                summaryTokenLimitInput
             )
         }
             .drop(1)
@@ -1377,11 +1387,14 @@ private fun ContextSummarySettingsSection(
                     return@collectLatest
                 }
 
-                val threshold = summaryTokenThresholdInput.toFloatOrNull()
+                val threshold = if (useAbsoluteSummaryThreshold) current.summaryTokenThreshold else summaryTokenThresholdInput.toFloatOrNull()
+                val tokenLimit = if (useAbsoluteSummaryThreshold) summaryTokenLimitInput.toFloatOrNull() else current.summaryTokenLimit
+                val triggerMode = if (useAbsoluteSummaryThreshold) SummaryTriggerMode.TOKENS else SummaryTriggerMode.RATIO
                 val messageCount = summaryMessageCountThresholdInput.toIntOrNull()
 
                 when {
-                    threshold == null || threshold <= 0f || threshold >= 1f -> {
+                    useAbsoluteSummaryThreshold && (tokenLimit == null || !tokenLimit.isFinite() || tokenLimit <= 0f || tokenLimit >= minOf(current.contextLength, current.maxContextLength)) -> { summaryError = errorAbsoluteThresholdRange }
+                    !useAbsoluteSummaryThreshold && (threshold == null || !threshold.isFinite() || threshold <= 0f || threshold >= 1f) -> {
                         summaryError = errorSummaryThresholdRange
                     }
 
@@ -1398,6 +1411,8 @@ private fun ContextSummarySettingsSection(
                         val isNoOp =
                             current.enableSummary == enableSummary &&
                                     current.summaryTokenThreshold == threshold &&
+                                current.summaryTriggerMode == triggerMode &&
+                                current.summaryTokenLimit == tokenLimit &&
                                     current.enableSummaryByMessageCount == enableSummaryByMessageCount &&
                                     current.summaryMessageCountThreshold == nextMessageCount
                         if (isNoOp) {
@@ -1409,7 +1424,9 @@ private fun ContextSummarySettingsSection(
                             configManager.updateSummarySettings(
                                 configId = current.id,
                                 enableSummary = enableSummary,
-                                summaryTokenThreshold = threshold,
+                                summaryTokenThreshold = threshold ?: current.summaryTokenThreshold,
+                                summaryTriggerMode = triggerMode,
+                                summaryTokenLimit = tokenLimit,
                                 enableSummaryByMessageCount = enableSummaryByMessageCount,
                                 summaryMessageCountThreshold = nextMessageCount
                             )
@@ -1568,6 +1585,21 @@ private fun ContextSummarySettingsSection(
                             onCheckedChange = { enableSummary = it }
                         )
 
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.settings_summary_absolute),
+                            subtitle = stringResource(R.string.settings_summary_absolute_desc),
+                            checked = useAbsoluteSummaryThreshold,
+                            onCheckedChange = { useAbsoluteSummaryThreshold = it },
+                            enabled = enableSummary,
+                        )
+                        SettingsTextField(
+                            title = stringResource(R.string.settings_summary_token_limit),
+                            subtitle = stringResource(R.string.settings_summary_token_limit_desc),
+                            value = summaryTokenLimitInput,
+                            onValueChange = { summaryTokenLimitInput = it },
+                            enabled = enableSummary && useAbsoluteSummaryThreshold,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
                         SettingsTextField(
                             title = stringResource(id = R.string.settings_summary_threshold),
                             subtitle = stringResource(id = R.string.settings_summary_threshold_subtitle),
@@ -1576,7 +1608,7 @@ private fun ContextSummarySettingsSection(
                                 summaryTokenThresholdInput = it
                                 summaryError = null
                             },
-                            enabled = enableSummary,
+                            enabled = enableSummary && !useAbsoluteSummaryThreshold,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Decimal,
                                 imeAction = ImeAction.Next

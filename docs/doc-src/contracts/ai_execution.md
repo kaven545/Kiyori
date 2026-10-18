@@ -90,10 +90,14 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 - 对话栏的统计图标保留上下文进度圆环，打开统一模态底部面板。可切换“对话累计 / 最近请求”，展示提示词缓存、上下文、速度、延迟、用量和覆盖；最近请求展示实际 Provider 模型标识。复制摘要仅包含模型标识、统计数值及口径，不复制对话正文或凭据。
 - 上下文百分比为 `TokenStatisticsDelegate.currentWindowSizeFlow / (maxWindowSizeInK × 1024)`，保留一位小数；进度条最多填满，文字保留超过 100% 的真实估算值，上限未知时显示未提供。
 - `EnhancedAIService` 每个初始请求和工具后续请求独立使用单调时钟，从首个非空输出计到流收集结束。速度是该请求输出 token / 此区间秒数，排除请求准备、首包等待、后续工具执行及用量持久化，不使用整轮消息耗时。该指标描述客户端接收区间，不是服务端纯解码基准。
-- 流式期间使用已有 token 回调并标为估算；完成后按 `ProviderUsageSnapshot` 校正输出量和来源。非流式、单输出块、零时长、无输出、无 usage、流修订回滚均不伪造有效速度。完整调用即使没有速度，也可保留其用量和客户端计时。首次输出等待、请求总耗时从调用开始计算，包含准备、网络、代理和服务端等待；首次内容可能是思考或工具数据，不冒充纯文本 TTFT、网络 RTT 或纯服务端推理耗时。取消/失败清理当前样本，下一模型请求重新计量。UI 只在面板打开时订阅速度，避免高频分片重组整个聊天栏。
+- 流式期间使用已有 token 回调并标为估算；完成后按 `ProviderUsageSnapshot` 校正输出量和来源。非流式、单输出块、零时长、无输出、无 usage、流修订回滚均不伪造有效速度。失败请求保留已报告用量与客户端总耗时，速度显示未提供；取消仍禁止失效 owner 发布。首次输出等待、请求总耗时从调用开始计算，包含准备、网络、代理和服务端等待；首次内容可能是思考或工具数据，不冒充纯文本 TTFT、网络 RTT 或纯服务端推理耗时。下一模型请求重新计量。UI 只在面板打开时订阅速度，避免高频分片重组整个聊天栏。
 - `GenerationSpeedMonitor` 只允许当前请求发布，旧请求的迟到更新/清理无权覆盖新请求。统计委托按 chat 隔离内存样本；会话切换后使用对应样本，不持久化或从历史累计数推算速度。
-- 累计用量继续使用已入账的 `ProviderUsageAggregate`，正在执行的回合稍后计入。总量为输入加输出，缓存是输入细分，推理是输出细分，均不重复相加。最近请求按字段区分推理/缓存写入未提供与明确 0；历史存储没有这两项的字段覆盖，零值显示未提供并注明限制，不反推历史事实。
+- 累计用量继续使用已入账的 `ProviderUsageAggregate`，正在执行的回合稍后计入。总量为输入加输出，缓存是输入细分，推理是输出细分，均不重复相加。推理与缓存写入分别保存字段报告覆盖，最近请求及累计均区分明确 0 与未提供；Room 24→25 只追加默认 0 的覆盖字段，旧零值保持未知，不反推历史事实。消息、变体、聊天、模型累计、Parcel 与归档映射使用同一覆盖语义。
+- OpenAI Chat/Responses 的一个 HTTP 请求可分段返回累计 usage，已报告的字段按最后观测覆盖，缺失/null 不清空其他字段，不把多份累计快照相加。每次请求与显式重置清空观测；无效新总数不沿用旧完整快照。真实输出报告后补发文本或工具 XML 只改变展示，不再追加本地 token 估算。失败终态携带的 usage 在传播异常前记录。只有缓存写入而没有读取字段时，不推断读取为 0 或命中率；有效写入仍单独入账。
+- Anthropic 与插件的缓存写入也不推断缓存读取覆盖；Gemini、Anthropic 与插件的异常缓存细分不进入旧 Token 回调的命中数。Anthropic 兼容网关报告 `prompt_tokens` 总数时，异常缓存细分不能放大输入总数。
+- Gemini 按单请求合并 `usageMetadata` 累计字段，先到缓存或 thoughts 不因输入/candidates 后到而丢失；输出为 candidates 加 thoughts，已报告输出后不追加本地文本估算。无效新输入不沿用旧完整投影，消费/重置/下一请求清空原始观测。
 - 没有任何供应商用量或缓存指标时，相应字段显示未提供。完整供应商用量覆盖要求输入和输出均有报告；部分快照不将本地估算补成供应商值，最近请求仍显示已知输入/输出。缓存读取率按 token 加权：有效缓存读取 / 有效缓存指标请求的输入量；分母与缺少缓存指标的输入分别展示。异常缓存分桶不进入分子，输入总数保留在普通/未分类输入桶；历史分子超出分母时显示未提供。计数饱和相加，聚合按 hop 去重，新 hop 增量入账，替换才重新折叠。
+- 初始及工具后续 hop 在 `finally` 中闭合供应商用量，失败/取消无报告时仍计入请求分母；请求数与供应商报告覆盖在同一 DataStore 事务落盘。普通发送的非成功回合单独保存累计统计，不触发 Completed 通知；历史删除/截断引起的取消不重新保存被修改的对话。消息详情和脚注统一按供应商字段投影，旧输入/输出仅标注本地估算，旧 `cachedInputTokens` 不证明供应商缓存。明确报告缓存 0 与缓存未报告分别显示。
 - OpenAI/DeepSeek、Anthropic、Gemini、ToolPkg 各自按协议解释总量与分桶，拒绝负数、非整数、错类型和越界计数作为有效缓存证据。DeepSeek Chat 的命中与未命中之和必须匹配总输入；两者完整时可恢复缺失总输入。Anthropic 原生输入不含缓存读写，缓存创建只求和协议定义的 5m/1h 桶。Gemini 输出包含候选与思考，尾块更新总输入时重算未缓存桶。
 - 只读统计不使用禁用菜单项。底部面板复用统一滚动、模态隔离、拖动、关闭和 Back；数字不截断，大字体或窄窗口的标签和值上下排列；入口提供上下文百分比无障碍描述。
 
@@ -138,6 +142,14 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   没有异常的传输阶段使用 `LLM_TRANSPORT_IN_PROGRESS`，真实失败仍按响应头/正文阶段分类。
   “对话详情”不能证明未返回的远端结果，服务端完成状态仍需该服务提供证据。
 
+- 普通 GPT/OpenAI Responses 使用连接池及 HTTP/2、HTTP/1.1 协商，连续请求复用已建立连接；
+  读取静默超时为 180 秒，流式期间每次读取重新计时，不是整轮总时限。
+  DeepSeek Chat/Responses 保留已验证的独立 HTTP/1.1 连接合同。两者均关闭 OkHttp 自动重发。
+  提交前 TLS 握手关闭最多重试一次；证书与主机身份错误不重试，不关闭证书校验。
+  失败诊断保留握手阶段、实际代理类型和地址族，不能因 `connectFailed` 改成未知提交。
+  已发送请求仍按既有 at-most-once 边界处理，不通过重发掩盖未知结果。
+  `Socket closed` 文本不代表用户取消；取消以取消异常传播，真实传输错误交给消息 owner 收尾。
+
 - Gemini 原生协议由 `GeminiReasoningCompiler` 编译思考参数：2.5 Flash/Flash-Lite 关闭时
   显式发送 `thinkingBudget=0`，开启五档为 `1024/4096/8192/16384/24576`；
   2.5 Pro 最后一档为 `32768` 且不能关闭。已识别 Gemini 3 使用 `thinkingLevel`：
@@ -170,14 +182,14 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   输出限制按已启用参数的 `apiName=max_tokens` 读取。JNI 原生执行与设备体验仍需现场验收。
 - “思考模式”与现有 `thinking_quality_level: 1..5` 是唯一用户 reasoning 接口。普通 OpenAI
   Chat Completions / Responses profile 的五档显式映射为 `low / low / medium / high / high`；
-  支持关闭思考的模型编译为 `none`。`gpt-5.6*` 与已核实的 `gpt-6-astra` 使用 Codex 五档
+  支持关闭思考的模型编译为 `none`。`gpt-5.6*`、`gpt-6.1-sol` 与已核实的 `gpt-6-astra` 使用 Codex 五档
   `low / medium / high / xhigh / max`。Pro、Fast、Ultra、传输和执行持久性不是第六档，
   也不能改写用户选择的五档。
-- Astra 不支持 `none`；关闭思考时在本地提示开启思考，不发送非法请求，不静默改为 low。
-  原生工具调用要求 Responses，Chat 下在提交前提示修改协议。Astra 请求移除不支持的
+- GPT 6.1 Sol 与 Astra 不支持 `none`；关闭思考时在本地提示开启思考，不发送非法请求，不静默改为 low。
+  原生工具调用要求 Responses，Chat 下在提交前提示修改协议。这两个模型的请求移除不支持的
   `temperature/top_p/top_logprobs/logprobs` 与 output logprobs include；Chat 的旧 `max_tokens`
   规范为 `max_completion_tokens`。官方端点使用 `prompt_cache_options.ttl=30m`，不携带旧
-  retention；兼容端点不自动增加缓存选项。识别只覆盖 Astra 精确名称与日期快照，不推断未知别名。
+  retention；兼容端点不自动增加缓存选项。识别只覆盖对应精确名称与日期快照，不推断未知别名。
 - 精确 `gpt-5.4/gpt-5.5` 及日期快照使用 `low/medium/high/xhigh/xhigh`；
   已知 GPT-4、GPT-4.1、GPT-4o 和 GPT-3.5 不自动附加 reasoning 参数。
 - DeepSeek Chat、Responses、Anthropic 共享 `low/high/max/max/max` 五档映射。
@@ -189,11 +201,11 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   OpenAI encrypted reasoning 与 DeepSeek 明文 reasoning 按供应商隔离，不跨协议伪造元数据。
   非流式 DeepSeek 的 reasoning content 同样进入可见思考区。
 - `ModelCapabilityResolver` 与 `ModelRequestCompiler` 是模型能力和 wire 参数的语义所有者。
-  `gpt-5.6*` 与 Astra 进入对应 Codex reasoning profile；其他模型按上述映射和声明能力
+  `gpt-5.6*`、`gpt-6.1-sol` 与 Astra 进入对应 Codex reasoning profile；其他模型按上述映射和声明能力
   使用思考模式，不能发送未声明档位。官方能力同时
   要求 provider 类型为官方 OpenAI，并且补全后的请求地址精确属于
   `https://api.openai.com/v1/responses`；仅保存为 `OPENAI_RESPONSES` 不能把 Pipio、Pixel、
-  Sekiro 或其他自定义地址提升为官方合同。`gpt-5.6* / Astra + Responses` 在官方和兼容 endpoint
+  Sekiro 或其他自定义地址提升为官方合同。`gpt-5.6* / gpt-6.1-sol / Astra + Responses` 在官方和兼容 endpoint
   上都请求 `summary=auto`，使服务端真实返回的 reasoning summary 可以进入现有
   `<think>` 可见消息；兼容 Responses 仍不得自动获得 Background、sequence resume、
   Prompt Cache、Tool Search、`reasoning.encrypted_content` 或 strict schema。摘要增量、
@@ -410,3 +422,26 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 - reasoning item 的完成快照保留文本首尾空白，与 delta 按相同字节语义比较，不能 trim 后误报分叉。
   OpenAI usage 的 `cache_write_tokens` 与普通输入、缓存读取形成互斥桶；三者之和等于输入总量。
   负数或超出总量的缓存计量标为 `INVALID`，不进入真实缓存命中率。
+
+## 上下文预算与自动压缩
+
+模型配置是唯一设置 owner；新配置日常上下文默认 272K、最大 1050K，沿用 `1K = 1024 Token`。
+日常预算不能超过最大值。Max 模式不再影响运行时，旧开启配置解码为显式最大预算，保留旧外部字段
+只为读取兼容，新的开启请求明确拒绝。OpenAI 新配置默认 GPT 6.1 Sol / Responses；DeepSeek 新配置
+默认 deepseek-flash（官方 API 模型名）；兼容端点使用其模型目录提供的名称，如
+deepseek-v4.1-flash。已有显式模型、协议、窗口、比例和消息计数开关不覆盖。
+
+`summaryTriggerMode=RATIO` 使用既有 `summaryTokenThreshold`（默认 0.70）；`TOKENS` 使用
+`summaryTokenLimit`（K，初始输入 240）。绝对阈值必须小于日常预算，以 Double 投影为运行时比例，
+发送前与工具检查点复用同一触发链。消息数触发默认关闭；关闭自动总结仍禁用全部自动触发。
+保存总结参数不清空自定义规则，也不覆盖未编辑的模式和绝对阈值。
+
+发送前触发压缩时固定本次正文、附件和回复引用，等待摘要生成、写锁验证提交及窗口重算后发送。
+不再并发发送旧窗口，也不抬高触发比例；取消停止续发，摘要失败、规则读取失败、过期提交或压缩后仍达阈值时停止并显示错误。
+等待期间新编辑的草稿、附件和回复引用不会被发送后的清理覆盖。发送前多轮自动压缩保留最近完整问答原文，单轮仍允许压缩；任务检查点去重保留目标、未完成事项、授权、
+关键标识和验证事实。原消息留在历史与审计，不把摘要当作工具授权或原生调用。
+
+兼容中转报告的 GPT 用量按输入总数字段选择对应的 Chat/Responses details；读取、写入、普通输入
+形成互斥分桶，推理为输出子集。空或缺失字段不等于零命中；Kotlin 与 Rust 采用同一合同。
+本机 Codex 编排字段、端点、密钥与模型目录不随应用发布；`ultra / persistent` 不作为 API effort。
+官方容量和计费的十进制 Token 边界不能直接等同于本项目既有 K 单位，也不能证明中转容量。

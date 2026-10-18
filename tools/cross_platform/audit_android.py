@@ -19,10 +19,25 @@ from export_android import inspect_companions, inspect_identity, sha256
 PAGE_SIZE = 16384
 SEARCH_LIBRARY = "lib/arm64-v8a/libkiyori_search_jni.so"
 SEARCH_SYMBOL = "Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson"
+RUNTIME_LIBRARY = "lib/arm64-v8a/libkiyori_runtime_jni.so"
+RUNTIME_SYMBOL = "Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileRequest"
+RUNTIME_SYMBOLS = {RUNTIME_SYMBOL} | {
+    f"Java_com_kiyori_platform_ai_KiyoriResponsesCore_{method}"
+    for method in ("classifyHttpFailure", "compileToolDiscovery", "compilePromptCacheKey",
+                   "openCommittedStream", "committedStreamAction", "closeCommittedStream",
+                   "coordinateToolInvocation", "classifyCancellationReceipt")
+}
+MEMORY_SYMBOLS = {
+    f"Java_com_kiyori_platform_memory_KiyoriMemoryCore_{method}"
+    for method in ("planDocument", "projectGraph")
+}
+RUNTIME_SYMBOLS |= MEMORY_SYMBOLS
 LAUNCHER = "com.ai.assistance.operit.ui.main.MainActivity"
 # 已审阅预置输入的公共证书锚点；其他开发机的主应用 Debug 密钥可能不同。
 COMPANION_CERTIFICATE_SHA256 = "e72ad950d07adbedfb9c909c48d922fddb3560677012da79b686a127867ae902"
 COMMON_CLASSES = (
+    "com/kiyori/platform/ai/KiyoriResponsesCore",
+    "com/kiyori/platform/memory/KiyoriMemoryCore",
     "com/kiyori/platform/search/KiyoriNativeSearch",
     "com/kiyori/runtime/tools/builtin/standard/TerminalCommandRunner",
     "com/kiyori/platform/terminal/KiyoriTerminalRequestSequence",
@@ -190,6 +205,8 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
         verify_cpp_closure(exports, imports)
         if SEARCH_LIBRARY not in exports or SEARCH_SYMBOL not in exports[SEARCH_LIBRARY]:
             raise ValueError("APK is missing the current search JNI export")
+        if RUNTIME_LIBRARY not in exports or not RUNTIME_SYMBOLS <= exports[RUNTIME_LIBRARY]:
+            raise ValueError("APK is missing the shared Responses runtime JNI export")
         if "lib/arm64-v8a/liboperit_ripgrep.so" in names or any(name.endswith("/libsudo.so") for name in names):
             raise ValueError("APK contains a retired native input")
         dex = [package.read(name) for name in names if re.fullmatch(r"classes\d*\.dex", name)]
@@ -206,7 +223,7 @@ def verify_native_contents(apk: Path, *, foundation: bool) -> dict[str, object]:
                 raise ValueError(f"APK mode does not match {class_name}")
     return {"mode": "hybrid" if foundation else "native", "nativeLibraries": len(libraries),
             "elfLoadAlignments": alignments, "allElf16KB": True, "cppRuntimeUnique": True,
-            "cppUndefinedClosure": True, "searchJniVerified": True, "dexModeVerified": True,
+            "cppUndefinedClosure": True, "searchJniVerified": True, "runtimeJniVerified": True, "dexModeVerified": True,
             "compressedEntryBytes": mode["compressedEntryBytes"]}
 
 

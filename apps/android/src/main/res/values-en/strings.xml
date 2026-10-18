@@ -699,8 +699,6 @@
     <string name="microphone_permission_denied">Microphone permission denied, cannot enable floating window feature</string>
 
     <!-- AI Tools -->
-    <string name="max_mode_title">Max Mode</string>
-    <string name="max_mode_info">When Max Mode (extra-large context) is on, the context window is %2$sk. Turn it off to return to %1$sk. You can customize these values in Settings.</string>
     <string name="tool_result">Tool Execution Result</string>
     <string name="references">References:</string>
 
@@ -983,7 +981,7 @@
     <string name="chat_stats_output_label">Output</string>
     <string name="chat_stats_total_label">Total tokens</string>
     <string name="chat_stats_reasoning_label">Reasoning detail (if available)</string>
-    <string name="chat_stats_usage_note">Totals include recorded requests with complete input and output reports and may span models; the active turn is added later. Total = input + output; reasoning is part of output. Historical totals cannot distinguish absent reasoning or cache writes from zero, so no positive count is shown as unavailable.</string>
+    <string name="chat_stats_usage_note">Totals include recorded requests with complete input and output reports and may span models; the active turn is added later. Total = input + output; reasoning is part of output. Reasoning and cache writes distinguish reported zero from unavailable, with field coverage preserved. Older records without coverage remain unknown.</string>
     <string name="chat_stats_cache_section">Prompt cache</string>
     <string name="chat_stats_cache_read_label">Cache read</string>
     <string name="chat_stats_cache_write_label">Cache write</string>
@@ -3598,7 +3596,7 @@
     <string name="show_message_timing_stats_description">Show first-token and generation timing below AI messages</string>
     <string name="show_message_timestamp">Show Message Time</string>
     <string name="show_message_timestamp_description">Show the time of that AI message below it</string>
-    <string name="chat_message_token_stats_compact">token: %1$d ↑ %3$d (cache: %2$d) ↓ %4$d</string>
+    <string name="chat_message_token_stats_compact">token: %1$s ↑ %3$s (cache: %2$s) ↓ %4$s</string>
     <string name="chat_message_timing_stats_compact">usage: %1$s (first %2$s out %3$s)</string>
     <string name="chat_message_timestamp_compact">time: %1$s</string>
     <string name="global_user_name">Global User Name</string>
@@ -4932,6 +4930,7 @@
     <string name="openai_error_api_request_failed_with_status">API request failed, status code: %1$d, error: %2$s</string>
     <string name="openai_error_response_failed">Failed to get AI response: %1$s</string>
     <string name="openai_error_connection_timeout">Connection timeout or interrupted, retried %1$d times: %2$s</string>
+    <string name="openai_error_tls_connection_failed">TLS handshake or identity verification failed after %1$d retries. Check the network route, proxy, and provider connection.</string>
     <string name="openai_error_response_empty">API response is empty</string>
     <string name="openai_error_stream_output_empty">The model request ended before any visible output was received.\nDiagnostic code: %1$s\nExport the diagnostic log.</string>
     <string name="openai_error_parse_response_failed">Failed to parse response: %1$s</string>
@@ -6962,4 +6961,11 @@
     <string name="kiyori_display_reset_confirm">Restore global display and Root execution settings? These preferences will be replaced. Chats, files and accounts are kept.</string>
     <string name="kiyori_theme_reset_confirm">Restore the default appearance and clear the current character or group theme. Chats, files and account data are retained.</string>
     <string name="kiyori_settings_operation_failed">Operation failed. Please retry.</string>
+    <string name="settings_summary_absolute">Use an absolute auto-compaction threshold</string>
+    <string name="settings_summary_absolute_desc">When enabled, use a token limit; otherwise use the context ratio.</string>
+    <string name="settings_summary_token_limit">Auto-compaction threshold (K tokens)</string>
+    <string name="settings_summary_token_limit_desc">For example, 240K; must be below the context budget. 1K = 1024 tokens.</string>
+    <string name="settings_summary_token_limit_error">Enter a positive compaction threshold below the context budget.</string>
+    <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra require thinking: low, medium, high, xhigh, max. Use Responses for native tools. Sampling parameters do not apply.</string>
+    <string name="chat_stats_local_estimate">Local estimate; provider cache not reported</string>
 </resources>

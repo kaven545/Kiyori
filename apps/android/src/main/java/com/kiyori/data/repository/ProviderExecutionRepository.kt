@@ -2,6 +2,9 @@ package com.kiyori.data.repository
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.kiyori.data.repository.KiyoriToolInvocationCoordinator
+import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Action
+import java.util.UUID
 import com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome
 import com.ai.assistance.operit.data.dao.ToolInvocationRegistration
 import com.ai.assistance.operit.data.db.AppDatabase
@@ -333,87 +336,66 @@ class ProviderExecutionRepository private constructor(
 
     suspend fun registerToolInvocation(
         invocation: ToolInvocationLedgerEntity,
-    ): ToolInvocationRegistration =
-        toolLedgerDao.registerInvocation(invocation)
-
-    suspend fun claimToolInvocation(
-        provider: String,
-        remoteResponseId: String,
-        callId: String,
-        startedAt: Long = System.currentTimeMillis(),
-    ): ToolInvocationClaim = database.withTransaction {
-        // CAS 与返回身份读取在同一事务；超时/读取异常不能留下本次半领取的 RUNNING。
-        // 事务提交后的取消仍不能证明未执行，调用方必须保留拒绝重放和有界收尾合同。
-        val updated =
-            toolLedgerDao.markRunning(
-                provider = provider,
-                remoteResponseId = remoteResponseId,
-                callId = callId,
-                startedAt = startedAt,
-            )
-        if (updated == 1) {
-            val running =
-                requireNotNull(
-                    toolLedgerDao.getInvocation(provider, remoteResponseId, callId)
+    ): ToolInvocationRegistration = database.withTransaction {
+        require(invocation.status == ToolInvocationStatus.PENDING.name && invocation.executionAttempt == 0L &&
+            invocation.resultJson == null && invocation.errorMessage == null && invocation.startedAt == null &&
+            invocation.completedAt == null) { "TOOL_INVOCATION_INVALID_REQUEST" }
+        val execution = requireNotNull(executionDao.getExecution(invocation.localExecutionId))
+        require(execution.provider == invocation.provider && execution.remoteResponseId == invocation.remoteResponseId) {
+            "TOOL_INVOCATION_IDENTITY_CONFLICT"
+        }
+        val incoming = invocation.copy(
+            resourceIdentity = JSONObject().put("chatId", execution.chatId)
+                .put("executionId", execution.localExecutionId).toString(),
+            authorizationGeneration = newAuthorizationGeneration(),
+        )
+        val existing = toolLedgerDao.getInvocation(invocation.provider, invocation.remoteResponseId, invocation.callId)
+        // 旧账本保持原主键与结果。只补协调元数据，绝不生成另一份执行事实。
+        val hydrated = existing?.let { row ->
+            if (row.operationId.isEmpty()) {
+                require(row.argumentsSha256 == sha256(row.argumentsJson)) { "TOOL_INVOCATION_INVALID_SNAPSHOT" }
+                KiyoriToolInvocationCoordinator.register(row.copy(
+                    resourceIdentity = incoming.resourceIdentity,
+                    authorizationGeneration = "legacy",
+                ), null).invocation.copy(
+                    status = row.status, resultJson = row.resultJson, errorMessage = row.errorMessage,
+                    executionAttempt = if (row.startedAt == null) 0 else 1,
                 )
-            return@withTransaction ToolInvocationClaim.Claimed(running)
+            } else row
         }
-
-        val existing =
-            toolLedgerDao.getInvocation(provider, remoteResponseId, callId)
-                ?: error("Tool invocation not found: $provider/$remoteResponseId/$callId")
-        when (existing.status) {
-            ToolInvocationStatus.COMPLETED.name -> ToolInvocationClaim.Completed(existing)
-            ToolInvocationStatus.RUNNING.name -> ToolInvocationClaim.AlreadyRunning(existing)
-            ToolInvocationStatus.FAILED.name -> ToolInvocationClaim.Failed(existing)
-            ToolInvocationStatus.PENDING.name ->
-                error("Unable to claim pending tool invocation $provider/$remoteResponseId/$callId")
-            else -> error("Unknown tool invocation status: ${existing.status}")
+        var candidate = KiyoriToolInvocationCoordinator.register(incoming, hydrated).invocation
+        // 进程身份只用于证明旧 owner 已退出；不能把同进程正在运行的任务标成可领取。
+        if (existing != null && !candidate.authorizationGeneration.startsWith("$TOOL_OWNER_EPOCH:")) {
+            candidate = KiyoriToolInvocationCoordinator.transition(candidate, candidate, Action.RECOVER,
+                System.currentTimeMillis()).invocation
+            if (candidate.status == ToolInvocationStatus.PENDING.name) {
+                candidate = KiyoriToolInvocationCoordinator.transition(candidate, candidate, Action.RENEW_AUTHORIZATION,
+                    System.currentTimeMillis(), newAuthorizationGeneration()).invocation
+            }
+        }
+        if (existing == null) {
+            check(toolLedgerDao.insertIgnoringDuplicate(candidate) != -1L) { "TOOL_INVOCATION_CLAIM_CONFLICT" }
+            ToolInvocationRegistration.Created(candidate)
+        } else {
+            if (candidate != existing) check(toolLedgerDao.updateCoordinatedInvocation(candidate) == 1)
+            ToolInvocationRegistration.Existing(candidate)
         }
     }
 
-    suspend fun completeToolInvocation(
-        provider: String,
-        remoteResponseId: String,
-        callId: String,
-        resultJson: String,
-        completedAt: Long = System.currentTimeMillis(),
-    ): ToolInvocationLedgerEntity {
-        require(resultJson.isNotBlank()) { "Tool result must not be blank" }
-        val updated =
-            toolLedgerDao.markCompleted(
-                provider = provider,
-                remoteResponseId = remoteResponseId,
-                callId = callId,
-                resultJson = resultJson,
-                completedAt = completedAt,
-            )
-        if (updated != 1) {
-            error("Tool invocation is not running: $provider/$remoteResponseId/$callId")
+    /** callback 来自权限或实际执行 owner，绑定 operation/resource/generation/attempt，不能从正文构造。 */
+    internal suspend fun coordinateToolInvocation(
+        callback: ToolInvocationLedgerEntity,
+        action: Action,
+        payload: String? = null,
+        now: Long = System.currentTimeMillis(),
+    ): KiyoriToolInvocationCoordinator.Receipt = database.withTransaction {
+        val current = requireNotNull(toolLedgerDao.getInvocation(callback.provider, callback.remoteResponseId, callback.callId))
+        val result = KiyoriToolInvocationCoordinator.transition(current, callback, action, now, payload)
+        if (result.invocation != current) {
+            // 同一 Room 写事务序列化读取、规则计算与更新；这是唯一 CAS，Rust 不设第二个锁/账本。
+            check(toolLedgerDao.updateCoordinatedInvocation(result.invocation) == 1) { "TOOL_INVOCATION_CLAIM_CONFLICT" }
         }
-        return requireNotNull(toolLedgerDao.getInvocation(provider, remoteResponseId, callId))
-    }
-
-    suspend fun failToolInvocation(
-        provider: String,
-        remoteResponseId: String,
-        callId: String,
-        errorMessage: String,
-        completedAt: Long = System.currentTimeMillis(),
-    ): ToolInvocationLedgerEntity {
-        require(errorMessage.isNotBlank()) { "Tool failure message must not be blank" }
-        val updated =
-            toolLedgerDao.markFailed(
-                provider = provider,
-                remoteResponseId = remoteResponseId,
-                callId = callId,
-                errorMessage = errorMessage,
-                completedAt = completedAt,
-            )
-        if (updated != 1) {
-            error("Tool invocation is not running: $provider/$remoteResponseId/$callId")
-        }
-        return requireNotNull(toolLedgerDao.getInvocation(provider, remoteResponseId, callId))
+        result
     }
 
     private fun sha256(value: String): String =
@@ -440,6 +422,9 @@ class ProviderExecutionRepository private constructor(
         }
 
     companion object {
+        private val TOOL_OWNER_EPOCH = UUID.randomUUID().toString()
+        private fun newAuthorizationGeneration(): String = "$TOOL_OWNER_EPOCH:${UUID.randomUUID()}"
+
         fun from(context: Context): ProviderExecutionRepository {
             val applicationContext = context.applicationContext
             return ProviderExecutionRepository(
@@ -449,20 +434,4 @@ class ProviderExecutionRepository private constructor(
             )
         }
     }
-}
-
-sealed interface ToolInvocationClaim {
-    val invocation: ToolInvocationLedgerEntity
-
-    data class Claimed(override val invocation: ToolInvocationLedgerEntity) :
-        ToolInvocationClaim
-
-    data class Completed(override val invocation: ToolInvocationLedgerEntity) :
-        ToolInvocationClaim
-
-    data class AlreadyRunning(override val invocation: ToolInvocationLedgerEntity) :
-        ToolInvocationClaim
-
-    data class Failed(override val invocation: ToolInvocationLedgerEntity) :
-        ToolInvocationClaim
 }

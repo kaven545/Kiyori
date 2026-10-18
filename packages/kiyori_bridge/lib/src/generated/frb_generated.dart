@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1717795127;
+  int get rustContentHash => 371055274;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -176,6 +176,16 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiInitializeBridge();
 
   CoreBuildIdentity crateApiInspectCore({required int clientProtocolVersion});
+
+  Future<String> crateApiPlanMemoryDocument({
+    required int clientProtocolVersion,
+    required String text,
+  });
+
+  Future<String> crateApiProjectMemoryGraph({
+    required int clientProtocolVersion,
+    required String snapshotJson,
+  });
 
   Future<CodeSearchResult> crateApiSearchCode({
     required int clientProtocolVersion,
@@ -1013,6 +1023,74 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<String> crateApiPlanMemoryDocument({
+    required int clientProtocolVersion,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(clientProtocolVersion, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiPlanMemoryDocumentConstMeta,
+        argValues: [clientProtocolVersion, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPlanMemoryDocumentConstMeta => const TaskConstMeta(
+    debugName: "plan_memory_document",
+    argNames: ["clientProtocolVersion", "text"],
+  );
+
+  @override
+  Future<String> crateApiProjectMemoryGraph({
+    required int clientProtocolVersion,
+    required String snapshotJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(clientProtocolVersion, serializer);
+          sse_encode_String(snapshotJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProjectMemoryGraphConstMeta,
+        argValues: [clientProtocolVersion, snapshotJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProjectMemoryGraphConstMeta => const TaskConstMeta(
+    debugName: "project_memory_graph",
+    argNames: ["clientProtocolVersion", "snapshotJson"],
+  );
+
+  @override
   Future<CodeSearchResult> crateApiSearchCode({
     required int clientProtocolVersion,
     required CodeSearchRequest request,
@@ -1026,7 +1104,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1065,7 +1143,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 26,
             port: port_,
           );
         },

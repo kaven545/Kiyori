@@ -360,6 +360,7 @@ class ConversationService(
             val stream =
                     summaryService.sendMessage(
                             context = context,
+                            enableThinking = summaryService.requiresThinking,
                             chatHistory = preparedHistory,
                             modelParameters = modelParameters,
                             providerRequestContext = providerRequestContext,
@@ -1269,6 +1270,7 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
             
             val stream = summaryService.sendMessage(
                 context = context,
+                enableThinking = summaryService.requiresThinking,
                 chatHistory = chatHistory + PromptTurn(kind = PromptTurnKind.USER, content = descriptionPrompt),
                 modelParameters = modelParameters
             )

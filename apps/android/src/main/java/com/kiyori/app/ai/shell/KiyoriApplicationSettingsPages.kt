@@ -1,5 +1,7 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.integration.ai.KiyoriBangumiAccountSection
+
 import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -398,6 +400,9 @@ internal fun KiyoriAccountConnectionsSettingsPage(
         }
         item(key = "bilibili_account") {
             KiyoriBilibiliAccountSection()
+        }
+        item(key = "bangumi_account") {
+            KiyoriBangumiAccountSection()
         }
     }
 

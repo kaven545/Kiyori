@@ -11,7 +11,7 @@
 | 类型 | 输入与职责 | 输出 |
 | --- | --- | --- |
 | `GenerateBundledToolPkgAssetsTask` | 生产白名单、已构建示例；验证路径、敏感文件、大小与重名 | 每个 Variant 的生成 assets |
-| `BuildNativeRipgrepTask` | 根 Cargo workspace/lock/toolchain、搜索算法及 JNI manifest/source、固定 NDK/API | arm64 `libkiyori_search_jni.so` |
+| `BuildRustJniTask` | 根 Cargo workspace/lock/toolchain、JNI 与共享 crate 输入、固定 NDK/API；库名显式指定 | arm64 搜索 `libkiyori_search_jni.so` 与协议 `libkiyori_runtime_jni.so`，各自独立生成目录 |
 | `BuildShellIdentityLauncherTask` | 指定 C++ 源码、固定 NDK/API；验证 linker、ABI 与 16 KB 对齐 | shell asset 或 Mihomo parent-death launcher |
 | `PrepareMihomoRuntimeTask` | 固定 Go 模块/工具链、源码补丁、CA 与 NDK；验证源码和 ELF | arm64 Mihomo JNI 输入 |
 | `VerifySingleDebugLauncherTask` | AGP 提供的合并 Manifest | 只读验证唯一 launcher，无输出文件 |

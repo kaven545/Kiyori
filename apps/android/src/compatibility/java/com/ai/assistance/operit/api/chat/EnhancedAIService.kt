@@ -1396,25 +1396,23 @@ class EnhancedAIService private constructor(private val context: Context) {
                             generationCompleted = true
                         } finally {
                             generationTracker.stop()
-                            if (!generationCompleted && isExecutionContextActive(execContext)) {
-                                generationSpeedMonitor.publish(generationTracker, null)
+                            // 成功、失败与取消都闭合同一 hop；缺失用量必须进入覆盖率，而不是缓存零。
+                            withContext(NonCancellable) {
+                                val usage = recordProviderUsageSnapshot(serviceForFunction, providerHopContext)
+                                if (isExecutionContextActive(execContext)) {
+                                    generationSpeedMonitor.publish(generationTracker,
+                                        generationTracker.complete(usage, successful = generationCompleted))
+                                }
+                                try {
+                                    apiPreferences.updateProviderUsageAggregateForModel(serviceForFunction.providerModel, usage.toProviderUsageAggregate())
+                                } catch (statisticsError: Exception) {
+                                    AppLogger.e(TAG, "Provider usage persistence failed", statisticsError)
+                                }
                             }
                             revisionJob?.cancelAndJoin()
                         }
                     }
 
-                    val providerUsageSnapshot =
-                        recordProviderUsageSnapshot(
-                        service = serviceForFunction,
-                        providerRequestContext = providerHopContext,
-                        )
-                    if (isExecutionContextActive(execContext)) {
-                        generationSpeedMonitor.publish(generationTracker, generationTracker.complete(providerUsageSnapshot))
-                    }
-                    apiPreferences.updateProviderUsageAggregateForModel(
-                        providerModel = serviceForFunction.providerModel,
-                        usage = providerUsageSnapshot.toProviderUsageAggregate(),
-                    )
 
                     // Update accumulated token counts and persist them
                     val inputTokens = serviceForFunction.inputTokenCount
@@ -1429,9 +1427,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                     currentRequestCachedInputTokenCount = 0
                     apiPreferences.updateTokensForProviderModel(serviceForFunction.providerModel, inputTokens, outputTokens, cachedInputTokens)
                     
-                    // Update request count
-                    apiPreferences.incrementRequestCountForProviderModel(serviceForFunction.providerModel)
-
                     AppLogger.d(
                             TAG,
                             "Token count updated for $functionType. Input: $inputTokens, Output: $outputTokens, CachedInput: $cachedInputTokens. Turn Accumulated: $accumulatedInputTokenCount, $accumulatedOutputTokenCount, $accumulatedCachedInputTokenCount"
@@ -1447,34 +1442,21 @@ class EnhancedAIService private constructor(private val context: Context) {
                 AppLogger.d(TAG, "sendMessage流被取消")
                 throw e
             } catch (e: Exception) {
-                // 用户取消导致的 Socket closed 是预期行为，不应作为错误处理
-                if (e.message?.contains("Socket closed", ignoreCase = true) == true) {
-                    if (isExecutionContextActive(execContext)) {
-                        AppLogger.d(TAG, "Stream was cancelled by the user (Socket closed).")
-                    } else {
-                        AppLogger.d(TAG, "Stream closed after execution context was invalidated.")
-                    }
-                } else {
-                    hadFatalError = true
-                    logPropagatedMessageFailure(
-                        boundaryName = "enhanced_send_message",
-                        phase = "provider_stream",
-                        failure = e,
-                        providerRequestContext = execContext.providerRequestContext,
-                    )
-                    withContext(Dispatchers.Main) {
-                        _inputProcessingState.value =
-                                InputProcessingState.Error(message = context.getString(R.string.enhanced_error_with_message, e.message ?: ""))
-                    }
+                // 取消由 CancellationException 传播；远端 Socket closed 也是连接故障，
+                // 不能按错误文本吞掉，否则外层会把零内容失败当作正常完成。
+                hadFatalError = true
+                logPropagatedMessageFailure(
+                    boundaryName = "enhanced_send_message",
+                    phase = "provider_stream",
+                    failure = e,
+                    providerRequestContext = execContext.providerRequestContext,
+                )
+                withContext(Dispatchers.Main) {
+                    _inputProcessingState.value =
+                            InputProcessingState.Error(message = context.getString(R.string.enhanced_error_with_message, e.message ?: ""))
                 }
-
-                // 发生无法处理的错误时，也应停止服务，但用户取消除外
-                if (e.message?.contains("Socket closed", ignoreCase = true) != true) {
-                    if (!isSubTask) stopAiService()
-                    // 这里只更新内部状态而不继续抛出，会让外层共享流把首包前失败观察成
-                    // 零内容正常完成。消息层必须接收同一个异常，才能显示错误并阻止空回复收尾。
-                    throw e
-                }
+                if (!isSubTask) stopAiService()
+                throw e
             } finally {
                 try {
                     // 确保流处理完成后调用；如果本轮已被取消，则不能再继续跑完成逻辑。
@@ -2680,25 +2662,23 @@ class EnhancedAIService private constructor(private val context: Context) {
                         generationCompleted = true
                     } finally {
                         generationTracker.stop()
-                        if (!generationCompleted && isExecutionContextActive(context)) {
-                            generationSpeedMonitor.publish(generationTracker, null)
+                        // 成功、失败与取消都闭合同一 hop；缺失用量必须进入覆盖率，而不是缓存零。
+                        withContext(NonCancellable) {
+                            val usage = recordProviderUsageSnapshot(serviceForFunction, providerHopContext)
+                            if (isExecutionContextActive(context)) {
+                                generationSpeedMonitor.publish(generationTracker,
+                                    generationTracker.complete(usage, successful = generationCompleted))
+                            }
+                            try {
+                                apiPreferences.updateProviderUsageAggregateForModel(serviceForFunction.providerModel, usage.toProviderUsageAggregate())
+                            } catch (statisticsError: Exception) {
+                                AppLogger.e(TAG, "Provider usage persistence failed", statisticsError)
+                            }
                         }
                         revisionJob?.cancelAndJoin()
                     }
                 }
 
-                val providerUsageSnapshot =
-                    recordProviderUsageSnapshot(
-                    service = serviceForFunction,
-                    providerRequestContext = providerHopContext,
-                    )
-                if (isExecutionContextActive(context)) {
-                    generationSpeedMonitor.publish(generationTracker, generationTracker.complete(providerUsageSnapshot))
-                }
-                apiPreferences.updateProviderUsageAggregateForModel(
-                    providerModel = serviceForFunction.providerModel,
-                    usage = providerUsageSnapshot.toProviderUsageAggregate(),
-                )
 
                 // Update accumulated token counts and persist them
                 val inputTokens = serviceForFunction.inputTokenCount
@@ -2713,9 +2693,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                 currentRequestCachedInputTokenCount = 0
                 apiPreferences.updateTokensForProviderModel(serviceForFunction.providerModel, inputTokens, outputTokens, cachedInputTokens)
                 
-                // Update request count
-                apiPreferences.incrementRequestCountForProviderModel(serviceForFunction.providerModel)
-
                 AppLogger.d(
                         TAG,
                         "Token count updated after tool result for $functionType. Input: $inputTokens, Output: $outputTokens, CachedInput: $cachedInputTokens. Turn Accumulated: $accumulatedInputTokenCount, $accumulatedOutputTokenCount, $accumulatedCachedInputTokenCount"

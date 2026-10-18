@@ -207,8 +207,6 @@ fun AgentChatInputSection(
     onToggleThinkingMode: () -> Unit = {},
     thinkingQualityLevel: Int = ApiPreferences.DEFAULT_THINKING_QUALITY_LEVEL,
     onThinkingQualityLevelChange: (Int) -> Unit = {},
-    enableMaxContextMode: Boolean = false,
-    onToggleEnableMaxContextMode: () -> Unit = {},
     currentChatId: String?,
     featureStates: Map<String, Boolean> = emptyMap(),
     onToggleFeature: (String) -> Unit = {},
@@ -1462,8 +1460,6 @@ fun AgentChatInputSection(
                 onToggleThinkingMode = onToggleThinkingMode,
                 thinkingQualityLevel = thinkingQualityLevel,
                 onThinkingQualityLevelChange = onThinkingQualityLevelChange,
-                enableMaxContextMode = enableMaxContextMode,
-                onToggleEnableMaxContextMode = onToggleEnableMaxContextMode,
                 baseContextLengthInK = baseContextLengthInK,
                 maxContextLengthInK = maxContextLengthInK,
                 currentChatId = currentChatId,
@@ -1550,8 +1546,6 @@ private fun AgentModelSelectorPopup(
     onToggleThinkingMode: () -> Unit,
     thinkingQualityLevel: Int,
     onThinkingQualityLevelChange: (Int) -> Unit,
-    enableMaxContextMode: Boolean,
-    onToggleEnableMaxContextMode: () -> Unit,
     baseContextLengthInK: Float,
     maxContextLengthInK: Float,
     currentChatId: String?,
@@ -1686,31 +1680,6 @@ private fun AgentModelSelectorPopup(
                             onInfoClick = { title, description -> infoPopupContent = title to description },
                         )
                     }
-                    AgentMaxContextSettingItem(
-                        enableMaxContextMode = enableMaxContextMode,
-                        onToggleEnableMaxContextMode = onToggleEnableMaxContextMode,
-                        onInfoClick = {
-                            val normalLengthText =
-                                if (baseContextLengthInK % 1f == 0f) {
-                                    baseContextLengthInK.toInt().toString()
-                                } else {
-                                    String.format(java.util.Locale.getDefault(), "%.1f", baseContextLengthInK)
-                                }
-                            val maxLengthText =
-                                if (maxContextLengthInK % 1f == 0f) {
-                                    maxContextLengthInK.toInt().toString()
-                                } else {
-                                    String.format(java.util.Locale.getDefault(), "%.1f", maxContextLengthInK)
-                                }
-                            infoPopupContent =
-                                context.getString(R.string.max_mode_title) to
-                                    context.getString(
-                                        R.string.max_mode_info,
-                                        normalLengthText,
-                                        maxLengthText,
-                                    )
-                        },
-                    )
                     AgentModelSelectorItem(
                         popupContainerColor = popupContainerColor,
                         configSummaries = configSummaries,
@@ -2006,68 +1975,6 @@ private fun AgentThinkingSubSettingItem(
                     ),
             )
         }
-    }
-}
-
-@Composable
-private fun AgentMaxContextSettingItem(
-    enableMaxContextMode: Boolean,
-    onToggleEnableMaxContextMode: () -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 12.dp)
-                .toggleable(
-                    value = enableMaxContextMode,
-                    onValueChange = { onToggleEnableMaxContextMode() },
-                    role = Role.Switch,
-                ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Whatshot,
-            contentDescription = null,
-            tint =
-                if (enableMaxContextMode) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                },
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.max_mode_title),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = enableMaxContextMode,
-            onCheckedChange = null,
-            modifier = Modifier.scale(0.65f),
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.primary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-        )
     }
 }
 

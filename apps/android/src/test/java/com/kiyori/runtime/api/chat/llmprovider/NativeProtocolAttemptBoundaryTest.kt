@@ -37,6 +37,87 @@ class NativeProtocolAttemptBoundaryTest {
 
     private val history = listOf(PromptTurn(PromptTurnKind.USER, "hello"))
 
+    @Test fun geminiMalformedFinalInputCannotRevalidateAnEarlierProviderSample() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setBody(
+                    "data: {\"usageMetadata\":{\"promptTokenCount\":20,\"cachedContentTokenCount\":12,\"candidatesTokenCount\":2}}\n\n" +
+                    "data: {\"usageMetadata\":{\"promptTokenCount\":\"invalid\"}}\n\n" +
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"answer\"}]},\"finishReason\":\"STOP\"}]}\n\n"))
+                server.start()
+                val provider = gemini(server)
+                provider.sendMessage(context(), history, emptyList(), false, true, null).collect {}
+                val usage = provider.consumeLatestProviderUsageSnapshot()!!
+                assertFalse(usage.inputTokensReported)
+                assertEquals(0, usage.toProviderUsageAggregate().providerUsageRequestCount)
+                assertNull(usage.toProviderUsageAggregate().cacheHitRate)
+                assertEquals(0, provider.cachedInputTokenCount)
+                assertEquals(0, provider.inputTokenCount)
+            }
+        }
+    }
+
+    @Test fun geminiSplitCacheAndThinkingUsagePreservesFieldsAcrossLateTextButNotAcrossRequests() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setBody(
+                    "data: {\"usageMetadata\":{\"cachedContentTokenCount\":12,\"thoughtsTokenCount\":3}}\n\n" +
+                    "data: {\"usageMetadata\":{\"promptTokenCount\":20,\"candidatesTokenCount\":2}}\n\n" +
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"answer\"}]},\"finishReason\":\"STOP\"}]}\n\n"))
+                server.enqueue(MockResponse().setBody(
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"next\"}]},\"finishReason\":\"STOP\"}]}\n\n"))
+                server.start()
+                val provider = gemini(server)
+                provider.sendMessage(context(), history, emptyList(), false, true, null).collect {}
+                val usage = provider.consumeLatestProviderUsageSnapshot()!!
+                assertEquals(20L, usage.totalInputTokens)
+                assertEquals(12L, usage.cacheReadTokens)
+                assertEquals(5L, usage.outputTokens)
+                assertEquals(3L, usage.reasoningTokens)
+                assertEquals(ProviderCacheMetricState.REPORTED, usage.cacheMetricState)
+                assertEquals(5, provider.outputTokenCount)
+                provider.sendMessage(context(), history, emptyList(), false, true, null).collect {}
+                assertNull(provider.consumeLatestProviderUsageSnapshot())
+                // 兼容计数仍可包含本地输入/前缀估算；无快照不得将其作为供应商证据。
+                assertEquals(2, server.requestCount)
+            }
+        }
+    }
+
+    @Test fun nativeInvalidCacheNeverLeaksIntoLegacyCountersAndWriteOnlyRemainsUnknown() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                val body = """{"candidates":[{"content":{"parts":[{"text":"answer"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"cachedContentTokenCount":20,"candidatesTokenCount":2}}"""
+                server.enqueue(MockResponse().setBody(body))
+                server.start()
+                val provider = gemini(server)
+                provider.sendMessage(context(), history, emptyList(), false, false, null).collect {}
+                val usage = provider.consumeLatestProviderUsageSnapshot()!!
+                assertEquals(ProviderCacheMetricState.INVALID, usage.cacheMetricState)
+                assertEquals(10L, usage.totalInputTokens)
+                assertEquals(0, provider.cachedInputTokenCount)
+                assertEquals(10, provider.inputTokenCount)
+                assertNull(usage.toProviderUsageAggregate().cacheHitRate)
+            }
+            for (invalid in listOf(false, true)) MockWebServer().use { server ->
+                val usageJson = if (invalid) """{"prompt_tokens":100,"cached_tokens":150,"output_tokens":5}"""
+                    else """{"input_tokens":20,"cache_creation_input_tokens":80,"output_tokens":5}"""
+                server.enqueue(MockResponse().setBody("""{"type":"message","stop_reason":"end_turn","content":[{"type":"text","text":"answer"}],"usage":$usageJson}"""))
+                server.start()
+                val provider = claude(server)
+                provider.sendMessage(context(), history, emptyList(), false, false, null).collect {}
+                val usage = provider.consumeLatestProviderUsageSnapshot()!!
+                assertEquals(100L, usage.totalInputTokens)
+                assertEquals(0, provider.cachedInputTokenCount)
+                assertEquals(100, provider.inputTokenCount)
+                val aggregate = usage.toProviderUsageAggregate()
+                assertNull(aggregate.cacheHitRate)
+                assertEquals(if (invalid) 0L else 80L, aggregate.providerCacheWriteTokens)
+                assertEquals(if (invalid) 0 else 1, aggregate.providerCacheWriteMetricRequestCount)
+            }
+        }
+    }
+
     @Test fun nativeProtocolCancellationDoesNotSubmitAReplacementRequest() = runTest {
         Mockito.mockStatic(KiyoriLogger::class.java).use {
             for (isGemini in listOf(false, true)) MockWebServer().use { server ->

@@ -1,0 +1,77 @@
+package com.kiyori.platform.ai;
+
+import java.nio.file.Path;
+
+/** 真实 JVM/JNI ABI 回归：Unicode、异常、请求不变性与同进程失败后恢复。 */
+public final class KiyoriResponsesCore {
+    private static native String compileRequest(String source, boolean plainReasoningReplay);
+    private static native int classifyHttpFailure(int status, boolean resume);
+    private static native String compileToolDiscovery(String source, boolean enabled);
+    private static native String compilePromptCacheKey(String source);
+    private static native long openCommittedStream(String execution);
+    private static native String committedStreamAction(long handle, int operation, String payload);
+    private static native void closeCommittedStream(long handle);
+
+    private static void require(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static void rejects(String source, String code) {
+        try {
+            compileRequest(source, false);
+            throw new AssertionError("Invalid input accepted");
+        } catch (IllegalStateException error) {
+            require(code.equals(error.getMessage()), "Unexpected diagnostic: " + error.getMessage());
+        }
+    }
+
+    public static void main(String[] args) {
+        System.load(Path.of(args[0]).toAbsolutePath().toString());
+        String source = "{\"model\":\"model\",\"messages\":[{\"role\":\"user\",\"content\":\"中文😀\\u0000尾\"}],\"max_tokens\":128}";
+        String result = compileRequest(source, false);
+        require(result.contains("中文😀\\u0000尾"), "JNI Unicode/NUL changed");
+        require(result.contains("\"max_output_tokens\":128"), "Output parameter lost");
+        require(!result.contains("\"messages\""), "Chat messages not converted");
+        rejects("[]", "RESPONSES_REQUEST_INVALID_FIELD");
+        rejects(null, "RESPONSES_JNI_INVALID_STRING");
+        rejects("{\"messages\":[{\"role\":\"user\",\"content\":\"" + '\uD800' + "\"}]}", "RESPONSES_JNI_INVALID_STRING");
+        rejects("{", "RESPONSES_REQUEST_INVALID_FIELD");
+        rejects("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_video\"}]}]}", "RESPONSES_VIDEO_UNSUPPORTED");
+        rejects(" ".repeat(16 * 1024 * 1024 + 1), "RESPONSES_REQUEST_LIMIT");
+        require(result.equals(compileRequest(source, false)), "Failure poisoned next compilation");
+        for (int status : new int[]{408, 409, 500, 503, 599}) {
+            require(classifyHttpFailure(status, false) == 2, "Unsafe POST retry");
+            require(classifyHttpFailure(status, true) == 1, "Same response GET policy changed");
+        }
+        require(classifyHttpFailure(429, false) == 1, "Explicit rejection policy changed");
+        for (int status : new int[]{404, 410}) require(classifyHttpFailure(status, true) == 2, "Expired response retried");
+        for (int status : new int[]{Integer.MIN_VALUE, -1, 0, 400, 65536, Integer.MAX_VALUE}) {
+            require(classifyHttpFailure(status, false) == 0 && classifyHttpFailure(status, true) == 0, "Invalid status changed by narrowing");
+        }
+        String tools = compileToolDiscovery("[{\"type\":\"function\",\"name\":\"read_file\"}]", true);
+        require(tools.contains("\"deferredFunctionCount\":0") && tools.contains("\"toolSearchAdded\":false"), "Discovery JNI DTO changed");
+        String cacheInput = "{\"messages\":[{\"role\":\"system\",\"content\":\"中文😀\"},{\"role\":\"user\",\"content\":\"first\"}],\"model\":\"model\",\"namespace\":\"fixture\",\"toolCall\":false}";
+        String cache = compilePromptCacheKey(cacheInput);
+        require(cache.contains("kiyori_resp_"), "Cache JNI returned no key");
+        require(cache.equals(compilePromptCacheKey(cacheInput.replace("first", "dynamic"))), "Cache key included dynamic input");
+        require(!cache.equals(compilePromptCacheKey(cacheInput.replace("fixture", "other"))), "Cache namespace lost");
+        long handle = openCommittedStream("execution-jni");
+        try {
+            String created = "{\"type\":\"response.created\",\"sequence_number\":1,\"response\":{\"id\":\"r\"}}";
+            String candidate = committedStreamAction(handle, 0, created);
+            require(!candidate.contains("textDelta"), "Uncommitted candidate leaked projection");
+            String receipt = candidate.substring(0, candidate.length() - 1) + ",\"duplicate\":false}";
+            require(committedStreamAction(handle, 1, receipt).contains("\"generationFailed\":false"), "JNI receipt did not confirm");
+        } finally {
+            closeCommittedStream(handle);
+            closeCommittedStream(handle);
+        }
+        try {
+            committedStreamAction(handle, 0, "{}");
+            throw new AssertionError("Closed JNI handle accepted");
+        } catch (IllegalStateException expected) {
+            require(expected.getMessage().equals("RESPONSES_JNI_SESSION_CLOSED"), "Wrong stale handle diagnostic");
+        }
+        System.out.println("Rust runtime JNI: Unicode/NUL, conversion, rejection, limits, repeat, HTTP, discovery, cache, committed lifecycle passed");
+    }
+}
