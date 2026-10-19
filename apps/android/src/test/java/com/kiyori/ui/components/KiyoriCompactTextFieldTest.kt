@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriToolboxTheme
@@ -39,6 +41,33 @@ import org.robolectric.annotation.LooperMode
 @Config(manifest = Config.NONE, sdk = [28], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 class KiyoriCompactTextFieldTest {
+    @Test fun pluginFieldPreservesSelectionPasswordAndDisabledSemantics() {
+        var changed: TextFieldValue? = null
+        render {
+            Column {
+                ToolboxAwareTextField(TextFieldValue("draft", TextRange(1, 3), TextRange(0, 4)), { changed = it },
+                    Modifier.testTag("plugin"), label = { Text("插件参数") })
+                ToolboxAwareTextField(TextFieldValue("secret"), {}, Modifier.testTag("plugin-password"),
+                    visualTransformation = PasswordVisualTransformation())
+                ToolboxAwareTextField(TextFieldValue("disabled"), {}, Modifier.testTag("plugin-disabled"), enabled = false)
+            }
+        }.use { rendered ->
+            val node = rendered.node("plugin")
+            assertEquals(TextRange(1, 3), node.config[SemanticsProperties.TextSelectionRange])
+            assertTrue(node.config[SemanticsActions.SetSelection].action!!.invoke(2, 4, false))
+            assertEquals(TextRange(2, 4), changed!!.selection)
+            assertNotNull(rendered.node("plugin-password").config.getOrNull(SemanticsProperties.Password))
+            assertNotNull(rendered.node("plugin-disabled").config.getOrNull(SemanticsProperties.Disabled))
+        }
+    }
+
+    @Test fun pluginFieldGrowsForSystemLargeFonts() {
+        fun height(font: Float) = render(font) {
+            ToolboxAwareTextField(TextFieldValue("插件参数"), {}, Modifier.fillMaxWidth().testTag("plugin"), minLines = 2)
+        }.use { it.node("plugin").boundsInRoot.height }
+        assertTrue(height(2f) > height(1f))
+    }
+
     @Test fun callerFocusAndEditingActionsReachTheEditableNode() {
         val requester = FocusRequester()
         var value = "草稿"

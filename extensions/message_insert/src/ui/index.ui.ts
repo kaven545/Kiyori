@@ -27,7 +27,7 @@ function createSectionTitle(ctx: ComposeDslContext, icon: string, title: string)
     ctx.UI.Spacer({ width: 8 }),
     ctx.UI.Text({
       text: title,
-      style: "titleMedium",
+      style: "titleSmall",
       fontWeight: "bold",
       color: "primary",
     }),
@@ -38,7 +38,6 @@ const toggleCardStyle = {
   fillMaxWidth: true,
   shape: { cornerRadius: 8 },
   containerColor: "surfaceVariant",
-  alpha: 0.38,
 } as const;
 
 function createDivider(ctx: ComposeDslContext): ComposeNode {
@@ -331,7 +330,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const applyMemorySettings = (): void => {
     const limit = Number(memoryLimitInputState.value.trim());
 
-    if (!Number.isFinite(limit) || limit < 1) {
+    if (!Number.isSafeInteger(limit) || limit < 1) {
       successMessageState.set("");
       errorMessageState.set(`${text.saveErrorPrefix}${text.invalidMemoryLimitMessage}`);
       return;
@@ -403,7 +402,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       ctx.UI.Spacer({ width: 8 }),
       ctx.UI.Text({
         text: text.toolboxTitle,
-        style: "headlineSmall",
+        style: "titleSmall",
         fontWeight: "bold",
       }),
     ]),
@@ -575,7 +574,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       },
       [
         ctx.UI.Column(
-          { padding: 16, spacing: 8 },
+          { padding: 12, spacing: 8 },
           summaryLines.map((line, index) =>
             ctx.UI.Text({
               key: `summary-${index}`,
@@ -624,8 +623,8 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   return ctx.UI.LazyColumn(
     {
       fillMaxSize: true,
-      padding: 16,
-      spacing: 16,
+      padding: 12,
+      spacing: 12,
       onLoad: async () => {
         if (!hasInitializedState.value) {
           hasInitializedState.set(true);

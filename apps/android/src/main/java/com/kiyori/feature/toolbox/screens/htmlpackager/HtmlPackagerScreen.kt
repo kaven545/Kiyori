@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +39,8 @@ import com.kiyori.feature.chat.components.exportWindowsApp
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.ToolboxSection
+import com.kiyori.ui.components.RegisterRouteBackGuard
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -79,6 +82,19 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
     var exportStatus by remember { mutableStateOf("") }
     var exportResult by remember { mutableStateOf<Result<String>?>(null) }
     var exportJob by remember { mutableStateOf<Job?>(null) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    RegisterRouteBackGuard { if (exportJob != null) { confirmLeave = true; false } else true }
+    BackHandler(active && exportJob != null) { confirmLeave = true }
+    LaunchedEffect(active) { if (!active) {
+        folderGeneration++
+        folderJob?.cancel()
+        loadingFolder = false
+        isIndexFileDropdownExpanded = false
+        confirmLeave = false
+        exportJob?.cancel()
+    } }
+    LaunchedEffect(leaving, exportJob) { if (leaving && exportJob == null) { leaving = false; onGoBack() } }
     DisposableEffect(Unit) { onDispose { exportJob?.cancel() } }
 
     fun startExport(export: suspend (File) -> Unit) {
@@ -99,17 +115,11 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                     check(target.mkdirs()) { "Unable to create HTML export directory" }
                     val sourceDocumentUri = DocumentsContract.buildDocumentUriUsingTree(sourceUri, DocumentsContract.getTreeDocumentId(sourceUri))
                     copyDocumentTreeTo(context, sourceDocumentUri, target)
-                    val original = File(target, entryName)
-                    check(com.kiyori.feature.chat.webview.workspace.isWorkspaceEntryNameValid(entryName) && original.isFile) { "Selected entry file is unavailable" }
-                    val index = File(target, "index.html")
-                    if (original.name != "index.html") {
-                        check(!index.exists() || index.delete()) { "Unable to replace the temporary index file" }
-                        check(original.renameTo(index)) { "Unable to prepare the selected entry file" }
-                    }
+                    prepareHtmlProjectEntry(target, entryName)
                     target
                 }
                 export(directory)
-            } catch (cancelled: CancellationException) { throw cancelled }
+            } catch (cancelled: CancellationException) { showProgressDialog = false; throw cancelled }
             catch (error: Exception) {
                 exportResult = Result.failure(error)
                 showProgressDialog = false
@@ -120,13 +130,16 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                 }
                 if (exportJob === owner) exportJob = null
             }
+        }.also { job ->
+            // 若调度前即取消，协程正文的 finally 不会执行，仍需释放本页的任务占位。
+            job.invokeOnCompletion { if (exportJob === job) { exportJob = null; showProgressDialog = false } }
         }
     }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
-        if (uri != null && exportJob == null) {
+        if (active && uri != null && exportJob == null) {
             folderJob?.cancel()
             val generation = ++folderGeneration
             webProjectUri = uri
@@ -169,14 +182,16 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
         ) {
 
             // Step 1: Select Folder
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            ToolboxSection("1 · 选择网页项目") {
+                Column {
+                    Text("把本地 HTML、样式、脚本和图片打包为独立应用。原目录保持不变，导出使用临时副本。", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         KiyoriFolderIcon(Icons.Default.Folder, contentDescription = "Step 1", modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(stringResource(R.string.htmlpackager_step1_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.htmlpackager_step1_title), style = MaterialTheme.typography.titleSmall)
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Button(onClick = { folderPickerLauncher.launch(null) }, enabled = exportJob == null && !loadingFolder, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.htmlpackager_select_folder))
                     }
@@ -192,14 +207,15 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             if (loadingFolder) LinearProgressIndicator(Modifier.fillMaxWidth())
             folderError?.let { message -> Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             // Step 2: Select Index File
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            ToolboxSection("2 · 设置启动页面") {
+                Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Html, contentDescription = "Step 2", modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(stringResource(R.string.htmlpackager_step2_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.htmlpackager_step2_title), style = MaterialTheme.typography.titleSmall)
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("找到 ${htmlFiles.size} 个 HTML / HTM 入口。请选择项目根目录；相对资源将一并复制。", style = MaterialTheme.typography.bodySmall)
                     ExposedDropdownMenuBox(
                         expanded = isIndexFileDropdownExpanded,
                         onExpandedChange = { if (exportJob == null && !loadingFolder && htmlFiles.isNotEmpty()) isIndexFileDropdownExpanded = !isIndexFileDropdownExpanded }
@@ -236,6 +252,8 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+            ToolboxSection("3 · 导出应用") {
+                Text("选择平台后设置应用名称、图标与包名。在线字体、远程接口和外链仍需要网络；导出不会把远程资源下载到本地。", style = MaterialTheme.typography.bodySmall)
 
             // Step 3: Package
             Button(
@@ -244,10 +262,16 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             ) {
                 Icon(Icons.Default.Build, contentDescription = "Package", modifier = Modifier.padding(end = 8.dp))
-                Text(stringResource(R.string.htmlpackager_generate_package), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.htmlpackager_generate_package), style = MaterialTheme.typography.labelLarge)
+            }
             }
         }
     }
+
+    if (active && confirmLeave) AlertDialog(onDismissRequest = { confirmLeave = false }, title = { Text("取消本次导出？") },
+        text = { Text("等待任务取消并清理临时副本后返回。原项目文件不会被修改。") },
+        confirmButton = { TextButton(onClick = { confirmLeave = false; leaving = true; exportJob?.cancel() }) { Text("取消导出并返回") } },
+        dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("继续导出") } })
 
     if (active && showExportPlatformDialog) {
         ExportPlatformDialog(
@@ -266,7 +290,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
     val workDirForDialog = remember(webProjectUri) {
         context.cacheDir.resolve("html_export_${java.util.UUID.nameUUIDFromBytes(webProjectUri.toString().toByteArray())}")
     }
-    if (showExportDialog && webProjectUri != null && selectedIndexFile != null) {
+    if (active && showExportDialog && webProjectUri != null && selectedIndexFile != null) {
         AndroidExportDialog(
             workDir = workDirForDialog,
             onDismiss = { showExportDialog = false },
@@ -284,7 +308,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             }
         )
     }
-    if (showWindowsExportDialog && webProjectUri != null && selectedIndexFile != null) {
+    if (active && showWindowsExportDialog && webProjectUri != null && selectedIndexFile != null) {
         WindowsExportDialog(
             workDir = workDirForDialog,
             onDismiss = { showWindowsExportDialog = false },

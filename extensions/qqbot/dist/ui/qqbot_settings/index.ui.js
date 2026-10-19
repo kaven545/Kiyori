@@ -207,7 +207,7 @@ function createSectionTitle(ctx, icon, title) {
         ctx.UI.Spacer({ width: 8 }),
         ctx.UI.Text({
             text: title,
-            style: "titleMedium",
+            style: "titleSmall",
             fontWeight: "bold",
             color: "primary"
         })
@@ -308,6 +308,7 @@ function Screen(ctx) {
     const successMessageState = useStateValue(ctx, "successMessage", "");
     const errorMessageState = useStateValue(ctx, "errorMessage", "");
     const hasInitializedState = useStateValue(ctx, "hasInitialized", false);
+    const actionLock = ctx.useRef("actionLock", false);
     const isBusy = (action) => busyActionState.value === action;
     const isAnyBusy = busyActionState.value !== "";
     const clearMessages = () => {
@@ -390,6 +391,9 @@ function Screen(ctx) {
     };
     const refreshAll = async (clearStateMessages = true, markBusy = true) => {
         if (markBusy) {
+            if (actionLock.current)
+                return;
+            actionLock.current = true;
             busyActionState.set("refresh");
         }
         if (clearStateMessages) {
@@ -435,14 +439,20 @@ function Screen(ctx) {
                 markBusy
             });
             errorMessageState.set(`${text.saveErrorPrefix}${toErrorText(error)}`);
+            if (!markBusy)
+                throw error;
         }
         finally {
             if (markBusy) {
+                actionLock.current = false;
                 busyActionState.set("");
             }
         }
     };
     const runAction = async (action, runner, successMessage) => {
+        if (actionLock.current)
+            return;
+        actionLock.current = true;
         busyActionState.set(action);
         clearMessages();
         try {
@@ -454,9 +464,11 @@ function Screen(ctx) {
             successMessageState.set(successMessage);
         }
         catch (error) {
+            logSettingsError("action failed", { action, message: toErrorText(error) });
             errorMessageState.set(`${text.saveErrorPrefix}${toErrorText(error)}`);
         }
         finally {
+            actionLock.current = false;
             busyActionState.set("");
         }
     };
@@ -473,6 +485,8 @@ function Screen(ctx) {
         await runAction(testConnection ? "save_and_test" : "save_credentials", async () => await (0, qqbot_ipc_js_1.withContext)("main", { params }, async () => await (0, qqbot_ipc_js_1.qqbot_configure)(params)), testConnection ? text.testingDone : text.savingDone);
     };
     const saveSandboxSetting = async (checked) => {
+        if (actionLock.current)
+            return;
         useSandboxState.set(checked);
         const params = { use_sandbox: checked };
         await runAction("save_credentials", async () => await (0, qqbot_ipc_js_1.withContext)("main", { params }, async () => await (0, qqbot_ipc_js_1.qqbot_configure)(params)), text.savingDone);
@@ -497,10 +511,14 @@ function Screen(ctx) {
         };
     };
     const saveAutomation = async () => {
-        const params = buildAutomationParams();
-        await runAction("save_automation", async () => await (0, qqbot_ipc_js_1.withContext)("main", { params }, async () => await (0, qqbot_ipc_js_1.qqbot_auto_reply_configure)(params)), text.savingDone);
+        await runAction("save_automation", async () => {
+            const params = buildAutomationParams();
+            return await (0, qqbot_ipc_js_1.withContext)("main", { params }, async () => await (0, qqbot_ipc_js_1.qqbot_auto_reply_configure)(params));
+        }, text.savingDone);
     };
     const toggleAutoReplyEnabled = async (checked) => {
+        if (actionLock.current)
+            return;
         if (!listenerEnabledState.value) {
             autoReplyEnabledState.set(false);
             return;
@@ -509,14 +527,14 @@ function Screen(ctx) {
         if (isAnyBusy) {
             return;
         }
-        const params = {
-            ...buildAutomationParams(),
-            enabled: checked,
-            start_now: checked
-        };
-        await runAction("save_automation", async () => await (0, qqbot_ipc_js_1.withContext)("main", { params }, async () => await (0, qqbot_ipc_js_1.qqbot_auto_reply_configure)(params)), text.savingDone);
+        await runAction("save_automation", async () => {
+            const params = { ...buildAutomationParams(), enabled: checked, start_now: checked };
+            return await (0, qqbot_ipc_js_1.withContext)("main", { params }, async () => await (0, qqbot_ipc_js_1.qqbot_auto_reply_configure)(params));
+        }, text.savingDone);
     };
     const toggleListenerEnabled = async (checked) => {
+        if (actionLock.current)
+            return;
         listenerEnabledState.set(checked);
         if (!checked) {
             autoReplyEnabledState.set(false);
@@ -554,7 +572,7 @@ function Screen(ctx) {
             ctx.UI.Spacer({ width: 8 }),
             ctx.UI.Text({
                 text: text.title,
-                style: "headlineSmall",
+                style: "titleSmall",
                 fontWeight: "bold"
             })
         ]),
@@ -564,8 +582,8 @@ function Screen(ctx) {
             color: "onSurfaceVariant"
         }),
         createSectionTitle(ctx, "info", text.statusTitle),
-        ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Column({ padding: 16, spacing: 8 }, statusLines.map((line, index) => ctx.UI.Text({
+        ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
+            ctx.UI.Column({ padding: 12, spacing: 8 }, statusLines.map((line, index) => ctx.UI.Text({
                 key: `status-${index}`,
                 text: line,
                 style: "bodyMedium",
@@ -573,15 +591,17 @@ function Screen(ctx) {
             })))
         ]),
         createSectionTitle(ctx, "key", text.credentialsTitle),
-        ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Column({ padding: 16, spacing: 12 }, [
+        ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
+            ctx.UI.Column({ padding: 12, spacing: 12 }, [
                 ctx.UI.TextField({
+                    readOnly: isAnyBusy,
                     label: text.appIdLabel,
                     value: appIdState.value,
                     onValueChange: appIdState.set,
                     singleLine: true
                 }),
                 ctx.UI.TextField({
+                    readOnly: isAnyBusy,
                     label: text.appSecretLabel,
                     value: appSecretState.value,
                     onValueChange: appSecretState.set,
@@ -614,12 +634,13 @@ function Screen(ctx) {
             ])
         ]),
         createSectionTitle(ctx, "settings", text.automationTitle),
-        ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Column({ padding: 16, spacing: 12 }, [
+        ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
+            ctx.UI.Column({ padding: 12, spacing: 12 }, [
                 createToggleRow(ctx, text.c2cTitle, text.c2cDesc, c2cEnabledState.value, c2cEnabledState.set, !isAnyBusy),
                 createToggleRow(ctx, text.groupTitle, text.groupDesc, groupEnabledState.value, groupEnabledState.set, !isAnyBusy),
                 createToggleRow(ctx, text.waifuTitle, text.waifuDesc, waifuState.value, waifuState.set, !isAnyBusy),
                 ctx.UI.TextField({
+                    readOnly: isAnyBusy,
                     label: text.pollLabel,
                     value: pollIntervalInputState.value,
                     onValueChange: pollIntervalInputState.set,
@@ -631,6 +652,7 @@ function Screen(ctx) {
                     color: "onSurfaceVariant"
                 }),
                 ctx.UI.TextField({
+                    readOnly: isAnyBusy,
                     label: text.aiTimeoutLabel,
                     value: aiTimeoutInputState.value,
                     onValueChange: aiTimeoutInputState.set,
@@ -642,6 +664,7 @@ function Screen(ctx) {
                     color: "onSurfaceVariant"
                 }),
                 ctx.UI.TextField({
+                    readOnly: isAnyBusy,
                     label: text.chatGroupLabel,
                     value: chatGroupState.value,
                     onValueChange: chatGroupState.set,
@@ -788,6 +811,7 @@ function Screen(ctx) {
                     color: "onSurfaceVariant"
                 }),
                 ctx.UI.TextField({
+                    readOnly: isAnyBusy,
                     label: text.instructionLabel,
                     value: instructionState.value,
                     onValueChange: instructionState.set,
@@ -802,8 +826,8 @@ function Screen(ctx) {
             ])
         ]),
         createSectionTitle(ctx, "bolt", text.controlsTitle),
-        ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Column({ padding: 16, spacing: 10 }, [
+        ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
+            ctx.UI.Column({ padding: 12, spacing: 10 }, [
                 ctx.UI.Button({
                     text: isBusy("refresh") ? text.loading : text.refreshStatus,
                     enabled: !isAnyBusy,
@@ -849,8 +873,8 @@ function Screen(ctx) {
     }
     return ctx.UI.LazyColumn({
         fillMaxSize: true,
-        padding: 16,
-        spacing: 16,
+        padding: 12,
+        spacing: 12,
         onLoad: async () => {
             if (!hasInitializedState.value) {
                 hasInitializedState.set(true);

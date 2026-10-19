@@ -211,7 +211,6 @@ object ScreenRouteRegistry {
             hostEntryDefinition(
                 entryId = "toolbox.default_assistant_guide",
                 screen = Screen.DefaultAssistantGuide,
-                surface = NavigationSurface.TOOLBOX,
                 titleResId = R.string.tool_default_assistant_guide,
                 descriptionResId = R.string.tool_default_assistant_guide_desc,
                 icon = Icons.Default.SmartToy,
@@ -282,7 +281,6 @@ object ScreenRouteRegistry {
             hostEntryDefinition(
                 entryId = "toolbox.shell_executor",
                 screen = Screen.ShellExecutor,
-                surface = NavigationSurface.TOOLBOX,
                 titleResId = R.string.tool_shell_executor,
                 descriptionResId = R.string.tool_shell_executor_desc,
                 icon = Icons.Default.Code,
@@ -346,7 +344,6 @@ object ScreenRouteRegistry {
             hostEntryDefinition(
                 entryId = "toolbox.auto_glm_one_click",
                 screen = Screen.AutoGlmOneClick,
-                surface = NavigationSurface.TOOLBOX,
                 titleResId = R.string.tool_autoglm_one_click,
                 descriptionResId = R.string.tool_autoglm_one_click_desc,
                 icon = Icons.Default.AutoMode,

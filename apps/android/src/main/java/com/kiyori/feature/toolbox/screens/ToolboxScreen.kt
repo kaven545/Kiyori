@@ -96,7 +96,7 @@ fun ShellExecutorToolScreen(navController: NavController) {
 fun LogcatToolScreen(navController: NavController) {
         CustomScaffold() { paddingValues ->
                 Box(modifier = Modifier.padding(paddingValues)) {
-                        LogcatScreen(navController = navController)
+                        LogcatScreen()
                 }
         }
 }

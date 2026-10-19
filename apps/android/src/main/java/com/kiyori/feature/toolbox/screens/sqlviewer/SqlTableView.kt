@@ -70,6 +70,7 @@ class SqlTableView @JvmOverloads constructor(
     var bodyFontSizeSp: Float = 12f
     var minScale: Float = 0.6f
     var maxScale: Float = 2.2f
+    var onCellClick: (String, String) -> Unit = { _, _ -> }
 
     init {
         headerPaint.typeface = Typeface.DEFAULT_BOLD
@@ -182,6 +183,12 @@ class SqlTableView @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (!touchMoved && !hadMultiTouch) {
                     performClick()
+                    val header = baseHeaderHeight * zoomScale
+                    val column = ((event.x + offsetX) / (baseCellWidth * zoomScale)).toInt()
+                    if (event.y >= header) {
+                        val row = ((event.y - header + offsetY) / (baseRowHeight * zoomScale)).toInt()
+                        columns.getOrNull(column)?.let { title -> rows.getOrNull(row)?.getOrNull(column)?.let { onCellClick(title, it) } }
+                    }
                 }
             }
             MotionEvent.ACTION_CANCEL ->

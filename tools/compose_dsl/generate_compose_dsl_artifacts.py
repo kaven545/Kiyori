@@ -1239,6 +1239,7 @@ def build_component_renderer_function(spec: ComponentSpec, params: Sequence[Para
                     minLines = props.int("minLines", 1),
                     maxLines = props.int("maxLines", if (props.bool("singleLine", false)) 1 else Int.MAX_VALUE),
                     readOnly = props.bool("readOnly", false),
+                    enabled = props.bool("enabled", true),
                     isError = props.bool("isError", false),
                     textStyle = textStyle ?: androidx.compose.ui.text.TextStyle.Default,
                     visualTransformation = if (isPassword) {

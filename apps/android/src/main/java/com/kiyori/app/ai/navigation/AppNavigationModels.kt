@@ -100,6 +100,16 @@ data class AppNavigationModel(
     val routesById: Map<String, RouteSpec> = routes.associateBy(RouteSpec::routeId)
     val navigationEntriesById: Map<String, NavigationEntrySpec> =
         navigationEntries.associateBy(NavigationEntrySpec::entryId)
+
+    /** 内部文档操作可消费已启用的插件路由，无需重新暴露一个工具目录入口。 */
+    fun pluginActionEntry(moduleId: String, owners: Set<String>, entryId: String,
+        title: String, icon: ImageVector): NavigationEntrySpec? {
+        val route = routes.firstOrNull { it.runtime == RouteRuntime.TOOLPKG_COMPOSE_DSL &&
+            it.toolPkgUiModuleId == moduleId && it.ownerPackageName in owners } ?: return null
+        return NavigationEntrySpec(entryId = entryId, routeId = route.routeId,
+            surface = NavigationSurface.TOOLBOX, title = title, icon = icon,
+            kind = NavigationEntryKind.PLUGIN, ownerPackageName = route.ownerPackageName)
+    }
 }
 
 @Stable

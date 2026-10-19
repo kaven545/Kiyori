@@ -133,6 +133,7 @@ test("invalid stored timeout and empty chat are rejected before HTTP", async () 
 
 async function loadSetup(callTool, timeout = "45000") {
     const states = new Map();
+    const refs = new Map();
     const nodes = [];
     const logs = [];
     const context = vm.createContext({
@@ -145,9 +146,10 @@ async function loadSetup(callTool, timeout = "45000") {
         },
     });
     vm.runInContext(await readFile(new URL("../../extensions/remote_kiyori/dist/ui/remote_kiyori_setup/index.ui.js", import.meta.url), "utf8"), context);
-    context.exports.default({
+    const root = context.exports.default({
         getEnv: key => ({ REMOTE_KIYORI_BASE_URL: "192.168.1.2", REMOTE_KIYORI_TOKEN: "test-token", REMOTE_KIYORI_TIMEOUT_MS: timeout })[key],
         useState: (key, initial) => { states.set(key, initial); return [initial, value => states.set(key, value)]; },
+        useRef: (key, initial) => { if (!refs.has(key)) refs.set(key, { current: initial }); return refs.get(key); },
         isPackageImported: async () => true,
         usePackage: async () => "ready",
         resolveToolName: async ({ packageName, toolName }) => {
@@ -159,8 +161,27 @@ async function loadSetup(callTool, timeout = "45000") {
             const node = { type, props, children }; nodes.push(node); return node;
         } }),
     });
-    return { states, logs, save: nodes.find(node => node.type === "Button" && node.props.text === "applyButton").props.onClick };
+    return { states, logs, load: root.props.onLoad, save: nodes.find(node => node.type === "Button" && node.props.text === "applyButton").props.onClick };
 }
+
+test("initial connection check and duplicate saves share a synchronous operation lock", async () => {
+    let finish;
+    const calls = [];
+    const host = await loadSetup(async name => {
+        calls.push(name);
+        return await new Promise(resolve => { finish = resolve; });
+    });
+    const loading = host.load();
+    await host.save(); await host.save();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 1);
+    finish({ success: true }); await loading;
+    const saving = host.save(); await host.save();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 2);
+    finish({ success: true }); await saving;
+    assert.equal(host.states.get("busy"), false);
+});
 
 test("setup resolves a tool once and sends numeric timeout", async () => {
     const calls = [];

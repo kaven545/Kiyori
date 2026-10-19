@@ -11,6 +11,14 @@ internal object KiyoriPackageLogFiles {
     const val MAX_FILES = 5
     private val managedName = Regex("\\d{8}_\\d{6}_\\d{3}(?:-\\d+)?\\.log")
 
+    fun managedFiles(directory: File): List<File> {
+        if (!directory.exists()) return emptyList()
+        require(Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS)) { "Package log directory is unavailable" }
+        return (directory.listFiles() ?: throw IOException("Cannot list package logs"))
+            .filter { managedName.matches(it.name) && Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) }
+            .sortedWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+    }
+
     fun append(current: File, text: String, maxBytes: Int = MAX_FILE_BYTES, maxFiles: Int = MAX_FILES): File {
         val bytes = text.toByteArray(Charsets.UTF_8)
         require(bytes.size <= maxBytes && maxFiles > 0) { "Package log record exceeds file limit" }

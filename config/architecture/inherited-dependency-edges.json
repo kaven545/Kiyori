@@ -8311,12 +8311,6 @@
       "owner": "operit-ui--com-kiyori-feature-toolbox",
       "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/htmlpackager/HtmlPackagerScreen.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.isWorkspaceEntryNameValid",
-      "count": 2
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
       "count": 1
     },
     {

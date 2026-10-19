@@ -41,18 +41,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 @Composable
 fun AutoGlmOneClickToolScreen(
     navController: NavController,
-    onNavigateToModelConfig: () -> Unit
+    onNavigateToModelConfig: () -> Unit,
+    onBack: () -> Unit = { navController.popBackStack() },
 ) {
-    CustomScaffold { paddingValues ->
-        Box(modifier = Modifier.padding(paddingValues)) {
-            AutoGlmOneClickScreen(onNavigateToModelConfig = onNavigateToModelConfig)
-        }
-    }
+    AutoGlmWorkbench(onBack = onBack,
+        onModelSettings = onNavigateToModelConfig, startWithConfiguration = true)
 }
 
 @Composable
-private fun AutoGlmOneClickScreen(
-    onNavigateToModelConfig: () -> Unit
+internal fun AutoGlmConfiguration(
+    onNavigateToModelConfig: () -> Unit,
+    onBusyChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -65,6 +64,8 @@ private fun AutoGlmOneClickScreen(
 
     var apiKeyInput by remember { mutableStateOf("") }
     var isConfiguring by remember { mutableStateOf(false) }
+    val busyCallback by rememberUpdatedState(onBusyChange)
+    DisposableEffect(Unit) { onDispose { onBusyChange(false) } }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -90,7 +91,7 @@ private fun AutoGlmOneClickScreen(
                 errorMessage = "请输入完整的 HTTP / HTTPS API 端点。"; return
             }
         }
-        isConfiguring = true
+        isConfiguring = true; busyCallback(true)
         scope.launch {
             statusMessage = null
             errorMessage = null
@@ -219,14 +220,14 @@ private fun AutoGlmOneClickScreen(
                     e.message ?: "unknown"
                 )
             } finally {
-                isConfiguring = false
+                isConfiguring = false; busyCallback(false)
             }
-        }.invokeOnCompletion { isConfiguring = false }
+        }.invokeOnCompletion { isConfiguring = false; busyCallback(false) }
     }
 
     fun restoreOriginalAutomation() {
         if (isConfiguring) return
-        isConfiguring = true
+        isConfiguring = true; busyCallback(true)
         scope.launch {
             statusMessage = null
             errorMessage = null
@@ -249,9 +250,9 @@ private fun AutoGlmOneClickScreen(
                     e.message ?: "unknown"
                 )
             } finally {
-                isConfiguring = false
+                isConfiguring = false; busyCallback(false)
             }
-        }.invokeOnCompletion { isConfiguring = false }
+        }.invokeOnCompletion { isConfiguring = false; busyCallback(false) }
     }
 
     Column(

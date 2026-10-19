@@ -1391,7 +1391,7 @@
     <string name="shell_executor_expand">Expand</string>
     <string name="shell_executor_collapse">Collapse</string>
     <string name="shell_executor_execute_failed">Command execution failed: %s</string>
-    <string name="tool_log_viewer">App logs</string>
+    <string name="tool_log_viewer">Log console</string>
     <string name="tool_log_viewer_desc">View, export and clear Kiyori application logs</string>
     <string name="tool_sql_viewer">SQL Viewer</string>
     <string name="tool_sql_viewer_desc">Browse built-in tables and run SQL commands</string>
@@ -2853,7 +2853,7 @@
     <string name="screen_title_app_permissions">App Permissions Manager</string>
     <string name="screen_title_ui_debugger">UI Debugger</string>
     <string name="screen_title_shell_executor">Shell Executor</string>
-    <string name="screen_title_logcat">App logs</string>
+    <string name="screen_title_logcat">Log console</string>
     <string name="screen_title_ffmpeg_toolbox">FFmpeg Toolbox</string>
     <string name="screen_title_markdown_demo">Streaming Markdown Demo</string>
     <string name="screen_title_tool_tester">Tool Testing Center</string>
@@ -4196,7 +4196,7 @@
     <string name="no_matching_skills_found">No matching Skills found</string>
     <string name="skill_market_search_placeholder">Search Skill or author</string>
     <string name="screen_title_autoglm_one_click">AutoGLM One-Click Config</string>
-    <string name="screen_title_autoglm_tool">AutoGLM Execution</string>
+    <string name="screen_title_autoglm_tool">Phone automation</string>
     <string name="screen_title_skill_market">Skill Market</string>
     <string name="screen_title_skill_publish">Publish Skill</string>
     <string name="select_skill_plugin_zip">Select Skill ZIP package</string>
@@ -4208,8 +4208,8 @@
     <string name="skill_zip_package">Skill ZIP Package</string>
     <string name="tool_autoglm_one_click">AutoGLM One-Click Config</string>
     <string name="tool_autoglm_one_click_desc">One-click configure autoglm-phone model for UI controller and switch to AutoGLM toolkit</string>
-    <string name="tool_autoglm_tool">AutoGLM Execution</string>
-    <string name="tool_autoglm_tool_desc">Use autoglm-phone agent to execute mobile automation tasks step by step</string>
+    <string name="tool_autoglm_tool">Phone automation</string>
+    <string name="tool_autoglm_tool_desc">Tasks, configuration and execution logs</string>
     <string name="ui_accessibility_mode">Accessibility Mode</string>
     <string name="ui_accessibility_mode_description">Optimize UI automation behavior for accessibility users like TalkBack, prioritize providing readable operation steps, and carefully execute automatic taps.</string>
     <string name="workflow_execution_failed">Execution Failed</string>

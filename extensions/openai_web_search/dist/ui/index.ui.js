@@ -1,384 +1,160 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.searchTextChunks = searchTextChunks;
 exports.default = Screen;
+const configuration_ui_1 = __importDefault(require("./configuration.ui"));
 const shared_1 = require("../shared");
-function stateValue(ctx, key, initialValue) {
-    const state = ctx.useState(key, initialValue);
-    return { value: state[0], set: state[1] };
+function searchTextChunks(text) {
+    const chunks = [];
+    let from = 0;
+    while (from < text.length) {
+        let end = Math.min(from + 1600, text.length);
+        const last = text.charCodeAt(end - 1);
+        if (end < text.length && (last >= 0xd800 && last <= 0xdbff || last === 13 && text.charCodeAt(end) === 10))
+            end--;
+        chunks.push(text.slice(from, end));
+        from = end;
+    }
+    return chunks;
 }
-function infoLine(ctx, label, value) {
-    return ctx.UI.Row({
-        fillMaxWidth: true,
-        horizontalArrangement: "spaceBetween",
-        verticalAlignment: "center",
-    }, [
-        ctx.UI.Text({
-            text: label,
-            style: "bodySmall",
-            color: "onSurfaceVariant",
-        }),
-        ctx.UI.Spacer({ width: 12 }),
-        ctx.UI.Text({
-            text: value,
-            style: "bodyMedium",
-        }),
-    ]);
-}
-function statusLines(status) {
-    const compatibilityTime = status.compatibility.tested_at_epoch_millis === null
-        ? "—"
-        : new Date(status.compatibility.tested_at_epoch_millis).toISOString();
-    const providerContract = status.provider_contract === null ? "—" : status.provider_contract;
-    const endpointHost = status.endpoint_host === null ? "—" : status.endpoint_host;
-    const model = status.model === null ? "—" : status.model;
-    const mode = status.mode === null ? "—" : status.mode;
-    const reasoningEffort = status.reasoning_effort === null ? "—" : status.reasoning_effort;
-    const contextSize = status.context_size === null ? "—" : status.context_size;
-    const returnTokenBudget = status.return_token_budget === null ? "—" : status.return_token_budget;
-    const queueTimeout = status.queue_timeout_seconds === null
-        ? "—"
-        : `${status.queue_timeout_seconds}s`;
-    const httpTimeout = status.timeout_seconds === null ? "—" : `${status.timeout_seconds}s`;
-    const authSchemePresent = status.auth_scheme_present === null
-        ? "—"
-        : status.auth_scheme_present
-            ? "yes"
-            : "no";
-    const authSchemeKind = status.auth_scheme_kind === null ? "—" : status.auth_scheme_kind;
-    const apiKeyRevision = status.api_key_revision === null ? "—" : status.api_key_revision;
-    return [
-        ["Provider contract", providerContract],
-        ["Endpoint host", endpointHost],
-        ["Model", model],
-        ["Web access", mode],
-        ["Reasoning", reasoningEffort],
-        ["Context", contextSize],
-        ["Return budget", returnTokenBudget],
-        ["Queue timeout", queueTimeout],
-        ["HTTP timeout", httpTimeout],
-        ["Header names", status.header_names.join(", ") || "—"],
-        ["Auth scheme configured", authSchemePresent],
-        ["Auth scheme kind", authSchemeKind],
-        ["API key configured", status.api_key_configured ? "yes" : "no"],
-        ["API key revision", apiKeyRevision],
-        ["Probe time", compatibilityTime],
-    ];
-}
-function readinessLines(status) {
-    return [
-        ["Provider contract", status.readiness.provider_contract.state],
-        ["Endpoint", status.readiness.endpoint.state],
-        ["Model", status.readiness.model.state],
-        ["Credential", status.readiness.credential.state],
-        ["Authentication", status.readiness.auth.state],
-        ["Additional headers", status.readiness.extra_headers.state],
-        ["Search options", status.readiness.search_options.state],
-        ["Admission", status.readiness.admission.state],
-        ["Compatibility", status.readiness.compatibility.state],
-    ];
-}
-function compatibilityLabel(text, state) {
-    if (state === "not_required") {
-        return text.compatibilityNotRequired;
-    }
-    if (state === "missing") {
-        return text.compatibilityMissing;
-    }
-    if (state === "stale") {
-        return text.compatibilityStale;
-    }
-    if (state === "valid") {
-        return text.compatibilityValid;
-    }
-    return text.compatibilityFailed;
-}
-function compatibilityHint(text, state) {
-    if (state === "missing") {
-        return text.compatibilityMissingHint;
-    }
-    if (state === "stale") {
-        return text.compatibilityStaleHint;
-    }
-    if (state === "failed") {
-        return text.compatibilityFailedHint;
-    }
-    return "";
-}
-function evidenceModeLabel(text, mode) {
-    if (mode === "url_citations_and_action_sources") {
-        return text.evidenceModeCitationsAndSources;
-    }
-    if (mode === "url_citations") {
-        return text.evidenceModeCitations;
-    }
-    if (mode === "action_sources") {
-        return text.evidenceModeSources;
-    }
-    if (mode === "structured_feeds") {
-        return text.evidenceModeFeeds;
-    }
-    return text.evidenceModeNone;
-}
+/** 只在用户主动搜索时请求网络；配置、请求身份、取消和引用仍归宿主搜索服务。 */
 function Screen(ctx) {
-    const text = (0, shared_1.strings)();
-    const statusState = stateValue(ctx, "status", null);
-    const messageState = stateValue(ctx, "message", "");
-    const errorState = stateValue(ctx, "error", "");
-    const loadingState = stateValue(ctx, "loading", false);
-    const probingState = stateValue(ctx, "probing", false);
-    const openingConfigurationState = stateValue(ctx, "openingConfiguration", false);
-    const loadedState = stateValue(ctx, "loaded", false);
-    const loadStatus = async () => {
+    const U = ctx.UI;
+    const en = (getLang() ?? "").toLowerCase().startsWith("en");
+    const t = (zh, english) => en ? english : zh;
+    const [tab, setTab] = ctx.useState("workbenchTab", 0);
+    const [query, setQuery] = ctx.useState("searchQuery", "");
+    const [domains, setDomains] = ctx.useState("searchDomains", "");
+    const [advanced, setAdvanced] = ctx.useState("advancedSearch", false);
+    const [busy, setBusy] = ctx.useState("searchBusy", false);
+    const [cancelling, setCancelling] = ctx.useState("searchCancelling", false);
+    const [result, setResult] = ctx.useState("searchResult", null);
+    const [error, setError] = ctx.useState("searchError", "");
+    const [notice, setNotice] = ctx.useState("searchNotice", "");
+    const [history, setHistory] = ctx.useState("searchHistory", []);
+    const lock = ctx.useRef("searchLock", false);
+    const cancelLock = ctx.useRef("cancelLock", false);
+    const current = ctx.useRef("searchPending", null);
+    const initialized = ctx.useRef("statusInitialized", false);
+    const [, setStatus] = ctx.useState("status", null);
+    const [validating] = ctx.useState("loading", false);
+    const [probing] = ctx.useState("probing", false);
+    const [opening] = ctx.useState("openingConfiguration", false);
+    const configBusy = validating || probing || opening;
+    async function search() {
+        if (lock.current || !query.trim())
+            return;
+        const requested = query.trim();
+        const allowed = domains.split(/[,，\s]+/).map(value => value.trim()).filter(Boolean);
+        if (allowed.some(value => !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(value))) {
+            setError(t("使用 example.com 形式的域名，以逗号或空格分隔。", "Use domains such as example.com, separated by spaces or commas."));
+            return;
+        }
+        lock.current = true;
+        setBusy(true);
+        setError("");
+        setNotice("");
         try {
-            const result = await ToolPkg.services.openAIWebSearch.getStatus();
-            statusState.set(result.status);
-            errorState.set("");
+            const pending = ToolPkg.services.openAIWebSearch.search({ query: requested, ...(allowed.length ? { allowed_domains: allowed } : {}) });
+            current.current = pending;
+            const next = await pending;
+            setResult(next);
+            setHistory([requested, ...history.filter(value => value !== requested)].slice(0, 8));
         }
-        catch (error) {
-            console.error("[openai_web_search] status load failed", error);
-            statusState.set(null);
-            errorState.set((0, shared_1.errorMessage)(error));
-        }
-    };
-    const validate = async () => {
-        loadingState.set(true);
-        messageState.set("");
-        try {
-            const result = await ToolPkg.services.openAIWebSearch.validateLocalConfiguration();
-            statusState.set(result.status);
-            errorState.set("");
-            messageState.set(result.valid ? text.validationPassed : text.configurationIncomplete);
-        }
-        catch (error) {
-            console.error("[openai_web_search] local validation failed", error);
-            errorState.set((0, shared_1.errorMessage)(error));
+        catch (failure) {
+            console.error("[search_workbench] Search failed", failure instanceof Error ? failure.name : typeof failure);
+            setError((0, shared_1.errorMessage)(failure));
         }
         finally {
-            loadingState.set(false);
+            current.current = null;
+            lock.current = false;
+            cancelLock.current = false;
+            setBusy(false);
+            setCancelling(false);
         }
-    };
-    const runProbe = async () => {
-        probingState.set(true);
-        messageState.set("");
+    }
+    async function cancel() {
+        const pending = current.current;
+        if (!pending || cancelLock.current)
+            return;
+        cancelLock.current = true;
+        setCancelling(true);
         try {
-            await ToolPkg.services.openAIWebSearch.runCompatibilityProbe();
-            await loadStatus();
-            errorState.set("");
-            messageState.set(text.probePassed);
+            const response = await ToolPkg.services.openAIWebSearch.cancel(pending.requestId);
+            if (current.current !== pending)
+                return;
+            setNotice(response.cancelled ? t("已请求取消，等待当前请求结束。", "Cancellation requested; waiting for completion.") : t("请求已结束或无法取消，等待真实结果。", "Request ended or cannot be cancelled; waiting for its result."));
         }
-        catch (error) {
-            console.error("[openai_web_search] compatibility probe failed", error);
-            await loadStatus();
-            errorState.set((0, shared_1.errorMessage)(error));
-        }
-        finally {
-            probingState.set(false);
-        }
-    };
-    const openConfiguration = async () => {
-        openingConfigurationState.set(true);
-        try {
-            await ToolPkg.services.openAIWebSearch.openConfiguration();
-            errorState.set("");
-        }
-        catch (error) {
-            console.error("[openai_web_search] native configuration open failed", error);
-            errorState.set((0, shared_1.errorMessage)(error));
-        }
-        finally {
-            openingConfigurationState.set(false);
-        }
-    };
-    const children = [
-        ctx.UI.Row({ verticalAlignment: "center" }, [
-            ctx.UI.Icon({ name: "search", tint: "primary", size: 24 }),
-            ctx.UI.Spacer({ width: 8 }),
-            ctx.UI.Text({
-                text: text.title,
-                style: "headlineSmall",
-                fontWeight: "bold",
-            }),
-        ]),
-        ctx.UI.Text({
-            text: text.subtitle,
-            style: "bodyMedium",
-            color: "onSurfaceVariant",
-        }),
-        ctx.UI.Card({
-            fillMaxWidth: true,
-            containerColor: "secondaryContainer",
-        }, [
-            ctx.UI.Text({
-                text: text.independenceNotice,
-                style: "bodySmall",
-                color: "onSecondaryContainer",
-                padding: 14,
-            }),
-        ]),
-        ctx.UI.Text({
-            text: text.currentBinding,
-            style: "titleMedium",
-            fontWeight: "bold",
-        }),
-        ctx.UI.Button({
-            text: openingConfigurationState.value
-                ? text.openingConfiguration
-                : text.openConfiguration,
-            enabled: !openingConfigurationState.value &&
-                !loadingState.value &&
-                !probingState.value,
-            fillMaxWidth: true,
-            onClick: openConfiguration,
-        }),
-    ];
-    if (statusState.value === null) {
-        children.push(ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Text({
-                text: errorState.value.trim()
-                    ? text.configurationIncomplete
-                    : text.noStatus,
-                style: "bodyMedium",
-                padding: 14,
-            }),
-        ]));
-    }
-    else {
-        const compatibility = statusState.value.compatibility;
-        const hint = compatibilityHint(text, compatibility.state);
-        children.push(ctx.UI.Text({
-            text: text.readiness,
-            style: "titleMedium",
-            fontWeight: "bold",
-        }));
-        children.push(ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Column({ fillMaxWidth: true, padding: 14, spacing: 10 }, readinessLines(statusState.value).map((entry) => infoLine(ctx, entry[0], entry[1]))),
-        ]));
-        children.push(ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Column({ fillMaxWidth: true, padding: 14, spacing: 10 }, statusLines(statusState.value).map((entry, index) => infoLine(ctx, entry[0], entry[1]))),
-        ]));
-        children.push(ctx.UI.Card({
-            fillMaxWidth: true,
-            containerColor: compatibility.state === "failed" ? "errorContainer" : "secondaryContainer",
-        }, [
-            ctx.UI.Column({ fillMaxWidth: true, padding: 14, spacing: 8 }, [
-                infoLine(ctx, "Compatibility", compatibilityLabel(text, compatibility.state)),
-                ...(compatibility.state === "failed" && compatibility.error_code !== null
-                    ? [infoLine(ctx, text.probeErrorCode, compatibility.error_code)]
-                    : []),
-                ...(compatibility.state === "valid" &&
-                    compatibility.evidence_mode !== null
-                    ? [
-                        infoLine(ctx, text.evidenceMode, evidenceModeLabel(text, compatibility.evidence_mode)),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" && compatibility.http_status !== null
-                    ? [
-                        infoLine(ctx, text.probeHttpStatus, `${compatibility.http_status}`),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" && compatibility.message !== null
-                    ? [
-                        ctx.UI.Text({
-                            text: `${text.probeFailureMessage}: ${compatibility.message}`,
-                            style: "bodySmall",
-                            color: "onErrorContainer",
-                        }),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" &&
-                    compatibility.provider_error_type !== null
-                    ? [
-                        infoLine(ctx, text.providerErrorType, compatibility.provider_error_type),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" &&
-                    compatibility.provider_error_code !== null
-                    ? [
-                        infoLine(ctx, text.providerErrorCode, compatibility.provider_error_code),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" &&
-                    compatibility.provider_request_id !== null
-                    ? [
-                        infoLine(ctx, text.providerRequestId, compatibility.provider_request_id),
-                    ]
-                    : []),
-                ...(hint
-                    ? [
-                        ctx.UI.Text({
-                            text: hint,
-                            style: "bodySmall",
-                            color: compatibility.state === "failed"
-                                ? "onErrorContainer"
-                                : "onSecondaryContainer",
-                        }),
-                    ]
-                    : []),
-            ]),
-        ]));
-    }
-    children.push(ctx.UI.Text({
-        text: text.localValidation,
-        style: "titleMedium",
-        fontWeight: "bold",
-    }), ctx.UI.Button({
-        text: loadingState.value ? text.validating : text.validateButton,
-        enabled: !loadingState.value &&
-            !probingState.value &&
-            !openingConfigurationState.value,
-        fillMaxWidth: true,
-        onClick: validate,
-    }), ctx.UI.Text({
-        text: text.probeTitle,
-        style: "titleMedium",
-        fontWeight: "bold",
-    }), ctx.UI.Card({
-        fillMaxWidth: true,
-        containerColor: "errorContainer",
-    }, [
-        ctx.UI.Text({
-            text: text.probeWarning,
-            style: "bodySmall",
-            color: "onErrorContainer",
-            padding: 14,
-        }),
-    ]), ctx.UI.Button({
-        text: probingState.value ? text.probing : text.probeButton,
-        enabled: !probingState.value &&
-            !loadingState.value &&
-            !openingConfigurationState.value,
-        fillMaxWidth: true,
-        onClick: runProbe,
-    }));
-    if (messageState.value.trim()) {
-        children.push(ctx.UI.Card({ fillMaxWidth: true, containerColor: "primaryContainer" }, [
-            ctx.UI.Text({
-                text: messageState.value,
-                style: "bodyMedium",
-                color: "onPrimaryContainer",
-                padding: 14,
-            }),
-        ]));
-    }
-    if (errorState.value.trim()) {
-        children.push(ctx.UI.Card({ fillMaxWidth: true, containerColor: "errorContainer" }, [
-            ctx.UI.Text({
-                text: errorState.value,
-                style: "bodyMedium",
-                color: "onErrorContainer",
-                padding: 14,
-            }),
-        ]));
-    }
-    return ctx.UI.LazyColumn({
-        fillMaxSize: true,
-        padding: 16,
-        spacing: 16,
-        onLoad: async () => {
-            if (!loadedState.value) {
-                loadedState.set(true);
-                await loadStatus();
+        catch (failure) {
+            console.error("[search_workbench] Cancel failed", failure instanceof Error ? failure.name : typeof failure);
+            if (current.current === pending) {
+                setError((0, shared_1.errorMessage)(failure));
+                cancelLock.current = false;
+                setCancelling(false);
             }
-        },
-    }, children);
+        }
+    }
+    async function openSource(url) {
+        if (!/^https?:\/\//i.test(url)) {
+            setError(t("此来源没有可打开的网页。", "This source has no web page."));
+            return;
+        }
+        try {
+            await ctx.callTool("execute_intent", { action: "android.intent.action.VIEW", uri: url, type: "activity" });
+        }
+        catch (failure) {
+            console.error("[search_workbench] Source open failed", failure instanceof Error ? failure.name : typeof failure);
+            setError((0, shared_1.errorMessage)(failure));
+        }
+    }
+    const tabs = U.Row({ fillMaxWidth: true, spacing: 8 }, [0, 1].map(index => U.FilterChip({ selected: tab === index, enabled: !busy && !configBusy,
+        onClick: () => setTab(index), label: U.Text({ text: index === 0 ? t("联网搜索", "Web search") : t("服务配置", "Service settings") }) })));
+    if (tab === 1)
+        return U.Column({ fillMaxSize: true }, [tabs, U.Box({ weight: 1, fillMaxWidth: true }, [(0, configuration_ui_1.default)(ctx)])]);
+    const children = [tabs,
+        U.Text({ text: t("联网搜索", "Web search"), style: "titleMedium" }),
+        U.Text({ text: t("搜索网页、阅读回答并核对来源。使用已配置的搜索服务，主动搜索可能产生 API 费用。", "Search the web and inspect sources. Searches use your configured service and may incur API charges."), style: "bodySmall", color: "onSurfaceVariant" }),
+        U.TextField({ key: "query", value: query, onValueChange: setQuery, label: t("想查什么？", "What would you like to search?"), minLines: 2, maxLines: 5, readOnly: busy }),
+        U.TextButton({ enabled: !busy, onClick: () => setAdvanced(!advanced) }, [U.Text({ text: t("域名筛选", "Domain filter") })]),
+        ...(advanced ? [U.TextField({ key: "domains", value: domains, onValueChange: setDomains, readOnly: busy, singleLine: true,
+                label: t("仅搜索这些域名（可选）", "Only these domains (optional)"), placeholder: "example.com, example.org" })] : []),
+        U.Button({ text: busy ? (cancelling ? t("正在取消…", "Cancelling…") : t("取消搜索", "Cancel search")) : t("搜索", "Search"), enabled: busy ? !cancelling : !!query.trim(), onClick: busy ? cancel : search, fillMaxWidth: true }),
+        ...(busy ? [U.LinearProgressIndicator({ fillMaxWidth: true })] : []),
+        ...(error ? [U.Text({ text: error, color: "error", style: "bodySmall" })] : []),
+        ...(notice ? [U.Text({ text: notice, style: "bodySmall" })] : []),
+    ];
+    if (result) {
+        children.push(U.Text({ text: t("结果", "Result"), style: "titleSmall" }), U.Text({ text: result.query, style: "bodySmall", color: "onSurfaceVariant" }));
+        children.push(...searchTextChunks(result.answer_with_source_markers || result.answer).map(chunk => U.SelectionContainer({}, [U.Text({ text: chunk, style: "bodyMedium" })])));
+        children.push(U.Text({ text: `${result.all_sources.length} ${t("个来源", "sources")} · ${result.mode} · ${Math.round(result.execution_diagnostics.total_elapsed_ms)} ms`, style: "labelSmall" }));
+        for (const warning of result.warnings)
+            children.push(U.Text({ text: warning, style: "bodySmall", color: "error" }));
+        for (const source of result.all_sources)
+            children.push(U.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
+                U.Column({ padding: 12, spacing: 4 }, [U.Text({ text: `[${source.source_id}] ${source.title}`, style: "titleSmall" }),
+                    ...(source.url ? [U.Text({ text: source.url, style: "bodySmall" }), U.TextButton({ onClick: () => openSource(source.url ?? "") }, [U.Text({ text: t("查看来源", "Open source") })])] : [U.Text({ text: source.type, style: "bodySmall" })])])
+            ]));
+    }
+    else if (!busy)
+        children.push(U.Text({ text: t("输入问题开始搜索，结果与引用将在这里显示。", "Enter a query to see an answer and its sources here."), style: "bodySmall", color: "onSurfaceVariant" }));
+    if (history.length) {
+        children.push(U.Text({ text: t("本次会话搜索记录", "Session history"), style: "titleSmall" }));
+        for (const item of history)
+            children.push(U.TextButton({ enabled: !busy, onClick: () => setQuery(item) }, [U.Text({ text: item, maxLines: 2, overflow: "ellipsis" })]));
+    }
+    return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 10, onLoad: async () => {
+            if (initialized.current)
+                return;
+            initialized.current = true;
+            try {
+                setStatus((await ToolPkg.services.openAIWebSearch.getStatus()).status);
+            }
+            catch (failure) {
+                console.error("[search_workbench] Status unavailable", failure instanceof Error ? failure.name : typeof failure);
+                setError((0, shared_1.errorMessage)(failure));
+            }
+        } }, children);
 }

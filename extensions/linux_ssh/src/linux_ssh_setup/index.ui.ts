@@ -550,7 +550,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                                 ctx.UI.Spacer({ width: 8 }),
                                 ctx.UI.Text({
                                     text: text.connectionConfigTitle,
-                                    style: "titleMedium",
+                                    style: "titleSmall",
                                     fontWeight: "bold",
                                     color: "onSurface"
                                 })
@@ -789,7 +789,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                     containerColor: "surface",
                     elevation: 1
                 }, [
-                    ctx.UI.Column({ padding: 16, spacing: tmuxPanelExpandedState.value ? 12 : 0 }, [
+                    ctx.UI.Column({ padding: 12, spacing: tmuxPanelExpandedState.value ? 12 : 0 }, [
                         ctx.UI.Row({
                             fillMaxWidth: true,
                             horizontalArrangement: "spaceBetween",
@@ -801,7 +801,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                                 ctx.UI.Spacer({ width: 8 }),
                                 ctx.UI.Text({
                                     text: text.tmuxConfigTitle,
-                                    style: "titleMedium",
+                                    style: "titleSmall",
                                     fontWeight: "bold"
                                 })
                             ]),
@@ -1037,7 +1037,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
             }, [
                 ctx.UI.Column(
                     {
-                        padding: 16,
+                        padding: 12,
                         spacing: busyState.value || !!outputState.value ? 8 : 0
                     },
                     (() => {
@@ -1050,7 +1050,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
                                 ctx.UI.Spacer({ width: 8 }),
                                 ctx.UI.Text({
                                     text: statusState.value,
-                                    style: "titleMedium",
+                                    style: "titleSmall",
                                     fontWeight: "semiBold",
                                     color: failedState.value ? "onErrorContainer" : "onPrimaryContainer"
                                 })

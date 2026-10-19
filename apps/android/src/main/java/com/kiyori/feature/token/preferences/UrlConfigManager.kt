@@ -18,83 +18,65 @@ import kotlinx.serialization.json.Json
 private val Context.urlConfigDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "url_config")
 
-class UrlConfigManager(private val context: Context) {
+class UrlConfigManager internal constructor(
+    private val store: DataStore<Preferences>,
+    private val defaultConfig: () -> UrlConfig,
+) {
+    constructor(context: Context) : this(context.applicationContext.urlConfigDataStore,
+        { UrlConfig().localizePresetTabNames(context.applicationContext) })
     companion object {
         private val URL_CONFIG_KEY = stringPreferencesKey("url_config")
+        private val SELECTED_PRESET_KEY = stringPreferencesKey("console_preset")
         
-        // 预设配置
-        val PRESET_CONFIGS = listOf(
-            UrlConfig(
-                name = "Claude",
-                signInUrl = "https://claude.ai/login",
-                tabs = listOf(
-                    TabConfig("Chat", "https://claude.ai/chats"),
-                    TabConfig("Projects", "https://claude.ai/projects"),
-                    TabConfig("Artifacts", "https://claude.ai/artifacts"),
-                    TabConfig("Settings", "https://claude.ai/settings")
-                )
-            ),
-            UrlConfig(
-                name = "ChatGPT",
-                signInUrl = "https://chat.openai.com/auth/login",
-                tabs = listOf(
-                    TabConfig("Chat", "https://chat.openai.com/"),
-                    TabConfig("GPTs", "https://chat.openai.com/gpts"),
-                    TabConfig("Settings", "https://chat.openai.com/settings"),
-                    TabConfig("Account", "https://platform.openai.com/account")
-                )
-            ),
-            UrlConfig(
-                name = "Gemini",
-                signInUrl = "https://gemini.google.com/",
-                tabs = listOf(
-                    TabConfig("Chat", "https://gemini.google.com/app"),
-                    TabConfig("History", "https://gemini.google.com/history"),
-                    TabConfig("Settings", "https://gemini.google.com/settings"),
-                    TabConfig("Help", "https://support.google.com/gemini")
-                )
-            ),
-            UrlConfig(
-                name = "Poe",
-                signInUrl = "https://poe.com/login",
-                tabs = listOf(
-                    TabConfig("Chat", "https://poe.com/"),
-                    TabConfig("Explore", "https://poe.com/explore"),
-                    TabConfig("Create", "https://poe.com/create"),
-                    TabConfig("Settings", "https://poe.com/settings")
-                )
-            )
-        )
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // 完整保存配置，避免序列化器为比较默认值而读取当前语言的 Application 资源。
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    // 获取URL配置的Flow
-    val urlConfigFlow: Flow<UrlConfig> = context.urlConfigDataStore.data.map { preferences ->
-        val configJson = preferences[URL_CONFIG_KEY]
-        if (configJson != null) {
-            try {
-                json.decodeFromString<UrlConfig>(configJson)
-            } catch (e: Exception) {
-                throw IllegalStateException("Unable to decode saved service website configuration", e)
-            }
-        } else {
-            UrlConfig().localizePresetTabNames(context)
+    val presets: List<UrlConfig> get() = serviceConsolePresets
+
+    private fun savedCustom(preferences: Preferences): UrlConfig {
+        val saved = preferences[URL_CONFIG_KEY] ?: return defaultConfig()
+        val decoded = try { json.decodeFromString<UrlConfig>(saved) }
+        catch (error: Exception) { throw IllegalStateException("Unable to decode saved service website configuration", error) }
+        validate(decoded)
+        return decoded
+    }
+
+    val customConfigFlow: Flow<UrlConfig> = store.data.map(::savedCustom)
+    val urlConfigFlow: Flow<UrlConfig> = store.data.map { values ->
+        val custom = savedCustom(values)
+        val name = values[SELECTED_PRESET_KEY]
+        if (name == null) custom else requireNotNull(presets.firstOrNull { it.name == name }) {
+            "Saved service console preset is unavailable"
+        }
+    }
+
+    private fun validate(config: UrlConfig) {
+        require(config.name.isNotBlank() && com.kiyori.platform.network.isServiceWebsiteUrl(config.signInUrl)) { "Invalid service website configuration" }
+        require(config.tabs.size in 1..4 && config.tabs.all { it.title.isNotBlank() && com.kiyori.platform.network.isServiceWebsiteUrl(it.url) }) { "Invalid service website tabs" }
+    }
+
+    /** 预设切换与自定义配置分开保存，切换后仍能找回用户原网站。 */
+    suspend fun selectPreset(config: UrlConfig?) {
+        require(config == null || config in presets)
+        store.edit { values ->
+            if (config == null) values.remove(SELECTED_PRESET_KEY) else values[SELECTED_PRESET_KEY] = config.name
         }
     }
 
     // 保存URL配置
     suspend fun saveUrlConfig(urlConfig: UrlConfig) {
-        require(urlConfig.name.isNotBlank() && com.kiyori.platform.network.isServiceWebsiteUrl(urlConfig.signInUrl)) { "Invalid service website configuration" }
-        require(urlConfig.tabs.size in 1..4 && urlConfig.tabs.all { it.title.isNotBlank() && com.kiyori.platform.network.isServiceWebsiteUrl(it.url) }) { "Invalid service website tabs" }
-        context.urlConfigDataStore.edit { preferences ->
+        validate(urlConfig)
+        store.edit { preferences ->
             preferences[URL_CONFIG_KEY] = json.encodeToString(urlConfig)
+            preferences.remove(SELECTED_PRESET_KEY)
         }
     }
 
     // 重置为默认配置
     suspend fun resetToDefault() {
-        saveUrlConfig(UrlConfig().localizePresetTabNames(context))
+        saveUrlConfig(defaultConfig())
     }
 }
 

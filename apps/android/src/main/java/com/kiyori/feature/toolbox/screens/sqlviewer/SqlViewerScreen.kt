@@ -20,6 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Clear
@@ -56,11 +59,13 @@ import com.kiyori.app.ai.components.LocalIsCurrentScreen
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.ToolboxSection
+import com.kiyori.ui.components.ToolboxTextOutput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-
-private val defaultTables = listOf("chats", "messages")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -69,6 +74,17 @@ fun SqlViewerScreen(navController: NavController? = null) {
     val viewModel: SqlViewerViewModel = viewModel(factory = SqlViewerViewModel.Factory(context.applicationContext))
     val isCurrentScreen = LocalIsCurrentScreen.current
     val state by viewModel.state.collectAsState()
+    val tables by viewModel.tables.collectAsState()
+    val tableError by viewModel.tableError.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    var confirmation by remember { mutableStateOf<String?>(null) }
+    var selectedCell by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var copyMessage by remember { mutableStateOf<String?>(null) }
+    var accessibleList by rememberSaveable { mutableStateOf(
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
+    ) }
+    LaunchedEffect(Unit) { viewModel.loadTables() }
     var showControlsSheet by remember { mutableStateOf(false) }
 
     var sqlText by rememberSaveable { mutableStateOf("SELECT * FROM chats") }
@@ -93,42 +109,76 @@ fun SqlViewerScreen(navController: NavController? = null) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(24.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    ToolboxSection("数据库浏览") {
+                    Text("从真实数据库表开始，查看内容、结构或编写 SQL。点击结果单元格可查看并复制完整值。", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tables.take(12).forEach { table -> SuggestionChip(onClick = {
+                            sqlText = "SELECT * FROM ${quoteSqlIdentifier(table)}"
+                            viewModel.runQuery(sqlText, 50, 0, true, false)
+                        }, label = { Text(table) }) }
+                    }
+                    tableError?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = viewModel::loadTables) { Text("重试") } }
                     Text(
                         text = stringResource(R.string.sql_viewer_empty_state),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     TextButton(onClick = { showControlsSheet = true }) { Text(stringResource(R.string.sql_viewer_controls)) }
+                    }
                 }
             } else {
                 state.result?.let { result ->
-                    SqlResultTable(
+                    if (accessibleList) LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() }),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 48.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(result.rows) { index, row ->
+                            ToolboxSection("第 ${index + 1} 行") {
+                                result.columns.forEachIndexed { column, name ->
+                                    val value = row.getOrElse(column) { "" }
+                                    Column(Modifier.fillMaxWidth().clickable { selectedCell = name to value }.padding(vertical = 6.dp)) {
+                                        Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    } else SqlResultTable(
                         columns = result.columns,
                         rows = result.rows,
+                        onCellClick = { title, value -> selectedCell = title to value },
                         modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() })
                     )
                 }
             }
 
             state.result?.let { result ->
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .onSizeChanged { footerHeight = it.height }
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.sql_viewer_row_count, result.rows.size, result.columns.size),
                         style = MaterialTheme.typography.labelMedium
                     )
+                    TextButton(onClick = { accessibleList = !accessibleList }) { Text(if (accessibleList) "切换表格" else "切换列表") }
+                    TextButton(onClick = {
+                        val csv = sqlResultCsv(result.columns, result.rows)
+                        if (csv.toByteArray(Charsets.UTF_8).size > 900_000) copyMessage = "当前结果过大，请缩小查询后复制。"
+                        else { clipboard.setText(AnnotatedString(csv)); copyMessage = "已复制 ${result.rows.size} 行已载入数据（CSV）。" }
+                    }) { Text("复制 CSV") }
                     TextButton(
                         onClick = viewModel::loadNextPage,
                         enabled = canLoadMore
@@ -139,6 +189,9 @@ fun SqlViewerScreen(navController: NavController? = null) {
             }
 
             if (state.isRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter))
+            copyMessage?.let { message -> Surface(Modifier.align(Alignment.TopCenter).padding(12.dp), shape = KiyoriUiShapes.control) {
+                TextButton(onClick = { copyMessage = null }) { Text(message, style = MaterialTheme.typography.bodySmall) }
+            } }
             state.message?.let { message ->
                 Surface(Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 60.dp, top = 12.dp),
                     shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -184,8 +237,11 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     ) {
                         FilledTonalButton(
                             onClick = {
-                                awaitingResult = true
-                                viewModel.runQuery(sqlText, pageSize ?: state.pageSize, 0, enablePaging, append = false)
+                                if (sqlViewerRequiresConfirmation(sqlText)) confirmation = sqlText
+                                else {
+                                    awaitingResult = true
+                                    viewModel.runQuery(sqlText, pageSize ?: state.pageSize, 0, enablePaging, append = false)
+                                }
                             },
                             enabled = !state.isRunning && sqlText.isNotBlank() && (!enablePaging || pageSize != null),
                             shape = KiyoriUiShapes.control,
@@ -209,9 +265,9 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    defaultTables.forEach { tableName ->
+                    tables.forEach { tableName ->
                         SuggestionChip(
-                            onClick = { sqlText = "SELECT * FROM $tableName" },
+                            onClick = { sqlText = "SELECT * FROM ${quoteSqlIdentifier(tableName)}" },
                             label = { Text(tableName) }
                         )
                     }
@@ -223,6 +279,14 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         onClick = { sqlText = "PRAGMA table_info(chats)" },
                         label = { Text(stringResource(R.string.sql_viewer_schema_chip)) }
                     )
+                }
+                tableError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tables.forEach { table -> AssistChip(onClick = { sqlText = "PRAGMA table_info(${quoteSqlIdentifier(table)})" }, label = { Text("结构 · $table") }) }
+                }
+                if (history.isNotEmpty()) {
+                    Text("本次会话查询记录", style = MaterialTheme.typography.titleSmall)
+                    history.forEach { query -> TextButton(onClick = { sqlText = query }) { Text(query, maxLines = 2, style = MaterialTheme.typography.bodySmall) } }
                 }
 
                 KiyoriCompactTextField(
@@ -307,6 +371,20 @@ fun SqlViewerScreen(navController: NavController? = null) {
             }
         }
     }
+    if (isCurrentScreen) confirmation?.let { sql -> AlertDialog(onDismissRequest = { confirmation = null },
+        title = { Text("确认执行 SQL？") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("这条语句可能修改应用数据库。执行成功后无法从此页面撤销；请确认已备份所需数据。")
+            ToolboxTextOutput(sql)
+        } }, confirmButton = { TextButton(onClick = {
+            confirmation = null; awaitingResult = true
+            viewModel.runQuery(sql, pageSize ?: state.pageSize, 0, enablePaging, append = false)
+        }) { Text("确认执行") } }, dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }) }
+    if (isCurrentScreen) selectedCell?.let { (title, value) -> AlertDialog(onDismissRequest = { selectedCell = null },
+        title = { Text(title) }, text = { ToolboxTextOutput(value) },
+        confirmButton = { TextButton(onClick = {
+            if (value.toByteArray(Charsets.UTF_8).size > 900_000) copyMessage = "此单元格超过剪贴板限额，请缩小查询。"
+            else clipboard.setText(AnnotatedString(value))
+        }) { Text("复制完整值") } }, dismissButton = { TextButton(onClick = { selectedCell = null }) { Text("关闭") } }) }
 }
 
 private fun clampOffset(
@@ -355,6 +433,7 @@ private fun calculateMaxOffset(
 private fun SqlResultTable(
     columns: List<String>,
     rows: List<List<String>>,
+    onCellClick: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -372,6 +451,7 @@ private fun SqlResultTable(
         modifier = modifier,
         factory = { context ->
             SqlTableView(context).apply {
+                this.onCellClick = onCellClick
                 updateStyle(
                     headerTextColor = headerTextColor.toArgb(),
                     bodyTextColor = bodyTextColor.toArgb(),
@@ -384,6 +464,7 @@ private fun SqlResultTable(
             }
         },
         update = { view ->
+            view.onCellClick = onCellClick
             view.updateStyle(
                 headerTextColor = headerTextColor.toArgb(),
                 bodyTextColor = bodyTextColor.toArgb(),

@@ -60,9 +60,9 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     val data = store.data.onStart {
         // 在首次发出偏好前原子迁移；纯函数幂等，导入旧备份后再次订阅也能正确合并。
         val initial = readDisplay(store.data.first())
-        if (mergeBilibiliToolPreferences(initial) != initial) store.edit { values ->
+        if (mergeToolboxEntryPreferences(initial) != initial) store.edit { values ->
             val current = readDisplay(values)
-            val merged = mergeBilibiliToolPreferences(current)
+            val merged = mergeToolboxEntryPreferences(current)
             if (merged != current) {
                 values[favoritesKey] = Json.encodeToString(merged.favorites)
                 values[categoryOrdersKey] = Json.encodeToString(merged.categoryOrders)
@@ -72,7 +72,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             }
         }
     }.map { values ->
-        mergeBilibiliToolPreferences(readDisplay(values))
+        mergeToolboxEntryPreferences(readDisplay(values))
     }
 
     /** 颜色以稳定名称保存，不能保存会随色板排序变化的 ordinal。null 表示恢复默认。 */

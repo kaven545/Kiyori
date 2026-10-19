@@ -7,8 +7,8 @@ export function registerToolPkg(): boolean {
     screen: settingsScreen,
     params: {},
     title: {
-      zh: "OpenAI 搜索",
-      en: "OpenAI Search",
+      zh: "联网搜索",
+      en: "Web search",
     },
   });
 

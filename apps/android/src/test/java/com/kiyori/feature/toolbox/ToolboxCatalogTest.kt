@@ -11,6 +11,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolboxCatalogTest {
+    @Test fun bundledPluginsUseExplicitOwnerAndPreserveUserGrouping() {
+        val packages = mapOf("linux_ssh" to ToolboxCategory.DEVICE, "windows_control" to ToolboxCategory.DEVICE,
+            "remote_kiyori" to ToolboxCategory.DEVICE, "message_insert" to ToolboxCategory.AI,
+            "qqbot" to ToolboxCategory.AI, "worldbook" to ToolboxCategory.AI, "openai_web_search" to ToolboxCategory.AI)
+        for ((name, category) in packages) {
+            val source = entry("toolpkg:$name:module").copy(ownerPackageName = name)
+            val tool = buildToolboxCatalog(listOf(source)).last()
+            assertEquals(name, category, tool.category)
+            assertEquals("custom:daily", toolboxGroupId(tool, ToolboxDisplayPreferences(
+                layout = ToolboxLayout(assignments = mapOf(source.entryId to "custom:daily")))))
+        }
+    }
+
     @Test fun `initial groups separate reading media text and development with short tool names`() {
         val tools = buildToolboxCatalog(listOf(entry("toolbox.text_to_speech"), entry("toolbox.speech_to_text"), entry("toolbox.html_packager")))
         assertEquals(listOf("文档", "音乐"), tools.take(2).map { it.title })

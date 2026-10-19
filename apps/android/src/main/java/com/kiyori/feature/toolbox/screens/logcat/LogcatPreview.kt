@@ -18,5 +18,6 @@ internal fun readLogTail(file: File, maxBytes: Int = 128 * 1024, maxLines: Int =
             if (newline < 0) "" else bytes.copyOfRange(newline + 1, bytes.size).toString(Charsets.UTF_8)
         }
         return body.lineSequence().filter(String::isNotBlank).toList().takeLast(maxLines)
+            .map(com.kiyori.platform.logging.KiyoriDiagnosticRedactor::redact)
     }
 }

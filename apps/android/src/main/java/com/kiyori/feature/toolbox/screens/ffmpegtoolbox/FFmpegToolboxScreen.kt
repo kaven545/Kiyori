@@ -43,6 +43,13 @@ fun FFmpegToolboxScreen(navController: NavController) {
     val scope = rememberCoroutineScope()
     var templates by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
+    var operation by rememberSaveable { mutableStateOf(MediaOperation.COMPRESS) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var outputPath by rememberSaveable { mutableStateOf("") }
+    var start by rememberSaveable { mutableStateOf("0") }
+    var duration by rememberSaveable { mutableStateOf("10") }
+    var builderError by remember { mutableStateOf<String?>(null) }
+    var advanced by rememberSaveable { mutableStateOf(state.command.isNotBlank()) }
     val commands = listOf(
         // 产品运行时的合格 H.264 编码器是 libopenh264；x264/CRF/preset 不在制品合同中。
         CommandTemplate(stringResource(R.string.ffmpeg_video_conversion), stringResource(R.string.ffmpeg_video_conversion_desc), "-i input.mp4 -c:v libopenh264 -profile:v constrained_baseline -pix_fmt yuv420p -c:a aac output.mp4"),
@@ -56,6 +63,29 @@ fun FFmpegToolboxScreen(navController: NavController) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.tool_ffmpeg_toolbox_desc), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ToolboxSection("常用任务", Icons.Outlined.VideoSettings) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MediaOperation.entries.forEach { item -> FilterChip(selected = operation == item, enabled = !state.busy,
+                        onClick = { operation = item; builderError = null }, label = { Text(item.title) }) }
+                }
+                KiyoriCompactTextField(input, { input = it }, label = { Text("输入文件") }, singleLine = true, enabled = !state.busy,
+                    placeholder = { Text("/storage/emulated/0/Download/input.mp4") })
+                KiyoriCompactTextField(outputPath, { outputPath = it }, label = { Text("输出文件 · .${operation.extension}") }, singleLine = true, enabled = !state.busy)
+                if (operation == MediaOperation.TRIM) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KiyoriCompactTextField(start, { start = it }, Modifier.weight(1f), label = { Text("起点 / 秒") }, singleLine = true, enabled = !state.busy)
+                        KiyoriCompactTextField(duration, { duration = it }, Modifier.weight(1f), label = { Text("时长 / 秒") }, singleLine = true, enabled = !state.busy)
+                    }
+                }
+                Text("先生成并检查命令，再执行。输入与输出应是当前工具有权限访问的文件；已有输出不会被覆盖。", style = MaterialTheme.typography.bodySmall)
+                FilledTonalButton(onClick = {
+                    try { state.command = buildMediaCommand(operation, input, outputPath, start, duration); builderError = null; advanced = true }
+                    catch (error: IllegalArgumentException) { builderError = error.message }
+                }, enabled = !state.busy && input.isNotBlank() && outputPath.isNotBlank()) { Text("生成处理命令") }
+                builderError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起命令编辑" else "高级命令与模板") }
+            }
+            if (advanced) {
             ToolboxSection(stringResource(R.string.ffmpeg_command), Icons.Outlined.Terminal) {
                 KiyoriCompactTextField(state.command, { state.command = it }, Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.ffmpeg_input_placeholder)) },
@@ -76,6 +106,7 @@ fun FFmpegToolboxScreen(navController: NavController) {
                 commands.forEach { template -> TemplateItem(template, enabled = !state.busy) { state.command = template.command; templates = false } }
                 Text(stringResource(R.string.ffmpeg_template_note), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             }
             state.result?.let { result ->
                 ToolboxSection(stringResource(if (result.success) R.string.ffmpeg_command_success else R.string.ffmpeg_command_failed),

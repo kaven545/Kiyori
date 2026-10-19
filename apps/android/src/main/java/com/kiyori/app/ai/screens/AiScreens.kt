@@ -1784,10 +1784,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            AutoGlmOneClickToolScreen(
-                navController = navController,
-                onNavigateToModelConfig = { navigateTo(ModelConfig) }
-            )
+            AutoGlmOneClickToolScreen(navController, onNavigateToModelConfig = { navigateTo(ModelConfig) }, onBack = onGoBack)
         }
     }
     
@@ -1802,7 +1799,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            AutoGlmToolScreen(onBack = onGoBack)
+            AutoGlmToolScreen(onBack = onGoBack, onModelSettings = { navigateTo(ModelConfig) })
         }
     }
 

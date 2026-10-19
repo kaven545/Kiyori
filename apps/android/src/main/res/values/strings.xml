@@ -1409,7 +1409,7 @@
     <string name="shell_executor_expand">展开</string>
     <string name="shell_executor_collapse">收起</string>
     <string name="shell_executor_execute_failed">执行命令失败: %s</string>
-    <string name="tool_log_viewer">应用日志</string>
+    <string name="tool_log_viewer">日志控制台</string>
     <string name="tool_log_viewer_desc">查看、导出与清理 Kiyori 应用日志</string>
     <string name="tool_sql_viewer">SQL 查看器</string>
     <string name="tool_sql_viewer_desc">查看应用数据库表并执行 SQL 命令</string>
@@ -1438,8 +1438,8 @@
 
     <string name="tool_autoglm_one_click">AutoGLM 一键配置</string>
     <string name="tool_autoglm_one_click_desc">一键为 UI 控制器配置 autoglm-phone 模型并切换 AutoGLM 工具包</string>
-    <string name="tool_autoglm_tool">AutoGLM 执行</string>
-    <string name="tool_autoglm_tool_desc">使用 autoglm-phone 代理按步骤执行手机自动化任务</string>
+    <string name="tool_autoglm_tool">手机自动化</string>
+    <string name="tool_autoglm_tool_desc">任务执行、模型配置与过程日志</string>
 
     <!-- AutoGLM One-Click Configuration -->
     <string name="autoglm_config_name">AutoGLM 配置</string>
@@ -2794,14 +2794,14 @@
     <string name="screen_title_app_permissions">应用权限管理</string>
     <string name="screen_title_ui_debugger">UI调试工具</string>
     <string name="screen_title_shell_executor">命令执行器</string>
-    <string name="screen_title_logcat">应用日志</string>
+    <string name="screen_title_logcat">日志控制台</string>
     <string name="screen_title_ffmpeg_toolbox">FFmpeg工具箱</string>
     <string name="screen_title_markdown_demo">流式Markdown演示</string>
     <string name="screen_title_tool_tester">工具测试中心</string>
     <string name="screen_title_text_to_speech">文本转语音</string>
     <string name="screen_title_speech_to_text">语音转文本</string>
     <string name="screen_title_autoglm_one_click">AutoGLM 一键配置</string>
-    <string name="screen_title_autoglm_tool">autoglm执行</string>
+    <string name="screen_title_autoglm_tool">手机自动化</string>
     <string name="screen_title_default_assistant_guide">默认助手设置</string>
     <string name="screen_title_skill_market">Skill 市场</string>
     <string name="screen_title_skill_publish">发布 Skill</string>

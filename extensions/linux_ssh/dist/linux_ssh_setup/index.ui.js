@@ -489,7 +489,7 @@ function Screen(ctx) {
                             ctx.UI.Spacer({ width: 8 }),
                             ctx.UI.Text({
                                 text: text.connectionConfigTitle,
-                                style: "titleMedium",
+                                style: "titleSmall",
                                 fontWeight: "bold",
                                 color: "onSurface"
                             })
@@ -719,7 +719,7 @@ function Screen(ctx) {
                 containerColor: "surface",
                 elevation: 1
             }, [
-                ctx.UI.Column({ padding: 16, spacing: tmuxPanelExpandedState.value ? 12 : 0 }, [
+                ctx.UI.Column({ padding: 12, spacing: tmuxPanelExpandedState.value ? 12 : 0 }, [
                     ctx.UI.Row({
                         fillMaxWidth: true,
                         horizontalArrangement: "spaceBetween",
@@ -731,7 +731,7 @@ function Screen(ctx) {
                             ctx.UI.Spacer({ width: 8 }),
                             ctx.UI.Text({
                                 text: text.tmuxConfigTitle,
-                                style: "titleMedium",
+                                style: "titleSmall",
                                 fontWeight: "bold"
                             })
                         ]),
@@ -951,7 +951,7 @@ function Screen(ctx) {
             elevation: 1
         }, [
             ctx.UI.Column({
-                padding: 16,
+                padding: 12,
                 spacing: busyState.value || !!outputState.value ? 8 : 0
             }, (() => {
                 const children = [
@@ -963,7 +963,7 @@ function Screen(ctx) {
                         ctx.UI.Spacer({ width: 8 }),
                         ctx.UI.Text({
                             text: statusState.value,
-                            style: "titleMedium",
+                            style: "titleSmall",
                             fontWeight: "semiBold",
                             color: failedState.value ? "onErrorContainer" : "onPrimaryContainer"
                         })

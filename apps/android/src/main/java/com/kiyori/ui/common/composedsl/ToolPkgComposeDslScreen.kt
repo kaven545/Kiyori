@@ -768,6 +768,16 @@ fun ToolPkgComposeDslToolScreen(
     fallbackTitle: String,
     routeArgs: Map<String, Any?> = emptyMap()
 ) {
+    com.kiyori.design.theme.KiyoriToolboxTheme {
+        ToolPkgComposeDslPage(navController, routeInstanceId, containerPackageName, uiModuleId, fallbackTitle, routeArgs)
+    }
+}
+
+@Composable
+private fun ToolPkgComposeDslPage(
+    navController: NavController, routeInstanceId: String, containerPackageName: String,
+    uiModuleId: String, fallbackTitle: String, routeArgs: Map<String, Any?>,
+) {
     val context = LocalContext.current
     val isCurrentScreen = LocalIsCurrentScreen.current
     val setTopBarTitleContent = LocalTopBarTitleContent.current

@@ -4,6 +4,125 @@ status: verification_pending
 
 # 工具箱 UI 与功能完善
 
+## 第二轮任务：全插件与面向用户的工作台
+
+2026-10-20，基线 `main@d4565b65ad7023d9bd4cd007ca2479a246759fc5`，工作区干净。
+用户授权全面重组工具入口、扩展功能及提交推送；不安装、不部署、不改变真实账号或系统状态。
+
+本轮计划：
+
+1. 依据原生 registry、所有随仓 ToolPkg 的 main 注册和子路由建立全入口清单，覆盖未分组。
+2. 清理重复的办公文档、默认助手、命令执行器目录入口；保留可消费的能力和兼容路由。
+   AutoGLM 组合任务与配置；搜索变为有实际结果及引用的工作台。
+3. 多平台模型控制台、日志控制台、性能趋势、数据库浏览与网页打包形成完整用户流程。
+4. 完善插件表单、保存/异步/错误边界，共用紧凑 Material 组件，保留系统字体与触摸语义。
+5. 逐项审阅、定向行为测试、文档与 Debug APK 验证，审计后提交推送 main。
+
+复用现有 owner、主题和工具链，不升级依赖、不新增静默回退；不删除用户文档、插件配置或历史。
+回滚点为上述基线，代码可由后续 revert 回退。现场交互与业务服务维持 `verification_pending`。
+
+### 第二轮逐入口与子页覆盖
+
+目录数量由 `ScreenRouteRegistry.toolboxEntries` 与所有随仓插件的真实 main 注册函数交叉验证：
+16 个原生 TOOLBOX 路由、文档/音乐/记忆库 3 个宿主入口、7 个动态插件入口，共 26 个。
+下表覆盖当前随仓全启用结果；未知第三方插件由局部紧凑 DSL 主题覆盖，不能宣称审查了尚未提供的源码。
+“复核”表示保留成熟实现并检查本轮影响，不等于本轮重写，也不代替现场验收。
+
+| 入口 | 主要子页、状态与本轮结果 |
+| --- | --- |
+| 文档 | 复核库/搜索/窗口/阅读/内部设置；办公插件从现有交接动作进入，导航层只投影已启用且 owner 匹配的 DSL route，不新增目录入口或文档 owner |
+| 音乐 | 复核本地/搜索/歌单/队列/歌词/详情/下载/音源/设置；沿用上一轮紧凑表单，不改变 PlayerSession |
+| 哔哩哔哩 | 复核推荐/热门/番剧/影视/我的及搜索/详情/评论/资源/账号子页的可见性与原播放器委派 |
+| 番剧 | 复核索引/时间表/追番/规则/我的、详情/下载/同步/设置的独立返回与原 repo owner |
+| 音视频处理 | 新增转换、压缩、截取、音频、GIF 表单；先生成再执行，禁止覆盖输出；沿用真实 OpenH264 能力，高级命令/模板/帮助与完整结果保留 |
+| 文本转语音 | 复核配置/导入/合成/试听/导出，保留原 TTS owner、输入缩放及取消链；本轮不触发真实语音服务 |
+| 语音转文字 | 复核录音/文件/正文/保存/配置互通和后台取消；保留上一轮实现及共享 profile |
+| 记忆库 | 复核图谱/列表/关系/文件夹/文档/日记/搜索/批量操作与设置；保留原保存互斥及数据 owner |
+| 模型服务商 | 九平台快捷切换，栏目/设置/刷新/外部打开；自定义配置独立保存，切换不覆盖，单 snapshot 投影，旧网页回调与返回栈隔离 |
+| 手机自动化 | 原 AutoGLM 任务/配置合页，执行/取消锁配置，保存锁任务与返回；任务页保留取消确认，旧配置常用/颜色/排序幂等迁移 |
+| 工具测试 | 复核参数/单项/批量/停止/结果；保留原执行 owner 与上一轮完整输出 |
+| 命令终端 | 复核运行/环境设置及旧配置路由；保留真实终端入口，不改 terminal 子模块 |
+| 界面调试 | 复核启动/停止/权限返回/控件详情；沿用服务状态与前台恢复刷新 |
+| 日志控制台 | 应用/扩展来源、模块/级别/多词搜索、完整记录、2 秒可选刷新、开关/导出/清理；原单队列快照，常见凭据在显示/导出脱敏 |
+| 性能诊断 | 原采样 owner 上增加 CPU/PSS/接收流量趋势、120 样本、区间统计、CSV、清趋势、设备内存余量；暂停/后台恢复以断点分隔 |
+| 数据库工具 | 表清单/schema、会话历史、写语句确认、分页、全文单元格、CSV及可访问列表；累计 5000 行/400万字符上限，超量失败保留已有结果，不截断伪装成功 |
+| 网页打包 | 三阶段紧凑表单、扫描/参数/导出/返回取消与隐藏清理；临时副本保留原入口名再生成 index.html，调度前取消也释放 busy |
+| 应用权限管理 | 复核搜索/系统应用/详情/权限清单及取消；保留上一轮明确错误与详情加载保护 |
+| 幻象进程限制 | 复核状态/确认/刷新/帮助/操作记录；沿用真实读值、串行及首步失败停止，不执行系统修改 |
+| 联网搜索 | 主动查询、范围/域名、结果回答/来源链接、分段选取、服务设置；无打开即联网，双击互斥、取消代际、长回答完整分段、结构化错误 |
+| 对话上下文 | 原时间/天气/通知/记忆开关统一紧凑层级；去掉整容器低透明度，记忆数拒绝小数及非法整数 |
+| QQ 机器人 | 连接/监听/自动回复/状态表单紧凑统一；刷新/保存/服务共用锁，参数错误进入可见边界，状态刷新失败不显示保存成功 |
+| 世界书 | 列表/筛选/编辑/创建/导入/删除统一密度；读取/保存/导入/切换互斥，优先级 0 保留，整数校验，删除先确认且不能重复提交 |
+| SSH 连接 | 连接参数/状态/会话子页统一局部字号与边距；沿用原端点校验、互斥和会话 owner |
+| 连接电脑 | 连接/授权/状态/高级参数统一密度；保留原校验、发现与 Windows Agent 协议 |
+| 连接 Kiyori | 连接/保存/初次状态检查统一密度；初次检查与保存共用同步锁，错误释放 checking，禁止迟到状态覆盖 |
+
+额外路径：办公操作页面仍由 `office_suite` 提供，紧凑表单从文档内部可达；默认助手、
+命令执行器、旧 AutoGLM 配置三个目录入口退出 TOOLBOX，原稳定路由保留。
+保留仍有消费者的执行能力、用户数据和插件配置，不用删除业务能力代替入口整理。
+
+### 第二轮设计与实现依据
+
+- 沿用项目现有 Material 3、语义配色、圆角和状态 owner，不升级依赖或全局缩小字体。
+  `ToolboxAwareTextField` 只在工具 DSL 页面启用，保留 selection/composing、password、readOnly、disabled、error 与大字体自然增高。
+- 所有随仓 main 都由 Node 测试实际执行注册，验证全启用入口而非只搜索源码字符串；8 包源文件与已跟踪 dist 同步编译。
+- 日志新增能力仍委派原 `KiyoriLogger`，UI 使用无状态 `AppLogger` facade；只更新两个实际变更源文件的日志 hash。
+  架构继承依赖仅删除失效项并收紧 HTML 引用计数，不新增例外、不放宽门禁。
+- 参考官方 [Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3)
+  与[自适应布局](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)；
+  平台地址以各家公开控制台/官方文档为来源。网站登录与页面兼容性仍待实际 WebView 验收。
+
+### 第二轮验证记录
+
+2026-10-20，本轮最终定向 JVM：34 suites / 129 tests / 0 failures / 0 errors / 0 skipped。
+范围为 toolbox、token、紧凑输入、Compose DSL、导航、Shell 工具箱和文档交接源码合同。
+真实 SQLite 覆盖累计容量、分页失败后保留原结果，配置测试覆盖序列化和 DataStore 事务投影，
+不将 JVM 内存 Store 说成 Android 文件原子替换验证。
+
+Node 组合检查 94 tests / 92 pass / 0 fail / 2 skipped；跳过项依赖真实 SSH 环境。
+新增搜索/全插件注册、QQ/世界书表单及删除确认、Remote Kiyori 首次检查互斥均有行为测试。
+8 个受影响插件 TypeScript 编译与最终 `--noEmit` 检查通过，src/dist 同步。
+
+```powershell
+. .\tools\cross_platform\activate.ps1 -Platform Android
+.\gradlew.bat :app:testDebugUnitTest --tests 'com.kiyori.feature.toolbox.*' --tests 'com.kiyori.feature.token.*' --tests 'com.kiyori.ui.components.KiyoriCompactTextFieldTest' --tests 'com.kiyori.ui.common.composedsl.*' --tests 'com.kiyori.app.ai.navigation.*' --tests 'com.kiyori.app.shell.KiyoriToolboxNavigationTest' --tests 'com.kiyori.feature.documents.DocumentWorkbenchSourceContractTest' --no-daemon --console=plain
+node --test tools/compose_dsl/toolbox_workbenches.test.mjs tools/compose_dsl/toolbox_plugin_forms.test.mjs tools/example_packages/office_console.test.mjs tools/example_packages/windows_control.test.mjs tools/example_packages/linux_ssh.test.mjs tools/example_packages/remote_kiyori.test.mjs
+```
+
+完整架构检查仍为基线的 41 个既有错误，规范化 Kotlin 行号后错误集合完全相同：新增 0、移除 0。
+主要涉及既有语音/豆包依赖与过期架构快照；本轮没有扩大白名单或禁用规则。
+日志单 owner/facade 的正反架构回归 2 项通过，正式开发准备通过，文档检查 583 文件/0问题。
+以上门禁结果分别报告，不把完整架构失败说成全仓检查通过。
+
+完整 Debug APK 的构建和产物核验在下方记录。设备、真实账号/网络、WebView、大字体/读屏、
+编解码及自动化仍为 `verification_pending`，没有安装 APK、操作设备或发布附件。
+
+### 第二轮完整 APK 与交付审计
+
+串行 `:app:assembleDebug --no-daemon --console=plain` 成功（2m41s）。
+标准产物：`build/android/app/outputs/apk/debug/app-debug.apk`，599391777 字节。
+SHA-256：`b78ce403a0ae8ee35796874c00e03c2bf9bb84bba3b13896b2a27c7d22e93634`。
+
+```powershell
+. .\tools\cross_platform\activate.ps1 -Platform Android
+.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
+.\.venv\Scripts\python.exe tools/cross_platform/audit_android.py build/android/app/outputs/apk/debug/app-debug.apk --expected-certificate-sha256 d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e --report work/toolbox2-apk-audit.json
+```
+
+产物核验通过：`com.kiyori`、`0.1.0`/1、native、arm64-v8a、单一 launcher、既定签名证书、
+V2 签名、71 个 native 库的 ELF LOAD 与 ZIP 16 KiB 对齐、唯一 C++ runtime/未定义符号闭包、
+Search/Runtime JNI、Dex 模式和辅助 APK。`deviceVerified=false`；不据此宣称安装或现场验收通过。
+另逐字节比对 APK 内 8 个受影响 ToolPkg 的 62 个 JavaScript 文件，与最终 dist 全部一致，
+包含新增联网搜索配置子模块，排除只改源码而遗漏包内更新的情况。
+
+交付清单只包含本轮源码、资源、已跟踪插件 dist、行为测试与权威文档，排除工作日记、
+work 检查点、构建产物和真实配置。终端子模块 gitlink 保持 `3563bb08d35667b39f7cb04231f91d87f3e97bb7`。
+提交后的仓库卫生、Markdown 链接、本地化和新鲜克隆结果由对应检查输出与 Git 提交记录核对。
+
+## 第一轮历史记录
+
+以下记录的基线、测试数量和 APK 哈希均属于第一轮，不作为第二轮交付证据。
+
 ## 任务契约
 
 2026-10-20，基线 `main@8e10047073778866de2a3774696f084ce1e681f9`，工作区干净。

@@ -16,6 +16,16 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import com.kiyori.ui.components.RegisterRouteBackGuard
@@ -71,6 +81,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val urlConfigManager = remember { UrlConfigManager(context) }
+    val uriHandler = LocalUriHandler.current
     
     var configFailure by remember { mutableStateOf<String?>(null) }
     var pageFailure by remember { mutableStateOf(false) }
@@ -86,15 +97,39 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     }
     // 等到真实配置读出后才导航，避免先访问默认站点再跳转用户站点。
     val urlConfig by configFlow.collectAsState(initial = null)
+    val customConfig by remember(urlConfigManager, reloadConfig) {
+        urlConfigManager.customConfigFlow.catch { failure ->
+            if (failure is CancellationException) throw failure
+            AppLogger.e("TokenConfigWebView", "Unable to read custom console", failure)
+        }
+    }.collectAsState(initial = null)
     val isCurrentScreen = LocalIsCurrentScreen.current
 
     // State
     var isLoading by remember { mutableStateOf(true) }
+    var clearHistoryAfterNavigation by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableStateOf(0) }
     var showConfigDialog by remember { mutableStateOf(false) }
 
     // 创建WebView实例
     val webView = remember { WebViewConfig.createWebView(context) }
+
+    fun selectProvider(configuration: com.ai.assistance.operit.ui.features.token.model.UrlConfig) {
+        if (saving || configuration == urlConfig) return
+        saving = true
+        scope.launch {
+            try {
+                urlConfigManager.selectPreset(configuration.takeIf { it in urlConfigManager.presets })
+                // 不把前一平台历史混入新平台返回链；站点凭据仍归 WebView 原 owner。
+                webView.stopLoading()
+                selectedTabIndex = 0
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                AppLogger.e("TokenConfigWebView", "Unable to select provider", failure)
+                snackbarHostState.showSnackbar("切换服务商失败，请重试。")
+            } finally { saving = false }
+        }
+    }
 
     // 根据配置创建导航目标
     val navDestinations = remember(urlConfig) {
@@ -189,6 +224,10 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 // 切换栏目后，旧主文档可能才结束；不能清除新页面的加载状态或改选栏目。
                 if (url == null || url != view?.url) return
                 isLoading = false
+                if (clearHistoryAfterNavigation) {
+                    view.clearHistory()
+                    clearHistoryAfterNavigation = false
+                }
                 
                 // 更新选中的标签
                 url.let { finishedUrl ->
@@ -220,14 +259,17 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     LaunchedEffect(webView, urlConfig?.signInUrl) {
         val signInUrl = urlConfig?.signInUrl ?: return@LaunchedEffect
         if (signInUrl.isNotEmpty() && webView.url != signInUrl) {
+            clearHistoryAfterNavigation = true
             navigateTo(signInUrl, 0)
         }
     }
 
     RegisterRouteBackGuard {
-        if (webView.canGoBack()) { webView.goBack(); false } else true
+        if (clearHistoryAfterNavigation) true
+        else if (webView.canGoBack()) { webView.goBack(); false } else true
     }
     BackHandler(enabled = isCurrentScreen && !showConfigDialog) {
+        if (clearHistoryAfterNavigation) { onNavigateBack(); return@BackHandler }
         if (webView.canGoBack()) {
             webView.goBack()
         } else {
@@ -313,7 +355,33 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 }
             },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = remember(customConfig) {
+                    val custom = customConfig?.takeIf { saved -> urlConfigManager.presets.none { it == saved } }
+                    listOfNotNull(custom) + urlConfigManager.presets
+                }
+                options.forEach { provider ->
+                    FilterChip(selected = urlConfig == provider, enabled = !saving,
+                        onClick = { selectProvider(provider) }, label = { Text(if (provider in urlConfigManager.presets) provider.name else "已保存 · ${provider.name}") })
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(urlConfig?.name?.let { "$it · API 控制台" } ?: "正在读取配置…", Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { pageFailure = false; webView.reload() }, enabled = urlConfig != null) {
+                    Icon(Icons.Outlined.Refresh, "刷新网页")
+                }
+                IconButton(onClick = {
+                    val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
+                    if (url != null) scope.launch {
+                        try { uriHandler.openUri(url) }
+                        catch (failure: Exception) { AppLogger.e("TokenConfigWebView", "Unable to open console externally", failure); snackbarHostState.showSnackbar("无法打开外部浏览器。") }
+                    }
+                }, enabled = urlConfig != null) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "在浏览器打开") }
+            }
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
                     factory = { webView },
                     modifier = Modifier.fillMaxSize()
@@ -336,6 +404,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                         trackColor = Color.Transparent
                 )
             }
+        }
         }
     }
 }

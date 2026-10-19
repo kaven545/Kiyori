@@ -191,6 +191,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const timeoutMsState = useStateValue(ctx, "timeoutMs", ctx.getEnv(KEY_TIMEOUT_MS) || "60000");
 
   const busyState = useStateValue(ctx, "busy", false);
+  const operationLock = ctx.useRef("operationLock", false);
   const busyLabelState = useStateValue(ctx, "busyLabel", "");
   const successMessageState = useStateValue(ctx, "successMessage", "");
   const errorMessageState = useStateValue(ctx, "errorMessage", "");
@@ -263,6 +264,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   };
 
   const saveConfig = async (shouldTest: boolean): Promise<void> => {
+    if (operationLock.current) return;
     const baseUrl = baseUrlState.value.trim();
     const token = tokenState.value.trim();
     const timeoutMs = timeoutMsState.value.trim();
@@ -276,6 +278,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       return;
     }
 
+    operationLock.current = true;
     busyState.set(true);
     busyLabelState.set(shouldTest ? text.checking : text.applying);
     successMessageState.set("");
@@ -308,8 +311,11 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
         });
       }
     } catch (error) {
-      errorMessageState.set(`${text.statusErrorPrefix}${toErrorText(error)}`);
+      const message = toErrorText(error);
+      errorMessageState.set(`${text.statusErrorPrefix}${message}`);
+      setConnectionCard({ ...connectionCardState.value, status: "failed", error: message });
     } finally {
+      operationLock.current = false;
       busyState.set(false);
       busyLabelState.set("");
     }
@@ -363,7 +369,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       ctx.UI.Column({ spacing: 2 }, [
         ctx.UI.Text({
           text: text.connectionCardTitle,
-          style: "titleMedium",
+          style: "titleSmall",
           color: currentStatusUi.contentColor,
           fontWeight: "semiBold"
         }),
@@ -403,7 +409,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       ctx.UI.Spacer({ width: 8 }),
       ctx.UI.Text({
         text: text.title,
-        style: "headlineSmall",
+        style: "titleSmall",
         fontWeight: "bold"
       })
     ]),
@@ -432,16 +438,16 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       containerColor: currentStatusUi.containerColor,
       contentColor: currentStatusUi.contentColor
     }, [
-      ctx.UI.Column({ padding: 16, spacing: 10 }, connectionCardChildren)
+      ctx.UI.Column({ padding: 12, spacing: 10 }, connectionCardChildren)
     ]),
-    ctx.UI.Card({ fillMaxWidth: true }, [
-      ctx.UI.Column({ padding: 16, spacing: 10 }, [
+    ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
+      ctx.UI.Column({ padding: 12, spacing: 10 }, [
         ctx.UI.Row({ verticalAlignment: "center" }, [
           ctx.UI.Icon({ name: "settings", tint: "primary" }),
           ctx.UI.Spacer({ width: 8 }),
           ctx.UI.Text({
             text: text.configCardTitle,
-            style: "titleMedium",
+            style: "titleSmall",
             fontWeight: "semiBold"
           })
         ]),
@@ -451,6 +457,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
           color: "onSurfaceVariant"
         }),
         ctx.UI.TextField({
+          readOnly: busyState.value,
           label: text.baseUrlLabel,
           placeholder: text.baseUrlPlaceholder,
           value: baseUrlState.value,
@@ -458,6 +465,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
           singleLine: true
         }),
         ctx.UI.TextField({
+          readOnly: busyState.value,
           label: text.tokenLabel,
           placeholder: text.tokenPlaceholder,
           value: tokenState.value,
@@ -466,6 +474,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
           isPassword: true
         }),
         ctx.UI.TextField({
+          readOnly: busyState.value,
           label: text.timeoutLabel,
           placeholder: text.timeoutPlaceholder,
           value: timeoutMsState.value,
@@ -504,13 +513,13 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       fillMaxWidth: true,
       containerColor: "surfaceVariant"
     }, [
-      ctx.UI.Column({ padding: 16, spacing: 12 }, [
+      ctx.UI.Column({ padding: 12, spacing: 12 }, [
         ctx.UI.Row({ verticalAlignment: "center" }, [
           ctx.UI.Icon({ name: "bolt", tint: "primary" }),
           ctx.UI.Spacer({ width: 8 }),
           ctx.UI.Text({
             text: text.exampleCardTitle,
-            style: "titleMedium",
+            style: "titleSmall",
             fontWeight: "semiBold"
           })
         ]),
@@ -587,18 +596,25 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   return ctx.UI.LazyColumn(
     {
       onLoad: async () => {
-        if (!hasInitializedState.value) {
+        if (!hasInitializedState.value && !operationLock.current) {
           hasInitializedState.set(true);
+          operationLock.current = true;
+          busyState.set(true);
           try {
             await checkConnectionByTool();
           } catch (error) {
-            errorMessageState.set(`${text.statusErrorPrefix}${toErrorText(error)}`);
+            const message = toErrorText(error);
+            errorMessageState.set(`${text.statusErrorPrefix}${message}`);
+            setConnectionCard({ ...connectionCardState.value, status: "failed", error: message });
+          } finally {
+            operationLock.current = false;
+            busyState.set(false);
           }
         }
       },
       fillMaxSize: true,
-      padding: 16,
-      spacing: 16
+      padding: 12,
+      spacing: 12
     },
     rootChildren
   );

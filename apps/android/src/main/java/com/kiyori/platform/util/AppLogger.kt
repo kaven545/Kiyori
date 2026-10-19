@@ -100,4 +100,13 @@ object AppLogger {
 
     suspend fun copyApplicationLogSnapshot(destination: File): Boolean =
         KiyoriLogger.copyApplicationLogSnapshot(destination)
+
+    val packageLoggingEnabled get() = KiyoriLogger.packageLoggingEnabled
+
+    suspend fun setPackageLoggingEnabled(enabled: Boolean) = KiyoriLogger.setPackageLoggingEnabled(enabled)
+
+    suspend fun copyExtensionLogSnapshot(destination: File): Boolean =
+        KiyoriLogger.copyExtensionLogSnapshot(destination)
+
+    suspend fun clearExtensionLogs() = KiyoriLogger.clearExtensionLogs()
 }

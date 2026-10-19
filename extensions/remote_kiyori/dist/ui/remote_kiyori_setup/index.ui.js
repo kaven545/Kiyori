@@ -149,6 +149,7 @@ function Screen(ctx) {
     const tokenState = useStateValue(ctx, "token", ctx.getEnv(KEY_TOKEN) || "");
     const timeoutMsState = useStateValue(ctx, "timeoutMs", ctx.getEnv(KEY_TIMEOUT_MS) || "60000");
     const busyState = useStateValue(ctx, "busy", false);
+    const operationLock = ctx.useRef("operationLock", false);
     const busyLabelState = useStateValue(ctx, "busyLabel", "");
     const successMessageState = useStateValue(ctx, "successMessage", "");
     const errorMessageState = useStateValue(ctx, "errorMessage", "");
@@ -212,6 +213,8 @@ function Screen(ctx) {
         });
     };
     const saveConfig = async (shouldTest) => {
+        if (operationLock.current)
+            return;
         const baseUrl = baseUrlState.value.trim();
         const token = tokenState.value.trim();
         const timeoutMs = timeoutMsState.value.trim();
@@ -223,6 +226,7 @@ function Screen(ctx) {
             errorMessageState.set(text.errorTokenRequired);
             return;
         }
+        operationLock.current = true;
         busyState.set(true);
         busyLabelState.set(shouldTest ? text.checking : text.applying);
         successMessageState.set("");
@@ -254,9 +258,12 @@ function Screen(ctx) {
             }
         }
         catch (error) {
-            errorMessageState.set(`${text.statusErrorPrefix}${toErrorText(error)}`);
+            const message = toErrorText(error);
+            errorMessageState.set(`${text.statusErrorPrefix}${message}`);
+            setConnectionCard({ ...connectionCardState.value, status: "failed", error: message });
         }
         finally {
+            operationLock.current = false;
             busyState.set(false);
             busyLabelState.set("");
         }
@@ -304,7 +311,7 @@ function Screen(ctx) {
             ctx.UI.Column({ spacing: 2 }, [
                 ctx.UI.Text({
                     text: text.connectionCardTitle,
-                    style: "titleMedium",
+                    style: "titleSmall",
                     color: currentStatusUi.contentColor,
                     fontWeight: "semiBold"
                 }),
@@ -339,7 +346,7 @@ function Screen(ctx) {
             ctx.UI.Spacer({ width: 8 }),
             ctx.UI.Text({
                 text: text.title,
-                style: "headlineSmall",
+                style: "titleSmall",
                 fontWeight: "bold"
             })
         ]),
@@ -368,16 +375,16 @@ function Screen(ctx) {
             containerColor: currentStatusUi.containerColor,
             contentColor: currentStatusUi.contentColor
         }, [
-            ctx.UI.Column({ padding: 16, spacing: 10 }, connectionCardChildren)
+            ctx.UI.Column({ padding: 12, spacing: 10 }, connectionCardChildren)
         ]),
-        ctx.UI.Card({ fillMaxWidth: true }, [
-            ctx.UI.Column({ padding: 16, spacing: 10 }, [
+        ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
+            ctx.UI.Column({ padding: 12, spacing: 10 }, [
                 ctx.UI.Row({ verticalAlignment: "center" }, [
                     ctx.UI.Icon({ name: "settings", tint: "primary" }),
                     ctx.UI.Spacer({ width: 8 }),
                     ctx.UI.Text({
                         text: text.configCardTitle,
-                        style: "titleMedium",
+                        style: "titleSmall",
                         fontWeight: "semiBold"
                     })
                 ]),
@@ -387,6 +394,7 @@ function Screen(ctx) {
                     color: "onSurfaceVariant"
                 }),
                 ctx.UI.TextField({
+                    readOnly: busyState.value,
                     label: text.baseUrlLabel,
                     placeholder: text.baseUrlPlaceholder,
                     value: baseUrlState.value,
@@ -394,6 +402,7 @@ function Screen(ctx) {
                     singleLine: true
                 }),
                 ctx.UI.TextField({
+                    readOnly: busyState.value,
                     label: text.tokenLabel,
                     placeholder: text.tokenPlaceholder,
                     value: tokenState.value,
@@ -402,6 +411,7 @@ function Screen(ctx) {
                     isPassword: true
                 }),
                 ctx.UI.TextField({
+                    readOnly: busyState.value,
                     label: text.timeoutLabel,
                     placeholder: text.timeoutPlaceholder,
                     value: timeoutMsState.value,
@@ -440,13 +450,13 @@ function Screen(ctx) {
             fillMaxWidth: true,
             containerColor: "surfaceVariant"
         }, [
-            ctx.UI.Column({ padding: 16, spacing: 12 }, [
+            ctx.UI.Column({ padding: 12, spacing: 12 }, [
                 ctx.UI.Row({ verticalAlignment: "center" }, [
                     ctx.UI.Icon({ name: "bolt", tint: "primary" }),
                     ctx.UI.Spacer({ width: 8 }),
                     ctx.UI.Text({
                         text: text.exampleCardTitle,
-                        style: "titleMedium",
+                        style: "titleSmall",
                         fontWeight: "semiBold"
                     })
                 ]),
@@ -515,18 +525,26 @@ function Screen(ctx) {
     }
     return ctx.UI.LazyColumn({
         onLoad: async () => {
-            if (!hasInitializedState.value) {
+            if (!hasInitializedState.value && !operationLock.current) {
                 hasInitializedState.set(true);
+                operationLock.current = true;
+                busyState.set(true);
                 try {
                     await checkConnectionByTool();
                 }
                 catch (error) {
-                    errorMessageState.set(`${text.statusErrorPrefix}${toErrorText(error)}`);
+                    const message = toErrorText(error);
+                    errorMessageState.set(`${text.statusErrorPrefix}${message}`);
+                    setConnectionCard({ ...connectionCardState.value, status: "failed", error: message });
+                }
+                finally {
+                    operationLock.current = false;
+                    busyState.set(false);
                 }
             }
         },
         fillMaxSize: true,
-        padding: 16,
-        spacing: 16
+        padding: 12,
+        spacing: 12
     }, rootChildren);
 }

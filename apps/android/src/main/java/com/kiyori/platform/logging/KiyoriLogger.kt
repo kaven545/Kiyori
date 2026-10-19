@@ -239,6 +239,22 @@ object KiyoriLogger {
         copyApplicationLogFile(file, destination)
     }
 
+    /** 读取/清理都排入原日志队列；只处理 owner 命名的普通文件，不跟随链接。 */
+    suspend fun copyExtensionLogSnapshot(destination: File): Boolean = awaitLogFileOperation(fileLogExecutor) {
+        val root = requireNotNull(packageLogRootProvider) { "Logger is not initialized" }.invoke()
+        val files = KiyoriPackageLogFiles.managedFiles(root)
+        destination.outputStream().use { output ->
+            files.forEach { file -> file.inputStream().use { it.copyTo(output) }; output.write(10) }
+        }
+        files.isNotEmpty()
+    }
+
+    suspend fun clearExtensionLogs() = awaitLogFileOperation(fileLogExecutor) {
+        val root = requireNotNull(packageLogRootProvider) { "Logger is not initialized" }.invoke()
+        KiyoriPackageLogFiles.managedFiles(root).forEach { java.nio.file.Files.delete(it.toPath()) }
+        packageLogFile = null
+    }
+
     @JvmStatic
     fun resetLogFile() {
         try {

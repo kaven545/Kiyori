@@ -87,8 +87,8 @@ function strings() {
     return language.startsWith("en") ? EN : ZH;
 }
 function errorMessage(error) {
-    const message = error.message.trim() || "OpenAI Search operation failed";
-    const errorWithCode = error;
-    const code = typeof errorWithCode.code === "string" ? errorWithCode.code.trim() : "";
+    const message = error instanceof Error ? error.message.trim() || "Search operation failed" :
+        error !== null && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : "Search operation failed";
+    const code = error !== null && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code.trim() : "";
     return code && !message.startsWith(`[${code}]`) ? `[${code}] ${message}` : message;
 }

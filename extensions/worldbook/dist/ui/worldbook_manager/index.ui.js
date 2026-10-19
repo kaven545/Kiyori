@@ -169,6 +169,9 @@ function Screen(ctx) {
     const [loadingCards, setLoadingCards] = ctx.useState("loadingCards", false);
     const [availableCards, setAvailableCards] = ctx.useState("availableCards", []);
     const [hasLoadedCards, setHasLoadedCards] = ctx.useState("hasLoadedCards", false);
+    const mutationLock = ctx.useRef("mutationLock", false);
+    const [saving, setSaving] = ctx.useState("saving", false);
+    const [pendingDelete, setPendingDelete] = ctx.useState("pendingDelete", null);
     const formContentRef = ctx.useRef("formContentRef", "");
     formContentRef.current = formContent;
     const t = resolveText();
@@ -310,9 +313,10 @@ function Screen(ctx) {
         return t.tagPositionAppend;
     }
     async function doToggle(id) {
-        if (togglingEntryId === id) {
+        if (mutationLock.current || togglingEntryId === id) {
             return;
         }
+        mutationLock.current = true;
         setTogglingEntryId(id);
         try {
             await (0, worldbook_service_js_1.toggleWorldBookEntry)(id);
@@ -323,16 +327,19 @@ function Screen(ctx) {
             ctx.showToast(`${t.toastActionFailedPrefix}${error.message}`);
         }
         finally {
+            mutationLock.current = false;
             setTogglingEntryId("");
         }
     }
     async function doDelete(id, name) {
-        if (deletingEntryId === id) {
+        if (mutationLock.current || deletingEntryId === id) {
             return;
         }
+        mutationLock.current = true;
         setDeletingEntryId(id);
         try {
             await (0, worldbook_service_js_1.deleteWorldBookEntry)(id);
+            setPendingDelete(null);
             ctx.showToast(`${t.toastDeletedPrefix}${name}`);
             await loadEntries(true);
         }
@@ -340,10 +347,14 @@ function Screen(ctx) {
             ctx.showToast(`${t.toastDeleteFailedPrefix}${error.message}`);
         }
         finally {
+            mutationLock.current = false;
             setDeletingEntryId("");
         }
     }
     async function doEdit(id) {
+        if (mutationLock.current)
+            return;
+        mutationLock.current = true;
         try {
             const entry = await (0, worldbook_service_js_1.getWorldBookEntry)(id);
             setEditId(entry.id);
@@ -369,10 +380,16 @@ function Screen(ctx) {
             setView("edit");
         }
         catch (error) {
+            console.error("[worldbook] Entry load failed", error instanceof Error ? error.name : typeof error);
             ctx.showToast(`${t.toastLoadFailedPrefix}${error.message}`);
+        }
+        finally {
+            mutationLock.current = false;
         }
     }
     async function loadCardPicker() {
+        if (mutationLock.current)
+            return;
         if (showCardPicker) {
             setShowCardPicker(false);
             setLoadingCards(false);
@@ -391,11 +408,15 @@ function Screen(ctx) {
         }
     }
     function doPickCard(cardId) {
+        if (mutationLock.current)
+            return;
         setFormCharacterCardId(cardId || "");
         setShowCardPicker(false);
         setLoadingCards(false);
     }
     function doClearCardBinding() {
+        if (mutationLock.current)
+            return;
         setFormCharacterCardId("");
         setShowCardPicker(false);
         setLoadingCards(false);
@@ -410,10 +431,14 @@ function Screen(ctx) {
         return loadCardPicker();
     }
     function doCreate() {
+        if (mutationLock.current)
+            return;
         resetForm();
         setView("create");
     }
     function doOpenImport() {
+        if (mutationLock.current)
+            return;
         resetImportForm();
         setView("import");
     }
@@ -434,7 +459,7 @@ function Screen(ctx) {
         }
     }
     async function doImport() {
-        if (importing) {
+        if (mutationLock.current || importing) {
             return;
         }
         if (!importPath.trim()) {
@@ -444,6 +469,7 @@ function Screen(ctx) {
         const payload = {
             path: importPath.trim()
         };
+        mutationLock.current = true;
         setImporting(true);
         try {
             const result = await (0, worldbook_service_js_1.importWorldBookEntries)(payload);
@@ -456,10 +482,13 @@ function Screen(ctx) {
             ctx.showToast(`${t.toastFailedPrefix}${error.message}`);
         }
         finally {
+            mutationLock.current = false;
             setImporting(false);
         }
     }
     async function doSave() {
+        if (mutationLock.current)
+            return;
         const currentFormContent = getFormContentValue();
         if (!formName.trim()) {
             ctx.showToast(t.toastNameRequired);
@@ -470,7 +499,15 @@ function Screen(ctx) {
             return;
         }
         const isEdit = view === "edit" && !!editId;
-        const normalizedInsertionDepth = Math.max(0, Number.parseInt(formInsertionDepth, 10) || 0);
+        const priority = Number(formPriority);
+        const scanDepth = Number(formScanDepth);
+        const normalizedInsertionDepth = Number(formInsertionDepth);
+        if ([formPriority, formScanDepth, formInsertionDepth].some(value => !value.trim()) ||
+            !Number.isSafeInteger(priority) || !Number.isSafeInteger(scanDepth) || scanDepth < 0 ||
+            !Number.isSafeInteger(normalizedInsertionDepth) || normalizedInsertionDepth < 0) {
+            ctx.showToast((getLang() ?? "").toLowerCase().startsWith("en") ? "Use integers; depths must not be negative." : "请输入整数，扫描和插入深度不能为负数。");
+            return;
+        }
         const payload = {
             name: formName.trim(),
             content: currentFormContent.trim(),
@@ -479,8 +516,8 @@ function Screen(ctx) {
             case_sensitive: formCaseSensitive,
             always_active: formAlwaysActive,
             enabled: formEnabled,
-            priority: Number.parseInt(formPriority, 10) || 50,
-            scan_depth: Number.parseInt(formScanDepth, 10) || 0,
+            priority,
+            scan_depth: scanDepth,
             inject_target: formInjectTarget,
             inject_position: effectiveInjectPosition,
             insertion_depth: normalizedInsertionDepth,
@@ -489,6 +526,8 @@ function Screen(ctx) {
         if (isEdit) {
             payload.id = editId;
         }
+        mutationLock.current = true;
+        setSaving(true);
         try {
             if (isEdit) {
                 await (0, worldbook_service_js_1.updateWorldBookEntry)(payload);
@@ -504,8 +543,14 @@ function Screen(ctx) {
         catch (error) {
             ctx.showToast(`${t.toastSaveFailedPrefix}${error.message}`);
         }
+        finally {
+            mutationLock.current = false;
+            setSaving(false);
+        }
     }
     async function doRefresh() {
+        if (mutationLock.current)
+            return;
         await Promise.all([loadEntries(true), queryCharacterCards(false)]);
     }
     function renderTag(label, backgroundColor, textColor) {
@@ -516,7 +561,7 @@ function Screen(ctx) {
                 text: label,
                 style: "labelSmall",
                 color: textColor,
-                fontSize: 9,
+                fontSize: 11,
                 maxLines: 1,
                 padding: { horizontal: 6, vertical: 2 }
             })
@@ -560,7 +605,9 @@ function Screen(ctx) {
             UI.Spacer({ width: 12 }),
             UI.Switch({
                 checked,
-                onCheckedChange
+                enabled: !saving,
+                onCheckedChange: value => { if (!mutationLock.current)
+                    onCheckedChange(value); }
             })
         ]);
     }
@@ -700,7 +747,8 @@ function Screen(ctx) {
                         })
                     ]),
                     UI.OutlinedButton({
-                        onClick: () => doDelete(entry.id, entry.name),
+                        onClick: () => { if (!mutationLock.current)
+                            setPendingDelete({ id: entry.id, name: entry.name }); },
                         enabled: !isEntryBusy,
                         weight: 1,
                         height: 32,
@@ -736,7 +784,7 @@ function Screen(ctx) {
             }, [
                 UI.Column({
                     fillMaxWidth: true,
-                    padding: 16,
+                    padding: 12,
                     spacing: 12
                 }, [
                     UI.Row({
@@ -750,7 +798,7 @@ function Screen(ctx) {
                         }, [
                             UI.Text({
                                 text: t.fieldContentTemplates,
-                                style: "titleMedium",
+                                style: "titleSmall",
                                 fontWeight: "bold",
                                 color: colors.onSurface
                             }),
@@ -825,6 +873,7 @@ function Screen(ctx) {
     }
     function renderChoiceChip(label, selected, onClick, enabled = true) {
         const chipShape = { type: "pill" };
+        enabled = enabled && !saving;
         const borderColor = !enabled
             ? colors.outlineVariant.copy({ alpha: 0.55 })
             : selected
@@ -841,7 +890,8 @@ function Screen(ctx) {
                 .clip(chipShape)
                 .background(backgroundColor)
                 .border(1, borderColor, chipShape)
-                .clickable(onClick)
+                .clickable(() => { if (!mutationLock.current)
+                return onClick(); })
             : ctx.Modifier.clip(chipShape).background(backgroundColor).border(1, borderColor, chipShape);
         return UI.Box({
             modifier: chipModifier.padding({ horizontal: 14, vertical: 9 })
@@ -876,7 +926,9 @@ function Screen(ctx) {
                 fillMaxWidth: true
             }, [
                 UI.OutlinedButton({
-                    onClick: () => setView("list"),
+                    onClick: () => { if (!mutationLock.current)
+                        setView("list"); },
+                    enabled: !saving && !importing,
                     shape: { cornerRadius: 12 }
                 }, [
                     UI.Row({
@@ -902,13 +954,13 @@ function Screen(ctx) {
                 fillMaxWidth: true
             }, [
                 UI.Column({
-                    padding: 16,
+                    padding: 12,
                     spacing: 12,
                     fillMaxWidth: true
                 }, [
                     UI.Text({
                         text: t.sectionBasicInfo,
-                        style: "titleMedium",
+                        style: "titleSmall",
                         fontWeight: "bold",
                         color: colors.onSurface
                     }),
@@ -918,6 +970,7 @@ function Screen(ctx) {
                         color: colors.onSurfaceVariant
                     }),
                     UI.TextField({
+                        readOnly: saving || importing,
                         label: t.fieldEntryName,
                         placeholder: t.fieldEntryNamePlaceholder,
                         value: formName,
@@ -926,6 +979,7 @@ function Screen(ctx) {
                         fillMaxWidth: true
                     }),
                     UI.TextField({
+                        readOnly: saving || importing,
                         label: t.fieldKeywords,
                         placeholder: t.fieldKeywordsPlaceholder,
                         value: formKeywords,
@@ -934,6 +988,7 @@ function Screen(ctx) {
                         fillMaxWidth: true
                     }),
                     UI.TextField({
+                        readOnly: saving || importing,
                         label: t.fieldContent,
                         placeholder: t.fieldContentPlaceholder,
                         value: formContent,
@@ -1123,13 +1178,13 @@ function Screen(ctx) {
                 fillMaxWidth: true
             }, [
                 UI.Column({
-                    padding: 16,
+                    padding: 12,
                     spacing: 12,
                     fillMaxWidth: true
                 }, [
                     UI.Text({
                         text: t.sectionMatchAndEnable,
-                        style: "titleMedium",
+                        style: "titleSmall",
                         fontWeight: "bold",
                         color: colors.onSurface
                     }),
@@ -1157,13 +1212,13 @@ function Screen(ctx) {
                 fillMaxWidth: true
             }, [
                 UI.Column({
-                    padding: 16,
+                    padding: 12,
                     spacing: 12,
                     fillMaxWidth: true
                 }, [
                     UI.Text({
                         text: t.sectionInjectStrategy,
-                        style: "titleMedium",
+                        style: "titleSmall",
                         fontWeight: "bold",
                         color: colors.onSurface
                     }),
@@ -1175,6 +1230,7 @@ function Screen(ctx) {
                     UI.Row({ fillMaxWidth: true, spacing: 12 }, [
                         UI.Column({ weight: 1 }, [
                             UI.TextField({
+                                readOnly: saving || importing,
                                 label: t.fieldPriority,
                                 placeholder: t.fieldPriorityPlaceholder,
                                 value: formPriority,
@@ -1185,6 +1241,7 @@ function Screen(ctx) {
                         ]),
                         UI.Column({ weight: 1 }, [
                             UI.TextField({
+                                readOnly: saving || importing,
                                 label: t.fieldScanDepth,
                                 placeholder: t.fieldScanDepthPlaceholder,
                                 value: formScanDepth,
@@ -1244,6 +1301,7 @@ function Screen(ctx) {
                             spacing: 6
                         }, [
                             UI.TextField({
+                                readOnly: saving || importing,
                                 label: t.fieldInsertionDepth,
                                 placeholder: t.fieldInsertionDepthPlaceholder,
                                 value: formInsertionDepth,
@@ -1262,6 +1320,7 @@ function Screen(ctx) {
             ]),
             UI.Button({
                 text: isEdit ? t.saveEditButton : t.createEntryButton,
+                enabled: !saving,
                 onClick: () => doSave(),
                 fillMaxWidth: true,
                 shape: { cornerRadius: 14 }
@@ -1278,7 +1337,9 @@ function Screen(ctx) {
                 fillMaxWidth: true
             }, [
                 UI.OutlinedButton({
-                    onClick: () => setView("list"),
+                    onClick: () => { if (!mutationLock.current)
+                        setView("list"); },
+                    enabled: !saving && !importing,
                     shape: { cornerRadius: 12 }
                 }, [
                     UI.Row({
@@ -1304,13 +1365,13 @@ function Screen(ctx) {
                 fillMaxWidth: true
             }, [
                 UI.Column({
-                    padding: 16,
+                    padding: 12,
                     spacing: 12,
                     fillMaxWidth: true
                 }, [
                     UI.Text({
                         text: t.sectionImport,
-                        style: "titleMedium",
+                        style: "titleSmall",
                         fontWeight: "bold",
                         color: colors.onSurface
                     }),
@@ -1320,6 +1381,7 @@ function Screen(ctx) {
                         color: colors.onSurfaceVariant
                     }),
                     UI.TextField({
+                        readOnly: saving || importing,
                         label: t.fieldImportPath,
                         placeholder: t.fieldImportPathPlaceholder,
                         value: importPath,
@@ -1388,6 +1450,7 @@ function Screen(ctx) {
             ]),
             showSearchBar
                 ? UI.TextField({
+                    readOnly: saving || importing,
                     label: t.actionSearch,
                     placeholder: t.searchPlaceholder,
                     value: searchQuery,
@@ -1458,7 +1521,7 @@ function Screen(ctx) {
             }, [
                 UI.Text({
                     text: t.emptyTitle,
-                    style: "titleMedium",
+                    style: "titleSmall",
                     color: colors.onSurface
                 }),
                 UI.Text({
@@ -1494,7 +1557,7 @@ function Screen(ctx) {
             }, [
                 UI.Text({
                     text: t.searchEmptyTitle,
-                    style: "titleMedium",
+                    style: "titleSmall",
                     color: colors.onSurface
                 }),
                 UI.Text({
@@ -1509,6 +1572,21 @@ function Screen(ctx) {
         for (const entry of visibleEntries) {
             items.push(renderCard(entry));
         }
+    }
+    if (pendingDelete) {
+        const en = (getLang() ?? "").toLowerCase().startsWith("en");
+        items.push(UI.AlertDialog({
+            title: en ? "Delete this entry?" : "删除这条世界书？",
+            text: pendingDelete.name,
+            closeOnDismissRequest: false,
+            onDismissRequest: () => { if (!mutationLock.current)
+                setPendingDelete(null); },
+            confirmButton: UI.TextButton({ enabled: !deletingEntryId,
+                onClick: () => doDelete(pendingDelete.id, pendingDelete.name) }, [UI.Text({ text: en ? "Delete" : "删除" })]),
+            dismissButton: UI.TextButton({ enabled: !deletingEntryId,
+                onClick: () => { if (!mutationLock.current)
+                    setPendingDelete(null); } }, [UI.Text({ text: en ? "Cancel" : "取消" })]),
+        }));
     }
     return UI.LazyColumn({
         spacing: 10,

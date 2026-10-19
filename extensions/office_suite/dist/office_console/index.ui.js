@@ -38,7 +38,7 @@ function Screen(ctx) {
     const primary = (label, click, enabled = true) => ctx.UI.Button({ text: label, onClick: click, enabled: !busy && enabled, fillMaxWidth: true, shape: { cornerRadius: 10 } });
     const chip = (label, selected, click) => ctx.UI.FilterChip({ label: [ctx.UI.Text({ text: label, style: "labelLarge" })], selected, onClick: click, enabled: !busy, weight: 1 });
     const card = (label, children) => ctx.UI.Card({ fillMaxWidth: true, containerColor: "surface", elevation: 0,
-        border: { width: 1, color: "outlineVariant" }, shape: { cornerRadius: 12 } }, [ctx.UI.Column({ padding: 14, spacing: 10 }, [ctx.UI.Text({ text: label, style: "titleMedium" }), ...children])]);
+        border: { width: 1, color: "outlineVariant" }, shape: { cornerRadius: 12 } }, [ctx.UI.Column({ padding: 14, spacing: 10 }, [ctx.UI.Text({ text: label, style: "titleSmall" }), ...children])]);
     function failure(error) {
         console.error("office console action failed", error instanceof Error ? error.name : "Error");
         const e = error && typeof error === "object" ? error : {};
@@ -271,5 +271,5 @@ function Screen(ctx) {
                 ...(item.env === "android" ? [secondary(t(/\.(png|jpe?g)$/i.test(item.path) ? "查看预览图" : "打开文件", "Open file"), () => open(item))] : []),
                 ...(/\.(docx|xlsx|xlsm|pptx|pdf)$/i.test(item.path) && ["android", "linux"].includes(item.env) ? [secondary(t("作为输入继续处理", "Use as input"), () => { setPath(item.path); setEnv(item.env); setTab("files"); setAction("read"); setPages(""); setResult(null); })] : [])]));
     }
-    return ctx.UI.LazyColumn({ fillMaxSize: true, padding: 16, spacing: 12 }, nodes);
+    return ctx.UI.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 12 }, nodes);
 }

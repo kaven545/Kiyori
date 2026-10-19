@@ -6,7 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerToolPkg = registerToolPkg;
 const index_ui_js_1 = __importDefault(require("./office_console/index.ui.js"));
 function registerToolPkg() {
-    ToolPkg.registerToolboxUiModule({ id: "office_console", runtime: "compose_dsl", screen: index_ui_js_1.default,
+    ToolPkg.registerUiRoute({ id: "office_console", route: "toolpkg.office_suite.office_console", runtime: "compose_dsl", screen: index_ui_js_1.default,
         params: {}, title: { zh: "办公文档", en: "Office Documents" } });
     return true;
 }

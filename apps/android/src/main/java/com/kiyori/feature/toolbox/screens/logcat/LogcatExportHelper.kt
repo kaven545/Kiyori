@@ -24,11 +24,16 @@ data class LogcatExportResult(
 
 object LogcatExportHelper {
 
-    suspend fun exportLogs(context: Context): LogcatExportResult = withContext(Dispatchers.IO) {
+    suspend fun exportLogs(context: Context): LogcatExportResult = exportSnapshot(context, false)
+    suspend fun exportExtensionLogs(context: Context): LogcatExportResult = exportSnapshot(context, true)
+
+    private suspend fun exportSnapshot(context: Context, extensions: Boolean): LogcatExportResult = withContext(Dispatchers.IO) {
         val logFile = File.createTempFile("kiyori_log_", ".snapshot", context.cacheDir)
         var failure: Throwable? = null
         try {
-            if (!AppLogger.copyApplicationLogSnapshot(logFile) || logFile.length() == 0L) {
+            val copied = if (extensions) AppLogger.copyExtensionLogSnapshot(logFile)
+                else AppLogger.copyApplicationLogSnapshot(logFile)
+            if (!copied || logFile.length() == 0L) {
                 return@withContext LogcatExportResult(
                     message = context.getString(R.string.logcat_no_logs_to_save),
                     success = false
@@ -46,7 +51,7 @@ object LogcatExportHelper {
             }
 
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val fileName = "kiyori_log_$timestamp.txt"
+            val fileName = "kiyori_${if (extensions) "extensions" else "application"}_log_$timestamp.txt"
             val filePath =
                 KiyoriStorageService.getInstance(context)
                     .publicStore
@@ -115,7 +120,7 @@ object LogcatExportHelper {
             lines.forEach { line ->
                 checkCancelled()
                 if (line.isNotBlank()) {
-                    writer.appendLine(line)
+                    writer.appendLine(com.kiyori.platform.logging.KiyoriDiagnosticRedactor.redact(line))
                 }
             }
         }

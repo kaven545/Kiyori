@@ -3,6 +3,13 @@ package com.kiyori.feature.toolbox
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
@@ -33,7 +40,17 @@ internal data class ToolboxItem(
     }
 }
 
-private data class ToolPresentation(val title: String, val category: ToolboxCategory, val keywords: String = "")
+private data class ToolPresentation(val title: String, val category: ToolboxCategory, val keywords: String = "",
+    val description: String? = null, val icon: ImageVector? = null)
+private val pluginPresentations = mapOf(
+    "linux_ssh" to ToolPresentation("SSH 连接", ToolboxCategory.DEVICE, "Linux SSH 远程 tmux", "管理 SSH 连接与远程终端会话", Icons.Outlined.Dns),
+    "windows_control" to ToolPresentation("连接电脑", ToolboxCategory.DEVICE, "Windows PC Agent", "连接 Windows、检查状态与管理授权", Icons.Outlined.Computer),
+    "remote_kiyori" to ToolPresentation("连接 Kiyori", ToolboxCategory.DEVICE, "远程 Android 手机", "连接另一台运行 Kiyori 的设备", Icons.Outlined.Devices),
+    "message_insert" to ToolPresentation("对话上下文", ToolboxCategory.AI, "额外信息注入 时间 天气 通知 记忆", "选择在对话中提供的设备信息与记忆", Icons.Outlined.Tune),
+    "qqbot" to ToolPresentation("QQ 机器人", ToolboxCategory.AI, "QQ Bot 自动回复", "管理机器人连接、监听与自动回复", Icons.Outlined.Forum),
+    "worldbook" to ToolPresentation("世界书", ToolboxCategory.AI, "世界书管理 角色 关键词", "整理角色知识、触发词与注入规则", Icons.Outlined.Book),
+    "openai_web_search" to ToolPresentation("联网搜索", ToolboxCategory.AI, "OpenAI 搜索 网页 引用 来源", "搜索网页、阅读回答并核对来源", Icons.Outlined.Language),
+)
 private val presentations = mapOf(
     "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge"),
     "toolbox.anime" to ToolPresentation("番剧", ToolboxCategory.CONTENT, "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史"),
@@ -45,11 +62,11 @@ private val presentations = mapOf(
     "toolbox.default_assistant_guide" to ToolPresentation("默认助手", ToolboxCategory.DEVICE, "默认助手设置 系统 语音 手势"),
     "toolbox.token_config" to ToolPresentation("模型服务商", ToolboxCategory.AI, "API 密钥 获取密钥 模型配置 用量 充值 官网"),
     "toolbox.auto_glm_one_click" to ToolPresentation("AutoGLM 配置", ToolboxCategory.AI, "手机自动化"),
-    "toolbox.auto_glm_tool" to ToolPresentation("AutoGLM 执行", ToolboxCategory.AI, "手机自动化"),
+    "toolbox.auto_glm_tool" to ToolPresentation("手机自动化", ToolboxCategory.AI, "AutoGLM 配置 执行 手机任务"),
     "toolbox.terminal" to ToolPresentation("命令终端", ToolboxCategory.DEVELOPMENT, "Linux Ubuntu"),
     "toolbox.shell_executor" to ToolPresentation("命令执行器", ToolboxCategory.DEVELOPMENT, "Shell"),
     "toolbox.ui_debugger" to ToolPresentation("界面调试", ToolboxCategory.DEVELOPMENT, "UI 控件"),
-    "toolbox.logcat" to ToolPresentation("应用日志", ToolboxCategory.DEVELOPMENT, "Logcat 日志查看 导出 清理"),
+    "toolbox.logcat" to ToolPresentation("日志控制台", ToolboxCategory.DEVELOPMENT, "Logcat 应用日志 模块 扩展 诊断 导出 筛选"),
     "toolbox.runtime_performance" to ToolPresentation("性能诊断", ToolboxCategory.DEVELOPMENT, "CPU 内存 流量 性能"),
     "toolbox.sql_viewer" to ToolPresentation("数据库工具", ToolboxCategory.DEVELOPMENT, "SQL SQLite"),
     "toolbox.tool_tester" to ToolPresentation("工具测试", ToolboxCategory.DEVELOPMENT),
@@ -65,8 +82,8 @@ internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<Toolb
             ToolboxCategory.CONTENT, keywords = "音乐播放器 播放 音频 music")) +
         entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID) }
             .distinctBy { it.entryId }.map { entry ->
-                val presentation = presentations[entry.entryId]
-                ToolboxItem(entry.entryId, presentation?.title ?: entry.title, entry.description.orEmpty(), entry.icon,
+                val presentation = presentations[entry.entryId] ?: pluginPresentations[entry.ownerPackageName?.removePrefix("com.kiyori.")]
+                ToolboxItem(entry.entryId, presentation?.title ?: entry.title, presentation?.description ?: entry.description.orEmpty(), presentation?.icon ?: entry.icon,
                     presentation?.category ?: declaredToolboxCategory(entry.category), entry, presentation?.keywords.orEmpty())
             }
 

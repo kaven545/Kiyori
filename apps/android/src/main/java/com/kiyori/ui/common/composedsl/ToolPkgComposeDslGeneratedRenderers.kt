@@ -28,7 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.kiyori.ui.components.ToolboxAwareTextField as OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -623,6 +623,7 @@ internal fun renderTextFieldNode(
         minLines = props.int("minLines", 1),
         maxLines = props.int("maxLines", if (props.bool("singleLine", false)) 1 else Int.MAX_VALUE),
         readOnly = props.bool("readOnly", false),
+        enabled = props.bool("enabled", true),
         isError = props.bool("isError", false),
         textStyle = textStyle ?: androidx.compose.ui.text.TextStyle.Default,
         visualTransformation = if (isPassword) {

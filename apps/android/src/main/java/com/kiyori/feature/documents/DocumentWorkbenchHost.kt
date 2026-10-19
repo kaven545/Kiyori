@@ -40,9 +40,10 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
     val latestFilesChanged by rememberUpdatedState(onFilesChanged)
     LaunchedEffect(workspace.writeGeneration) { if (workspace.writeGeneration > 0) latestFilesChanged() }
     val navigation = LocalAppNavigationModel.current
-    val officeRoute = navigation?.routes?.firstOrNull { it.toolPkgUiModuleId == "office_console" &&
-        it.ownerPackageName in setOf("office_suite", "com.kiyori.office_suite") }
-    val officeEntry = navigation?.navigationEntries?.firstOrNull { it.routeId == officeRoute?.routeId }
+    // 办公操作归文档入口；隐藏的插件路由仍使用同一 Shell 导航与来源返回。
+    val officeEntry = navigation?.pluginActionEntry("office_console",
+        setOf("office_suite", "com.kiyori.office_suite"), "document.office_actions",
+        "文档操作", Icons.Outlined.Description)
     val openOffice: (() -> Unit)? = officeEntry?.let { entry ->
         {
             val current = workspace.document

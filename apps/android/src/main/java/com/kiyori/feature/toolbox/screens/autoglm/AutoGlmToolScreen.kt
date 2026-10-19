@@ -30,7 +30,12 @@ import com.kiyori.ui.components.toolboxOutputChunks
 import com.kiyori.ui.components.KiyoriCompactTextField
 
 @Composable
-fun AutoGlmToolScreen(onBack: () -> Unit, viewModel: AutoGlmViewModel = viewModel(factory = AutoGlmViewModelFactory(LocalContext.current))) {
+fun AutoGlmToolScreen(onBack: () -> Unit, onModelSettings: () -> Unit) {
+    AutoGlmWorkbench(onBack = onBack, onModelSettings = onModelSettings)
+}
+
+@Composable
+internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     val state by viewModel.uiState.collectAsState()
     var task by rememberSaveable { mutableStateOf("") }
     var virtualScreen by rememberSaveable { mutableStateOf(false) }

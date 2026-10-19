@@ -124,15 +124,15 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const textButton = (label: string, onClick: () => void) => U.TextButton({ enabled: !busy, onClick }, [U.Text({ text: label })]);
   const paragraph = (value: string) => U.Text({ text: value, style: "bodySmall", color: "onSurfaceVariant" });
   const button = (label: string, action: () => Promise<void>) => U.Button({ text: label, enabled: !busy, onClick: () => run(action), fillMaxWidth: true });
-  const card = (title: string, children: ComposeNode[]) => U.Card({ fillMaxWidth: true }, [U.Column({ padding: 16, spacing: 12 }, [U.Text({ text: title, style: "titleMedium", fontWeight: "semiBold" }), ...children])]);
+  const card = (title: string, children: ComposeNode[]) => U.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [U.Column({ padding: 12, spacing: 12 }, [U.Text({ text: title, style: "titleSmall", fontWeight: "semiBold" }), ...children])]);
   const input = (key: keyof Draft, label: string, placeholder?: string) => U.TextField({ label, placeholder, value: draft[key], singleLine: true,
     readOnly: busy, isPassword: key === "token" && !showToken, onValueChange: value => updateDraft({ ...liveDraft.current, [key]: value }) });
   const statusTitle = status.state === "success" ? text.connected : status.state === "checking" ? text.checking : status.state === "failed" ? text.failed : text.notConfigured;
   const children: ComposeNode[] = [
-    U.Row({ verticalAlignment: "center" }, [U.Icon({ name: "computer", tint: "primary" }), U.Spacer({ width: 12 }), U.Text({ text: text.title, style: "titleLarge", fontWeight: "semiBold" })]),
+    U.Row({ verticalAlignment: "center" }, [U.Icon({ name: "computer", tint: "primary" }), U.Spacer({ width: 12 }), U.Text({ text: text.title, style: "titleSmall", fontWeight: "semiBold" })]),
     paragraph(text.subtitle),
-    U.Card({ fillMaxWidth: true, containerColor: status.state === "failed" ? "errorContainer" : "surfaceVariant" }, [U.Column({ padding: 16, spacing: 8 }, [
-      U.Text({ text: statusTitle, style: "titleMedium" }),
+    U.Card({ fillMaxWidth: true, containerColor: status.state === "failed" ? "errorContainer" : "surfaceVariant" }, [U.Column({ padding: 12, spacing: 8 }, [
+      U.Text({ text: statusTitle, style: "titleSmall" }),
       ...(busy ? [U.LinearProgressIndicator({ fillMaxWidth: true })] : []),
       ...(status.detail && status.detail !== statusTitle ? [U.Text({ text: status.detail, style: "bodySmall" })] : []),
       ...(status.baseUrl ? [U.Text({ text: status.baseUrl, style: "bodySmall" })] : []),
@@ -155,7 +155,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     }), paragraph(text.networkHelp)])] : []),
     card(text.usage, [paragraph(text.usageHelp)])
   ];
-  return U.LazyColumn({ fillMaxSize: true, padding: 16, spacing: 12, onLoad: async () => {
+  return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 12, onLoad: async () => {
     if (initialized.current) return;
     initialized.current = true;
     if (draft.baseUrl && draft.token) await run(testSaved);

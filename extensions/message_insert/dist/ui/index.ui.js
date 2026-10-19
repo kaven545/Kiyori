@@ -15,7 +15,7 @@ function createSectionTitle(ctx, icon, title) {
         ctx.UI.Spacer({ width: 8 }),
         ctx.UI.Text({
             text: title,
-            style: "titleMedium",
+            style: "titleSmall",
             fontWeight: "bold",
             color: "primary",
         }),
@@ -25,7 +25,6 @@ const toggleCardStyle = {
     fillMaxWidth: true,
     shape: { cornerRadius: 8 },
     containerColor: "surfaceVariant",
-    alpha: 0.38,
 };
 function createDivider(ctx) {
     return ctx.UI.HorizontalDivider({
@@ -199,7 +198,7 @@ function Screen(ctx) {
     };
     const applyMemorySettings = () => {
         const limit = Number(memoryLimitInputState.value.trim());
-        if (!Number.isFinite(limit) || limit < 1) {
+        if (!Number.isSafeInteger(limit) || limit < 1) {
             successMessageState.set("");
             errorMessageState.set(`${text.saveErrorPrefix}${text.invalidMemoryLimitMessage}`);
             return;
@@ -258,7 +257,7 @@ function Screen(ctx) {
             ctx.UI.Spacer({ width: 8 }),
             ctx.UI.Text({
                 text: text.toolboxTitle,
-                style: "headlineSmall",
+                style: "titleSmall",
                 fontWeight: "bold",
             }),
         ]),
@@ -387,7 +386,7 @@ function Screen(ctx) {
             containerColor: "primaryContainer",
             elevation: 1,
         }, [
-            ctx.UI.Column({ padding: 16, spacing: 8 }, summaryLines.map((line, index) => ctx.UI.Text({
+            ctx.UI.Column({ padding: 12, spacing: 8 }, summaryLines.map((line, index) => ctx.UI.Text({
                 key: `summary-${index}`,
                 text: line,
                 style: index === summaryLines.length - 1 ? "bodySmall" : "bodyMedium",
@@ -423,8 +422,8 @@ function Screen(ctx) {
     }
     return ctx.UI.LazyColumn({
         fillMaxSize: true,
-        padding: 16,
-        spacing: 16,
+        padding: 12,
+        spacing: 12,
         onLoad: async () => {
             if (!hasInitializedState.value) {
                 hasInitializedState.set(true);
