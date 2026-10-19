@@ -83,6 +83,10 @@ SHA-256 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e`；
 `work/cross_platform/refactor_audit_debug_20261019.log`。
 
 文档 576 文件、0 问题，正式准备 PASS；候选文件审查排除凭据、构建产物与 work 检查点。
+主实现形成提交 `8eed45514`。候选架构检查发现新增生产装配测试使用旧 `AppLogger` 静态 mock，
+触及既有日志迁移兼容清单；已改为当前 `KiyoriLogger` owner，保持检查器与原兼容清单不变，
+日志 owner 的定向架构检查通过，修正后的两个实际 provider 测试再次通过（0 失败/错误/跳过，
+Gradle 50s）。后续提交承载该测试入口修正与交付状态，不改变 APK 运行时。
 主 Flutter 产品仍是 foundation 页面；
 HTTP/Room/权限事实 owner、旧数据覆盖升级、真实供应商/设备和其它平台现场继续
 `verification_pending`，不以纯编译/DTO 或本地集成声称 R3/R4 整体完成。

@@ -6,7 +6,7 @@ import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ParameterValueType
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
@@ -27,7 +27,7 @@ class ResponsesProductionRequestTest {
 
     @Test
     fun actualProviderPreservesExplicitOutputLimitRegardlessOfParameterOrder() {
-        Mockito.mockStatic(AppLogger::class.java).use {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
             val provider = OpenAIResponsesProvider(
                 "https://api.openai.com/v1/responses", SingleApiKeyProvider("fixture-no-network"),
                 "gpt-6.1-sol", OkHttpClient(),
@@ -55,7 +55,7 @@ class ResponsesProductionRequestTest {
 
     @Test
     fun routedDeepSeekIdentityAndResponsesContractRemainIndependent() {
-        Mockito.mockStatic(AppLogger::class.java).use {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
             val provider = OpenAIResponsesProvider(
                 "https://relay.example/v1/responses", SingleApiKeyProvider("fixture-no-network"),
                 "custom-model", OkHttpClient(), responsesProviderType = ApiProviderType.DEEPSEEK,
