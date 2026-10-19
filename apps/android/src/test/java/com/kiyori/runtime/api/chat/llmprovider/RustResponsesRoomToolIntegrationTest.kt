@@ -61,6 +61,77 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class RustResponsesRoomToolIntegrationTest {
     @Test
+    fun repeatedExecutionCreationFailuresReleaseNativeSessionsBeforeTransport() = withLedger { repository, _ ->
+        val persistence = object : OpenAIResponsesExecutionPersistence by RepositoryOpenAIResponsesExecutionPersistence(repository) {
+            override suspend fun createExecution(execution: ProviderExecutionEntity, initialMessageState: MessageProviderStateEntity) {
+                throw IllegalStateException("fixture-create-failed")
+            }
+        }
+        MockWebServer().use { server ->
+            server.start()
+            val provider = LocalProvider(server.url("/v1/responses").toString(), persistence)
+            // 超过有界 JNI 注册表的容量；未关闭初始化失败的句柄会在第 129 次改变错误。
+            repeat(130) { index ->
+                val error = runCatching {
+                    provider.sendMessage(context = RuntimeEnvironment.getApplication(),
+                        chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = "fixture")),
+                        modelParameters = emptyList(), enableThinking = true, stream = true,
+                        providerRequestContext = ProviderRequestContext("create-failure-$index", "chat", 2L, 0, 0),
+                        onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false).collect { }
+                }.exceptionOrNull()
+                assertNotNull(error)
+                assertTrue("Unexpected failure after $index attempts: $error", generateSequence(error) { it.cause }
+                    .any { it.message?.contains("fixture-create-failed") == true })
+            }
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    @Test
+    fun middleTextSnapshotAndRecoveryShareTheRealRoomTransaction() = withLedger { repository, database ->
+        val execution = ProviderExecutionEntity(localExecutionId = "projection", chatId = "chat", messageTimestamp = 2L,
+            variantIndex = 0, hopOrdinal = 0, provider = "OPENAI_RESPONSES", modelName = "fixture",
+            transportKind = "RESPONSES", requestFingerprint = "fixture", status = ProviderExecutionStatus.SUBMITTING.name,
+            createdAt = 1L, updatedAt = 1L)
+        fun payload(sequence: Long, type: String) = JSONObject().put("type", type).put("sequence_number", sequence)
+            .put("response_id", "projection-response")
+        suspend fun append(event: OpenAIResponsesStreamEvent, candidate: OpenAIResponsesExecutionState) = repository.appendEvent(
+            candidate.localExecutionId, event.remoteResponseId, event.sequenceNumber, event.type, event.payloadJson,
+            candidate.toMessageProviderState(2L), candidate.terminalEventType, candidate.lastErrorCode,
+            candidate.lastErrorMessage, receivedAt = 2L,
+        )
+        OpenAIResponsesExecutionState.create(ProviderRequestContext("projection", "chat", 2L, 0, 0),
+            "OPENAI_RESPONSES", "fixture", 1L).use { source ->
+            repository.createExecution(execution, source.toMessageProviderState(1L))
+            source.commitEvent(payload(0, "response.created").put("response", JSONObject().put("id", "projection-response")), ::append)
+            source.commitEvent(payload(1, "response.output_text.delta").put("output_index", 0).put("content_index", 0)
+                .put("item_id", "message").put("delta", "中😀"), ::append)
+            val stored = requireNotNull(repository.getMessageStateForExecution("projection"))
+            assertEquals("中😀", JSONArray(stored.outputItemsJson).getJSONObject(0).getJSONArray("content").getJSONObject(0).getString("text"))
+            OpenAIResponsesExecutionState.restore(requireNotNull(repository.getExecution("projection")), repository.getEvents("projection")).use { restored ->
+                assertEquals(source.toMessageProviderState(2L), restored.toMessageProviderState(2L))
+                database.openHelper.writableDatabase.execSQL("CREATE TRIGGER fail_projection BEFORE INSERT ON provider_execution_events BEGIN SELECT RAISE(ABORT, 'fixture_projection'); END")
+                try {
+                    restored.commitEvent(payload(2, "response.output_text.delta").put("output_index", 0).put("content_index", 0)
+                        .put("item_id", "message").put("delta", "uncommitted"), ::append)
+                    fail("Room write failure was ignored")
+                } catch (_: android.database.sqlite.SQLiteException) { }
+                assertEquals(1L, restored.lastAppliedSequence)
+                assertEquals(stored, repository.getMessageStateForExecution("projection"))
+                assertEquals(2, repository.getEvents("projection").size)
+                database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_projection")
+            }
+            OpenAIResponsesExecutionState.restore(requireNotNull(repository.getExecution("projection")), repository.getEvents("projection")).use { restored ->
+                val result = restored.commitProjectedEvent(payload(2, "response.output_text.delta").put("output_index", 0).put("content_index", 0)
+                    .put("item_id", "message").put("delta", "后续"), ::append)
+                assertEquals("后续", result.projection.getJSONObject("update").getString("textDelta"))
+                assertEquals("中😀后续", JSONArray(requireNotNull(repository.getMessageStateForExecution("projection")).outputItemsJson)
+                    .getJSONObject(0).getJSONArray("content").getJSONObject(0).getString("text"))
+            }
+        }
+    }
+
+    @Test
     fun requestStreamCommitPermissionAndExactlyOnceToolExecutionUseTheProductionChain() = runBlocking {
         // 明确初始化真实 SQLite native runtime，使宿主缺项直接报告，避免 SQLiteOpenHelper
         // 的重开路径用后续 nativeOpen 未注册错误遮蔽第一次加载失败。

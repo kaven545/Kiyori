@@ -252,6 +252,13 @@ impl CommittedResponsesDecoder {
             .cloned()
             .map(provider_event_identity)
     }
+    /// 未提交候选仅用于宿主 writer；不可向 UI/工具发布或当作持久化成功证明。
+    pub fn pending_message_state(&self) -> anyhow::Result<String> {
+        Ok(self.stream.pending_projection()?.snapshot().to_string())
+    }
+    pub fn committed_message_state(&self) -> String {
+        self.stream.committed_projection().snapshot().to_string()
+    }
     pub fn abandon(&mut self) {
         self.stream.abandon();
     }

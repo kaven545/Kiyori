@@ -119,6 +119,24 @@ Future<void> checkCommittedResponses(Directory directory) async {
   );
   if (failure.events.length != 2)
     throw StateError('Failure terminal was not committed before reporting');
+  await _expectFailure(
+    () => decodeCommittedResponsesStream(
+      localExecutionId: 'fixture',
+      input: neverRead(),
+      persistence: failure,
+    ).toList(),
+    'RESPONSES_GENERATION_FAILED',
+  );
+  if (inputRead) throw StateError('Restored failure reopened transport');
+  final storedRows =
+      jsonDecode(await store.file.readAsString()) as List<dynamic>;
+  final storedRow = storedRows.last as Map<String, dynamic>;
+  final storedSnapshot = storedRow['messageState'] as Map<String, dynamic>;
+  final storedUsage = storedSnapshot['usage'] as Map<String, dynamic>;
+  if (storedSnapshot['status'] != 'COMPLETED' ||
+      storedUsage['output_tokens'] != 2) {
+    throw StateError('Terminal snapshot did not share event file transaction');
+  }
   final missing = _DiskFixtureWriter(File('${directory.path}/missing.json'));
   await _expectFailure(
     () => decodeCommittedResponsesStream(
@@ -248,6 +266,7 @@ final class _DiskFixtureWriter implements ProviderEventCommitPort {
   Future<ProviderEventCommitReceipt> append({
     required ProviderEventCommitIdentity candidate,
     required String payloadJson,
+    required String pendingMessageStateJson,
   }) async {
     await beforeAppend?.call(candidate);
     events = await _read();
@@ -267,6 +286,25 @@ final class _DiskFixtureWriter implements ProviderEventCommitPort {
         duplicate: true,
       );
     }
+    final projected =
+        jsonDecode(pendingMessageStateJson) as Map<String, dynamic>;
+    if (projected['remoteResponseId'] != candidate.responseId ||
+        projected['lastAppliedSequence'] != candidate.sequenceNumber.toInt()) {
+      throw StateError(
+        'Pending message snapshot disagrees with writer identity',
+      );
+    }
+    if (candidate.sequenceNumber == BigInt.two &&
+        candidate.eventType == 'response.output_text.delta') {
+      final item =
+          (projected['outputItems'] as List<dynamic>).single
+              as Map<String, dynamic>;
+      final part =
+          (item['content'] as List<dynamic>).single as Map<String, dynamic>;
+      if (part['text'] != '中😀') {
+        throw StateError('Middle text delta missing from durable candidate');
+      }
+    }
     final next = events.isEmpty
         ? BigInt.one
         : events.last.identity.sequenceNumber + BigInt.one;
@@ -284,6 +322,8 @@ final class _DiskFixtureWriter implements ProviderEventCommitPort {
               (event) => {
                 'identity': _identity(event.identity),
                 'payload': event.payloadJson,
+                if (event.identity.sequenceNumber == candidate.sequenceNumber)
+                  'messageState': projected,
               },
             )
             .toList(),

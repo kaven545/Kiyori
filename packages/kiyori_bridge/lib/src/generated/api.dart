@@ -98,6 +98,8 @@ abstract class CommittedResponsesDecoder implements RustOpaqueInterface {
 
   Future<ProviderEventCommitIdentity?> committedCursor();
 
+  Future<String> committedMessageState();
+
   Future<ModelResponseUpdate?> confirm({
     required ProviderEventCommitIdentity receipt,
     required bool duplicate,
@@ -112,6 +114,9 @@ abstract class CommittedResponsesDecoder implements RustOpaqueInterface {
     clientProtocolVersion: clientProtocolVersion,
     localExecutionId: localExecutionId,
   );
+
+  /// 未提交候选仅用于宿主 writer；不可向 UI/工具发布或当作持久化成功证明。
+  Future<String> pendingMessageState();
 
   Future<ProviderEventCommitIdentity> prepare({required String payloadJson});
 

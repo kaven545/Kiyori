@@ -26,6 +26,9 @@ abstract interface class ProviderEventCommitPort {
   Future<ProviderEventCommitReceipt> append({
     required ProviderEventCommitIdentity candidate,
     required String payloadJson,
+
+    /// Rust 生成的待写消息快照；实现须与原始事件、游标一起原子保存。
+    required String pendingMessageStateJson,
   });
 }
 
@@ -49,9 +52,21 @@ Stream<ModelResponseUpdate> decodeCommittedResponsesStream({
       );
     }
     final cursor = await decoder.committedCursor();
-    if (cursor?.eventType == 'response.completed') {
-      await decoder.finish();
-      return;
+    if (cursor != null) {
+      if (cursor.eventType == 'response.completed') {
+        await decoder.finish();
+        return;
+      }
+      if (const {
+        'response.failed',
+        'response.error',
+        'response.incomplete',
+        'response.cancelled',
+        'error',
+      }.contains(cursor.eventType)) {
+        // 终态已在唯一账本中；恢复不订阅传输，也不把失败响应重新 POST。
+        throw StateError('RESPONSES_GENERATION_FAILED');
+      }
     }
     await for (final batch in input) {
       for (final event in batch.events) {
@@ -63,6 +78,7 @@ Stream<ModelResponseUpdate> decodeCommittedResponsesStream({
         final receipt = await persistence.append(
           candidate: candidate,
           payloadJson: event.data,
+          pendingMessageStateJson: await decoder.pendingMessageState(),
         );
         final update = await decoder.confirm(
           receipt: receipt.identity,

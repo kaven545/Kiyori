@@ -19,6 +19,13 @@ internal class KiyoriCommittedResponsesStream(localExecutionId: String) : AutoCl
     @Synchronized
     fun finish() { invoke(2, "") }
 
+    @Synchronized
+    fun replay(payload: String, receipt: JSONObject): JSONObject =
+        invoke(3, JSONObject().put("payloadJson", payload).put("receipt", receipt).toString())
+
+    @Synchronized
+    fun snapshot(): JSONObject = invoke(4, "").getJSONObject("messageState")
+
     private fun invoke(operation: Int, payload: String): JSONObject {
         check(handle > 0L) { "RESPONSES_JNI_SESSION_CLOSED" }
         return JSONObject(KiyoriResponsesCore.committedStreamAction(handle, operation, payload))

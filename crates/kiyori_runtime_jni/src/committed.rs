@@ -107,10 +107,15 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
         .map_err(|_| "RESPONSES_JNI_SESSION_POISONED")?;
     let stream = guard.as_mut().ok_or("RESPONSES_JNI_SESSION_CLOSED")?;
     let result = match operation {
-        0 => stream
-            .prepare(payload)
-            .map(identity_json)
-            .map_err(|error| error.to_string()),
+        0 => (|| {
+            let identity = stream.prepare(payload).map_err(|error| error.to_string())?;
+            let mut value = identity_json(identity);
+            value["messageState"] = stream
+                .pending_projection()
+                .map_err(|error| error.to_string())?
+                .snapshot();
+            Ok(value)
+        })(),
         1 => {
             (|| {
                 let receipt: Value =
@@ -135,6 +140,19 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
             .finish()
             .map(|()| json!({}))
             .map_err(|error| error.to_string()),
+        3 => (|| {
+            let value: Value =
+                serde_json::from_str(payload).map_err(|_| "RESPONSES_JNI_INVALID_RECEIPT")?;
+            let payload = value["payloadJson"]
+                .as_str()
+                .ok_or("RESPONSES_JNI_INVALID_RECEIPT")?;
+            let receipt = identity(&value["receipt"])?;
+            stream
+                .replay_committed(payload, &receipt)
+                .map_err(|error| error.to_string())?;
+            Ok(json!({"messageState": stream.committed_projection().snapshot()}))
+        })(),
+        4 => Ok(json!({"messageState": stream.committed_projection().snapshot()})),
         _ => Err("RESPONSES_JNI_INVALID_OPERATION".into()),
     };
     if result.is_err() {

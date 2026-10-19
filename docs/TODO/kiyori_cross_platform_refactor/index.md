@@ -140,6 +140,24 @@ workspace、共享 crates/packages 与原生适配改动，一并验证后提交
 
 ## 阶段与进入条件
 
+### 2026-10-19 持久事件投影与提交会话接管
+
+- 基线：干净 `main / 65eafb542de8e2a8a9606fa606255f557c53501e`，上一轮已提交推送，
+  本轮继续同一 Goal，保留全部软件逐领域重构范围与最终提交推送授权。
+- 源码事实：生产 `persistResponsesEventBeforeEmission` 先让 Rust prepare，再让 Kotlin
+  `OpenAIResponsesExecutionState` 独立计算 Room 状态，形成两处事件/生命周期规则；后者只
+  持久化 item 快照和工具参数增量，正文/reasoning 的中间增量没有进入 outputItems 投影。
+- 实施：将完整持久投影并入既有 `CommittedResponsesStream`，prepare 返回待写快照，
+  confirm 只凭唯一 Room writer 的实际回执推进状态；Kotlin 仅保留身份、DTO、事务回调与生命周期。
+  Flutter 通过同一 FFI 提交会话读取同一待写快照，不新增数据库、账本或执行 owner。
+- 约束与风险：原始 payload/SHA/序号、失败终态先提交、重复不重发、取消/unknown 不推进保持；
+  text/tool/reasoning 分段、加密 item、用量与 sparse output index 必须完整保留。
+  候选只供 writer，不授予 UI/工具执行权；写失败必须关闭并从已提交账本重建，不继续使用污染的 decoder。
+- 验收：核心投影/提交故障、JNI、原 JVM 序列与 Room/HTTP/工具集成、真实 Windows FFI，
+  最后串行 Debug 与实际 APK 审计、文档和候选检查、提交推送。实际设备/升级仍独立待验。
+- 回滚：以本轮基线和后续修复提交回退，不更改 schema、原数据、安装身份或签名；不保留备用 Kotlin 编译器。
+- 当前状态：该增量实现与本地验证完成：Rust 115、JVM 40、androidTest 编译、JNI/Windows 引擎、串行标准 Debug 与正式实包审计均通过；正在核对候选提交与远端。整体迁移仍为部分完成，详细证据见 [R3 本轮记录](03_r3_evidence.md#2026-10-19-持久消息投影接管)。
+
 ### 2026-10-19 深度审计与生产编译链收敛
 
 - 基线：`main / d67af2254f3618e0091398d1b4b0b5cff0533726`；接手时 18 个已跟踪文件修改及

@@ -1,4 +1,5 @@
 //! 唯一账本的提交确认边界。解析器只持有可重建投影，不存储事件或宣称事务成功。
+use super::execution_projection::ExecutionProjection;
 use super::responses::{ResponseProtocolError, ResponseUpdate, ResponsesStream};
 use super::responses_tools::ToolProtocolError;
 use serde_json::Value;
@@ -43,6 +44,7 @@ impl std::error::Error for CommitError {}
 struct PendingEvent {
     identity: EventCommitIdentity,
     update: Option<Result<ResponseUpdate, ResponseProtocolError>>,
+    projection: ExecutionProjection,
 }
 
 /// prepare 只返回待写事件身份；确认唯一 writer 已提交后才能取正文/用量/工具候选。
@@ -52,6 +54,7 @@ pub struct CommittedResponsesStream {
     stream: ResponsesStream,
     pending: Option<PendingEvent>,
     committed: Option<EventCommitIdentity>,
+    projection: ExecutionProjection,
     closed: bool,
 }
 impl CommittedResponsesStream {
@@ -64,6 +67,7 @@ impl CommittedResponsesStream {
             stream: ResponsesStream::default(),
             pending: None,
             committed: None,
+            projection: ExecutionProjection::default(),
             closed: false,
         })
     }
@@ -129,6 +133,7 @@ impl CommittedResponsesStream {
             self.pending = Some(PendingEvent {
                 identity: identity.clone(),
                 update: None,
+                projection: self.projection.clone(),
             });
             return Ok(identity);
         }
@@ -182,9 +187,21 @@ impl CommittedResponsesStream {
             }
         };
         let identity = self.identity(response_id, sequence_number, event_type, payload);
+        let projection =
+            match self
+                .projection
+                .advance(&parsed, &identity.response_id, identity.sequence_number)
+            {
+                Ok(value) => value,
+                Err(error) => {
+                    self.abandon();
+                    return Err(CommitError::Protocol(error));
+                }
+            };
         self.pending = Some(PendingEvent {
             identity: identity.clone(),
             update: Some(update),
+            projection,
         });
         Ok(identity)
     }
@@ -227,6 +244,7 @@ impl CommittedResponsesStream {
         }
         if pending.update.is_some() {
             self.committed = Some(pending.identity);
+            self.projection = pending.projection;
         }
         match pending.update {
             None => Ok(None),
@@ -259,12 +277,30 @@ impl CommittedResponsesStream {
             self.abandon();
             return Err(CommitError::IdentityConflict);
         }
-        self.confirm(receipt, true)?;
-        Ok(())
+        match self.confirm(receipt, true) {
+            // 失败终态本身是已提交事实；恢复它不再次发布失败/工具，也不否认历史事务成功。
+            Ok(_)
+            | Err(CommitError::Protocol(ResponseProtocolError::Tools(
+                ToolProtocolError::GenerationFailed,
+            ))) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn committed_cursor(&self) -> Option<&EventCommitIdentity> {
         self.committed.as_ref()
+    }
+
+    /// 此候选仅用于唯一 writer 构造事务内容，不能作为已提交或可执行的证明。
+    pub fn pending_projection(&self) -> Result<&ExecutionProjection, CommitError> {
+        self.pending
+            .as_ref()
+            .map(|pending| &pending.projection)
+            .ok_or(CommitError::MissingPending)
+    }
+
+    pub fn committed_projection(&self) -> &ExecutionProjection {
+        &self.projection
     }
 
     pub fn abandon(&mut self) {

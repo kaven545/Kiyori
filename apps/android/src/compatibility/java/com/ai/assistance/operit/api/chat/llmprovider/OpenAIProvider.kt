@@ -19,7 +19,6 @@ import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.audit.ConversationAuditProviderAttemptRecorder
 import com.kiyori.data.repository.ProviderExecutionRepository
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.platform.ai.KiyoriCommittedResponsesStream
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.LocaleUtils
@@ -2247,8 +2246,7 @@ open class OpenAIProvider(
         val repository: OpenAIResponsesExecutionPersistence,
         val executionState: OpenAIResponsesExecutionState,
     ) : AutoCloseable {
-        val projection = KiyoriCommittedResponsesStream(executionState.localExecutionId)
-        override fun close() = projection.close()
+        override fun close() = executionState.close()
     }
 
     /**
@@ -2722,11 +2720,8 @@ open class OpenAIProvider(
         streamingState: StreamingState,
     ): JSONObject {
         val executionState = session.executionState
-        // Rust 只准备不可见候选。实际原字节写入、审计和游标仍由原 Room writer 原子持有。
-        session.projection.prepare(payload.toString())
-        var committed: com.ai.assistance.operit.data.model.ProviderExecutionEventEntity? = null
-        var duplicate = false
-        executionState.commitEvent(payload) { event, candidate ->
+        // 同一 Rust 会话准备可见投影与持久快照；原 Room writer 仍原子持有事实与审计。
+        val result = executionState.commitProjectedEvent(payload) { event, candidate ->
             val now = System.currentTimeMillis()
             val outcome = session.repository.appendEvent(
                 localExecutionId = executionState.localExecutionId,
@@ -2741,22 +2736,11 @@ open class OpenAIProvider(
                 completedAt = now.takeIf { candidate.isTerminal },
                 receivedAt = now,
             )
-            committed = outcome.event
-            duplicate = outcome is com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome.Duplicate
             outcome
         }
-        val event = requireNotNull(committed) { "Responses writer returned no committed event" }
-        // 确认材料从 writer 的成功结果取得；绝不把 prepare 候选伪装成提交回执。
-        val projection = session.projection.confirm(JSONObject()
-            .put("localExecutionId", event.localExecutionId)
-            .put("responseId", event.remoteResponseId)
-            .put("sequenceNumber", event.sequenceNumber)
-            .put("eventType", event.eventType)
-            .put("payloadSha256", event.payloadSha256)
-            .put("duplicate", duplicate))
-        if (event.eventType == "response.completed") session.projection.finish()
+        if (executionState.terminalEventType == "response.completed") executionState.finishCommittedStream()
         streamingState.providerResponseId = executionState.remoteResponseId
-        return projection
+        return result.projection
     }
 
     /**
@@ -3134,24 +3118,30 @@ open class OpenAIProvider(
                 modelName = modelName,
                 createdAt = createdAt,
             )
-        repository.createExecution(
-            execution =
-                ProviderExecutionEntity(
-                    localExecutionId = providerRequestContext.localExecutionId,
-                    chatId = providerRequestContext.chatId,
-                    messageTimestamp = providerRequestContext.messageTimestamp,
-                    variantIndex = providerRequestContext.variantIndex,
-                    hopOrdinal = providerRequestContext.hopOrdinal,
-                    provider = providerType.name,
-                    modelName = modelName,
-                    transportKind = ProviderTransportKind.RESPONSES.name,
-                    requestFingerprint = requestBodySha256(requestBody),
-                    status = ProviderExecutionStatus.SUBMITTING.name,
-                    createdAt = createdAt,
-                    updatedAt = createdAt,
-                ),
-            initialMessageState = executionState.toMessageProviderState(createdAt),
-        )
+        try {
+            repository.createExecution(
+                execution =
+                    ProviderExecutionEntity(
+                        localExecutionId = providerRequestContext.localExecutionId,
+                        chatId = providerRequestContext.chatId,
+                        messageTimestamp = providerRequestContext.messageTimestamp,
+                        variantIndex = providerRequestContext.variantIndex,
+                        hopOrdinal = providerRequestContext.hopOrdinal,
+                        provider = providerType.name,
+                        modelName = modelName,
+                        transportKind = ProviderTransportKind.RESPONSES.name,
+                        requestFingerprint = requestBodySha256(requestBody),
+                        status = ProviderExecutionStatus.SUBMITTING.name,
+                        createdAt = createdAt,
+                        updatedAt = createdAt,
+                    ),
+                initialMessageState = executionState.toMessageProviderState(createdAt),
+            )
+        } catch (failure: Throwable) {
+            // Room 初始化失败也必须释放新建的 Rust 会话，不能耗尽有界句柄注册表。
+            executionState.close()
+            throw failure
+        }
 
         val receivedContent = StringBuilder()
         val streamingState = StreamingState()

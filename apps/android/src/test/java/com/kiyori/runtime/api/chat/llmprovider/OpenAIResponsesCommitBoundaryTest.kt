@@ -13,11 +13,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenAIResponsesCommitBoundaryTest {
+    private val states = mutableListOf<OpenAIResponsesExecutionState>()
+    @org.junit.After fun closeStates() { states.forEach { it.close() } }
     private fun state() = OpenAIResponsesExecutionState.create(
         ProviderRequestContext("execution", "chat", 1L, 0, 0), "OPENAI", "fixture", 1L,
-    )
+    ).also(states::add)
     private fun payload(sequence: Long, type: String = "response.created") = JSONObject()
         .put("type", type).put("sequence_number", sequence).put("response_id", "r")
+        .put("response", JSONObject().put("id", "r"))
     private fun stored(event: OpenAIResponsesStreamEvent) = ProviderExecutionEventEntity(
         localExecutionId = "execution", remoteResponseId = event.remoteResponseId,
         sequenceNumber = event.sequenceNumber, eventType = event.type, payloadJson = event.payloadJson,
@@ -46,7 +49,7 @@ class OpenAIResponsesCommitBoundaryTest {
         assertEquals(1L, state.lastAppliedSequence)
         val before = state.toMessageProviderState(2L)
         try {
-            state.commitEvent(payload(2, "response.function_call_arguments.delta").put("output_index", 0).put("delta", "secret")) { _, _ ->
+            state.commitEvent(payload(2, "response.output_text.delta").put("output_index", 0).put("item_id", "m").put("content_index", 0).put("delta", "secret")) { _, _ ->
                 throw IllegalStateException("fixture-write-unknown")
             }
             throw AssertionError("Write failure was ignored")
@@ -90,9 +93,15 @@ class OpenAIResponsesCommitBoundaryTest {
         } catch (_: kotlinx.coroutines.CancellationException) { }
         assertEquals(1L, state.lastAppliedSequence)
         assertFalse(state.isTerminal)
-        assertTrue(state.commitEvent(payload(2, "response.failed")) { event, _ -> ProviderEventAppendOutcome.Appended(stored(event)) })
-        assertTrue(state.isTerminal)
-        assertEquals(2L, state.lastAppliedSequence)
+        try {
+            state.commitEvent(payload(2, "response.failed")) { _, _ -> throw AssertionError("Closed stream reached writer") }
+            throw AssertionError("Cancelled candidate was retried")
+        } catch (_: OpenAIResponsesProtocolException) { }
+        val recovered = state()
+        recovered.commitEvent(payload(1)) { event, _ -> ProviderEventAppendOutcome.Duplicate(stored(event)) }
+        assertTrue(recovered.commitEvent(payload(2, "response.failed")) { event, _ -> ProviderEventAppendOutcome.Appended(stored(event)) })
+        assertTrue(recovered.isTerminal)
+        assertEquals(2L, recovered.lastAppliedSequence)
     }
 
     @Test
@@ -128,7 +137,7 @@ class OpenAIResponsesCommitBoundaryTest {
         val state = state()
         for (value in listOf<Any>(1.5, "1", java.math.BigDecimal("9223372036854775808"))) {
             try {
-                state.parseEvent(payload(1).put("sequence_number", value))
+                state().commitEvent(payload(1).put("sequence_number", value)) { _, _ -> throw AssertionError("Malformed event reached writer") }
                 throw AssertionError("Invalid sequence accepted: $value")
             } catch (_: OpenAIResponsesProtocolException) { }
         }
@@ -145,11 +154,15 @@ class OpenAIResponsesCommitBoundaryTest {
     fun failedDeltaOnExistingItemCannotMutateCommittedArguments() = runBlocking {
         val state = state()
         state.commitEvent(payload(1)) { event, _ -> ProviderEventAppendOutcome.Appended(stored(event)) }
-        val first = payload(2, "response.function_call_arguments.delta").put("output_index", 0).put("delta", "a")
+        state.commitEvent(payload(2, "response.output_item.added").put("output_index", 0).put("item", JSONObject()
+            .put("type", "function_call").put("id", "item").put("call_id", "call").put("name", "echo").put("arguments", ""))) {
+            event, _ -> ProviderEventAppendOutcome.Appended(stored(event))
+        }
+        val first = payload(3, "response.function_call_arguments.delta").put("output_index", 0).put("item_id", "item").put("delta", "a")
         state.commitEvent(first) { event, _ -> ProviderEventAppendOutcome.Appended(stored(event)) }
         val before = state.toMessageProviderState(2L)
         try {
-            state.commitEvent(payload(3, "response.function_call_arguments.delta").put("output_index", 0).put("delta", "b")) { _, candidate ->
+            state.commitEvent(payload(4, "response.function_call_arguments.delta").put("output_index", 0).put("item_id", "item").put("delta", "b")) { _, candidate ->
                 assertEquals("ab", org.json.JSONArray(candidate.toMessageProviderState(2L).outputItemsJson).getJSONObject(0).getString("arguments"))
                 throw IllegalStateException("fixture-write-failed")
             }

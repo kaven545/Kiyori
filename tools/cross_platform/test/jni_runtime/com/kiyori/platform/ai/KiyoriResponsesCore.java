@@ -98,8 +98,18 @@ public final class KiyoriResponsesCore {
             String created = "{\"type\":\"response.created\",\"sequence_number\":1,\"response\":{\"id\":\"r\"}}";
             String candidate = committedStreamAction(handle, 0, created);
             require(!candidate.contains("textDelta"), "Uncommitted candidate leaked projection");
+            require(candidate.contains("\"messageState\"") && candidate.contains("\"lastAppliedSequence\":1"), "Pending durable snapshot missing");
+            require(committedStreamAction(handle, 4, "").contains("\"lastAppliedSequence\":-1"), "Pending snapshot advanced committed state");
             String receipt = candidate.substring(0, candidate.length() - 1) + ",\"duplicate\":false}";
             require(committedStreamAction(handle, 1, receipt).contains("\"generationFailed\":false"), "JNI receipt did not confirm");
+            String committed = committedStreamAction(handle, 4, "");
+            long restored = openCommittedStream("execution-jni");
+            try {
+                String replay = "{\"payloadJson\":\"" + created.replace("\\", "\\\\").replace("\"", "\\\"") + "\",\"receipt\":" + candidate + "}";
+                require(committed.equals(committedStreamAction(restored, 3, replay)), "JNI readonly replay changed committed snapshot");
+            } finally {
+                closeCommittedStream(restored);
+            }
         } finally {
             closeCommittedStream(handle);
             closeCommittedStream(handle);

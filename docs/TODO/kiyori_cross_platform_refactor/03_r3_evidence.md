@@ -9,6 +9,7 @@
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-19 持久消息投影接管](#2026-10-19-持久消息投影接管)
 - [2026-10-19 生产统一编译与能力规则收敛](#2026-10-19-生产统一编译与能力规则收敛)
 - [2026-10-19 Rust 严格质量收口](#2026-10-19-rust-严格质量收口)
 - [2026-10-19 Flutter Responses 请求端口](#2026-10-19-flutter-responses-请求端口)
@@ -21,6 +22,45 @@
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-10-19 持久消息投影接管
+
+本增量基线为 `main / 65eafb542de8e2a8a9606fa606255f557c53501e`。源码复核发现实际生产
+提交路径仍同时运行 Rust 可见投影与 Kotlin Room 投影，且后者缺少中间正文/思考 delta。
+本次将生命周期、输出分段、工具参数、用量和错误快照并入既有 Rust 提交会话，删除 Kotlin
+重复事件规则；宿主保留原始 payload、Room/审计唯一事务与真正执行权限。
+
+- `prepare` 同时生成待写消息快照和事件身份；`confirm` 只接受唯一 writer 的实际回执。
+  任意写失败、取消或 unknown 均关闭当前候选，已提交快照不受污染。
+- 增量严格追加，item/part 快照补后缀而不截断既有内容；加密 reasoning 与未知 metadata 保留。
+  被过滤的终态 output 优先匹配已建立的 item ID；中间正文已进入原消息私有状态。
+- 未变化输出 item 通过 Arc 共享，序列化字节数缓存，避免每条 delta 重编旧 item 大小。
+  所有输出、分段与单条事件继续有界；没有新建持久化账本。可选 null 数组/参数沿用原
+  decoder 的“尚未提供”语义，不抹去已确认增量，不新增失败后的替代路径。
+- `restore` 仅用 Room 原事件/回执重建 Rust 状态，既不重发旧正文，也不发送请求或工具。
+  Kotlin 已提供恢复适配入口；进程重启后的产品 UI/自动续流消费者仍未由本次接管。
+- Flutter 原提交端口新增待写消息快照参数，夹具在同一文件事务保存事件/快照；已存失败终态
+  也在订阅传输前停止。真实产品数据库消费者仍由后续领域迁移接线，文件夹具不代替它。
+- 初始化 Room execution 失败现释放 Rust 句柄，防止错误重试耗尽有界注册表。
+
+最终 Rust workspace 115 项通过（core 90、FFI 8、runtime JNI 1、search 16），核心投影专项
+7 项覆盖 filtered-terminal 与可选 null 兼容；严格 Clippy 通过。最终 JVM 5 类 40 项零失败，
+含连续 130 次初始化失败无句柄泄漏、真实 Room 中间快照/恢复与 SQL 回滚。androidTest
+源码编译通过（未运行设备），真实 JNI `-Xcheck:jni` 通过；Windows
+引擎 `windows_execution_projection_final_20261019.json` 所有字段为预期值。首轮 Windows
+夹具错误地要求重复事件快照游标等于旧序号，已改为先让唯一 writer 核对重复原字节；生产
+重复处理合同未放宽。最终普通 Windows runner 已重新构建，Flutter app/bridge analyze 无问题。
+
+最终串行 `:app:assembleDebug` 成功（1m 1s，240 tasks），标准原生 APK 为
+`build/android/app/outputs/apk/debug/app-debug.apk`，594833057 bytes，SHA-256
+`1fa55562aeb1990fb6d2c04c2ac509b6ccb92fc292c93f1b203f3ce49154b2fa`。正式实包审计通过：固定 `com.kiyori / 0.1.0 / 1`、
+71 SO、共享 Rust JNI、唯一 C++ runtime/符号闭合、ELF/ZIP 16 KiB、独立证书锚点/V2，
+内置辅助 APK 身份/签名与源资产一致。报告为 `execution_projection_android_apk_final_20261019.json`。
+架构 m03、正式准备与文档检查通过（576 文件零问题）；终端子模块未变，候选提交和远端
+ref 的最终核对随后执行。
+
+设备、Keystore、真实模型、覆盖升级和主要 Flutter UI 继续 `verification_pending`，整体重构
+仍为部分完成，不能因本机 JNI/Room/引擎成功宣布全量迁移完成。
 
 ## 2026-10-19 生产统一编译与能力规则收敛
 

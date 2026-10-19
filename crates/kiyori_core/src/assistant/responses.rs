@@ -449,7 +449,10 @@ fn index(value: &Value, key: &str) -> Result<u32, ResponseProtocolError> {
         .map(|v| v as u32)
         .ok_or(ResponseProtocolError::InvalidField)
 }
-fn missing_suffix<'a>(previous: &str, snapshot: &'a str) -> Result<&'a str, ResponseProtocolError> {
+pub(super) fn missing_suffix<'a>(
+    previous: &str,
+    snapshot: &'a str,
+) -> Result<&'a str, ResponseProtocolError> {
     if let Some(suffix) = snapshot.strip_prefix(previous) {
         Ok(suffix)
     } else if previous.starts_with(snapshot) {

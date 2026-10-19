@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 812155627;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1933513551;
 
 // Section: executor
 
@@ -227,6 +227,59 @@ fn wire__crate__api__CommittedResponsesDecoder_committed_cursor_impl(
         },
     )
 }
+fn wire__crate__api__CommittedResponsesDecoder_committed_message_state_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CommittedResponsesDecoder_committed_message_state",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CommittedResponsesDecoder>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = Ok::<_, ()>(
+                        crate::api::CommittedResponsesDecoder::committed_message_state(
+                            &*api_that_guard,
+                        ),
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__CommittedResponsesDecoder_confirm_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -370,6 +423,60 @@ fn wire__crate__api__CommittedResponsesDecoder_new_impl(
                     std::result::Result::Ok(output_ok)
                 })(),
             )
+        },
+    )
+}
+fn wire__crate__api__CommittedResponsesDecoder_pending_message_state_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CommittedResponsesDecoder_pending_message_state",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CommittedResponsesDecoder>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::CommittedResponsesDecoder::pending_message_state(
+                                &*api_that_guard,
+                            )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -1894,67 +2001,79 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        5 => wire__crate__api__CommittedResponsesDecoder_confirm_impl(
+        5 => wire__crate__api__CommittedResponsesDecoder_committed_message_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        6 => wire__crate__api__CommittedResponsesDecoder_finish_impl(
+        6 => wire__crate__api__CommittedResponsesDecoder_confirm_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        8 => wire__crate__api__CommittedResponsesDecoder_prepare_impl(
+        7 => wire__crate__api__CommittedResponsesDecoder_finish_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__CommittedResponsesDecoder_replay_committed_impl(
+        9 => wire__crate__api__CommittedResponsesDecoder_pending_message_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        10 => {
+        10 => wire__crate__api__CommittedResponsesDecoder_prepare_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        11 => wire__crate__api__CommittedResponsesDecoder_replay_committed_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        12 => {
             wire__crate__api__ModelEventStreamDecoder_feed_impl(port, ptr, rust_vec_len, data_len)
         }
-        11 => {
+        13 => {
             wire__crate__api__ModelEventStreamDecoder_finish_impl(port, ptr, rust_vec_len, data_len)
         }
-        13 => {
+        15 => {
             wire__crate__api__ResponsesStreamDecoder_finish_impl(port, ptr, rust_vec_len, data_len)
         }
-        15 => {
+        17 => {
             wire__crate__api__ResponsesStreamDecoder_observe_impl(port, ptr, rust_vec_len, data_len)
         }
-        16 => wire__crate__api__ResponsesToolStreamDecoder_finish_impl(
+        18 => wire__crate__api__ResponsesToolStreamDecoder_finish_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => wire__crate__api__ResponsesToolStreamDecoder_observe_impl(
+        20 => wire__crate__api__ResponsesToolStreamDecoder_observe_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__compile_model_responses_request_impl(
+        21 => wire__crate__api__compile_model_responses_request_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__compile_responses_request_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__coordinate_tool_invocation_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__initialize_bridge_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__plan_memory_document_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__project_memory_graph_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__search_code_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__search_code_cancellable_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__compile_responses_request_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__coordinate_tool_invocation_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__initialize_bridge_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__plan_memory_document_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__project_memory_graph_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__search_code_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__search_code_cancellable_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1969,11 +2088,11 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         1 => wire__crate__api__CodeSearchCancellation_cancel_impl(ptr, rust_vec_len, data_len),
         2 => wire__crate__api__CodeSearchCancellation_new_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__CommittedResponsesDecoder_new_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__ModelEventStreamDecoder_new_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__ResponsesStreamDecoder_new_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__ResponsesToolStreamDecoder_new_impl(ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__inspect_core_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__CommittedResponsesDecoder_new_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__ModelEventStreamDecoder_new_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__ResponsesStreamDecoder_new_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__ResponsesToolStreamDecoder_new_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__inspect_core_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

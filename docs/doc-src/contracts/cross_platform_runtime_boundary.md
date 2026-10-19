@@ -317,7 +317,7 @@ POST 429 为显式拒绝；408/409/5xx 为 submission unknown，不授权重新 
 事件取得游标，DTO 校验不能证明其已持久化，也不能代替权限、URL 编码、代理或事务校验。
 
 `assistant::committed_responses` 在统一 decoder 前提供纯提交确认边界：prepare 只返回待写事件
-身份，confirm 检查 local execution/response/sequence/type/原始 payload SHA-256 与唯一 writer 的成功结果一致，
+身份与待写消息快照，confirm 检查 local execution/response/sequence/type/原始 payload SHA-256 与唯一 writer 的成功结果一致，
 此后才返回正文、思考、用量和工具候选。存在未确认事件时不接收下一条，也不允许 finish。
 失败/unknown/取消需 abandon，再从唯一 writer 的已提交事件重建，不保留第二份事件账本。
 恢复重放不再次发布旧投影；失败、取消、incomplete 终态也必须先确认提交，再报告生成失败，
@@ -325,9 +325,17 @@ POST 429 为显式拒绝；408/409/5xx 为 submission unknown，不授权重新 
 禁止直接把 prepare 身份回填 confirm。`CommittedResponsesDecoder` typed FFI 与 Dart
 `ProviderEventCommitPort` 已接线，串行 readCommitted→prepare→append→confirm；重复事件只交
 唯一 writer 校验原字节，确认后无投影、游标不倒退，重建事件必须完整单调，不能跳号/重放。
-已存 completed 不再读取网络或重复工具；新 completed 明确收尾，不等待中转 EOF/[DONE]。
-Android background/可恢复请求通过 `kiyori_runtime_jni` 接入同一提交投影：原 Kotlin 隔离候选和
-commit Mutex 负责向唯一 Room writer 提交消息快照与审计，Rust 核对 writer 回执后才发布正文、
+已存成功或失败终态不再读取网络或重复工具；新 completed 明确收尾，不等待中转 EOF/[DONE]。
+`assistant::execution_projection` 在同一提交会话内生成生命周期、正文/拒答/思考分段、工具参数、
+用量和错误快照。中间 delta 也进入 `message_provider_states.outputItemsJson`；重复片段严格追加，
+item/part 完整快照只补缺失后缀，已绑定 item 身份优先于被过滤终态 output 的数组位置。
+未变化 item 通过只读 Arc 共享，字节预算缓存于 item，候选不复制整段历史；所有输出与分段有界。
+`ProviderEventCommitPort.append` 必须在原始事件/游标的同一事务保存 `pendingMessageStateJson`；
+该参数是待写内容，不能单独当作提交证明。只读恢复依据真实已提交事件/回执重建同一快照，
+既不再次发布旧增量，也不发送请求或调用工具。Android 的 `restore` 是宿主恢复适配入口，
+本次没有宣称应用重启后的 UI/自动续流消费者已经接通。
+Android background/可恢复请求通过 `kiyori_runtime_jni` 接入同一提交投影：Kotlin 仅绑定宿主身份、
+DTO 和 commit Mutex，向唯一 Room writer 提交 Rust 消息快照与审计，Rust 核对 writer 回执后才发布正文、
 思考和完整工具组；确认的重复事件不重发，失败终态先入账，再由宿主保留供应商错误详情和用量。
 原始工具组进入同一个 markup、权限检查与 CAS 执行账本，不直接执行 Rust 候选。
 失败、unknown、取消不污染已提交投影，回执核对原字节和 SHA-256。JNI 句柄为不复用的单调编号，

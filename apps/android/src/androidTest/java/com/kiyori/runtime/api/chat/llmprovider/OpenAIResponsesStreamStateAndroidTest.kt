@@ -12,6 +12,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OpenAIResponsesStreamStateAndroidTest {
+    private val states = mutableListOf<OpenAIResponsesExecutionState>()
+    @org.junit.After fun closeStates() { states.forEach { it.close() } }
     @Test
     fun createdOutputAndCompleted_advanceOneResponseToTerminalState() {
         val state = newState()
@@ -38,7 +40,7 @@ class OpenAIResponsesStreamStateAndroidTest {
                     "item",
                     JSONObject()
                         .put("type", "function_call")
-                        .put("call_id", "call-1")
+                        .put("id", "item-1").put("call_id", "call-1")
                         .put("name", "read_file")
                         .put("arguments", """{"path":"a.txt"}"""),
                 ),
@@ -58,7 +60,7 @@ class OpenAIResponsesStreamStateAndroidTest {
                             JSONArray().put(
                                 JSONObject()
                                     .put("type", "function_call")
-                                    .put("call_id", "call-1")
+                                    .put("id", "item-1").put("call_id", "call-1")
                                     .put("name", "read_file")
                                     .put("arguments", """{"path":"a.txt"}"""),
                             ),
@@ -112,8 +114,19 @@ class OpenAIResponsesStreamStateAndroidTest {
         state: OpenAIResponsesExecutionState,
         payload: JSONObject,
     ) {
-        val event = state.parseEvent(payload)
-        state.applyNewEvent(event, payload)
+        if (!payload.has("response") && !payload.has("response_id")) payload.put("response_id", state.remoteResponseId)
+        kotlinx.coroutines.runBlocking {
+            state.commitEvent(payload) { event, _ ->
+                com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome.Appended(
+                    com.ai.assistance.operit.data.model.ProviderExecutionEventEntity(
+                        localExecutionId = state.localExecutionId, remoteResponseId = event.remoteResponseId,
+                        sequenceNumber = event.sequenceNumber, eventType = event.type, payloadJson = event.payloadJson,
+                        payloadSha256 = java.security.MessageDigest.getInstance("SHA-256").digest(event.payloadJson.toByteArray(Charsets.UTF_8))
+                            .joinToString("") { "%02x".format(it) }, receivedAt = 1L,
+                    )
+                )
+            }
+        }
     }
 
     private fun newState(): OpenAIResponsesExecutionState =
@@ -129,5 +142,5 @@ class OpenAIResponsesStreamStateAndroidTest {
             provider = "OPENAI_RESPONSES",
             modelName = "gpt-5.6-sol",
             createdAt = 1L,
-        )
+        ).also(states::add)
 }
