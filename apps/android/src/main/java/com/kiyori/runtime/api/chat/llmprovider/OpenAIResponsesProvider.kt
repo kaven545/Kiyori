@@ -208,103 +208,24 @@ object OpenAIResponsesPayloadAdapter {
 
     fun parseUsageCounts(usage: JSONObject?): UsageCounts? {
         usage ?: return null
+        return decodeUsageProjection(JSONObject(KiyoriResponsesCore.projectUsage(usage.toString())))
+    }
 
-        // JSONObject.optInt 会把 null、错类型和越界值伪装成 0 或截断；计量不能据此声称命中。
-        fun count(json: JSONObject?, name: String): Int? {
-            if (!ProviderUsageNumbers.present(json, name)) return null
-            return ProviderUsageNumbers.read(json, name).takeIf { it >= 0 }
-        }
-        fun present(json: JSONObject?, name: String) = json?.has(name) == true && !json.isNull(name)
-        val hit = count(usage, "prompt_cache_hit_tokens")
-        val miss = count(usage, "prompt_cache_miss_tokens")
-        val inputField = if (present(usage, "prompt_tokens")) "prompt_tokens" else "input_tokens"
-        val outputField = if (present(usage, "completion_tokens")) "completion_tokens" else "output_tokens"
-        val derivedInput = if (hit != null && miss != null) {
-            (hit.toLong() + miss).takeIf { it <= Int.MAX_VALUE }?.toInt()
-        } else null
-
-        val rawTotalInputTokens =
-            if (present(usage, inputField)) count(usage, inputField) ?: return null
-            else derivedInput ?: return null
-        val totalInputTokens = rawTotalInputTokens.coerceAtLeast(0)
-        val outputTokens =
-            if (present(usage, outputField)) count(usage, outputField) ?: return null else 0
-        val cachedDetails =
-            // 部分中转同时返回两套 details（另一套可能为空）；跟随输入总数的协议字段。
-            if (inputField == "input_tokens") {
-                usage.optJSONObject("input_tokens_details") ?: usage.optJSONObject("prompt_tokens_details")
-            } else {
-                usage.optJSONObject("prompt_tokens_details") ?: usage.optJSONObject("input_tokens_details")
-            }
-        val alternateDetails = usage.optJSONObject(
-            if (inputField == "input_tokens") "prompt_tokens_details" else "input_tokens_details"
+    /** 只解码共享核心的固定 DTO；缺失与无效值的判断均由 Rust 完成。 */
+    internal fun decodeUsageProjection(result: JSONObject): UsageCounts? {
+        val value = result.optJSONObject("usage") ?: return null
+        return UsageCounts(
+            totalInputTokens = value.getInt("totalInputTokens"),
+            actualInputTokens = value.getInt("actualInputTokens"),
+            cachedInputTokens = value.getInt("cachedInputTokens"),
+            cacheWriteTokens = value.getInt("cacheWriteTokens"),
+            outputTokens = value.getInt("outputTokens"),
+            reasoningTokens = value.getInt("reasoningTokens"),
+            cacheMetricState = ProviderCacheMetricState.valueOf(value.getString("cacheMetricState")),
+            outputTokensReported = value.getBoolean("outputTokensReported"),
+            reasoningTokensReported = value.getBoolean("reasoningTokensReported"),
+            cacheWriteTokensReported = value.getBoolean("cacheWriteTokensReported"),
         )
-        fun cacheDetailsFor(key: String): JSONObject? =
-            if (present(cachedDetails, key)) cachedDetails else alternateDetails
-        val readDetails = cacheDetailsFor("cached_tokens")
-        val writeDetails = cacheDetailsFor("cache_write_tokens")
-        val hasCacheMetric =
-            present(usage, "prompt_cache_hit_tokens") ||
-                present(usage, "cached_tokens") ||
-                present(readDetails, "cached_tokens")
-        val rawCachedInputTokens =
-            when {
-                present(usage, "prompt_cache_hit_tokens") -> hit ?: -1
-                present(readDetails, "cached_tokens") -> count(readDetails, "cached_tokens") ?: -1
-                present(usage, "cached_tokens") -> count(usage, "cached_tokens") ?: -1
-                else -> 0
-            }
-        val cachedInputTokens = rawCachedInputTokens.coerceAtLeast(0)
-        val boundedCachedInputTokens = cachedInputTokens.coerceAtMost(totalInputTokens)
-        val hasCacheWriteMetric = present(writeDetails, "cache_write_tokens")
-        val rawCacheWriteTokens = if (hasCacheWriteMetric) count(writeDetails, "cache_write_tokens") ?: -1 else 0
-        val cacheWriteTokens = rawCacheWriteTokens.coerceIn(0, totalInputTokens - boundedCachedInputTokens)
-        val cacheMetricState =
-            when {
-                rawTotalInputTokens < 0 ||
-                    (present(usage, "prompt_cache_miss_tokens") &&
-                        (miss == null || hit == null || hit.toLong() + miss != totalInputTokens.toLong())) ||
-                    rawCachedInputTokens < 0 ||
-                    rawCachedInputTokens > totalInputTokens ||
-                    rawCacheWriteTokens < 0 ||
-                    rawCacheWriteTokens.toLong() + rawCachedInputTokens > totalInputTokens ->
-                    ProviderCacheMetricState.INVALID
-                !hasCacheMetric -> ProviderCacheMetricState.NOT_REPORTED
-                else -> ProviderCacheMetricState.REPORTED
-            }
-        val primaryOutputDetails = usage.optJSONObject(
-            if (outputField == "output_tokens") "output_tokens_details" else "completion_tokens_details")
-        val alternateOutputDetails = usage.optJSONObject(
-            if (outputField == "output_tokens") "completion_tokens_details" else "output_tokens_details")
-        val reportedReasoning = count(
-            if (present(primaryOutputDetails, "reasoning_tokens")) primaryOutputDetails else alternateOutputDetails,
-            "reasoning_tokens")
-        val reasoningTokens = reportedReasoning ?: 0
-
-        val hasUsageFields =
-            usage.has("prompt_tokens") ||
-                usage.has("input_tokens") ||
-                usage.has("completion_tokens") ||
-                usage.has("output_tokens") ||
-                hasCacheMetric || hasCacheWriteMetric
-
-        return if (hasUsageFields) {
-            UsageCounts(
-                totalInputTokens = totalInputTokens,
-                actualInputTokens = totalInputTokens - boundedCachedInputTokens - cacheWriteTokens,
-                cachedInputTokens = boundedCachedInputTokens,
-                cacheWriteTokens = cacheWriteTokens,
-                outputTokens = outputTokens,
-                cacheMetricState = cacheMetricState,
-                // 推理是输出的子集；矛盾字段不能截成输出总数后冒充真实推理用量。
-                reasoningTokens = reasoningTokens.takeIf { it <= outputTokens } ?: 0,
-                outputTokensReported = present(usage, outputField),
-                reasoningTokensReported = reportedReasoning != null && reportedReasoning <= outputTokens,
-                cacheWriteTokensReported = hasCacheWriteMetric && cacheMetricState != ProviderCacheMetricState.INVALID,
-            )
-        } else {
-            null
-        }
     }
 
     /** 真实 Android 请求与 Dart 复用 Rust；失败由 JNI 明确抛出，绝不重走旧转换。 */

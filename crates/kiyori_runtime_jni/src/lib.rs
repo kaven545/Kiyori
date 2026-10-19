@@ -11,6 +11,34 @@ use serde_json::{Value, json};
 mod committed;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_projectUsage(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        kiyori_core::assistant::usage::project_usage_json(source).map_err(str::to_owned)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_observeUsage(
+    mut env: JNIEnv,
+    _class: JClass,
+    previous: JString,
+    update: JString,
+) -> jstring {
+    run_operation(&mut env, |env| {
+        let previous = read_string(env, &previous, 16 * 1024 * 1024)?;
+        let update = read_string(env, &update, 16 * 1024 * 1024)?;
+        if previous.len() > 16 * 1024 * 1024 || update.len() > 16 * 1024 * 1024 {
+            return Err("RESPONSES_REQUEST_LIMIT".into());
+        }
+        kiyori_core::assistant::usage::observe_usage_json(&previous, &update).map_err(str::to_owned)
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_kiyori_platform_memory_KiyoriMemoryCore_planDocument(
     mut env: JNIEnv,
     _class: JClass,

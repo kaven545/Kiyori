@@ -7,6 +7,8 @@ public final class KiyoriResponsesCore {
     private static native String compileRequest(String source, boolean plainReasoningReplay);
     private static native String compileModelRequest(String source, String configuration);
     private static native String resolveModelProfile(String source);
+    private static native String projectUsage(String source);
+    private static native String observeUsage(String previous, String update);
     private static native String applyRequestFeatures(String source);
     private static native int classifyHttpFailure(int status, boolean resume);
     private static native String compileToolDiscovery(String source, boolean enabled);
@@ -30,6 +32,25 @@ public final class KiyoriResponsesCore {
 
     public static void main(String[] args) {
         System.load(Path.of(args[0]).toAbsolutePath().toString());
+        String usage = projectUsage("""
+            {"input_tokens":"1e2","input_tokens_details":{"cached_tokens":60,"cache_write_tokens":20},
+             "output_tokens":15,"output_tokens_details":{"reasoning_tokens":12}}
+            """);
+        require(usage.contains("\"actualInputTokens\":20") && usage.contains("\"cacheMetricState\":\"REPORTED\""), "Usage JNI changed cache partition");
+        require(usage.contains("\"reasoningTokens\":12") && usage.contains("\"cacheWriteTokensReported\":true"), "Usage JNI lost detail coverage");
+        require(projectUsage("{\"input_tokens\":\"1.00000000000000000001\"}").equals("{\"usage\":null}"), "Usage fraction was rounded");
+        require(projectUsage("{}").equals("{\"usage\":null}"), "Missing usage became reported zero");
+        String observed = observeUsage("{\"input_tokens\":100,\"input_tokens_details\":{\"cached_tokens\":80}}", "{\"output_tokens\":5,\"input_tokens_details\":false}");
+        require(observed.contains("\"cacheMetricState\":\"INVALID\"") && observed.contains("\"cachedInputTokens\":0"), "Malformed details retained an old cache hit");
+        require(observed.contains("\"snapshot\":"), "No recoverable usage snapshot");
+        for (String[] invalid : new String[][]{{"[]", "{}"}, {"{}", "[]"}, {"{", "{}"}}) {
+            try {
+                observeUsage(invalid[0], invalid[1]);
+                throw new AssertionError("Invalid usage snapshot accepted");
+            } catch (IllegalStateException error) {
+                require(error.getMessage().startsWith("MODEL_USAGE_INVALID_"), "Usage diagnostic leaked payload");
+            }
+        }
         String source = "{\"model\":\"model\",\"messages\":[{\"role\":\"user\",\"content\":\"中文😀\\u0000尾\"}],\"max_tokens\":128}";
         String result = compileRequest(source, false);
         require(result.contains("中文😀\\u0000尾"), "JNI Unicode/NUL changed");

@@ -9,6 +9,7 @@
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-19 共享用量与累计快照接管](#2026-10-19-共享用量与累计快照接管)
 - [2026-10-19 拒答文本可见与持久化闭环](#2026-10-19-拒答文本可见与持久化闭环)
 - [2026-10-19 同一提交事件只解析一次 JSON](#2026-10-19-同一提交事件只解析一次-json)
 - [2026-10-19 持久消息投影接管](#2026-10-19-持久消息投影接管)
@@ -24,6 +25,38 @@
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-10-19 共享用量与累计快照接管
+
+本轮基线为干净 `main / d7bee36a57b1296c249c6f314cf496b9f5a87879`。上轮停在用量规则迁移前，
+生产 `parseUsageCounts` 仍有独立 Kotlin 计算；`OpenAIUsageObservation` 遇非空非对象 details
+会忽略更新，导致旧缓存命中或推理报告仍保留。此次删除双份计数和合并规则，接入共享 Rust。
+
+- Rust `assistant::usage` 提供精确计数、稳定 DTO 与纯累计快照合并。`observeUsage` 返回新的
+  序列化快照和归一化投影；唯一请求快照继续由宿主持有，Rust 没有另建句柄、数据库或状态。
+- 累计字段不相加，缺失/null 不抹去已报告字段；非空坏值覆盖旧值并保留无效状态。坏 details
+  撤销旧报告，合法后续对象恢复。缓存读写与输入总数、推理与输出子集和协议别名优先级保持。
+- 同一 `usage_parity.json` 含 35 个独立样本、5 组累计序列，覆盖真实零、精确十进制/指数、
+  Int32 边界、替代桶、坏块、字段拆分、恢复与清空。Rust 与 Android 消费全部样本/序列，
+  Windows 真实 FRB/类型化流端口消费独立样本。失败终态仍在原宿主入账，不据此成功或重试。
+
+本地验证：Rust workspace 122 项通过（core 97、FFI 8、runtime JNI 1、search 16），fmt 与严格
+Clippy 通过；真实 JVM `-Xcheck:jni` 验证新导出及既有边界。Android 7 类共 69 项通过，
+0 失败/错误/跳过，包含实际 HTTP/Room/工具与新增坏 details 回归。Flutter analyze 无问题，
+Windows 引擎全部报告字段通过，普通 runner 已恢复。实包审计脚本 7 项通过，正式准备通过。
+架构 `m03` 与文档检查（576 文件零问题）通过。最后串行
+`:app:assembleDebug --no-daemon --console=plain` 成功，用时 2m 16s、240 项任务；原生 Debug APK
+为 `com.kiyori / 0.1.0 / 1`、594,833,057 bytes，SHA-256
+`884ffa03046f6d115bcc08b4017ef37ee11f4b87d33c707cedb251eb86f4e873`。实包审计通过新增两个 JNI 导出、
+71 个 ARM64 库、16 KiB ZIP/ELF、唯一 C++ runtime/动态符号闭合、V2 签名与两份辅助 APK。
+APK、`build-info.json`、校验旁车与 `usage_final_apk_20261019.json` 摘要一致，
+`deviceVerified=false`。
+
+上述原重构轮次不提交推送、不操作设备。2026-10-19 用户在语音重做任务中明确授权审查已有改动，
+分开提交后全部推送；该 18 文件增量已独立审阅，本轮重新通过 Rust workspace 122 项、真实
+JNI `-Xcheck:jni`、审计工具 7 项、Dart analyze 和用量/Room 集成定向回归。
+后续完整 Debug 的实际产物由语音重做任务另行记录。完整会话恢复、其它业务领域、Flutter 主 UI、旧数据升级、真实
+模型与设备仍未据此验收；下一阶段应推进完整消费者/owner 接管，不能用算法桥或测试数量代替。
 
 ## 2026-10-19 拒答文本可见与持久化闭环
 

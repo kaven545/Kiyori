@@ -1,0 +1,894 @@
+{
+  "cases": [
+    {
+      "name": "absent",
+      "usage": null,
+      "expected": null
+    },
+    {
+      "name": "non-object",
+      "usage": [],
+      "expected": null
+    },
+    {
+      "name": "empty",
+      "usage": {},
+      "expected": null
+    },
+    {
+      "name": "reported-zero-input",
+      "usage": {
+        "input_tokens": 0
+      },
+      "expected": {
+        "totalInputTokens": 0,
+        "actualInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "reported-zero-output",
+      "usage": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "expected": {
+        "totalInputTokens": 0,
+        "actualInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "disjoint-cache-and-reasoning",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": {
+          "cached_tokens": 60,
+          "cache_write_tokens": 20
+        },
+        "output_tokens": 15,
+        "output_tokens_details": {
+          "reasoning_tokens": 12
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 20,
+        "cachedInputTokens": 60,
+        "cacheWriteTokens": 20,
+        "outputTokens": 15,
+        "reasoningTokens": 12,
+        "cacheMetricState": "REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": true,
+        "cacheWriteTokensReported": true
+      }
+    },
+    {
+      "name": "alternate-bucket",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": {},
+        "prompt_tokens_details": {
+          "cached_tokens": 60,
+          "cache_write_tokens": 20
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 20,
+        "cachedInputTokens": 60,
+        "cacheWriteTokens": 20,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": true
+      }
+    },
+    {
+      "name": "write-only",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": {
+          "cache_write_tokens": 20
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 80,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 20,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": true
+      }
+    },
+    {
+      "name": "explicit-zero-cache",
+      "usage": {
+        "input_tokens": 100,
+        "cached_tokens": 0
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "invalid-cache-bool",
+      "usage": {
+        "input_tokens": 100,
+        "cached_tokens": false
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "invalid-cache-fraction",
+      "usage": {
+        "input_tokens": 100,
+        "cached_tokens": "1e-900"
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "invalid-cache-negative",
+      "usage": {
+        "input_tokens": 100,
+        "cached_tokens": -1
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "cache-over-total",
+      "usage": {
+        "input_tokens": 100,
+        "cached_tokens": 101
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 0,
+        "cachedInputTokens": 100,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "write-over-remainder",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": {
+          "cached_tokens": 80,
+          "cache_write_tokens": 30
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 0,
+        "cachedInputTokens": 80,
+        "cacheWriteTokens": 20,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "invalid-write",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": {
+          "cache_write_tokens": false
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "derived-total",
+      "usage": {
+        "prompt_cache_hit_tokens": 80,
+        "prompt_cache_miss_tokens": 20,
+        "completion_tokens": 5
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 20,
+        "cachedInputTokens": 80,
+        "cacheWriteTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0,
+        "cacheMetricState": "REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "contradictory-total",
+      "usage": {
+        "prompt_tokens": 100,
+        "prompt_cache_hit_tokens": 80,
+        "prompt_cache_miss_tokens": 40
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 20,
+        "cachedInputTokens": 80,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "input-alias-priority",
+      "usage": {
+        "prompt_tokens": 100,
+        "input_tokens": 200,
+        "prompt_tokens_details": {
+          "cached_tokens": 60
+        },
+        "input_tokens_details": {
+          "cached_tokens": 80
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 40,
+        "cachedInputTokens": 60,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "output-alias-priority",
+      "usage": {
+        "input_tokens": 100,
+        "completion_tokens": 10,
+        "output_tokens": 20,
+        "completion_tokens_details": {
+          "reasoning_tokens": 8
+        },
+        "output_tokens_details": {
+          "reasoning_tokens": 15
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 10,
+        "reasoningTokens": 8,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": true,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "invalid-input-bool",
+      "usage": {
+        "input_tokens": false
+      },
+      "expected": null
+    },
+    {
+      "name": "invalid-output-bool",
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": false
+      },
+      "expected": null
+    },
+    {
+      "name": "null-primary",
+      "usage": {
+        "prompt_tokens": null,
+        "input_tokens": 100,
+        "completion_tokens": null,
+        "output_tokens": 5
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "invalid-primary-no-alias-rescue",
+      "usage": {
+        "prompt_tokens": "bad",
+        "input_tokens": 100
+      },
+      "expected": null
+    },
+    {
+      "name": "fraction-not-rounded",
+      "usage": {
+        "input_tokens": "1.00000000000000000001"
+      },
+      "expected": null
+    },
+    {
+      "name": "integral-exponent",
+      "usage": {
+        "input_tokens": "+1.20e1",
+        "output_tokens": ".5e1"
+      },
+      "expected": {
+        "totalInputTokens": 12,
+        "actualInputTokens": 12,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "int32-limit",
+      "usage": {
+        "input_tokens": "2147483647.000"
+      },
+      "expected": {
+        "totalInputTokens": 2147483647,
+        "actualInputTokens": 2147483647,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "int32-overflow",
+      "usage": {
+        "input_tokens": "2147483648"
+      },
+      "expected": null
+    },
+    {
+      "name": "derived-overflow",
+      "usage": {
+        "prompt_cache_hit_tokens": 2147483647,
+        "prompt_cache_miss_tokens": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "zero-negative",
+      "usage": {
+        "input_tokens": "-0.0"
+      },
+      "expected": {
+        "totalInputTokens": 0,
+        "actualInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "reasoning-over-output",
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 8
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "reasoning-zero-is-reported",
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 5,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": true,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "bad-input-details",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": false
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "bad-output-details",
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 5,
+        "output_tokens_details": false,
+        "completion_tokens_details": {
+          "reasoning_tokens": 3
+        }
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": true,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "null-details-is-absent",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": null
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 100,
+        "cachedInputTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "NOT_REPORTED",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    },
+    {
+      "name": "bad-alternate-does-not-claim-valid-cache",
+      "usage": {
+        "input_tokens": 100,
+        "input_tokens_details": {
+          "cached_tokens": 60
+        },
+        "prompt_tokens_details": "bad"
+      },
+      "expected": {
+        "totalInputTokens": 100,
+        "actualInputTokens": 40,
+        "cachedInputTokens": 60,
+        "cacheWriteTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "cacheMetricState": "INVALID",
+        "outputTokensReported": false,
+        "reasoningTokensReported": false,
+        "cacheWriteTokensReported": false
+      }
+    }
+  ],
+  "sequences": [
+    {
+      "name": "split-not-summed",
+      "updates": [
+        {
+          "input_tokens": 100,
+          "input_tokens_details": {
+            "cached_tokens": 60
+          }
+        },
+        {
+          "output_tokens": 15,
+          "input_tokens_details": {
+            "cache_write_tokens": 20
+          },
+          "output_tokens_details": {
+            "reasoning_tokens": 12
+          }
+        },
+        {
+          "input_tokens": null,
+          "input_tokens_details": {
+            "cached_tokens": null
+          }
+        }
+      ],
+      "expected": [
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 40,
+          "cachedInputTokens": 60,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 60,
+          "cacheWriteTokens": 20,
+          "outputTokens": 15,
+          "reasoningTokens": 12,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": true,
+          "reasoningTokensReported": true,
+          "cacheWriteTokensReported": true
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 60,
+          "cacheWriteTokens": 20,
+          "outputTokens": 15,
+          "reasoningTokens": 12,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": true,
+          "reasoningTokensReported": true,
+          "cacheWriteTokensReported": true
+        }
+      ]
+    },
+    {
+      "name": "bad-bucket-replaces-old-hit-and-recovers",
+      "updates": [
+        {
+          "prompt_tokens": 100,
+          "prompt_tokens_details": {
+            "cached_tokens": 80
+          }
+        },
+        {
+          "prompt_tokens_details": false
+        },
+        {
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      ],
+      "expected": [
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 80,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 100,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "INVALID",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 100,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        }
+      ]
+    },
+    {
+      "name": "bad-reasoning-bucket-revokes-old-report",
+      "updates": [
+        {
+          "input_tokens": 100,
+          "output_tokens": 5,
+          "output_tokens_details": {
+            "reasoning_tokens": 4
+          }
+        },
+        {
+          "output_tokens_details": "invalid"
+        },
+        {
+          "output_tokens_details": {
+            "reasoning_tokens": 0
+          }
+        }
+      ],
+      "expected": [
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 100,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 5,
+          "reasoningTokens": 4,
+          "cacheMetricState": "NOT_REPORTED",
+          "outputTokensReported": true,
+          "reasoningTokensReported": true,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 100,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 5,
+          "reasoningTokens": 0,
+          "cacheMetricState": "NOT_REPORTED",
+          "outputTokensReported": true,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 100,
+          "cachedInputTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 5,
+          "reasoningTokens": 0,
+          "cacheMetricState": "NOT_REPORTED",
+          "outputTokensReported": true,
+          "reasoningTokensReported": true,
+          "cacheWriteTokensReported": false
+        }
+      ]
+    },
+    {
+      "name": "bad-total-clears-projection",
+      "updates": [
+        {
+          "input_tokens": 100,
+          "cached_tokens": 80
+        },
+        {
+          "input_tokens": "invalid"
+        },
+        {
+          "input_tokens": 100
+        }
+      ],
+      "expected": [
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 80,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        null,
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 80,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        }
+      ]
+    },
+    {
+      "name": "null-and-empty-preserve",
+      "updates": [
+        {
+          "input_tokens": 100,
+          "input_tokens_details": {
+            "cached_tokens": 80
+          }
+        },
+        {},
+        {
+          "input_tokens_details": null
+        },
+        {
+          "input_tokens_details": {}
+        }
+      ],
+      "expected": [
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 80,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 80,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 80,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        },
+        {
+          "totalInputTokens": 100,
+          "actualInputTokens": 20,
+          "cachedInputTokens": 80,
+          "cacheWriteTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "cacheMetricState": "REPORTED",
+          "outputTokensReported": false,
+          "reasoningTokensReported": false,
+          "cacheWriteTokensReported": false
+        }
+      ]
+    }
+  ]
+}

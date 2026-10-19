@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:kiyori_bridge/kiyori_bridge.dart';
 
 import 'committed_responses_checks.dart';
+import 'usage_projection_checks.dart';
 
 /// 显式测试 entrypoint：在真实 Windows Flutter engine 首帧之后验证真实 FFI。
 /// 只写构建入口指定的公开探针报告，不访问用户数据库或配置。
@@ -33,6 +34,7 @@ void main() {
       if (!rejected)
         throw StateError('Mismatched bridge protocol was accepted');
       final fixtureRoot = File(reportPath).parent.parent.parent.path;
+      await checkUsageProjection(fixtureRoot);
       final commitFixture = await Directory.systemTemp.createTemp(
         'kiyori-commit-probe-',
       );

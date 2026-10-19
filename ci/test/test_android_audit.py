@@ -118,7 +118,7 @@ class AndroidAuditTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
                 audit.verify_native_contents(self.apk, foundation=False)
 
-        for method in ("compileModelRequest", "applyRequestFeatures", "resolveModelProfile", "coordinateToolInvocation", "classifyCancellationReceipt"):
+        for method in ("compileModelRequest", "applyRequestFeatures", "resolveModelProfile", "projectUsage", "observeUsage", "coordinateToolInvocation", "classifyCancellationReceipt"):
             symbol = f"Java_com_kiyori_platform_ai_KiyoriResponsesCore_{method}"
             with self.subTest(method=method), patch.object(audit, "inspect_elf", return_value=(
                     [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):

@@ -22,6 +22,27 @@ import org.mockito.kotlin.mock
 class OpenAIProviderUsageStreamingRegressionTest {
     private val history = listOf(PromptTurn(PromptTurnKind.USER, "synthetic"))
 
+    @Test fun malformedDetailBucketsCannotKeepAnEarlierCacheOrReasoningReport() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(sse(
+                    """{"choices":[{"delta":{"content":"OK"}}],"usage":{"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":80},"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":4}}}""",
+                    """{"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens_details":false,"completion_tokens_details":"invalid"}}""", "[DONE]"))
+                server.start()
+                val provider = Fixture(server.url("/v1/chat/completions").toString(), false)
+                provider.sendMessage(mock(), history, emptyList(), false, true, null).collect {}
+                val usage = provider.consumeLatestProviderUsageSnapshot()!!
+                assertEquals(ProviderCacheMetricState.INVALID, usage.cacheMetricState)
+                assertEquals(0L, usage.cacheReadTokens)
+                assertEquals(0L, usage.reasoningTokens)
+                assertFalse(usage.reasoningTokensReported)
+                assertEquals(100L, usage.totalInputTokens)
+                assertEquals(5L, usage.outputTokens)
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
     @Test fun encryptedReasoningLifecycleRetainsTerminalUsageAndDoesNotRepeatText() = runTest {
         Mockito.mockStatic(KiyoriLogger::class.java).use {
             Mockito.mockStatic(Base64::class.java).use { base64 ->

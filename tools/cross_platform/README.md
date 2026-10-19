@@ -120,6 +120,9 @@ Android Responses 实际 provider 的完整请求编译与能力解析由 `crate
 请求编译发生在提交前，协议失败明确终止；HTTP/代理和数据库仍使用原 owner。
 共享夹具 `responses_request_parity.json` 与 `responses_compiler_parity.json` 同时由 Rust、
 Android JVM 和真实 Windows 引擎消费；新增用例时同步对应覆盖数量断言。
+`usage_parity.json` 同时覆盖 Rust、生产 JNI/Kotlin DTO 与 Windows 类型化流端口的用量投影；
+累计序列由 Rust 与 Android 的生产请求快照适配器消费。用量规则统一由 `assistant::usage` 持有，
+非空坏 details 不得保留上一块的有效命中/推理上报，`clear` 仍由宿主单请求生命周期调用。
 实际 JNI ABI 检查可在构建宿主库后运行：
 
 ```powershell

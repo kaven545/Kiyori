@@ -221,7 +221,12 @@ done、part.done、item.done 和 completed 只补齐兼容前缀，实际分叉�
 reasoning item 的 `encrypted_content` 只保留为独立重放资料，不当作明文思考。
 正文与思考各最多 4 MiB、1024 parts，metadata 另有 4 MiB 上限；超限拒绝，不截断正文。
 
-用量投影沿用原 Kotlin 的字段优先级、缓存命中/写入互斥、未知与无效标识。
+用量解析与流式累计合并统一归 `assistant::usage`：Android Chat/Responses 的真实消费者通过
+JNI `projectUsage` / `observeUsage` 委托共享核心，Flutter 流端口消费同一解析。宿主只持有
+单请求累计快照与 DTO；Rust 合并函数无隐藏状态，clear 由原请求生命周期执行。
+累计字段是快照而非增量，不能相加；缺失/null 不清空已报告字段，非空坏值必须覆盖旧值。
+非对象 details 使缓存报告无效或撤销推理上报，不能延续旧计数冒充有效值；合法后续对象可恢复。
+字段优先级、缓存命中/写入互斥、未知与无效标识保持原合同。
 整值小数/指数通过十进制精确检查，禁止 f64 舍入、负数、分数或 Int32 越界计数入账；
 推理计数必须是输出子集，缓存矛盾仍保留 `Invalid`。这不授权计费、持久化或审计写入。
 `decodeResponsesStream` 串行 await FFI 并在取消时 dispose，普通片段可以即时投影，

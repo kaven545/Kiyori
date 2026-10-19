@@ -1,5 +1,5 @@
 //! 原 Kotlin Responses 用量投影的纯协议迁移；未知、无效和真实零值保持可区分。
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CacheMetricState {
@@ -22,8 +22,103 @@ pub struct UsageCounts {
     pub cache_write_tokens_reported: bool,
 }
 
+impl UsageCounts {
+    /// 固定 wire 名称，JNI 不依赖 Rust enum ordinal，也不重新计算任何计数。
+    pub fn snapshot(&self) -> Value {
+        json!({
+            "totalInputTokens": self.total_input_tokens,
+            "actualInputTokens": self.actual_input_tokens,
+            "cachedInputTokens": self.cached_input_tokens,
+            "cacheWriteTokens": self.cache_write_tokens,
+            "outputTokens": self.output_tokens,
+            "reasoningTokens": self.reasoning_tokens,
+            "cacheMetricState": match self.cache_metric_state {
+                CacheMetricState::NotReported => "NOT_REPORTED",
+                CacheMetricState::Reported => "REPORTED",
+                CacheMetricState::Invalid => "INVALID",
+            },
+            "outputTokensReported": self.output_tokens_reported,
+            "reasoningTokensReported": self.reasoning_tokens_reported,
+            "cacheWriteTokensReported": self.cache_write_tokens_reported,
+        })
+    }
+}
+
+pub fn project_usage_json(source: &str) -> Result<String, &'static str> {
+    let source: Value = serde_json::from_str(source).map_err(|_| "MODEL_USAGE_INVALID_JSON")?;
+    Ok(json!({"usage": parse_usage(&source).map(|usage| usage.snapshot())}).to_string())
+}
+
+const COUNTS: &[&str] = &[
+    "prompt_tokens",
+    "input_tokens",
+    "completion_tokens",
+    "output_tokens",
+    "prompt_cache_hit_tokens",
+    "prompt_cache_miss_tokens",
+    "cached_tokens",
+];
+const DETAILS: &[&str] = &[
+    "prompt_tokens_details",
+    "input_tokens_details",
+    "completion_tokens_details",
+    "output_tokens_details",
+];
+
+/// 单个请求的累计快照合并；不是求和，也不创建持久化事实或跨请求状态。
+/// 非空坏值必须覆盖旧快照，否则旧命中数会冒充新上报；缺失/null 则不撤销已有上报。
+pub fn merge_usage(previous: &Value, update: &Value) -> Value {
+    let mut merged = previous.as_object().cloned().unwrap_or_default();
+    for &key in COUNTS {
+        if present(update, key) {
+            merged.insert(key.into(), update[key].clone());
+        }
+    }
+    for &key in DETAILS {
+        if !present(update, key) {
+            continue;
+        }
+        let incoming = &update[key];
+        if incoming.is_object() {
+            let mut details = merged
+                .get(key)
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            for metric in ["cached_tokens", "cache_write_tokens", "reasoning_tokens"] {
+                if present(incoming, metric) {
+                    details.insert(metric.into(), incoming[metric].clone());
+                }
+            }
+            merged.insert(key.into(), Value::Object(details));
+        } else {
+            merged.insert(key.into(), incoming.clone());
+        }
+    }
+    Value::Object(merged)
+}
+
+/// 宿主持有返回的 snapshot，下次调用显式传入；没有第二份隐藏的 Rust 累计器。
+pub fn observe_usage_json(previous: &str, update: &str) -> Result<String, &'static str> {
+    let previous: Value = serde_json::from_str(previous).map_err(|_| "MODEL_USAGE_INVALID_JSON")?;
+    let update: Value = serde_json::from_str(update).map_err(|_| "MODEL_USAGE_INVALID_JSON")?;
+    if !previous.is_object() || !update.is_object() {
+        return Err("MODEL_USAGE_INVALID_SNAPSHOT");
+    }
+    let snapshot = merge_usage(&previous, &update);
+    Ok(json!({
+        "snapshot": snapshot.to_string(),
+        "usage": parse_usage(&snapshot).map(|usage| usage.snapshot()),
+    })
+    .to_string())
+}
+
 fn present(value: &Value, key: &str) -> bool {
     value.get(key).is_some_and(|value| !value.is_null())
+}
+
+fn malformed_details(value: &Value, key: &str) -> bool {
+    present(value, key) && !value[key].is_object()
 }
 
 /// 与 ProviderUsageNumbers 的 BigDecimal.intValueExact 一致：接受整值小数和指数，
@@ -167,8 +262,10 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
     };
     let bounded_cached = cached.unwrap_or(0).min(total);
     let bounded_write = write.unwrap_or(0).min(total - bounded_cached);
-    let cache_metric_state = if (present(usage, "prompt_cache_miss_tokens")
-        && hit.zip(miss).map(|(h, m)| h as u64 + m as u64) != Some(total as u64))
+    let cache_metric_state = if malformed_details(usage, "input_tokens_details")
+        || malformed_details(usage, "prompt_tokens_details")
+        || (present(usage, "prompt_cache_miss_tokens")
+            && hit.zip(miss).map(|(h, m)| h as u64 + m as u64) != Some(total as u64))
         || cached.is_none()
         || cached.is_some_and(|v| v > total)
         || write.is_none()
@@ -193,7 +290,11 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
     } else {
         usage.get(alternate_output).unwrap_or(&Value::Null)
     };
-    let reasoning = count(output_details, "reasoning_tokens").filter(|v| *v <= output_tokens);
+    let reasoning = count(output_details, "reasoning_tokens").filter(|v| {
+        *v <= output_tokens
+            && !malformed_details(usage, "output_tokens_details")
+            && !malformed_details(usage, "completion_tokens_details")
+    });
     Some(UsageCounts {
         total_input_tokens: total,
         actual_input_tokens: total - bounded_cached - bounded_write,
@@ -212,6 +313,55 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn shared_usage_fixtures_match_standalone_and_cumulative_projections() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../tools/cross_platform/test/usage_parity.json"
+        ))
+        .unwrap();
+        for case in fixture["cases"].as_array().unwrap() {
+            let projected: Value =
+                serde_json::from_str(&project_usage_json(&case["usage"].to_string()).unwrap())
+                    .unwrap();
+            assert_eq!(projected["usage"], case["expected"], "{}", case["name"]);
+        }
+        for sequence in fixture["sequences"].as_array().unwrap() {
+            let mut snapshot = "{}".to_owned();
+            for (index, update) in sequence["updates"].as_array().unwrap().iter().enumerate() {
+                let result: Value = serde_json::from_str(
+                    &observe_usage_json(&snapshot, &update.to_string()).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(
+                    result["usage"], sequence["expected"][index],
+                    "{} step {index}",
+                    sequence["name"]
+                );
+                snapshot = result["snapshot"].as_str().unwrap().to_owned();
+            }
+        }
+    }
+
+    #[test]
+    fn cumulative_observation_is_pure_bounded_to_protocol_fields_and_rejects_bad_snapshots() {
+        let previous = json!({"input_tokens":100,"input_tokens_details":{"cached_tokens":80}});
+        let original = previous.clone();
+        let update = json!({"input_tokens_details":{"cached_tokens":null,"ignored":"private"},"unknown":"private"});
+        assert_eq!(merge_usage(&previous, &update), original);
+        assert_eq!(previous, original);
+        for (previous, update, code) in [
+            ("[]", "{}", "MODEL_USAGE_INVALID_SNAPSHOT"),
+            ("{}", "null", "MODEL_USAGE_INVALID_SNAPSHOT"),
+            ("{", "{}", "MODEL_USAGE_INVALID_JSON"),
+        ] {
+            assert_eq!(observe_usage_json(previous, update).unwrap_err(), code);
+        }
+        assert_eq!(
+            project_usage_json("{secret").unwrap_err(),
+            "MODEL_USAGE_INVALID_JSON"
+        );
+    }
 
     #[test]
     fn empty_primary_details_does_not_hide_reported_read_and_write() {
