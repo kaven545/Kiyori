@@ -792,115 +792,112 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
     @Test
     fun http502BeforeResponseCreated_postsOnceAndPersistsSubmissionUnknown() = runTest {
         Mockito.mockStatic(AppLogger::class.java).use {
-            Mockito.mockConstruction(JSONArray::class.java) { jsonArray, _ ->
-                whenever(jsonArray.toString()).thenReturn("[]")
-            }.use {
-                LocalHttpResponseServer(
-                    statusCode = 502,
-                    responseBody = """{"error":{"message":"Upstream request failed","type":"upstream_error"}}""",
-                ).use { server ->
-                    val repository = mock<ProviderExecutionRepository>()
-                    val persistence =
-                        RepositoryOpenAIResponsesExecutionPersistence(repository)
-                    val context = createContext()
-                    val requestContext =
-                        ProviderRequestContext(
-                            localExecutionId = "local-502",
-                            chatId = "chat-502",
-                            messageTimestamp = 1L,
-                            variantIndex = 0,
-                            hopOrdinal = 0,
-                        )
-                    val provider =
-                        FaultInjectionResponsesProvider(
-                            endpoint = server.responsesEndpoint,
-                            persistence = persistence,
-                        )
-
-                    val failure =
-                        runCatching {
-                            provider.sendMessage(
-                                context = context,
-                                chatHistory =
-                                    listOf(
-                                        PromptTurn(
-                                            kind = PromptTurnKind.USER,
-                                            content = "trigger local 502",
-                                        )
-                                    ),
-                                modelParameters = emptyList(),
-                                enableThinking = true,
-                                stream = true,
-                                availableTools = null,
-                                preserveThinkInHistory = false,
-                                providerRequestContext = requestContext,
-                                onTokensUpdated = { _, _, _ -> },
-                                onNonFatalError = {},
-                                enableRetry = true,
-                            ).collect { error("HTTP 502 must not emit a visible chunk") }
-                        }.exceptionOrNull()
-
-                    server.assertHealthy()
-                    assertTrue(
-                        "Unexpected failure=${failure?.javaClass?.name}: ${failure?.message}; " +
-                            "cause=${failure?.cause?.javaClass?.name}: ${failure?.cause?.message}; " +
-                            "requests=${server.requests}",
-                        failure is OpenAIResponsesSubmissionUnknownException,
+            // 使用真实 JSON；构造器级全局 mock 会破坏共享 profile 的数组解码。
+            LocalHttpResponseServer(
+                statusCode = 502,
+                responseBody = """{"error":{"message":"Upstream request failed","type":"upstream_error"}}""",
+            ).use { server ->
+                val repository = mock<ProviderExecutionRepository>()
+                val persistence =
+                    RepositoryOpenAIResponsesExecutionPersistence(repository)
+                val context = createContext()
+                val requestContext =
+                    ProviderRequestContext(
+                        localExecutionId = "local-502",
+                        chatId = "chat-502",
+                        messageTimestamp = 1L,
+                        variantIndex = 0,
+                        hopOrdinal = 0,
                     )
-                    assertEquals(
-                        "local-502",
-                        (failure as OpenAIResponsesSubmissionUnknownException).localExecutionId,
-                    )
-                    assertTrue(failure.message?.contains("502") == true)
-                    assertTrue(
-                        "Expected HTTP status in cause=${failure.cause?.message}",
-                        failure.cause?.message?.contains("502") == true,
-                    )
-                    assertEquals(
-                        "LLM_TRANSPORT_HTTP_STATUS_502",
-                        failure.transportDiagnostics
-                            ?.diagnosticCode,
-                    )
-                    assertEquals(listOf("POST /v1/responses"), server.requests.toList())
-                    assertEquals(
-                        listOf("POST /v1/responses HTTP/1.1"),
-                        server.requestLines.toList(),
+                val provider =
+                    FaultInjectionResponsesProvider(
+                        endpoint = server.responsesEndpoint,
+                        persistence = persistence,
                     )
 
-                    val executionCaptor = argumentCaptor<ProviderExecutionEntity>()
-                    val messageStateCaptor = argumentCaptor<MessageProviderStateEntity>()
-                    verify(repository).createExecution(
-                        executionCaptor.capture(),
-                        messageStateCaptor.capture(),
-                    )
-                    val createdExecution = executionCaptor.firstValue
-                    assertEquals(ProviderExecutionStatus.SUBMITTING.name, createdExecution.status)
-                    assertEquals("local-502", createdExecution.localExecutionId)
-                    val createdMessageState = messageStateCaptor.firstValue
-                    assertEquals(
-                        ProviderExecutionStatus.SUBMITTING.name,
-                        createdMessageState.status,
-                    )
-                    assertEquals(null, createdMessageState.remoteResponseId)
-                    assertEquals(
-                        ProviderExecutionEntity.NO_APPLIED_SEQUENCE,
-                        createdMessageState.lastAppliedSequence,
-                    )
+                val failure =
+                    runCatching {
+                        provider.sendMessage(
+                            context = context,
+                            chatHistory =
+                                listOf(
+                                    PromptTurn(
+                                        kind = PromptTurnKind.USER,
+                                        content = "trigger local 502",
+                                    )
+                                ),
+                            modelParameters = emptyList(),
+                            enableThinking = true,
+                            stream = true,
+                            availableTools = null,
+                            preserveThinkInHistory = false,
+                            providerRequestContext = requestContext,
+                            onTokensUpdated = { _, _, _ -> },
+                            onNonFatalError = {},
+                            enableRetry = true,
+                        ).collect { error("HTTP 502 must not emit a visible chunk") }
+                    }.exceptionOrNull()
 
-                    val errorCodeCaptor = argumentCaptor<String>()
-                    val errorMessageCaptor = argumentCaptor<String>()
-                    verify(repository).updateStatus(
-                        localExecutionId = eq("local-502"),
-                        status = eq(ProviderExecutionStatus.SUBMISSION_UNKNOWN),
-                        lastErrorCode = errorCodeCaptor.capture(),
-                        lastErrorMessage = errorMessageCaptor.capture(),
-                        completedAt = isNull(),
-                        updatedAt = any(),
-                    )
-                    assertEquals("HTTP_502_SUBMISSION_UNKNOWN", errorCodeCaptor.firstValue)
-                    assertTrue(errorMessageCaptor.firstValue.contains("502"))
-                    verifyNoMoreInteractions(repository)
-                }
+                server.assertHealthy()
+                assertTrue(
+                    "Unexpected failure=${failure?.javaClass?.name}: ${failure?.message}; " +
+                        "cause=${failure?.cause?.javaClass?.name}: ${failure?.cause?.message}; " +
+                        "requests=${server.requests}",
+                    failure is OpenAIResponsesSubmissionUnknownException,
+                )
+                assertEquals(
+                    "local-502",
+                    (failure as OpenAIResponsesSubmissionUnknownException).localExecutionId,
+                )
+                assertTrue(failure.message?.contains("502") == true)
+                assertTrue(
+                    "Expected HTTP status in cause=${failure.cause?.message}",
+                    failure.cause?.message?.contains("502") == true,
+                )
+                assertEquals(
+                    "LLM_TRANSPORT_HTTP_STATUS_502",
+                    failure.transportDiagnostics
+                        ?.diagnosticCode,
+                )
+                assertEquals(listOf("POST /v1/responses"), server.requests.toList())
+                assertEquals(
+                    listOf("POST /v1/responses HTTP/1.1"),
+                    server.requestLines.toList(),
+                )
+
+                val executionCaptor = argumentCaptor<ProviderExecutionEntity>()
+                val messageStateCaptor = argumentCaptor<MessageProviderStateEntity>()
+                verify(repository).createExecution(
+                    executionCaptor.capture(),
+                    messageStateCaptor.capture(),
+                )
+                val createdExecution = executionCaptor.firstValue
+                assertEquals(ProviderExecutionStatus.SUBMITTING.name, createdExecution.status)
+                assertEquals("local-502", createdExecution.localExecutionId)
+                val createdMessageState = messageStateCaptor.firstValue
+                assertEquals(
+                    ProviderExecutionStatus.SUBMITTING.name,
+                    createdMessageState.status,
+                )
+                assertEquals(null, createdMessageState.remoteResponseId)
+                assertEquals(
+                    ProviderExecutionEntity.NO_APPLIED_SEQUENCE,
+                    createdMessageState.lastAppliedSequence,
+                )
+
+                val errorCodeCaptor = argumentCaptor<String>()
+                val errorMessageCaptor = argumentCaptor<String>()
+                verify(repository).updateStatus(
+                    localExecutionId = eq("local-502"),
+                    status = eq(ProviderExecutionStatus.SUBMISSION_UNKNOWN),
+                    lastErrorCode = errorCodeCaptor.capture(),
+                    lastErrorMessage = errorMessageCaptor.capture(),
+                    completedAt = isNull(),
+                    updatedAt = any(),
+                )
+                assertEquals("HTTP_502_SUBMISSION_UNKNOWN", errorCodeCaptor.firstValue)
+                assertTrue(errorMessageCaptor.firstValue.contains("502"))
+                verifyNoMoreInteractions(repository)
             }
         }
     }

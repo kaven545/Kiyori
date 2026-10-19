@@ -9,12 +9,185 @@
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-19 生产统一编译与能力规则收敛](#2026-10-19-生产统一编译与能力规则收敛)
+- [2026-10-19 Rust 严格质量收口](#2026-10-19-rust-严格质量收口)
+- [2026-10-19 Flutter Responses 请求端口](#2026-10-19-flutter-responses-请求端口)
+- [2026-10-19 Flutter 模型流端口](#2026-10-19-flutter-模型流端口)
+- [2026-10-19 Flutter Responses 投影端口](#2026-10-19-flutter-responses-投影端口)
+- [2026-10-19 Flutter Responses 工具投影端口](#2026-10-19-flutter-responses-工具投影端口)
 - [R3 Rust AI 流式协议基础增量](#r3-rust-ai-流式协议基础增量)
 - [2026-10-18 工具调用协调器与取消回执](#2026-10-18-工具调用协调器与取消回执)
 - [下一步与恢复](#下一步与恢复)
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-10-19 生产统一编译与能力规则收敛
+
+本轮基线 `main / d67af2254f3618e0091398d1b4b0b5cff0533726`，接手的 18 个已修改文件与
+5 个新 Dart 文件全部保留并复核。用户本轮要求继续实质重构、完成验证并全部提交推送；本节
+记录当前实现，不用下方历史探针或旧 APK 证明本轮最终交付。
+
+- Android 实际 `OpenAIResponsesProvider.createRequestBody` 经同一个生产装配入口
+  `createRequestJson` 构建原始参数、历史和工具 schema，通过新 JNI `compileModelRequest`
+  一次调用 Rust `assistant::request_compiler`。旧分段 Kotlin feature/prefix 生产分支退出；
+  feature-only 兼容入口也改为同一 Rust `responses_features`，不会保留两套供应商规则。
+- Android `ModelCapabilityResolver` 的 Responses 分支经 `resolveModelProfile` 读取 Rust
+  profile；配置、UI 和恢复能力与编译规则共用来源，Chat 分支保持原策略。协议合同与供应商身份
+  分开传递，明确的 DeepSeek 身份不能误当 Responses protocol，generic 也不能取得官方权限。
+- 修复 Rust 缺少 `gpt-6.1-sol` 精确/日期匹配造成与 Android 不一致的问题，同时接入必须思考、
+  五档映射、采样限制、官方 TTL/prefix；preview/年份别名不自动升级。共享夹具扩展到
+  50 个 profile、14 个完整 pipeline、31 个历史转换用例，三个消费者读取同一份 golden。
+- 修复 `max_tokens` 与 `max_output_tokens` 共存时旧字段残留，以及宿主提前映射使参数排列顺序
+  覆盖显式现代额度的问题。新字段始终优先、旧字段始终移除；真实 final provider 的两个顺序
+  都已回归，额外用例验证路由 DeepSeek 身份与 generic Responses 合同分离。
+- 统一编译连续转移同一 JSON value 的所有权，不再对完整历史反复序列化/解析；缓存只提取连续
+  system/developer anchor 的 canonical 输入，不克隆动态图片/工具历史。覆盖用户历史无 anchor
+  仍有空 anchor 分组、空历史无自动键，以及 1 MiB 动态正文保留且不改变键的回归。
+- JNI 配置严格限长/类型校验，不接受缺字段默认值，继续捕获 panic、严格 modified UTF-8、
+  Unicode/NUL、孤立代理项拒绝和显式错误传播。APK 正式审计同步要求三个新增 JNI 导出。
+- `vswhere` 使用其正式支持的 `-utf8` 输出，检查工具保持严格 UTF-8 解码，移除既有
+  `errors="replace"` 路径，避免以替换字符掩盖本机路径损坏。
+
+本轮验证：
+
+- Rust workspace 108 项通过（core 83、FFI 8、runtime JNI 1、search 16），严格 Clippy 通过；
+  日志 `work/cross_platform/refactor_audit_rust_20261019.log` 与
+  `work/cross_platform/refactor_audit_clippy_20261019.log`。FRB 生成成功后重新格式化。
+- 真实宿主 JVM 使用 `-Xcheck:jni` 验证统一编译、profile、feature、Unicode/NUL、限长、
+  失败后复用、工具发现/缓存/提交生命周期，执行成功。
+- Android 13 类定向测试最终 `BUILD SUCCESSFUL in 1m 8s`，97 项记录中 96 通过、0 失败/错误、
+  1 项 `ProviderLiveUsageMatrixTest` 因没有明确真实凭据跳过，不算现场通过。包含实际 final
+  provider 装配、模型档位/协议路由、23 项传输故障注入和 6 项真实 HTTP/Room/工具集成。
+  日志 `work/cross_platform/refactor_audit_jvm_verified_20261019.log`，原 XML 位于标准 test-results。
+- 扩大验证首次暴露 502 故障测试全局 mock `JSONArray` 构造器破坏真实 profile 数组解析；
+  已移除该 mock 并保留所有单 POST、502 与 unknown 断言。Windows 首次因旧 29 用例数量
+  断言失败，已同步为 31，不改 golden 通过条件；失败报告保留供追溯。
+- `flutter analyze --no-pub apps/kiyori packages/kiyori_app packages/kiyori_bridge` 无问题；
+  7 个相关 Dart 文件格式检查无改动；Python APK 审计/工具链 12 项测试通过。
+- Windows 真 Flutter engine 报告 `work/cross_platform/windows_refactor_verified_20261019.json`
+  全字段通过，覆盖请求端口、流/正文/工具投影、搜索/取消、记忆/工具 DTO 与持久提交故障。
+  随后普通 Windows Debug runner 已重新构建，探针入口未残留。
+
+最终串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过，1m 29s，
+240 项任务（27 executed、213 up-to-date）。实际标准 APK 为
+`build/android/app/outputs/apk/debug/app-debug.apk`，594833057 字节，SHA-256
+`1ab07fb781d61a41cbe6fab4a16c82ed20c88fe266bf361df2dcc207647c43a6`。
+`build-info.json`、校验旁车与实际字节一致；记录为基线 HEAD 的 dirty 工作树构建，不伪称提交后重建。
+正式 `audit_android.py` 通过：`com.kiyori / 0.1.0 / 1`、native 模式、单 launcher、71 个 ARM64
+库、三个新 JNI 导出、唯一 C++ runtime/符号闭合、ZIP/ELF 16 KiB、V2 签名与两份预置辅助 APK。
+本机 Debug 明确复用配置的 Kiyori signingConfig，可信主证书由配置 keystore 公共证书独立导出，
+SHA-256 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e`；
+辅助 APK 的原 Debug 证书仍独立核验，不把二者混同。报告为
+`work/cross_platform/refactor_audit_apk_20261019.json`，构建日志为
+`work/cross_platform/refactor_audit_debug_20261019.log`。
+
+文档 576 文件、0 问题，正式准备 PASS；候选文件审查排除凭据、构建产物与 work 检查点。
+主 Flutter 产品仍是 foundation 页面；
+HTTP/Room/权限事实 owner、旧数据覆盖升级、真实供应商/设备和其它平台现场继续
+`verification_pending`，不以纯编译/DTO 或本地集成声称 R3/R4 整体完成。
+
+## 2026-10-19 Rust 严格质量收口
+
+本轮只处理共享 Rust 核心的静态质量门槛和等价结构整理，不改变 Android 网络、Room、审计、权限或工具 handler 的所有权。`request_compiler`、`responses`、`responses_request` 与 `responses_tools` 清除了严格 Clippy 的 9 个既有诊断；搜索测试夹具改用固定数组分块 API。没有新增依赖、schema 或 fallback。
+
+- `cargo fmt --all --check` 通过。
+- `cargo clippy --locked --workspace --all-targets -- -D warnings` 通过。
+- `cargo test --locked --workspace` 通过 105 项（core 80、FFI 8、runtime JNI 1、search 16）。
+- 新增 `kiyori_ffi::coordinate_tool_invocation`，并以 `ToolInvocationPort`、`ToolInvocationRequest`、
+  `ToolInvocationReceipt`、`ToolInvocationAction` 组成类型化 Flutter 适配层；端口只负责 DTO 序列化、
+  FRB 调用和严格回执解析，动作通过 enum/便捷方法固定 wire 合同，不持有第二份状态，也不接管权限 UI、
+  Room 或真实 handler。FRB 绑定已重新生成，`dart analyze` 无问题。
+- Windows 真实 Flutter engine `core_probe` 已通过该类型化端口走完
+  `register → approve → claim → complete → reuse`，并验证协议版本拒绝、local execution identity、
+  operation identity 和 attempt 递增；报告 `work/cross_platform/windows_core_probe_tool_coordination_typed_actions_20261019.json`
+  通过，`toolCoordinationPassed:true`，探针后已恢复普通 runner。
+- Android 定向 `:app:testDebugUnitTest` 通过：`RustResponsesRoomToolIntegrationTest`、`OpenAIResponsesSubmissionFaultInjectionTest`、`ResponsesCompilerSharedParityTest`、`ProviderExecutionSequenceTest`、`AppDatabaseToolCoordinatorMigrationTest`；这些测试仍验证原 Kotlin/Room 唯一 owner 的接线，而不是把 Flutter 探针当作 Android 业务执行。
+- 精确 JDK 27 的真实 JVM JNI `-Xcheck:jni` 回归通过，覆盖 Unicode/NUL、孤立 UTF-16 代理项、长度、HTTP 分类、工具发现、缓存键和提交句柄生命周期。
+
+串行 Debug 构建已成功；实际 APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，
+594833057 字节，SHA-256 `84b53f4c78c76aea17b8e1524c1a2247c6e769fe5431c237bbd84dbaffbb8fc6`。
+旁车 `build-info.json` 与 `.apk.sha256` 已刷新并与实际文件一致；正式 APK 审计和正式准备检查均通过。
+这些证据仍不替代真实 Android 权限 UI、Keystore、进程终止重启、覆盖升级、真实供应商现场和远端 CI；这些边界保持 `verification_pending`。
+
+## 2026-10-19 Flutter Responses 请求端口
+
+新增 `packages/kiyori_bridge/lib/src/responses_request.dart`，提供
+`ResponsesRequestIntent`、`ResponsesRequestCapabilities`、`ResponsesRequestPlan` 和
+`ResponsesRequestPort`。Flutter 侧只提交已由宿主准备的 JSON 与编译意图，Rust 继续拥有 provider
+profile、thinking 映射、prompt cache、tool discovery 和 Responses wire 编译规则；API key、HTTP、
+Room、会话状态与真实模型执行不进入端口。生成的 FRB 类型仍从顶层导出，领域 DTO 使用独立命名避免
+破坏已有消费者。
+
+`core_probe.dart` 的 profile/pipeline parity fixture 已改用该端口，并新增协议版本拒绝检查。
+真实 Windows engine 报告 `work/cross_platform/windows_core_probe_r3_request_port_20261019.json`
+验证 `responsesRequestPortPassed:true`；Android Debug 构建和静态 APK 审计继续通过。
+该切片只证明 Flutter→FRB→Rust 请求编译闭环，不代表 Android 真实 provider、Room 提交、权限 UI 或
+旧数据恢复已由 Flutter 接管。
+
+## 2026-10-19 Flutter 模型流端口
+
+新增 `packages/kiyori_bridge/lib/src/model_event_stream.dart`，提供
+`ModelEventStreamPort`、`ModelEventValue` 与 `ModelEventBatchValue`。端口只持有一个 Rust
+`ModelEventStreamDecoder` 的生命周期，按 `feed(List<int>)`、`finish()`、`dispose()` 进行有界的
+SSE/UTF-8 解析；不持有 HTTP 流、请求取消、provider 状态、Room、工具账本或模型会话事实。Flutter
+只接收严格转换后的事件 DTO，Rust 继续拥有 framing、BOM、跨块 UTF-8、event/id/retry、空 data、
+`[DONE]` 与失败后不可复用规则。
+
+`core_probe.dart` 已通过真实 Windows Flutter engine 验证模型流端口的 `id`、`event`、中文 UTF-8、
+空 retry 以及 `finish()`；报告 `work/cross_platform/windows_core_probe_r3_stream_port_20261019.json`
+中 `modelStreamPassed:true` 与 `modelStreamPortPassed:true`。探针完成后普通 Windows runner 已恢复。
+同一 probe 还保持 `responsesRequestPortPassed:true`、`sharedSearchPassed:true`、
+`searchCancellationPassed:true`、`toolCoordinationPassed:true`、`memoryPassed:true` 和
+`responsesCommitPassed:true`，没有新增网络或设备副作用。
+
+本轮重新执行串行 Android Debug 构建：
+`./gradlew.bat :app:assembleDebug --no-daemon --console=plain`，`BUILD SUCCESSFUL`，
+240 个 actionable tasks（20 executed、220 up-to-date）。实际 APK 为
+`build/android/app/outputs/apk/debug/app-debug.apk`，594833057 字节，SHA-256
+`84b53f4c78c76aea17b8e1524c1a2247c6e769fe5431c237bbd84dbaffbb8fc6`，身份
+`com.kiyori / 0.1.0 / 1`，模式 `native`。最新静态报告为
+`work/cross_platform/android_native_audit_r3_stream_port_20261019.json`：71 个 ARM64 native
+库、ELF/ZIP 16 KB、唯一 C++ runtime、动态符号闭合、`libkiyori_search_jni.so`、
+`libkiyori_runtime_jni.so`、memory JNI、V2 签名与证书指纹均通过；`deviceVerified:false`。
+
+这一步完成 Flutter→FRB→Rust 的模型事件解析端口闭环，但不代表 Android 真实 provider、权限 UI、
+Room 事务、工具 handler、kill/relaunch、覆盖升级、真实设备、远端 CI 或 R3 全链路现场验收完成。
+R4 仍不接管 ObjectBox、`MemoryRepository`、嵌入网络、跨空间权限或记忆 UI；这些边界继续标记
+`verification_pending`。
+
+## 2026-10-19 Flutter Responses 投影端口
+
+新增 `packages/kiyori_bridge/lib/src/responses_stream.dart`，提供
+`ResponsesStreamPort`、`ResponsesToolStreamPort`、`ResponsesUpdateValue`、`ResponsesUsageValue`
+与 `ResponsesToolCallValue`。这些 DTO 将生成 FRB 的响应更新、精确用量、缓存指标状态和工具候选
+转换为独立 Flutter 领域值；端口只拥有单个 Rust Responses decoder 的生命周期，仍不拥有 HTTP、
+请求取消、provider 会话、Room、权限或 handler。完成的工具调用仍只是宿主授权/账本前的候选。
+
+`core_probe.dart` 通过真实 Windows Flutter engine 对正文、reasoning、UTF-16 安全的整数序号、
+缓存用量和完成工具列表执行 typed projection，并严格拒绝任何字段漂移。报告
+`work/cross_platform/windows_core_probe_r3_responses_projection_port_20261019b.json` 首次运行时
+暴露验证脚本 expected 集合遗漏新字段；脚本已补齐严格 schema 后，以新报告
+`work/cross_platform/windows_core_probe_r3_responses_projection_port_20261019b.json` 重建并验证，
+其中 `responsesProjectionPortPassed:true`，其余既有探针字段全部为 true。验证后已重新构建普通
+Windows runner，避免探针入口残留。
+
+该切片只完成 Flutter→FRB→Rust 的响应投影适配，不改变现有 `decodeResponsesStream` 的兼容导出，
+也不表示 Android 真实 provider、Room 提交、工具权限/执行、设备或跨平台产品迁移已完成；相关现场
+与旧数据边界继续为 `verification_pending`。
+
+## 2026-10-19 Flutter Responses 工具投影端口
+
+`ResponsesToolStreamPort` 已接入同一真实 Responses 工具流夹具，验证生成 FRB 工具候选到
+`ResponsesToolCallValue` 的 typed projection：`outputIndex`、`callId`、`name`、原始 arguments
+JSON 和 Rust decoder 的明确收尾均保持一致。Windows 真实 engine 最终报告
+`work/cross_platform/windows_core_probe_r3_responses_tool_projection_port_20261019.json` 中
+`responsesToolProjectionPortPassed:true`，同时已有 `responsesToolGroupPassed:true`、
+`responsesProjectionPortPassed:true` 与搜索/取消/记忆/提交字段全部通过；探针后普通 runner 已恢复。
+
+工具 DTO 仍然只是宿主权限检查、operation identity 和唯一执行账本之前的候选，不允许 Flutter 或
+Rust 端口直接调用 handler。Android provider、Room、权限 UI、真实工具执行和设备/升级现场继续保持
+`verification_pending`。
 
 ## R3 Rust AI 流式协议基础增量
 

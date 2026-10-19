@@ -104,7 +104,6 @@
       "plain": false,
       "kotlin": true,
       "expected": {
-        "max_tokens": 9,
         "max_output_tokens": 10,
         "reasoning": {
           "effort": "low"
@@ -2661,6 +2660,28 @@
             "output": "{\"a\":{\"b\":2},\"z\":1}"
           }
         ]
+      }
+    },
+    {
+      "name": "explicit_output_limit_priority_29",
+      "plain": false,
+      "source": {
+        "max_tokens": 16,
+        "max_output_tokens": 32
+      },
+      "expected": {
+        "max_output_tokens": 32
+      }
+    },
+    {
+      "name": "explicit_output_limit_priority_30",
+      "plain": false,
+      "source": {
+        "max_output_tokens": 32,
+        "max_tokens": 16
+      },
+      "expected": {
+        "max_output_tokens": 32
       }
     }
   ],

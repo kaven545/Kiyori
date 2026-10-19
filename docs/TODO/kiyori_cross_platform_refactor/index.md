@@ -140,6 +140,31 @@ workspace、共享 crates/packages 与原生适配改动，一并验证后提交
 
 ## 阶段与进入条件
 
+### 2026-10-19 深度审计与生产编译链收敛
+
+- 基线：`main / d67af2254f3618e0091398d1b4b0b5cff0533726`；接手时 18 个已跟踪文件修改及
+  5 个新 Dart 端口全部保留并纳入复核。当前用户授权继续重构和最后全部提交推送；旧阶段的
+  “不提交推送”和限定收尾范围仅描述历史。本任务不部署、不操作设备、不改只读参考仓。
+- 事实：Flutter 产品入口仍为 `KiyoriFoundationApp`，现有 typed ports/engine probes 并非
+  完整业务迁移。Android Responses 仍分段运行 Kotlin feature/prefix 和 Rust 历史/工具/缓存；
+  Rust resolver 未包含 Kotlin 已支持的 `gpt-6.1-sol`，统一编译器与生产能力存在漂移。
+- 阶段一（审计完成）：保留并复核既有差异与关键调用链，发现 Sol 6.1 能力漂移、双额度参数
+  和按参数顺序覆盖显式额度；新增共享回归，未发现可据此宣布整个 UI/领域已迁移的证据。
+- 阶段二（实现完成）：Android 实际 Responses 请求一次性交给 Rust 统一编译，Responses 能力
+  解析也委托同一 resolver；保留宿主历史装配、工具 schema、配置、HTTP、Room 和权限 owner，
+  退出失效的 Kotlin feature/prefix 生产分支；Chat 请求保持兼容。统一编译不再反复编解码整段历史。
+- 阶段三（本地通过）：Rust fmt/严格 Clippy/workspace 108 项、共享 Kotlin parity/生产请求、
+  真实 JNI、13 类 Android 定向回归（96 通过，1 项真实供应商凭据测试跳过），Flutter analyzer/
+  真实 Windows engine 全字段通过且普通 runner 已恢复；详细证据见 R3 本轮收敛记录。
+- 阶段四（构建审计通过、提交交付中）：串行标准 Debug 1m 29s / 240 项任务通过，实际
+  APK/旁车/签名/native 审计通过，文档 576 文件零问题、正式准备 PASS。精确 43 文件审查
+  排除凭据/产物/检查点；接下来提交 main、候选克隆验证并推送，读回远端 ref。外部现场继续单列。
+- 风险与回滚：统一编译前必须证明模型 profile、用户参数、工具历史、缓存键及 thinking 意图
+  一致；失败显式阻止发送，不保留备用编译器。回滚采用本次差异的修复提交，不覆盖既有工作。
+  数据 schema、安装身份与签名策略不变；R4 完整领域、主 UI 和其余平台继续按下表逐项推进。
+- 恢复：正式 Goal 与私有日记保存基线、决策、文件、命令和下一步；上下文压缩后先读取本节、
+  最新 checkpoint 和实时 Git 状态，不以历史构建或日记中的授权代替当前事实。
+
 ### 2026-10-18 Rust 工具协调与 R3 可靠性续接
 
 - 目标与范围：保留 `main / a75ebf2cc604f3e178296f1986718dd70076579c` 的全部已有改动，先审计 R3 提交、恢复、取消和 unknown，再实现共享 Rust 工具协调规则和 Android 薄适配；不迁移 UI、真实 handler、权限系统、Keystore 或 Room writer，不提交、不推送、不操作设备。
@@ -148,6 +173,34 @@ workspace、共享 crates/packages 与原生适配改动，一并验证后提交
 - R3 根因修复：原取消接口仅检查 HTTP 2xx；现在共享核心核对匹配 response 的 `cancelled` 回执，受理或未终结响应保留 `CANCELLING`。工具结果提交失败保留 `UNKNOWN` 与 operationId，完成通知在 Room 成功后发布。
 - 数据与回滚：原 `tool_invocation_ledger` schema 25→26 仅加协调元数据；旧 `RUNNING` 转 `UNKNOWN`，其余主键和结果保留。元数据在原事务内惰性补齐；不新增数据库、账本或执行 owner。安装前仍需原备份；回滚采用后续修复及兼容迁移，不能将旧版本程序直接打开 schema 26 当作已支持路径。
 - 验收与当前状态：`verification_pending`。Rust workspace 最终 99 项、Android/JNI/Room 定向 76 项、APK 审计工具 7 项通过；JNI 严格 Clippy 通过，core 严格 Clippy 被 9 处既有 lint 阻止，未扩大修改范围。最终 Debug APK 与完整静态审计通过，扩展矩阵、摘要、DeepSeek 实测差异和完整结果见 [R3 证据](03_r3_evidence.md#2026-10-18-工具调用协调器与取消回执)。Android 权限 UI、Keystore、实际进程终止重启、覆盖升级、真实模型在 Android 的整链与远端 CI 单列待验收。
+
+### 2026-10-19 Rust 严格质量收口
+
+- 目标与范围：在不改变请求、Responses 流、工具组或唯一 Room/权限 owner 语义的前提下，清除 Rust workspace 严格 Clippy 的剩余既有诊断；同时复核 Android R3 的 Room 提交屏障与 JNI 主机 ABI。
+- 实现：`request_compiler`、`responses`、`responses_request` 和 `responses_tools` 仅做等价 Rust 2024 let-chain、`strip_prefix`、`derive(Default)` 与结构整理；搜索测试夹具使用固定数组分块 API，避免依赖已弃用的常量 `chunks_exact_mut` 建议。新增 `kiyori_ffi::coordinate_tool_invocation` 与重新生成的 FRB/Dart 绑定，Flutter 以 `ToolInvocationPort` 和 `ToolInvocationAction` 通过类型化方法复用同一无状态工具调用规则，仍不接管权限 UI、Room 或真实 handler。未新增依赖、未放宽 lint、未改变 schema 或运行时 owner。
+- 追加 `ResponsesRequestPort` 类型化 Flutter 编译端口，覆盖 provider contract、模型能力投影、deferred tool count、tool search 标记和协议版本拒绝；生成 FRB API 保持兼容导出，Rust 仍是请求规则唯一 owner。
+- 本地证据：`cargo fmt --all --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings` 通过；`cargo test --locked --workspace` 为 core 80、FFI 8、runtime JNI 1、search 16，共 105 项通过。Android 定向 `:app:testDebugUnitTest`（RustResponsesRoomToolIntegrationTest、OpenAIResponsesSubmissionFaultInjectionTest、ResponsesCompilerSharedParityTest、ProviderExecutionSequenceTest、AppDatabaseToolCoordinatorMigrationTest）成功；真实 JVM JNI `-Xcheck:jni` Unicode/NUL/孤立代理项/长度/HTTP/工具发现/缓存/提交句柄回归成功。
+- 当前状态：Rust 本地质量门槛、Flutter FRB 工具协调桥、串行 Debug APK 构建、旁车刷新、正式静态审计与正式准备检查均已完成；R3 真实 Android 权限 UI、Keystore、kill/relaunch、覆盖升级、真实供应商现场与远端 CI 仍为 `verification_pending`。下一步继续推进 R2/R3 的逐消费者接管与 R4 领域切片，保持原权限/Room/handler owner。
+
+### 2026-10-19 R4 记忆算法 Flutter 端口切片
+
+- 目标与范围：把现有 `kiyori_core::memory` 文档分块和图扩展算法接入 Flutter 类型化桥，闭合 UTF-16 偏移、64 位 ID、有限浮点和协议失败边界；不迁移 ObjectBox、MemoryRepository、嵌入、空间权限或记忆 UI。
+- 实现：新增 `packages/kiyori_bridge/lib/src/memory.dart`，提供 `MemoryPort`、`MemoryDocumentPlan`、`MemoryGraphRequest`、`MemoryGraphProjection` 等 DTO。图请求使用手工 i64 JSON 编码保留大于 JavaScript 安全整数的 ID；端口只调用既有 `planMemoryDocument`/`projectMemoryGraph`，不缓存事实或建立第二数据源。
+- 本地证据：Windows 真实 Flutter engine 报告 `work/cross_platform/windows_core_probe_r4_memory_typed_20261019.json` 通过，`memoryPassed:true`，覆盖中文/emoji UTF-16 `[0,4)`、`9007199254740993` 图 ID、稳定 seed/boost/traversed 结果和协议版本拒绝；探针后恢复普通 runner。Flutter analyzer、文档检查和标准 Android Debug/APK 静态审计继续通过。
+- 当前状态：该切片完成本地算法/桥接闭环，但不代表 Android 记忆 UI、ObjectBox 写入、嵌入网络或跨空间授权已迁移；这些仍为 `verification_pending`。下一步继续按完整领域 owner 推进 R4，保持 `MemoryRepository` 为事实与索引唯一 owner。
+
+### 2026-10-19 Flutter Responses 投影端口
+
+- 目标与范围：将已有 Rust Responses 正文/reasoning/usage/tool candidate 投影通过 Flutter 类型化端口暴露；不改 Android HTTP、Room、权限、handler 或持久化事实 owner。
+- 实现：新增 `ResponsesStreamPort`、`ResponsesToolStreamPort` 及独立 DTO/枚举；生成 FRB 类型只在适配层内部使用，完成工具列表仍是候选，不授予执行权。`run_windows_probe.py` 的严格报告 schema 同步新增 `responsesProjectionPortPassed`。
+- 本地证据：`flutter analyze --no-pub apps/kiyori packages/kiyori_app packages/kiyori_bridge` 无问题；真实 Windows engine 报告 `work/cross_platform/windows_core_probe_r3_responses_projection_port_20261019b.json`（最终复核报告为带 `b` 后缀的新路径）所有字段通过，普通 runner 已恢复。
+- 当前状态：Flutter 投影端口本地闭环完成；Android 真实 provider/Room/权限/handler、真实设备、覆盖升级、远端 CI、R4 持久化与 UI 仍为 `verification_pending`。
+
+### 2026-10-19 Flutter Responses 工具投影端口
+
+- 实现：`ResponsesToolStreamPort` 将生成 FRB 的工具候选转换为独立 DTO，并在真实 engine probe 中校验稳定 `outputIndex`、`callId`、名称和参数；端口不授予执行权限。
+- 证据：`work/cross_platform/windows_core_probe_r3_responses_tool_projection_port_20261019.json` 的 `responsesToolProjectionPortPassed:true`；探针后普通 Windows runner 已恢复，Flutter analyzer 无问题。
+- 边界：工具候选仍需 Android 原权限 UI、operation identity、Room/CAS 账本和真实 handler；设备、升级和远端 CI 继续为 `verification_pending`。
 
 ### 2026-10-18 继续 Rust 运行时接入
 
@@ -172,9 +225,9 @@ workspace、共享 crates/packages 与原生适配改动，一并验证后提交
 | --- | --- | --- | --- |
 | R0 设计与环境 | 正式文档、toolchains、项目激活/预检；最新稳定组合 | 来源/版本/路径准确；原生基线、环境缺项与组合验证可复核 | `completed_local_scope` |
 | R1 基础链 | workspace、core/FFI、共享 Dart、Android module、Windows runner、构建入口 | 完整混合 APK，Windows 实际引擎/Rust 调用；Android 桥接现场单列 | `verification_pending_android`；本机构建/引擎通过 |
-| R2 原生能力探针 | 文件授权、共享 browser、可见 terminal、资源生命周期 | 人工与桥接/AI 操作同一真实实例；错误、取消、关闭与恢复 | `in_progress`；共享搜索、人工文本端口与平台测试通过，真实 AI 授权命令未接管 |
+| R2 原生能力探针 | 文件授权、共享 browser、可见 terminal、资源生命周期 | 人工与桥接/AI 操作同一真实实例；错误、取消、关闭与恢复 | `in_progress`；共享搜索（含 Flutter 类型化 `CodeSearchPort`）、文件/终端/浏览器端口与 Flutter/Rust 工具协调探针通过，真实 AI 授权命令与工作区接管未完成 |
 | R3 首条完整流程 | AI/模型/会话/审计、工具授权、资源与执行账本 | 对话→授权→真实工具→可观察产物；旧数据导入与 unknown 恢复 | `in_progress`；Android background HTTP→Rust→Room→原授权/工具账本本地集成通过，DeepSeek Responses 真实协议探针通过；Android 现场和旧数据验收仍 pending |
-| R4 逐领域接管 | 浏览器/下载、文件/终端、媒体/文档、知识、扩展、账号/自动化 | 每领域 parity、数据、性能、负路径和旧消费者接管 | `planned` |
+| R4 逐领域接管 | 浏览器/下载、文件/终端、媒体/文档、知识、扩展、账号/自动化 | 每领域 parity、数据、性能、负路径和旧消费者接管 | `in_progress`；记忆算法/Flutter typed port 已本地闭环，ObjectBox/UI/嵌入与其余领域仍 pending |
 | R5 Android 主入口 | Flutter runner 接管 Manifest/后台/分享/深链等，移除过渡宿主 | 完整覆盖升级、原生适配归位、失效实现无活动引用 | `planned` |
 | R6 其余平台 | Apple/Linux 当日稳定工具准备、实际平台适配与分发 | 对应原生构建/运行、平台能力与限制明确 | `planned` |
 

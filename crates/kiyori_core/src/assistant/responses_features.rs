@@ -3,6 +3,65 @@ use super::model_request::CompiledModelRequest;
 use super::responses_request::RequestCompileError;
 use serde_json::{Value, json};
 
+/// 旧宿主的 feature-only 入口复用同一规则；只接收已经编译的明确事实，不补模型能力。
+pub fn apply_json(source: &str) -> Result<String, RequestCompileError> {
+    use super::model_request::ReasoningEffort as E;
+    use RequestCompileError as Error;
+    if source.len() > 16 * 1024 * 1024 {
+        return Err(Error::Limit);
+    }
+    let mut value: Value = serde_json::from_str(source).map_err(|_| Error::InvalidField)?;
+    let flag = |key| {
+        value
+            .get(key)
+            .and_then(Value::as_bool)
+            .ok_or(Error::InvalidField)
+    };
+    let effort = match value.get("reasoningEffort") {
+        Some(Value::Null) => None,
+        Some(Value::String(effort)) => Some(match effort.as_str() {
+            "none" => E::None,
+            "low" => E::Low,
+            "medium" => E::Medium,
+            "high" => E::High,
+            "xhigh" => E::XHigh,
+            "max" => E::Max,
+            _ => return Err(Error::InvalidField),
+        }),
+        _ => return Err(Error::InvalidField),
+    };
+    let store = match value.get("store") {
+        Some(Value::Null) => None,
+        Some(Value::Bool(store)) => Some(*store),
+        _ => return Err(Error::InvalidField),
+    };
+    let compiled = CompiledModelRequest {
+        reasoning_effort: effort,
+        reasoning_summary_enabled: flag("reasoningSummaryEnabled")?,
+        encrypted_reasoning_enabled: flag("encryptedReasoningEnabled")?,
+        background: flag("background")?,
+        store,
+        // 本入口不处理工具/缓存分组，也不创建这些领域的配置默认值。
+        prompt_cache_namespace: None,
+        strict_tool_schemas: false,
+        tool_search_enabled: false,
+    };
+    let stream = flag("stream")?;
+    let official = flag("official")?;
+    let family = value
+        .get("modelFamily")
+        .and_then(Value::as_str)
+        .ok_or(Error::InvalidField)?;
+    let constrained = matches!(family, "gpt-6-astra" | "gpt-6.1-sol");
+    let request = value.get_mut("request").ok_or(Error::InvalidField)?;
+    apply(request, &compiled, stream, constrained, official)?;
+    let result = request.to_string();
+    if result.len() > 16 * 1024 * 1024 {
+        return Err(Error::Limit);
+    }
+    Ok(result)
+}
+
 pub fn apply(
     request: &mut Value,
     compiled: &CompiledModelRequest,

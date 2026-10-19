@@ -45,10 +45,50 @@ pub fn key(
     model: &str,
     tool_call: bool,
 ) -> Result<Option<String>, RequestCompileError> {
+    key_from_anchors(
+        &message_anchors(messages)?,
+        tools,
+        namespace,
+        model,
+        tool_call,
+    )
+}
+
+/// 保留“存在历史”与稳定前缀两个不同事实：纯 user 历史仍沿用既有空 anchor 分组。
+pub(super) struct MessageAnchors {
+    has_messages: bool,
+    canonical: String,
+}
+
+pub(super) fn message_anchors(messages: &[Value]) -> Result<MessageAnchors, RequestCompileError> {
+    let mut anchors = MessageAnchors {
+        has_messages: !messages.is_empty(),
+        canonical: String::new(),
+    };
+    for message in messages {
+        let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+        if !matches!(role, "system" | "developer") {
+            break;
+        }
+        anchors.canonical.push_str(&format!(
+            "|anchor={role}:{}",
+            canonical(message.get("content").unwrap_or(&Value::Null))?
+        ));
+    }
+    Ok(anchors)
+}
+
+pub(super) fn key_from_anchors(
+    anchors: &MessageAnchors,
+    tools: Option<&Value>,
+    namespace: &str,
+    model: &str,
+    tool_call: bool,
+) -> Result<Option<String>, RequestCompileError> {
     if namespace.trim().is_empty() || namespace.len() > 4096 || model.len() > 4096 {
         return Err(RequestCompileError::InvalidField);
     }
-    if messages.is_empty() && tools.is_none() {
+    if !anchors.has_messages && tools.is_none() {
         return Ok(None);
     }
     let mut digest_input =
@@ -57,16 +97,7 @@ pub fn key(
         digest_input.push_str("|tools=");
         digest_input.push_str(&canonical(tools)?);
     }
-    for message in messages {
-        let role = message.get("role").and_then(Value::as_str).unwrap_or("");
-        if !matches!(role, "system" | "developer") {
-            break;
-        }
-        digest_input.push_str(&format!(
-            "|anchor={role}:{}",
-            canonical(message.get("content").unwrap_or(&Value::Null))?
-        ));
-    }
+    digest_input.push_str(&anchors.canonical);
     let digest = Sha256::digest(digest_input.as_bytes());
     let hex = digest
         .iter()

@@ -38,6 +38,20 @@ pub fn compile_responses_request(
     )?)
 }
 
+/// 只推进工具调用状态机；宿主仍负责权限 UI、原账本事务和真实工具副作用。
+///
+/// The JSON boundary mirrors the Android JNI contract so Flutter can use the
+/// same identity/CAS rules without introducing a second execution owner.
+pub fn coordinate_tool_invocation(
+    client_protocol_version: u32,
+    snapshot_json: String,
+) -> anyhow::Result<String> {
+    kiyori_core::verify_protocol(client_protocol_version)?;
+    Ok(kiyori_core::assistant::tool_invocation::coordinate_json(
+        &snapshot_json,
+    )?)
+}
+
 /// 工作线程规划 UTF-16 分块；返回偏移 JSON，不创建文档、文件授权或数据库。
 pub fn plan_memory_document(client_protocol_version: u32, text: String) -> anyhow::Result<String> {
     kiyori_core::verify_protocol(client_protocol_version)?;
@@ -516,6 +530,31 @@ mod model_stream_tests {
         let error = compile_responses_request(1,
             r#"{"messages":[{"role":"assistant","tool_calls":[{"id":"a","function":{"name":"read","arguments":"{}"}}]}]}"#.into(), false).unwrap_err();
         assert_eq!(error.to_string(), "MISSING_TOOL_RESULT");
+    }
+
+    #[test]
+    fn tool_coordination_bridge_keeps_protocol_and_registration_rules() {
+        assert!(coordinate_tool_invocation(2, "{}".into()).is_err());
+        assert!(coordinate_tool_invocation(1, "not-json".into()).is_err());
+        let request = serde_json::json!({
+            "provider": "openai",
+            "responseId": "response-1",
+            "callId": "call-1",
+            "localExecutionId": "execution-1",
+            "toolName": "read_file",
+            "argumentsJson": "{\"path\":\"README.md\"}",
+            "resourceIdentity": "workspace",
+            "generation": "generation-1"
+        });
+        let registered = coordinate_tool_invocation(
+            1,
+            serde_json::json!({"action":"register","request":request}).to_string(),
+        )
+        .unwrap();
+        let receipt: serde_json::Value = serde_json::from_str(&registered).unwrap();
+        assert_eq!(receipt["status"], "PENDING");
+        assert_eq!(receipt["decision"], "await_authorization");
+        assert_eq!(receipt["toolName"], "read_file");
     }
 
     #[test]

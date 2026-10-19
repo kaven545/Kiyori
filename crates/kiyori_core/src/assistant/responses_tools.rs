@@ -50,25 +50,14 @@ impl fmt::Display for ToolProtocolError {
 
 /// 消费实际 Responses SSE data，只有明确 completed 文档产生可执行组候选。
 /// 这不是模型/账本 owner：正文/思考由后续统一 provider decoder 投影。
+/// 默认值保持空工具组、未绑定 response、未完成且未失败，首条序号仍由 observe 选择 0/1。
+#[derive(Default)]
 pub struct ResponsesToolStream {
     group: ResponsesToolGroup,
     response_id: String,
     completed: bool,
     failed: bool,
     next_sequence: Option<u64>,
-}
-impl Default for ResponsesToolStream {
-    fn default() -> Self {
-        // 官方完整 SSE 示例从 0 开始；保留已存在的 1 起始流。仅首条可以二选一，
-        // 随后必须严格连续，不重编号，也不把缺失前缀当作合法恢复。
-        Self {
-            group: Default::default(),
-            response_id: String::new(),
-            completed: false,
-            failed: false,
-            next_sequence: None,
-        }
-    }
 }
 impl ResponsesToolStream {
     pub fn observe(&mut self, data: &str) -> Result<Option<Vec<ToolCall>>, ToolProtocolError> {
@@ -437,10 +426,10 @@ fn arguments_update<'a>(
     }
     let before = serde_json::from_str::<Value>(previous);
     let after = serde_json::from_str::<Value>(snapshot);
-    if let (Ok(before), Ok(after)) = (before, after) {
-        if before == after {
-            return Ok(None);
-        }
+    if let (Ok(before), Ok(after)) = (before, after)
+        && before == after
+    {
+        return Ok(None);
     }
     Err(ToolProtocolError::ArgumentsConflict)
 }

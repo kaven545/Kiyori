@@ -113,10 +113,13 @@ C++ runtime/可见动态符号闭合、搜索及 AI 运行时 JNI/DEX、两模�
 
 ## 平台消费者与定向验证
 
-Android Responses 请求转换由 `crates/kiyori_runtime_jni` 调用共享 `kiyori_core`；
+Android Responses 实际 provider 的完整请求编译与能力解析由 `crates/kiyori_runtime_jni`
+调用共享 `kiyori_core`，Flutter 类型化端口复用同一能力/历史/工具/缓存规则；
 `buildNativeRuntime` 将 ARM64 库加入每个 APK 变体，`buildHostRuntime` 为 JVM 回归生成宿主库。
 两者输出分别在 `build/android/app/native-runtime/`，不提交，也不依赖手工复制库。
 请求编译发生在提交前，协议失败明确终止；HTTP/代理和数据库仍使用原 owner。
+共享夹具 `responses_request_parity.json` 与 `responses_compiler_parity.json` 同时由 Rust、
+Android JVM 和真实 Windows 引擎消费；新增用例时同步对应覆盖数量断言。
 实际 JNI ABI 检查可在构建宿主库后运行：
 
 ```powershell

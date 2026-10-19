@@ -23,7 +23,7 @@ RUNTIME_LIBRARY = "lib/arm64-v8a/libkiyori_runtime_jni.so"
 RUNTIME_SYMBOL = "Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileRequest"
 RUNTIME_SYMBOLS = {RUNTIME_SYMBOL} | {
     f"Java_com_kiyori_platform_ai_KiyoriResponsesCore_{method}"
-    for method in ("classifyHttpFailure", "compileToolDiscovery", "compilePromptCacheKey",
+    for method in ("compileModelRequest", "applyRequestFeatures", "resolveModelProfile", "classifyHttpFailure", "compileToolDiscovery", "compilePromptCacheKey",
                    "openCommittedStream", "committedStreamAction", "closeCommittedStream",
                    "coordinateToolInvocation", "classifyCancellationReceipt")
 }

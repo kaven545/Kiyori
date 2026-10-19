@@ -62,15 +62,27 @@ pub fn compile_request(
     if source.len() > MAX_REQUEST_BYTES {
         return Err(RequestCompileError::Limit);
     }
-    let mut request: Value =
+    let request: Value =
         serde_json::from_str(source).map_err(|_| RequestCompileError::InvalidField)?;
+    let output = compile_value(request, plain_reasoning_replay)?.to_string();
+    if output.len() > MAX_REQUEST_BYTES {
+        return Err(RequestCompileError::Limit);
+    }
+    Ok(output)
+}
+
+/// 统一编译链已经校验并解析原始字节，直接转移 JSON 所有权，避免反复编码/解析整段历史。
+/// 只供同一 assistant 模块使用，公开字符串入口仍负责输入/输出字节限制。
+pub(super) fn compile_value(
+    mut request: Value,
+    plain_reasoning_replay: bool,
+) -> Result<Value, RequestCompileError> {
     let object = request
         .as_object_mut()
         .ok_or(RequestCompileError::InvalidField)?;
-    if !object.contains_key("max_output_tokens") {
-        if let Some(limit) = object.remove("max_tokens") {
-            object.insert("max_output_tokens".into(), limit);
-        }
+    // 旧参数只作为别名，显式 Responses 字段优先；即使两者并存也不能泄漏无效 wire 字段。
+    if let Some(limit) = object.remove("max_tokens") {
+        object.entry("max_output_tokens").or_insert(limit);
     }
     if let Some(format) = object.remove("response_format") {
         let text = object.entry("text").or_insert_with(|| json!({}));
@@ -137,11 +149,7 @@ pub fn compile_request(
             Value::Array(compile_history(messages, plain_reasoning_replay)?),
         );
     }
-    let output = request.to_string();
-    if output.len() > MAX_REQUEST_BYTES {
-        return Err(RequestCompileError::Limit);
-    }
-    Ok(output)
+    Ok(request)
 }
 
 fn compile_history(messages: &[Value], plain: bool) -> Result<Vec<Value>, RequestCompileError> {
@@ -190,55 +198,55 @@ fn compile_history(messages: &[Value], plain: bool) -> Result<Vec<Value>, Reques
                 }
             }
             append_message(&message, role, plain, &mut input)?;
-            if role == "assistant" {
-                if let Some(tool_calls) = message.get("tool_calls").filter(|v| !v.is_null()) {
-                    let tool_calls = tool_calls
-                        .as_array()
+            if role == "assistant"
+                && let Some(tool_calls) = message.get("tool_calls").filter(|v| !v.is_null())
+            {
+                let tool_calls = tool_calls
+                    .as_array()
+                    .ok_or(RequestCompileError::ToolCallMissing)?;
+                if tool_calls.len() > MAX_CALLS {
+                    return Err(RequestCompileError::Limit);
+                }
+                for call in tool_calls {
+                    let id = text(call, "id")?.trim();
+                    let function = call
+                        .get("function")
+                        .filter(|v| v.is_object())
                         .ok_or(RequestCompileError::ToolCallMissing)?;
-                    if tool_calls.len() > MAX_CALLS {
+                    let name = text(function, "name")?;
+                    if id.is_empty() || name.trim().is_empty() {
+                        return Err(RequestCompileError::ToolCallMissing);
+                    }
+                    if id.len() > MAX_ID_BYTES
+                        || name.len() > MAX_ID_BYTES
+                        || calls.len() >= MAX_CALLS && !calls.contains_key(id)
+                    {
                         return Err(RequestCompileError::Limit);
                     }
-                    for call in tool_calls {
-                        let id = text(call, "id")?.trim();
-                        let function = call
-                            .get("function")
-                            .filter(|v| v.is_object())
-                            .ok_or(RequestCompileError::ToolCallMissing)?;
-                        let name = text(function, "name")?;
-                        if id.is_empty() || name.trim().is_empty() {
-                            return Err(RequestCompileError::ToolCallMissing);
-                        }
-                        if id.len() > MAX_ID_BYTES
-                            || name.len() > MAX_ID_BYTES
-                            || calls.len() >= MAX_CALLS && !calls.contains_key(id)
-                        {
-                            return Err(RequestCompileError::Limit);
-                        }
-                        let arguments = match function.get("arguments") {
-                            None | Some(Value::Null) => "{}",
-                            Some(Value::String(text)) => text,
-                            _ => return Err(RequestCompileError::InvalidArguments),
-                        };
-                        if arguments.len() > MAX_ARGUMENT_BYTES {
-                            return Err(RequestCompileError::Limit);
-                        }
-                        let parsed = serde_json::from_str(if arguments.trim().is_empty() {
-                            "{}"
-                        } else {
-                            arguments
-                        })
-                        .map_err(|_| RequestCompileError::InvalidArguments)?;
-                        let signature = (name.trim().to_owned(), parsed);
-                        if let Some(prior) = calls.get(id) {
-                            if prior != &signature {
-                                return Err(RequestCompileError::ToolIdentityConflict);
-                            }
-                            continue;
-                        }
-                        calls.insert(id.to_owned(), signature);
-                        pending.insert(id.to_owned());
-                        input.push(json!({"type":"function_call","call_id":id,"name":name,"arguments":arguments}));
+                    let arguments = match function.get("arguments") {
+                        None | Some(Value::Null) => "{}",
+                        Some(Value::String(text)) => text,
+                        _ => return Err(RequestCompileError::InvalidArguments),
+                    };
+                    if arguments.len() > MAX_ARGUMENT_BYTES {
+                        return Err(RequestCompileError::Limit);
                     }
+                    let parsed = serde_json::from_str(if arguments.trim().is_empty() {
+                        "{}"
+                    } else {
+                        arguments
+                    })
+                    .map_err(|_| RequestCompileError::InvalidArguments)?;
+                    let signature = (name.trim().to_owned(), parsed);
+                    if let Some(prior) = calls.get(id) {
+                        if prior != &signature {
+                            return Err(RequestCompileError::ToolIdentityConflict);
+                        }
+                        continue;
+                    }
+                    calls.insert(id.to_owned(), signature);
+                    pending.insert(id.to_owned());
+                    input.push(json!({"type":"function_call","call_id":id,"name":name,"arguments":arguments}));
                 }
             }
         }
@@ -259,30 +267,32 @@ fn append_message(
     input: &mut Vec<Value>,
 ) -> Result<(), RequestCompileError> {
     let content = convert_content(message.get("content"))?;
-    if role == "assistant" {
-        if let Value::Array(parts) = content {
-            let mut current = "assistant";
-            let mut group = Vec::new();
-            for part in parts {
-                let next = if part["type"] == "input_image" {
-                    "user"
-                } else {
-                    "assistant"
-                };
-                if next != current && !group.is_empty() {
-                    input.push(json!({"type":"message","role":current,"content":std::mem::take(&mut group)}));
-                }
-                current = next;
-                if current == "user" && group.is_empty() {
-                    group.push(json!({"type":"input_text","text":IMAGE_ORIGIN}));
-                }
-                group.push(part);
+    if role == "assistant"
+        && let Value::Array(parts) = content
+    {
+        let mut current = "assistant";
+        let mut group = Vec::new();
+        for part in parts {
+            let next = if part["type"] == "input_image" {
+                "user"
+            } else {
+                "assistant"
+            };
+            if next != current && !group.is_empty() {
+                input.push(
+                    json!({"type":"message","role":current,"content":std::mem::take(&mut group)}),
+                );
             }
-            if !group.is_empty() {
-                input.push(json!({"type":"message","role":current,"content":group}));
+            current = next;
+            if current == "user" && group.is_empty() {
+                group.push(json!({"type":"input_text","text":IMAGE_ORIGIN}));
             }
-            return Ok(());
+            group.push(part);
         }
+        if !group.is_empty() {
+            input.push(json!({"type":"message","role":current,"content":group}));
+        }
+        return Ok(());
     }
     let has_content = match &content {
         Value::String(text) => !text.trim().is_empty(),

@@ -8,6 +8,7 @@ import com.ai.assistance.operit.data.model.ApiProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ToolPrompt
+import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.platform.ai.KiyoriResponsesCore
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
@@ -16,6 +17,8 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 class OpenAIResponsesProvider(
     private val responsesApiEndpoint: String,
@@ -61,13 +64,29 @@ class OpenAIResponsesProvider(
         availableTools: List<ToolPrompt>?,
         preserveThinkInHistory: Boolean
     ): RequestBody {
+        val quality = runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
+        return createJsonRequestBody(createRequestJson(
+            context, chatHistory, modelParameters, enableThinking, stream, availableTools, preserveThinkInHistory, quality,
+        ).toString())
+    }
+
+    internal fun createRequestJson(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>> = emptyList(),
+        enableThinking: Boolean,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>? = null,
+        preserveThinkInHistory: Boolean = false,
+        thinkingQualityLevel: Int,
+    ): JSONObject {
         val requestChatHistory =
             if (enableThinking) {
                 chatHistory
             } else {
                 ChatUtils.stripOpenAiResponsesReasoningMetaTurns(chatHistory)
             }
-        val baseRequestBodyJson = super.createRequestBodyInternal(
+        val source = createChatRequestObject(
             context,
             requestChatHistory,
             modelParameters,
@@ -75,75 +94,11 @@ class OpenAIResponsesProvider(
             availableTools,
             preserveThinkInHistory
         )
-        val jsonObject = JSONObject(baseRequestBodyJson)
-
-        val compiledRequest = compileModelRequest(context, enableThinking)
-        AppLogger.d(
-            "OpenAIResponsesProvider",
-            "Responses capability profile=${compiledRequest.profile.profileId}, " +
-                "contractAuthority=${compiledRequest.profile.providerContractAuthority}, " +
-                "executionPersistence=${compiledRequest.profile.executionPersistence}",
+        // 宿主只装配一次历史和 schema；整个 wire 编译委托共享 Rust，不再逐段重复接线。
+        return OpenAIResponsesModelCompiler.compile(
+            source, capabilityProviderType, responsesProviderType, modelName, responsesApiEndpoint,
+            UserExecutionIntent(enableThinking, thinkingQualityLevel), stream, enableToolCall,
         )
-        compiledRequest.reasoningEffort?.let { effort ->
-            AppLogger.d(
-                "OpenAIResponsesProvider",
-                "Responses reasoning.effort=${effort.wireValue}, " +
-                    "profile=${compiledRequest.profile.profileId}",
-            )
-        }
-        OpenAIResponsesRequestFeatureCompiler.apply(
-            requestJson = jsonObject,
-            compiledRequest = compiledRequest,
-            stream = stream,
-        )
-        OpenAIPromptCachePolicy.markStablePrefix(jsonObject, compiledRequest.profile)
-        DeepSeekModelContract.applyThinkingOutputLimit(jsonObject, modelName, enableThinking, responses = true)
-
-        return createJsonRequestBody(jsonObject.toString())
-    }
-
-    override fun customizeFinalRequestObject(
-        requestObject: JSONObject,
-        messagesArray: JSONArray,
-        toolsJson: String?
-    ) {
-        val sourceTools = requestObject.optJSONArray("tools")
-        if (sourceTools != null) {
-            val toolCompilation =
-                OpenAIResponsesToolSearchCompiler.compile(
-                    sourceTools = sourceTools,
-                    enabled =
-                        modelCapabilityProfile.toolDiscovery ==
-                            ToolDiscoveryCapability.OPENAI_TOOL_SEARCH,
-                )
-            requestObject.put("tools", toolCompilation.tools)
-            if (toolCompilation.toolSearchAdded) {
-                AppLogger.d(
-                    "OpenAIResponsesProvider",
-                    "Responses tool_search enabled; deferredFunctions=" +
-                        toolCompilation.deferredFunctionCount,
-                )
-            }
-        }
-
-        if (modelCapabilityProfile.promptCache != PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY) {
-            return
-        }
-
-        if (requestObject.has("prompt_cache_key")) {
-            return
-        }
-
-        val promptCacheKey =
-            buildPromptCacheKey(
-                messagesArray = messagesArray,
-                toolsJson =
-                    requestObject.optJSONArray("tools")?.toString()
-                        ?: toolsJson,
-                namespace = requireNotNull(modelCapabilityProfile.promptCacheNamespace),
-            ) ?: return
-        requestObject.put("prompt_cache_key", promptCacheKey)
-        AppLogger.d("AIService", "Responses API自动附加prompt_cache_key: $promptCacheKey")
     }
 
     internal fun buildPromptCacheKey(
@@ -170,64 +125,60 @@ class OpenAIResponsesProvider(
 
 }
 
+/** 配置仍归 Android，规则与 Flutter 共用；不传递凭据、不发送 HTTP、不创建另一份模型状态。 */
+internal object OpenAIResponsesModelCompiler {
+    fun compile(
+        source: JSONObject,
+        provider: ApiProviderType,
+        identity: ApiProviderType,
+        model: String,
+        endpoint: String,
+        intent: UserExecutionIntent,
+        stream: Boolean,
+        toolCallEnabled: Boolean,
+    ): JSONObject {
+        val contract = when (provider) {
+            ApiProviderType.OPENAI_RESPONSES -> "openai"
+            ApiProviderType.OPENAI_RESPONSES_GENERIC -> "compatible"
+            else -> error("Responses compiler requires a Responses provider contract")
+        }
+        val configuration = JSONObject()
+            .put("providerContract", contract)
+            .put("deepseekIdentity", identity == ApiProviderType.DEEPSEEK)
+            .put("model", model).put("endpoint", endpoint)
+            .put("enableThinking", intent.enableThinking)
+            .put("thinkingQualityLevel", intent.thinkingQualityLevel)
+            .put("stream", stream).put("toolCallEnabled", toolCallEnabled)
+        return OpenAIResponsesPayloadAdapter.compileWithHistoryErrors {
+            try {
+                KiyoriResponsesCore.compileModelRequest(source.toString(), configuration.toString())
+            } catch (error: IllegalStateException) {
+                if (error.message == "MODEL_REQUEST_THINKING_REQUIRED") {
+                    throw IllegalArgumentException("$model 不支持关闭思考（none）；请开启思考并选择 low 至 max。", error)
+                }
+                throw error
+            }
+        }
+    }
+}
+
 internal object OpenAIResponsesRequestFeatureCompiler {
     fun apply(
         requestJson: JSONObject,
         compiledRequest: CompiledModelRequest,
         stream: Boolean,
     ) {
-        OpenAIModelRequestConstraints.apply(requestJson, compiledRequest.profile)
-        applyReasoning(
-            requestJson = requestJson,
-            compiledRequest = compiledRequest,
-        )
-        if (stream && compiledRequest.background) {
-            // Background 执行使服务端推理与单条 HTTP/2 流解耦；store=false 保持请求语义，
-            // OpenAI 仍会在可续接窗口内临时保存该 response 的传输状态。
-            requestJson.put("background", true)
-            requestJson.put("store", requireNotNull(compiledRequest.store))
-        }
-    }
-
-    private fun applyReasoning(
-        requestJson: JSONObject,
-        compiledRequest: CompiledModelRequest,
-    ) {
-        val effort = compiledRequest.reasoningEffort ?: return
-        val reasoningObject = requestJson.optJSONObject("reasoning")
-        if (
-            reasoningObject == null &&
-                requestJson.has("reasoning") &&
-                !requestJson.isNull("reasoning")
-        ) {
-            error("Responses reasoning must be a JSON object")
-        }
-
-        val finalReasoningObject = reasoningObject ?: JSONObject()
-        finalReasoningObject.put("effort", effort.wireValue)
-        if (
-            compiledRequest.reasoningSummaryEnabled &&
-                !finalReasoningObject.has("summary")
-        ) {
-            finalReasoningObject.put("summary", "auto")
-        }
-
-        requestJson.put("reasoning", finalReasoningObject)
-        if (compiledRequest.encryptedReasoningContentEnabled) {
-            ensureEncryptedReasoningContentIncluded(requestJson)
-        }
-    }
-
-    private fun ensureEncryptedReasoningContentIncluded(requestJson: JSONObject) {
-        val includeArray = requestJson.optJSONArray("include") ?: JSONArray().also {
-            requestJson.put("include", it)
-        }
-        for (i in 0 until includeArray.length()) {
-            if (includeArray.optString(i, "") == "reasoning.encrypted_content") {
-                return
-            }
-        }
-        includeArray.put("reasoning.encrypted_content")
+        val snapshot = JSONObject().put("request", requestJson)
+            .put("reasoningEffort", compiledRequest.reasoningEffort?.wireValue ?: JSONObject.NULL)
+            .put("reasoningSummaryEnabled", compiledRequest.reasoningSummaryEnabled)
+            .put("encryptedReasoningEnabled", compiledRequest.encryptedReasoningContentEnabled)
+            .put("background", compiledRequest.background).put("store", compiledRequest.store ?: JSONObject.NULL)
+            .put("stream", stream).put("modelFamily", compiledRequest.profile.modelFamily)
+            .put("official", compiledRequest.profile.providerContractAuthority == ProviderContractAuthority.OPENAI_OFFICIAL)
+        // 只在整个 Rust 编译成功后更新调用者对象，失败不能留下半组 feature。
+        val result = JSONObject(KiyoriResponsesCore.applyRequestFeatures(snapshot.toString()))
+        requestJson.keys().asSequence().toList().forEach(requestJson::remove)
+        result.keys().forEach { key -> requestJson.put(key, result.get(key)) }
     }
 }
 
@@ -254,13 +205,6 @@ object OpenAIResponsesPayloadAdapter {
         val toolCalls: JSONArray,
         val usage: UsageCounts?
     )
-
-    fun mapParameterNameForResponses(apiName: String): String {
-        return when (apiName) {
-            "max_tokens" -> "max_output_tokens"
-            else -> apiName
-        }
-    }
 
     fun parseUsageCounts(usage: JSONObject?): UsageCounts? {
         usage ?: return null
@@ -365,8 +309,14 @@ object OpenAIResponsesPayloadAdapter {
 
     /** 真实 Android 请求与 Dart 复用 Rust；失败由 JNI 明确抛出，绝不重走旧转换。 */
     fun toResponsesRequest(chatStyleRequest: JSONObject, plainReasoningReplay: Boolean = false): JSONObject {
-        val compiled = try {
+        return compileWithHistoryErrors {
             KiyoriResponsesCore.compileRequest(chatStyleRequest.toString(), plainReasoningReplay)
+        }
+    }
+
+    internal fun compileWithHistoryErrors(compile: () -> String): JSONObject {
+        val compiled = try {
+            compile()
         } catch (error: IllegalStateException) {
             // 上层根据该异常类型决定工具历史错误的展示与处理；共享机器码不能抹掉原异常合同。
             if (error.message == "RESPONSES_HISTORY_TOOL_IDENTITY_CONFLICT" ||

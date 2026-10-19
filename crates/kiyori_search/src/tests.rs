@@ -240,7 +240,7 @@ fn many_matching_lines_count_all_hits_with_bounded_result_preview() {
     impl std::io::Read for RepeatedLines {
         fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
             let count = (output.len() / 7).min(self.remaining);
-            for line in output[..count * 7].chunks_exact_mut(7) {
+            for line in output[..count * 7].as_chunks_mut::<7>().0 {
                 line.copy_from_slice(b"needle\n");
             }
             self.remaining -= count;

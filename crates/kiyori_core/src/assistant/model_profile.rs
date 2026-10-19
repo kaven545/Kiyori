@@ -25,6 +25,62 @@ pub struct ResolvedModelProfile {
     pub profile: ModelRequestProfile,
 }
 
+impl ResolvedModelProfile {
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "profile_id": self.profile_id, "model_family": self.model_family,
+            "official": self.official, "plain": self.plain_reasoning_replay,
+            "mapping": self.profile.quality_mapping.iter().map(|effort| effort.wire_value()).collect::<Vec<_>>(),
+            "disabled": self.profile.supports_disabled_thinking, "summary": self.profile.auto_summary,
+            "replay": self.profile.encrypted_reasoning, "background": self.profile.background_sequence_resume,
+            "namespace": self.profile.prompt_cache_namespace, "strict": self.profile.strict_tool_schemas,
+            "search": self.profile.tool_search,
+        })
+    }
+}
+
+/// 宿主只提供配置事实；Android profile/UI/路由和 Flutter 编译器使用同一个 Responses resolver。
+pub fn resolve_responses_json(source: &str) -> Result<String, &'static str> {
+    use serde_json::Value;
+    if source.len() > 64 * 1024 {
+        return Err("MODEL_REQUEST_INVALID_PROFILE");
+    }
+    let value: Value = serde_json::from_str(source).map_err(|_| "MODEL_REQUEST_INVALID_PROFILE")?;
+    let text = |key| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .ok_or("MODEL_REQUEST_INVALID_PROFILE")
+    };
+    let provider = match text("providerContract")? {
+        "openai" => ProviderIdentity::OpenAi,
+        "compatible" => ProviderIdentity::OpenAiCompatible,
+        _ => return Err("MODEL_REQUEST_INVALID_PROFILE"),
+    };
+    let deepseek = value
+        .get("deepseekIdentity")
+        .and_then(Value::as_bool)
+        .ok_or("MODEL_REQUEST_INVALID_PROFILE")?;
+    let model = text("model")?;
+    let endpoint = text("endpoint")?;
+    if model.len() > 4096 || endpoint.len() > 16384 {
+        return Err("MODEL_REQUEST_INVALID_PROFILE");
+    }
+    Ok(resolve(
+        ModelProtocol::Responses,
+        provider,
+        if deepseek {
+            ProviderIdentity::DeepSeek
+        } else {
+            provider
+        },
+        model,
+        endpoint,
+    )
+    .to_json()
+    .to_string())
+}
+
 static URL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$")
         .expect("URL structure")
@@ -35,6 +91,8 @@ static DEEPSEEK: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ASTRA: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^gpt-6-astra(?:-\d{4}-\d{2}-\d{2})?$").expect("Astra model"));
+static SOL61: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^gpt-6\.1-sol(?:-\d{4}-\d{2}-\d{2})?$").expect("Sol 6.1 model"));
 static NON_REASONING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^gpt-(?:4(?:\.1|o)?|3\.5)(?:-|$).*$").expect("non reasoning model")
 });
@@ -156,10 +214,17 @@ pub fn resolve(
             || matches!(short, "deepseek-chat" | "deepseek-reasoner")
             || DEEPSEEK.is_match(short));
     let astra = ASTRA.is_match(&normalized);
-    let five = (normalized.starts_with("gpt-5.6") || astra) && !deepseek;
+    let sol61 = SOL61.is_match(&normalized);
+    let five = (normalized.starts_with("gpt-5.6") || astra || sol61) && !deepseek;
     let four = FOUR_LEVEL.is_match(&normalized);
     let family = if five {
-        if astra { "gpt-6-astra" } else { "gpt-5.6" }
+        if astra {
+            "gpt-6-astra"
+        } else if sol61 {
+            "gpt-6.1-sol"
+        } else {
+            "gpt-5.6"
+        }
     } else if normalized.is_empty() {
         if deepseek {
             "deepseek"
@@ -230,7 +295,7 @@ pub fn resolve(
             },
             supported_efforts: mapping.clone(),
             quality_mapping: mapping,
-            supports_disabled_thinking: !astra || deepseek,
+            supports_disabled_thinking: !(astra || sol61) || deepseek,
             auto_summary: responses && !deepseek && (five || four),
             encrypted_reasoning: responses && official && five,
             background_sequence_resume: responses && official && five,
@@ -244,6 +309,34 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn responses_json_boundary_preserves_golden_profiles_and_rejects_defaults() {
+        use serde_json::{Value, json};
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../../tools/cross_platform/test/responses_compiler_parity.json"
+        ))
+        .unwrap();
+        for case in fixtures["profile_cases"].as_array().unwrap() {
+            let input = json!({"providerContract": if case["generic"].as_bool().unwrap() {"compatible"} else {"openai"},
+                "deepseekIdentity":case["deepseek"],"model":case["model"],"endpoint":case["endpoint"]});
+            let result: Value =
+                serde_json::from_str(&resolve_responses_json(&input.to_string()).unwrap()).unwrap();
+            assert_eq!(result, case["expected"], "{}", case["name"]);
+            for key in ["providerContract", "deepseekIdentity", "model", "endpoint"] {
+                let mut missing = input.clone();
+                missing.as_object_mut().unwrap().remove(key);
+                assert!(
+                    resolve_responses_json(&missing.to_string()).is_err(),
+                    "{key}"
+                );
+                let mut wrong = input.clone();
+                wrong[key] = json!(42);
+                assert!(resolve_responses_json(&wrong.to_string()).is_err(), "{key}");
+            }
+        }
+        assert!(resolve_responses_json(&" ".repeat(65537)).is_err());
+    }
+
     #[test]
     fn official_authority_cannot_be_granted_by_normalization_or_compatible_identity() {
         for endpoint in [

@@ -81,19 +81,72 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileRe
     })
 }
 
+/// 实际 Android 请求与 Flutter 使用同一完整编译链；两个字符串均在复制前检查上限。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileModelRequest(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+    configuration: JString,
+) -> jstring {
+    run_operation(&mut env, |env| {
+        use kiyori_core::assistant::request_compiler::{self, RequestConfiguration};
+        let source = read_string(env, &source, 16 * 1024 * 1024)?;
+        let configuration = read_string(env, &configuration, 64 * 1024)?;
+        let config = RequestConfiguration::from_json(&configuration).map_err(|e| e.to_string())?;
+        request_compiler::compile(&source, config)
+            .map(|result| result.request_json)
+            .map_err(|e| e.to_string())
+    })
+}
+
 fn run_json(
     env: &mut JNIEnv,
     source: JString,
     operation: impl FnOnce(&str) -> Result<String, String>,
 ) -> jstring {
+    run_operation(env, |env| {
+        let source = read_string(env, &source, 16 * 1024 * 1024)?;
+        if source.len() > 16 * 1024 * 1024 {
+            return Err("RESPONSES_REQUEST_LIMIT".into());
+        }
+        operation(&source)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_resolveModelProfile(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_operation(&mut env, |env| {
+        let source = read_string(env, &source, 64 * 1024)?;
+        kiyori_core::assistant::model_profile::resolve_responses_json(&source)
+            .map_err(str::to_owned)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_applyRequestFeatures(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+) -> jstring {
+    run_json(&mut env, source, |source| {
+        kiyori_core::assistant::responses_features::apply_json(source)
+            .map_err(|error| error.to_string())
+    })
+}
+
+fn run_operation(
+    env: &mut JNIEnv,
+    operation: impl FnOnce(&mut JNIEnv) -> Result<String, String>,
+) -> jstring {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
         || -> Result<String, String> {
-            let source = read_string(env, &source, 16 * 1024 * 1024)?;
-            if source.len() > 16 * 1024 * 1024 {
-                return Err("RESPONSES_REQUEST_LIMIT".into());
-            }
             // 核心错误仅含稳定机器标识，不包含历史正文或凭据。
-            let json = operation(&source)?;
+            let json = operation(env)?;
             if json.len() > 16 * 1024 * 1024 {
                 return Err("RESPONSES_REQUEST_LIMIT".into());
             }

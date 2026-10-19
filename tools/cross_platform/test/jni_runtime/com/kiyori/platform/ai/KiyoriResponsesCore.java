@@ -5,6 +5,9 @@ import java.nio.file.Path;
 /** 真实 JVM/JNI ABI 回归：Unicode、异常、请求不变性与同进程失败后恢复。 */
 public final class KiyoriResponsesCore {
     private static native String compileRequest(String source, boolean plainReasoningReplay);
+    private static native String compileModelRequest(String source, String configuration);
+    private static native String resolveModelProfile(String source);
+    private static native String applyRequestFeatures(String source);
     private static native int classifyHttpFailure(int status, boolean resume);
     private static native String compileToolDiscovery(String source, boolean enabled);
     private static native String compilePromptCacheKey(String source);
@@ -39,6 +42,41 @@ public final class KiyoriResponsesCore {
         rejects("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"input_video\"}]}]}", "RESPONSES_VIDEO_UNSUPPORTED");
         rejects(" ".repeat(16 * 1024 * 1024 + 1), "RESPONSES_REQUEST_LIMIT");
         require(result.equals(compileRequest(source, false)), "Failure poisoned next compilation");
+        String configuration = """
+            {"providerContract":"compatible","deepseekIdentity":false,"model":"gpt-6.1-sol",
+             "endpoint":"https://api.openai.com/v1/responses","enableThinking":true,
+             "thinkingQualityLevel":5,"stream":true,"toolCallEnabled":false}
+            """;
+        String chat = "{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"中文😀\\u0000尾\"}],\"temperature\":1}";
+        String unified = compileModelRequest(chat, configuration);
+        require(unified.contains("中文😀\\u0000尾") && unified.contains("\"effort\":\"max\""), "Unified compiler lost content or model intent");
+        require(!unified.contains("temperature") && !unified.contains("background"), "Compatible identity gained unsupported fields");
+        String official = compileModelRequest(chat, configuration.replace("compatible", "openai"));
+        require(official.contains("\"background\":true") && official.contains("\"store\":false"), "Official execution contract lost");
+        for (String invalid : new String[]{null, "{}", configuration.replace("5,", "1.5,"), " ".repeat(65537), "\"" + '\uD800' + "\""}) {
+            try {
+                compileModelRequest(chat, invalid);
+                throw new AssertionError("Malformed unified configuration accepted");
+            } catch (IllegalStateException expected) {
+                require(expected.getMessage().startsWith("RESPONSES_"), "Unified configuration diagnostic leaked");
+            }
+        }
+        try {
+            compileModelRequest(chat, configuration.replace("\"enableThinking\":true", "\"enableThinking\":false"));
+            throw new AssertionError("Required thinking disabled");
+        } catch (IllegalStateException expected) {
+            require(expected.getMessage().equals("MODEL_REQUEST_THINKING_REQUIRED"), "Unified model error lost");
+        }
+        require(unified.equals(compileModelRequest(chat, configuration)), "Unified failure poisoned later compilation");
+        String profile = resolveModelProfile(configuration);
+        require(profile.contains("\"model_family\":\"gpt-6.1-sol\"") && profile.contains("\"disabled\":false"), "Profile JNI diverged from compiler");
+        require(profile.contains("\"official\":false") && profile.contains("\"background\":false"), "Profile JNI elevated compatible endpoint");
+        String features = applyRequestFeatures("""
+            {"request":{"temperature":1,"reasoning":{"summary":"detailed"}},
+             "reasoningEffort":"max","reasoningSummaryEnabled":true,"encryptedReasoningEnabled":false,
+             "background":false,"store":null,"stream":true,"modelFamily":"gpt-6.1-sol","official":false}
+            """);
+        require(!features.contains("temperature") && features.contains("\"summary\":\"detailed\"") && features.contains("\"effort\":\"max\""), "Feature-only JNI diverged from compiler");
         for (int status : new int[]{408, 409, 500, 503, 599}) {
             require(classifyHttpFailure(status, false) == 2, "Unsafe POST retry");
             require(classifyHttpFailure(status, true) == 1, "Same response GET policy changed");

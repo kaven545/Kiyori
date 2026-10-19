@@ -2,10 +2,69 @@ import 'dart:typed_data';
 
 import 'generated/api.dart';
 
+import 'generated/api.dart' as api;
+
 final class ModelStreamTruncatedException implements Exception {
   const ModelStreamTruncatedException();
   @override
   String toString() => 'SSE_INCOMPLETE_EVENT_AT_EOF';
+}
+
+final class ModelEventValue {
+  const ModelEventValue({
+    required this.eventType,
+    required this.data,
+    required this.lastEventId,
+  });
+
+  final String eventType;
+  final String data;
+  final String lastEventId;
+
+  factory ModelEventValue.fromGenerated(api.ModelStreamEvent value) =>
+      ModelEventValue(
+        eventType: value.eventType,
+        data: value.data,
+        lastEventId: value.lastEventId,
+      );
+}
+
+final class ModelEventBatchValue {
+  const ModelEventBatchValue({
+    required this.events,
+    required this.suggestedRetryMillis,
+  });
+
+  final List<ModelEventValue> events;
+  final BigInt? suggestedRetryMillis;
+
+  factory ModelEventBatchValue.fromGenerated(api.ModelStreamBatch value) =>
+      ModelEventBatchValue(
+        events: List.unmodifiable(
+          value.events.map(ModelEventValue.fromGenerated),
+        ),
+        suggestedRetryMillis: value.suggestedRetryMillis,
+      );
+}
+
+/// Typed owner for one incremental SSE decoder. It only owns parser lifetime;
+/// the HTTP stream, request cancellation, provider state and persistence stay
+/// with the host execution owner.
+final class ModelEventStreamPort {
+  ModelEventStreamPort({this.clientProtocolVersion = 1})
+    : _decoder = api.ModelEventStreamDecoder(
+        clientProtocolVersion: clientProtocolVersion,
+      );
+
+  final int clientProtocolVersion;
+  final api.ModelEventStreamDecoder _decoder;
+
+  Future<ModelEventBatchValue> feed(List<int> bytes) async =>
+      ModelEventBatchValue.fromGenerated(await _decoder.feed(bytes: bytes));
+
+  Future<bool> finish() => _decoder.finish();
+
+  void dispose() => _decoder.dispose();
 }
 
 /// 完整消费工具流后返回整组候选；尾部错误也不能执行先前候选。

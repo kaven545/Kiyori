@@ -25,6 +25,18 @@ Future<String> compileResponsesRequest({
   plainReasoningReplay: plainReasoningReplay,
 );
 
+/// 只推进工具调用状态机；宿主仍负责权限 UI、原账本事务和真实工具副作用。
+///
+/// The JSON boundary mirrors the Android JNI contract so Flutter can use the
+/// same identity/CAS rules without introducing a second execution owner.
+Future<String> coordinateToolInvocation({
+  required int clientProtocolVersion,
+  required String snapshotJson,
+}) => RustLib.instance.api.crateApiCoordinateToolInvocation(
+  clientProtocolVersion: clientProtocolVersion,
+  snapshotJson: snapshotJson,
+);
+
 /// 工作线程规划 UTF-16 分块；返回偏移 JSON，不创建文档、文件授权或数据库。
 Future<String> planMemoryDocument({
   required int clientProtocolVersion,

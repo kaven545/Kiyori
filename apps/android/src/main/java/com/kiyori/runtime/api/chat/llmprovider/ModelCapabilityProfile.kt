@@ -1,7 +1,9 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
 import com.ai.assistance.operit.data.model.ApiProviderType
+import com.kiyori.platform.ai.KiyoriResponsesCore
 import java.net.URI
+import org.json.JSONObject
 
 enum class ReasoningEffortValue(val wireValue: String) {
     NONE("none"),
@@ -155,13 +157,12 @@ object ModelCapabilityResolver {
         apiEndpoint: String,
         providerIdentityType: ApiProviderType = providerType,
     ): ModelCapabilityProfile {
+        if (providerType == ApiProviderType.OPENAI_RESPONSES || providerType == ApiProviderType.OPENAI_RESPONSES_GENERIC) {
+            return resolveResponses(providerType, modelName, apiEndpoint, providerIdentityType)
+        }
         val normalizedModel = modelName.trim().lowercase()
         val reasoningWireFormat =
             when (providerType) {
-                ApiProviderType.OPENAI_RESPONSES,
-                ApiProviderType.OPENAI_RESPONSES_GENERIC,
-                -> ReasoningWireFormat.RESPONSES
-
                 ApiProviderType.OPENAI,
                 ApiProviderType.OPENAI_GENERIC,
                 -> ReasoningWireFormat.CHAT_COMPLETIONS
@@ -175,10 +176,6 @@ object ModelCapabilityResolver {
             )
         val isOfficialOpenAi =
             providerContractAuthority == ProviderContractAuthority.OPENAI_OFFICIAL
-        val isResponses = reasoningWireFormat == ReasoningWireFormat.RESPONSES
-        val isOfficialResponses = isOfficialOpenAi && isResponses
-        val isDeepSeekResponses =
-            DeepSeekModelContract.applies(providerIdentityType, modelName) && isResponses
         val isDeepSeekChat = DeepSeekModelContract.applies(providerIdentityType, modelName) &&
             reasoningWireFormat == ReasoningWireFormat.CHAT_COMPLETIONS
         val isGpt56Family = normalizedModel.startsWith("gpt-5.6")
@@ -186,7 +183,7 @@ object ModelCapabilityResolver {
         val isAstra = normalizedModel == "gpt-6-astra" ||
             Regex("gpt-6-astra-\\d{4}-\\d{2}-\\d{2}").matches(normalizedModel)
 
-        if ((isGpt56Family || isAstra || isSol61) && !isDeepSeekResponses && reasoningWireFormat != ReasoningWireFormat.NONE) {
+        if ((isGpt56Family || isAstra || isSol61) && reasoningWireFormat != ReasoningWireFormat.NONE) {
             val family = if (isAstra) "gpt-6-astra" else if (isSol61) "gpt-6.1-sol" else "gpt-5.6"
             val tier =
                 when (normalizedModel) {
@@ -209,56 +206,18 @@ object ModelCapabilityResolver {
                 reasoningWireFormat = reasoningWireFormat,
                 supportedReasoningEfforts = FIVE_LEVEL_REASONING.toSet(),
                 qualityLevelToReasoningEffort = FIVE_LEVEL_REASONING,
-                reasoningSummary =
-                    if (isResponses) {
-                        ReasoningSummaryCapability.OPENAI_AUTO
-                    } else {
-                        ReasoningSummaryCapability.NONE
-                    },
-                reasoningReplay =
-                    if (isOfficialResponses) {
-                        ReasoningReplayCapability.OPENAI_ENCRYPTED_CONTENT
-                    } else {
-                        ReasoningReplayCapability.NONE
-                    },
-                executionPersistence =
-                    when {
-                        isOfficialResponses ->
-                            ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
-
-                        isDeepSeekResponses ->
-                            ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
-
-                        isResponses ->
-                            ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
-
-                        else -> ExecutionPersistenceCapability.NONE
-                    },
-                promptCache =
-                    if (isResponses) {
-                        PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY
-                    } else {
-                        PromptCacheCapability.NONE
-                    },
-                promptCacheNamespace =
-                    if (isResponses) {
-                        if (isOfficialResponses) "kiyori:openai:$family:$tier:v1"
-                        else "kiyori:openai-compatible:$family:$tier:v1"
-                    } else {
-                        null
-                    },
+                reasoningSummary = ReasoningSummaryCapability.NONE,
+                reasoningReplay = ReasoningReplayCapability.NONE,
+                executionPersistence = ExecutionPersistenceCapability.NONE,
+                promptCache = PromptCacheCapability.NONE,
+                promptCacheNamespace = null,
                 toolSchema =
                     if (isOfficialOpenAi) {
                         ToolSchemaCapability.STRICT_WHEN_SCHEMA_COMPATIBLE
                     } else {
                         ToolSchemaCapability.BASELINE
                     },
-                toolDiscovery =
-                    if (isOfficialResponses) {
-                        ToolDiscoveryCapability.OPENAI_TOOL_SEARCH
-                    } else {
-                        ToolDiscoveryCapability.EAGER_ONLY
-                    },
+                toolDiscovery = ToolDiscoveryCapability.EAGER_ONLY,
             )
         }
 
@@ -277,9 +236,9 @@ object ModelCapabilityResolver {
                     ProviderContractAuthority.OPENAI_COMPATIBLE -> "openai-compatible"
                     ProviderContractAuthority.NOT_APPLICABLE -> "provider"
                 }
-            if (isDeepSeekResponses || isDeepSeekChat) {
+            if (isDeepSeekChat) {
                 return ModelCapabilityProfile(
-                    profileId = if (isDeepSeekResponses) "deepseek-responses-at-most-once-v2" else "deepseek-chat-v2",
+                    profileId = "deepseek-chat-v2",
                     modelFamily = normalizedModel.ifBlank { "deepseek" },
                     providerContractAuthority = providerContractAuthority,
                     reasoningWireFormat = reasoningWireFormat,
@@ -287,11 +246,7 @@ object ModelCapabilityResolver {
                     qualityLevelToReasoningEffort = DeepSeekReasoningPolicy.qualityMapping,
                     reasoningSummary = ReasoningSummaryCapability.NONE,
                     reasoningReplay = ReasoningReplayCapability.NONE,
-                    // DeepSeek does not expose a proven response resume contract, but a submitted
-                    // Responses request must still be sent at most once when its outcome is unknown.
-                    executionPersistence =
-                        if (isDeepSeekResponses) ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
-                        else ExecutionPersistenceCapability.NONE,
+                    executionPersistence = ExecutionPersistenceCapability.NONE,
                     promptCache = PromptCacheCapability.NONE,
                     promptCacheNamespace = null,
                     toolSchema = ToolSchemaCapability.BASELINE,
@@ -305,27 +260,11 @@ object ModelCapabilityResolver {
                 reasoningWireFormat = reasoningWireFormat,
                 supportedReasoningEfforts = mapping.toSet(),
                 qualityLevelToReasoningEffort = mapping,
-                reasoningSummary = if (isFourLevelGpt && isResponses) ReasoningSummaryCapability.OPENAI_AUTO
-                    else ReasoningSummaryCapability.NONE,
+                reasoningSummary = ReasoningSummaryCapability.NONE,
                 reasoningReplay = ReasoningReplayCapability.NONE,
-                executionPersistence =
-                    if (isResponses) {
-                        ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
-                    } else {
-                        ExecutionPersistenceCapability.NONE
-                    },
-                promptCache =
-                    if (isOfficialResponses) {
-                        PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY
-                    } else {
-                        PromptCacheCapability.NONE
-                    },
-                promptCacheNamespace =
-                    if (isOfficialResponses) {
-                        "kiyori:openai:responses:v1"
-                    } else {
-                        null
-                    },
+                executionPersistence = ExecutionPersistenceCapability.NONE,
+                promptCache = PromptCacheCapability.NONE,
+                promptCacheNamespace = null,
                 toolSchema = ToolSchemaCapability.BASELINE,
                 toolDiscovery = ToolDiscoveryCapability.EAGER_ONLY,
             )
@@ -344,6 +283,39 @@ object ModelCapabilityResolver {
             promptCacheNamespace = null,
             toolSchema = ToolSchemaCapability.BASELINE,
             toolDiscovery = ToolDiscoveryCapability.EAGER_ONLY,
+        )
+    }
+
+    /** 仅解码共享核心的能力快照；模型匹配、端点权威和五档映射不再在 Kotlin 复制。 */
+    private fun resolveResponses(
+        provider: ApiProviderType, model: String, endpoint: String, identity: ApiProviderType,
+    ): ModelCapabilityProfile {
+        val input = JSONObject()
+            .put("providerContract", if (provider == ApiProviderType.OPENAI_RESPONSES) "openai" else "compatible")
+            .put("deepseekIdentity", identity == ApiProviderType.DEEPSEEK)
+            .put("model", model).put("endpoint", endpoint)
+        val snapshot = JSONObject(KiyoriResponsesCore.resolveModelProfile(input.toString()))
+        val values = snapshot.getJSONArray("mapping")
+        val mapping = (0 until values.length()).map { index ->
+            val wire = values.getString(index)
+            ReasoningEffortValue.entries.first { it.wireValue == wire }
+        }
+        val namespace = if (snapshot.isNull("namespace")) null else snapshot.getString("namespace")
+        return ModelCapabilityProfile(
+            profileId = snapshot.getString("profile_id"), modelFamily = snapshot.getString("model_family"),
+            providerContractAuthority = if (snapshot.getBoolean("official")) ProviderContractAuthority.OPENAI_OFFICIAL
+                else ProviderContractAuthority.OPENAI_COMPATIBLE,
+            reasoningWireFormat = ReasoningWireFormat.RESPONSES,
+            supportedReasoningEfforts = mapping.toSet(), qualityLevelToReasoningEffort = mapping,
+            supportsDisabledThinking = snapshot.getBoolean("disabled"),
+            reasoningSummary = if (snapshot.getBoolean("summary")) ReasoningSummaryCapability.OPENAI_AUTO else ReasoningSummaryCapability.NONE,
+            reasoningReplay = if (snapshot.getBoolean("replay")) ReasoningReplayCapability.OPENAI_ENCRYPTED_CONTENT else ReasoningReplayCapability.NONE,
+            executionPersistence = if (snapshot.getBoolean("background")) ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
+                else ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE,
+            promptCache = if (namespace != null) PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY else PromptCacheCapability.NONE,
+            promptCacheNamespace = namespace,
+            toolSchema = if (snapshot.getBoolean("strict")) ToolSchemaCapability.STRICT_WHEN_SCHEMA_COMPATIBLE else ToolSchemaCapability.BASELINE,
+            toolDiscovery = if (snapshot.getBoolean("search")) ToolDiscoveryCapability.OPENAI_TOOL_SEARCH else ToolDiscoveryCapability.EAGER_ONLY,
         )
     }
 

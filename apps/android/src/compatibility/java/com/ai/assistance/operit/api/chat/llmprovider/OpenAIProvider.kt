@@ -725,6 +725,37 @@ open class OpenAIProvider(
         availableTools: List<ToolPrompt>? = null,
         preserveThinkInHistory: Boolean = false
     ): String {
+        val jsonObject = createChatRequestObject(context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory)
+        val messagesArray = jsonObject.getJSONArray("messages")
+        val toolsJson = jsonObject.optJSONArray("tools")?.let {
+            ProviderToolCallIdentityContract.canonicalJsonText(it.toString())
+        }
+        val finalRequestObject =
+            if (useResponsesApi) {
+                OpenAIResponsesPayloadAdapter.toResponsesRequest(
+                    jsonObject, plainReasoningReplay = DeepSeekModelContract.applies(providerType, modelName),
+                )
+            } else {
+                jsonObject
+            }
+
+        customizeFinalRequestObject(finalRequestObject, messagesArray, toolsJson)
+        if (!useResponsesApi) {
+            OpenAIPromptCachePolicy.requestChatUsage(finalRequestObject, modelCapabilityProfile)
+        }
+
+        return ProviderToolCallIdentityContract.canonicalJsonText(finalRequestObject.toString())
+    }
+
+    /** 只装配宿主历史、参数和 schema；Responses 交给统一 Rust 编译，不再次转换历史。 */
+    protected fun createChatRequestObject(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>?,
+        preserveThinkInHistory: Boolean,
+    ): JSONObject {
         val jsonObject = JSONObject()
         jsonObject.put("model", modelName)
         jsonObject.put("stream", stream) // 根据stream参数设置
@@ -732,12 +763,8 @@ open class OpenAIProvider(
         // 添加已启用的模型参数
         for (param in modelParameters) {
             if (param.isEnabled) {
-                val mappedApiName =
-                    if (useResponsesApi) {
-                        OpenAIResponsesPayloadAdapter.mapParameterNameForResponses(param.apiName)
-                    } else {
-                        param.apiName
-                    }
+                // 保留原字段，别名优先级由 Rust 一次性处理；提前映射会让参数列表顺序覆盖显式额度。
+                val mappedApiName = param.apiName
                 when (param.valueType) {
                     com.ai.assistance.operit.data.model.ParameterValueType.INT ->
                         jsonObject.put(mappedApiName, param.currentValue as Int)
@@ -800,23 +827,7 @@ open class OpenAIProvider(
         )
         jsonObject.put("messages", messagesArray)
 
-        val finalRequestObject =
-            if (useResponsesApi) {
-                OpenAIResponsesPayloadAdapter.toResponsesRequest(
-                    jsonObject, plainReasoningReplay = DeepSeekModelContract.applies(providerType, modelName),
-                )
-            } else {
-                jsonObject
-            }
-
-        customizeFinalRequestObject(finalRequestObject, messagesArray, toolsJson)
-        if (!useResponsesApi) {
-            OpenAIPromptCachePolicy.requestChatUsage(finalRequestObject, modelCapabilityProfile)
-        }
-
-        return ProviderToolCallIdentityContract.canonicalJsonText(
-            finalRequestObject.toString()
-        )
+        return jsonObject
     }
 
     protected open fun comparableRoleForTurn(turn: PromptTurn): String {

@@ -1170,6 +1170,168 @@
         "strict": true,
         "search": true
       }
+    },
+    {
+      "name": "gpt-6.1-sol_False",
+      "model": "gpt-6.1-sol",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6.1-sol-family-v2",
+        "model_family": "gpt-6.1-sol",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6.1-sol:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-6.1-sol-2026-10-16_False",
+      "model": "gpt-6.1-sol-2026-10-16",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-official-gpt-6.1-sol-family-v2",
+        "model_family": "gpt-6.1-sol",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": true,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": true,
+        "background": true,
+        "namespace": "kiyori:openai:gpt-6.1-sol:family:v1",
+        "strict": true,
+        "search": true
+      }
+    },
+    {
+      "name": "gpt-6.1-sol_True",
+      "model": "gpt-6.1-sol",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6.1-sol-family-v2",
+        "model_family": "gpt-6.1-sol",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6.1-sol:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "gpt-6.1-sol-2026-10-16_True",
+      "model": "gpt-6.1-sol-2026-10-16",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-gpt-6.1-sol-family-v2",
+        "model_family": "gpt-6.1-sol",
+        "mapping": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": false,
+        "summary": true,
+        "replay": false,
+        "background": false,
+        "namespace": "kiyori:openai-compatible:gpt-6.1-sol:family:v1",
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "unrecognized_gpt-6.1-sol-preview",
+      "model": "gpt-6.1-sol-preview",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-passthrough-v2",
+        "model_family": "gpt-6.1-sol-preview",
+        "mapping": [
+          "low",
+          "low",
+          "medium",
+          "high",
+          "high"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": null,
+        "strict": false,
+        "search": false
+      }
+    },
+    {
+      "name": "unrecognized_gpt-6.1-sol-2026",
+      "model": "gpt-6.1-sol-2026",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "expected": {
+        "profile_id": "openai-compatible-passthrough-v2",
+        "model_family": "gpt-6.1-sol-2026",
+        "mapping": [
+          "low",
+          "low",
+          "medium",
+          "high",
+          "high"
+        ],
+        "official": false,
+        "plain": false,
+        "disabled": true,
+        "summary": false,
+        "replay": false,
+        "background": false,
+        "namespace": null,
+        "strict": false,
+        "search": false
+      }
     }
   ],
   "cache_key_cases": [
@@ -2309,6 +2471,122 @@
         }
       },
       "error": null
+    },
+    {
+      "name": "official_sol61",
+      "model": "gpt-6.1-sol",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 5,
+      "stream": false,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          },
+          {
+            "role": "user",
+            "content": "中😀"
+          }
+        ],
+        "prompt_cache_key": "user-key",
+        "prompt_cache_options": {
+          "mode": "implicit"
+        },
+        "reasoning": {
+          "summary": "detailed"
+        },
+        "include": [
+          "other",
+          "reasoning.encrypted_content"
+        ],
+        "max_tokens": 99
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": "stable"
+          },
+          {
+            "type": "message",
+            "role": "user",
+            "content": "中😀"
+          }
+        ],
+        "prompt_cache_key": "user-key",
+        "prompt_cache_options": {
+          "mode": "implicit",
+          "ttl": "30m"
+        },
+        "reasoning": {
+          "effort": "max",
+          "summary": "detailed"
+        },
+        "include": [
+          "other",
+          "reasoning.encrypted_content"
+        ],
+        "max_output_tokens": 99
+      },
+      "error": null
+    },
+    {
+      "name": "compatible_sol61",
+      "model": "gpt-6.1-sol",
+      "endpoint": "https://relay.example/v1/responses",
+      "generic": true,
+      "deepseek": false,
+      "thinking": true,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "stable"
+          }
+        ],
+        "temperature": 1,
+        "prompt_cache_key": "relay-key"
+      },
+      "expected": {
+        "input": [
+          {
+            "type": "message",
+            "role": "developer",
+            "content": "stable"
+          }
+        ],
+        "prompt_cache_key": "relay-key",
+        "reasoning": {
+          "effort": "high",
+          "summary": "auto"
+        }
+      },
+      "error": null
+    },
+    {
+      "name": "sol61_cannot_disable",
+      "model": "gpt-6.1-sol",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "generic": false,
+      "deepseek": false,
+      "thinking": false,
+      "quality": 3,
+      "stream": true,
+      "tools_enabled": false,
+      "source": {
+        "messages": []
+      },
+      "expected": null,
+      "error": "MODEL_REQUEST_THINKING_REQUIRED"
     }
   ]
 }

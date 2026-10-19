@@ -251,14 +251,16 @@ Rust async 执行器不能阻塞等待 UI 线程同步回调；双向调用需�
 
 `assistant::responses_request` 将调用者提供的 Chat-style JSON 编译为 Responses wire JSON；
 异步 `compileResponsesRequest` 仅转换请求，不发送 HTTP、不读配置、不改历史或数据库。
-Android 实际 `OpenAIResponsesPayloadAdapter.toResponsesRequest` 通过独立
-`kiyori_runtime_jni` / `KiyoriResponsesCore.compileRequest` 调用同一个核心，旧 Kotlin 请求转换
-已经退出；JNI 不拥有网络、配置、Room 或工具权限。错误以不含正文的机器标识明确抛出，
+Android 实际 `OpenAIResponsesProvider` 由宿主一次装配 Chat 历史、参数和工具 schema，随后通过
+独立 `kiyori_runtime_jni` / `KiyoriResponsesCore.compileModelRequest` 调用统一核心；旧 Kotlin
+分段 feature/prefix 生产编译已经退出。低层 `OpenAIResponsesPayloadAdapter.toResponsesRequest`
+继续通过 `compileRequest` 复用历史转换。JNI 不拥有网络、配置、Room 或工具权限。错误以不含正文的机器标识明确抛出，
 没有备用编译器。JNI 在复制前检查长度，严格解码 JVM modified UTF-8 并拒绝孤立 UTF-16
 代理项，不使用 `jni 0.21` 的 lossy 字符串转换；直接复用其已经锁定的 `cesu8 1.1.0`，
 没有引入新版本或远端服务。最终 UTF-8 字节限制仍由核心核对。
 保留额外用户参数，转换 max_tokens、response_format、reasoning_effort 与嵌套 function tools；
-已有 max_output_tokens / reasoning.effort 优先，plain reasoning 模式保留 system 指令层级。
+已有 max_output_tokens / reasoning.effort 优先，旧 max_tokens 在任何键序下均移除，避免双额度字段；
+plain reasoning 模式保留 system 指令层级。
 历史工具调用按稳定 ID 与精确参数身份去重，平行结果允许逆序，孤儿、缺失、冲突在提交前失败。
 非文本工具输出采用 canonical JSON，避免原 JSONObject 键序影响精确去重；正文输出保持原文本。
 assistant 图片按原 text/image 顺序拆为 assistant/user 组，视觉组带来源说明；图片不删减，
@@ -271,13 +273,13 @@ base64 0.23.1 用于原 metadata 的可选 padding 与空白解码，regex 复�
 `assistant::tool_discovery` 纯工具发现编译保留原 8 个延迟函数门槛、即时工具名单和已有
 tool_search 配置，输入不修改；enabled 必须来自模型能力事实，不能从工具数量猜端点支持。
 该模块由统一编译 FFI 与 Android `OpenAIResponsesToolSearchCompiler` 的 JNI 薄适配共用；
-真实模型能力与请求装配仍由 Kotlin owner 提供。非法工具元素明确拒绝，不静默丢弃。
+请求配置与历史装配仍由 Kotlin owner 提供。非法工具元素明确拒绝，不静默丢弃。
 `assistant::model_request` 只编译调用者提供的已确认 profile 与用户五档思考意图；
 验证完整质量映射、wire/summary/replay 兼容和非空缓存命名空间。不支持关闭思考时明确拒绝，
 不生成默认档位；关闭思考不启用 summary/encrypted replay，background/store 只来自显式能力。
 此纯模块未接管模型目录、端点识别、配置或 provider 接线，具体供应商事实仍由原 owner 持有。
 `assistant::responses_features` 接收已编译意图，设置 effort/summary/include/background/store，
-保留用户已配置 summary 与不相关 include；Astra 参数移除与官方缓存 TTL 按原 profile 事实
+保留用户已配置 summary 与不相关 include；Astra/Sol 6.1 参数移除与官方缓存 TTL 按原 profile 事实
 接线，compatible endpoint 不自动取得官方缓存字段。坏 reasoning/include 与缺失 store 明确失败。
 `assistant::request_compiler` 将 profile 解析、用户意图、历史转换、工具发现、缓存分组、
 供应商字段和稳定前缀标记串为一个纯入口；`compileModelResponsesRequest` 返回请求及能力事实，
@@ -285,7 +287,14 @@ tool_search 配置，输入不修改；enabled 必须来自模型能力事实，
 及 OpenAI 合同身份能授予官方权限，generic 配置、别名和路径规范化不能提升权限。
 配置与 source 的 model/stream 冲突在提交前拒绝。关闭思考先移除 encrypted metadata，
 用户已设置缓存键、模式、额度与 summary 保持原合同。JSON null tools 不参与自动分组。
-此入口尚未成为实际产品默认 provider；Kotlin HTTP、配置与数据 owner 继续持有真实调用。
+此入口已接入 Android 实际 Responses provider，Flutter 通过类型化请求端口使用同一规则。
+`ModelCapabilityResolver` 的 Responses 分支也通过 `resolveModelProfile` 解码 Rust 能力快照，
+保持 UI、路由、流恢复和请求编译的能力一致；Chat resolver 保持原接口与策略。
+精确匹配 `gpt-6.1-sol` 及完整日期后缀，不将 preview/年份别名自动视为该能力。
+JNI 配置上限 64 KiB，缺字段或错误类型明确拒绝；供应商身份不替代 Responses 协议合同。
+统一编译在同一 JSON value 上连续处理，仅预存连续 system/developer anchors 的 canonical
+缓存摘要输入，不复制整份动态历史或反复解析中间 JSON；有用户历史但无 anchor 时仍保留原空 anchor 分组。
+Kotlin HTTP、配置与数据 owner 继续持有真实调用；此接线不等于 Flutter 产品主 UI 或数据库迁移完成。
 
 `assistant::prompt_cache` 沿用原 Kotlin canonical 实现的 Kiyori v2 路由格式：
 摘要输入以 `kiyori:prompt-cache:v2|` 开始，保留 namespace/model/toolCall/tools 和连续

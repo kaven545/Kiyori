@@ -32,7 +32,7 @@
 | `FileAccessPort` | Android 临时 content URI 与 Windows 临时原生只读句柄；资源读取由 resolver 验权，关闭桥不撤销其他 owner 的持久 SAF 权限 |
 | `TerminalPort` | Android 经原权限系统和 runner 附着同一 TerminalManager；Windows ConPTY 与 Flutter VT 屏幕投影尚未接入 AI 命令账本或 SSH |
 | `BrowserPort` | Android 引用既有 WebSession/WebView，导航批准后核对文档/代际；受理不等于网页就绪，关闭桥不销毁用户会话；Windows 浏览器未接入 |
-| Rust Responses / typed FFI 与 JNI | Android 请求转换、工具发现、缓存键和 HTTP 失败分类委托共享核心；background 流在原 Room writer 确认后释放 Rust 投影与工具候选，网络、配置、审计、数据库和工具授权仍由原 owner 持有；EOF 不等于成功，候选不授予执行权 |
+| Rust Responses / typed FFI 与 JNI | Android 实际 Responses 能力解析与整条请求编译、工具发现、缓存键和 HTTP 失败分类委托共享核心；background 流在原 Room writer 确认后释放 Rust 投影与工具候选，网络、配置、审计、数据库和工具授权仍由原 owner 持有；EOF 不等于成功，候选不授予执行权 |
 | Rust 工具调用协调 | 共享核心校验稳定调用身份、参数、operation/resource/授权代际与 attempt，原 Room 事务持有唯一 CAS；拒绝、取消中、unknown 和已提交结果分别保留，原权限系统与 handler 仍负责真实执行 |
 
 各端口的生命周期、UTF-8 读取、资源限制、请求缓存摘要和提交确认规则由

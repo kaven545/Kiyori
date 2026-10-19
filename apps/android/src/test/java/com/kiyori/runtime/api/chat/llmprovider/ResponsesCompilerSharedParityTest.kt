@@ -62,7 +62,7 @@ class ResponsesCompilerSharedParityTest {
                 .put("search", profile.toolDiscovery == ToolDiscoveryCapability.OPENAI_TOOL_SEARCH)
             assertJson(case.getString("name"), case.getJSONObject("expected"), actual)
         }
-        assertEquals(44, cases.length())
+        assertEquals(50, cases.length())
     }
 
     @Test
@@ -129,6 +129,31 @@ class ResponsesCompilerSharedParityTest {
             assertJson(case.getString("name"), case.getJSONObject("expected"), request)
             assertEquals("Source mutated: ${case.getString("name")}", original, case.getJSONObject("source").toString())
         }
-        assertEquals(11, cases.length())
+        assertEquals(14, cases.length())
+    }
+
+    @Test
+    fun productionUnifiedJniCompilerMatchesEverySharedPipelineCase() {
+        val cases = fixtures().getJSONArray("pipeline_cases")
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            val source = case.getJSONObject("source")
+            val before = source.toString()
+            val compile = {
+                OpenAIResponsesModelCompiler.compile(
+                    source, providerType(case),
+                    if (case.getBoolean("deepseek")) ApiProviderType.DEEPSEEK else providerType(case),
+                    case.getString("model"), case.getString("endpoint"),
+                    UserExecutionIntent(case.getBoolean("thinking"), case.getInt("quality")),
+                    case.getBoolean("stream"), case.getBoolean("tools_enabled"),
+                )
+            }
+            if (!case.isNull("error")) {
+                assertThrows(case.getString("name"), IllegalArgumentException::class.java) { compile() }
+            } else {
+                assertJson(case.getString("name"), case.getJSONObject("expected"), compile())
+            }
+            assertEquals("Source mutated: ${case.getString("name")}", before, source.toString())
+        }
     }
 }

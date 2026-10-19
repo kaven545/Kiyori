@@ -171,7 +171,8 @@ def inspect_environment(repository: Path, environment: Path, platform: str) -> d
         vswhere = Path("C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe")
         check = {"name": "windows.visualStudio", "expected": contract["windows"]["visualStudioVersion"], "ok": False}
         if vswhere.is_file():
-            result = subprocess.run([str(vswhere), "-products", "*", "-latest", "-requires", "Microsoft.VisualStudio.Workload.VCTools", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "Microsoft.VisualStudio.Component.VC.CMake.Project", "-format", "json"], capture_output=True, text=True, encoding="utf-8", timeout=30)
+            # 显式要求 vswhere 输出 UTF-8，保留本地化字段；不能靠替换损坏字节掩盖编码错误。
+            result = subprocess.run([str(vswhere), "-products", "*", "-latest", "-requires", "Microsoft.VisualStudio.Workload.VCTools", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "Microsoft.VisualStudio.Component.VC.CMake.Project", "-format", "json", "-utf8"], capture_output=True, text=True, encoding="utf-8", timeout=30)
             installations = json.loads(result.stdout or "[]")
             if installations:
                 item = installations[0]

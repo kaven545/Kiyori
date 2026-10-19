@@ -12,6 +12,15 @@ internal object KiyoriResponsesCore {
     @JvmStatic
     external fun compileRequest(source: String, plainReasoningReplay: Boolean): String
 
+    @JvmStatic
+    external fun compileModelRequest(source: String, configuration: String): String
+
+    @JvmStatic
+    external fun applyRequestFeatures(source: String): String
+
+    @JvmStatic
+    external fun resolveModelProfile(source: String): String
+
     /** wire 编码只在薄适配中解释，不依赖 Kotlin/Rust enum 的 ordinal。 */
     @JvmStatic
     external fun classifyHttpFailure(status: Int, resume: Boolean): Int

@@ -17,6 +17,53 @@ pub struct RequestConfiguration {
     pub stream: bool,
     pub tool_call_enabled: bool,
 }
+
+impl RequestConfiguration {
+    /// JNI 的配置只接受明确合同和用户意图；缺字段/错类型不得补默认值或提升端点权限。
+    pub fn from_json(source: &str) -> Result<Self, responses_request::RequestCompileError> {
+        use responses_request::RequestCompileError as E;
+        if source.len() > 64 * 1024 {
+            return Err(E::Limit);
+        }
+        let value: Value = serde_json::from_str(source).map_err(|_| E::InvalidField)?;
+        let text = |key| {
+            value
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or(E::InvalidField)
+        };
+        let flag = |key| {
+            value
+                .get(key)
+                .and_then(Value::as_bool)
+                .ok_or(E::InvalidField)
+        };
+        let provider = match value.get("providerContract").and_then(Value::as_str) {
+            Some("openai") => ProviderIdentity::OpenAi,
+            Some("compatible") => ProviderIdentity::OpenAiCompatible,
+            _ => return Err(E::InvalidField),
+        };
+        Ok(Self {
+            provider,
+            provider_identity: if flag("deepseekIdentity")? {
+                ProviderIdentity::DeepSeek
+            } else {
+                provider
+            },
+            model: text("model")?,
+            endpoint: text("endpoint")?,
+            enable_thinking: flag("enableThinking")?,
+            thinking_quality_level: value
+                .get("thinkingQualityLevel")
+                .and_then(Value::as_u64)
+                .and_then(|level| u8::try_from(level).ok())
+                .ok_or(E::InvalidField)?,
+            stream: flag("stream")?,
+            tool_call_enabled: flag("toolCallEnabled")?,
+        })
+    }
+}
 pub struct CompiledResponsesRequest {
     pub request_json: String,
     pub profile: ResolvedModelProfile,
@@ -88,30 +135,40 @@ pub fn compile(
     {
         return Err(responses_request::RequestCompileError::InvalidField.into());
     }
-    if !config.enable_thinking {
-        if let Some(messages) = source.get_mut("messages").and_then(Value::as_array_mut) {
-            for message in messages {
-                match message.get_mut("content") {
-                    Some(Value::String(content)) => {
-                        *content = responses_request::strip_metadata(content)?
-                    }
-                    Some(Value::Array(parts)) => {
-                        for part in parts {
-                            if let Some(Value::String(content)) = part.get_mut("text") {
-                                *content = responses_request::strip_metadata(content)?;
-                            }
+    if !config.enable_thinking
+        && let Some(messages) = source.get_mut("messages").and_then(Value::as_array_mut)
+    {
+        for message in messages {
+            match message.get_mut("content") {
+                Some(Value::String(content)) => {
+                    *content = responses_request::strip_metadata(content)?
+                }
+                Some(Value::Array(parts)) => {
+                    for part in parts {
+                        if let Some(Value::String(content)) = part.get_mut("text") {
+                            *content = responses_request::strip_metadata(content)?;
                         }
                     }
-                    _ => {}
                 }
+                _ => {}
             }
         }
     }
-    // 顺序与原 super.createRequestBodyInternal → customize → features → prefix → limit 一致。
-    let wire =
-        responses_request::compile_request(&source.to_string(), profile.plain_reasoning_replay)?;
-    let mut request: Value = serde_json::from_str(&wire)
-        .map_err(|_| responses_request::RequestCompileError::InvalidField)?;
+    // 缓存只需要开头连续的 system/developer anchors；不克隆包含图片与工具输出的整段历史。
+    let cache_messages =
+        if compiled.prompt_cache_namespace.is_some() && source.get("prompt_cache_key").is_none() {
+            Some(prompt_cache::message_anchors(
+                source
+                    .get("messages")
+                    .and_then(Value::as_array)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            )?)
+        } else {
+            None
+        };
+    // 同一 Value 依次接管历史、工具、feature 和 prefix；不跨语言往返中间 JSON。
+    let mut request = responses_request::compile_value(source, profile.plain_reasoning_replay)?;
     let mut deferred = 0;
     let mut added = false;
     if let Some(tools) = request.get_mut("tools").filter(|tools| !tools.is_null()) {
@@ -123,43 +180,42 @@ pub fn compile(
         added = discovery.tool_search_added;
         *tools = Value::Array(discovery.tools);
     }
-    if let Some(namespace) = compiled.prompt_cache_namespace.as_ref() {
-        if request.get("prompt_cache_key").is_none() {
-            // 原 owner 从实际 Chat 历史取得 anchor，不能从转换后的角色推导不同摘要。
-            let messages = source
-                .get("messages")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            if let Some(key) = prompt_cache::key(
-                &messages,
-                request.get("tools").filter(|tools| !tools.is_null()),
-                namespace,
-                &config.model,
-                config.tool_call_enabled,
-            )? {
-                request["prompt_cache_key"] = json!(key);
-            }
+    if let Some(namespace) = compiled.prompt_cache_namespace.as_ref()
+        && request.get("prompt_cache_key").is_none()
+        && let Some(anchors) = cache_messages.as_ref()
+    {
+        // 原 owner 从实际 Chat 历史取得 anchor，不能从转换后的角色推导不同摘要。
+        if let Some(key) = prompt_cache::key_from_anchors(
+            anchors,
+            request.get("tools").filter(|tools| !tools.is_null()),
+            namespace,
+            &config.model,
+            config.tool_call_enabled,
+        )? {
+            request["prompt_cache_key"] = json!(key);
         }
     }
     responses_features::apply(
         &mut request,
         &compiled,
         config.stream,
-        profile.model_family == "gpt-6-astra",
+        matches!(profile.model_family.as_str(), "gpt-6-astra" | "gpt-6.1-sol"),
         profile.official,
     )?;
     prompt_cache::mark_stable_prefix(
         &mut request,
-        profile.official && matches!(profile.model_family.as_str(), "gpt-5.6" | "gpt-6-astra"),
+        profile.official
+            && matches!(
+                profile.model_family.as_str(),
+                "gpt-5.6" | "gpt-6-astra" | "gpt-6.1-sol"
+            ),
     )?;
     if config.enable_thinking
         && request.get("max_output_tokens").is_none()
         && request.get("max_completion_tokens").is_none()
+        && let Some(limit) = model_profile::deepseek_output_limit(&config.model)
     {
-        if let Some(limit) = model_profile::deepseek_output_limit(&config.model) {
-            request["max_output_tokens"] = json!(limit);
-        }
+        request["max_output_tokens"] = json!(limit);
     }
     let request_json = request.to_string();
     if request_json.len() > 16 * 1024 * 1024 {
@@ -176,6 +232,57 @@ pub fn compile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_configuration_is_strict_and_cannot_grant_official_authority() {
+        let valid = json!({"providerContract":"compatible", "deepseekIdentity":false,
+            "model":"gpt-6.1-sol", "endpoint":"https://api.openai.com/v1/responses",
+            "enableThinking":true, "thinkingQualityLevel":5, "stream":true, "toolCallEnabled":false});
+        for key in [
+            "providerContract",
+            "deepseekIdentity",
+            "model",
+            "endpoint",
+            "enableThinking",
+            "thinkingQualityLevel",
+            "stream",
+            "toolCallEnabled",
+        ] {
+            let mut missing = valid.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            assert!(
+                RequestConfiguration::from_json(&missing.to_string()).is_err(),
+                "{key}"
+            );
+            let mut null = valid.clone();
+            null[key] = Value::Null;
+            assert!(
+                RequestConfiguration::from_json(&null.to_string()).is_err(),
+                "{key}"
+            );
+        }
+        for quality in [json!(-1), json!(1.5), json!(256), json!("5"), json!(true)] {
+            let mut invalid = valid.clone();
+            invalid["thinkingQualityLevel"] = quality;
+            assert!(RequestConfiguration::from_json(&invalid.to_string()).is_err());
+        }
+        let config = RequestConfiguration::from_json(&valid.to_string()).unwrap();
+        let compiled = compile(r#"{"messages":[],"temperature":1}"#, config).unwrap();
+        assert!(!compiled.profile.official);
+        let wire: Value = serde_json::from_str(&compiled.request_json).unwrap();
+        assert_eq!(wire["reasoning"]["effort"], "max");
+        for key in [
+            "temperature",
+            "background",
+            "store",
+            "include",
+            "prompt_cache_options",
+        ] {
+            assert!(wire.get(key).is_none(), "{key}");
+        }
+        assert!(RequestConfiguration::from_json(&" ".repeat(64 * 1024 + 1)).is_err());
+    }
+
     fn fixtures() -> Value {
         serde_json::from_str(include_str!(
             "../../../../tools/cross_platform/test/responses_compiler_parity.json"
@@ -323,5 +430,44 @@ mod tests {
         let absent: Value = serde_json::from_str(&absent.request_json).unwrap();
         let null: Value = serde_json::from_str(&null.request_json).unwrap();
         assert_eq!(absent["prompt_cache_key"], null["prompt_cache_key"]);
+    }
+
+    #[test]
+    fn consuming_history_keeps_user_only_cache_group_and_ignores_large_dynamic_content() {
+        let config = || RequestConfiguration {
+            provider: ProviderIdentity::OpenAi,
+            provider_identity: ProviderIdentity::OpenAi,
+            model: "gpt-6.1-sol".into(),
+            endpoint: "https://api.openai.com/v1/responses".into(),
+            enable_thinking: true,
+            thinking_quality_level: 5,
+            stream: true,
+            tool_call_enabled: false,
+        };
+        let source = json!({"messages":[{"role":"user","content":"dynamic"}]});
+        let first: Value =
+            serde_json::from_str(&compile(&source.to_string(), config()).unwrap().request_json)
+                .unwrap();
+        assert!(
+            first["prompt_cache_key"]
+                .as_str()
+                .is_some_and(|key| key.starts_with("kiyori_resp_"))
+        );
+        let large = json!({"messages":[{"role":"user","content":"x".repeat(1024 * 1024)}]});
+        let next: Value =
+            serde_json::from_str(&compile(&large.to_string(), config()).unwrap().request_json)
+                .unwrap();
+        assert_eq!(first["prompt_cache_key"], next["prompt_cache_key"]);
+        assert_eq!(
+            next["input"][0]["content"].as_str().unwrap().len(),
+            1024 * 1024
+        );
+        let empty: Value = serde_json::from_str(
+            &compile(r#"{"messages":[]}"#, config())
+                .unwrap()
+                .request_json,
+        )
+        .unwrap();
+        assert!(empty.get("prompt_cache_key").is_none());
     }
 }

@@ -9,6 +9,7 @@
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-19 Flutter/Rust 工具协调探针](#2026-10-19-flutterrust-工具协调探针)
 - [R2 代码搜索领域增量](#r2-代码搜索领域增量)
 - [R2 人工授权文件端口增量](#r2-人工授权文件端口增量)
 - [R2 终端命令生命周期增量](#r2-终端命令生命周期增量)
@@ -19,12 +20,40 @@
 </details>
 <!-- doc-toc:end -->
 
+## 2026-10-19 Flutter/Rust 工具协调探针
+
+本批把已有 `kiyori_core::assistant::tool_invocation` 无状态规则通过
+`kiyori_ffi::coordinate_tool_invocation` 暴露给 Flutter，并接入现有 Windows
+`core_probe.dart`。Flutter 侧新增 `ToolInvocationPort`、`ToolInvocationRequest`、`ToolInvocationReceipt`
+与 `ToolInvocationAction`，负责 DTO→JSON→FRB→Rust 回执的严格转换；动作通过 enum 和类型化便捷方法
+发出，不允许消费者拼接任意 action 字符串。不创建第二个权限、Room、账本或 handler owner。真实引擎探针
+使用同一个类型化端口走完 `register → approve → claim → complete → reuse` 状态链，并验证
+`localExecutionId`、operation identity、attempt 递增和已完成调用复用。
+
+- FRB codegen 2.13.0 重新生成 Rust/Dart 绑定；Flutter analyze 无问题。
+- Windows Flutter Debug 引擎构建成功，`kiyori_ffi.dll` 随 Native Assets 安装。
+- 真实 Windows engine 报告 `work/cross_platform/windows_core_probe_tool_coordination_typed_actions_20261019.json`
+  通过，`toolCoordinationPassed:true`、`mismatchRejected:true`，同时保留既有 SSE、Responses、提交确认
+  和搜索/取消检查。
+- 探针完成后已恢复普通 Windows runner；没有访问用户文件、数据库、设备或生产服务。
+
+该切片只证明 Flutter 类型化 DTO→FRB→Rust 规则调用链和本地状态机投影；回执必须由宿主在唯一 Room/CAS
+账本事务中持久化后才能驱动执行。AI 工具授权 UI、真实 handler、工作区权限、撤销/并发/取消与执行账本的
+逐消费者接管仍未完成，继续保持 `verification_pending`。
+
 ## R2 代码搜索领域增量
 
 本批从已有真实业务迁移：`tools/native_ripgrep` 退出，算法移入 `kiyori_search`，
 JNI 仅做 DTO/错误转换，Dart 的异步 FFI 复用同一算法。Kotlin 自有路径为
 `com.kiyori.platform.search.KiyoriNativeSearch`，库名为 `libkiyori_search_jni.so`；
 JNI 导出与唯一生产消费者同步迁移，不保留旧库或第二搜索实现。
+
+2026-10-19 追加 Flutter 类型化消费层：`packages/kiyori_bridge/lib/src/search.dart`
+提供 `CodeSearchQuery`、`CodeSearchReport`、`CodeSearchMatch`、`CodeSearchCancellationHandle`
+和 `CodeSearchPort`，将生成的 FRB DTO 隔离在端口内部。真实 Windows engine probe 已改用该端口
+验证普通搜索、缺失文件错误、启动前取消和读取中取消；Rust 搜索算法、路径授权和取消信号 owner
+均保持不变，端口不缓存文件内容、不创建工作区或权限状态。最新报告为
+`work/cross_platform/windows_core_probe_r2_search_typed_20261019b.json`，探针后恢复普通 runner。
 
 - [x] 全文件 `lines`/`matches` 缓存改为有界前文环与输出预览，完整匹配计数保持。
 - [x] 文件打开/读取错误明确返回，不能通过二进制过滤吞掉。

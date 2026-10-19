@@ -28,7 +28,7 @@ def main() -> int:
         print(f"Engine probe exited with {process.returncode}", file=sys.stderr)
         return 1
     evidence = json.loads(report.read_text(encoding="utf-8"))
-    expected = {"passed": True, "firstFrame": True, "product": "Kiyori", "targetOs": "windows", "targetArch": "x86_64", "protocolVersion": 1, "mismatchRejected": True, "sharedSearchPassed": True, "searchCancellationPassed": True, "modelStreamPassed": True, "responsesToolGroupPassed": True, "responsesProjectionPassed": True, "responsesRequestPassed": True, "responsesCompilerPassed": True, "responsesCommitPassed": True}
+    expected = {"passed": True, "firstFrame": True, "product": "Kiyori", "targetOs": "windows", "targetArch": "x86_64", "protocolVersion": 1, "mismatchRejected": True, "sharedSearchPassed": True, "searchCancellationPassed": True, "modelStreamPassed": True, "modelStreamPortPassed": True, "responsesToolGroupPassed": True, "responsesToolProjectionPortPassed": True, "responsesProjectionPassed": True, "responsesProjectionPortPassed": True, "responsesRequestPassed": True, "responsesCompilerPassed": True, "responsesRequestPortPassed": True, "toolCoordinationPassed": True, "memoryPassed": True, "responsesCommitPassed": True}
     if args.file_access:
         expected = {"passed": True, "firstFrame": True, "fileAccessProtocolPassed": True,
                     "bindingLimit": 8, "arbitraryPathsRejected": True,
