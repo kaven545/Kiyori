@@ -253,7 +253,9 @@ internal fun buildExecutionRuntimeBridgeScript(): String {
                 if (!normalized) {
                     return [];
                 }
-                if (/\.[a-z0-9]+$/i.test(normalized)) {
+                // TypeScript 的 configuration.ui 等模块名仍需补 .js；任意点后缀不等于文件格式。
+                // 显式 JS/JSON 保持精确解析，语法错误不能换读另一文件而被掩盖。
+                if (/\.(?:js|json)$/i.test(normalized)) {
                     return [normalized];
                 }
                 return [

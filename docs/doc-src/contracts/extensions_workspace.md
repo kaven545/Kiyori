@@ -156,6 +156,13 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - `ToolPkgManager.clear()` 清空容器/子包索引，在 `executionEngineLock` 内摘除全部 JsEngine 上下文，再逐个销毁；manager 保持可用，后续获取创建新实例。
 - `SkillManager` 使用一把 `mutationLock` 串行扫描、删除、导入和读取，局部构造后一次性发布不可变快照；技能与错误必须来自同一快照。
 - JavaScript 模块工厂把宿主别名置于外层词法域，每个 CommonJS 源码单独函数作用域；压缩局部名 `_`、`Tools`、`console` 不被前导代码覆盖。入口与相对 require 共用工厂，源码 strict-mode 仍适用。
+- 相对 `require` 对显式 `.js` / `.json` 精确读取；其余名称按原路径、`.js`、`.json`、
+  `/index.js`、`/index.json` 顺序解析。`configuration.ui` 等带点模块名仍须查找编译后的
+  `configuration.ui.js`。已找到资源的语法/执行错误直接报告，不换读其他候选。
+- Compose DSL 的 `onLoad` 只由页面根节点派发一次；合并子页须由根节点承接初始化，
+  并对显式切页和重试使用同一状态 owner 与同步锁。联网搜索读取本地服务状态不触发搜索或探测。
+  页面失败时诊断默认折叠，正文独立滚动，重试与复制可达；显示和复制沿用公共凭据脱敏规则，
+  不截断完整诊断。脱敏覆盖常见凭据形态，不等同于对任意业务正文的隐私保证。
 
 ## MCP
 

@@ -1,11 +1,41 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.searchTextChunks = searchTextChunks;
 exports.default = Screen;
-const configuration_ui_1 = __importDefault(require("./configuration.ui"));
+const configuration_ui_1 = __importStar(require("./configuration.ui"));
 const shared_1 = require("../shared");
 function searchTextChunks(text) {
     const chunks = [];
@@ -38,14 +68,15 @@ function Screen(ctx) {
     const lock = ctx.useRef("searchLock", false);
     const cancelLock = ctx.useRef("cancelLock", false);
     const current = ctx.useRef("searchPending", null);
-    const initialized = ctx.useRef("statusInitialized", false);
-    const [, setStatus] = ctx.useState("status", null);
+    const [statusError] = ctx.useState("error", "");
+    const configurationLock = ctx.useRef("configurationOperationLock", false);
     const [validating] = ctx.useState("loading", false);
+    const [readingStatus] = ctx.useState("statusLoading", false);
     const [probing] = ctx.useState("probing", false);
     const [opening] = ctx.useState("openingConfiguration", false);
-    const configBusy = validating || probing || opening;
+    const configBusy = readingStatus || validating || probing || opening;
     async function search() {
-        if (lock.current || !query.trim())
+        if (lock.current || configurationLock.current || !query.trim())
             return;
         const requested = query.trim();
         const allowed = domains.split(/[,，\s]+/).map(value => value.trim()).filter(Boolean);
@@ -111,9 +142,16 @@ function Screen(ctx) {
         }
     }
     const tabs = U.Row({ fillMaxWidth: true, spacing: 8 }, [0, 1].map(index => U.FilterChip({ selected: tab === index, enabled: !busy && !configBusy,
-        onClick: () => setTab(index), label: U.Text({ text: index === 0 ? t("联网搜索", "Web search") : t("服务配置", "Service settings") }) })));
+        onClick: async () => {
+            if (lock.current || configurationLock.current)
+                return;
+            setTab(index);
+            if (index === 1)
+                await (0, configuration_ui_1.initializeConfiguration)(ctx);
+        }, label: U.Text({ text: index === 0 ? t("联网搜索", "Web search") : t("服务配置", "Service settings") }) })));
+    // 配置列表嵌入后，必须由页面根节点承接生命周期，不能依赖子节点 onLoad。
     if (tab === 1)
-        return U.Column({ fillMaxSize: true }, [tabs, U.Box({ weight: 1, fillMaxWidth: true }, [(0, configuration_ui_1.default)(ctx)])]);
+        return U.Column({ fillMaxSize: true, onLoad: () => (0, configuration_ui_1.initializeConfiguration)(ctx) }, [U.Box({ padding: 12, fillMaxWidth: true }, [tabs]), U.Box({ weight: 1, fillMaxWidth: true }, [(0, configuration_ui_1.default)(ctx)])]);
     const children = [tabs,
         U.Text({ text: t("联网搜索", "Web search"), style: "titleMedium" }),
         U.Text({ text: t("搜索网页、阅读回答并核对来源。使用已配置的搜索服务，主动搜索可能产生 API 费用。", "Search the web and inspect sources. Searches use your configured service and may incur API charges."), style: "bodySmall", color: "onSurfaceVariant" }),
@@ -121,9 +159,11 @@ function Screen(ctx) {
         U.TextButton({ enabled: !busy, onClick: () => setAdvanced(!advanced) }, [U.Text({ text: t("域名筛选", "Domain filter") })]),
         ...(advanced ? [U.TextField({ key: "domains", value: domains, onValueChange: setDomains, readOnly: busy, singleLine: true,
                 label: t("仅搜索这些域名（可选）", "Only these domains (optional)"), placeholder: "example.com, example.org" })] : []),
-        U.Button({ text: busy ? (cancelling ? t("正在取消…", "Cancelling…") : t("取消搜索", "Cancel search")) : t("搜索", "Search"), enabled: busy ? !cancelling : !!query.trim(), onClick: busy ? cancel : search, fillMaxWidth: true }),
-        ...(busy ? [U.LinearProgressIndicator({ fillMaxWidth: true })] : []),
+        U.Button({ text: busy ? (cancelling ? t("正在取消…", "Cancelling…") : t("取消搜索", "Cancel search")) : t("搜索", "Search"), enabled: busy ? !cancelling : !!query.trim() && !configBusy, onClick: busy ? cancel : search, fillMaxWidth: true }),
+        ...(busy || readingStatus ? [U.LinearProgressIndicator({ fillMaxWidth: true })] : []),
         ...(error ? [U.Text({ text: error, color: "error", style: "bodySmall" })] : []),
+        ...(statusError ? [U.Text({ text: statusError, color: "error", style: "bodySmall" }),
+            U.TextButton({ enabled: !busy && !configBusy, onClick: () => (0, configuration_ui_1.initializeConfiguration)(ctx) }, [U.Text({ text: t("重新读取服务状态", "Retry service status") })])] : []),
         ...(notice ? [U.Text({ text: notice, style: "bodySmall" })] : []),
     ];
     if (result) {
@@ -145,16 +185,5 @@ function Screen(ctx) {
         for (const item of history)
             children.push(U.TextButton({ enabled: !busy, onClick: () => setQuery(item) }, [U.Text({ text: item, maxLines: 2, overflow: "ellipsis" })]));
     }
-    return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 10, onLoad: async () => {
-            if (initialized.current)
-                return;
-            initialized.current = true;
-            try {
-                setStatus((await ToolPkg.services.openAIWebSearch.getStatus()).status);
-            }
-            catch (failure) {
-                console.error("[search_workbench] Status unavailable", failure instanceof Error ? failure.name : typeof failure);
-                setError((0, shared_1.errorMessage)(failure));
-            }
-        } }, children);
+    return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 10, onLoad: () => (0, configuration_ui_1.initializeConfiguration)(ctx) }, children);
 }

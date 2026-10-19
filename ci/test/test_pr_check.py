@@ -26,6 +26,12 @@ def git(repository: Path, *args: str) -> str:
 
 
 class ScopeClassificationTest(unittest.TestCase):
+    def test_compose_host_and_runtime_regressions_select_toolpkg_checks(self) -> None:
+        for path in ("tools/compose_dsl/module_resolution.test.mjs", "tools/compose_dsl/host_runtime_support.mjs",
+                     "apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsExecutionScriptBuilder.kt"):
+            with self.subTest(path=path):
+                self.assertTrue(classify_paths([path]).toolpkg)
+
     def test_shared_toolchain_contract_selects_full_android_checks(self) -> None:
         for path in (
             "toolchains.json", "tools/cross_platform/prepare_ci_native.py", "tools/cross_platform/audit_android.py", "Cargo.toml", "Cargo.lock",

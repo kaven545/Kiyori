@@ -26,3 +26,17 @@ Linux/macOS 使用 `.venv/bin/python`。源 JAR 从 `~/.gradle/caches/modules-2/
 - 自动发现 Material3/Foundation 的公开 `@Composable` 函数；必需参数可映射时才生成通用渲染器、registry 和 TypeScript props。
 - `ToolPkgComposeDslGeneratedRenderers.kt.tpl` 只保留框架与辅助函数，组件实现注入到 `// __GENERATED_COMPONENT_RENDERERS__`。
 - 生成后同时审阅三份制品并验证受影响的 Compose DSL 调用，不能仅凭脚本退出码确认运行时兼容。
+
+## 宿主运行时回归
+
+```powershell
+node --test tools/compose_dsl/module_resolution.test.mjs tools/compose_dsl/toolbox_workbenches.test.mjs tools/compose_dsl/toolbox_plugin_forms.test.mjs
+```
+
+`host_runtime_support.mjs` 提取生产 Kotlin 中的模块加载、执行前导与 Compose 桥脚本，
+在 Node VM 中装配执行。模块资源使用精确路径映射，不借用 Node 的 `require` 解析。
+回归覆盖带点模块名、相对路径、JSON、目录入口、错误传播及真实联网搜索 dist 的渲染、
+根节点生命周期、初始化重试和动作互斥；不请求真实搜索服务。
+Android 构建与 PR 的 ToolPkg 流水线执行同一回归，宿主脚本或本目录变化也会触发该检查。
+
+这属于生产宿主脚本的离线验证，不能替代 QuickJS 原生引擎、Android 界面或真实服务验收。

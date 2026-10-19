@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import test from 'node:test';
@@ -15,7 +14,7 @@ const deferred = () => {
 function searchHost(service = {}) {
   const url = new URL('openai_web_search/dist/ui/index.ui.js', extensions);
   const state = new Map(), refs = new Map(), calls = [], errors = [];
-  const context = vm.createContext({ exports: {}, require: createRequire(url), getLang: () => 'zh',
+  const context = vm.createContext({ exports: {}, getLang: () => 'zh',
     Error, console: { error: (...args) => errors.push(args) },
     ToolPkg: { services: { openAIWebSearch: {
       getStatus: async () => ({ status: {} }),
@@ -23,6 +22,15 @@ function searchHost(service = {}) {
       cancel: id => service.cancel(id),
     } } },
   });
+  // Unit fixtures share one VM global with imported configuration and shared helpers.
+  // Exact Android candidate resolution is covered by module_resolution.test.mjs.
+  const load = file => {
+    const exports = {};
+    vm.runInContext(`(function(exports, require) { ${readFileSync(file, 'utf8')}\n})`, context)(exports,
+      id => load(new URL(`${id}.js`, file)));
+    return exports;
+  };
+  context.require = id => load(new URL(`${id}.js`, url));
   vm.runInContext(readFileSync(url, 'utf8'), context);
   const ctx = {
     useState(key, initial) { if (!state.has(key)) state.set(key, initial); return [state.get(key), value => state.set(key, value)]; },
@@ -47,6 +55,7 @@ test('search starts only after explicit action and synchronously excludes duplic
   const host = searchHost({ search: () => request.promise });
   await host.render().props.onLoad();
   assert.equal(host.calls.length, 0);
+  assert.equal(host.errors.length, 0);
   host.state.set('searchQuery', '  Compose 布局  ');
   const click = host.button('搜索').props.onClick;
   const running = click(); await click();

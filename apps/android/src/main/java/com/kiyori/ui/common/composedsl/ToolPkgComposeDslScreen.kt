@@ -1587,28 +1587,14 @@ private fun ToolPkgComposeDslPage(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 errorMessage != null -> {
-                    Column(
-                        modifier =
-                            Modifier.align(Alignment.Center)
-                                .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    hasDispatchedInitialOnLoad = false
-                                    render()
-                                }
+                    ComposeDslFailurePanel(error = errorMessage.orEmpty(), modifier = contentModifier,
+                        onRetry = {
+                            scope.launch {
+                                hasDispatchedInitialOnLoad = false
+                                render()
                             }
-                        ) {
-                            Text("Retry")
                         }
-                    }
+                    )
                 }
                 rootNode != null -> {
                     CompositionLocalProvider(

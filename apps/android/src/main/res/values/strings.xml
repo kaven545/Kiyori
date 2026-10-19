@@ -6996,5 +6996,11 @@
     <string name="chat_stats_local_estimate">本地估算；供应商缓存未报告</string>
     <string name="toolbox_show_system_apps">系统应用</string>
     <string name="toolbox_retry">重试</string>
+    <string name="compose_dsl_failure_title">工具页面未能加载</string>
+    <string name="compose_dsl_missing_module">插件的页面模块未能加载。请重试；如果仍然失败，可复制诊断信息用于排查。</string>
+    <string name="compose_dsl_failure_hint">页面运行时出现错误。可以重试，或查看并复制诊断信息。已保存的配置不会因此被重置。</string>
+    <string name="compose_dsl_show_diagnostic">查看诊断</string>
+    <string name="compose_dsl_hide_diagnostic">收起诊断</string>
+    <string name="compose_dsl_copy_diagnostic">复制诊断</string>
     <string name="toolbox_invalid_input">输入无效</string>
 </resources>

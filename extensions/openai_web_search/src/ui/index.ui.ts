@@ -1,5 +1,5 @@
 import type { ComposeDslContext, ComposeNode } from "../../../types/compose-dsl";
-import Configuration from "./configuration.ui";
+import Configuration, { initializeConfiguration } from "./configuration.ui";
 import { errorMessage } from "../shared";
 
 export function searchTextChunks(text: string): string[] {
@@ -32,14 +32,15 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const lock = ctx.useRef("searchLock", false);
   const cancelLock = ctx.useRef("cancelLock", false);
   const current = ctx.useRef<ToolPkg.OpenAIWebSearchPendingRequest<ToolPkg.OpenAIWebSearchResult> | null>("searchPending", null);
-  const initialized = ctx.useRef("statusInitialized", false);
-  const [, setStatus] = ctx.useState<ToolPkg.OpenAIWebSearchStatus | null>("status", null);
+  const [statusError] = ctx.useState("error", "");
+  const configurationLock = ctx.useRef("configurationOperationLock", false);
   const [validating] = ctx.useState("loading", false);
+  const [readingStatus] = ctx.useState("statusLoading", false);
   const [probing] = ctx.useState("probing", false);
   const [opening] = ctx.useState("openingConfiguration", false);
-  const configBusy = validating || probing || opening;
+  const configBusy = readingStatus || validating || probing || opening;
   async function search() {
-    if (lock.current || !query.trim()) return;
+    if (lock.current || configurationLock.current || !query.trim()) return;
     const requested = query.trim();
     const allowed = domains.split(/[,，\s]+/).map(value => value.trim()).filter(Boolean);
     if (allowed.some(value => !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(value))) {
@@ -76,8 +77,14 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     }
   }
   const tabs = U.Row({ fillMaxWidth: true, spacing: 8 }, [0, 1].map(index => U.FilterChip({ selected: tab === index, enabled: !busy && !configBusy,
-    onClick: () => setTab(index), label: U.Text({ text: index === 0 ? t("联网搜索", "Web search") : t("服务配置", "Service settings") }) })));
-  if (tab === 1) return U.Column({ fillMaxSize: true }, [tabs, U.Box({ weight: 1, fillMaxWidth: true }, [Configuration(ctx)])]);
+    onClick: async () => {
+      if (lock.current || configurationLock.current) return;
+      setTab(index);
+      if (index === 1) await initializeConfiguration(ctx);
+    }, label: U.Text({ text: index === 0 ? t("联网搜索", "Web search") : t("服务配置", "Service settings") }) })));
+  // 配置列表嵌入后，必须由页面根节点承接生命周期，不能依赖子节点 onLoad。
+  if (tab === 1) return U.Column({ fillMaxSize: true, onLoad: () => initializeConfiguration(ctx) },
+    [U.Box({ padding: 12, fillMaxWidth: true }, [tabs]), U.Box({ weight: 1, fillMaxWidth: true }, [Configuration(ctx)])]);
   const children: ComposeNode[] = [tabs,
     U.Text({ text: t("联网搜索", "Web search"), style: "titleMedium" }),
     U.Text({ text: t("搜索网页、阅读回答并核对来源。使用已配置的搜索服务，主动搜索可能产生 API 费用。", "Search the web and inspect sources. Searches use your configured service and may incur API charges."), style: "bodySmall", color: "onSurfaceVariant" }),
@@ -85,9 +92,11 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     U.TextButton({ enabled: !busy, onClick: () => setAdvanced(!advanced) }, [U.Text({ text: t("域名筛选", "Domain filter") })]),
     ...(advanced ? [U.TextField({ key: "domains", value: domains, onValueChange: setDomains, readOnly: busy, singleLine: true,
       label: t("仅搜索这些域名（可选）", "Only these domains (optional)"), placeholder: "example.com, example.org" })] : []),
-    U.Button({ text: busy ? (cancelling ? t("正在取消…", "Cancelling…") : t("取消搜索", "Cancel search")) : t("搜索", "Search"), enabled: busy ? !cancelling : !!query.trim(), onClick: busy ? cancel : search, fillMaxWidth: true }),
-    ...(busy ? [U.LinearProgressIndicator({ fillMaxWidth: true })] : []),
+    U.Button({ text: busy ? (cancelling ? t("正在取消…", "Cancelling…") : t("取消搜索", "Cancel search")) : t("搜索", "Search"), enabled: busy ? !cancelling : !!query.trim() && !configBusy, onClick: busy ? cancel : search, fillMaxWidth: true }),
+    ...(busy || readingStatus ? [U.LinearProgressIndicator({ fillMaxWidth: true })] : []),
     ...(error ? [U.Text({ text: error, color: "error", style: "bodySmall" })] : []),
+    ...(statusError ? [U.Text({ text: statusError, color: "error", style: "bodySmall" }),
+      U.TextButton({ enabled: !busy && !configBusy, onClick: () => initializeConfiguration(ctx) }, [U.Text({ text: t("重新读取服务状态", "Retry service status") })])] : []),
     ...(notice ? [U.Text({ text: notice, style: "bodySmall" })] : []),
   ];
   if (result) {
@@ -103,10 +112,5 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     children.push(U.Text({ text: t("本次会话搜索记录", "Session history"), style: "titleSmall" }));
     for (const item of history) children.push(U.TextButton({ enabled: !busy, onClick: () => setQuery(item) }, [U.Text({ text: item, maxLines: 2, overflow: "ellipsis" })]));
   }
-  return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 10, onLoad: async () => {
-    if (initialized.current) return;
-    initialized.current = true;
-    try { setStatus((await ToolPkg.services.openAIWebSearch.getStatus()).status); }
-    catch (failure) { console.error("[search_workbench] Status unavailable", failure instanceof Error ? failure.name : typeof failure); setError(errorMessage(failure)); }
-  } }, children);
+  return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 10, onLoad: () => initializeConfiguration(ctx) }, children);
 }

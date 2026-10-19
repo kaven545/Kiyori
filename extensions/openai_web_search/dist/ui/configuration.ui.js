@@ -1,28 +1,63 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.initializeConfiguration = initializeConfiguration;
 exports.default = Screen;
 const shared_1 = require("../shared");
+const statusLabels = {
+    "Provider contract": "服务接口", "Endpoint host": "服务地址", Model: "模型",
+    "Web access": "联网模式", Reasoning: "推理强度", Context: "上下文范围",
+    "Return budget": "输出预算", "Queue timeout": "排队超时", "HTTP timeout": "请求超时",
+    "Header names": "附加请求头", "Auth scheme configured": "已配置认证方式",
+    "Auth scheme kind": "认证类型", "API key configured": "已配置 API 密钥",
+    "API key revision": "密钥修订标识", "Probe time": "上次探测时间", Endpoint: "服务地址",
+    Credential: "密钥", Authentication: "认证", "Additional headers": "附加请求头",
+    "Search options": "搜索选项", Admission: "请求限流", Compatibility: "兼容状态",
+};
 function stateValue(ctx, key, initialValue) {
     const state = ctx.useState(key, initialValue);
     return { value: state[0], set: state[1] };
 }
 function infoLine(ctx, label, value) {
-    return ctx.UI.Row({
+    return ctx.UI.Column({
         fillMaxWidth: true,
-        horizontalArrangement: "spaceBetween",
-        verticalAlignment: "center",
+        spacing: 3,
     }, [
         ctx.UI.Text({
-            text: label,
+            text: (getLang() ?? "").toLowerCase().startsWith("en") ? label : (statusLabels[label] ?? label),
             style: "bodySmall",
             color: "onSurfaceVariant",
         }),
-        ctx.UI.Spacer({ width: 12 }),
         ctx.UI.Text({
             text: value,
             style: "bodyMedium",
         }),
     ]);
+}
+/** 宿主只派发根节点 onLoad；合页入口和独立配置页共用一次成功初始化。失败可重试。 */
+async function initializeConfiguration(ctx) {
+    const loaded = ctx.useRef("configurationStatusLoaded", false);
+    const lock = ctx.useRef("configurationOperationLock", false);
+    const searchLock = ctx.useRef("searchLock", false);
+    if (loaded.current || lock.current || searchLock.current)
+        return;
+    const [, setStatus] = ctx.useState("status", null);
+    const [, setError] = ctx.useState("error", "");
+    const [, setLoading] = ctx.useState("statusLoading", false);
+    lock.current = true;
+    setLoading(true);
+    try {
+        setStatus((await ToolPkg.services.openAIWebSearch.getStatus()).status);
+        setError("");
+        loaded.current = true;
+    }
+    catch (error) {
+        console.error("[openai_web_search] initial status load failed", error instanceof Error ? error.name : typeof error);
+        setError((0, shared_1.errorMessage)(error));
+    }
+    finally {
+        lock.current = false;
+        setLoading(false);
+    }
 }
 function statusLines(status) {
     const compatibilityTime = status.compatibility.tested_at_epoch_millis === null
@@ -126,19 +161,21 @@ function Screen(ctx) {
     const messageState = stateValue(ctx, "message", "");
     const errorState = stateValue(ctx, "error", "");
     const loadingState = stateValue(ctx, "loading", false);
+    const statusLoadingState = stateValue(ctx, "statusLoading", false);
     const probingState = stateValue(ctx, "probing", false);
     const openingConfigurationState = stateValue(ctx, "openingConfiguration", false);
-    const loadedState = stateValue(ctx, "loaded", false);
     const loadStatus = async () => {
         try {
             const result = await ToolPkg.services.openAIWebSearch.getStatus();
             statusState.set(result.status);
             errorState.set("");
+            return true;
         }
         catch (error) {
             console.error("[openai_web_search] status load failed", error);
             statusState.set(null);
             errorState.set((0, shared_1.errorMessage)(error));
+            return false;
         }
     };
     const validate = async () => {
@@ -170,9 +207,8 @@ function Screen(ctx) {
         messageState.set("");
         try {
             await ToolPkg.services.openAIWebSearch.runCompatibilityProbe();
-            await loadStatus();
-            errorState.set("");
-            messageState.set(text.probePassed);
+            if (await loadStatus())
+                messageState.set(text.probePassed);
         }
         catch (error) {
             console.error("[openai_web_search] compatibility probe failed", error);
@@ -237,13 +273,16 @@ function Screen(ctx) {
             text: openingConfigurationState.value
                 ? text.openingConfiguration
                 : text.openConfiguration,
-            enabled: !openingConfigurationState.value &&
+            enabled: !statusLoadingState.value &&
+                !openingConfigurationState.value &&
                 !loadingState.value &&
                 !probingState.value,
             fillMaxWidth: true,
             onClick: openConfiguration,
         }),
     ];
+    if (statusLoadingState.value)
+        children.push(ctx.UI.LinearProgressIndicator({ fillMaxWidth: true }));
     if (statusState.value === null) {
         children.push(ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
             ctx.UI.Text({
@@ -336,7 +375,8 @@ function Screen(ctx) {
         fontWeight: "bold",
     }), ctx.UI.Button({
         text: loadingState.value ? text.validating : text.validateButton,
-        enabled: !loadingState.value &&
+        enabled: !statusLoadingState.value &&
+            !loadingState.value &&
             !probingState.value &&
             !openingConfigurationState.value,
         fillMaxWidth: true,
@@ -357,7 +397,8 @@ function Screen(ctx) {
         }),
     ]), ctx.UI.Button({
         text: probingState.value ? text.probing : text.probeButton,
-        enabled: !probingState.value &&
+        enabled: !statusLoadingState.value &&
+            !probingState.value &&
             !loadingState.value &&
             !openingConfigurationState.value,
         fillMaxWidth: true,
@@ -387,11 +428,6 @@ function Screen(ctx) {
         fillMaxSize: true,
         padding: 12,
         spacing: 12,
-        onLoad: async () => {
-            if (!loadedState.value) {
-                loadedState.set(true);
-                await loadStatus();
-            }
-        },
+        onLoad: () => initializeConfiguration(ctx),
     }, children);
 }

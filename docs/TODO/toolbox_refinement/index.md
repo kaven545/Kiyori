@@ -4,6 +4,63 @@ status: verification_pending
 
 # 工具箱 UI 与功能完善
 
+## 现场修复：联网搜索模块加载与失败恢复
+
+2026-10-20，基线 `main@7557bf45f245e516e7f828365defcaaf97695e4a`，本轮起点工作区干净。
+用户提供设备截图与应用日志，授权修复并继续优化；沿用连续任务的提交推送授权。
+不安装 APK、不操作设备、不触发真实搜索/兼容探测，也不提交或外发原始日志。
+
+日志当前时段三次出现 `Cannot resolve module "./configuration.ui"`，
+实际插件包含 `configuration.ui.js`；宿主错误地将 `.ui` 视作完整扩展名。
+上轮 Node 测试借用 Node 模块解析，未覆盖 Android 候选规则，是本次漏测边界。
+回归先重现带点模块及真实搜索页面两项失败，再修正通用解析器，保留显式 JS/JSON 精确解析与错误传播。
+
+计划与实现：
+
+1. 修正宿主模块候选规则，用生产执行/Compose 桥脚本验证真实 dist，不通过改写 import 绕过根因。
+2. 核对根节点生命周期；合页配置初始化委派同一函数，成功幂等、失败允许显式重试，
+   同步锁阻止重复初始化及搜索中的迟到切页。配置值改为上下排版，适应窄屏与长地址。
+3. 页面错误改为紧凑说明、折叠完整诊断、独立滚动与常驻操作；显示/复制采用现有公共凭据脱敏。
+4. 补生产宿主脚本回归、Robolectric 小屏/大字体/复制/重试验证，接入现有 CI 与路径分类。
+5. 定向检查、完整 Debug APK 审计、候选树审计后提交推送 main；回滚可 revert 本轮提交。
+
+### 现场修复验证
+
+2026-10-20，生产宿主 JS 在 Node VM 中的回归 8/8 通过，覆盖带点模块、缓存身份、
+明确扩展名、语法/执行错误传播，以及真实搜索 dist 的页面、生命周期、失败重试和迟到动作。
+这没有运行 Android QuickJS 原生引擎。Node 组合共 102 项，100 通过、0 失败、2 项真实 SSH 环境跳过。
+搜索插件 TypeScript 编译及源/制品同步通过；CI 路径分类回归 22/22 通过。
+
+定向 JVM 9 suites / 41 tests / 0 failures / 0 errors / 0 skipped。
+错误页在 Robolectric 的 280×400、2 倍字体宿主中验证操作区域、折叠/展开滚动、
+完整脱敏复制的剪贴板接口回执、重试和换错后折叠；不等同于真机剪贴板或触摸验收。
+测试宿主沿用可控帧时钟与实际 draw，避免只测量导致 Lazy 语义尚未生成。
+
+```powershell
+node --test tools/compose_dsl/module_resolution.test.mjs tools/compose_dsl/toolbox_workbenches.test.mjs tools/compose_dsl/toolbox_plugin_forms.test.mjs tools/example_packages/office_console.test.mjs tools/example_packages/windows_control.test.mjs tools/example_packages/linux_ssh.test.mjs tools/example_packages/remote_kiyori.test.mjs
+.\.venv\Scripts\python.exe -B -m unittest ci.test.test_pr_check
+. .\tools\cross_platform\activate.ps1 -Platform Android
+.\gradlew.bat :app:testDebugUnitTest --tests 'com.kiyori.ui.common.composedsl.*' --tests 'com.kiyori.runtime.tools.javascript.*' --no-daemon --console=plain
+```
+
+完整架构检查仍为基线 41 条，规范化 Kotlin 行号后新增 0、移除 0；没有放宽规则。
+正式开发准备通过，文档检查 583 文件/0问题。
+设备复测、真实服务仍为 `verification_pending`。
+日志另有本地服务拒绝连接及一次主线程停顿采样，不能证明与本次模块解析同因，未新增网络兜底。
+
+### 现场修复 APK 与交付边界
+
+串行 `:app:assembleDebug --no-daemon --console=plain` 成功，产物为
+`build/android/app/outputs/apk/debug/app-debug.apk`，603453905 bytes，
+SHA-256：`a56b3f0ce3dc3686678b4e787ca01717de10f995ccb5ae837ac493cff9b3c839`。
+应用保持 `com.kiyori`、`0.1.0` / `1`、`arm64-v8a`；单启动入口、播放器和脚本代理打包验证通过。
+APK 审计确认 v2 签名及既定证书、71 个 native 库、16 KB ELF/ZIP 对齐与 JNI 合同；
+14 个随包 ToolPkg 的 128 个 JavaScript 文件与当前仓库逐字节一致，包含搜索查询/配置模块。
+
+本轮交付清单为 21 个源码、测试、CI 和文档文件；原始日志、截图、构建产物、真实配置、
+`work/` 记录与子模块不在提交范围。最终候选须执行卫生、本地化、链接及新鲜克隆检查，
+提交推送后核对本地与远端 `main`。没有安装、覆盖升级、运行真实服务或发布附件。
+
 ## 第二轮任务：全插件与面向用户的工作台
 
 2026-10-20，基线 `main@d4565b65ad7023d9bd4cd007ca2479a246759fc5`，工作区干净。

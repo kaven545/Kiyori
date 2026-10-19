@@ -1,6 +1,17 @@
 import type { ComposeDslContext, ComposeNode } from "../../../types/compose-dsl";
 import { errorMessage, strings } from "../shared";
 
+const statusLabels: Record<string, string> = {
+  "Provider contract": "服务接口", "Endpoint host": "服务地址", Model: "模型",
+  "Web access": "联网模式", Reasoning: "推理强度", Context: "上下文范围",
+  "Return budget": "输出预算", "Queue timeout": "排队超时", "HTTP timeout": "请求超时",
+  "Header names": "附加请求头", "Auth scheme configured": "已配置认证方式",
+  "Auth scheme kind": "认证类型", "API key configured": "已配置 API 密钥",
+  "API key revision": "密钥修订标识", "Probe time": "上次探测时间", Endpoint: "服务地址",
+  Credential: "密钥", Authentication: "认证", "Additional headers": "附加请求头",
+  "Search options": "搜索选项", Admission: "请求限流", Compatibility: "兼容状态",
+};
+
 function stateValue<T>(
   ctx: ComposeDslContext,
   key: string,
@@ -15,25 +26,47 @@ function infoLine(
   label: string,
   value: string
 ): ComposeNode {
-  return ctx.UI.Row(
+  return ctx.UI.Column(
     {
       fillMaxWidth: true,
-      horizontalArrangement: "spaceBetween",
-      verticalAlignment: "center",
+      spacing: 3,
     },
     [
       ctx.UI.Text({
-        text: label,
+        text: (getLang() ?? "").toLowerCase().startsWith("en") ? label : (statusLabels[label] ?? label),
         style: "bodySmall",
         color: "onSurfaceVariant",
       }),
-      ctx.UI.Spacer({ width: 12 }),
       ctx.UI.Text({
         text: value,
         style: "bodyMedium",
       }),
     ]
   );
+}
+
+/** 宿主只派发根节点 onLoad；合页入口和独立配置页共用一次成功初始化。失败可重试。 */
+export async function initializeConfiguration(ctx: ComposeDslContext): Promise<void> {
+  const loaded = ctx.useRef("configurationStatusLoaded", false);
+  const lock = ctx.useRef("configurationOperationLock", false);
+  const searchLock = ctx.useRef("searchLock", false);
+  if (loaded.current || lock.current || searchLock.current) return;
+  const [, setStatus] = ctx.useState<ToolPkg.OpenAIWebSearchStatus | null>("status", null);
+  const [, setError] = ctx.useState("error", "");
+  const [, setLoading] = ctx.useState("statusLoading", false);
+  lock.current = true;
+  setLoading(true);
+  try {
+    setStatus((await ToolPkg.services.openAIWebSearch.getStatus()).status);
+    setError("");
+    loaded.current = true;
+  } catch (error) {
+    console.error("[openai_web_search] initial status load failed", error instanceof Error ? error.name : typeof error);
+    setError(errorMessage(error));
+  } finally {
+    lock.current = false;
+    setLoading(false);
+  }
 }
 
 function statusLines(status: ToolPkg.OpenAIWebSearchStatus): Array<[string, string]> {
@@ -169,23 +202,25 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
   const messageState = stateValue(ctx, "message", "");
   const errorState = stateValue(ctx, "error", "");
   const loadingState = stateValue(ctx, "loading", false);
+  const statusLoadingState = stateValue(ctx, "statusLoading", false);
   const probingState = stateValue(ctx, "probing", false);
   const openingConfigurationState = stateValue(
     ctx,
     "openingConfiguration",
     false
   );
-  const loadedState = stateValue(ctx, "loaded", false);
 
-  const loadStatus = async (): Promise<void> => {
+  const loadStatus = async (): Promise<boolean> => {
     try {
       const result = await ToolPkg.services.openAIWebSearch.getStatus();
       statusState.set(result.status);
       errorState.set("");
+      return true;
     } catch (error) {
       console.error("[openai_web_search] status load failed", error);
       statusState.set(null);
       errorState.set(errorMessage(error));
+      return false;
     }
   };
 
@@ -218,9 +253,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     messageState.set("");
     try {
       await ToolPkg.services.openAIWebSearch.runCompatibilityProbe();
-      await loadStatus();
-      errorState.set("");
-      messageState.set(text.probePassed);
+      if (await loadStatus()) messageState.set(text.probePassed);
     } catch (error) {
       console.error("[openai_web_search] compatibility probe failed", error);
       await loadStatus();
@@ -286,6 +319,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
         ? text.openingConfiguration
         : text.openConfiguration,
       enabled:
+        !statusLoadingState.value &&
         !openingConfigurationState.value &&
         !loadingState.value &&
         !probingState.value,
@@ -293,6 +327,8 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       onClick: openConfiguration,
     }),
   ];
+
+  if (statusLoadingState.value) children.push(ctx.UI.LinearProgressIndicator({ fillMaxWidth: true }));
 
   if (statusState.value === null) {
     children.push(
@@ -441,6 +477,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     ctx.UI.Button({
       text: loadingState.value ? text.validating : text.validateButton,
       enabled:
+        !statusLoadingState.value &&
         !loadingState.value &&
         !probingState.value &&
         !openingConfigurationState.value,
@@ -469,6 +506,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
     ctx.UI.Button({
       text: probingState.value ? text.probing : text.probeButton,
       enabled:
+        !statusLoadingState.value &&
         !probingState.value &&
         !loadingState.value &&
         !openingConfigurationState.value,
@@ -507,12 +545,7 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       fillMaxSize: true,
       padding: 12,
       spacing: 12,
-      onLoad: async () => {
-        if (!loadedState.value) {
-          loadedState.set(true);
-          await loadStatus();
-        }
-      },
+      onLoad: () => initializeConfiguration(ctx),
     },
     children
   );

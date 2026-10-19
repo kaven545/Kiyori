@@ -6970,5 +6970,11 @@
     <string name="chat_stats_local_estimate">Local estimate; provider cache not reported</string>
     <string name="toolbox_show_system_apps">System apps</string>
     <string name="toolbox_retry">Retry</string>
+    <string name="compose_dsl_failure_title">Unable to load this tool</string>
+    <string name="compose_dsl_missing_module">A plugin page module could not be loaded. Try again; if the issue persists, copy the diagnostics for troubleshooting.</string>
+    <string name="compose_dsl_failure_hint">The page encountered a runtime error. Retry, or view and copy the diagnostics. Your saved configuration has not been reset.</string>
+    <string name="compose_dsl_show_diagnostic">View diagnostics</string>
+    <string name="compose_dsl_hide_diagnostic">Hide diagnostics</string>
+    <string name="compose_dsl_copy_diagnostic">Copy diagnostics</string>
     <string name="toolbox_invalid_input">Invalid input</string>
 </resources>

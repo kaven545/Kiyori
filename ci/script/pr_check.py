@@ -36,6 +36,8 @@ TOOLPKG_PATTERNS = (
     "npm-shrinkwrap.json",
     "tools/example_packages/packages_whitelist.txt",
     "tools/example_packages/sync_example_packages.py",
+    "tools/compose_dsl/**",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/javascript/**",
 )
 ANDROID_FULL_PATTERNS = (
     "toolchains.json",
