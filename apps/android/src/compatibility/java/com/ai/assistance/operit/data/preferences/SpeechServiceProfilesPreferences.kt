@@ -31,7 +31,14 @@ private val Context.speechServiceProfilesDataStore: DataStore<Preferences> by
     }
 
 /** Independent TTS/STT profiles with a one-time projection from legacy preferences. */
-class SpeechServiceProfilesPreferences(private val context: Context) {
+class SpeechServiceProfilesPreferences internal constructor(
+    private val dataStore: DataStore<Preferences>,
+    private val legacyPreferences: SpeechServicesPreferences,
+) {
+    constructor(context: Context) : this(
+        context.applicationContext.speechServiceProfilesDataStore,
+        SpeechServicesPreferences(context.applicationContext),
+    )
     @Serializable
     data class TtsProfile(
         val id: String,
@@ -55,6 +62,8 @@ class SpeechServiceProfilesPreferences(private val context: Context) {
         val createdAt: Long,
         val updatedAt: Long,
     )
+
+    data class SttProfilesSnapshot(val profiles: List<SttProfile>, val current: SttProfile)
 
     companion object {
         private const val LEGACY_TTS_PROFILE_ID = "legacy-tts-profile"
@@ -143,11 +152,14 @@ class SpeechServiceProfilesPreferences(private val context: Context) {
         ): TtsProfile = if (hasLegacyTtsSettings) legacyProfile else nextProfile
     }
 
-    private val dataStore = context.applicationContext.speechServiceProfilesDataStore
-    private val legacyPreferences = SpeechServicesPreferences(context.applicationContext)
-
     val ttsProfilesFlow: Flow<List<TtsProfile>> = dataStore.data.map { decodeTtsProfiles(it[TTS_PROFILES]) }
     val sttProfilesFlow: Flow<List<SttProfile>> = dataStore.data.map { decodeSttProfiles(it[STT_PROFILES]) }
+    val sttProfilesSnapshotFlow: Flow<SttProfilesSnapshot> = dataStore.data.map { preferences ->
+        val profiles = decodeSttProfiles(preferences[STT_PROFILES])
+        val current = profiles.firstOrNull { it.id == preferences[CURRENT_STT_PROFILE_ID] }
+            ?: error("Current STT profile is missing")
+        SttProfilesSnapshot(profiles, current)
+    }
     val currentTtsProfileIdFlow: Flow<String> = dataStore.data.map { it[CURRENT_TTS_PROFILE_ID].orEmpty() }
     val currentSttProfileIdFlow: Flow<String> = dataStore.data.map { it[CURRENT_STT_PROFILE_ID].orEmpty() }
     val currentTtsProfileOrNullFlow: Flow<TtsProfile?> =
@@ -212,12 +224,15 @@ class SpeechServiceProfilesPreferences(private val context: Context) {
         return profile
     }
 
-    suspend fun updateSttProfile(profile: SttProfile): SttProfile {
+    suspend fun updateSttProfile(profile: SttProfile, expectedProfile: SttProfile? = null): SttProfile {
         val normalized = profile.copy(name = requireName(profile.name), updatedAt = System.currentTimeMillis())
         var active = false
         dataStore.edit { preferences ->
             val existing = decodeSttProfiles(preferences[STT_PROFILES]).find { it.id == normalized.id }
                 ?: error("STT profile does not exist: ${normalized.id}")
+            check(expectedProfile == null || existing == expectedProfile) {
+                "语音配置已在其他入口更新，请重新打开后编辑"
+            }
             preferences[STT_PROFILES] = json.encodeToString(
                 decodeSttProfiles(preferences[STT_PROFILES]).map { if (it.id == normalized.id) normalized.copy(createdAt = existing.createdAt) else it }
             )
@@ -248,8 +263,19 @@ class SpeechServiceProfilesPreferences(private val context: Context) {
 
     /** Synchronizes the legacy settings editor into the active profiles. */
     suspend fun syncFromLegacyPreferences() {
-        val tts = getCurrentTtsProfile()
+        syncTtsFromLegacyPreferences()
         val stt = getCurrentSttProfile()
+        updateSttProfile(
+            stt.copy(
+                serviceType = legacyPreferences.sttServiceTypeFlow.first(),
+                httpConfig = legacyPreferences.sttHttpConfigFlow.first(),
+            )
+        )
+    }
+
+    /** TTS 编辑器只同步自己的配置，不能覆盖工作台刚保存的 STT。 */
+    suspend fun syncTtsFromLegacyPreferences() {
+        val tts = getCurrentTtsProfile()
         updateTtsProfile(
             tts.copy(
                 serviceType = legacyPreferences.ttsServiceTypeFlow.first(),
@@ -258,12 +284,6 @@ class SpeechServiceProfilesPreferences(private val context: Context) {
                 cleanerRegexs = legacyPreferences.ttsCleanerRegexsFlow.first(),
                 speechRate = legacyPreferences.ttsSpeechRateFlow.first(),
                 pitch = legacyPreferences.ttsPitchFlow.first(),
-            )
-        )
-        updateSttProfile(
-            stt.copy(
-                serviceType = legacyPreferences.sttServiceTypeFlow.first(),
-                httpConfig = legacyPreferences.sttHttpConfigFlow.first(),
             )
         )
     }

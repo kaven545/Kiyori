@@ -116,7 +116,9 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 - 工具菜单使用主文字色与独立彩色图标，四种快捷排序复用现有常用/分类顺序，在 DataStore 事务内解析当前顺序并保留隐藏槽位；菜单保存来源分组，搜索来源使用所属分类。首尾及单项边界禁用无效移动，不新增固定置顶存储。保存成功再关闭，失败保留菜单。顶栏设置为紫色，搜索框使用 Material 装饰与紧凑内边距，常规高度 48dp，大字体允许增高。
 - 设置首页保持四组三项；第三组依次为视频播放器、音乐播放器、广告拦截器。工具箱设置使用
   `MINI_APPS`，分为页面布局、语音转换和外观：常用/分组管理复用 ToolboxPreferences，
-  文本转语音与语音转文本进入原 `SpeechServicesSettingsScreen`，复用 SpeechServicesPreferences。
+  文本转语音进入 `SpeechServicesSettingsScreen`；语音转文字进入独立的 `SpeechToTextSettingsScreen`，
+  与工具箱工作台共用 `SpeechServiceProfilesPreferences` 的当前 STT profile，并可双向进入。
+  TTS 保存只同步 TTS，不回写 STT；语音配置、采集与取消契约见[语音转文字](speech_transcription.md)。
   AI 助手不再重复显示这两个入口，语音唤醒归个性化与交互，产物存储归上下文与工具。
   全局文档设置子页及搜索入口已移除，旧保存栈显式移除该路由；文档内部设置仍由原 Host 持有。
 - 工具箱页齿轮以 `MINI_APP_HOME` 来源建立设置会话；工具箱设置返回第三底栏页，不插入全局设置首页。总设置来源则依原栈逐层返回。

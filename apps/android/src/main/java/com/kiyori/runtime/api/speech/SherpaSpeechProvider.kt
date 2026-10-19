@@ -21,6 +21,8 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -551,6 +553,59 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                             "Batch recognition not supported in this provider"
                     )
             _recognitionState.value = SpeechService.RecognitionState.ERROR
+        }
+    }
+
+    override suspend fun transcribePcm(file: File, languageCode: String, onProgress: (Float) -> Unit): String {
+        SpeechPcmAudio.validate(file)
+        check(initialize()) { "本地识别引擎初始化失败" }
+        return recognitionMutex.withLock {
+            check(currentState == SpeechService.RecognitionState.IDLE) { "本地语音引擎正在使用，请结束其他语音任务" }
+            _recognitionState.value = SpeechService.RecognitionState.PROCESSING
+            try {
+                withContext(Dispatchers.IO) {
+                    val engine = checkNotNull(recognizer)
+                    engine.reset(false)
+                    val text = StringBuilder()
+                    file.inputStream().buffered().use { input ->
+                        val bytes = ByteArray(3200)
+                        var processed = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            // InputStream.readNBytes 在最低 Android API 上不可用，完整读取避免奇数字节分块。
+                            var count = 0
+                            while (count < bytes.size) {
+                                currentCoroutineContext().ensureActive()
+                                val read = input.read(bytes, count, bytes.size - count)
+                                if (read < 0) break
+                                count += read
+                            }
+                            if (count == 0) break
+                            require(count % 2 == 0) { "PCM16 数据不完整" }
+                            engine.acceptSamples(FloatArray(count / 2) { index ->
+                                ((bytes[index * 2].toInt() and 255) or (bytes[index * 2 + 1].toInt() shl 8)).toShort() / 32768f
+                            })
+                            while (engine.isReady()) {
+                                currentCoroutineContext().ensureActive()
+                                engine.decode()
+                            }
+                            if (engine.isEndpoint()) {
+                                if (engine.text.isNotBlank()) { text.append(engine.text); text.append('\n') }
+                                engine.reset(false)
+                            }
+                            processed += count
+                            onProgress(processed.toFloat() / file.length())
+                        }
+                    }
+                    engine.inputFinished()
+                    while (engine.isReady()) { currentCoroutineContext().ensureActive(); engine.decode() }
+                    text.append(engine.text)
+                    text.toString().trim()
+                }
+            } finally {
+                recognizer?.reset(false)
+                _recognitionState.value = SpeechService.RecognitionState.IDLE
+            }
         }
     }
 }

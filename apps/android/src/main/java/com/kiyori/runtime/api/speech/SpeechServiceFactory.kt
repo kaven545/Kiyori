@@ -17,6 +17,7 @@ object SpeechServiceFactory {
         SHERPA_NCNN,
         OPENAI_STT,
         DEEPGRAM_STT,
+        DOUBAO_WEB_STT,
     }
 
     /**
@@ -40,6 +41,7 @@ object SpeechServiceFactory {
         val effectiveType = when (selectedType) {
             SpeechServiceType.OPENAI_STT,
             SpeechServiceType.DEEPGRAM_STT,
+            SpeechServiceType.DOUBAO_WEB_STT,
             -> SpeechServiceType.SHERPA_NCNN
             else -> selectedType
         }
@@ -54,12 +56,16 @@ object SpeechServiceFactory {
         return createSpeechService(context, type, profile.httpConfig)
     }
 
+    fun createSpeechService(context: Context, profile: SpeechServiceProfilesPreferences.SttProfile): SpeechService =
+        createSpeechService(context, profile.serviceType, profile.httpConfig)
+
     private fun createSpeechService(
         context: Context,
         type: SpeechServiceType,
         httpConfig: com.ai.assistance.operit.data.preferences.SpeechServicesPreferences.SttHttpConfig,
     ): SpeechService {
         return when (type) {
+            SpeechServiceType.DOUBAO_WEB_STT -> DoubaoSpeechProvider(context.applicationContext)
             SpeechServiceType.SHERPA_NCNN -> acquireLocalSpeechService(context, type)
             SpeechServiceType.OPENAI_STT -> {
                 OpenAISttProvider(

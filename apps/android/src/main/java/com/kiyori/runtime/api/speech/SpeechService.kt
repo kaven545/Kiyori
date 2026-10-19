@@ -1,6 +1,7 @@
 package com.kiyori.runtime.api.speech
 
 import android.media.MediaRecorder
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -108,4 +109,11 @@ interface SpeechService {
      * @param audioData 音频数据，格式为浮点数组表示的PCM数据
      */
     suspend fun recognize(audioData: FloatArray)
+
+    /** 完整 16 kHz / mono / PCM16 文件转写；调用方持有文件和协程，取消必须停止本请求。 */
+    suspend fun transcribePcm(
+        file: File,
+        languageCode: String = "zh",
+        onProgress: (Float) -> Unit = {},
+    ): String = throw UnsupportedOperationException("当前引擎不支持文件转写")
 }

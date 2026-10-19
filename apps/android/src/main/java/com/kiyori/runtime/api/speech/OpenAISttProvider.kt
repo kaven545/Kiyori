@@ -28,12 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
-import org.json.JSONObject
 
 @SuppressLint("MissingPermission")
 class OpenAISttProvider(
@@ -55,6 +50,9 @@ class OpenAISttProvider(
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_SERVICES)
             .connectTimeout(DEFAULT_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
             .readTimeout(DEFAULT_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
@@ -550,50 +548,12 @@ class OpenAISttProvider(
         }
     }
 
-    private fun mapLanguage(languageCode: String?): String? {
-        val code = languageCode?.trim()?.lowercase() ?: return null
-        if (code.isBlank()) return null
-        return when {
-            code.startsWith("zh") -> "zh"
-            code.startsWith("en") -> "en"
-            else -> code
-        }
-    }
+    private suspend fun transcribeWavFile(file: File, languageCode: String?): String =
+        SpeechHttpTranscription.transcribe(httpClient, file, endpointUrl, apiKey, model, languageCode, deepgram = false)
 
-    private fun transcribeWavFile(file: File, languageCode: String?): String {
-        val bodyBuilder = MultipartBody.Builder().setType(MultipartBody.FORM)
-        bodyBuilder.addFormDataPart("file", file.name, file.asRequestBody("audio/wav".toMediaType()))
-        bodyBuilder.addFormDataPart("model", model)
-        val lang = mapLanguage(languageCode)
-        if (!lang.isNullOrBlank()) {
-            bodyBuilder.addFormDataPart("language", lang)
-        }
-        bodyBuilder.addFormDataPart("response_format", "json")
-
-        val request = Request.Builder()
-            .url(endpointUrl)
-            .post(bodyBuilder.build())
-            .addHeader("Authorization", "Bearer $apiKey")
-            .build()
-
-        val response = try {
-            httpClient.newCall(request).execute()
-        } catch (e: IOException) {
-            throw IOException(context.getString(R.string.openai_stt_error_request_failed), e)
-        }
-
-        response.use { resp ->
-            val body = resp.body?.string() ?: ""
-            if (!resp.isSuccessful) {
-                throw IOException("OpenAI STT request failed with code ${resp.code}: $body")
-            }
-            val trimmed = body.trim()
-            if (trimmed.startsWith("{")) {
-                val json = JSONObject(trimmed)
-                return json.optString("text", trimmed)
-            }
-            return trimmed
-        }
+    override suspend fun transcribePcm(file: File, languageCode: String, onProgress: (Float) -> Unit): String {
+        check(initialize()) { recognitionErrorFlow.value.message }
+        return SpeechPcmAudio.withWav(file) { wav -> transcribeWavFile(wav, languageCode) }
     }
 
     private fun updateVolumeLevel(buffer: ShortArray, length: Int) {

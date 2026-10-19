@@ -71,7 +71,7 @@ import com.kiyori.feature.settings.screens.MnnModelDownloadScreen
 import com.kiyori.feature.settings.screens.ModelConfigScreen
 import com.kiyori.feature.settings.screens.ModelPromptsSettingsScreen
 import com.kiyori.feature.settings.screens.SpeechServicesSettingsScreen
-import com.kiyori.feature.settings.screens.SpeechSettingsSection
+import com.kiyori.feature.settings.screens.SpeechToTextSettingsScreen
 import com.kiyori.feature.settings.screens.TagMarketScreen
 import com.kiyori.feature.settings.screens.ThemeSettingsScreen
 import com.kiyori.feature.settings.screens.TokenUsageStatisticsScreen
@@ -970,7 +970,6 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             SpeechServicesSettingsScreen(
-                section = SpeechSettingsSection.TEXT_TO_SPEECH,
                 onBackPressed = onGoBack,
                 onNavigateToTextToSpeech = { navigateTo(TextToSpeech) }
             )
@@ -994,10 +993,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            SpeechServicesSettingsScreen(
-                section = SpeechSettingsSection.SPEECH_TO_TEXT,
-                onBackPressed = onGoBack,
-            )
+            SpeechToTextSettingsScreen(onBack = onGoBack, onWorkbench = { navigateTo(SpeechToText) })
         }
     }
     
@@ -1725,7 +1721,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            SpeechToTextToolScreen(navController = navController)
+            SpeechToTextToolScreen(onSettings = { navigateTo(SpeechToTextSettings) }, onBack = onGoBack)
         }
     }
 

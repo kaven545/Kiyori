@@ -90,7 +90,6 @@ import com.kiyori.app.ai.shell.KiyoriSettingsRowKind
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.ModelListFetcher
-import com.kiyori.runtime.api.speech.SpeechServiceFactory
 import com.kiyori.runtime.api.voice.DoubaoVoiceProvider
 import com.kiyori.runtime.api.voice.MimoVoiceProvider
 import com.kiyori.runtime.api.voice.OpenAIRealtimeVoiceProvider
@@ -105,16 +104,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-internal enum class SpeechSettingsSection {
-    TEXT_TO_SPEECH,
-    SPEECH_TO_TEXT,
-}
-
 @SuppressLint("LocalContextGetResourceValueCall")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SpeechServicesSettingsScreen(
-    section: SpeechSettingsSection,
     onBackPressed: () -> Unit,
     onNavigateToTextToSpeech: () -> Unit = {}
 ) {
@@ -123,9 +116,7 @@ internal fun SpeechServicesSettingsScreen(
     val prefs = remember { SpeechServicesPreferences(context) }
     val profilePrefs = remember { SpeechServiceProfilesPreferences(context) }
     val ttsProfiles by profilePrefs.ttsProfilesFlow.collectAsState(initial = emptyList())
-    val sttProfiles by profilePrefs.sttProfilesFlow.collectAsState(initial = emptyList())
     val currentTtsProfile by profilePrefs.currentTtsProfileOrNullFlow.collectAsState(initial = null)
-    val currentSttProfile by profilePrefs.currentSttProfileOrNullFlow.collectAsState(initial = null)
     var showCreateProfileDialog by remember { mutableStateOf(false) }
     var profileAction by remember { mutableStateOf<SpeechProfileAction?>(null) }
     var profileOperationBusy by remember { mutableStateOf(false) }
@@ -199,16 +190,6 @@ internal fun SpeechServicesSettingsScreen(
     var simpleTtsLocaleExpanded by remember { mutableStateOf(false) }
     var simpleTtsShowVoiceDialog by remember { mutableStateOf(false) }
 
-    // --- State for STT Settings ---
-    val sttServiceType by prefs.sttServiceTypeFlow.collectAsState(initial = SpeechServiceFactory.SpeechServiceType.SHERPA_NCNN)
-    val sttHttpConfig by prefs.sttHttpConfigFlow.collectAsState(initial = SpeechServicesPreferences.DEFAULT_STT_HTTP_PRESET)
-    var sttServiceTypeInput by remember(sttServiceType) { mutableStateOf(sttServiceType) }
-
-    var sttEndpointUrlInput by remember(sttHttpConfig) { mutableStateOf(sttHttpConfig.endpointUrl) }
-    var sttApiKeyInput by remember(sttHttpConfig) { mutableStateOf(sttHttpConfig.apiKey) }
-    var sttModelNameInput by remember(sttHttpConfig) { mutableStateOf(sttHttpConfig.modelName) }
-    var sttApiKeyVisible by rememberSaveable { mutableStateOf(false) }
-
     // 同步 DataStore 的数据到 State
     LaunchedEffect(ttsCleanerRegexs) {
         if (ttsCleanerRegexs != ttsCleanerRegexsState.toList()) {
@@ -235,11 +216,7 @@ internal fun SpeechServicesSettingsScreen(
             vitsOptionsInput != Json.encodeToString(vitsConfig.options) ||
             ttsCleanerRegexsState.toList() != ttsCleanerRegexs ||
             ttsSpeechRateInput != ttsSpeechRate ||
-            ttsPitchInput != ttsPitch ||
-            sttServiceTypeInput != sttServiceType ||
-            sttEndpointUrlInput != sttHttpConfig.endpointUrl ||
-            sttApiKeyInput != sttHttpConfig.apiKey ||
-            sttModelNameInput != sttHttpConfig.modelName
+            ttsPitchInput != ttsPitch
 
     LaunchedEffect(
         ttsServiceTypeInput,
@@ -260,10 +237,6 @@ internal fun SpeechServicesSettingsScreen(
         ttsSpeechRateInput,
         ttsPitchInput,
         ttsCleanerRegexsState.toList(),
-        sttServiceTypeInput,
-        sttEndpointUrlInput,
-        sttApiKeyInput,
-        sttModelNameInput
     ) {
         if (!hasPendingChanges) return@LaunchedEffect
         if (ttsServiceTypeInput == VoiceServiceFactory.VoiceServiceType.HTTP_TTS && hasHttpTtsJsonError) return@LaunchedEffect
@@ -350,12 +323,6 @@ internal fun SpeechServicesSettingsScreen(
             options = vitsOptions
         )
 
-        val sttHttpConfigData = SpeechServicesPreferences.SttHttpConfig(
-            endpointUrl = sttEndpointUrlInput,
-            apiKey = sttApiKeyInput,
-            modelName = sttModelNameInput,
-        )
-
         try {
             prefs.saveTtsSettings(
                 serviceType = ttsServiceTypeInput,
@@ -366,15 +333,10 @@ internal fun SpeechServicesSettingsScreen(
                 pitch = ttsPitchInput
             )
 
-            prefs.saveSttSettings(
-                serviceType = sttServiceTypeInput,
-                httpConfig = sttHttpConfigData,
-            )
-
-            profilePrefs.syncFromLegacyPreferences()
+            profilePrefs.syncTtsFromLegacyPreferences()
 
             VoiceServiceFactory.resetInstance()
-            SpeechServiceFactory.resetInstance()
+
             autoSaveFailed = false
         } catch (error: CancellationException) {
             throw error
@@ -434,12 +396,7 @@ internal fun SpeechServicesSettingsScreen(
 
     KiyoriCollapsingSettingsPage(
         title =
-            when (section) {
-                SpeechSettingsSection.TEXT_TO_SPEECH ->
-                    stringResource(R.string.screen_title_text_to_speech)
-                SpeechSettingsSection.SPEECH_TO_TEXT ->
-                    stringResource(R.string.screen_title_speech_to_text)
-            },
+            stringResource(R.string.screen_title_text_to_speech),
         onBack = { if (!profileOperationBusy) onBackPressed() },
     ) {
         if (autoSaveFailed) {
@@ -471,26 +428,14 @@ internal fun SpeechServicesSettingsScreen(
         }
         item(key = "speech_profiles") {
             SpeechProfileSelector(
-                profiles = if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
-                    ttsProfiles.map { SpeechProfileOption(it.id, it.name) }
-                } else {
-                    sttProfiles.map { SpeechProfileOption(it.id, it.name) }
-                },
-                activeProfileId = if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
-                    currentTtsProfile?.id.orEmpty()
-                } else {
-                    currentSttProfile?.id.orEmpty()
-                },
+                profiles = ttsProfiles.map { SpeechProfileOption(it.id, it.name) },
+                activeProfileId = currentTtsProfile?.id.orEmpty(),
                 onSelect = { id ->
                     scope.launch {
                         try {
-                            if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
-                                profilePrefs.selectTtsProfile(id)
-                            } else {
-                                profilePrefs.selectSttProfile(id)
-                            }
+                            profilePrefs.selectTtsProfile(id)
                             VoiceServiceFactory.resetInstance()
-                            SpeechServiceFactory.resetInstance()
+
                         } catch (error: Exception) {
                             AppLogger.e("SpeechServicesSettings", "Failed to select speech profile", error)
                         }
@@ -501,7 +446,6 @@ internal fun SpeechServicesSettingsScreen(
                 onDelete = { profileAction = SpeechProfileAction.Delete(it.id, it.name) },
             )
         }
-        if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
             item(key = "speech_tts") {
             KiyoriSettingsGroupSection(
                 title = stringResource(R.string.speech_services_tts_title),
@@ -2358,290 +2302,6 @@ internal fun SpeechServicesSettingsScreen(
                 }
             }
             }
-        }
-
-        if (section == SpeechSettingsSection.SPEECH_TO_TEXT) {
-            item(key = "speech_stt") {
-            KiyoriSettingsGroupSection(
-                title = stringResource(R.string.speech_services_stt_title),
-                description = stringResource(R.string.speech_services_stt_desc),
-            ) {
-                Column(
-                    modifier =
-                        Modifier.padding(
-                            horizontal = KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP.dp,
-                            vertical = 12.dp,
-                        ),
-                ) {
-
-                        Text(
-                            text = stringResource(R.string.speech_services_service_type),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-
-                        var sttDropdownExpanded by remember { mutableStateOf(false) }
-
-                        ExposedDropdownMenuBox(
-                            expanded = sttDropdownExpanded,
-                            onExpandedChange = { sttDropdownExpanded = it }
-                        ) {
-                            OutlinedTextField(
-                                value = when(sttServiceTypeInput) {
-                                    SpeechServiceFactory.SpeechServiceType.SHERPA_NCNN -> stringResource(R.string.speech_services_stt_type_sherpa)
-                                    SpeechServiceFactory.SpeechServiceType.OPENAI_STT -> stringResource(R.string.speech_services_stt_type_openai)
-                                    SpeechServiceFactory.SpeechServiceType.DEEPGRAM_STT -> stringResource(R.string.speech_services_stt_type_deepgram)
-                                },
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text(stringResource(R.string.speech_services_stt_engine)) },
-                                trailingIcon = { 
-                                    Icon(Icons.Default.ArrowDropDown, stringResource(R.string.speech_services_dropdown_expand))
-                                },
-                                modifier =
-                                    Modifier
-                                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                        .fillMaxWidth(),
-                                shape =
-                                    RoundedCornerShape(
-                                        KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                                    ),
-                                colors = kiyoriSettingsOutlinedTextFieldColors(),
-                            )
-                            ExposedDropdownMenu(
-                                expanded = sttDropdownExpanded,
-                                onDismissRequest = { sttDropdownExpanded = false }
-                            ) {
-                                SpeechServiceFactory.SpeechServiceType.values().forEach { type ->
-                                    DropdownMenuItem(
-                                        text = { 
-                                            Text(
-                                                text = when(type) {
-                                                    SpeechServiceFactory.SpeechServiceType.SHERPA_NCNN -> stringResource(R.string.speech_services_stt_type_sherpa)
-                                                    SpeechServiceFactory.SpeechServiceType.OPENAI_STT -> stringResource(R.string.speech_services_stt_type_openai)
-                                                    SpeechServiceFactory.SpeechServiceType.DEEPGRAM_STT -> stringResource(R.string.speech_services_stt_type_deepgram)
-                                                },
-                                                fontWeight = if (sttServiceTypeInput == type) FontWeight.Medium else FontWeight.Normal
-                                            ) 
-                                        },
-                                        onClick = {
-                                            sttServiceTypeInput = type
-                                            sttDropdownExpanded = false
-                                        },
-                                        enabled = true
-                                    )
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(visible = sttServiceTypeInput == SpeechServiceFactory.SpeechServiceType.OPENAI_STT) {
-                            Column(modifier = Modifier.padding(top = 16.dp)) {
-                                Text(
-                                    text = stringResource(R.string.speech_services_openai_stt_config),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                OutlinedTextField(
-                                    value = sttEndpointUrlInput,
-                                    onValueChange = { sttEndpointUrlInput = it },
-                                    label = { Text(stringResource(R.string.speech_services_openai_stt_url)) },
-                                    placeholder = { Text(stringResource(R.string.speech_services_openai_stt_url_placeholder)) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    shape =
-                                        RoundedCornerShape(
-                                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                                        ),
-                                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                                    supportingText = {
-                                        Text(
-                                            text = stringResource(R.string.speech_services_openai_stt_url_hint),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                OutlinedTextField(
-                                    value = sttApiKeyInput,
-                                    onValueChange = { sttApiKeyInput = it },
-                                    label = { Text(stringResource(R.string.speech_services_openai_stt_api_key)) },
-                                    placeholder = { Text(stringResource(R.string.speech_services_openai_stt_api_key_placeholder)) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    shape =
-                                        RoundedCornerShape(
-                                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                                        ),
-                                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                                    visualTransformation =
-                                        if (sttApiKeyVisible) {
-                                            VisualTransformation.None
-                                        } else {
-                                            PasswordVisualTransformation()
-                                        },
-                                    trailingIcon = {
-                                        IconButton(onClick = { sttApiKeyVisible = !sttApiKeyVisible }) {
-                                            Icon(
-                                                imageVector =
-                                                    if (sttApiKeyVisible) {
-                                                        Icons.Default.VisibilityOff
-                                                    } else {
-                                                        Icons.Default.Visibility
-                                                    },
-                                                contentDescription =
-                                                    stringResource(
-                                                        if (sttApiKeyVisible) {
-                                                            R.string.hide_api_key
-                                                        } else {
-                                                            R.string.show_api_key
-                                                        },
-                                                    ),
-                                            )
-                                        }
-                                    },
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                OutlinedTextField(
-                                    value = sttModelNameInput,
-                                    onValueChange = { sttModelNameInput = it },
-                                    label = { Text(stringResource(R.string.speech_services_openai_stt_model)) },
-                                    placeholder = { Text(stringResource(R.string.speech_services_openai_stt_model_placeholder)) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    shape =
-                                        RoundedCornerShape(
-                                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                                        ),
-                                    colors = kiyoriSettingsOutlinedTextFieldColors()
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(visible = sttServiceTypeInput == SpeechServiceFactory.SpeechServiceType.DEEPGRAM_STT) {
-                            Column(modifier = Modifier.padding(top = 16.dp)) {
-                                Text(
-                                    text = stringResource(R.string.speech_services_deepgram_stt_config),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                OutlinedTextField(
-                                    value = sttEndpointUrlInput,
-                                    onValueChange = { sttEndpointUrlInput = it },
-                                    label = { Text(stringResource(R.string.speech_services_deepgram_stt_url)) },
-                                    placeholder = { Text(stringResource(R.string.speech_services_deepgram_stt_url_placeholder)) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    shape =
-                                        RoundedCornerShape(
-                                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                                        ),
-                                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                                    supportingText = {
-                                        Text(
-                                            text = stringResource(R.string.speech_services_deepgram_stt_url_hint),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                OutlinedTextField(
-                                    value = sttApiKeyInput,
-                                    onValueChange = { sttApiKeyInput = it },
-                                    label = { Text(stringResource(R.string.speech_services_deepgram_stt_api_key)) },
-                                    placeholder = { Text(stringResource(R.string.speech_services_deepgram_stt_api_key_placeholder)) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    shape =
-                                        RoundedCornerShape(
-                                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                                        ),
-                                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                                    visualTransformation =
-                                        if (sttApiKeyVisible) {
-                                            VisualTransformation.None
-                                        } else {
-                                            PasswordVisualTransformation()
-                                        },
-                                    trailingIcon = {
-                                        IconButton(onClick = { sttApiKeyVisible = !sttApiKeyVisible }) {
-                                            Icon(
-                                                imageVector =
-                                                    if (sttApiKeyVisible) {
-                                                        Icons.Default.VisibilityOff
-                                                    } else {
-                                                        Icons.Default.Visibility
-                                                    },
-                                                contentDescription =
-                                                    stringResource(
-                                                        if (sttApiKeyVisible) {
-                                                            R.string.hide_api_key
-                                                        } else {
-                                                            R.string.show_api_key
-                                                        },
-                                                    ),
-                                            )
-                                        }
-                                    },
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                OutlinedTextField(
-                                    value = sttModelNameInput,
-                                    onValueChange = { sttModelNameInput = it },
-                                    label = { Text(stringResource(R.string.speech_services_deepgram_stt_model)) },
-                                    placeholder = { Text(stringResource(R.string.speech_services_deepgram_stt_model_placeholder)) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    shape =
-                                        RoundedCornerShape(
-                                            KIYORI_SETTINGS_FIELD_CORNER_RADIUS_DP.dp,
-                                        ),
-                                    colors = kiyoriSettingsOutlinedTextFieldColors()
-                                )
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-                        
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.speech_services_stt_info),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                }
-            }
-            }
-        }
 
         item(key = "speech_information") {
             KiyoriSettingsGroupSection(
@@ -2652,28 +2312,17 @@ internal fun SpeechServicesSettingsScreen(
                     SettingsInfoRow(
                         title =
                             stringResource(
-                                when (section) {
-                                    SpeechSettingsSection.TEXT_TO_SPEECH ->
-                                        R.string.speech_services_info_tts_title
-                                    SpeechSettingsSection.SPEECH_TO_TEXT ->
-                                        R.string.speech_services_info_stt_title
-                                },
+                                R.string.speech_services_info_tts_title,
                             ),
                         description =
                             stringResource(
-                                when (section) {
-                                    SpeechSettingsSection.TEXT_TO_SPEECH ->
-                                        R.string.speech_services_info_tts_desc
-                                    SpeechSettingsSection.SPEECH_TO_TEXT ->
-                                        R.string.speech_services_info_stt_desc
-                                },
+                                R.string.speech_services_info_tts_desc,
                             ),
                     )
                 }
             }
         }
 
-        if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
             item(key = "speech_tools") {
                 KiyoriSettingsGroupSection(
                     title = stringResource(R.string.speech_services_tools_title),
@@ -2687,7 +2336,7 @@ internal fun SpeechServicesSettingsScreen(
                     )
                 }
             }
-        }
+
     }
 
     if (simpleTtsShowVoiceDialog) {
@@ -2757,15 +2406,11 @@ internal fun SpeechServicesSettingsScreen(
                 TextButton(
                     onClick = {
                         runProfileOperation(operation = {
-                                if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
-                                    profilePrefs.createTtsProfile(profileName, currentTtsProfile)
-                                } else {
-                                    profilePrefs.createSttProfile(profileName, currentSttProfile)
-                                }
+                                profilePrefs.createTtsProfile(profileName, currentTtsProfile)
                             }, onSuccess = { showCreateProfileDialog = false })
                     },
                     enabled = !profileOperationBusy && profileName.isNotBlank() &&
-                        if (section == SpeechSettingsSection.TEXT_TO_SPEECH) currentTtsProfile != null else currentSttProfile != null,
+                        currentTtsProfile != null,
                 ) {
                     Text(stringResource(R.string.create))
                 }
@@ -2800,11 +2445,7 @@ internal fun SpeechServicesSettingsScreen(
                     TextButton(
                         onClick = {
                             runProfileOperation(operation = {
-                                    if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
-                                        profilePrefs.renameTtsProfile(action.id, profileName)
-                                    } else {
-                                        profilePrefs.renameSttProfile(action.id, profileName)
-                                    }
+                                    profilePrefs.renameTtsProfile(action.id, profileName)
                             }, onSuccess = { profileAction = null })
                         },
                         enabled = !profileOperationBusy && profileName.isNotBlank(),
@@ -2834,11 +2475,7 @@ internal fun SpeechServicesSettingsScreen(
                         enabled = !profileOperationBusy,
                         onClick = {
                             runProfileOperation(operation = {
-                                    if (section == SpeechSettingsSection.TEXT_TO_SPEECH) {
-                                        profilePrefs.deleteTtsProfile(action.id)
-                                    } else {
-                                        profilePrefs.deleteSttProfile(action.id)
-                                    }
+                                    profilePrefs.deleteTtsProfile(action.id)
                             }, onSuccess = { profileAction = null })
                         },
                     ) {

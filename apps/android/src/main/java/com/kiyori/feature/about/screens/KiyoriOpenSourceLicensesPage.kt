@@ -259,7 +259,7 @@ internal fun openSourceLibraryCategory(library: OpenSourceLibrary): String =
             "SDL2", "Shine", "Snappy", "SoX Resampler", "Speex", "TwoLAME", "VisualOn AMR-WB", "zimg", "libunibreak", "Lua", "MuJS",
         ) -> "媒体与图形"
         library.name in setOf(
-            "ML Kit", "MNN", "KleidiAI", "ONNX Runtime", "llama.cpp", "sherpa-ncnn", "sherpa-mnn",
+            "ML Kit", "MNN", "KleidiAI", "ONNX Runtime", "llama.cpp", "sherpa-ncnn", "sherpa-mnn", "ASR Bridge",
         "ncnn", "OpenFST", "Kaldi Native Fbank", "kaldifst",
         ) -> "AI 与本地推理"
         library.name in setOf(

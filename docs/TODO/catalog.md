@@ -78,6 +78,7 @@
 | [Kiyori 构建系统重构总计划](refactor_building_sys/index.md) | `refactor_building_sys` |
 | [全页面运行性能优化](runtime_performance_refinement/index.md) | `runtime_performance_refinement` |
 | [Search 内置脚本规范化与四家官方 API 完善](search_script_standardization/index.md) | `search_script_standardization` |
+| [语音转文字工作台重做](speech_transcription_rework/index.md) | `speech_transcription_rework` |
 | [ToolPkg AssemblyScript WASM 模块接入](toolpkg_assemblyscript_wasm/index.md) | `toolpkg_assemblyscript_wasm` |
 | [ToolPkg 引擎超时与生命周期修复](toolpkg_engine_timeout/index.md) | `toolpkg_engine_timeout` |
 | [ToolPkg AST 压缩](toolpkg_protection_ast_minify/index.md) | `toolpkg_protection_ast_minify` |

@@ -804,6 +804,12 @@
 | --- | --- |
 | [index.md](TODO/search_script_standardization/index.md) | Search 内置脚本规范化与四家官方 API 完善 |
 
+## docs/TODO/speech_transcription_rework
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/speech_transcription_rework/index.md) | 语音转文字工作台重做 |
+
 ## docs/TODO/toolpkg_assemblyscript_wasm
 
 | 文档 | 用途或标题 |
@@ -918,6 +924,7 @@
 | [network_proxy.md](doc-src/contracts/network_proxy.md) | 应用网络路由契约 |
 | [platform_storage.md](doc-src/contracts/platform_storage.md) | 平台、存储与服务生命周期契约 |
 | [product_shell.md](doc-src/contracts/product_shell.md) | 应用壳、导航与设置契约 |
+| [speech_transcription.md](doc-src/contracts/speech_transcription.md) | 语音转文字 |
 
 ## docs/doc-src/decisions
 

@@ -1,0 +1,80 @@
+package com.kiyori.data.preferences
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
+import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
+import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import org.junit.Assert.*
+import org.junit.Test
+import org.mockito.kotlin.*
+
+/** 使用真实 DataStore edit/序列化逻辑和同一个内存存储；不把 Windows 文件重命名当 Android 存储证据。 */
+class SpeechProfilesIntegrationTest {
+    private class MemoryStore(initial: Preferences) : DataStore<Preferences> {
+        private val state = MutableStateFlow(initial)
+        private val mutex = Mutex()
+        override val data: Flow<Preferences> = state
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences = mutex.withLock {
+            transform(state.value).also { state.value = it }
+        }
+    }
+    private suspend fun fixture(): Triple<SpeechServiceProfilesPreferences, SpeechServiceProfilesPreferences, StateFlow<SpeechServiceType>> {
+        val initial = SpeechServiceProfilesPreferences.SttProfile("initial", "Local", SpeechServiceType.SHERPA_NCNN,
+            SpeechServicesPreferences.SttHttpConfig("", "", ""), 1, 1)
+        val tts = SpeechServiceProfilesPreferences.TtsProfile("tts", "TTS", VoiceServiceType.SIMPLE_TTS,
+            SpeechServicesPreferences.DEFAULT_HTTP_TTS_PRESET, SpeechServicesPreferences.DEFAULT_VITS_TTS_PACKAGE_CONFIG,
+            emptyList(), 1f, 1f, 1, 1)
+        val store = MemoryStore(mutablePreferencesOf(
+            stringPreferencesKey("stt_profiles") to SpeechServiceProfilesPreferences.json.encodeToString(listOf(initial)),
+            stringPreferencesKey("tts_profiles") to SpeechServiceProfilesPreferences.json.encodeToString(listOf(tts)),
+            stringPreferencesKey("current_stt_profile_id") to initial.id,
+            stringPreferencesKey("current_tts_profile_id") to tts.id,
+        ))
+        val legacy: SpeechServicesPreferences = mock()
+        val projected = MutableStateFlow(initial.serviceType)
+        whenever(legacy.saveSttSettings(any(), any())).thenAnswer { projected.value = it.getArgument(0); Unit }
+        whenever(legacy.ttsServiceTypeFlow).thenReturn(flowOf(tts.serviceType))
+        whenever(legacy.ttsHttpConfigFlow).thenReturn(flowOf(tts.httpConfig))
+        whenever(legacy.ttsVitsPackageConfigFlow).thenReturn(flowOf(tts.vitsConfig))
+        whenever(legacy.ttsCleanerRegexsFlow).thenReturn(flowOf(tts.cleanerRegexs))
+        whenever(legacy.ttsSpeechRateFlow).thenReturn(flowOf(tts.speechRate))
+        whenever(legacy.ttsPitchFlow).thenReturn(flowOf(tts.pitch))
+        return Triple(SpeechServiceProfilesPreferences(store, legacy), SpeechServiceProfilesPreferences(store, legacy), projected)
+    }
+
+    @Test fun bothEntrancesObserveSameSelectionAndTtsSaveCannotOverwriteStt() = runBlocking {
+        val (settings, workbench, projected) = fixture()
+        val initial = settings.getCurrentSttProfile()
+        val doubao = settings.createSttProfile("豆包", initial.copy(serviceType = SpeechServiceType.DOUBAO_WEB_STT))
+        assertEquals(doubao, workbench.sttProfilesSnapshotFlow.first().current)
+        assertEquals(SpeechServiceType.DOUBAO_WEB_STT, projected.value)
+        settings.syncTtsFromLegacyPreferences()
+        assertEquals(doubao, workbench.getCurrentSttProfile())
+        workbench.selectSttProfile(initial.id)
+        val snapshot = settings.sttProfilesSnapshotFlow.first()
+        assertEquals(initial, snapshot.current)
+        assertEquals(setOf(initial.id, doubao.id), snapshot.profiles.map { it.id }.toSet())
+        settings.deleteSttProfile(doubao.id)
+        assertEquals(listOf(initial), workbench.sttProfilesSnapshotFlow.first().profiles)
+    }
+
+    @Test fun staleDraftCannotOverwriteAnotherEntranceAndActiveDeletionIsRejected() = runBlocking {
+        val (first, second, _) = fixture()
+        val original = first.getCurrentSttProfile()
+        val saved = second.updateSttProfile(original.copy(name = "其他入口的新名称"), expectedProfile = original)
+        val conflict = runCatching { first.updateSttProfile(original.copy(name = "过期草稿"), expectedProfile = original) }.exceptionOrNull()
+        assertTrue(conflict is IllegalStateException)
+        assertEquals(saved, first.getCurrentSttProfile())
+        assertTrue(runCatching { first.deleteSttProfile(saved.id) }.isFailure)
+        assertEquals(saved, second.sttProfilesSnapshotFlow.first().current)
+    }
+}

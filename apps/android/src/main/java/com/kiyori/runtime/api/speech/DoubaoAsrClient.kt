@@ -1,0 +1,175 @@
+package com.kiyori.runtime.api.speech
+
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+
+/** 每次用户请求独立游客和任务，不持久保存身份、Cookie、音频或识别内容。 */
+internal class DoubaoAsrClient(
+    private val client: OkHttpClient,
+    private val homepage: String = "https://www.doubao.com/chat/",
+    private val gateway: String = "https://frontier-audio-web-ws.doubao.com/api/v2/sami/voicegenie",
+    private val stageTimeoutMillis: Long = 15_000,
+) {
+    companion object {
+        // 公开网页应用标识，并非账号密钥；来源与 MIT 许可见专项。
+        const val APP_KEY = "GOqQpfo1fO7slHv8"
+        private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+
+        internal fun guestParameters(html: String): Map<String, String> {
+            val marker = Regex("window\\._ROUTER_DATA\\s*=\\s*").find(html)
+                ?: error("豆包首页结构已变化，无法初始化游客会话")
+            val layout = JSONObject(html.substring(marker.range.last + 1)).getJSONObject("loaderData")
+                .getJSONObject("chat_layout").getJSONObject("chat_layout")
+            val device = layout.getJSONObject("launchCore").get("web_id").toString()
+            val version = layout.get("pc_version").toString()
+            val aid = layout.get("aid").toString()
+            require(device.matches(Regex("[0-9]{1,32}")) && device.any { it != '0' }) { "豆包游客标识无效" }
+            require(version.length in 1..80 && aid.matches(Regex("[0-9]{1,20}"))) { "豆包前端版本数据无效" }
+            return mapOf("api_app_key" to APP_KEY, "namespace" to "VoiceGenie", "version_code" to "20800",
+                "language" to "zh", "device_platform" to "web", "pkg_type" to "release_version",
+                "pc_version" to version, "doubao_pc_version" to version, "region" to "CN", "sys_region" to "CN",
+                "samantha_web" to "1", "use-olympus-account" to "1", "doubao_device_platform" to "web",
+                "aid" to aid, "real_aid" to aid, "device_id" to device, "web_platform" to "browser")
+        }
+    }
+
+    suspend fun transcribe(file: File, onProgress: (Float) -> Unit): String {
+        val size = SpeechPcmAudio.validate(file)
+        val html = withTimeout(stageTimeoutMillis) {
+            SpeechHttpTranscription.readText(client, Request.Builder().url(homepage)
+                .header("User-Agent", USER_AGENT).header("Accept-Language", "zh-CN,zh;q=0.9").build(), maxBytes = 10L * 1024 * 1024)
+        }
+        val url = gateway.toHttpUrl().newBuilder().apply {
+            guestParameters(html).forEach { (key, value) -> addQueryParameter(key, value) }
+        }.build()
+        val incoming = Channel<JSONObject>(64)
+        val socket = client.newWebSocket(Request.Builder().url(url).header("Origin", "https://www.doubao.com")
+            .header("User-Agent", USER_AGENT).build(), object : WebSocketListener() {
+            private fun deliver(parse: () -> JSONObject) {
+                try {
+                    if (!incoming.trySend(parse()).isSuccess) {
+                        incoming.close(IOException("语音响应队列已满或任务已取消"))
+                    }
+                } catch (error: Exception) {
+                    incoming.close(IOException("豆包语音响应格式无效"))
+                }
+            }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) = deliver {
+                DoubaoAsrProtocol.response(bytes.toByteArray())
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) = deliver {
+                require(text.toByteArray(Charsets.UTF_8).size <= SpeechPcmAudio.MAX_RESPONSE_BYTES)
+                JSONObject(text)
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                incoming.close(IOException("豆包在会话完成前关闭连接（$code）"))
+                webSocket.close(code, null)
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                incoming.close(IOException("豆包语音连接中断，请检查网络"))
+            }
+        })
+        var taskId = ""
+        var sessionStarted = false
+        var sessionFinished = false
+        val finals = StringBuilder()
+        fun send(event: String, payload: JSONObject = JSONObject(), audio: ByteArray? = null, sequence: Int? = null) {
+            check(socket.send(DoubaoAsrProtocol.request(event, APP_KEY, taskId, payload, audio, sequence).toByteString())) {
+                "豆包语音连接不可写"
+            }
+        }
+        fun process(response: JSONObject): String {
+            val event = response.getString("event")
+            if (response.has("task_id") && taskId.isNotEmpty()) check(response.getString("task_id") == taskId) {
+                "豆包返回了不匹配的语音任务"
+            }
+            if (response.has("status_code") && !response.isNull("status_code")) {
+                check(response.get("status_code") is Number && response.getLong("status_code") == 20_000_000L) {
+                    "豆包拒绝语音任务（${response.optLong("status_code", -1)}）"
+                }
+            }
+            check(event != "TaskFailed" && event != "SessionFailed") { "豆包语音任务失败" }
+            if (event == "ASRResponse") {
+                val raw = response.opt("payload") ?: "{}"
+                val payload = if (raw is JSONObject) raw else JSONObject(raw.toString())
+                val results = payload.optJSONArray("results")
+                check(!payload.has("results") || results != null) { "豆包识别结果格式无效" }
+                if (results != null) repeat(results.length()) { index ->
+                    val result = results.getJSONObject(index)
+                    if (result.opt("is_interim") == false) {
+                        val text = result.get("text")
+                        check(text is String) { "豆包最终文字格式无效" }
+                        check(finals.length + text.length <= 250_000) { "转写文字超过大小上限" }
+                        finals.append(text)
+                    }
+                }
+            }
+            return event
+        }
+        suspend fun waitFor(event: String): JSONObject = withTimeout(stageTimeoutMillis) {
+            while (true) {
+                val next = incoming.receive()
+                val observed = process(next)
+                if (observed == event) return@withTimeout next
+                check(observed !in setOf("ASREnded", "SessionFinished", "TaskFinished")) { "豆包提前结束语音会话" }
+            }
+            @Suppress("UNREACHABLE_CODE") JSONObject()
+        }
+        try {
+            send("StartTask")
+            taskId = waitFor("TaskStarted").getString("task_id")
+            check(taskId.isNotBlank()) { "豆包未返回任务标识" }
+            send("StartSession", JSONObject().put("business", 1).put("request_type", 3).put("asr",
+                JSONObject().put("audio_info", JSONObject().put("channel", 1).put("format", "pcm").put("sample_rate", 16000))))
+            waitFor("SessionStarted")
+            sessionStarted = true
+            file.inputStream().use { input ->
+                var sent = 0L
+                var sequence = 0
+                val buffer = ByteArray(3200)
+                val started = System.nanoTime()
+                while (true) {
+                    while (true) {
+                        val next = incoming.tryReceive()
+                        if (next.isClosed) throw IOException("豆包语音连接提前结束")
+                        val response = next.getOrNull() ?: break
+                        val event = process(response)
+                        check(event !in setOf("ASREnded", "SessionFinished", "TaskFinished")) { "豆包提前结束语音会话" }
+                    }
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    send("TaskRequest", audio = buffer.copyOf(count), sequence = ++sequence)
+                    sent += count
+                    onProgress(sent.toFloat() / size)
+                    val remaining = sent * 1000 / SpeechPcmAudio.BYTES_PER_SECOND - (System.nanoTime() - started) / 1_000_000
+                    if (remaining > 0) delay(remaining)
+                }
+            }
+            send("EndASR")
+            waitFor("ASREnded")
+            send("FinishSession")
+            waitFor("SessionFinished")
+            sessionFinished = true
+            check(finals.isNotBlank()) { "豆包会话已结束，但没有最终识别文字" }
+            return finals.toString()
+        } finally {
+            if (sessionStarted && !sessionFinished) {
+                socket.send(DoubaoAsrProtocol.request("CancelSession", APP_KEY, taskId).toByteString())
+            }
+            incoming.cancel()
+            if (sessionFinished) socket.close(1000, null) else socket.cancel()
+        }
+    }
+}

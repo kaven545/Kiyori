@@ -79,6 +79,8 @@ private fun openSourceLicenseUrl(license: String): String =
 
 internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
     return listOf(
+        OpenSourceLibrary("ASR Bridge", "豆包网页语音识别协议参考与移植，Copyright (c) 2026 kuxiaowo", "MIT",
+            "https://github.com/kuxiaowo/wechat-asr-bridge", "https://github.com/kuxiaowo/wechat-asr-bridge/blob/2b4657f/LICENSE"),
         // UI & Android Framework
         OpenSourceLibrary("android-gif-drawable", "Android GIF 动图解码与显示", "MIT", "https://github.com/koral--/android-gif-drawable"),
         OpenSourceLibrary("Android-Image-Cropper", "Android 图片裁剪组件", "Apache-2.0", "https://github.com/CanHub/Android-Image-Cropper"),

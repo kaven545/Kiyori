@@ -27,12 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
-import org.json.JSONObject
 
 @SuppressLint("MissingPermission")
 class DeepgramSttProvider(
@@ -54,6 +49,9 @@ class DeepgramSttProvider(
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_SERVICES)
             .connectTimeout(DEFAULT_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
             .readTimeout(DEFAULT_TIMEOUT_SECONDS.toLong(), TimeUnit.SECONDS)
@@ -534,58 +532,12 @@ class DeepgramSttProvider(
         }
     }
 
-    private fun mapLanguage(languageCode: String?): String? {
-        val code = languageCode?.trim()?.lowercase() ?: return null
-        if (code.isBlank()) return null
-        return when {
-            code.startsWith("zh") -> "zh"
-            code.startsWith("en") -> "en"
-            else -> code
-        }
-    }
+    private suspend fun transcribeWavFile(file: File, languageCode: String?): String =
+        SpeechHttpTranscription.transcribe(httpClient, file, endpointUrl, apiKey, model, languageCode, deepgram = true)
 
-    private fun transcribeWavFile(file: File, languageCode: String?): String {
-        val url = endpointUrl.toHttpUrl().newBuilder()
-            .addQueryParameter("model", model)
-            .addQueryParameter("smart_format", "true")
-            .addQueryParameter("punctuate", "true")
-            .apply {
-                val lang = mapLanguage(languageCode)
-                if (lang != null) addQueryParameter("language", lang)
-            }
-            .build()
-
-        val request = Request.Builder()
-            .url(url)
-            .post(file.asRequestBody("audio/wav".toMediaType()))
-            .addHeader("Authorization", "Token $apiKey")
-            .build()
-
-        val response = try {
-            httpClient.newCall(request).execute()
-        } catch (e: IOException) {
-            throw IOException(context.getString(R.string.deepgram_stt_request_failed), e)
-        }
-
-        response.use { resp ->
-            val body = resp.body?.string() ?: ""
-            if (!resp.isSuccessful) {
-                throw IOException("Deepgram STT request failed with code ${resp.code}: $body")
-            }
-            val trimmed = body.trim()
-            if (trimmed.startsWith("{")) {
-                val json = JSONObject(trimmed)
-                val results = json.optJSONObject("results")
-                val channels = results?.optJSONArray("channels")
-                val firstChannel = channels?.optJSONObject(0)
-                val alternatives = firstChannel?.optJSONArray("alternatives")
-                val firstAlt = alternatives?.optJSONObject(0)
-                val transcript = firstAlt?.optString("transcript").orEmpty()
-                if (transcript.isNotBlank()) return transcript
-                return trimmed
-            }
-            return trimmed
-        }
+    override suspend fun transcribePcm(file: File, languageCode: String, onProgress: (Float) -> Unit): String {
+        check(initialize()) { recognitionErrorFlow.value.message }
+        return SpeechPcmAudio.withWav(file) { wav -> transcribeWavFile(wav, languageCode) }
     }
 
     private fun updateVolumeLevel(buffer: ShortArray, length: Int) {
