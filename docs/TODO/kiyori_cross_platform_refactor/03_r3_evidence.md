@@ -9,6 +9,7 @@
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-19 拒答文本可见与持久化闭环](#2026-10-19-拒答文本可见与持久化闭环)
 - [2026-10-19 同一提交事件只解析一次 JSON](#2026-10-19-同一提交事件只解析一次-json)
 - [2026-10-19 持久消息投影接管](#2026-10-19-持久消息投影接管)
 - [2026-10-19 生产统一编译与能力规则收敛](#2026-10-19-生产统一编译与能力规则收敛)
@@ -23,6 +24,32 @@
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-10-19 拒答文本可见与持久化闭环
+
+基线 `edf238b1cf96b0d583e582981be80af56ec9e206` 已验证并推送。源码发现 Rust 可见投影、
+Kotlin 非 background 增量和非流式解析均未显示 refusal，即使 Room 已保存原始拒答也可能
+呈现空白。2026-10-19 读取[官方事件定义](https://developers.openai.com/api/reference/resources/responses/streaming-events)，
+确认 delta 使用 `delta`、done 使用 `refusal`，part/item/终态内容类型为 `refusal`。
+
+现在既有 Rust decoder 投影拒答为正文，并协调重复 delta 与完成快照，只补缺失后缀；
+独立 part 域保持身份约束，正文/拒答冲突关闭，不转成思考或工具。原 Room writer 确认规则
+不变，保留的兼容端点增量/非流式解析也显示原文。继续混合内容审阅发现通用图像处理器
+也会呈现普通正文，并以 handled 标记跳过拒答及 Responses 终态校验；现在同时呈现拒答，
+Responses 无论内容是否已呈现都必须检查终态。回归覆盖带/不带说明文字、流式/非流式，
+以及两种非流式 incomplete 负路径。未新增供应商请求、模型调用或状态 owner。
+
+Rust workspace 120 项与严格 Clippy 已通过。首轮测试发现 content_part 分支将拒答错误绑定
+为 reasoning item，已统一 message 身份并由 part/item/terminal 对照回归覆盖。Android 首轮
+4 类 54 项通过，混合内容/终态修复后重跑的 3 类 48 项全部通过；实际 HTTP→Rust→Room
+确认可见正文只在真实提交后发布，既不重复也不产生工具。Windows 引擎拒答/提交夹具与
+全部字段通过，普通 runner 已恢复，Dart analyze 无问题。架构 m03、正式准备和文档检查
+通过。最终串行 Debug 成功（1m10s、240 tasks），标准原生 APK 为 594833057 bytes，SHA-256
+`f8df279a732c29e720227c092c8fa62e09e5743b42bc95f057b5999d16d1a5e3`；
+`responses_refusal_final_apk_20261019.json` 确认固定身份/签名、71 SO、16 KiB、唯一 C++
+runtime、JNI 与辅助 APK 均通过。此前 APK 仅为混合内容修复前的过程产物。
+设备、真实模型与全量 UI/旧数据验收仍为
+`verification_pending`，整体 Goal 保持 active。
 
 ## 2026-10-19 同一提交事件只解析一次 JSON
 

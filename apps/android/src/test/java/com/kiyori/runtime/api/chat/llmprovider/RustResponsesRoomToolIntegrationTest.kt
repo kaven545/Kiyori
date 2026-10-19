@@ -61,6 +61,45 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class RustResponsesRoomToolIntegrationTest {
     @Test
+    fun refusalTextIsPublishedOnceAfterItsRoomCommitWithoutCreatingTools() = withLedger { repository, _ ->
+        val refusal = "无法执行此请求。"
+        val message = JSONObject().put("type", "message").put("id", "refusal-message")
+            .put("content", JSONArray().put(JSONObject().put("type", "refusal").put("refusal", refusal)))
+        val values = listOf(
+            JSONObject().put("type", "response.created").put("response", JSONObject().put("id", "refusal-response")),
+            JSONObject().put("type", "response.refusal.delta").put("item_id", "refusal-message")
+                .put("output_index", 0).put("content_index", 0).put("delta", "无法执行"),
+            JSONObject().put("type", "response.refusal.done").put("item_id", "refusal-message")
+                .put("output_index", 0).put("content_index", 0).put("refusal", refusal),
+            JSONObject().put("type", "response.completed").put("response", JSONObject().put("id", "refusal-response")
+                .put("status", "completed").put("output", JSONArray().put(message))),
+        )
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(values.mapIndexed { index, value ->
+                "data: ${value.put("sequence_number", index)}\n\n"
+            }.joinToString("")))
+            val output = StringBuilder()
+            LocalProvider(server.url("/v1/responses").toString(), RepositoryOpenAIResponsesExecutionPersistence(repository)).sendMessage(
+                context = RuntimeEnvironment.getApplication(), chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = "fixture")),
+                modelParameters = emptyList(), enableThinking = true, stream = true,
+                providerRequestContext = ProviderRequestContext("refusal-execution", "chat", 2L, 0, 0),
+                onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false,
+            ).collect { chunk ->
+                assertTrue(requireNotNull(repository.getExecution("refusal-execution")).lastAppliedSequence >= 1L)
+                val stored = requireNotNull(repository.getMessageStateForExecution("refusal-execution"))
+                assertTrue(JSONArray(stored.outputItemsJson).getJSONObject(0).getJSONArray("content").getJSONObject(0).getString("refusal").isNotEmpty())
+                output.append(chunk)
+            }
+            assertEquals(refusal, output.toString())
+            assertTrue(ToolExecutionManager.extractToolInvocations(output.toString()).isEmpty())
+            assertEquals(3L, repository.getExecution("refusal-execution")?.lastAppliedSequence)
+            assertEquals(4, repository.getEvents("refusal-execution").size)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
     fun repeatedExecutionCreationFailuresReleaseNativeSessionsBeforeTransport() = withLedger { repository, _ ->
         val persistence = object : OpenAIResponsesExecutionPersistence by RepositoryOpenAIResponsesExecutionPersistence(repository) {
             override suspend fun createExecution(execution: ProviderExecutionEntity, initialMessageState: MessageProviderStateEntity) {

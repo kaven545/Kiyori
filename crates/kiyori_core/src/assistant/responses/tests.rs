@@ -20,6 +20,84 @@ fn completed(sequence: u64, output: Value) -> Value {
 }
 
 #[test]
+fn refusal_deltas_done_and_terminal_are_visible_once_and_never_reasoning() {
+    let mut stream = start();
+    let mut visible = String::new();
+    for (sequence, kind, field, value) in [
+        (2, "response.refusal.delta", "delta", "不能"),
+        (3, "response.refusal.delta", "delta", "不能"),
+        (4, "response.refusal.done", "refusal", "不能不能执行"),
+    ] {
+        let mut event = json!({"type":kind,"sequence_number":sequence,"output_index":0,"content_index":0,"item_id":"m"});
+        event[field] = json!(value);
+        let update = stream.observe(&event.to_string()).unwrap().unwrap();
+        visible.push_str(&update.text_delta);
+        assert!(!update.reasoning_observed);
+        assert!(update.reasoning_delta.is_empty());
+        assert!(update.completed_tools.is_none());
+    }
+    let terminal = completed(
+        5,
+        json!([{"type":"message","id":"m","content":[{"type":"refusal","refusal":"不能不能执行"}]}]),
+    );
+    let update = stream.observe(&terminal.to_string()).unwrap().unwrap();
+    visible.push_str(&update.text_delta);
+    assert_eq!(visible, "不能不能执行");
+    assert_eq!(update.completed_tools, Some(vec![]));
+    stream.finish().unwrap();
+}
+
+#[test]
+fn refusal_part_item_and_terminal_snapshots_preserve_missing_suffix_only() {
+    let part = json!({"type":"refusal","refusal":"无法执行"});
+    let item = json!({"type":"message","id":"m","content":[part.clone()]});
+    for snapshot in [
+        json!({"type":"response.content_part.done","sequence_number":2,"output_index":0,"content_index":0,"item_id":"m","part":part}),
+        json!({"type":"response.output_item.done","sequence_number":2,"output_index":0,"item":item.clone()}),
+        completed(2, json!([item.clone()])),
+    ] {
+        let mut stream = start();
+        let update = stream.observe(&snapshot.to_string()).unwrap().unwrap();
+        assert_eq!(update.text_delta, "无法执行");
+        assert!(update.reasoning_delta.is_empty());
+        if snapshot["type"] != "response.completed" {
+            let terminal = stream
+                .observe(&completed(3, json!([item.clone()])).to_string())
+                .unwrap()
+                .unwrap();
+            assert!(terminal.text_delta.is_empty());
+            stream.finish().unwrap();
+        }
+    }
+}
+
+#[test]
+fn refusal_cannot_change_content_identity_or_replace_confirmed_prefix() {
+    for first_type in ["response.refusal.delta", "response.output_text.delta"] {
+        let mut stream = start();
+        let first = text(2, first_type, "kept");
+        stream.observe(&first.to_string()).unwrap();
+        let other = if first_type == "response.refusal.delta" {
+            "response.output_text.delta"
+        } else {
+            "response.refusal.delta"
+        };
+        assert_eq!(
+            stream
+                .observe(&text(3, other, "changed").to_string())
+                .unwrap_err(),
+            ResponseProtocolError::IdentityConflict
+        );
+        assert_eq!(stream.finish().unwrap_err(), ResponseProtocolError::Closed);
+    }
+    let mut stream = start();
+    stream
+        .observe(&text(2, "response.refusal.delta", "kept").to_string())
+        .unwrap();
+    assert_eq!(stream.observe(&completed(3,json!([{"type":"message","id":"m","content":[{"type":"refusal","refusal":"different"}]}])).to_string()).unwrap_err(),ResponseProtocolError::TextConflict);
+}
+
+#[test]
 fn parsed_commit_path_matches_public_projection_for_text_reasoning_usage_and_tools() {
     let mut wire = ResponsesStream::default();
     let mut parsed = ResponsesStream::default();

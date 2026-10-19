@@ -55,6 +55,49 @@ import org.mockito.kotlin.whenever
 
 class OpenAIResponsesSubmissionFaultInjectionTest {
     @Test
+    fun compatibleRefusalRemainsVisibleForStreamingAndNonStreamingRequests() = runTest {
+        Mockito.mockStatic(com.kiyori.platform.logging.KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                server.start()
+                val repository = mock<ProviderExecutionRepository>()
+                val provider = createDeepSeekResponsesProvider(server, repository)
+                for (prefix in listOf("", "说明：")) {
+                    val content = JSONArray()
+                    if (prefix.isNotEmpty()) content.put(org.json.JSONObject().put("type", "output_text").put("text", prefix))
+                    content.put(org.json.JSONObject().put("type", "refusal").put("refusal", "无法执行此请求。"))
+                    val response = org.json.JSONObject().put("id", "refusal-response").put("status", "completed")
+                        .put("output", JSONArray().put(org.json.JSONObject().put("type", "message").put("id", "m").put("content", content)))
+                    for (stream in listOf(true, false)) {
+                        val body = if (stream) {
+                            (if (prefix.isEmpty()) "" else "data: {\"type\":\"response.output_text.delta\",\"delta\":\"$prefix\"}\n\n") +
+                                "data: {\"type\":\"response.refusal.delta\",\"delta\":\"无法执行\"}\n\n" +
+                                "data: {\"type\":\"response.completed\",\"response\":$response}\n\n"
+                        } else response.toString()
+                        server.enqueue(MockResponse().setHeader("Content-Type", if (stream) "text/event-stream" else "application/json").setBody(body))
+                        val output = StringBuilder()
+                        provider.sendMessage(context = createContext(), chatHistory = testHistory("fixture"), modelParameters = emptyList(),
+                            enableThinking = true, stream = stream, onTokensUpdated = { _, _, _ -> }, onNonFatalError = {},
+                            enableRetry = false).collect { output.append(it) }
+                        assertEquals(prefix + "无法执行此请求。", output.toString())
+                        server.takeRequest()
+                    }
+                    response.put("status", "incomplete").put("incomplete_details", org.json.JSONObject().put("reason", "max_output_tokens"))
+                    server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(response.toString()))
+                    val failure = runCatching {
+                        provider.sendMessage(context = createContext(), chatHistory = testHistory("fixture"), modelParameters = emptyList(),
+                            enableThinking = true, stream = false, onTokensUpdated = { _, _, _ -> }, onNonFatalError = {},
+                            enableRetry = false).collect { }
+                    }.exceptionOrNull()
+                    assertTrue(generateSequence(failure) { it.cause }.any { it.message?.contains("AI_RESPONSE_INCOMPLETE") == true })
+                    server.takeRequest()
+                }
+                assertEquals(6, server.requestCount)
+                verifyNoInteractions(repository)
+            }
+        }
+    }
+
+    @Test
     fun successfulCancelHttpRequiresMatchingCancelledReceipt() = runTest {
         MockWebServer().use { server ->
             server.start()

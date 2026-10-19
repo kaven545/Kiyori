@@ -361,6 +361,11 @@ object OpenAIResponsesPayloadAdapter {
                                         }
                                     }
 
+                                    "refusal" -> {
+                                        val refusal = part.optString("refusal", "")
+                                        if (refusal.isNotEmpty()) textChunks.add(refusal)
+                                    }
+
                                     "reasoning_text" -> {
                                         val text = part.optString("text", "")
                                         if (text.isNotEmpty()) {

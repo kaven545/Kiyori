@@ -9,6 +9,18 @@ import org.junit.Test
 
 class OpenAIResponsesPayloadAdapterTest {
     @Test
+    fun refusalContentRemainsVisibleInNonStreamingAndTerminalSnapshots() {
+        val content = JSONArray().put(JSONObject().put("type", "output_text").put("text", "说明："))
+            .put(JSONObject().put("type", "refusal").put("refusal", "无法执行此请求。"))
+        val response = JSONObject().put("output", JSONArray().put(JSONObject().put("type", "message").put("content", content)))
+        val parsed = OpenAIResponsesPayloadAdapter.parseNonStreamingResponse(response)
+        assertEquals(listOf("说明：", "无法执行此请求。"), parsed.textChunks)
+        assertTrue(parsed.reasoningChunks.isEmpty())
+        assertTrue(!parsed.reasoningObserved)
+        assertEquals(0, parsed.toolCalls.length())
+    }
+
+    @Test
     fun savedAssistantPreviewImagesRemainUsableWhenSendingAnyNextMessage() {
         for (nextMessage in listOf("继续", "你好", "查看论文")) {
             val history = JSONArray()

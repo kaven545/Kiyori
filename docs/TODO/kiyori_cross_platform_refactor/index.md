@@ -140,6 +140,22 @@ workspace、共享 crates/packages 与原生适配改动，一并验证后提交
 
 ## 阶段与进入条件
 
+### 2026-10-19 Responses 拒答文本显示闭环
+
+- 基线：干净 `main / edf238b1cf96b0d583e582981be80af56ec9e206`，候选卫生/新鲜克隆通过，
+  本地、跟踪与远端 ref 一致。整体 Goal 继续 active。
+- 缺陷：Rust 可见投影与 Kotlin 非 background/非流式解析未处理 refusal，虽然 Room 已保存，
+  对用户可能显示空白。已读取官方 Responses streaming events（2026-10-19），确认 delta
+  使用 `delta`，done 使用 `refusal`，不能按普通 text 字段读取或当作 reasoning/工具。
+- 方案：在既有投影/兼容解析中呈现供应商拒答原文，处理 part/item/终态完整快照与严格追加，
+  保持 writer 确认后才发布、重复不重发、冲突拒绝、失败不执行工具，不新增状态 owner。
+- 验收：核心增量/快照/冲突、实际 HTTP→Rust→Room 的可见与落库结果、非流式兼容解析、
+  Windows/Dart 消费与最终串行 Debug/实包。回滚用后续修复提交；设备和全量 UI 仍待验。
+- 结果：Rust 120 与严格 Clippy、Android 首轮 54 项及混合内容修复后 48 项、Windows 引擎、
+  Dart analyze、m03、正式准备均通过；最终串行 Debug 与实包审计通过，拒答与普通正文混合
+  时也完整呈现，非流式 incomplete 不会因已呈现内容而跳过失败校验。具体产物和边界见
+  [R3 本轮记录](03_r3_evidence.md#2026-10-19-拒答文本可见与持久化闭环)，整体迁移继续进行。
+
 ### 2026-10-19 提交热路径重复 JSON 解析收敛
 
 - 基线：干净 `main / ea64cc8b070eba05bb181c4e151495bb6ffa34c6`，本地/跟踪/远端已核对一致。

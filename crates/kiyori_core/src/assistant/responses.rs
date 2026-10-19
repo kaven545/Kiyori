@@ -155,6 +155,8 @@ impl TextProjection {
         match kind {
             "response.output_text.delta"
             | "response.output_text.done"
+            | "response.refusal.delta"
+            | "response.refusal.done"
             | "response.reasoning_summary_text.delta"
             | "response.reasoning_summary_text.done"
             | "response.reasoning_text.delta"
@@ -162,7 +164,10 @@ impl TextProjection {
                 let output = index(event, "output_index")?;
                 let reasoning = kind.contains("reasoning");
                 let summary = kind.contains("summary");
-                let domain = if summary {
+                let refusal = kind.starts_with("response.refusal.");
+                let domain = if refusal {
+                    3
+                } else if summary {
                     1
                 } else if reasoning {
                     2
@@ -183,7 +188,14 @@ impl TextProjection {
                     if reasoning { "reasoning" } else { "message" },
                 )?;
                 let snapshot = kind.ends_with(".done");
-                let text = string(event, if snapshot { "text" } else { "delta" })?;
+                let text = string(
+                    event,
+                    if snapshot {
+                        if refusal { "refusal" } else { "text" }
+                    } else {
+                        "delta"
+                    },
+                )?;
                 self.part((output, domain, part), text, snapshot, &mut update)?;
                 update.reasoning_observed = reasoning;
             }
@@ -209,21 +221,26 @@ impl TextProjection {
                     "summary_text" if summary => Some(1),
                     "reasoning_text" => Some(2),
                     "output_text" | "text" if !summary => Some(0),
+                    "refusal" if !summary => Some(3),
                     _ => None,
                 };
                 if let Some(domain) = domain {
                     self.bind(
                         output,
                         string(event, "item_id")?,
-                        if domain == 0 { "message" } else { "reasoning" },
+                        if matches!(domain, 0 | 3) {
+                            "message"
+                        } else {
+                            "reasoning"
+                        },
                     )?;
                     self.part(
                         (output, domain, part),
-                        string(content, "text")?,
+                        string(content, if domain == 3 { "refusal" } else { "text" })?,
                         true,
                         &mut update,
                     )?;
-                    update.reasoning_observed = domain != 0;
+                    update.reasoning_observed = matches!(domain, 1 | 2);
                 }
             }
             "response.output_item.added" | "response.output_item.done" => {
@@ -307,6 +324,10 @@ impl TextProjection {
         if text.len() > MAX_TEXT_BYTES {
             return Err(ResponseProtocolError::Limit);
         }
+        // 拒答与普通正文共用可见通道，但同一个 content part 不能在两种类型间改身份。
+        if matches!(key.1, 0 | 3) && self.parts.contains_key(&(key.0, 3 - key.1, key.2)) {
+            return Err(ResponseProtocolError::IdentityConflict);
+        }
         if text.is_empty() {
             return Ok(());
         }
@@ -322,7 +343,7 @@ impl TextProjection {
         if suffix.is_empty() {
             return Ok(());
         }
-        let reasoning = key.1 != 0;
+        let reasoning = matches!(key.1, 1 | 2);
         let emitted = if reasoning {
             &mut self.reasoning
         } else {
@@ -378,6 +399,7 @@ impl TextProjection {
                 let part_type = string(part, "type")?;
                 let domain = match part_type {
                     "output_text" | "text" if default_domain == 0 => Some(0),
+                    "refusal" if default_domain == 0 => Some(3),
                     "summary_text" if default_domain == 1 => Some(1),
                     "reasoning_text" => Some(2),
                     _ => None,
@@ -385,7 +407,7 @@ impl TextProjection {
                 if let Some(domain) = domain {
                     self.part(
                         (output, domain, index as u32),
-                        string(part, "text")?,
+                        string(part, if domain == 3 { "refusal" } else { "text" })?,
                         true,
                         update,
                     )?;
@@ -448,10 +470,18 @@ fn terminal_text(items: &[Value]) -> Result<(String, String), ResponseProtocolEr
                 let part_type = string(part, "type")?;
                 let projected = match (kind, part_type) {
                     ("message", "output_text" | "text") => &mut text,
+                    ("message", "refusal") => &mut text,
                     ("reasoning", "summary_text" | "reasoning_text") => &mut reasoning,
                     _ => continue,
                 };
-                let content = string(part, "text")?;
+                let content = string(
+                    part,
+                    if part_type == "refusal" {
+                        "refusal"
+                    } else {
+                        "text"
+                    },
+                )?;
                 if content.is_empty() {
                     continue;
                 }

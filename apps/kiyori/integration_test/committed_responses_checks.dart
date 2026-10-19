@@ -13,6 +13,59 @@ const _complete =
 
 /// 仅对测试目录中的真实文件注入事务端口；不实现产品数据库、不触及用户数据。
 Future<void> checkCommittedResponses(Directory directory) async {
+  final refusalStore = _DiskFixtureWriter(
+    File('${directory.path}/refusal.json'),
+  );
+  final refusalDelta = jsonEncode({
+    'type': 'response.refusal.delta',
+    'sequence_number': 2,
+    'response_id': 'r',
+    'item_id': 'm',
+    'output_index': 0,
+    'content_index': 0,
+    'delta': '无法执行',
+  });
+  final refusalDone = jsonEncode({
+    'type': 'response.refusal.done',
+    'sequence_number': 3,
+    'response_id': 'r',
+    'item_id': 'm',
+    'output_index': 0,
+    'content_index': 0,
+    'refusal': '无法执行此请求。',
+  });
+  final refusalTerminal = jsonEncode({
+    'type': 'response.completed',
+    'sequence_number': 4,
+    'response': {
+      'id': 'r',
+      'status': 'completed',
+      'output': [
+        {
+          'type': 'message',
+          'id': 'm',
+          'content': [
+            {'type': 'refusal', 'refusal': '无法执行此请求。'},
+          ],
+        },
+      ],
+    },
+  });
+  final refusalUpdates = await decodeCommittedResponsesStream(
+    localExecutionId: 'fixture',
+    input: _batches([_created, refusalDelta, refusalDone, refusalTerminal]),
+    persistence: refusalStore,
+  ).toList();
+  if (refusalUpdates.map((update) => update.textDelta).join() != '无法执行此请求。' ||
+      refusalUpdates.any(
+        (update) =>
+            update.reasoningObserved || update.reasoningDelta.isNotEmpty,
+      ) ||
+      refusalUpdates.last.completedTools?.isNotEmpty != false) {
+    throw StateError(
+      'Refusal was hidden, repeated, or converted to reasoning/tools',
+    );
+  }
   final store = _DiskFixtureWriter(File('${directory.path}/events.json'));
   final pending = Completer<void>();
   final entered = Completer<void>();

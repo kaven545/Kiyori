@@ -584,8 +584,8 @@ open class OpenAIProvider(
                 for (j in 0 until contentArr.length()) {
                     val part = contentArr.optJSONObject(j) ?: continue
                     val partType = part.optString("type", "")
-                    if (partType == "output_text" || partType == "text") {
-                        val text = part.optString("text", "")
+                    if (partType == "output_text" || partType == "text" || partType == "refusal") {
+                        val text = part.optString(if (partType == "refusal") "refusal" else "text", "")
                         if (text.isNotEmpty()) {
                             emitter.emitContent(text)
                             handledAny = true
@@ -2497,7 +2497,7 @@ open class OpenAIProvider(
 
             "response.reasoning_summary_part.added" -> Unit
 
-            "response.output_text.delta" -> {
+            "response.output_text.delta", "response.refusal.delta" -> {
                 val delta = jsonResponse.optString("delta", "")
                 if (delta.isNotEmpty()) {
                     processContentDelta("", delta, state, emitter)
@@ -3991,7 +3991,8 @@ open class OpenAIProvider(
                                 val jsonResponse = JSONObject(responseText)
                                 throwIfOpenAiErrorPayload(context, jsonResponse)
                                 val handledImages = tryHandleOpenAiImageResponse(jsonResponse, emitter, null)
-                                if (!handledImages) {
+                                // 通用图像处理器也会呈现普通正文/拒答；已呈现内容不能证明 Responses 终态成功。
+                                if (useResponsesApi || !handledImages) {
                                     try {
                                         OpenAIResponseTerminalPolicy.requireComplete(jsonResponse, useResponsesApi)
                                     } catch (limit: ModelOutputLimitException) {

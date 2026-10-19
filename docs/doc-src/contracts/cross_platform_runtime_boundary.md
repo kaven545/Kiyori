@@ -333,6 +333,12 @@ POST 429 为显式拒绝；408/409/5xx 为 submission unknown，不授权重新 
 用量和错误快照。中间 delta 也进入 `message_provider_states.outputItemsJson`；重复片段严格追加，
 item/part 完整快照只补缺失后缀，已绑定 item 身份优先于被过滤终态 output 的数组位置。
 未变化 item 通过只读 Arc 共享，字节预算缓存于 item，候选不复制整段历史；所有输出与分段有界。
+拒答是用户可见的模型输出：`response.refusal.delta` 读 `delta`，done/part/item/终态快照读
+`refusal`，沿用普通正文的提交、后缀协调与显示通道，不当作 reasoning 或工具调用。
+同一 content part 不得在正文/拒答之间变更身份，冲突关闭；完整快照不能重复或抹去已确认文本。
+保留的 Kotlin 非 background 与非流式解析也呈现同一拒答原文；通用图像处理器的 handled
+只说明内容已呈现，不能跳过 Responses 终态校验或把 incomplete 当作成功。字段依据
+[官方事件定义](https://developers.openai.com/api/reference/resources/responses/streaming-events)（2026-10-19 核对）。
 `ProviderEventCommitPort.append` 必须在原始事件/游标的同一事务保存 `pendingMessageStateJson`；
 该参数是待写内容，不能单独当作提交证明。只读恢复依据真实已提交事件/回执重建同一快照，
 既不再次发布旧增量，也不发送请求或调用工具。Android 的 `restore` 是宿主恢复适配入口，
