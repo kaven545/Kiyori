@@ -137,7 +137,7 @@ impl CommittedResponsesStream {
             });
             return Ok(identity);
         }
-        let (response_id, sequence_number, update) = match self.stream.observe(payload) {
+        let (response_id, sequence_number, update) = match self.stream.observe_value(&parsed) {
             Ok(Some(update)) => (
                 update.response_id.clone(),
                 update.sequence_number,

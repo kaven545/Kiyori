@@ -20,6 +20,88 @@ fn completed(sequence: u64, output: Value) -> Value {
 }
 
 #[test]
+fn parsed_commit_path_matches_public_projection_for_text_reasoning_usage_and_tools() {
+    let mut wire = ResponsesStream::default();
+    let mut parsed = ResponsesStream::default();
+    let reasoning = json!({"type":"reasoning","id":"thought","encrypted_content":"opaque","summary":[{"type":"summary_text","text":"分析"}]});
+    let tool =
+        json!({"type":"function_call","id":"f","call_id":"call","name":"echo","arguments":"{}"});
+    let events = [
+        json!({"type":"response.created","sequence_number":0,"response":{"id":"r","status":"in_progress"}}),
+        json!({"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"type":"reasoning","id":"thought","encrypted_content":"opaque","summary":[]}}),
+        json!({"type":"response.reasoning_summary_text.delta","sequence_number":2,"output_index":0,"item_id":"thought","summary_index":0,"delta":"分析"}),
+        json!({"type":"response.output_text.delta","sequence_number":3,"output_index":1,"item_id":"m","content_index":0,"delta":"中😀"}),
+        json!({"type":"response.output_item.added","sequence_number":4,"output_index":2,"item":{"type":"function_call","id":"f","call_id":"call","name":"echo","arguments":""}}),
+        json!({"type":"response.function_call_arguments.delta","sequence_number":5,"output_index":2,"item_id":"f","delta":"{}"}),
+        json!({"type":"response.completed","sequence_number":6,"response":{"id":"r","status":"completed","output":[reasoning,{"type":"message","id":"m","content":[{"type":"output_text","text":"中😀"}]},tool],"usage":{"input_tokens":20,"input_tokens_details":{"cached_tokens":4},"output_tokens":6,"output_tokens_details":{"reasoning_tokens":2}}}}),
+    ];
+    for event in events {
+        let left = wire.observe(&event.to_string()).unwrap().unwrap();
+        let right = parsed.observe_value(&event).unwrap().unwrap();
+        assert_eq!(
+            (
+                left.response_id,
+                left.sequence_number,
+                left.text_delta,
+                left.reasoning_delta,
+                left.reasoning_observed,
+                left.reasoning_items_json,
+                left.usage,
+                left.completed_tools
+            ),
+            (
+                right.response_id,
+                right.sequence_number,
+                right.text_delta,
+                right.reasoning_delta,
+                right.reasoning_observed,
+                right.reasoning_items_json,
+                right.usage,
+                right.completed_tools
+            ),
+        );
+    }
+    wire.finish().unwrap();
+    parsed.finish().unwrap();
+    assert_eq!(
+        parsed.observe_value(&json!({})).unwrap_err(),
+        ResponseProtocolError::Closed
+    );
+}
+
+#[test]
+fn parsed_commit_path_matches_protocol_errors_and_closes_after_failure() {
+    let cases = [
+        text(4, "response.output_text.delta", "gap"),
+        json!({"type":"response.output_text.delta","sequence_number":3,"output_index":0,"content_index":0,"item_id":"other","delta":"conflict"}),
+        json!({"type":"response.output_text.delta","sequence_number":3,"output_index":0,"content_index":0,"item_id":"m","delta":42}),
+        json!({"type":"response.failed","sequence_number":3,"response":{"id":"r","status":"failed"}}),
+    ];
+    for event in cases {
+        let mut wire = start();
+        let mut parsed = start();
+        let first = text(2, "response.output_text.delta", "kept");
+        wire.observe(&first.to_string()).unwrap();
+        parsed.observe_value(&first).unwrap();
+        assert_eq!(
+            wire.observe(&event.to_string()).unwrap_err(),
+            parsed.observe_value(&event).unwrap_err()
+        );
+        assert_eq!(
+            wire.observe(&text(3, "response.output_text.delta", "unsafe").to_string())
+                .unwrap_err(),
+            ResponseProtocolError::Closed
+        );
+        assert_eq!(
+            parsed
+                .observe_value(&text(3, "response.output_text.delta", "unsafe"))
+                .unwrap_err(),
+            ResponseProtocolError::Closed
+        );
+    }
+}
+
+#[test]
 fn real_delta_without_response_id_repeated_text_and_done_do_not_duplicate() {
     let mut stream = start();
     for (seq, delta) in [(2, "哈"), (3, "哈")] {

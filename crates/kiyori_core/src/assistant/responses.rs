@@ -65,6 +65,26 @@ impl ResponsesStream {
             return Err(ResponseProtocolError::Closed);
         }
         let result = self.observe_inner(data);
+        self.complete_observation(result)
+    }
+
+    /// 仅供已校验原始事件体积的提交层复用，避免同一事件再次解析/分配完整 JSON 树。
+    /// 与公开字符串入口共用错误收尾，解析器不能在错误后继续产出候选。
+    pub(super) fn observe_value(
+        &mut self,
+        event: &Value,
+    ) -> Result<Option<ResponseUpdate>, ResponseProtocolError> {
+        if self.failed || self.finished {
+            return Err(ResponseProtocolError::Closed);
+        }
+        let result = self.observe_value_inner(event);
+        self.complete_observation(result)
+    }
+
+    fn complete_observation(
+        &mut self,
+        result: Result<Option<ResponseUpdate>, ResponseProtocolError>,
+    ) -> Result<Option<ResponseUpdate>, ResponseProtocolError> {
         if result.is_err() {
             // 已交付的可见片段不能撤回；后续任何候选都必须拒绝。
             self.failed = true;
@@ -88,9 +108,18 @@ impl ResponsesStream {
         }
         let event: Value =
             serde_json::from_str(data).map_err(|_| ResponseProtocolError::InvalidField)?;
+        self.observe_value_inner(&event)
+    }
+    fn observe_value_inner(
+        &mut self,
+        event: &Value,
+    ) -> Result<Option<ResponseUpdate>, ResponseProtocolError> {
+        if self.completed {
+            return Err(ResponseProtocolError::Closed);
+        }
         // JSON 只解析一次，身份、顺序、终态和工具组仍由同一个既有核心收束。
-        let calls = self.tools.observe_value(&event)?;
-        let mut update = self.projection.observe(&event)?;
+        let calls = self.tools.observe_value(event)?;
+        let mut update = self.projection.observe(event)?;
         update.response_id = self.tools.response_id().to_owned();
         update.sequence_number = event["sequence_number"]
             .as_u64()

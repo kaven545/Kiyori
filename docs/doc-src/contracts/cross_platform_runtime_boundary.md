@@ -326,6 +326,9 @@ POST 429 为显式拒绝；408/409/5xx 为 submission unknown，不授权重新 
 `ProviderEventCommitPort` 已接线，串行 readCommitted→prepare→append→confirm；重复事件只交
 唯一 writer 校验原字节，确认后无投影、游标不倒退，重建事件必须完整单调，不能跳号/重放。
 已存成功或失败终态不再读取网络或重复工具；新 completed 明确收尾，不等待中转 EOF/[DONE]。
+提交层检查原始字节/体积并解析 JSON 后，直接借用同一 Value 进入既有协议 decoder，
+再生成持久消息候选；不重新编码或解析同一事件，也不持有额外的事件缓存。内部已解析入口
+共用原错误收尾与关闭规则，不向 JNI/FFI 开放绕过原始体积限制的入口。
 `assistant::execution_projection` 在同一提交会话内生成生命周期、正文/拒答/思考分段、工具参数、
 用量和错误快照。中间 delta 也进入 `message_provider_states.outputItemsJson`；重复片段严格追加，
 item/part 完整快照只补缺失后缀，已绑定 item 身份优先于被过滤终态 output 的数组位置。
