@@ -2,7 +2,8 @@
 <resources>
     <string name="speech_stt_doubao">豆包网页版</string>
     <string name="speech_stt_local_description">设备本地识别，中英文自动识别；音频不发送至在线服务。</string>
-    <string name="speech_stt_doubao_description">在线识别，音频发送至豆包。无需 API Key，不读取浏览器登录信息。网页接口可能变化；按接近原音频时长发送，完成后返回文字。</string>
+    <string name="speech_stt_doubao_description">在线识别，音频发送至豆包。无需 API Key 或账号登录。录音边录边传，结束后等待最终文字；文件按原时长发送。网页接口可能变化。</string>
+    <string name="speech_stt_preparing">正在准备语音服务，请稍候…</string>
     <string name="speech_stt_custom_description">在线识别，音频发送至此配置的服务端。请确认端点、费用与服务方的数据处理方式。</string>
     <string name="speech_stt_invalid_url">请输入完整的 HTTP 或 HTTPS 转写端点。</string>
     <string name="speech_stt_invalid_path">OpenAI 兼容端点需以 /audio/transcriptions 结尾。</string>
@@ -18,7 +19,7 @@
     <string name="speech_stt_characters">%1$d 字符</string>
     <string name="speech_stt_clear">清空</string>
     <string name="speech_stt_clear_confirm">清空当前正文？</string>
-    <string name="speech_stt_clear_detail">此操作只清空工作台正文，不会删除原音频文件。</string>
+    <string name="speech_stt_clear_detail">清空工作台正文并重置时间和错误提示，不会删除原音频文件。</string>
     <string name="speech_stt_copy">复制</string>
     <string name="speech_stt_share">分享</string>
     <string name="speech_stt_save">保存 TXT</string>
@@ -27,7 +28,7 @@
     <string name="speech_stt_start_file">开始转写</string>
     <string name="speech_stt_select_file">选择音频</string>
     <string name="speech_stt_no_file">支持常见音频格式；原文件与解码后 PCM 均不超过 25 MiB。只读取你选择的文件。</string>
-    <string name="speech_stt_input_limits">录音只在此页面进行，结束后转写。离开页面会取消任务；录音临时文件在任务结束后清理。</string>
+    <string name="speech_stt_input_limits">显示正在录音后再开始说话。离开页面会取消任务；临时音频在任务结束后清理。</string>
     <string name="speech_stt_recording">录音中</string>
     <string name="speech_stt_decoding">正在准备音频</string>
     <string name="speech_stt_transcribing">正在转写，等待最终结果</string>

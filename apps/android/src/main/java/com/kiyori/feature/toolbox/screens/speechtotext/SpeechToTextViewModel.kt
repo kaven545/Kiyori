@@ -23,10 +23,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class TranscriptionPhase { IDLE, RECORDING, DECODING, TRANSCRIBING, CANCELLING }
+internal enum class TranscriptionPhase { IDLE, PREPARING, RECORDING, DECODING, TRANSCRIBING, CANCELLING }
 
 internal data class TranscriptionState(
     val phase: TranscriptionPhase = TranscriptionPhase.IDLE,
@@ -60,13 +62,19 @@ internal class SpeechToTextViewModel internal constructor(
         mutableState.update { if (it.busy) it else it.copy(text = text) }
     }
 
+    fun clear() {
+        if (mutableState.value.busy) return
+        exportText = null
+        mutableState.value = TranscriptionState()
+    }
+
     fun reportError(message: String) { mutableState.update { it.copy(error = message) } }
     fun dismissError() { mutableState.update { it.copy(error = null) } }
 
     fun start(profile: SpeechServiceProfilesPreferences.SttProfile, language: String, uri: Uri? = null) {
         if (mutableState.value.busy) return
         stopped = AtomicBoolean(false)
-        mutableState.update { it.copy(phase = if (uri == null) TranscriptionPhase.RECORDING else TranscriptionPhase.DECODING,
+        mutableState.update { it.copy(phase = if (uri == null) TranscriptionPhase.PREPARING else TranscriptionPhase.DECODING,
             activeProfile = profile, error = null, elapsedMillis = 0, volume = 0f, progress = null) }
         val stopSignal = stopped
         // 立即进入 try/finally；紧接 start 的导航取消也必须完成清理并恢复 IDLE。
@@ -79,18 +87,28 @@ internal class SpeechToTextViewModel internal constructor(
                         check(it.mkdir()) { "无法创建语音临时目录" }
                     }
                     val root = checkNotNull(directory)
+                    val engine = operations.createService(getApplication(), profile)
+                    service = engine
+                    if (uri == null && engine.supportsStreamingPcm) {
+                        return@withContext engine.transcribePcmStream(flow {
+                            operations.recordStream(File(root, "audio.pcm"), stopSignal, { emit(it) }) { level, elapsed ->
+                                mutableState.update { it.copy(volume = level, elapsedMillis = elapsed,
+                                    phase = if (it.phase == TranscriptionPhase.PREPARING) TranscriptionPhase.RECORDING else it.phase) }
+                            }
+                            mutableState.update { it.copy(phase = TranscriptionPhase.TRANSCRIBING, volume = 0f) }
+                        }.buffer(8), language)
+                    }
                     val pcm = if (uri == null) {
                         File(root, "audio.pcm").also { output ->
                             operations.record(output, stopSignal) { level, elapsed ->
-                                mutableState.update { it.copy(volume = level, elapsedMillis = elapsed) }
+                                mutableState.update { it.copy(volume = level, elapsedMillis = elapsed,
+                                    phase = if (it.phase == TranscriptionPhase.PREPARING) TranscriptionPhase.RECORDING else it.phase) }
                             }
                         }
                     } else operations.decode(getApplication(), uri, root)
                     currentCoroutineContext().ensureActive()
                     mutableState.update { it.copy(phase = TranscriptionPhase.TRANSCRIBING, volume = 0f,
                         elapsedMillis = SpeechPcmAudio.validate(pcm) / 32) }
-                    val engine = operations.createService(getApplication(), profile)
-                    service = engine
                     engine.transcribePcm(pcm, language) { progress ->
                         mutableState.update { it.copy(progress = progress.coerceIn(0f, 1f)) }
                     }
@@ -137,6 +155,9 @@ internal class SpeechToTextViewModel internal constructor(
 }
 
 internal class SpeechTranscriptionOperations(
+    val recordStream: suspend (File, AtomicBoolean, suspend (ByteArray) -> Unit, (Float, Long) -> Unit) -> Unit = { file, stop, audio, level ->
+        SpeechAudioInput.record(file, stop, onAudio = audio, onLevel = level)
+    },
     val record: suspend (File, AtomicBoolean, (Float, Long) -> Unit) -> Unit = { file, stop, level ->
         SpeechAudioInput.record(file, stop, onLevel = level)
     },

@@ -1542,7 +1542,9 @@ internal fun SettingsTextField(
     valueFilter: ((String) -> String)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
     unitText: String? = null,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    minLines: Int = 1,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -1594,6 +1596,8 @@ internal fun SettingsTextField(
                                 onValueChange(filtered)
                             },
                             singleLine = singleLine,
+                            minLines = if (singleLine) 1 else minLines,
+                            maxLines = if (singleLine) 1 else maxLines,
                             enabled = enabled,
                             readOnly = readOnly,
                             keyboardOptions = keyboardOptions,

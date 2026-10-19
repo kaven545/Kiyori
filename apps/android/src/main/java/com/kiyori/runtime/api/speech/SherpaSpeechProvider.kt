@@ -24,6 +24,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +50,6 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
     }
 
     private var recognizer: SherpaNcnn? = null
-    private var vad: OnnxSileroVad? = null
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Default)
@@ -124,6 +127,7 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to initialize sherpa-ncnn", e)
                 _recognitionState.value = SpeechService.RecognitionState.ERROR
                 _recognitionError.value =
@@ -318,129 +322,42 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
             recordingJob =
                     scope.launch {
                     try {
-                        val bufferSize = minBufferSize
-                        val audioBuffer = ShortArray(bufferSize)
+                        val audioBuffer = ShortArray(1600)
                         var lastText = ""
-
-                        val vadInstance = try {
-                            (vad ?: OnnxSileroVad(context = context, speechDurationMs = 0)).also { created ->
-                                vad = created
-                                created.reset()
-                            }
-                        } catch (e: Exception) {
-                            AppLogger.w(TAG, "Failed to initialize Silero VAD, falling back to non-VAD mode", e)
-                            null
-                        }
-
-                        val vadFrameSize = 512
-                        val vadFrame = ShortArray(vadFrameSize)
-                        var vadFramePos = 0
-                        var vadSpeechActive = false
-
-                        while (isActive &&
-                                _recognitionState.value == SpeechService.RecognitionState.RECOGNIZING) {
-                            val ret = try {
-                                audioRecord?.read(audioBuffer, 0, audioBuffer.size) ?: 0
-                            } catch (e: Exception) {
-                                AppLogger.w(TAG, "AudioRecord.read failed", e)
-                                break
-                            }
-                            if (ret <= 0) break
-
+                        // 全部帧交给模型自己的端点检测。先用 VAD 丢帧会切掉轻声、句首和尾音，
+                        // 单个静音帧也不等于一句结束；保留静音才能让模型按 trailing-silence 判句。
+                        while (isActive && _recognitionState.value == SpeechService.RecognitionState.RECOGNIZING) {
+                            val ret = recordInstance.read(audioBuffer, 0, audioBuffer.size, AudioRecord.READ_NON_BLOCKING)
+                            check(ret >= 0) { "麦克风读取失败（$ret）" }
+                            if (ret == 0) { delay(10); continue }
                             SpeechPrerollStore.appendPcm(audioBuffer, ret)
-                            val volumeLevel = calculateVolumeLevel(audioBuffer, ret)
-                            _volumeLevelFlow.value = volumeLevel
-
-                            recognizer?.let { recognizerInstance ->
-                                if (vadInstance == null) {
-                                    val samples = FloatArray(ret) { i -> audioBuffer[i] / 32768.0f }
-                                    recognizerInstance.acceptSamples(samples)
-                                    while (recognizerInstance.isReady()) {
-                                        recognizerInstance.decode()
-                                    }
-
-                                    val isEndpoint = recognizerInstance.isEndpoint()
-                                    val text = recognizerInstance.text
-
-                                    if (text.isNotBlank()) {
-                                        if (isEndpoint) {
-                                            lastText = text
-                                            _recognitionResult.value =
-                                                SpeechService.RecognitionResult(text = text, isFinal = true)
-                                        } else if (partialResults && lastText != text) {
-                                            lastText = text
-                                            _recognitionResult.value =
-                                                SpeechService.RecognitionResult(text = text, isFinal = false)
-                                        }
-                                    }
-
-                                    if (isEndpoint) {
-                                        recognizerInstance.reset(false)
-                                        if (!continuousMode) {
-                                            _recognitionState.value = SpeechService.RecognitionState.IDLE
-                                            return@launch
-                                        }
-                                    }
-                                } else {
-                                    var idx = 0
-                                    while (idx < ret) {
-                                        val toCopy = minOf(vadFrameSize - vadFramePos, ret - idx)
-                                        java.lang.System.arraycopy(audioBuffer, idx, vadFrame, vadFramePos, toCopy)
-                                        vadFramePos += toCopy
-                                        idx += toCopy
-
-                                        if (vadFramePos == vadFrameSize) {
-                                            val isSpeech = vadInstance.isSpeech(vadFrame)
-
-                                            if (isSpeech) {
-                                                vadSpeechActive = true
-
-                                                val frameSamples = FloatArray(vadFrameSize) { i -> vadFrame[i] / 32768.0f }
-                                                recognizerInstance.acceptSamples(frameSamples)
-                                                while (recognizerInstance.isReady()) {
-                                                    recognizerInstance.decode()
-                                                }
-
-                                                val text = recognizerInstance.text
-                                                if (partialResults && text.isNotBlank() && lastText != text) {
-                                                    lastText = text
-                                                    _recognitionResult.value =
-                                                        SpeechService.RecognitionResult(text = text, isFinal = false)
-                                                }
-                                            } else if (vadSpeechActive) {
-                                                recognizerInstance.inputFinished()
-                                                while (recognizerInstance.isReady()) {
-                                                    recognizerInstance.decode()
-                                                }
-
-                                                val finalText = recognizerInstance.text
-                                                if (finalText.isNotBlank()) {
-                                                    lastText = finalText
-                                                    _recognitionResult.value =
-                                                        SpeechService.RecognitionResult(text = finalText, isFinal = true)
-                                                }
-
-                                                recognizerInstance.reset(false)
-                                                vadInstance.reset()
-                                                vadSpeechActive = false
-
-                                                if (!continuousMode) {
-                                                    _recognitionState.value = SpeechService.RecognitionState.IDLE
-                                                    return@launch
-                                                }
-                                            }
-
-                                            vadFramePos = 0
-                                        }
-                                    }
-                                }
+                            _volumeLevelFlow.value = calculateVolumeLevel(audioBuffer, ret)
+                            val engine = checkNotNull(recognizer)
+                            engine.acceptSamples(FloatArray(ret) { audioBuffer[it] / 32768f })
+                            while (engine.isReady()) { currentCoroutineContext().ensureActive(); engine.decode() }
+                            val text = engine.text
+                            val endpoint = engine.isEndpoint()
+                            if (text.isNotBlank() && (endpoint || partialResults && lastText != text)) {
+                                lastText = text
+                                _recognitionResult.value = SpeechService.RecognitionResult(text, isFinal = endpoint)
+                            }
+                            if (endpoint) {
+                                engine.reset(false)
+                                lastText = ""
+                                if (!continuousMode) return@launch
                             }
                         }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
                         AppLogger.e(TAG, "Recording loop failed", e)
+                        _recognitionError.value = SpeechService.RecognitionError(-5, "麦克风采集或本地识别失败")
+                        _recognitionState.value = SpeechService.RecognitionState.ERROR
                     } finally {
-                        withContext(Dispatchers.Main) {
-                            _recognitionState.value = SpeechService.RecognitionState.IDLE
+                        withContext(NonCancellable) {
+                            clearAndReleaseAudioRecord()
+                            if (_recognitionState.value == SpeechService.RecognitionState.RECOGNIZING)
+                                _recognitionState.value = SpeechService.RecognitionState.IDLE
                             _volumeLevelFlow.value = 0f
                         }
                         AppLogger.d(TAG, "Stopped recording.")
@@ -456,34 +373,37 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                             _recognitionState.value == SpeechService.RecognitionState.RECOGNIZING
             ) {
                 AppLogger.d(TAG, "Stopping recognition...")
-                try {
-                    audioRecord?.stop()
-                } catch (e: Exception) {
-                    AppLogger.w(TAG, "Error stopping AudioRecord", e)
-                }
+                // 非阻塞 read 可直接取消并等待采集线程释放；不要从另一线程 stop 制造读取错误。
                 _recognitionState.value =
                         SpeechService.RecognitionState.PROCESSING // Indicate processing then idle
 
-                recordingJob?.cancel()
-                try {
-                    recordingJob?.join()
-                } catch (_: Exception) {
-                }
+                recordingJob?.cancelAndJoin()
                 recordingJob = null
 
-                // Finalize recognition
                 try {
-                    recognizer?.inputFinished()
-                    val text = recognizer?.text ?: ""
-                    _recognitionResult.value = SpeechService.RecognitionResult(text = text, isFinal = true)
-                } catch (e: Exception) {
-                    AppLogger.w(TAG, "Finalize recognition failed", e)
+                    // inputFinished 只是结束输入；补齐模型右侧上下文并排空 decode 才能取最终文字。
+                    withContext(Dispatchers.Default) {
+                        val engine = checkNotNull(recognizer)
+                        engine.acceptSamples(FloatArray(8000))
+                        engine.inputFinished()
+                        while (engine.isReady()) { currentCoroutineContext().ensureActive(); engine.decode() }
+                        _recognitionResult.value = SpeechService.RecognitionResult(text = engine.text, isFinal = true)
+                    }
+                    _recognitionState.value = SpeechService.RecognitionState.IDLE
+                    return@withLock true
+                } catch (cancelled: CancellationException) {
+                    _recognitionState.value = SpeechService.RecognitionState.IDLE
+                    throw cancelled
+                } catch (error: Exception) {
+                    // 解码失败不能卡在 PROCESSING，也不能把旧 partial 冒充最终结果。
+                    AppLogger.e(TAG, "Finalize recognition failed", error)
+                    _recognitionError.value = SpeechService.RecognitionError(-5, "本地识别收尾失败，请重新录音")
+                    _recognitionState.value = SpeechService.RecognitionState.ERROR
+                    return@withLock false
+                } finally {
+                    clearAndReleaseAudioRecord()
+                    _volumeLevelFlow.value = 0f
                 }
-
-                clearAndReleaseAudioRecord()
-                _recognitionState.value = SpeechService.RecognitionState.IDLE
-                _volumeLevelFlow.value = 0f // 重置音量
-                return@withLock true
             }
             return@withLock false
         }
@@ -491,22 +411,14 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
 
     override suspend fun cancelRecognition() {
         recognitionMutex.withLock {
-            if (recordingJob?.isActive == true) {
-                recordingJob?.cancel()
-                try {
-                    recordingJob?.join()
-                } catch (_: Exception) {
-                }
-            }
-            recordingJob = null
-            clearAndReleaseAudioRecord()
-            _recognitionState.value = SpeechService.RecognitionState.IDLE
-            _volumeLevelFlow.value = 0f // 重置音量
-            // 同步清空识别文本，避免下次订阅拿到旧文本
-            _recognitionResult.value = SpeechService.RecognitionResult(text = "", isFinal = false, confidence = 0f)
-            try {
-                vad?.reset()
-            } catch (_: Exception) {
+            withContext(NonCancellable) {
+                recordingJob?.cancelAndJoin()
+                recordingJob = null
+                clearAndReleaseAudioRecord()
+                _recognitionState.value = SpeechService.RecognitionState.IDLE
+                _volumeLevelFlow.value = 0f
+                // 同步清空识别文本，避免下次订阅拿到旧文本。
+                _recognitionResult.value = SpeechService.RecognitionResult(text = "", isFinal = false, confidence = 0f)
             }
         }
     }
@@ -523,11 +435,6 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                 } catch (_: Exception) {
                 }
                 recognizer = null
-                try {
-                    vad?.close()
-                } catch (_: Exception) {
-                }
-                vad = null
             }
             _isInitialized.value = false
             _recognitionState.value = SpeechService.RecognitionState.UNINITIALIZED
@@ -597,6 +504,7 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                             onProgress(processed.toFloat() / file.length())
                         }
                     }
+                    engine.acceptSamples(FloatArray(8000))
                     engine.inputFinished()
                     while (engine.isReady()) { currentCoroutineContext().ensureActive(); engine.decode() }
                     text.append(engine.text)

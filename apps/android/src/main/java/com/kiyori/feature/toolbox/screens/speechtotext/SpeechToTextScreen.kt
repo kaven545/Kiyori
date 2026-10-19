@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage
+import com.kiyori.feature.settings.sections.SettingsTextField
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import kotlinx.coroutines.CancellationException
@@ -59,7 +61,6 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     var clearDialog by rememberSaveable { mutableStateOf(false) }
     var cancelDialog by rememberSaveable { mutableStateOf(false) }
     var exitAfterCancel by remember { mutableStateOf(false) }
-    var dropdown by remember { mutableStateOf(false) }
     var pendingPermissionProfile by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
 
@@ -111,126 +112,131 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth()
-            .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !fileMode, onClick = { fileMode = false }, enabled = !state.busy,
-                    label = { Text(stringResource(R.string.speech_stt_record_tab)) })
-                FilterChip(selected = fileMode, onClick = { fileMode = true }, enabled = !state.busy,
-                    label = { Text(stringResource(R.string.speech_stt_file_tab)) })
+    KiyoriSettingsWorkspacePage(
+        title = stringResource(R.string.screen_title_speech_to_text),
+        onBack = { if (state.busy) { cancelDialog = true; exitAfterCancel = true } else onBack() },
+        headerAction = {
+            IconButton(onClick = onSettings, enabled = !state.busy && !profiles.saving) {
+                Icon(Icons.Outlined.Settings, stringResource(R.string.speech_stt_manage))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ExposedDropdownMenuBox(expanded = dropdown, onExpandedChange = { if (!state.busy && !profiles.saving) dropdown = it }, modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(value = profile?.name ?: stringResource(R.string.speech_stt_loading), onValueChange = {},
-                        label = { Text(stringResource(R.string.speech_stt_service)) }, readOnly = true,
-                        enabled = !state.busy && !profiles.saving, shape = KiyoriUiShapes.field,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(dropdown) },
-                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())
-                    ExposedDropdownMenu(expanded = dropdown, onDismissRequest = { dropdown = false }) {
-                        profiles.snapshot?.profiles?.forEach { option ->
-                            DropdownMenuItem(text = { Text(option.name + " · " + stringResource(option.serviceType.titleRes())) },
-                                onClick = { profilesModel.select(option.id); dropdown = false })
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !fileMode, onClick = { fileMode = false }, enabled = !state.busy,
+                        label = { Text(stringResource(R.string.speech_stt_record_tab)) })
+                    FilterChip(selected = fileMode, onClick = { fileMode = true }, enabled = !state.busy,
+                        label = { Text(stringResource(R.string.speech_stt_file_tab)) })
+                }
+                SpeechConfigCard {
+                    Text(stringResource(R.string.speech_stt_service), style = MaterialTheme.typography.titleMedium)
+                    SpeechProfileDropdown(
+                        value = profile?.name ?: stringResource(R.string.speech_stt_loading),
+                        enabled = !state.busy && !profiles.saving,
+                        options = profiles.snapshot?.profiles.orEmpty().map { it.id to (it.name + " · " + stringResource(it.serviceType.titleRes())) },
+                        onSelect = profilesModel::select,
+                    )
+                    profile?.let {
+                        Text(stringResource(it.serviceType.titleRes()), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(it.serviceType.descriptionRes()), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (com.kiyori.runtime.api.speech.OfficialSttPresets.needsConfiguration(it.serviceType) &&
+                            it.serviceType != SpeechServiceType.TENCENT_STT) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(stringResource(R.string.speech_stt_language), style = MaterialTheme.typography.labelMedium)
+                                FilterChip(language == "zh", { language = "zh" }, label = { Text(stringResource(R.string.speech_stt_zh)) }, enabled = !state.busy)
+                                FilterChip(language == "en", { language = "en" }, label = { Text(stringResource(R.string.speech_stt_en)) }, enabled = !state.busy)
+                            }
                         }
                     }
-                }
-                IconButton(onClick = onSettings, enabled = !state.busy && !profiles.saving) {
-                    Icon(Icons.Outlined.Settings, stringResource(R.string.speech_stt_manage))
-                }
-            }
-            profile?.let {
-                Text(stringResource(it.serviceType.titleRes()), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(it.serviceType.descriptionRes()), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (com.kiyori.runtime.api.speech.OfficialSttPresets.needsConfiguration(it.serviceType) &&
-                    it.serviceType != SpeechServiceType.TENCENT_STT) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.speech_stt_language), style = MaterialTheme.typography.labelMedium)
-                        FilterChip(language == "zh", { language = "zh" }, label = { Text(stringResource(R.string.speech_stt_zh)) }, enabled = !state.busy)
-                        FilterChip(language == "en", { language = "en" }, label = { Text(stringResource(R.string.speech_stt_en)) }, enabled = !state.busy)
-                    }
-                }
-            }
-            if (fileMode) {
-                OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                    Text(fileName.ifBlank { stringResource(R.string.speech_stt_select_file) })
-                }
-                Text(stringResource(R.string.speech_stt_no_file), style = MaterialTheme.typography.bodySmall)
-            } else Text(stringResource(R.string.speech_stt_input_limits), style = MaterialTheme.typography.bodySmall)
+                    if (fileMode) {
+                        OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                            Text(fileName.ifBlank { stringResource(R.string.speech_stt_select_file) })
+                        }
+                        Text(stringResource(R.string.speech_stt_no_file), style = MaterialTheme.typography.bodySmall)
+                    } else Text(stringResource(R.string.speech_stt_input_limits), style = MaterialTheme.typography.bodySmall)
 
-            (state.error ?: profiles.error)?.let { message ->
-                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = KiyoriUiShapes.card) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
-                        IconButton(onClick = { model.dismissError(); profilesModel.dismissError() }) {
-                            Icon(Icons.Outlined.Close, stringResource(R.string.speech_stt_error_dismiss))
+                }
+
+                (state.error ?: profiles.error)?.let { message ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = KiyoriUiShapes.card) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
+                            IconButton(onClick = { model.dismissError(); profilesModel.dismissError() }) {
+                                Icon(Icons.Outlined.Close, stringResource(R.string.speech_stt_error_dismiss))
+                            }
+                        }
+                    }
+                }
+                if (profiles.snapshot == null && profiles.error != null) TextButton(onClick = profilesModel::reload) {
+                    Text(stringResource(R.string.speech_stt_reload))
+                }
+                SpeechConfigCard {
+                    SettingsTextField(title = stringResource(R.string.speech_stt_document), value = state.text,
+                        onValueChange = model::editText, readOnly = state.busy, singleLine = false,
+                        placeholder = stringResource(R.string.speech_stt_placeholder), minLines = 7, maxLines = 18)
+                    Text(stringResource(R.string.speech_stt_characters, state.text.length), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { clearDialog = true }, enabled = !state.busy && (state.text.isNotEmpty() || state.elapsedMillis > 0)) {
+                            Text(stringResource(R.string.speech_stt_clear))
+                        }
+                        TextButton(enabled = state.text.isNotBlank(), onClick = {
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                                .setPrimaryClip(ClipData.newPlainText(context.getString(R.string.speech_stt_document), state.text))
+                        }) { Text(stringResource(R.string.speech_stt_copy)) }
+                        TextButton(enabled = state.text.isNotBlank() && !state.busy, onClick = {
+                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.text), null))
+                        }) { Text(stringResource(R.string.speech_stt_share)) }
+                        TextButton(enabled = state.text.isNotBlank() && !state.busy && !exporting, onClick = { model.prepareExport(); exporter.launch("transcription.txt") }) {
+                            Text(stringResource(R.string.speech_stt_save))
                         }
                     }
                 }
             }
-            if (profiles.snapshot == null && profiles.error != null) TextButton(onClick = profilesModel::reload) {
-                Text(stringResource(R.string.speech_stt_reload))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.speech_stt_document), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { clearDialog = true }, enabled = !state.busy && state.text.isNotEmpty()) { Text(stringResource(R.string.speech_stt_clear)) }
-            }
-            OutlinedTextField(value = state.text, onValueChange = model::editText, readOnly = state.busy,
-                placeholder = { Text(stringResource(R.string.speech_stt_placeholder)) }, minLines = 7, maxLines = 18,
-                shape = KiyoriUiShapes.field, modifier = Modifier.fillMaxWidth(),
-                supportingText = { Text(stringResource(R.string.speech_stt_characters, state.text.length)) })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = state.text.isNotBlank(), onClick = {
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                        .setPrimaryClip(ClipData.newPlainText(context.getString(R.string.speech_stt_document), state.text))
-                }) { Text(stringResource(R.string.speech_stt_copy)) }
-                TextButton(enabled = state.text.isNotBlank() && !state.busy, onClick = {
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.text), null))
-                }) { Text(stringResource(R.string.speech_stt_share)) }
-                TextButton(enabled = state.text.isNotBlank() && !state.busy && !exporting, onClick = { model.prepareExport(); exporter.launch("transcription.txt") }) {
-                    Text(stringResource(R.string.speech_stt_save))
+            Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.widthIn(max = 840.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(when (state.phase) {
+                            TranscriptionPhase.IDLE -> R.string.speech_stt_ready
+                            TranscriptionPhase.PREPARING -> R.string.speech_stt_preparing
+                            TranscriptionPhase.RECORDING -> R.string.speech_stt_recording
+                            TranscriptionPhase.DECODING -> R.string.speech_stt_decoding
+                            TranscriptionPhase.TRANSCRIBING -> R.string.speech_stt_transcribing
+                            TranscriptionPhase.CANCELLING -> R.string.speech_stt_cancelling
+                        }), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                        Text("%02d:%02d".format(state.elapsedMillis / 60000, state.elapsedMillis / 1000 % 60), style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (state.phase == TranscriptionPhase.RECORDING) LinearProgressIndicator(progress = { state.volume }, modifier = Modifier.fillMaxWidth())
+                    else if (state.busy) {
+                        val progress = state.progress
+                        if (progress != null && progress < 1f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Button(modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
+                        enabled = profile != null && !profiles.saving && (!state.busy || state.phase == TranscriptionPhase.RECORDING) && (!fileMode || uri != null),
+                        onClick = {
+                            if (state.phase == TranscriptionPhase.RECORDING) model.finishRecording()
+                            else profile?.let { selected ->
+                                val problem = validateSpeechProfile(selected.serviceType, selected.httpConfig)
+                                if (problem != null) model.reportError(context.getString(problem))
+                                else if (fileMode) model.start(selected, language, uri)
+                                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) model.start(selected, language)
+                                else { pendingPermissionProfile = selected.id; permission.launch(Manifest.permission.RECORD_AUDIO) }
+                            }
+                        }) {
+                        Text(stringResource(if (state.phase == TranscriptionPhase.RECORDING) R.string.speech_stt_finish_record else if (fileMode) R.string.speech_stt_start_file else R.string.speech_stt_start_record))
+                    }
+                    if (state.busy) TextButton(onClick = { cancelDialog = true; exitAfterCancel = false }, enabled = state.phase != TranscriptionPhase.CANCELLING,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.speech_stt_cancel)) }
                 }
-            }
-        }
-        Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.widthIn(max = 840.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(when (state.phase) {
-                        TranscriptionPhase.IDLE -> R.string.speech_stt_ready
-                        TranscriptionPhase.RECORDING -> R.string.speech_stt_recording
-                        TranscriptionPhase.DECODING -> R.string.speech_stt_decoding
-                        TranscriptionPhase.TRANSCRIBING -> R.string.speech_stt_transcribing
-                        TranscriptionPhase.CANCELLING -> R.string.speech_stt_cancelling
-                    }), style = MaterialTheme.typography.labelMedium)
-                    Text("%02d:%02d".format(state.elapsedMillis / 60000, state.elapsedMillis / 1000 % 60), style = MaterialTheme.typography.labelMedium)
-                }
-                if (state.phase == TranscriptionPhase.RECORDING) LinearProgressIndicator(progress = { state.volume }, modifier = Modifier.fillMaxWidth())
-                else if (state.busy) {
-                    val progress = state.progress
-                    if (progress != null && progress < 1f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                Button(modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
-                    enabled = profile != null && !profiles.saving && (!state.busy || state.phase == TranscriptionPhase.RECORDING) && (!fileMode || uri != null),
-                    onClick = {
-                        if (state.phase == TranscriptionPhase.RECORDING) model.finishRecording()
-                        else profile?.let { selected ->
-                            val problem = validateSpeechProfile(selected.serviceType, selected.httpConfig)
-                            if (problem != null) model.reportError(context.getString(problem))
-                            else if (fileMode) model.start(selected, language, uri)
-                            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) model.start(selected, language)
-                            else { pendingPermissionProfile = selected.id; permission.launch(Manifest.permission.RECORD_AUDIO) }
-                        }
-                    }) {
-                    Text(stringResource(if (state.phase == TranscriptionPhase.RECORDING) R.string.speech_stt_finish_record else if (fileMode) R.string.speech_stt_start_file else R.string.speech_stt_start_record))
-                }
-                if (state.busy) TextButton(onClick = { cancelDialog = true; exitAfterCancel = false }, enabled = state.phase != TranscriptionPhase.CANCELLING,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.speech_stt_cancel)) }
             }
         }
     }
     if (clearDialog) AlertDialog(onDismissRequest = { clearDialog = false }, title = { Text(stringResource(R.string.speech_stt_clear_confirm)) },
-        text = { Text(stringResource(R.string.speech_stt_clear_detail)) }, confirmButton = { TextButton(onClick = { model.editText(""); clearDialog = false }) { Text(stringResource(R.string.speech_stt_clear)) } },
+        text = { Text(stringResource(R.string.speech_stt_clear_detail)) }, confirmButton = { TextButton(onClick = { model.clear(); clearDialog = false }) { Text(stringResource(R.string.speech_stt_clear)) } },
         dismissButton = { TextButton(onClick = { clearDialog = false }) { Text(stringResource(android.R.string.cancel)) } })
     if (cancelDialog) AlertDialog(onDismissRequest = { cancelDialog = false; exitAfterCancel = false }, title = { Text(stringResource(R.string.speech_stt_cancel_confirm)) },
         text = { Text(stringResource(R.string.speech_stt_cancel_detail)) }, confirmButton = { TextButton(onClick = { cancelDialog = false; model.cancel() }) { Text(stringResource(R.string.speech_stt_cancel_confirm)) } },

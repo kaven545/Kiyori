@@ -13,8 +13,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 
 /** 在线引擎复用采集和释放生命周期；配置各自处理，initialize 不联网。 */
 internal abstract class RecordedSpeechProvider(private val context: Context) : SpeechService {
@@ -48,15 +51,26 @@ internal abstract class RecordedSpeechProvider(private val context: Context) : S
         stopped.set(false)
         result.value = SpeechService.RecognitionResult("")
         error.value = SpeechService.RecognitionError(0, "")
-        state.value = SpeechService.RecognitionState.RECOGNIZING
+        state.value = SpeechService.RecognitionState.PREPARING
         job = scope.launch {
             var pcm: File? = null
             try {
                 val audio = File.createTempFile("speech-recording-", ".pcm", context.cacheDir).also { pcm = it }
-                SpeechAudioInput.record(audio, stopped, audioSource) { level, _ -> volume.value = level }
+                val text = if (supportsStreamingPcm) {
+                    transcribePcmStream(flow {
+                        state.value = SpeechService.RecognitionState.RECOGNIZING
+                        SpeechAudioInput.record(audio, stopped, audioSource, onAudio = { emit(it) }) { level, _ -> volume.value = level }
+                        volume.value = 0f
+                        state.value = SpeechService.RecognitionState.PROCESSING
+                    }.buffer(8), languageCode)
+                } else {
+                    state.value = SpeechService.RecognitionState.RECOGNIZING
+                    SpeechAudioInput.record(audio, stopped, audioSource) { level, _ -> volume.value = level }
+                    state.value = SpeechService.RecognitionState.PROCESSING
+                    transcribePcm(audio, languageCode)
+                }
                 volume.value = 0f
-                state.value = SpeechService.RecognitionState.PROCESSING
-                result.value = SpeechService.RecognitionResult(transcribePcm(audio, languageCode), isFinal = true)
+                result.value = SpeechService.RecognitionResult(text, isFinal = true)
                 state.value = SpeechService.RecognitionState.IDLE
             } catch (timeout: TimeoutCancellationException) {
                 state.value = SpeechService.RecognitionState.ERROR
@@ -75,7 +89,8 @@ internal abstract class RecordedSpeechProvider(private val context: Context) : S
     }
 
     override suspend fun stopRecognition(): Boolean {
-        if (!isRecognizing) return false
+        if (currentState !in setOf(SpeechService.RecognitionState.RECOGNIZING, SpeechService.RecognitionState.PREPARING,
+                SpeechService.RecognitionState.PROCESSING)) return false
         stopped.set(true)
         job?.join()
         return currentState == SpeechService.RecognitionState.IDLE
@@ -90,6 +105,9 @@ internal abstract class RecordedSpeechProvider(private val context: Context) : S
 
     override fun shutdown() {
         scope.cancel()
+        // 工厂切换配置前完成旧采集的 finally，避免新引擎抢占尚未释放的麦克风。
+        runBlocking { job?.cancelAndJoin() }
+        job = null
         initialized.value = false
         volume.value = 0f
         state.value = SpeechService.RecognitionState.UNINITIALIZED

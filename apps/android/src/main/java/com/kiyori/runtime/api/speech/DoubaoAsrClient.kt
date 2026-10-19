@@ -4,6 +4,8 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -47,6 +49,26 @@ internal class DoubaoAsrClient(
 
     suspend fun transcribe(file: File, onProgress: (Float) -> Unit): String {
         val size = SpeechPcmAudio.validate(file)
+        return transcribeStream(flow {
+            file.inputStream().use { input ->
+                val buffer = ByteArray(3200)
+                var sent = 0L
+                val started = System.nanoTime()
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    emit(buffer.copyOf(count))
+                    sent += count
+                    onProgress(sent.toFloat() / size)
+                    // 网页协议按实时音频消费；文件不盲目加速，避免服务提前结束或丢帧。
+                    val remaining = sent * 1000 / SpeechPcmAudio.BYTES_PER_SECOND - (System.nanoTime() - started) / 1_000_000
+                    if (remaining > 0) delay(remaining)
+                }
+            }
+        })
+    }
+
+    suspend fun transcribeStream(audio: Flow<ByteArray>): String {
         val html = withTimeout(stageTimeoutMillis) {
             SpeechHttpTranscription.readText(client, Request.Builder().url(homepage)
                 .header("User-Agent", USER_AGENT).header("Accept-Language", "zh-CN,zh;q=0.9").build(), maxBytes = 10L * 1024 * 1024)
@@ -135,28 +157,24 @@ internal class DoubaoAsrClient(
                 JSONObject().put("audio_info", JSONObject().put("channel", 1).put("format", "pcm").put("sample_rate", 16000))))
             waitFor("SessionStarted")
             sessionStarted = true
-            file.inputStream().use { input ->
-                var sent = 0L
-                var sequence = 0
-                val buffer = ByteArray(3200)
-                val started = System.nanoTime()
+            var sequence = 0
+            var sent = 0L
+            audio.collect { chunk ->
+                require(chunk.isNotEmpty() && chunk.size % 2 == 0 && chunk.size <= 6400) { "实时 PCM 音频帧无效" }
+                sent += chunk.size
+                require(sent <= SpeechPcmAudio.MAX_BYTES) { "录音超过 25 MiB PCM 上限" }
                 while (true) {
-                    while (true) {
-                        val next = incoming.tryReceive()
-                        if (next.isClosed) throw IOException("豆包语音连接提前结束")
-                        val response = next.getOrNull() ?: break
-                        val event = process(response)
-                        check(event !in setOf("ASREnded", "SessionFinished", "TaskFinished")) { "豆包提前结束语音会话" }
-                    }
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    send("TaskRequest", audio = buffer.copyOf(count), sequence = ++sequence)
-                    sent += count
-                    onProgress(sent.toFloat() / size)
-                    val remaining = sent * 1000 / SpeechPcmAudio.BYTES_PER_SECOND - (System.nanoTime() - started) / 1_000_000
-                    if (remaining > 0) delay(remaining)
+                    val next = incoming.tryReceive()
+                    if (next.isClosed) throw IOException("豆包语音连接提前结束")
+                    val response = next.getOrNull() ?: break
+                    val event = process(response)
+                    check(event !in setOf("ASREnded", "SessionFinished", "TaskFinished")) { "豆包提前结束语音会话" }
                 }
+                // 慢网络必须显式失败；不能无限堆积 PCM、丢帧或悄悄截断。
+                check(socket.queueSize() <= 256 * 1024) { "网络发送过慢，请检查网络后重新录音" }
+                send("TaskRequest", audio = chunk, sequence = ++sequence)
             }
+            check(sent > 0) { "没有录制到音频" }
             send("EndASR")
             waitFor("ASREnded")
             send("FinishSession")

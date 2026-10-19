@@ -12,6 +12,18 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SpeechCaptureOperationsTest {
+    @Test fun `cancel interrupts final network wait before releasing capture`() = runTest {
+        val operations = SpeechCaptureOperations()
+        val owner = Any()
+        val events = mutableListOf<String>()
+        operations.start(owner, this) {}.join()
+        val waiting = operations.stop(owner, this, releaseOwner = false, nonCancellableRelease = false) {
+            try { awaitCancellation() } finally { events += "wait cancelled" }
+        }
+        operations.stop(owner, this) { events += "capture released" }?.join()
+        assertEquals(listOf("wait cancelled", "capture released"), events)
+        assertEquals(true, waiting!!.isCancelled)
+    }
     @Test fun `new owner releases a completed start before taking microphone`() = runTest {
         val operations = SpeechCaptureOperations()
         val oldOwner = Any()

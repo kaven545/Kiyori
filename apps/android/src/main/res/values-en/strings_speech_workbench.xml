@@ -2,7 +2,8 @@
 <resources>
     <string name="speech_stt_doubao">Doubao Web</string>
     <string name="speech_stt_local_description">Recognizes Chinese and English on this device. Audio stays on the device.</string>
-    <string name="speech_stt_doubao_description">Online recognition sends audio to Doubao. No API key or browser login data is required. The web interface may change. Audio is sent at approximately its original duration; text appears after completion.</string>
+    <string name="speech_stt_doubao_description">Audio is sent to Doubao. No API key or account login is required. Recording streams live; final text follows completion. Files are sent at their original duration. The web interface may change.</string>
+    <string name="speech_stt_preparing">Preparing speech service, please wait…</string>
     <string name="speech_stt_custom_description">Online recognition sends audio to the server in this configuration. Check the endpoint, fees, and how the provider handles your data.</string>
     <string name="speech_stt_invalid_url">Enter a complete HTTP or HTTPS transcription endpoint.</string>
     <string name="speech_stt_invalid_path">OpenAI-compatible endpoints must end with /audio/transcriptions.</string>
@@ -18,7 +19,7 @@
     <string name="speech_stt_characters">%1$d characters</string>
     <string name="speech_stt_clear">Clear</string>
     <string name="speech_stt_clear_confirm">Clear the transcript?</string>
-    <string name="speech_stt_clear_detail">This clears the workbench text. Your original audio file is preserved.</string>
+    <string name="speech_stt_clear_detail">Clear the text and reset the duration and errors. Your original audio file is preserved.</string>
     <string name="speech_stt_copy">Copy</string>
     <string name="speech_stt_share">Share</string>
     <string name="speech_stt_save">Save TXT</string>
@@ -27,7 +28,7 @@
     <string name="speech_stt_start_file">Transcribe</string>
     <string name="speech_stt_select_file">Select audio</string>
     <string name="speech_stt_no_file">Common audio formats are supported. Both the original file and decoded PCM must be at most 25 MiB. Only the selected file is read.</string>
-    <string name="speech_stt_input_limits">Recording runs on this page and is transcribed when finished. Leaving the page cancels the task. Temporary audio is cleared when the task ends.</string>
+    <string name="speech_stt_input_limits">Start speaking after the recording status appears. Leaving the page cancels the task. Temporary audio is cleared when the task ends.</string>
     <string name="speech_stt_recording">Recording</string>
     <string name="speech_stt_decoding">Preparing audio</string>
     <string name="speech_stt_transcribing">Transcribing, waiting for final results</string>

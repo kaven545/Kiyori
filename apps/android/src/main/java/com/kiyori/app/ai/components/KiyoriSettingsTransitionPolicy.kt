@@ -34,6 +34,8 @@ internal fun shouldCrossfadeKiyoriRouteTransition(
 ): Boolean =
     previousRouteEntry.source != RouteEntrySource.KIYORI_SETTINGS &&
         currentRouteEntry.source != RouteEntrySource.KIYORI_SETTINGS &&
+        previousRouteEntry.source != RouteEntrySource.KIYORI_TOOLBOX &&
+        currentRouteEntry.source != RouteEntrySource.KIYORI_TOOLBOX &&
         previousScreen.participatesInCrossfadeTransition &&
         currentScreen.participatesInCrossfadeTransition
 

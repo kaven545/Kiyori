@@ -119,6 +119,8 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
   文本转语音进入 `SpeechServicesSettingsScreen`；语音转文字进入独立的 `SpeechToTextSettingsScreen`，
   与工具箱工作台共用 `SpeechServiceProfilesPreferences` 的当前 STT profile，并可双向进入。
   TTS 保存只同步 TTS，不回写 STT；语音配置、采集与取消契约见[语音转文字](speech_transcription.md)。
+  工具箱打开 Router 工具时使用 `KIYORI_TOOLBOX` 来源，直接替换当前可见页；
+  进入和返回均不交叉渐变保留的 AI 页面，工具箱原来源与原 AI 栈继续由 Shell/Router 保存。
   AI 助手不再重复显示这两个入口，语音唤醒归个性化与交互，产物存储归上下文与工具。
   全局文档设置子页及搜索入口已移除，旧保存栈显式移除该路由；文档内部设置仍由原 Host 持有。
 - 工具箱页齿轮以 `MINI_APP_HOME` 来源建立设置会话；工具箱设置返回第三底栏页，不插入全局设置首页。总设置来源则依原栈逐层返回。

@@ -37,6 +37,7 @@ enum class RouteEntrySource {
     DEFAULT,
     AI_DRAWER,
     KIYORI_SETTINGS,
+    KIYORI_TOOLBOX,
     SCRIPT
 }
 

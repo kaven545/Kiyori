@@ -487,7 +487,10 @@ fun AppContent(
                         var transitionFromKey by remember { mutableStateOf<String?>(null) }
                         var pendingRemovalKey by remember { mutableStateOf<String?>(null) }
                         var isTransitioning by remember { mutableStateOf(false) }
-                        var transitionAllowsCrossfade by remember { mutableStateOf(true) }
+                        var transitionAllowsCrossfade by remember {
+                            mutableStateOf(shouldCrossfadeKiyoriRouteTransition(
+                                currentRouteEntry, currentRouteEntry, currentScreen, currentScreen))
+                        }
 
                         val pendingRouteChangeAllowsCrossfade =
                             if (currentScreenKey != lastObservedCurrentKey) {
@@ -675,9 +678,11 @@ fun AppContent(
                                             .zIndex(if (isCurrentScreen) 1f else 0f)
                                             .graphicsLayer {
                                                 this.alpha = alpha
-                                                this.translationX = translationX
-                                                scaleX = scale
-                                                scaleY = scale
+                                                // 直接替换必须同时绕过旧动画的位移和缩放插值；
+                                                // 快速点击/返回时仅修改目标值仍会暴露上一轮的中间帧。
+                                                this.translationX = if (allowCrossfadeForActiveTransition) translationX else 0f
+                                                scaleX = if (allowCrossfadeForActiveTransition) scale else 1f
+                                                scaleY = if (allowCrossfadeForActiveTransition) scale else 1f
                                             }
                                             .then(
                                                 if (isCurrentScreen) {

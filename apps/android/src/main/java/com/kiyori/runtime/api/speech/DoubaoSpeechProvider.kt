@@ -7,6 +7,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 
 /** 工具箱文件转写与助手录音入口共用同一豆包客户端。 */
@@ -21,4 +22,8 @@ internal class DoubaoSpeechProvider(context: Context) : RecordedSpeechProvider(c
         withContext(Dispatchers.IO) { client.transcribe(file, onProgress) }
 
     override suspend fun getSupportedLanguages(): List<String> = listOf("auto")
+
+    override val supportsStreamingPcm = true
+    override suspend fun transcribePcmStream(audio: Flow<ByteArray>, languageCode: String): String =
+        withContext(Dispatchers.IO) { client.transcribeStream(audio) }
 }

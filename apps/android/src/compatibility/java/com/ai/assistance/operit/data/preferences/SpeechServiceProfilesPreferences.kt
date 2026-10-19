@@ -109,14 +109,8 @@ class SpeechServiceProfilesPreferences internal constructor(
                 updatedAt = now,
             )
             val tts = chooseInitialTtsProfile(hasLegacyTtsSettings, legacyTts, nextTts)
-            val stt = SttProfile(
-                id = LEGACY_STT_PROFILE_ID,
-                name = context.getString(R.string.speech_services_profile_migrated_stt),
-                serviceType = legacy.sttServiceTypeFlow.first(),
-                httpConfig = legacy.sttHttpConfigFlow.first(),
-                createdAt = now,
-                updatedAt = now,
-            )
+            val stt = initialSttProfile(legacy, context.getString(R.string.default_profile),
+                context.getString(R.string.speech_services_profile_migrated_stt), now)
             val existingTtsProfiles = decodeTtsProfiles(preferences[TTS_PROFILES])
             val ttsProfiles = existingTtsProfiles.ifEmpty { listOf(tts) }
             val sttProfiles = decodeSttProfiles(preferences[STT_PROFILES]).ifEmpty { listOf(stt) }
@@ -138,6 +132,19 @@ class SpeechServiceProfilesPreferences internal constructor(
                 )
             }
         }
+
+        internal suspend fun initialSttProfile(
+            legacy: SpeechServicesPreferences,
+            defaultName: String,
+            migratedName: String,
+            now: Long,
+        ): SttProfile = SttProfile(
+            id = LEGACY_STT_PROFILE_ID,
+            name = if (legacy.hasStoredSttSettings()) migratedName else defaultName,
+            serviceType = legacy.sttServiceTypeFlow.first(),
+            httpConfig = legacy.sttHttpConfigFlow.first(),
+            createdAt = now, updatedAt = now,
+        )
 
         internal fun decodeTtsProfiles(raw: String?): List<TtsProfile> =
             if (raw.isNullOrBlank()) emptyList() else json.decodeFromString(ListSerializer(TtsProfile.serializer()), raw)

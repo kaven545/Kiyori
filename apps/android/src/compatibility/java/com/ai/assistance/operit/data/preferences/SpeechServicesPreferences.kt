@@ -204,6 +204,11 @@ class SpeechServicesPreferences(private val context: Context) {
     }
 
     // --- STT Flows ---
+    suspend fun hasStoredSttSettings(): Boolean {
+        val preferences = dataStore.data.first()
+        return preferences.contains(STT_SERVICE_TYPE) || preferences.contains(STT_HTTP_CONFIG)
+    }
+
     val sttServiceTypeFlow: Flow<SpeechServiceFactory.SpeechServiceType> = dataStore.data.map { prefs ->
         parseSttServiceType(prefs[STT_SERVICE_TYPE])
     }

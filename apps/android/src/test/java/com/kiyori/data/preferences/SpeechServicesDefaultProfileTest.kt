@@ -7,8 +7,29 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.kotlin.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.flowOf
+import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 
 class SpeechServicesDefaultProfileTest {
+    @Test fun `initial STT is default local while explicit legacy selection and credentials survive`() = runBlocking {
+        val legacy: SpeechServicesPreferences = mock()
+        whenever(legacy.hasStoredSttSettings()).thenReturn(false)
+        whenever(legacy.sttServiceTypeFlow).thenReturn(flowOf(SpeechServicesPreferences.DEFAULT_STT_SERVICE_TYPE))
+        whenever(legacy.sttHttpConfigFlow).thenReturn(flowOf(SpeechServicesPreferences.DEFAULT_STT_HTTP_PRESET))
+        val fresh = SpeechServiceProfilesPreferences.initialSttProfile(legacy, "默认配置", "已迁移配置", 1)
+        assertEquals("默认配置", fresh.name)
+        assertEquals(SpeechServiceType.SHERPA_NCNN, fresh.serviceType)
+        whenever(legacy.hasStoredSttSettings()).thenReturn(true)
+        whenever(legacy.sttServiceTypeFlow).thenReturn(flowOf(SpeechServiceType.OPENAI_STT))
+        val config = SpeechServicesPreferences.SttHttpConfig("https://fixture.test/audio/transcriptions", "fixture-key", "whisper-1")
+        whenever(legacy.sttHttpConfigFlow).thenReturn(flowOf(config))
+        val migrated = SpeechServiceProfilesPreferences.initialSttProfile(legacy, "默认配置", "已迁移配置", 2)
+        assertEquals("已迁移配置", migrated.name)
+        assertEquals(SpeechServiceType.OPENAI_STT, migrated.serviceType)
+        assertEquals(config, migrated.httpConfig)
+    }
     @Test
     fun `next preset carries the verified request contract`() {
         val config = SpeechServicesPreferences.DEFAULT_NEXT_TTS_PRESET

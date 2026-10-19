@@ -72,14 +72,14 @@ interface SpeechService {
      * @param languageCode 语言代码，例如 "zh-CN"、"en-US"
      * @param continuousMode 是否持续识别模式，true表示不会自动停止，直到调用stop()
      * @param partialResults 是否返回部分结果，若为false则只返回最终结果
-     * @param audioSource 录音源，默认使用 VOICE_COMMUNICATION
+     * @param audioSource 录音源，默认使用 VOICE_RECOGNITION，避免套用通话链路的音频处理
      * @return 开始识别是否成功
      */
     suspend fun startRecognition(
             languageCode: String = "zh-CN",
             continuousMode: Boolean = false,
             partialResults: Boolean = true,
-            audioSource: Int = MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            audioSource: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION,
     ): Boolean
 
     /**
@@ -116,4 +116,10 @@ interface SpeechService {
         languageCode: String = "zh",
         onProgress: (Float) -> Unit = {},
     ): String = throw UnsupportedOperationException("当前引擎不支持文件转写")
+
+    /** 实时 PCM 与文件共用最终确认规则；只有主动录音任务才能收集音频流。 */
+    val supportsStreamingPcm: Boolean get() = false
+
+    suspend fun transcribePcmStream(audio: Flow<ByteArray>, languageCode: String = "zh"): String =
+        throw UnsupportedOperationException("当前引擎不支持实时 PCM 转写")
 }

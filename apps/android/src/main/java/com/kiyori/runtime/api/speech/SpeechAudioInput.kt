@@ -22,6 +22,7 @@ internal object SpeechAudioInput {
         output: File,
         stopped: AtomicBoolean,
         audioSource: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        onAudio: suspend (ByteArray) -> Unit = {},
         onLevel: (Float, Long) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val minimum = AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -51,6 +52,7 @@ internal object SpeechAudioInput {
                         sum += (sample / 32768.0) * (sample / 32768.0)
                     }
                     stream.write(bytes, 0, count * 2)
+                    onAudio(bytes.copyOf(count * 2))
                     size += count * 2
                     onLevel((sqrt(sum / count) * 5).toFloat().coerceIn(0f, 1f), size / 32)
                 }

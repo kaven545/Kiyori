@@ -9,6 +9,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KiyoriSettingsTransitionPolicyTest {
+    @Test fun `all toolbox targets replace the retained AI on first frame and on return`() {
+        val ai = RouteEntry(routeId = "native.ai_chat")
+        for (screen in listOf(Screen.MemoryBase, Screen.SpeechToText, Screen.Settings, Screen.ModelConfig)) {
+            val tool = RouteEntry(routeId = screen.toString(), source = RouteEntrySource.KIYORI_TOOLBOX)
+            assertFalse(shouldCrossfadeKiyoriRouteTransition(ai, tool, Screen.AiChat, screen))
+            assertFalse(shouldCrossfadeKiyoriRouteTransition(tool, ai, screen, Screen.AiChat))
+            assertFalse(shouldCrossfadeKiyoriRouteTransition(tool, tool, screen, screen))
+            assertEquals(1f, resolveKiyoriCachedScreenAlpha(true, 0f, false))
+            assertEquals(0f, resolveKiyoriCachedScreenAlpha(false, 1f, false))
+        }
+    }
     @Test
     fun `shell settings own the window while the AI route remains retained`() {
         val pan = android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN

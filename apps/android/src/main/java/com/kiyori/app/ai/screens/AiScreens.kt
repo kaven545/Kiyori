@@ -1710,7 +1710,8 @@ sealed class Screen(
 
     // Tools screens
     data object SpeechToText :
-            Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_speech_to_text) {
+            Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_speech_to_text,
+                usesEmbeddedSettingsTopBar = true, participatesInCrossfadeTransition = false) {
         @Composable
         override fun Content(
                 navController: NavController,

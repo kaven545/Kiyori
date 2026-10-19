@@ -127,4 +127,60 @@ class SpeechToTextViewModelTest {
         assertEquals(1, releases)
         assertTrue(root.listFiles()!!.isEmpty())
     }
+
+    @Test fun clearResetsDurationErrorsAndPreparedExportWithoutTouchingBusyTask() = runTest(dispatcher) {
+        val result = CompletableDeferred<String>()
+        val model = model { result.await() }
+        model.editText("保留")
+        model.start(profile, "zh", uri)
+        runCurrent()
+        model.clear()
+        assertTrue(model.state.value.busy)
+        assertEquals("保留", model.state.value.text)
+        result.complete("完成")
+        runCurrent()
+        assertEquals(100L, model.state.value.elapsedMillis)
+        model.reportError("旧错误")
+        model.prepareExport()
+        model.clear()
+        assertEquals(TranscriptionState(), model.state.value)
+        assertNull(model.takeExport())
+    }
+
+    @Test fun livePcmIsConsumedBeforeRecordingEndsAndOnlyConfirmedResultIsAppended() = runTest(dispatcher) {
+        val finish = CompletableDeferred<Unit>()
+        var received = 0
+        var stop: java.util.concurrent.atomic.AtomicBoolean? = null
+        val delegate: SpeechService = mock()
+        val engine = object : SpeechService by delegate {
+            override val supportsStreamingPcm = true
+            override suspend fun transcribePcmStream(audio: kotlinx.coroutines.flow.Flow<ByteArray>, languageCode: String): String {
+                audio.collect { received += it.size }
+                return "实时完成"
+            }
+            override fun shutdown() { releases++ }
+        }
+        val model = SpeechToTextViewModel(application, SpeechTranscriptionOperations(
+            recordStream = { _, signal, audio, level ->
+                stop = signal
+                level(0.3f, 100)
+                audio(ByteArray(3200))
+                finish.await()
+            }, createService = { _, _ -> engine },
+        ), dispatcher).also { store.put("live", it) }
+        model.editText("原文")
+        model.start(profile, "zh")
+        runCurrent()
+        assertEquals(3200, received)
+        assertEquals(TranscriptionPhase.RECORDING, model.state.value.phase)
+        assertEquals("原文", model.state.value.text)
+        model.finishRecording()
+        assertTrue(stop!!.get())
+        finish.complete(Unit)
+        runCurrent()
+        assertEquals("原文\n\n实时完成", model.state.value.text)
+        assertFalse(model.state.value.busy)
+        assertEquals(1, releases)
+        assertTrue(root.listFiles()!!.isEmpty())
+    }
 }

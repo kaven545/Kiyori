@@ -45,6 +45,7 @@ internal class SpeechCaptureOperations {
         owner: Any,
         scope: CoroutineScope,
         releaseOwner: Boolean = true,
+        nonCancellableRelease: Boolean = true,
         release: suspend () -> Unit,
     ): Job? {
         if (!owns(owner)) return null
@@ -53,10 +54,9 @@ internal class SpeechCaptureOperations {
         previous?.cancel()
         return scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // 离开组合时父 scope 可能已经取消，资源释放仍必须完成；此处禁止业务请求。
-            withContext(NonCancellable) {
-                previous?.join()
-                release()
-            }
+            withContext(NonCancellable) { previous?.join() }
+            if (nonCancellableRelease) withContext(NonCancellable) { release() }
+            else release()
         }.also { operation = it }
     }
 }

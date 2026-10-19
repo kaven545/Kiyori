@@ -15,6 +15,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.TtsCleaner
 import com.kiyori.runtime.api.speech.SpeechPrerollStore
 import com.kiyori.runtime.api.speech.SpeechServiceFactory
+import com.kiyori.runtime.api.speech.SpeechService
 import com.kiyori.runtime.api.speech.WakePhraseSnapshot
 import com.kiyori.runtime.api.voice.VoiceServiceFactory
 import kotlinx.coroutines.CancellationException
@@ -38,7 +39,9 @@ class SpeechInteractionManager(
     private val context: Context,
     private val coroutineScope: CoroutineScope,
     private val onSpeechResult: (String, Boolean) -> Unit, // (text, isFinal)
-    private val onStateChange: (String) -> Unit // 更新状态提示文本
+    private val onStateChange: (String) -> Unit, // 更新状态提示文本
+    val speechService: SpeechService = SpeechServiceFactory.getInstance(context),
+    private val prepareMicrophone: suspend () -> Unit = { prepareSpeechMicrophone(context) },
 ) {
     companion object {
         // 工厂返回同一识别服务；不同浮窗实例也必须通过同一操作链交接。
@@ -60,17 +63,18 @@ class SpeechInteractionManager(
     // 文本累积
     var userMessage by mutableStateOf("")
         private set
-    private var accumulatedText = ""
-    private var latestPartialText = ""
+    private val transcript = SpeechTranscriptAccumulator()
 
     private var wakePhraseSnapshot: WakePhraseSnapshot? = null
 
     // 任务控制
     private var timeoutJob: Job? = null
     private var silenceTimeoutJob: Job? = null
+    private var stopCompleted = false
+    private var lastHandledResult: Pair<String, Boolean>? = null
+    private var serviceStateJob: Job? = null
 
     // ===== 服务 =====
-    val speechService = SpeechServiceFactory.getInstance(context)
     val voiceService
         get() = VoiceServiceFactory.getInstance(context)
     private val inputMethodManager = context.getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
@@ -104,11 +108,13 @@ class SpeechInteractionManager(
         isRecording = false
         isProcessingSpeech = false
         userMessage = ""
-        accumulatedText = ""
-        latestPartialText = ""
+        transcript.clear()
+        stopCompleted = false
+        lastHandledResult = null
         wakePhraseSnapshot = null
         timeoutJob?.cancel()
         silenceTimeoutJob?.cancel()
+        serviceStateJob?.cancel()
     }
 
     // ===== 焦点管理 =====
@@ -147,32 +153,18 @@ class SpeechInteractionManager(
         isRecording = true
         isProcessingSpeech = false
         userMessage = ""
-        accumulatedText = ""
-        latestPartialText = ""
+        transcript.clear()
+        stopCompleted = false
+        lastHandledResult = null
         wakePhraseSnapshot = SpeechPrerollStore.consumePendingWakePhrase()
-        onStateChange(context.getString(R.string.floating_listening))
+        onStateChange(context.getString(R.string.speech_stt_preparing))
 
         // 启动监听
         captureOperations.start(captureOwner, coroutineScope, releasePrevious = {
             releaseRecognition(cancel = true)
         }) {
             try {
-                try {
-                    AIForegroundService.ensureMicrophoneForeground(context, forceStart = true)
-                } catch (e: Exception) {
-                    AppLogger.w(TAG, "Failed to request microphone foreground", e)
-                }
-
-                try {
-                    context.startService(Intent(context, AIForegroundService::class.java).apply {
-                        action = AIForegroundService.ACTION_PREPARE_WAKE_HANDOFF
-                    })
-                } catch (e: Exception) {
-                    AppLogger.w(TAG, "Failed to request wake handoff prepare", e)
-                }
-
-                // Give AIForegroundService a moment to stop wake listening and release microphone
-                delay(180)
+                prepareMicrophone()
 
                 var ok = false
                 var attempt = 0
@@ -193,6 +185,23 @@ class SpeechInteractionManager(
                     isProcessingSpeech = false
                     onStateChange(context.getString(R.string.floating_hold_microphone))
                     onStartFailure?.invoke(context.getString(R.string.floating_start_recording_failed))
+                } else {
+                    serviceStateJob?.cancel()
+                    serviceStateJob = coroutineScope.launch {
+                        speechService.recognitionStateFlow.collect { state ->
+                            if (captureOperations.owns(captureOwner) && (isRecording || isProcessingSpeech)) {
+                                when (state) {
+                                    SpeechService.RecognitionState.PREPARING -> onStateChange(context.getString(R.string.speech_stt_preparing))
+                                    SpeechService.RecognitionState.RECOGNIZING -> onStateChange(context.getString(R.string.floating_listening))
+                                    SpeechService.RecognitionState.ERROR -> {
+                                        resetState()
+                                        onStateChange(context.getString(R.string.floating_start_recording_failed))
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -226,13 +235,30 @@ class SpeechInteractionManager(
         } else {
             isProcessingSpeech = true
             onStateChange(context.getString(R.string.floating_recognizing))
-            val stopJob = captureOperations.stop(captureOwner, coroutineScope, releaseOwner = false) {
-                releaseRecognition(cancel = false)
+            val stopJob = captureOperations.stop(captureOwner, coroutineScope, releaseOwner = false, nonCancellableRelease = false) {
+                try { releaseRecognition(cancel = false) }
+                catch (cancelled: CancellationException) {
+                    // 等最终网络结果可取消，释放资源不可取消，避免取消按钮排队等待整次转写。
+                    withContext(NonCancellable) { releaseRecognition(cancel = true) }
+                    throw cancelled
+                }
             }
             coroutineScope.launch {
                 stopJob?.join()
                 if (captureOperations.owns(captureOwner) && isProcessingSpeech) {
-                    startFallbackTimeout()
+                    stopCompleted = true
+                    // 结果 collector 可能先于 stop 返回运行；只在停止真正完成后提交已确认文字。
+                    // 不能在 stop 挂起时把上一个分句的 final 当作整次录音结束。
+                    if (speechService.currentState == SpeechService.RecognitionState.ERROR) {
+                        resetState()
+                        onStateChange(context.getString(R.string.floating_start_recording_failed))
+                    } else {
+                        val final = speechService.recognitionResultFlow.value
+                        if (speechService.currentState == SpeechService.RecognitionState.IDLE && final.isFinal) {
+                            if (lastHandledResult != (final.text to true)) handleRecognitionResult(final.text, true)
+                            else finalizeSpeechInput()
+                        } else startFallbackTimeout()
+                    }
                 }
             }
         }
@@ -258,31 +284,19 @@ class SpeechInteractionManager(
     fun handleRecognitionResult(resultText: String, isFinal: Boolean, autoSendSilence: Boolean = false) {
         if (!captureOperations.owns(captureOwner)) return
         val effectiveText = stripWakePhrasePrefixIfNeeded(resultText)
-        if (isRecording) {
-            if (effectiveText.isNotBlank()) {
-                // 处理增量
-                if (latestPartialText.isNotEmpty() && !effectiveText.startsWith(latestPartialText)) {
-                    accumulatedText += (if (accumulatedText.isNotEmpty()) "。" else "") + latestPartialText
-                }
-                latestPartialText = effectiveText
-
-                // 静默检测
-                if (autoSendSilence) {
-                    silenceTimeoutJob?.cancel()
-                    silenceTimeoutJob = coroutineScope.launch {
-                        delay(2000)
-                        AppLogger.d(TAG, "Silence timeout, sending...")
-                        finalizeSpeechInput()
-                    }
-                }
+        if (!isRecording && !isProcessingSpeech) return
+        lastHandledResult = resultText to isFinal
+        transcript.accept(effectiveText, isFinal)
+        userMessage = transcript.text
+        if (isRecording && autoSendSilence && effectiveText.isNotBlank()) {
+            silenceTimeoutJob?.cancel()
+            silenceTimeoutJob = coroutineScope.launch {
+                delay(2000)
+                // 静默仅请求停止采集，仍等待 provider 的最终确认，不能直接提交 partial。
+                stopListening(isCancel = false)
             }
-            userMessage = accumulatedText + (if (accumulatedText.isNotEmpty() || latestPartialText.isNotEmpty()) latestPartialText else "")
-            
-        } else if (isProcessingSpeech && isFinal) {
+        } else if (isProcessingSpeech && isFinal && stopCompleted) {
             timeoutJob?.cancel()
-            accumulatedText += (if (accumulatedText.isNotEmpty() && effectiveText.isNotBlank()) "。" else "") + effectiveText
-            // 最终识别可能补全或修正中间结果，不能继续发送旧 userMessage 中的 partial。
-            if (effectiveText.isNotBlank()) userMessage = accumulatedText
             finalizeSpeechInput()
         }
     }
@@ -326,15 +340,22 @@ class SpeechInteractionManager(
         timeoutJob = coroutineScope.launch {
             delay(3000)
             if (isProcessingSpeech) {
-                AppLogger.w(TAG, "Fallback timeout")
-                finalizeSpeechInput()
+                if (speechService.currentState == SpeechService.RecognitionState.IDLE &&
+                    speechService.recognitionResultFlow.value.isFinal) finalizeSpeechInput()
+                else {
+                    AppLogger.w(TAG, "Final recognition result was not delivered")
+                    resetState()
+                    onStateChange(context.getString(R.string.floating_didnt_hear_clearly))
+                }
             }
         }
     }
 
     private fun finalizeSpeechInput() {
         isProcessingSpeech = false
-        val text = userMessage.ifBlank { accumulatedText }
+        isRecording = false
+        silenceTimeoutJob?.cancel()
+        val text = transcript.finalText
         
         if (text.isNotBlank()) {
             onSpeechResult(text, true)
@@ -346,8 +367,7 @@ class SpeechInteractionManager(
         // 如果不是静默超时触发的，重置文本（静默超时可能意味着这一句结束，准备下一句，或者直接发送）
         // 这里我们统一重置，因为 onSpeechResult 通常会触发发送
         userMessage = ""
-        accumulatedText = ""
-        latestPartialText = ""
+        transcript.clear()
     }
     
     // ===== TTS 辅助 =====
@@ -393,4 +413,21 @@ class SpeechInteractionManager(
     fun cleanTextForTts(text: String, regexs: List<String>): String {
         return WaifuMessageProcessor.cleanContentForWaifu(TtsCleaner.clean(text, regexs))
     }
+}
+
+private suspend fun prepareSpeechMicrophone(context: Context) {
+    try {
+        AIForegroundService.ensureMicrophoneForeground(context, forceStart = true)
+    } catch (error: Exception) {
+        AppLogger.w(TAG, "Failed to request microphone foreground", error)
+    }
+    try {
+        context.startService(Intent(context, AIForegroundService::class.java).apply {
+            action = AIForegroundService.ACTION_PREPARE_WAKE_HANDOFF
+        })
+    } catch (error: Exception) {
+        AppLogger.w(TAG, "Failed to request wake handoff prepare", error)
+    }
+    // 唤醒识别服务需要先释放麦克风；该交接等待不属于在线转写的结果等待。
+    delay(180)
 }

@@ -7,6 +7,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import okhttp3.OkHttpClient
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -22,7 +25,7 @@ import org.junit.Test
 class DoubaoAsrClientTest {
     private val homepage = "window._ROUTER_DATA={\"loaderData\":{\"chat_layout\":{\"chat_layout\":{\"launchCore\":{\"web_id\":\"12345\"},\"pc_version\":\"1\",\"aid\":\"123\"}}}};"
 
-    private suspend fun fixture(mode: String, block: suspend (DoubaoAsrClient, File, MockWebServer, CountDownLatch) -> Unit) {
+    private suspend fun fixture(mode: String, onAudio: () -> Unit = {}, block: suspend (DoubaoAsrClient, File, MockWebServer, CountDownLatch) -> Unit) {
         MockWebServer().use { server ->
             val ended = CountDownLatch(1)
             server.enqueue(MockResponse().setBody(homepage).addHeader("Set-Cookie", "private-fixture=discard"))
@@ -65,6 +68,7 @@ class DoubaoAsrClientTest {
                             if (mode == "early-close") webSocket.close(1000, null)
                             else reply(webSocket, "SessionStarted")
                         }
+                        packet.contains("TaskRequest") -> onAudio()
                         packet.contains("EndASR") -> {
                             if (mode != "missing-final") reply(webSocket, "ASRResponse", JSONObject().put("results", JSONArray()
                                 .put(JSONObject().put("is_interim", mode == "interim-only").put("text", "完整文字"))))
@@ -136,6 +140,49 @@ class DoubaoAsrClientTest {
             file.writeBytes(ByteArray(0))
             assertTrue(runCatching { client.transcribe(file) {} }.isFailure)
             assertEquals(0, server.requestCount)
+        }
+    }
+
+    @Test fun liveAudioReachesSocketBeforeCaptureCompletesWithoutReplayingRecording() = runBlocking {
+        val received = CompletableDeferred<Unit>()
+        fixture("success", onAudio = { received.complete(Unit) }) { client, _, server, _ ->
+            var producerEnded = false
+            val capture = flow {
+                emit(ByteArray(3200))
+                withTimeout(2000) { received.await() }
+                assertFalse(producerEnded)
+                emit(ByteArray(3200))
+                producerEnded = true
+            }
+            assertEquals("完整文字", client.transcribeStream(capture))
+            assertTrue(producerEnded)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun cancellingLiveCaptureCancelsProducerAndClosesSocket() = runBlocking {
+        val received = CompletableDeferred<Unit>()
+        fixture("success", onAudio = { received.complete(Unit) }) { client, _, server, ended ->
+            var released = false
+            val task = async { client.transcribeStream(flow {
+                try { emit(ByteArray(3200)); awaitCancellation() } finally { released = true }
+            }) }
+            withTimeout(2000) { received.await() }
+            task.cancelAndJoin()
+            assertTrue(released)
+            assertTrue(ended.await(2, TimeUnit.SECONDS))
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test fun rejectedSessionNeverStartsCaptureAndInvalidPcmNeverSucceeds() = runBlocking {
+        fixture("rejected") { client, _, _, _ ->
+            var captured = false
+            assertTrue(runCatching { client.transcribeStream(flow { captured = true; emit(ByteArray(3200)) }) }.isFailure)
+            assertFalse(captured)
+        }
+        fixture("success") { client, _, _, _ ->
+            assertTrue(runCatching { client.transcribeStream(flow { emit(ByteArray(3)) }) }.isFailure)
         }
     }
 }
