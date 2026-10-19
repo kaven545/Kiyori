@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,7 +80,7 @@ private fun MusicLocalMatchDialog(track: MusicTrack, workspace: MusicWorkspace, 
                 TextButton(onClick = ::search, enabled = query.isNotBlank() && !loading) { Text("搜索") }
                 TextButton(onClick = { onSelect(null) }) { Text("仅用本地") }
             }
-            OutlinedTextField(query, { query = it.take(200); selected = null }, label = { Text("歌名 / 歌手") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !loading)
+            KiyoriCompactTextField(query, { query = it.take(200); selected = null }, label = { Text("歌名 / 歌手") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !loading)
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             message?.let { Text(it, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall) }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {

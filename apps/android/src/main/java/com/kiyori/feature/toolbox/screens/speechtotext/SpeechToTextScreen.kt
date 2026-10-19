@@ -176,7 +176,7 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                 SpeechConfigCard {
                     SettingsTextField(title = stringResource(R.string.speech_stt_document), value = state.text,
                         onValueChange = model::editText, readOnly = state.busy, singleLine = false,
-                        placeholder = stringResource(R.string.speech_stt_placeholder), minLines = 7, maxLines = 18)
+                        placeholder = stringResource(R.string.speech_stt_placeholder), minLines = 5, maxLines = 12)
                     Text(stringResource(R.string.speech_stt_characters, state.text.length), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

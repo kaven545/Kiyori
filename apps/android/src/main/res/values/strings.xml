@@ -104,7 +104,7 @@
     <string name="nav_group_ai_features">AI 功能</string>
     <string name="nav_group_plugins">插件</string>
     <string name="menu">菜单</string>
-    <string name="token_config">获取密钥</string>
+    <string name="token_config">模型服务商</string>
 
     <!-- 工作流相关 -->
     <string name="workflow_create">创建工作流</string>
@@ -1409,8 +1409,8 @@
     <string name="shell_executor_expand">展开</string>
     <string name="shell_executor_collapse">收起</string>
     <string name="shell_executor_execute_failed">执行命令失败: %s</string>
-    <string name="tool_log_viewer">日志查看器</string>
-    <string name="tool_log_viewer_desc">实时捕获并查看系统和应用日志，支持过滤和搜索</string>
+    <string name="tool_log_viewer">应用日志</string>
+    <string name="tool_log_viewer_desc">查看、导出与清理 Kiyori 应用日志</string>
     <string name="tool_sql_viewer">SQL 查看器</string>
     <string name="tool_sql_viewer_desc">查看应用数据库表并执行 SQL 命令</string>
     <string name="tool_token_config_desc">打开 API 密钥获取与配置页面，便于快速完成模型接入</string>
@@ -1433,8 +1433,8 @@
     <string name="tool_process_limit_remover">解除幻象进程限制</string>
     <string name="tool_process_limit_remover_desc">管理Android 12+的幻象进程数量限制，允许更多后台子进程</string>
 
-    <string name="tool_html_packager">HTML打包器</string>
-    <string name="tool_html_packager_desc">将HTML文件及其依赖打包成单个HTML文件，方便分享和部署</string>
+    <string name="tool_html_packager">网页打包</string>
+    <string name="tool_html_packager_desc">将网页项目导出为 Android 或 Windows 应用</string>
 
     <string name="tool_autoglm_one_click">AutoGLM 一键配置</string>
     <string name="tool_autoglm_one_click_desc">一键为 UI 控制器配置 autoglm-phone 模型并切换 AutoGLM 工具包</string>
@@ -2794,7 +2794,7 @@
     <string name="screen_title_app_permissions">应用权限管理</string>
     <string name="screen_title_ui_debugger">UI调试工具</string>
     <string name="screen_title_shell_executor">命令执行器</string>
-    <string name="screen_title_logcat">日志查看器</string>
+    <string name="screen_title_logcat">应用日志</string>
     <string name="screen_title_ffmpeg_toolbox">FFmpeg工具箱</string>
     <string name="screen_title_markdown_demo">流式Markdown演示</string>
     <string name="screen_title_tool_tester">工具测试中心</string>
@@ -6994,4 +6994,7 @@
     <string name="settings_summary_token_limit_error">请输入大于 0 且小于上下文长度的自动压缩阈值。</string>
     <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra 必须开启思考；五档对应 low、medium、high、xhigh、max。原生工具请选择 Responses。采样参数不适用。</string>
     <string name="chat_stats_local_estimate">本地估算；供应商缓存未报告</string>
+    <string name="toolbox_show_system_apps">系统应用</string>
+    <string name="toolbox_retry">重试</string>
+    <string name="toolbox_invalid_input">输入无效</string>
 </resources>

@@ -1050,12 +1050,6 @@
     {
       "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
-      "import": "com.kiyori.feature.toolbox.screens.TerminalAutoConfigToolScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.TerminalToolScreen",
       "count": 1
     },
@@ -7866,12 +7860,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-token",
       "path": "apps/android/src/main/java/com/kiyori/feature/token/TokenConfigWebViewScreen.kt",
-      "import": "com.kiyori.app.ai.components.LocalIsCurrentScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-token",
-      "path": "apps/android/src/main/java/com/kiyori/feature/token/TokenConfigWebViewScreen.kt",
       "import": "com.kiyori.app.ai.navigation.LocalTopBarActions",
       "count": 1
     },
@@ -8269,12 +8257,6 @@
       "owner": "operit-ui--com-kiyori-feature-toolbox",
       "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ToolboxScreen.kt",
       "import": "com.kiyori.feature.toolbox.screens.shellexecutor.ShellExecutorScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-toolbox",
-      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ToolboxScreen.kt",
-      "import": "com.kiyori.feature.toolbox.screens.tooltester.ToolTesterScreen",
       "count": 1
     },
     {

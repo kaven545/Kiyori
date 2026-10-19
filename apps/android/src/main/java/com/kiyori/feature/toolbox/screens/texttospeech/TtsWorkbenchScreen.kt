@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -35,9 +36,9 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val current = LocalIsCurrentScreen.current
-    var fileMode by remember { mutableStateOf(false) }
-    var encoding by remember { mutableStateOf("UTF-8") }
-    var mp3 by remember { mutableStateOf(false) }
+    var fileMode by rememberSaveable { mutableStateOf(false) }
+    var encoding by rememberSaveable { mutableStateOf("UTF-8") }
+    var mp3 by rememberSaveable { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
@@ -72,7 +73,7 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
         headerAction = { IconButton(onClick = onSettings, enabled = !busy) { Icon(Icons.Outlined.Settings, "语音设置") } }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("输入文字或导入文件，生成可试听、可导出的语音。", style = MaterialTheme.typography.bodyMedium)
                 SpeechConfigCard {
                     Text("语音配置", style = MaterialTheme.typography.titleMedium)
@@ -98,11 +99,11 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                         if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall)
                     }
                     SettingsTextField(title = if (fileMode) "文件正文（可编辑）" else "需要合成的文字", value = state.text,
-                        onValueChange = { model.edit(it); exported = false }, enabled = !busy, singleLine = false, minLines = 8, maxLines = 16,
+                        onValueChange = { model.edit(it); exported = false }, enabled = !busy, singleLine = false, minLines = 5, maxLines = 12,
                         placeholder = "在这里输入或粘贴文字")
                     Text("${state.text.length} / 50,000 字符 · 长文本按顺序完整合成", style = MaterialTheme.typography.labelSmall)
                     SpeechProfileDropdown(if (mp3) "MP3 · 较小文件" else "WAV · 无损音频", !busy, listOf("wav" to "WAV · 无损音频", "mp3" to "MP3 · 较小文件")) { mp3 = it == "mp3" }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { profile?.let { exported = false; model.synthesize(it, mp3 = mp3) } }, enabled = !busy && profile != null && state.text.isNotBlank(), shape = KiyoriUiShapes.control) { Text("生成语音") }
                         OutlinedButton(onClick = { clear = true }, enabled = !busy && (state.text.isNotBlank() || state.artifact != null), shape = KiyoriUiShapes.control) { Text("清空") }
                         if (state.busy) OutlinedButton(onClick = model::cancel, shape = KiyoriUiShapes.control) { Text("取消") }

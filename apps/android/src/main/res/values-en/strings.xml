@@ -122,7 +122,7 @@
     <string name="nav_workflow">Workflow</string>
     <string name="nav_group_ai_features">AI Features</string>
     <string name="menu">Menu</string>
-    <string name="token_config">Get API Key</string>
+    <string name="token_config">Model providers</string>
 
     <!-- Workflow related -->
     <string name="workflow_create">Create Workflow</string>
@@ -1391,8 +1391,8 @@
     <string name="shell_executor_expand">Expand</string>
     <string name="shell_executor_collapse">Collapse</string>
     <string name="shell_executor_execute_failed">Command execution failed: %s</string>
-    <string name="tool_log_viewer">Log Viewer</string>
-    <string name="tool_log_viewer_desc">Real-time capture and view system and application logs with filtering and search support</string>
+    <string name="tool_log_viewer">App logs</string>
+    <string name="tool_log_viewer_desc">View, export and clear Kiyori application logs</string>
     <string name="tool_sql_viewer">SQL Viewer</string>
     <string name="tool_sql_viewer_desc">Browse built-in tables and run SQL commands</string>
     <string name="tool_token_config_desc">Open the API key acquisition and configuration page for quick model setup</string>
@@ -1414,8 +1414,8 @@
     <string name="sql_viewer_empty_state">No results yet. Tap the top-right button to run SQL.</string>
     <string name="tool_process_limit_remover">Phantom Process Limit Remover</string>
     <string name="tool_process_limit_remover_desc">Manage Android 12+ phantom process count limits to allow more background child processes</string>
-    <string name="tool_html_packager">HTML Packager</string>
-    <string name="tool_html_packager_desc">Package HTML files and their dependencies into a single file</string>
+    <string name="tool_html_packager">Web app export</string>
+    <string name="tool_html_packager_desc">Export a web project as an Android or Windows application</string>
 
     <!-- Process Limit Remover Screen -->
     <string name="process_limit_title">Phantom Process Limit Remover</string>
@@ -2853,7 +2853,7 @@
     <string name="screen_title_app_permissions">App Permissions Manager</string>
     <string name="screen_title_ui_debugger">UI Debugger</string>
     <string name="screen_title_shell_executor">Shell Executor</string>
-    <string name="screen_title_logcat">Log Viewer</string>
+    <string name="screen_title_logcat">App logs</string>
     <string name="screen_title_ffmpeg_toolbox">FFmpeg Toolbox</string>
     <string name="screen_title_markdown_demo">Streaming Markdown Demo</string>
     <string name="screen_title_tool_tester">Tool Testing Center</string>
@@ -6968,4 +6968,7 @@
     <string name="settings_summary_token_limit_error">Enter a positive compaction threshold below the context budget.</string>
     <string name="settings_gpt_required_reasoning">GPT-6.1 Sol / Astra require thinking: low, medium, high, xhigh, max. Use Responses for native tools. Sampling parameters do not apply.</string>
     <string name="chat_stats_local_estimate">Local estimate; provider cache not reported</string>
+    <string name="toolbox_show_system_apps">System apps</string>
+    <string name="toolbox_retry">Retry</string>
+    <string name="toolbox_invalid_input">Invalid input</string>
 </resources>

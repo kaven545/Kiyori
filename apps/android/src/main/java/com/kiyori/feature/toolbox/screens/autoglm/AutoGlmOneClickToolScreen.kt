@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.autoglm
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -32,6 +34,8 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,17 +75,26 @@ private fun AutoGlmOneClickScreen(
     val scrollState = rememberScrollState()
 
     fun startConfigure() {
+        if (isConfiguring) return
+        val apiKey = apiKeyInput.trim()
+        val useAdvanced = isAdvancedExpanded
+        val endpointDraft = advancedEndpoint.trim()
+        val modelDraft = advancedModelName.trim()
+        if (apiKey.isEmpty()) { errorMessage = context.getString(R.string.autoglm_error_empty_api_key); return }
+        if (useAdvanced && (endpointDraft.isBlank() || modelDraft.isBlank())) {
+            errorMessage = "自定义端点和模型名称必须同时填写。"; return
+        }
+        if (useAdvanced) {
+            val uri = runCatching { java.net.URI(endpointDraft) }.getOrNull()
+            if (uri?.scheme !in setOf("https", "http") || uri?.host.isNullOrBlank()) {
+                errorMessage = "请输入完整的 HTTP / HTTPS API 端点。"; return
+            }
+        }
+        isConfiguring = true
         scope.launch {
-            val apiKey = apiKeyInput.trim()
             statusMessage = null
             errorMessage = null
 
-            if (apiKey.isEmpty()) {
-                errorMessage = context.getString(R.string.autoglm_error_empty_api_key)
-                return@launch
-            }
-
-            isConfiguring = true
             try {
                 modelConfigManager.initializeIfNeeded()
                 functionalConfigManager.initializeIfNeeded()
@@ -90,18 +103,14 @@ private fun AutoGlmOneClickScreen(
                 val summaries = modelConfigManager.getAllConfigSummaries()
                 val existing = summaries.find { it.name == configName }
 
-                val useAdvanced = isAdvancedExpanded &&
-                    advancedEndpoint.trim().isNotEmpty() &&
-                    advancedModelName.trim().isNotEmpty()
-
                 val endpoint = if (useAdvanced) {
-                    advancedEndpoint.trim()
+                    endpointDraft
                 } else {
                     "https://open.bigmodel.cn/api/paas/v4/chat/completions"
                 }
 
                 val modelName = if (useAdvanced) {
-                    advancedModelName.trim()
+                    modelDraft
                 } else {
                     "autoglm-phone"
                 }
@@ -178,8 +187,11 @@ private fun AutoGlmOneClickScreen(
                         }
 
                     modelConfigManager.updateParameters(configId, parameters)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (e: Exception) {
                     AppLogger.e("AutoGlmOneClick", "Failed to apply AutoGLM parameters", e)
+                    throw IllegalStateException("模型已保存，但推荐参数未能完整应用，请检查模型设置。", e)
                 }
 
                 // 切换 AutoGLM 工具包
@@ -191,11 +203,16 @@ private fun AutoGlmOneClickScreen(
                     if (!packageManager.isPackageEnabled("automatic_ui_subagent")) {
                         packageManager.enablePackage("automatic_ui_subagent")
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (e: Exception) {
                     AppLogger.e("AutoGlmOneClick", "Failed to update packages", e)
+                    throw IllegalStateException("模型已保存，但自动化脚本切换未完成，请在扩展中检查启用状态。", e)
                 }
 
                 statusMessage = context.getString(R.string.autoglm_status_success)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 errorMessage = context.getString(
                     R.string.autoglm_status_error,
@@ -204,14 +221,15 @@ private fun AutoGlmOneClickScreen(
             } finally {
                 isConfiguring = false
             }
-        }
+        }.invokeOnCompletion { isConfiguring = false }
     }
 
     fun restoreOriginalAutomation() {
+        if (isConfiguring) return
+        isConfiguring = true
         scope.launch {
             statusMessage = null
             errorMessage = null
-            isConfiguring = true
             try {
                 val enabledPackageNames = packageManager.getEnabledPackageNames()
                 if (!enabledPackageNames.contains("automatic_ui_base")) {
@@ -222,6 +240,8 @@ private fun AutoGlmOneClickScreen(
                 }
 
                 statusMessage = context.getString(R.string.autoglm_restore_success)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 AppLogger.e("AutoGlmOneClick", "Failed to restore base packages", e)
                 errorMessage = context.getString(
@@ -231,15 +251,16 @@ private fun AutoGlmOneClickScreen(
             } finally {
                 isConfiguring = false
             }
-        }
+        }.invokeOnCompletion { isConfiguring = false }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(scrollState),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .imePadding()
+            .verticalScroll(scrollState)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -262,7 +283,7 @@ private fun AutoGlmOneClickScreen(
         )
 
         Card {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Text(
                     text = stringResource(R.string.autoglm_step1_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -289,7 +310,7 @@ private fun AutoGlmOneClickScreen(
         }
 
         Card {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Text(
                     text = stringResource(R.string.autoglm_step2_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -304,7 +325,12 @@ private fun AutoGlmOneClickScreen(
                     OutlinedButton(
                         onClick = {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apiKeyUrl))
-                            context.startActivity(intent)
+                            try {
+                                context.startActivity(intent)
+                            } catch (failure: Exception) {
+                                AppLogger.e("AutoGlmOneClick", "Unable to open API key center", failure)
+                                errorMessage = "无法打开浏览器，请检查默认浏览器设置。"
+                            }
                         }
                     ) {
                         Text(stringResource(R.string.autoglm_open_apikey_center))
@@ -320,16 +346,18 @@ private fun AutoGlmOneClickScreen(
         }
 
         Card {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Text(
                     text = stringResource(R.string.autoglm_step3_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = apiKeyInput,
-                    onValueChange = { apiKeyInput = it.trim() },
+                    onValueChange = { apiKeyInput = it },
+                    enabled = !isConfiguring,
+                    visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
                         Text(stringResource(R.string.autoglm_api_key_placeholder))
@@ -338,7 +366,8 @@ private fun AutoGlmOneClickScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 TextButton(
-                    onClick = { isAdvancedExpanded = !isAdvancedExpanded }
+                    onClick = { isAdvancedExpanded = !isAdvancedExpanded },
+                    enabled = !isConfiguring
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
@@ -356,17 +385,19 @@ private fun AutoGlmOneClickScreen(
 
                 if (isAdvancedExpanded) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
+                    KiyoriCompactTextField(
                         value = advancedEndpoint,
                         onValueChange = { advancedEndpoint = it },
+                        enabled = !isConfiguring,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.autoglm_custom_endpoint)) },
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
+                    KiyoriCompactTextField(
                         value = advancedModelName,
                         onValueChange = { advancedModelName = it },
+                        enabled = !isConfiguring,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.autoglm_model_name)) },
                         singleLine = true
@@ -394,7 +425,7 @@ private fun AutoGlmOneClickScreen(
         }
 
         Card {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Text(
                     text = stringResource(R.string.autoglm_step4_title),
                     style = MaterialTheme.typography.titleMedium,

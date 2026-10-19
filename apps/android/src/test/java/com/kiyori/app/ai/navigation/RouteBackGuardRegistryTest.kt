@@ -3,9 +3,18 @@ package com.kiyori.app.ai.navigation
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class RouteBackGuardRegistryTest {
+    @Test
+    fun compatibilityFacadesShareTheActualPageLocalsAndRegistry() {
+        assertSame(com.kiyori.ui.components.LocalIsCurrentScreen, com.kiyori.app.ai.components.LocalIsCurrentScreen)
+        assertSame(com.kiyori.ui.components.LocalRouteBackGuardRegistry, LocalRouteBackGuardRegistry)
+        assertSame(com.kiyori.ui.components.LocalRouteInstanceId, LocalRouteInstanceId)
+        assertSame(com.kiyori.ui.components.RouteBackGuardRegistry::class.java, RouteBackGuardRegistry::class.java)
+    }
+
     @Test
     fun routeWithoutGuard_canNavigateBack() = runTest {
         val registry = RouteBackGuardRegistry()

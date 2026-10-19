@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.tooltester
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -83,7 +85,7 @@ fun ToolTesterScreen(navController: NavController) {
                     Text(stringResource(R.string.ai_tools_availability_test), style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(R.string.tool_tester_intro), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(
+                    KiyoriCompactTextField(
                         value = testInputText, onValueChange = { testInputText = it },
                         label = { Text(stringResource(R.string.test_input_field)) },
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("tool_tester_input"),

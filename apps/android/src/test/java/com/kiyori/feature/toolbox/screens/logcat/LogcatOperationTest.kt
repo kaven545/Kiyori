@@ -13,6 +13,27 @@ import org.mockito.kotlin.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LogcatOperationTest {
+    @Test fun `late preview snapshot cannot repopulate logs after a successful clear`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore()
+        try {
+            val context = mock<Context>()
+            whenever(context.getString(R.string.logcat_cleared)).thenReturn("cleared")
+            val pending = CompletableDeferred<List<String>>()
+            val state = LogcatViewModel(context, { error("No export expected") }, {}, { pending.await() })
+            store.put("logcat", state)
+            state.refreshPreview()
+            runCurrent()
+            state.clearLogs {}
+            runCurrent()
+            pending.complete(listOf("old log record"))
+            runCurrent()
+            assertTrue(state.preview.value.isEmpty())
+            assertFalse(state.isReading.value)
+            assertEquals("cleared", state.saveResult.value)
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
+
     @Test fun `clear and export exclude each other and result remains until dismissed`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()

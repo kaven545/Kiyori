@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
@@ -58,12 +59,13 @@ fun RuntimePerformanceScreen() {
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val active = LocalIsCurrentScreen.current
-    var paused by remember { mutableStateOf(false) }
+    var paused by rememberSaveable { mutableStateOf(false) }
+    var retryGeneration by remember { mutableIntStateOf(0) }
     var latest by remember { mutableStateOf<RuntimeSample?>(null) }
     var rates by remember { mutableStateOf(RuntimeRates(null, null, null)) }
     var history by remember { mutableStateOf<List<Double?>>(emptyList()) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(active, paused, lifecycle) {
+    LaunchedEffect(active, paused, lifecycle, retryGeneration) {
         if (!active || paused) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var previous: RuntimeCounters? = null
@@ -101,7 +103,10 @@ fun RuntimePerformanceScreen() {
             TextButton(onClick = { paused = !paused }) {
                 Text(stringResource(if (paused) R.string.stream_markdown_resume else R.string.pause))
             }
-            if (failed) Text(stringResource(R.string.runtime_performance_failed), color = MaterialTheme.colorScheme.error)
+            if (failed) {
+                Text(stringResource(R.string.runtime_performance_failed), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { paused = false; retryGeneration++ }) { Text(stringResource(R.string.toolbox_retry)) }
+            }
             MetricRow(stringResource(R.string.runtime_performance_cpu), "${decimal(rates.cpuPercent)} %")
             val color = MaterialTheme.colorScheme.primary
             Canvas(Modifier.fillMaxWidth().height(96.dp)) {
@@ -128,9 +133,9 @@ fun RuntimePerformanceScreen() {
 @Composable
 private fun MetricRow(label: String, value: String) {
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, Modifier.weight(1f))
-            Text(value)
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleSmall)
         }
     }
 }

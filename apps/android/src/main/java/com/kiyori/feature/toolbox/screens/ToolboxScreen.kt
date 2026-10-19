@@ -20,7 +20,6 @@ import com.kiyori.feature.toolbox.screens.shellexecutor.ShellExecutorScreen
 import com.kiyori.feature.toolbox.screens.uidebugger.UIDebuggerScreen
 import com.kiyori.ui.components.CustomScaffold
 
-// import com.ai.assistance.operit.ui.features.toolbox.screens.terminalconfig.TerminalAutoConfigScreen
 
 /** 显示文件管理器工具屏幕 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,22 +57,6 @@ fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = f
         }
 }
 
-/** 显示终端自动配置工具屏幕 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TerminalAutoConfigToolScreen(navController: NavController) {
-        CustomScaffold() { paddingValues ->
-                Box(modifier = Modifier.padding(paddingValues)) {
-                        // TODO: 需要重构以适配新的终端架构
-                        // TerminalAutoConfigScreen(navController = navController)
-                        Text(
-                            text = stringResource(R.string.tool_terminal_auto_config_under_construction),
-                            modifier = Modifier.padding(16.dp)
-                        )
-                }
-        }
-}
-
 /** 显示应用权限管理工具屏幕 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,17 +79,6 @@ fun UIDebuggerToolScreen(navController: NavController) {
         }
 }
 
-/** 显示FFmpeg工具箱屏幕 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FFmpegToolboxToolScreen(navController: NavController) {
-        CustomScaffold() { paddingValues ->
-                Box(modifier = Modifier.padding(paddingValues)) {
-                        FFmpegToolboxScreen(navController = navController)
-                }
-        }
-}
-
 /** 显示Shell命令执行器屏幕 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,17 +97,6 @@ fun LogcatToolScreen(navController: NavController) {
         CustomScaffold() { paddingValues ->
                 Box(modifier = Modifier.padding(paddingValues)) {
                         LogcatScreen(navController = navController)
-                }
-        }
-}
-
-/** 显示工具测试屏幕 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ToolTesterToolScreen(navController: NavController) {
-        CustomScaffold() { paddingValues ->
-                Box(modifier = Modifier.padding(paddingValues)) {
-                        com.kiyori.feature.toolbox.screens.tooltester.ToolTesterScreen(navController = navController)
                 }
         }
 }

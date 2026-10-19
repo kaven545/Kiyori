@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -178,7 +180,7 @@ fun DiaryViewDialog(
                             )
                         }
                     }
-                    OutlinedTextField(
+                    KiyoriCompactTextField(
                         value = draft,
                         onValueChange = { draft = it },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp, max = 160.dp),
@@ -227,7 +229,7 @@ fun DiaryViewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.library_diary_close_message), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = closingSummary,
                     onValueChange = { closingSummary = it },
                     modifier = Modifier.fillMaxWidth(),

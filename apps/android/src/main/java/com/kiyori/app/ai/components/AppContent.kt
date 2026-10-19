@@ -93,7 +93,8 @@ import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriTopBarActions
 
 // 定义一个 CompositionLocal，用于向下传递当前屏幕是否可见的状态
-val LocalIsCurrentScreen = compositionLocalOf { true }
+// 兼容既有调用方，实际值与新工具页面由共享 ui 层持有，不能创建第二个 Local。
+val LocalIsCurrentScreen = com.kiyori.ui.components.LocalIsCurrentScreen
 val LocalSetScreenSoftInputMode = compositionLocalOf<(Int?) -> Unit> { {} }
 val LocalSetUseScreenImePadding = compositionLocalOf<(Boolean) -> Unit> { {} }
 internal data class KiyoriEmbeddedSettingsNavigation(
@@ -465,7 +466,12 @@ fun AppContent(
                                             fallbackTitle = screenSnapshot.title,
                                             routeArgs = screenSnapshot.routeArgs
                                         )
-                                    else ->
+                                    else -> com.kiyori.design.theme.KiyoriToolboxTheme(
+                                        enabled = screenSnapshot.navItem == com.kiyori.ui.common.NavItem.Toolbox &&
+                                            !screenSnapshot.usesEmbeddedSettingsTopBar &&
+                                            screenSnapshot !is Screen.Terminal && screenSnapshot !is Screen.TerminalSetup &&
+                                            screenSnapshot !is Screen.FileManager,
+                                    ) {
                                         screenSnapshot.Content(
                                             navController = navController,
                                             navigateTo = onScreenChange,
@@ -475,6 +481,7 @@ fun AppContent(
                                             onError = onError,
                                             onGestureConsumed = if (screenSnapshot is Screen.AiChat) onGestureConsumed else { _ -> }
                                         )
+                                    }
                                 }
                             }
                         }

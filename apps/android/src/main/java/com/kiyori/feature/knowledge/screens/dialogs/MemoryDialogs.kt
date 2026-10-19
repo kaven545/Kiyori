@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +20,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -169,9 +170,9 @@ fun EditEdgeDialog(
         title = { Text(stringResource(R.string.memory_edit_link)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = type, onValueChange = { type = it }, label = { Text(stringResource(R.string.memory_type)) }, shape = KiyoriUiShapes.field)
-                OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text(stringResource(R.string.memory_weight)) }, shape = KiyoriUiShapes.field)
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(R.string.memory_description)) }, shape = KiyoriUiShapes.field)
+                KiyoriCompactTextField(value = type, onValueChange = { type = it }, label = { Text(stringResource(R.string.memory_type)) }, shape = KiyoriUiShapes.field)
+                KiyoriCompactTextField(value = weight, onValueChange = { weight = it }, label = { Text(stringResource(R.string.memory_weight)) }, shape = KiyoriUiShapes.field)
+                KiyoriCompactTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(R.string.memory_description)) }, shape = KiyoriUiShapes.field)
             }
         },
         confirmButton = {
@@ -199,19 +200,19 @@ fun LinkMemoryDialog(
         title = { Text(stringResource(R.string.memory_link_nodes, sourceNodeLabel, targetNodeLabel)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = type,
                     onValueChange = { type = it },
                     label = { Text(stringResource(R.string.memory_type)) }
                     , shape = KiyoriUiShapes.field
                 )
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = weight,
                     onValueChange = { weight = it },
                     label = { Text(stringResource(R.string.memory_weight)) }
                     , shape = KiyoriUiShapes.field
                 )
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.memory_description)) }

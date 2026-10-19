@@ -1,5 +1,10 @@
 package com.kiyori.feature.toolbox.screens.apppermissions
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.RegisterRouteBackGuard
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -82,18 +87,32 @@ fun AppPermissionsScreen(navController: NavController) {
     val context = LocalContext.current
     val packageManager = context.packageManager
     val coroutineScope = rememberCoroutineScope()
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(true) }
     var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    var appListFailure by remember { mutableStateOf(false) }
+    var appListRequest by remember { mutableIntStateOf(0) }
     var selectedApp by remember { mutableStateOf<AppInfo?>(null) }
     var selectedAppPermissions by remember { mutableStateOf<List<PermissionInfo>>(emptyList()) }
     var isPermissionLoading by remember { mutableStateOf(false) }
-    var showSystemApps by remember { mutableStateOf(false) }
+    var showSystemApps by rememberSaveable { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showError by remember { mutableStateOf(false) }
     var permissionLoadJob by remember { mutableStateOf<Job?>(null) }
     var permissionMutationJob by remember { mutableStateOf<Job?>(null) }
     var permissionMutationRawName by remember { mutableStateOf<String?>(null) }
+
+    val active = LocalIsCurrentScreen.current
+    fun closeApp() {
+        permissionLoadJob?.cancel()
+        permissionMutationJob?.cancel()
+        permissionMutationRawName = null
+        selectedAppPermissions = emptyList()
+        isPermissionLoading = false
+        selectedApp = null
+    }
+    RegisterRouteBackGuard { if (selectedApp != null) { closeApp(); false } else true }
+    BackHandler(active && selectedApp != null) { closeApp() }
 
     // 分组权限，按组显示
     val groupedPermissions =
@@ -138,10 +157,16 @@ fun AppPermissionsScreen(navController: NavController) {
     }
 
     // 加载应用列表
-    LaunchedEffect(Unit) {
+    LaunchedEffect(appListRequest) {
         isLoading = true
-        installedApps = loadInstalledApps(packageManager)
-        isLoading = false
+        appListFailure = false
+        try { installedApps = loadInstalledApps(packageManager) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) {
+            appListFailure = true
+            errorMessage = "无法读取应用列表，请检查系统权限后重试。"
+            showError = true
+        } finally { isLoading = false }
     }
 
     // 过滤应用列表
@@ -368,7 +393,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                                         )
                                         )
                                         Text(
-                                                context.getString(R.string.file_manager_show_hidden),
+                                                context.getString(R.string.toolbox_show_system_apps),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = colorScheme.onSurface
                                         )
@@ -419,25 +444,29 @@ fun AppPermissionsScreen(navController: NavController) {
                                     Icon(
                                             imageVector = Icons.Default.SearchOff,
                                             contentDescription = null,
-                                            modifier = Modifier.size(72.dp),
+                                            modifier = Modifier.size(40.dp),
                                             tint = kiyoriIconColor(Icons.Default.SearchOff).copy(alpha = 0.6f)
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                            text = context.getString(R.string.no_apps_found_anywhere),
+                                            text = if (appListFailure) "应用列表读取失败" else context.getString(R.string.no_apps_found_anywhere),
                                             style = MaterialTheme.typography.titleLarge,
                                             color = colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
                                             text =
-                                                    if (searchQuery.isNotEmpty()) context.getString(R.string.try_different_keywords)
+                                                    if (appListFailure) "可以重试读取，现有搜索与筛选会保留。"
+                                                    else if (searchQuery.isNotEmpty()) context.getString(R.string.try_different_keywords)
                                                     else if (!showSystemApps) context.getString(R.string.try_show_system_apps)
                                                     else context.getString(R.string.no_apps_found_anywhere),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center
                                     )
+                                    if (appListFailure) TextButton(onClick = { appListRequest++ }) {
+                                        Text(stringResource(R.string.toolbox_retry))
+                                    }
                                 }
                             }
                         } else {
@@ -652,7 +681,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                     Icon(
                                             imageVector = Icons.Default.Shield,
                                             contentDescription = null,
-                                            modifier = Modifier.size(96.dp).padding(8.dp),
+                                            modifier = Modifier.size(48.dp).padding(8.dp),
                                             tint = kiyoriIconColor(Icons.Default.Shield).copy(alpha = 0.6f)
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
@@ -782,7 +811,7 @@ fun AppPermissionsScreen(navController: NavController) {
     }
 
     // 错误弹窗，改进UI
-    if (showError && errorMessage != null) {
+    if (active && showError && errorMessage != null) {
         AlertDialog(
                 onDismissRequest = { showError = false },
                 title = {
@@ -870,7 +899,7 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
             // 应用图标，添加圆形背景和阴影效果
             Box(
                     modifier =
-                            Modifier.size(52.dp)
+                            Modifier.size(40.dp)
                                     .padding(end = 8.dp)
                                     .background(
                                             color = colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -885,7 +914,7 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
                     Image(
                             bitmap = bitmap.asImageBitmap(),
                             contentDescription = app.name,
-                            modifier = Modifier.size(48.dp).clip(CircleShape)
+                            modifier = Modifier.size(36.dp).clip(CircleShape)
                     )
                 } else {
                     Icon(
@@ -1139,6 +1168,7 @@ private suspend fun loadInstalledApps(packageManager: PackageManager): List<AppI
                 }
             } catch (e: Exception) {
                 AppLogger.e("AppPermissionsScreen", "Unable to load installed apps", e)
+                throw e
             }
 
             return@withContext apps
@@ -1461,6 +1491,8 @@ private suspend fun getAppPermissions(packageName: String, context: Context): Li
                             )
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 AppLogger.e(
                     "AppPermissionsScreen",

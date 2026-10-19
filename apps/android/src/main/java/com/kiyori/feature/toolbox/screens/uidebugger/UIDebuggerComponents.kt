@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.uidebugger
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -34,7 +36,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -649,21 +650,21 @@ fun CreatePackageDialog(
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = appName,
                     onValueChange = { appName = it },
                     label = { Text(stringResource(R.string.uidebugger_app_name)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = KiyoriUiShapes.field,
                 )
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = packageName,
                     onValueChange = { packageName = it },
                     label = { Text(stringResource(R.string.uidebugger_package_name)) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = KiyoriUiShapes.field,
                 )
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.uidebugger_description_optional)) },

@@ -1,11 +1,15 @@
 package com.kiyori.feature.toolbox.screens.htmlpackager
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
@@ -55,6 +59,12 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
     val toolHandler = AIToolHandler.getInstance(context)
 
     var webProjectUri by remember { mutableStateOf<Uri?>(null) }
+    var folderName by remember { mutableStateOf("") }
+    var loadingFolder by remember { mutableStateOf(false) }
+    var folderError by remember { mutableStateOf<String?>(null) }
+    var folderJob by remember { mutableStateOf<Job?>(null) }
+    var folderGeneration by remember { mutableLongStateOf(0) }
+    val active = com.kiyori.ui.components.LocalIsCurrentScreen.current
     var htmlFiles by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
     var selectedIndexFile by remember { mutableStateOf<DocumentFile?>(null) }
     var isIndexFileDropdownExpanded by remember { mutableStateOf(false) }
@@ -116,12 +126,34 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
-        if (uri != null) {
+        if (uri != null && exportJob == null) {
+            folderJob?.cancel()
+            val generation = ++folderGeneration
             webProjectUri = uri
-            val docFile = DocumentFile.fromTreeUri(context, uri)
-            if (docFile != null && docFile.isDirectory) {
-                htmlFiles = docFile.listFiles().filter { it.isFile && it.name?.endsWith(".html", true) == true }
-                selectedIndexFile = htmlFiles.find { it.name.equals("index.html", ignoreCase = true) } ?: htmlFiles.firstOrNull()
+            htmlFiles = emptyList()
+            selectedIndexFile = null
+            folderError = null
+            folderName = ""
+            loadingFolder = true
+            folderJob = coroutineScope.launch {
+                try {
+                    val (name, files) = withContext(Dispatchers.IO) {
+                        val folder = DocumentFile.fromTreeUri(context, uri)
+                        check(folder != null && folder.isDirectory) { "Selected directory is unavailable" }
+                        folder.name.orEmpty() to folder.listFiles().filter {
+                            it.isFile && it.name?.substringAfterLast('.')?.lowercase(java.util.Locale.ROOT) in setOf("html", "htm")
+                        }.sortedBy { it.name.orEmpty().lowercase(java.util.Locale.ROOT) }
+                    }
+                    ensureActive()
+                    folderName = name
+                    htmlFiles = files
+                    selectedIndexFile = files.find { it.name.equals("index.html", ignoreCase = true) } ?: files.firstOrNull()
+                    if (files.isEmpty()) folderError = "目录中没有可用的 HTML / HTM 入口文件。"
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: Exception) {
+                    com.kiyori.platform.util.AppLogger.e("HtmlPackager", "Unable to read selected project directory", failure)
+                    folderError = "无法读取所选目录，请检查访问权限后重新选择。"
+                } finally { if (folderGeneration == generation) loadingFolder = false }
             }
         }
     }
@@ -131,6 +163,8 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(it)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
 
@@ -138,37 +172,39 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        KiyoriFolderIcon(Icons.Default.Folder, contentDescription = "Step 1", modifier = Modifier.size(32.dp))
-                        Spacer(modifier = Modifier.width(16.dp))
+                        KiyoriFolderIcon(Icons.Default.Folder, contentDescription = "Step 1", modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(stringResource(R.string.htmlpackager_step1_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = { folderPickerLauncher.launch(null) }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { folderPickerLauncher.launch(null) }, enabled = exportJob == null && !loadingFolder, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.htmlpackager_select_folder))
                     }
                     if (webProjectUri != null) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(stringResource(R.string.htmlpackager_selected, DocumentFile.fromTreeUri(context, webProjectUri!!)?.name ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.htmlpackager_selected, folderName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            if (loadingFolder) LinearProgressIndicator(Modifier.fillMaxWidth())
+            folderError?.let { message -> Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             // Step 2: Select Index File
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Html, contentDescription = "Step 2", modifier = Modifier.size(32.dp))
-                        Spacer(modifier = Modifier.width(16.dp))
+                        Icon(Icons.Default.Html, contentDescription = "Step 2", modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(stringResource(R.string.htmlpackager_step2_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     ExposedDropdownMenuBox(
                         expanded = isIndexFileDropdownExpanded,
-                        onExpandedChange = { isIndexFileDropdownExpanded = !isIndexFileDropdownExpanded }
+                        onExpandedChange = { if (exportJob == null && !loadingFolder && htmlFiles.isNotEmpty()) isIndexFileDropdownExpanded = !isIndexFileDropdownExpanded }
                     ) {
-                        OutlinedTextField(
+                        KiyoriCompactTextField(
                             value = selectedIndexFile?.name ?: "",
                             onValueChange = {},
                             readOnly = true,
@@ -178,7 +214,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                                 Modifier
                                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                     .fillMaxWidth(),
-                            enabled = webProjectUri != null && htmlFiles.isNotEmpty()
+                            enabled = webProjectUri != null && htmlFiles.isNotEmpty() && exportJob == null && !loadingFolder
                         )
                         ExposedDropdownMenu(
                             expanded = isIndexFileDropdownExpanded,
@@ -205,7 +241,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
             Button(
                 onClick = { showExportPlatformDialog = true },
                 enabled = selectedIndexFile != null && exportJob == null,
-                modifier = Modifier.fillMaxWidth().height(56.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             ) {
                 Icon(Icons.Default.Build, contentDescription = "Package", modifier = Modifier.padding(end = 8.dp))
                 Text(stringResource(R.string.htmlpackager_generate_package), style = MaterialTheme.typography.titleMedium)
@@ -213,7 +249,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
         }
     }
 
-    if (showExportPlatformDialog) {
+    if (active && showExportPlatformDialog) {
         ExportPlatformDialog(
             onDismiss = { showExportPlatformDialog = false },
             onSelectAndroid = {
@@ -267,7 +303,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
         )
     }
 
-    if (showProgressDialog) {
+    if (active && showProgressDialog) {
         ExportProgressDialog(
             progress = exportProgress,
             status = exportStatus,
@@ -275,7 +311,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
         )
     }
 
-    if (showCompleteDialog) {
+    if (active && showCompleteDialog) {
         val result = exportResult
         ExportCompleteDialog(
             success = result?.isSuccess ?: false,

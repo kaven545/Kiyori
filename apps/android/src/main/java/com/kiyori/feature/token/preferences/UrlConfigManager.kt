@@ -76,7 +76,7 @@ class UrlConfigManager(private val context: Context) {
             try {
                 json.decodeFromString<UrlConfig>(configJson)
             } catch (e: Exception) {
-                UrlConfig().localizePresetTabNames(context)
+                throw IllegalStateException("Unable to decode saved service website configuration", e)
             }
         } else {
             UrlConfig().localizePresetTabNames(context)
@@ -85,6 +85,8 @@ class UrlConfigManager(private val context: Context) {
 
     // 保存URL配置
     suspend fun saveUrlConfig(urlConfig: UrlConfig) {
+        require(urlConfig.name.isNotBlank() && com.kiyori.platform.network.isServiceWebsiteUrl(urlConfig.signInUrl)) { "Invalid service website configuration" }
+        require(urlConfig.tabs.size in 1..4 && urlConfig.tabs.all { it.title.isNotBlank() && com.kiyori.platform.network.isServiceWebsiteUrl(it.url) }) { "Invalid service website tabs" }
         context.urlConfigDataStore.edit { preferences ->
             preferences[URL_CONFIG_KEY] = json.encodeToString(urlConfig)
         }

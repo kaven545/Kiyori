@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -82,7 +84,7 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
             title = { Text(if (id == "new") "新建分组" else "重命名分组") },
             text = {
                 Column {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("分组名称") },
+                    KiyoriCompactTextField(value = name, onValueChange = { name = it }, label = { Text("分组名称") },
                         singleLine = true, enabled = enabled, isError = name.isNotEmpty() && error != null,
                         supportingText = { Text(error ?: "最多 40 个字符") })
                     preferences.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

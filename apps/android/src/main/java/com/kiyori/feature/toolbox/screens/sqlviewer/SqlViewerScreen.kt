@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.sqlviewer
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -72,6 +74,15 @@ fun SqlViewerScreen(navController: NavController? = null) {
     var sqlText by rememberSaveable { mutableStateOf("SELECT * FROM chats") }
     var pageSizeText by rememberSaveable { mutableStateOf(state.pageSize.toString()) }
     var enablePaging by rememberSaveable { mutableStateOf(true) }
+    var footerHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    var awaitingResult by remember { mutableStateOf(false) }
+    LaunchedEffect(awaitingResult, state.requestId, state.isRunning) {
+        if (awaitingResult && !state.isRunning) {
+            if (state.error == null) showControlsSheet = false
+            awaitingResult = false
+        }
+    }
 
     val pageSize = pageSizeText.toIntOrNull()?.takeIf { it in 1..1000 }
     val canLoadMore =
@@ -91,13 +102,14 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    TextButton(onClick = { showControlsSheet = true }) { Text(stringResource(R.string.sql_viewer_controls)) }
                 }
             } else {
                 state.result?.let { result ->
                     SqlResultTable(
                         columns = result.columns,
                         rows = result.rows,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().padding(bottom = with(density) { footerHeight.toDp() })
                     )
                 }
             }
@@ -107,6 +119,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { footerHeight = it.height }
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -126,6 +139,13 @@ fun SqlViewerScreen(navController: NavController? = null) {
             }
 
             if (state.isRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter))
+            state.message?.let { message ->
+                Surface(Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 60.dp, top = 12.dp),
+                    shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(listOfNotNull(message, state.affectedRows?.let { "影响 $it 行" }).joinToString(" · "),
+                        Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             state.error?.let { error ->
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 60.dp, top = 12.dp),
@@ -164,6 +184,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     ) {
                         FilledTonalButton(
                             onClick = {
+                                awaitingResult = true
                                 viewModel.runQuery(sqlText, pageSize ?: state.pageSize, 0, enablePaging, append = false)
                             },
                             enabled = !state.isRunning && sqlText.isNotBlank() && (!enablePaging || pageSize != null),
@@ -204,7 +225,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     )
                 }
 
-                OutlinedTextField(
+                KiyoriCompactTextField(
                     value = sqlText,
                     onValueChange = { sqlText = it },
                     label = { Text(stringResource(R.string.sql_viewer_input_label)) },
@@ -221,7 +242,7 @@ fun SqlViewerScreen(navController: NavController? = null) {
                 ) {
                     Text(stringResource(R.string.sql_viewer_page_size))
                     Spacer(modifier = Modifier.weight(1f))
-                    OutlinedTextField(
+                    KiyoriCompactTextField(
                         value = pageSizeText,
                         onValueChange = { pageSizeText = it },
                         enabled = enablePaging,

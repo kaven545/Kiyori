@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.shellexecutor
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -117,11 +119,15 @@ fun ShellExecutorScreen(navController: NavController? = null) {
         state.executeCommand(command)
     }
 
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+    val headerMaxHeight = maxHeight * .6f
+    val presetsMaxHeight = maxHeight * .2f
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶部区域
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            tonalElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth().heightIn(max = headerMaxHeight)
+                .verticalScroll(rememberScrollState()),
+            tonalElevation = 0.dp,
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -131,7 +137,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
             ) {
                 Text(
                     text = stringResource(R.string.tool_shell_executor),
-                    style = MaterialTheme.typography.headlineMedium.copy(
+                    style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold
                     )
                 )
@@ -152,7 +158,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(
+                        KiyoriCompactTextField(
                             value = commandInput,
                             onValueChange = { commandInput = it; showSuggestions = it.isNotBlank() },
                             modifier = Modifier.fillMaxWidth(),
@@ -186,50 +192,19 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                             )
                         )
                         
-                        // 命令建议下拉菜单
-                        if (showSuggestions && commandInput.isNotEmpty() && suggestionsList.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                shadowElevation = 4.dp,
-                                modifier = Modifier.fillMaxWidth()
-                                    .align(Alignment.BottomStart)
-                                    .offset(y = 56.dp)
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    suggestionsList.forEach { suggestion ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    commandInput = suggestion
-                                                    showSuggestions = false
-                                                }
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.History,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            Text(
-                                                text = suggestion,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontFamily = FontFamily.Monospace
-                                            )
-                                        }
-                                        
-                                        if (suggestion != suggestionsList.last()) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 16.dp),
-                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                                            )
-                                        }
-                                    }
-                                }
+                        // 用标准弹出菜单锚定输入框；不再把建议绘制到后续工具栏下面。
+                        DropdownMenu(
+                            expanded = showSuggestions && commandInput.isNotEmpty() && suggestionsList.isNotEmpty(),
+                            onDismissRequest = { showSuggestions = false },
+                            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                        ) {
+                            suggestionsList.forEach { suggestion ->
+                                DropdownMenuItem(
+                                    text = { Text(suggestion, style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                    leadingIcon = { Icon(Icons.Default.History, null, Modifier.size(18.dp)) },
+                                    onClick = { commandInput = suggestion; showSuggestions = false },
+                                )
                             }
                         }
                     }
@@ -241,7 +216,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                         onClick = { executeCommand(commandInput) },
                         enabled = commandInput.trim().isNotEmpty() && !isExecuting,
                         shape = CircleShape,
-                        modifier = Modifier.height(56.dp),
+                        modifier = Modifier.heightIn(min = 44.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp)
                     ) {
                         if (isExecuting) {
@@ -342,8 +317,8 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
-                        .height(220.dp)
+                        .padding(12.dp)
+                        .heightIn(max = presetsMaxHeight.coerceAtMost(180.dp))
                         .verticalScroll(rememberScrollState())
                 ) {
                     Text(
@@ -403,7 +378,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                         imageVector = Icons.Default.Code,
                         contentDescription = null,
                         tint = kiyoriIconColor(Icons.Default.Code).copy(alpha = 0.6f),
-                        modifier = Modifier.size(72.dp)
+                        modifier = Modifier.size(40.dp)
                     )
                     
                     Spacer(modifier = Modifier.height(16.dp))
@@ -433,7 +408,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(items = commandHistory, key = { it.command }) { record ->
                         CommandResultCard(
@@ -448,6 +423,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                 }
             }
         }
+    }
     }
 
     if (isCurrentScreen && showClearHistory) {
@@ -550,7 +526,7 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
             containerColor = backgroundColor
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
+            defaultElevation = 0.dp
         )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -717,13 +693,7 @@ fun CommandResultCard(record: CommandRecord, onReExecute: () -> Unit = {}, canEx
 /** 长输出在有界区域内滚动，保留完整内容与文本选择，避免一张历史卡占满页面。 */
 @Composable
 private fun ShellOutputText(text: String, color: Color = LocalContentColor.current) {
-    SelectionContainer {
-        Text(
-            text = text,
-            color = color,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState()).padding(12.dp)
-        )
+    CompositionLocalProvider(LocalContentColor provides color) {
+        com.kiyori.ui.components.ToolboxTextOutput(text, Modifier.padding(12.dp))
     }
 }

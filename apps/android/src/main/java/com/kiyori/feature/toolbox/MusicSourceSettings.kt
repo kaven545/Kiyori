@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -155,7 +157,7 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
     url?.let { input -> AlertDialog(onDismissRequest = { if (!working) url = null }, title = { Text(if (replacementId == null) "在线导入音源" else "更新音源链接") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("输入 HTTPS 脚本链接。链接与脚本加密保存在本机，更新失败会保留原版本。")
-            OutlinedTextField(input, { url = it }, Modifier.fillMaxWidth(), label = { Text("音源链接") },
+            KiyoriCompactTextField(input, { url = it }, Modifier.fillMaxWidth(), label = { Text("音源链接") },
                 visualTransformation = if (showLink) VisualTransformation.None else PasswordVisualTransformation(), singleLine = true, enabled = !working)
             TextButton(onClick = { showLink = !showLink }) { Text(if (showLink) "隐藏链接" else "显示链接") }
             if (working) LinearProgressIndicator(Modifier.fillMaxWidth())

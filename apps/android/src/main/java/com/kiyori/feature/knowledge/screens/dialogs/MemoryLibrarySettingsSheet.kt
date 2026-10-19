@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,10 +51,12 @@ import com.ai.assistance.operit.data.model.MemorySearchConfig
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.preferences.MemorySearchSettingsPreferences
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun MemoryLibrarySettingsSheet(
@@ -99,6 +102,8 @@ fun MemoryLibrarySettingsSheet(
     val apiPreferences = remember(context) { ApiPreferences.getInstance(context) }
     val automaticEnabled by apiPreferences.enableMemoryAutoUpdateFlow.collectAsState(initial = false)
     val settingsScope = rememberCoroutineScope()
+    var automaticSaving by remember { mutableStateOf(false) }
+    var automaticError by remember { mutableStateOf<String?>(null) }
     val endpointBlankError = stringResource(R.string.memory_embedding_cloud_endpoint_error_blank)
     val endpointSchemeError = stringResource(R.string.memory_embedding_cloud_endpoint_error_scheme)
     val endpointMultipleUrlsError = stringResource(R.string.memory_embedding_cloud_endpoint_error_multiple_urls)
@@ -112,7 +117,7 @@ fun MemoryLibrarySettingsSheet(
 
     val rebuildEnabled = !isRebuilding && !isSaving && editedCloudConfig == cloudConfig.normalized()
 
-    KiyoriModalBottomDrawer(onDismissRequest = onDismiss, confirmDismiss = { !isSaving }) { dismiss ->
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss, confirmDismiss = { !isSaving && !automaticSaving }) { dismiss ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.library_settings),
             onClose = dismiss,
@@ -174,8 +179,22 @@ fun MemoryLibrarySettingsSheet(
                 SettingsSection(title = stringResource(R.string.memory_auto_save_settings_title)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.library_auto_save), modifier = Modifier.weight(1f))
-                    Switch(checked = automaticEnabled, onCheckedChange = { enabled -> settingsScope.launch { apiPreferences.saveEnableMemoryAutoUpdate(enabled) } })
+                    Switch(checked = automaticEnabled, enabled = !automaticSaving && !isSaving, onCheckedChange = { enabled ->
+                        if (!automaticSaving) {
+                            automaticSaving = true
+                            automaticError = null
+                            settingsScope.launch {
+                                try { apiPreferences.saveEnableMemoryAutoUpdate(enabled) }
+                                catch (cancelled: CancellationException) { throw cancelled }
+                                catch (failure: Exception) {
+                                    AppLogger.e("MemorySettings", "Unable to save automatic memory preference", failure)
+                                    automaticError = "自动记忆设置保存失败，请重试。"
+                                } finally { automaticSaving = false }
+                            }.invokeOnCompletion { automaticSaving = false }
+                        }
+                    })
                 }
+                automaticError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Text(stringResource(R.string.library_auto_hint), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.library_settings_auto_hint), style = MaterialTheme.typography.bodySmall)
                     SliderSettingItem(
@@ -203,7 +222,7 @@ fun MemoryLibrarySettingsSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedTextField(
+                    KiyoriCompactTextField(
                         value = editedMemoryExtractionCustomRules,
                         onValueChange = { editedMemoryExtractionCustomRules = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -274,7 +293,7 @@ fun MemoryLibrarySettingsSheet(
                     }
 
                     if (cloudEnabled) {
-                        OutlinedTextField(
+                        KiyoriCompactTextField(
                             value = endpoint,
                             onValueChange = {
                                 endpoint = it.filterNot { char -> char.isWhitespace() }
@@ -289,7 +308,7 @@ fun MemoryLibrarySettingsSheet(
                             singleLine = true,
                             shape = KiyoriUiShapes.field,
                         )
-                        OutlinedTextField(
+                        KiyoriCompactTextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
                             modifier = Modifier.fillMaxWidth(),
@@ -306,7 +325,7 @@ fun MemoryLibrarySettingsSheet(
                             },
                             shape = KiyoriUiShapes.field,
                         )
-                        OutlinedTextField(
+                        KiyoriCompactTextField(
                             value = model,
                             onValueChange = { model = it },
                             modifier = Modifier.fillMaxWidth(),

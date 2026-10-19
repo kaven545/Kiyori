@@ -816,6 +816,12 @@
 | --- | --- |
 | [index.md](TODO/speech_transcription_rework/index.md) | 语音转文字工作台重做 |
 
+## docs/TODO/toolbox_refinement
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/toolbox_refinement/index.md) | 工具箱 UI 与功能完善 |
+
 ## docs/TODO/toolpkg_assemblyscript_wasm
 
 | 文档 | 用途或标题 |
@@ -932,6 +938,7 @@
 | [product_shell.md](doc-src/contracts/product_shell.md) | 应用壳、导航与设置契约 |
 | [speech_synthesis.md](doc-src/contracts/speech_synthesis.md) | 文字转语音 |
 | [speech_transcription.md](doc-src/contracts/speech_transcription.md) | 语音转文字 |
+| [toolbox_workbench.md](doc-src/contracts/toolbox_workbench.md) | 工具工作台呈现与任务契约 |
 
 ## docs/doc-src/decisions
 

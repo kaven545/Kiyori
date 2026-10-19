@@ -1,5 +1,8 @@
 package com.kiyori.feature.token
 
+import com.kiyori.platform.network.isServiceWebsiteUrl
+import com.kiyori.platform.network.serviceWebsiteTabMatches
+
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -10,6 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Column
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
+import com.kiyori.ui.components.RegisterRouteBackGuard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,7 +49,7 @@ import com.ai.assistance.operit.ui.features.token.model.NavDestination
 import com.ai.assistance.operit.ui.features.token.model.getIconForIndex
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.components.LocalAppBarContentColor
-import com.kiyori.app.ai.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
 import com.kiyori.design.theme.kiyoriSemanticToneForStableId
 import com.kiyori.design.theme.resolveColors
@@ -63,8 +72,21 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val urlConfigManager = remember { UrlConfigManager(context) }
     
-    // 获取URL配置
-    val urlConfig by urlConfigManager.urlConfigFlow.collectAsState(initial = com.ai.assistance.operit.ui.features.token.model.UrlConfig())
+    var configFailure by remember { mutableStateOf<String?>(null) }
+    var pageFailure by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var reloadConfig by remember { mutableStateOf(0) }
+    val configFlow = remember(urlConfigManager, reloadConfig) {
+        urlConfigManager.urlConfigFlow.catch { failure ->
+            if (failure is CancellationException) throw failure
+            AppLogger.e("TokenConfigWebView", "Unable to read service website configuration", failure)
+            configFailure = "无法读取服务商配置，原配置尚未覆盖。"
+        }
+    }
+    // 等到真实配置读出后才导航，避免先访问默认站点再跳转用户站点。
+    val urlConfig by configFlow.collectAsState(initial = null)
+    val isCurrentScreen = LocalIsCurrentScreen.current
 
     // State
     var isLoading by remember { mutableStateOf(true) }
@@ -76,7 +98,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
 
     // 根据配置创建导航目标
     val navDestinations = remember(urlConfig) {
-        urlConfig.tabs.take(4).mapIndexed { index, tabConfig ->
+        urlConfig?.tabs.orEmpty().take(4).mapIndexed { index, tabConfig ->
             NavDestination(
                 title = tabConfig.title,
                 url = tabConfig.url,
@@ -87,7 +109,9 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
 
     // 导航到指定URL
     fun navigateTo(url: String, index: Int) {
+        if (!isServiceWebsiteUrl(url)) { pageFailure = true; isLoading = false; return }
         isLoading = true
+        pageFailure = false
         webView.loadUrl(url)
         selectedTabIndex = index
     }
@@ -95,6 +119,12 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     // 简化的WebViewClient
     val webViewClient = remember(context, resources, navDestinations, snackbarHostState) {
         object : RenderProcessSafeWebViewClient("TokenConfigWebView") {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                isLoading = true
+                pageFailure = false
+            }
+
             override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?
@@ -114,7 +144,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                             context.startActivity(intent)
                             return true
                         } catch (e: Exception) {
-                            AppLogger.e("TokenConfigWebView", "无法打开外部应用: $url", e)
+                            AppLogger.e("TokenConfigWebView", "Unable to open external application", e)
                             scope.launch {
                                 snackbarHostState.showSnackbar(
                                     resources.getString(
@@ -138,16 +168,33 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 return false
             }
 
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && request.url.toString() == view?.url) {
+                    isLoading = false
+                    pageFailure = true
+                }
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceResponse?) {
+                super.onReceivedHttpError(view, request, error)
+                if (request?.isForMainFrame == true && request.url.toString() == view?.url) {
+                    isLoading = false
+                    pageFailure = true
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                // 切换栏目后，旧主文档可能才结束；不能清除新页面的加载状态或改选栏目。
+                if (url == null || url != view?.url) return
                 isLoading = false
                 
                 // 更新选中的标签
-                url?.let { finishedUrl ->
-                        navDestinations.forEachIndexed { index, destination ->
-                        if (finishedUrl.contains(destination.url) || 
-                            destination.url.contains(finishedUrl)) {
-                                selectedTabIndex = index
+                url.let { finishedUrl ->
+                    navDestinations.forEachIndexed { index, destination ->
+                        if (serviceWebsiteTabMatches(finishedUrl, destination.url)) {
+                            selectedTabIndex = index
                         }
                     }
                 }
@@ -160,6 +207,8 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
         onDispose { }
     }
 
+    LaunchedEffect(isCurrentScreen, webView) { if (isCurrentScreen) webView.onResume() else webView.onPause() }
+
     DisposableEffect(webView) {
         onDispose {
             webView.stopLoading()
@@ -168,15 +217,17 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(webView, urlConfig.signInUrl) {
-        val signInUrl = urlConfig.signInUrl
+    LaunchedEffect(webView, urlConfig?.signInUrl) {
+        val signInUrl = urlConfig?.signInUrl ?: return@LaunchedEffect
         if (signInUrl.isNotEmpty() && webView.url != signInUrl) {
-            isLoading = true
-            webView.loadUrl(signInUrl)
+            navigateTo(signInUrl, 0)
         }
     }
 
-    BackHandler {
+    RegisterRouteBackGuard {
+        if (webView.canGoBack()) { webView.goBack(); false } else true
+    }
+    BackHandler(enabled = isCurrentScreen && !showConfigDialog) {
         if (webView.canGoBack()) {
             webView.goBack()
         } else {
@@ -187,15 +238,13 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     // 从CompositionLocal获取设置TopBar Actions的函数
     val setTopBarActions = LocalTopBarActions.current
     val appBarContentColor = LocalAppBarContentColor.current
-    val isCurrentScreen = LocalIsCurrentScreen.current
-
     // 使用DisposableEffect来设置和清理TopBar按钮，避免竞争条件
     LaunchedEffect(isCurrentScreen, appBarContentColor) {
         if (isCurrentScreen) {
             setTopBarActions {
                 // 设置按钮
                 KiyoriTopBarIconButton(
-                    onClick = { showConfigDialog = true }
+                    onClick = { showConfigDialog = true }, enabled = urlConfig != null
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
@@ -208,16 +257,26 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     }
 
     // 配置对话框
-    if (showConfigDialog) {
+    if (isCurrentScreen && showConfigDialog) urlConfig?.let { configuration ->
         UrlConfigDialog(
-            currentConfig = urlConfig,
+            currentConfig = configuration,
+            saving = saving,
+            error = saveError,
             onSave = { newConfig ->
-                scope.launch {
-                    urlConfigManager.saveUrlConfig(newConfig)
-                    showConfigDialog = false
+                if (!saving) {
+                    saving = true
+                    saveError = null
+                    scope.launch {
+                        try { urlConfigManager.saveUrlConfig(newConfig); showConfigDialog = false }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            AppLogger.e("TokenConfigWebView", "Unable to save service website configuration", failure)
+                            saveError = "保存失败，请检查配置后重试。"
+                        } finally { saving = false }
+                    }
                 }
             },
-            onDismiss = { showConfigDialog = false }
+            onDismiss = { if (!saving) showConfigDialog = false }
         )
     }
 
@@ -260,8 +319,17 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                     modifier = Modifier.fillMaxSize()
             )
             
+            if (configFailure != null || pageFailure) Surface(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(configFailure ?: "网页加载失败，请检查网络或服务商地址。", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = {
+                        if (configFailure != null) { configFailure = null; reloadConfig++ }
+                        else { pageFailure = false; isLoading = true; webView.reload() }
+                    }) { Text("重试") }
+                }
+            }
             // 加载指示器
-            if (isLoading) {
+            if (isLoading && configFailure == null && !pageFailure) {
                 LinearProgressIndicator(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,

@@ -24,6 +24,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,9 +35,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class AutoGlmViewModel(private val context: Context) : ViewModel() {
+class AutoGlmViewModel(
+    private val context: Context,
+    private val taskRunner: (suspend (String, Boolean, (AutoGlmUiState) -> Unit) -> Unit)? = null,
+) : ViewModel() {
 
     private var executionJob: Job? = null
+    private val executionGeneration = java.util.concurrent.atomic.AtomicLong()
 
     private val sessionAgentId: String = java.util.UUID.randomUUID().toString().take(8)
 
@@ -42,33 +49,40 @@ class AutoGlmViewModel(private val context: Context) : ViewModel() {
     val uiState: StateFlow<AutoGlmUiState> = _uiState.asStateFlow()
 
     fun executeTask(task: String, useVirtualScreen: Boolean = false) {
-        if (task.isBlank()) return
-
-        executionJob?.cancel()
+        if (task.isBlank() || _uiState.value.isLoading || executionJob?.isCompleted == false) return
+        val generation = executionGeneration.incrementAndGet()
+        _uiState.value = AutoGlmUiState(isLoading = true, log = "正在初始化自动化任务…")
 
         executionJob = viewModelScope.launch {
+            fun publish(next: AutoGlmUiState) {
+                _uiState.update { current -> if (generation != executionGeneration.get() || current.isCancelling) current else next }
+            }
             val logBuilder = StringBuilder()
             appendWithTimestamp(logBuilder, "Initializing agent...")
-            _uiState.value = AutoGlmUiState(isLoading = true, log = logBuilder.toString().trimEnd())
+            publish(AutoGlmUiState(isLoading = true, log = logBuilder.toString().trimEnd()))
 
             try {
+                taskRunner?.let { runner -> runner(task, useVirtualScreen, ::publish); return@launch }
                 val agentIdForRun = if (useVirtualScreen) sessionAgentId else "default"
                 if (useVirtualScreen) {
                     appendWithTimestamp(logBuilder, "[VirtualScreen] Ensuring Shower virtual display...")
-                    _uiState.value = AutoGlmUiState(isLoading = true, log = logBuilder.toString().trimEnd())
+                    publish(AutoGlmUiState(isLoading = true, log = logBuilder.toString().trimEnd()))
 
                     val okServer = try {
                         ShowerServerManager.ensureServerStarted(context)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
+                        AppLogger.e("AutoGlmViewModel", "Unable to start virtual display server", e)
                         false
                     }
 
                     if (!okServer) {
                         appendWithTimestamp(logBuilder, "[VirtualScreen] Failed to start Shower server.")
-                        _uiState.value = AutoGlmUiState(
+                        publish(AutoGlmUiState(
                             isLoading = false,
                             log = logBuilder.toString().trimEnd()
-                        )
+                        ))
                         return@launch
                     }
 
@@ -79,27 +93,33 @@ class AutoGlmViewModel(private val context: Context) : ViewModel() {
 
                     val okDisplay = try {
                         ShowerController.ensureDisplay(agentIdForRun, context, width, height, dpi)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (e: Exception) {
+                        AppLogger.e("AutoGlmViewModel", "Unable to create virtual display", e)
                         false
                     }
 
                     val displayId = try {
                         ShowerController.getDisplayId(agentIdForRun)
-                    } catch (_: Exception) {
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        AppLogger.e("AutoGlmViewModel", "Unable to read virtual display identity", failure)
                         null
                     }
 
                     if (!okDisplay || displayId == null) {
                         appendWithTimestamp(logBuilder, "[VirtualScreen] Failed to create virtual display for agentId=$agentIdForRun.")
-                        _uiState.value = AutoGlmUiState(
+                        publish(AutoGlmUiState(
                             isLoading = false,
                             log = logBuilder.toString().trimEnd()
-                        )
+                        ))
                         return@launch
                     }
 
                     appendWithTimestamp(logBuilder, "[VirtualScreen] Virtual display ready. displayId=$displayId")
-                    _uiState.value = AutoGlmUiState(isLoading = true, log = logBuilder.toString().trimEnd())
+                    publish(AutoGlmUiState(isLoading = true, log = logBuilder.toString().trimEnd()))
                 }
 
                 val uiService = EnhancedAIService.getAIServiceForFunction(context, com.ai.assistance.operit.data.model.FunctionType.UI_CONTROLLER)
@@ -134,7 +154,7 @@ class AutoGlmViewModel(private val context: Context) : ViewModel() {
                 appendWithTimestamp(logBuilder, "")
 
                 // 先把头部显示出来
-                _uiState.value = AutoGlmUiState(isLoading = true, log = logBuilder.toString())
+                publish(AutoGlmUiState(isLoading = true, log = logBuilder.toString()))
 
                 var stepIndex = 1
                 val pausedState = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -147,14 +167,15 @@ class AutoGlmViewModel(private val context: Context) : ViewModel() {
                             appendStepLog(logBuilder, stepIndex, stepResult)
                             stepIndex++
 
-                            _uiState.value = AutoGlmUiState(
+                            publish(AutoGlmUiState(
                                 isLoading = true,
                                 log = logBuilder.toString().trimEnd()
-                            )
+                            ))
                         },
                         isPausedFlow = pausedState
                     )
 
+                    ensureActive()
                     // 追加最终结果，使用 🎉 / ✅ 样式
                     val finalTime = currentTimeString()
                     fun appendFinal(line: String) {
@@ -176,22 +197,34 @@ class AutoGlmViewModel(private val context: Context) : ViewModel() {
                         }
                     }
 
-                    _uiState.value = AutoGlmUiState(
+                    publish(AutoGlmUiState(
                         isLoading = false,
                         log = logBuilder.toString().trimEnd()
-                    )
+                    ))
                 }
 
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 AppLogger.e("AutoGlmViewModel", "Error executing task", e)
-                _uiState.value = AutoGlmUiState(isLoading = false, log = "Error: ${e.message}")
+                publish(AutoGlmUiState(isLoading = false, log = logBuilder.toString().trimEnd() + "\n执行失败：${e.message}"))
+            }
+        }.also { job ->
+            job.invokeOnCompletion { cause ->
+                // 任务结束后仍可能收到外部回调，失效本次发布代际以保护后续任务。
+                if (executionGeneration.compareAndSet(generation, generation + 1)) {
+                    _uiState.update { current -> current.copy(isLoading = false, isCancelling = false,
+                        log = if (cause is CancellationException) current.log + "\n任务已取消。" else current.log) }
+                }
             }
         }
     }
 
     fun cancelTask() {
+        if (!_uiState.value.isLoading || _uiState.value.isCancelling) return
+        // 先封住迟到日志，再请求取消；旧任务真正退出前不能再次控制设备。
+        _uiState.update { it.copy(isCancelling = true, log = it.log + "\n正在取消任务…") }
         executionJob?.cancel()
-        _uiState.value = AutoGlmUiState(isLoading = false, log = _uiState.value.log + "[Execution Cancelled by User]")
     }
 
     private fun buildUiAutomationSystemPrompt(): String {
@@ -294,5 +327,6 @@ class AutoGlmViewModel(private val context: Context) : ViewModel() {
 
 data class AutoGlmUiState(
     val isLoading: Boolean = false,
-    val log: String = "Ready to execute task."
+    val isCancelling: Boolean = false,
+    val log: String = "输入任务后开始执行。"
 )

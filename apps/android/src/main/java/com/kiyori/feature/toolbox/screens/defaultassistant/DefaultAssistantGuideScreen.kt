@@ -58,6 +58,7 @@ fun DefaultAssistantGuideScreen(navController: NavController) {
 private fun DefaultAssistantGuideContent() {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
+    var actionError by remember { mutableStateOf<String?>(null) }
     var expandedStepIndex by remember { mutableStateOf<Int?>(0) }
 
     Column(
@@ -66,10 +67,11 @@ private fun DefaultAssistantGuideContent() {
             .verticalScroll(scrollState)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 顶部标题区域
         HeaderSection()
+        actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -107,7 +109,8 @@ private fun DefaultAssistantGuideContent() {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         context.startActivity(intent)
                     } catch (ex: Exception) {
-                        ex.printStackTrace()
+                        com.kiyori.platform.util.AppLogger.e("DefaultAssistantGuide", "Unable to open assistant settings", ex)
+                        actionError = "无法打开默认助手设置，请在系统设置中手动选择。"
                     }
                 }
             },
@@ -167,7 +170,8 @@ private fun DefaultAssistantGuideContent() {
                         context.startActivity(intent)
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    com.kiyori.platform.util.AppLogger.e("DefaultAssistantGuide", "Unable to open system settings", e)
+                    actionError = "无法打开系统设置，请检查系统支持情况后重试。"
                 }
             },
             detailsContent = {
@@ -244,48 +248,15 @@ private fun DefaultAssistantGuideContent() {
 
 @Composable
 private fun HeaderSection() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // 图标
-        Box(
-            modifier = Modifier
-                .size(80.dp)
-                .clip(CircleShape)
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Assistant,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = kiyoriIconColor(Icons.Default.Assistant)
-            )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.primaryContainer) {
+            Icon(Icons.Default.Assistant, null, Modifier.padding(10.dp).size(22.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
-
-        // 标题
-        Text(
-            text = stringResource(R.string.default_assistant_guide_title),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        // 副标题
-        Text(
-            text = stringResource(R.string.default_assistant_guide_subtitle),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.default_assistant_guide_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.default_assistant_guide_subtitle), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

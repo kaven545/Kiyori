@@ -40,6 +40,7 @@
 | 主项目身份 | [原生与 Flutter 身份迁移](main_identity_migration/index.md) | 主次定位、独立安装身份、路径、GitHub 与构建交付 |
 | 双应用并存 | [Android 独立身份](android_coexistence/index.md) | 包名、终端、公共目录、服务与迁移验收 |
 | 工程基线 | [正式开发准备](formal_development_readiness/index.md) | 五份准备清单、构建、设备和发行边界 |
+| 工具箱 | [全部工具 UI 与功能完善](toolbox_refinement/index.md) | 紧凑 Material 设计、子页面审查、任务生命周期与功能修复 |
 | 音乐 | [内置音乐播放器移植](music_player_migration/index.md) | 统一播放底座、网易云、多源、本地音乐与同步分阶段实施 |
 | 番剧 | [Kazumi 番剧模块](kazumi_anime/index.md) | Bangumi 数据、Kazumi 规则、追番历史与原播放器/下载接入 |
 | 图标与色彩 | [全软件图标配色](icon_color_refinement/index.md) | 图标/颜色/资源清单、全局对比度与状态色；保留布局和空点击入口 |

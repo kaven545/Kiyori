@@ -1,164 +1,58 @@
 package com.kiyori.feature.token.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.token.model.TabConfig
 import com.ai.assistance.operit.ui.features.token.model.UrlConfig
+import com.kiyori.design.theme.KiyoriToolboxTheme
+import com.kiyori.platform.network.isServiceWebsiteUrl
+import com.kiyori.ui.components.KiyoriCompactTextField
 
 @Composable
-fun UrlConfigDialog(
-    currentConfig: UrlConfig,
-    onSave: (UrlConfig) -> Unit,
-    onDismiss: () -> Unit
-) {
+fun UrlConfigDialog(currentConfig: UrlConfig, onSave: (UrlConfig) -> Unit, onDismiss: () -> Unit,
+    saving: Boolean = false, error: String? = null) {
     var name by remember { mutableStateOf(currentConfig.name) }
     var signInUrl by remember { mutableStateOf(currentConfig.signInUrl) }
-    var tab1Title by remember { mutableStateOf(currentConfig.tabs.getOrNull(0)?.title ?: "") }
-    var tab1Url by remember { mutableStateOf(currentConfig.tabs.getOrNull(0)?.url ?: "") }
-    var tab2Title by remember { mutableStateOf(currentConfig.tabs.getOrNull(1)?.title ?: "") }
-    var tab2Url by remember { mutableStateOf(currentConfig.tabs.getOrNull(1)?.url ?: "") }
-    var tab3Title by remember { mutableStateOf(currentConfig.tabs.getOrNull(2)?.title ?: "") }
-    var tab3Url by remember { mutableStateOf(currentConfig.tabs.getOrNull(2)?.url ?: "") }
-    var tab4Title by remember { mutableStateOf(currentConfig.tabs.getOrNull(3)?.title ?: "") }
-    var tab4Url by remember { mutableStateOf(currentConfig.tabs.getOrNull(3)?.url ?: "") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.custom_url_config))
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.config_name_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = signInUrl,
-                    onValueChange = { signInUrl = it },
-                    label = { Text(stringResource(R.string.signin_url)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = stringResource(R.string.tab_config),
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                // Tab 1
-                Text(stringResource(R.string.tab_number, 1), style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(
-                    value = tab1Title,
-                    onValueChange = { tab1Title = it },
-                    label = { Text(stringResource(R.string.title_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = tab1Url,
-                    onValueChange = { tab1Url = it },
-                    label = { Text(stringResource(R.string.url_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Tab 2
-                Text(stringResource(R.string.tab_number, 2), style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(
-                    value = tab2Title,
-                    onValueChange = { tab2Title = it },
-                    label = { Text(stringResource(R.string.title_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = tab2Url,
-                    onValueChange = { tab2Url = it },
-                    label = { Text(stringResource(R.string.url_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Tab 3
-                Text(stringResource(R.string.tab_number, 3), style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(
-                    value = tab3Title,
-                    onValueChange = { tab3Title = it },
-                    label = { Text(stringResource(R.string.title_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = tab3Url,
-                    onValueChange = { tab3Url = it },
-                    label = { Text(stringResource(R.string.url_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Tab 4
-                Text(stringResource(R.string.tab_number, 4), style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(
-                    value = tab4Title,
-                    onValueChange = { tab4Title = it },
-                    label = { Text(stringResource(R.string.title_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = tab4Url,
-                    onValueChange = { tab4Url = it },
-                    label = { Text(stringResource(R.string.url_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val newConfig = UrlConfig(
-                        name = name,
-                        signInUrl = signInUrl,
-                        tabs = listOf(
-                            TabConfig(tab1Title, tab1Url),
-                            TabConfig(tab2Title, tab2Url),
-                            TabConfig(tab3Title, tab3Url),
-                            TabConfig(tab4Title, tab4Url)
-                        )
-                    )
-                    onSave(newConfig)
+    val tabs = remember { mutableStateListOf<TabConfig>().apply {
+        repeat(4) { add(currentConfig.tabs.getOrNull(it) ?: TabConfig("", "")) }
+    } }
+    val prepared = tabs.filter { it.title.isNotBlank() || it.url.isNotBlank() }
+    val valid = name.isNotBlank() && isServiceWebsiteUrl(signInUrl) && prepared.isNotEmpty() &&
+        prepared.all { it.title.isNotBlank() && isServiceWebsiteUrl(it.url) }
+    KiyoriToolboxTheme {
+        AlertDialog(onDismissRequest = { if (!saving) onDismiss() },
+            title = { Text(stringResource(R.string.custom_url_config)) },
+            text = {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    KiyoriCompactTextField(name, { name = it }, label = { Text(stringResource(R.string.config_name_label)) }, singleLine = true, enabled = !saving)
+                    KiyoriCompactTextField(signInUrl, { signInUrl = it }, label = { Text(stringResource(R.string.signin_url)) },
+                        singleLine = true, enabled = !saving, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        isError = signInUrl.isNotBlank() && !isServiceWebsiteUrl(signInUrl))
+                    Text("填写 1–4 个栏目；未使用的栏目请同时留空名称和地址。仅支持 HTTP / HTTPS。", style = MaterialTheme.typography.bodySmall)
+                    tabs.forEachIndexed { index, tab ->
+                        Text(stringResource(R.string.tab_number, index + 1), style = MaterialTheme.typography.titleSmall)
+                        KiyoriCompactTextField(tab.title, { tabs[index] = tab.copy(title = it) }, label = { Text(stringResource(R.string.title_label)) }, singleLine = true, enabled = !saving)
+                        KiyoriCompactTextField(tab.url, { tabs[index] = tab.copy(url = it) }, label = { Text(stringResource(R.string.url_label)) },
+                            singleLine = true, enabled = !saving, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            isError = tab.url.isNotBlank() && !isServiceWebsiteUrl(tab.url))
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
-            ) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-} 
+            },
+            confirmButton = { TextButton(onClick = {
+                onSave(UrlConfig(name.trim(), signInUrl.trim(), prepared.map { TabConfig(it.title.trim(), it.url.trim()) }))
+            }, enabled = valid && !saving) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}

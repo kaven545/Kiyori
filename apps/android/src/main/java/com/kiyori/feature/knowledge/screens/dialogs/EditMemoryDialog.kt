@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -134,7 +136,7 @@ fun EditMemoryDialog(
             },
         ) {
             // 抽屉正文已按 12dp 统一间距排列，这里不再另加 Spacer，避免出现两套间距体系。
-            OutlinedTextField(
+            KiyoriCompactTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(stringResource(R.string.memory_title)) },
@@ -142,7 +144,7 @@ fun EditMemoryDialog(
                 singleLine = true,
                 enabled = !isSaving
             )
-            OutlinedTextField(
+            KiyoriCompactTextField(
                 value = content,
                 onValueChange = { content = it },
                 label = { Text(stringResource(if (diary && memory == null) R.string.library_diary_preface else R.string.memory_content)) },
@@ -186,7 +188,7 @@ fun EditMemoryDialog(
                 onPathSelected = { folderPath = it }
             )
             TagsEditor(tags = tags, enabled = !isSaving, newTagText = tagDraft, onDraftChange = { tagDraft = it }, onTagsChanged = { tags = it })
-            OutlinedTextField(
+            KiyoriCompactTextField(
                 value = source,
                 onValueChange = { source = it },
                 label = { Text(stringResource(R.string.memory_source)) },
@@ -234,7 +236,7 @@ private fun FolderSelector(
         expanded = expanded,
         onExpandedChange = { if (!isSaving) expanded = !expanded }
     ) {
-        OutlinedTextField(
+        KiyoriCompactTextField(
             value = selectedPath,
             onValueChange = onPathSelected,
             readOnly = false,
@@ -299,7 +301,7 @@ private fun TagsEditor(
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        KiyoriCompactTextField(
             value = newTagText,
             onValueChange = onDraftChange,
             enabled = enabled,

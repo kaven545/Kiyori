@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -55,7 +57,7 @@ fun DocumentViewDialog(
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        OutlinedTextField(value = memoryTitle, onValueChange = onTitleChange, label = { Text(stringResource(R.string.memory_document_title)) },
+                        KiyoriCompactTextField(value = memoryTitle, onValueChange = onTitleChange, label = { Text(stringResource(R.string.memory_document_title)) },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving, shape = KiyoriUiShapes.field)
                     }
                     if (folderPath.isNotBlank()) item { Text(folderPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -68,7 +70,7 @@ fun DocumentViewDialog(
                     }
                     if (chunks.isEmpty()) item { Text(stringResource(R.string.document_no_content_found), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(chunks, key = { it.id }) { chunk ->
-                        OutlinedTextField(value = chunkStates[chunk.id] ?: chunk.content, onValueChange = { onChunkChange(chunk.id, it) },
+                        KiyoriCompactTextField(value = chunkStates[chunk.id] ?: chunk.content, onValueChange = { onChunkChange(chunk.id, it) },
                             modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.document_block_label, chunk.chunkIndex + 1)) },
                             enabled = !isSaving, shape = KiyoriUiShapes.field)
                     }

@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.ui.components.KiyoriCompactTextField
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -290,7 +292,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         }
                         if (workspace.tab == "歌单") {
                             var playlist by rememberSaveable { mutableStateOf("") }
-                            OutlinedTextField(playlist, { playlist = it }, label = { Text("网易云歌单 ID 或分享链接") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                            KiyoriCompactTextField(playlist, { playlist = it }, label = { Text("网易云歌单 ID 或分享链接") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                             TextButton(onClick = {
                                 val id = musicPlaylistId(playlist)
                                 if (id == null) error = "请输入有效的网易云歌单 ID" else { error = null; keyboard?.hide(); workspace.loadChart(id) }
@@ -447,7 +449,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
             }
         }
         listName?.let { name -> AlertDialog(onDismissRequest = { listName = null }, title = { Text(if (renamingList) "重命名列表" else "新建列表") }, text = {
-            OutlinedTextField(name, { listName = it.take(80) }, singleLine = true, label = { Text("列表名称") })
+            KiyoriCompactTextField(name, { listName = it.take(80) }, singleLine = true, label = { Text("列表名称") })
         }, confirmButton = { TextButton(enabled = name.isNotBlank() && workspace.canEdit, onClick = {
             perform { if (renamingList && selectedList != null) workspace.renameList(selectedList.id, name) else workspace.createList(name) }; listName = null
         }) { Text("保存") } }, dismissButton = { TextButton(onClick = { listName = null }) { Text("取消") } }) }

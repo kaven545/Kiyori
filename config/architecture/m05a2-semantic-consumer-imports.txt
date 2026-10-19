@@ -113,8 +113,6 @@ apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/App
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogcatComponents.kt	com.kiyori.design.theme.kiyoriSemanticToneForStableId
-apps/android/src/main/java/com/kiyori/feature/toolbox/screens/processlimit/ProcessLimitRemoverScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
-apps/android/src/main/java/com/kiyori/feature/toolbox/screens/processlimit/ProcessLimitRemoverScreen.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/shellexecutor/ShellExecutorScreen.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/speechtotext/SpeechToTextScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone

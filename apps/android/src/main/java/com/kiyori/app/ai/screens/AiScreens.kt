@@ -85,7 +85,6 @@ import com.kiyori.feature.toolbox.screens.LogcatToolScreen
 import com.kiyori.feature.toolbox.screens.ProcessLimitRemoverToolScreen
 import com.kiyori.feature.toolbox.screens.ShellExecutorToolScreen
 import com.kiyori.feature.toolbox.screens.StreamMarkdownDemoScreen
-import com.kiyori.feature.toolbox.screens.TerminalAutoConfigToolScreen
 import com.kiyori.feature.toolbox.screens.TerminalToolScreen
 import com.kiyori.feature.toolbox.screens.UIDebuggerToolScreen
 import com.kiyori.feature.toolbox.screens.autoglm.AutoGlmOneClickToolScreen
@@ -1495,7 +1494,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            TerminalAutoConfigToolScreen(navController = navController)
+            TerminalToolScreen(navController = navController, forceShowSetup = true)
         }
     }
 
@@ -1803,7 +1802,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            AutoGlmToolScreen()
+            AutoGlmToolScreen(onBack = onGoBack)
         }
     }
 
