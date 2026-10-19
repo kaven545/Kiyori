@@ -9,7 +9,7 @@
 - P1 调查：核实接口、模型和音色，诊断 Next；已完成。智谱短句请求返回 HTTP 200 / WAV；Next 原固定 HTTP 服务普通请求 502、直连失败，无法修复远端服务，已移除新建选项和默认绑定，保留已有用户 HTTP 数据。
 - P2 实现：已完成配置草稿与 CAS 保存、平台原生协议和音色选择、系统音色获取、完整分段合成、文件读取、试听与 SAF 导出。
 - P3 反向审查：已覆盖取消与异常不发布半成品、不自动重试计费请求、不记录正文/凭据、不向下载地址转发凭据及旧配置兼容。
-- P4 验证交付：定向 JVM、文档检查、串行 Debug APK 与签名/ABI 审计已通过；候选提交、新鲜克隆检查和远端 ref 核验待完成。设备 UI / SAF / 系统 TTS 与未持有凭据的平台保持 `verification_pending`。
+- P4 验证交付：定向 JVM、文档检查、串行 Debug APK 与签名/ABI 审计、新鲜克隆、提交和推送均已通过；设备 UI / SAF / 系统 TTS 与未持有凭据的平台保持 `verification_pending`。
 
 ## 设计与风险
 
@@ -43,4 +43,5 @@
 - `:app:assembleDebug --no-daemon --console=plain` 通过，240 项任务；包含单一 Debug launcher、Script Proxy 与播放器运行时打包检查。
 - `tools/cross_platform/audit_android.py` 审计 `build/android/app/outputs/apk/debug/app-debug.apk` 通过：598,930,985 字节，SHA-256 `b6639c63d6665e0e0adc1178e4c1c2bd6ddb1fc6ff996cf7e8c58da3e96c69b5`，`com.kiyori` / `0.1.0` / `versionCode 1` / ARM64 / 71 个 native 库；V2 签名、16 KB ZIP/ELF、JNI 和 companion APK 检查通过，`deviceVerified=false`。审计报告为 `work/cross_platform/tts_synthesis_apk_20261020.json`。
 - 豆包账号真实接口/音色目录与讯飞智作官方试听、智谱短句请求的 HTTP/音频结果仅证明当时服务可访问；不等同于应用内端到端、登录态持久化或授权/计费现场验收。凭据未写入仓库或日记。
-- 尚待：候选提交与新鲜克隆检查、推送和远端 ref 核对；Android 系统 TTS、KeyStore、SAF、真实平台配置与页面交互仍需设备/用户现场验证。
+- 候选提交 `f5c9a073d5c8265856753aaad9f7079fd4d4feac` 的新鲜克隆检查通过。已推送至 `origin/main`；远端 ref 核对与最终工作区状态见本轮收尾。
+- 剩余 `verification_pending`：Android 系统 TTS、KeyStore、SAF、真实平台配置与页面交互仍需设备/用户现场验证；本轮未操作设备。
