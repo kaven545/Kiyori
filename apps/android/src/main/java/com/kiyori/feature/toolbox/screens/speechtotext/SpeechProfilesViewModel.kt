@@ -4,8 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
-import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
 import com.kiyori.runtime.api.speech.SpeechServiceFactory
+import com.kiyori.runtime.api.speech.OfficialSttPresets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -70,7 +70,7 @@ internal class SpeechProfilesViewModel(application: Application) : AndroidViewMo
     }
     fun create(name: String, type: SpeechServiceFactory.SpeechServiceType, onSaved: () -> Unit) = operation(onSaved) {
         val base = preferences.getCurrentSttProfile()
-        preferences.createSttProfile(name, base.copy(serviceType = type, httpConfig = SpeechServicesPreferences.SttHttpConfig("", "", "")))
+        preferences.createSttProfile(name, base.copy(serviceType = type, httpConfig = OfficialSttPresets.defaultConfig(type)))
     }
     fun delete(id: String) = operation { preferences.deleteSttProfile(id) }
     fun dismissError() { mutableState.update { if (it.snapshot == null) it else it.copy(error = null) } }

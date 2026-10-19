@@ -26,7 +26,40 @@
 HTTP 成功或任务建立均不表示识别完成。失败不自动重发、初始化新身份或切服务。
 取消是尽力停止本请求和释放本机资源，不能撤回已经发送的音频。
 
-## 证据与来源
+## 官方付费预设
+
+六家预设与自定义 OpenAI/Deepgram 共用同一 profile、工作台任务和显式保存流程。
+新增可选字段 `appId`、`accessKey`、`apiSecret` 缺省为空，旧配置可直接读取；
+Tencent 的 `apiKey` 对应 SecretKey、`accessKey` 对应 SecretID，讯飞使用独立 APISecret。
+切换引擎采用无凭据的默认配置，不携带原供应商密钥；不自动创建或选中付费配置。
+官方预设要求 HTTPS/WSS，拒绝协议路径不匹配和额外查询参数；支持用户主动改为对应服务的专属端点。
+
+| 预设 | 协议与鉴权 | 输入约束 |
+| --- | --- | --- |
+| 智谱 GLM-ASR | multipart，Bearer，`glm-asr-2512`，`stream=false` | 单段 ≤30 秒，发送 WAV |
+| 火山引擎豆包语音 | 官方 nostream WebSocket 二进制协议，X-Api-Key 与资源 ID，默认 `volc.seedasr.sauc.duration` | 本预设 ≤60 秒，PCM 按原时长上传，等待最终帧 |
+| 讯飞听写 | 官方 iat WebSocket，AppID/API Key/APISecret，HMAC-SHA256 | 单段 ≤60 秒，PCM 按原时长上传，等待 status=2；长静音提前结束明确失败 |
+| 阿里云百炼 | chat 音频 JSON，Bearer，`qwen3-asr-flash` | ≤5 分钟，Base64 编码后 ≤10 MB |
+| 腾讯云极速版 | 原始 WAV，AppID/SecretID/SecretKey，HMAC-SHA1 | 保留工作台 25 MiB PCM 上限；16k 引擎决定语种 |
+| 小米 MiMo | chat 音频 JSON，api-key，`mimo-v2.5-asr` | Base64 编码后 ≤10 MB，中英文 |
+
+仍同时受工作台的输入/解码上限约束。超限在上传前拒绝，不自动拆分、截断、上传对象存储、
+切换服务或重试。计费、地域、服务开通和账户额度由供应商控制台决定，不在本地硬编码价格。
+腾讯/讯飞签名依赖准确的设备时间；设置保存不代表账户、模型和额度验证成功。
+Chat 结果只有 finish_reason=stop 才交付，腾讯要求 code=0，WebSocket 必须收到完整结束标志。
+唤醒识别继续使用原本地引擎，新增在线服务不能触发后台音频外发。
+
+2026-10-19 核实的官方来源：
+
+- [智谱语音转文本](https://docs.bigmodel.cn/api-reference/模型-api/语音转文本)
+- [火山引擎流式识别协议](https://docs.volcengine.com/docs/DoubaoVoice/LargemodelstreamingautomaticspeechrecognitionAPI?lang=zh)
+- [讯飞听写 WebAPI](https://www.xfyun.cn/doc/asr/voicedictation/API.html)
+- [百炼 Qwen-ASR](https://help.aliyun.com/zh/model-studio/qwen-asr-api-reference)
+- [腾讯云录音文件识别极速版](https://cloud.tencent.com/document/product/1093/52097)
+- [小米 MiMo-ASR API](https://mimo.mi.com/docs/zh-CN/api/audio/Speech-Recognition)、
+  [音频编码限制](https://mimo.mi.com/docs/en-US/quick-start/usage-guide/audio/Speech-Recognition)
+
+## 证据边界
 
 协议参考 `kuxiaowo/wechat-asr-bridge` 的 `2b4657f`，保留 MIT 许可与版权。
 实施与验收记录见[专项](../../TODO/speech_transcription_rework/index.md)。

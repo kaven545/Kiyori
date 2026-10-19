@@ -18,6 +18,12 @@ object SpeechServiceFactory {
         OPENAI_STT,
         DEEPGRAM_STT,
         DOUBAO_WEB_STT,
+        ZHIPU_STT,
+        VOLCENGINE_STT,
+        XFYUN_STT,
+        ALIYUN_STT,
+        TENCENT_STT,
+        XIAOMI_STT,
     }
 
     /**
@@ -38,13 +44,8 @@ object SpeechServiceFactory {
     ): SpeechService {
         val profile = runBlocking { SpeechServiceProfilesPreferences(context).getCurrentSttProfile() }
         val selectedType = profile.serviceType
-        val effectiveType = when (selectedType) {
-            SpeechServiceType.OPENAI_STT,
-            SpeechServiceType.DEEPGRAM_STT,
-            SpeechServiceType.DOUBAO_WEB_STT,
-            -> SpeechServiceType.SHERPA_NCNN
-            else -> selectedType
-        }
+        // 唤醒仍只使用本地识别；扩展在线预设不能导致后台音频外发。
+        val effectiveType = if (selectedType == SpeechServiceType.SHERPA_NCNN) selectedType else SpeechServiceType.SHERPA_NCNN
         return createSpeechService(context, effectiveType, profile.httpConfig)
     }
 
@@ -66,6 +67,9 @@ object SpeechServiceFactory {
     ): SpeechService {
         return when (type) {
             SpeechServiceType.DOUBAO_WEB_STT -> DoubaoSpeechProvider(context.applicationContext)
+            SpeechServiceType.ZHIPU_STT, SpeechServiceType.VOLCENGINE_STT, SpeechServiceType.XFYUN_STT,
+            SpeechServiceType.ALIYUN_STT, SpeechServiceType.TENCENT_STT, SpeechServiceType.XIAOMI_STT ->
+                OfficialSpeechProvider(context.applicationContext, type, httpConfig)
             SpeechServiceType.SHERPA_NCNN -> acquireLocalSpeechService(context, type)
             SpeechServiceType.OPENAI_STT -> {
                 OpenAISttProvider(

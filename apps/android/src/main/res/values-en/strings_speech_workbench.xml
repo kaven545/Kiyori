@@ -63,4 +63,24 @@
     <string name="speech_stt_delete_active">Select another profile before deleting this one.</string>
     <string name="speech_stt_profile_required">Enter a profile name.</string>
     <string name="speech_stt_error_dismiss">Dismiss message</string>
+    <string name="speech_stt_zhipu">Zhipu GLM-ASR (official)</string>
+    <string name="speech_stt_volcengine">Volcengine Doubao Speech (official)</string>
+    <string name="speech_stt_xfyun">iFlytek Dictation (official)</string>
+    <string name="speech_stt_aliyun">Alibaba Cloud Qwen-ASR (official)</string>
+    <string name="speech_stt_tencent">Tencent Cloud Flash ASR (official)</string>
+    <string name="speech_stt_xiaomi">Xiaomi MiMo-ASR (official)</string>
+    <string name="speech_stt_zhipu_description">Audio goes directly to Zhipu. GLM-ASR requires an API key and accepts up to 30 seconds per request. Longer audio is rejected without automatic splitting.</string>
+    <string name="speech_stt_volcengine_description">Audio goes directly to the official Volcengine WebSocket. Requires a new-console API key and resource ID; defaults to Doubao streaming ASR 2.0 hourly billing. This preset accepts up to 60 seconds, uploaded at playback speed.</string>
+    <string name="speech_stt_xfyun_description">Audio goes directly to the official iFlytek WebSocket. Requires AppID, API Key and APISecret. Up to 60 seconds, uploaded at playback speed. Keep the device clock accurate.</string>
+    <string name="speech_stt_aliyun_description">Audio goes directly to Alibaba Cloud Model Studio. Defaults to Qwen3-ASR-Flash in Beijing; a workspace endpoint can be configured. The key must match the region. Up to 5 minutes and 10 MB after Base64 encoding.</string>
+    <string name="speech_stt_tencent_description">Audio goes directly to Tencent Cloud Flash ASR. Requires AppID, SecretID and SecretKey. The 16k engine determines the language. Keep the device clock accurate. The workbench limit of 25 MiB PCM still applies.</string>
+    <string name="speech_stt_xiaomi_description">Audio goes directly to Xiaomi MiMo. Requires mimo-v2.5-asr and an API key. Supports Chinese and English, up to 10 MB after Base64 encoding.</string>
+    <string name="speech_stt_official_docs">Official API documentation</string>
+    <string name="speech_stt_paid_notice">Enable the service and provide your own credentials. Billing and quota follow the provider console. Opening or saving settings sends no request.</string>
+    <string name="speech_stt_require_tls">Official services require a secure HTTPS / WSS endpoint.</string>
+    <string name="speech_stt_protocol_path">The endpoint path or query parameters do not match this protocol. Check the official documentation.</string>
+    <string name="speech_stt_missing_credentials">Complete the model / resource ID and all credentials required by this service.</string>
+    <string name="speech_stt_resource_id">Resource ID</string>
+    <string name="speech_stt_domain">Application domain</string>
+    <string name="speech_stt_engine_name">16k engine (sets language)</string>
 </resources>

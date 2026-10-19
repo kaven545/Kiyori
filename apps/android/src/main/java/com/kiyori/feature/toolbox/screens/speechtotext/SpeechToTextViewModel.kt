@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,9 @@ internal class SpeechToTextViewModel internal constructor(
                 currentCoroutineContext().ensureActive()
                 check(result.isNotBlank()) { "没有识别到文字，请检查音频内容" }
                 mutableState.update { it.copy(text = appendTranscription(it.text, result)) }
+            } catch (timeout: TimeoutCancellationException) {
+                // 服务内部阶段超时必须可见；它与用户主动取消使用相同的协程异常基类。
+                mutableState.update { it.copy(error = "语音服务响应超时，请检查网络或选择更短的音频") }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

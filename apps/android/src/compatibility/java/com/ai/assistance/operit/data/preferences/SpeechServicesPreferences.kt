@@ -65,6 +65,9 @@ class SpeechServicesPreferences(private val context: Context) {
         val endpointUrl: String,
         val apiKey: String,
         val modelName: String,
+        val appId: String = "",
+        val accessKey: String = "",
+        val apiSecret: String = "",
     )
 
     companion object {
@@ -289,10 +292,7 @@ class SpeechServicesPreferences(private val context: Context) {
                 SpeechServiceFactory.SpeechServiceType.SHERPA_NCNN,
                 SpeechServiceFactory.SpeechServiceType.DOUBAO_WEB_STT -> {
                 }
-                SpeechServiceFactory.SpeechServiceType.OPENAI_STT -> {
-                    httpConfig?.let { prefs[STT_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                SpeechServiceFactory.SpeechServiceType.DEEPGRAM_STT -> {
+                else -> {
                     httpConfig?.let { prefs[STT_HTTP_CONFIG] = serializerJson.encodeToString(it) }
                 }
             }

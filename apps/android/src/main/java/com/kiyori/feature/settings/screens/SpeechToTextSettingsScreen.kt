@@ -12,11 +12,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
@@ -27,12 +27,14 @@ import com.kiyori.feature.toolbox.screens.speechtotext.descriptionRes
 import com.kiyori.feature.toolbox.screens.speechtotext.titleRes
 import com.kiyori.feature.toolbox.screens.speechtotext.validateSpeechProfile
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.runtime.api.speech.OfficialSttPresets
 
 /** 与工具箱同一 profiles；编辑草稿显式保存，试用只打开工作台，不自动发送。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
     val model: SpeechProfilesViewModel = viewModel(key = "speech-profiles")
+    val uriHandler = LocalUriHandler.current
     val state by model.state.collectAsState()
     val currentScreen = LocalIsCurrentScreen.current
     val snapshot = state.snapshot
@@ -101,23 +103,46 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                         SpeechEnginePicker(edited.serviceType, !state.saving) { type ->
                             savedNotice = false
                             model.edit { if (it.serviceType == type) it else it.copy(serviceType = type,
-                                httpConfig = SpeechServicesPreferences.SttHttpConfig("", "", "")) }
+                                httpConfig = OfficialSttPresets.defaultConfig(type)) }
                         }
                         Text(stringResource(edited.serviceType.descriptionRes()), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (edited.serviceType == SpeechServiceType.OPENAI_STT || edited.serviceType == SpeechServiceType.DEEPGRAM_STT) {
+                        OfficialSttPresets.presets[edited.serviceType]?.let { preset ->
+                            TextButton(onClick = { uriHandler.openUri(preset.documentation) }) { Text(stringResource(R.string.speech_stt_official_docs)) }
+                            Text(stringResource(R.string.speech_stt_paid_notice), style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (OfficialSttPresets.needsConfiguration(edited.serviceType)) {
                             OutlinedTextField(edited.httpConfig.endpointUrl, { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(endpointUrl = value)) } },
                                 label = { Text(stringResource(R.string.speech_stt_endpoint)) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                                 enabled = !state.saving, shape = KiyoriUiShapes.field)
                             OutlinedTextField(edited.httpConfig.apiKey, { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(apiKey = value)) } },
-                                label = { Text("API Key") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.saving,
+                                label = { Text(if (edited.serviceType == SpeechServiceType.TENCENT_STT) "SecretKey" else "API Key") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.saving,
                                 visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = { IconButton(onClick = { revealKey = !revealKey }) {
                                     Icon(if (revealKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                         stringResource(if (revealKey) R.string.hide_api_key else R.string.show_api_key))
                                 } }, shape = KiyoriUiShapes.field)
+                            if (edited.serviceType == SpeechServiceType.XFYUN_STT || edited.serviceType == SpeechServiceType.TENCENT_STT) {
+                                OutlinedTextField(edited.httpConfig.appId, { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(appId = value)) } },
+                                    label = { Text("AppID") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    enabled = !state.saving, shape = KiyoriUiShapes.field)
+                                if (edited.serviceType == SpeechServiceType.TENCENT_STT) {
+                                    OutlinedTextField(edited.httpConfig.accessKey, { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(accessKey = value)) } },
+                                        label = { Text("SecretID") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.saving,
+                                        visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(), shape = KiyoriUiShapes.field)
+                                } else {
+                                    OutlinedTextField(edited.httpConfig.apiSecret, { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(apiSecret = value)) } },
+                                        label = { Text("APISecret") }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !state.saving,
+                                        visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(), shape = KiyoriUiShapes.field)
+                                }
+                            }
                             OutlinedTextField(edited.httpConfig.modelName, { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(modelName = value)) } },
-                                label = { Text(stringResource(R.string.speech_stt_model)) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text(stringResource(when (edited.serviceType) {
+                                    SpeechServiceType.VOLCENGINE_STT -> R.string.speech_stt_resource_id
+                                    SpeechServiceType.XFYUN_STT -> R.string.speech_stt_domain
+                                    SpeechServiceType.TENCENT_STT -> R.string.speech_stt_engine_name
+                                    else -> R.string.speech_stt_model
+                                })) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                                 enabled = !state.saving, shape = KiyoriUiShapes.field)
                         }
                         validation?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

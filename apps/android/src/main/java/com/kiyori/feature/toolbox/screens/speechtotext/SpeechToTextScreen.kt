@@ -142,7 +142,8 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                 Text(stringResource(it.serviceType.titleRes()), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(it.serviceType.descriptionRes()), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (it.serviceType == SpeechServiceType.OPENAI_STT || it.serviceType == SpeechServiceType.DEEPGRAM_STT) {
+                if (com.kiyori.runtime.api.speech.OfficialSttPresets.needsConfiguration(it.serviceType) &&
+                    it.serviceType != SpeechServiceType.TENCENT_STT) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.speech_stt_language), style = MaterialTheme.typography.labelMedium)
                         FilterChip(language == "zh", { language = "zh" }, label = { Text(stringResource(R.string.speech_stt_zh)) }, enabled = !state.busy)

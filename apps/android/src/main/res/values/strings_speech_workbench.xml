@@ -63,4 +63,24 @@
     <string name="speech_stt_delete_active">请先切换到其他配置，再删除此配置。</string>
     <string name="speech_stt_profile_required">配置名称不能为空。</string>
     <string name="speech_stt_error_dismiss">关闭提示</string>
+    <string name="speech_stt_zhipu">智谱 GLM-ASR（官方）</string>
+    <string name="speech_stt_volcengine">火山引擎豆包语音（官方）</string>
+    <string name="speech_stt_xfyun">讯飞语音听写（官方）</string>
+    <string name="speech_stt_aliyun">阿里云百炼 Qwen-ASR（官方）</string>
+    <string name="speech_stt_tencent">腾讯云极速识别（官方）</string>
+    <string name="speech_stt_xiaomi">小米 MiMo-ASR（官方）</string>
+    <string name="speech_stt_zhipu_description">音频直接发送至智谱开放平台。GLM-ASR 单段不超过 30 秒，需 API Key；超限不会自动拆分。</string>
+    <string name="speech_stt_volcengine_description">音频直接发送至火山引擎官方 WebSocket。使用新版 API Key 与资源 ID，默认豆包流式识别 2.0 小时版；本预设单段上限 60 秒，按原时长上传。</string>
+    <string name="speech_stt_xfyun_description">音频直接发送至讯飞官方 WebSocket。需 AppID、API Key 和 APISecret，单段不超过 60 秒，按原时长上传；设备时间须准确。</string>
+    <string name="speech_stt_aliyun_description">音频直接发送至阿里云百炼。默认北京地域 Qwen3-ASR-Flash；可改为业务空间专属域名，API Key 必须匹配地域。单段不超过 5 分钟且 Base64 编码后不超过 10 MB。</string>
+    <string name="speech_stt_tencent_description">音频直接发送至腾讯云录音文件识别极速版。需 AppID、SecretID、SecretKey；16k 引擎名称决定语种，设备时间须准确。仍受工作台 25 MiB PCM 上限约束。</string>
+    <string name="speech_stt_xiaomi_description">音频直接发送至小米 MiMo 开放平台。使用 mimo-v2.5-asr 与 API Key；Base64 编码后不超过 10 MB，支持中英文。</string>
+    <string name="speech_stt_official_docs">查看官方接入文档</string>
+    <string name="speech_stt_paid_notice">需要自行开通服务并配置个人凭据，费用与可用额度以服务商控制台为准。打开或保存配置不会发起请求。</string>
+    <string name="speech_stt_require_tls">官方服务需要 HTTPS / WSS 安全端点。</string>
+    <string name="speech_stt_protocol_path">端点路径与所选协议不匹配，或含额外查询参数。请参考官方文档。</string>
+    <string name="speech_stt_missing_credentials">请补全此服务的模型／资源 ID 及全部鉴权字段。</string>
+    <string name="speech_stt_resource_id">资源 ID</string>
+    <string name="speech_stt_domain">应用领域</string>
+    <string name="speech_stt_engine_name">16k 引擎名称（决定语种）</string>
 </resources>

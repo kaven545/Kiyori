@@ -115,4 +115,16 @@ class SpeechToTextViewModelTest {
         assertEquals(1, releases)
         assertTrue(root.listFiles()!!.isEmpty())
     }
+
+    @Test fun providerTimeoutIsVisibleAndPreservesDocument() = runTest(dispatcher) {
+        val model = model { withTimeout(100) { awaitCancellation() } }
+        model.editText("原文")
+        model.start(profile, "zh", uri)
+        advanceUntilIdle()
+        assertEquals("原文", model.state.value.text)
+        assertTrue(model.state.value.error.orEmpty().contains("超时"))
+        assertFalse(model.state.value.busy)
+        assertEquals(1, releases)
+        assertTrue(root.listFiles()!!.isEmpty())
+    }
 }

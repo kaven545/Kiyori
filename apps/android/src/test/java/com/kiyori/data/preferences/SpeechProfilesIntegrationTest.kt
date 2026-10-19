@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.runtime.api.speech.OfficialSttPresets
+import kotlinx.serialization.json.Json
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.runBlocking
@@ -76,5 +78,26 @@ class SpeechProfilesIntegrationTest {
         assertEquals(saved, first.getCurrentSttProfile())
         assertTrue(runCatching { first.deleteSttProfile(saved.id) }.isFailure)
         assertEquals(saved, second.sttProfilesSnapshotFlow.first().current)
+    }
+
+    @Test fun officialCredentialsRoundTripThroughSameOwnerWithoutChangingOtherProfiles() = runBlocking {
+        val (settings, workbench, _) = fixture()
+        val local = settings.getCurrentSttProfile()
+        val config = OfficialSttPresets.defaultConfig(SpeechServiceType.TENCENT_STT)
+            .copy(apiKey = "fixture-secret", accessKey = "fixture-id", appId = "123")
+        val official = settings.createSttProfile("腾讯云", local.copy(serviceType = SpeechServiceType.TENCENT_STT, httpConfig = config))
+        assertEquals(config, workbench.getCurrentSttProfile().httpConfig)
+        settings.syncTtsFromLegacyPreferences()
+        assertEquals(official, workbench.getCurrentSttProfile())
+        workbench.selectSttProfile(local.id)
+        assertEquals(local, settings.getCurrentSttProfile())
+        assertEquals(config, settings.sttProfilesSnapshotFlow.first().profiles.first { it.id == official.id }.httpConfig)
+    }
+
+    @Test fun legacyHttpConfigurationDecodesWithEmptyAdditionalCredentials() {
+        val old = Json.decodeFromString<SpeechServicesPreferences.SttHttpConfig>(
+            """{"endpointUrl":"https://example.com/audio/transcriptions","apiKey":"fixture","modelName":"whisper-1"}""")
+        assertEquals("", old.appId); assertEquals("", old.accessKey); assertEquals("", old.apiSecret)
+        assertEquals("fixture", old.apiKey)
     }
 }
