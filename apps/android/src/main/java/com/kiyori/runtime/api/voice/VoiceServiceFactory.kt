@@ -30,6 +30,12 @@ object VoiceServiceFactory {
         OPENAI_TTS,
         /** 基于 VITS/Piper ONNX Runtime 推理形态的本地 TTS 服务 */
         VITS_TTS,
+        ZHIPU_TTS,
+        ALIYUN_TTS,
+        VOLCENGINE_TTS,
+        XFYUN_TTS,
+        XFYUN_WEB_TTS,
+        DOUBAO_WEB_TTS,
     }
 
     /**
@@ -46,6 +52,7 @@ object VoiceServiceFactory {
 
     private fun createVoiceService(context: Context, profile: ServiceConfiguration): VoiceService {
         return when (profile.serviceType) {
+            VoiceServiceType.DOUBAO_WEB_TTS -> DoubaoWebVoiceProvider(context, profile.httpConfig)
             VoiceServiceType.SIMPLE_TTS -> {
                 SimpleVoiceProvider(
                     context = context,
@@ -68,13 +75,11 @@ object VoiceServiceFactory {
                 )
             }
             VoiceServiceType.SILICONFLOW_TTS -> {
-                SiliconFlowVoiceProvider(
-                    context = context,
-                    apiKey = profile.httpConfig.apiKey,
-                    initialVoiceId = profile.httpConfig.voiceId,
-                    initialModelName = profile.httpConfig.modelName
-                )
+                OfficialVoiceProvider(context, profile.serviceType, profile.httpConfig)
             }
+            VoiceServiceType.ZHIPU_TTS, VoiceServiceType.ALIYUN_TTS,
+            VoiceServiceType.VOLCENGINE_TTS, VoiceServiceType.XFYUN_TTS, VoiceServiceType.XFYUN_WEB_TTS ->
+                OfficialVoiceProvider(context, profile.serviceType, profile.httpConfig)
             VoiceServiceType.MINIMAX_TTS -> {
                 MiniMaxVoiceProvider(
                     context = context,
@@ -94,13 +99,7 @@ object VoiceServiceFactory {
                 )
             }
             VoiceServiceType.OPENAI_TTS -> {
-                OpenAIVoiceProvider(
-                    context = context,
-                    endpointUrl = profile.httpConfig.urlTemplate,
-                    apiKey = profile.httpConfig.apiKey,
-                    model = profile.httpConfig.modelName,
-                    initialVoiceId = profile.httpConfig.voiceId
-                )
+                OfficialVoiceProvider(context, profile.serviceType, profile.httpConfig)
             }
             VoiceServiceType.VITS_TTS -> {
                 VitsVoiceProvider(
@@ -110,6 +109,11 @@ object VoiceServiceFactory {
             }
         }
     }
+
+    /** 草稿测试及工作台固定配置，不借用或释放 AI 对话持有的单例。 */
+    fun createVoiceService(context: Context, profile: SpeechServiceProfilesPreferences.TtsProfile): VoiceService =
+        createVoiceService(context.applicationContext,
+            ServiceConfiguration(profile.id, profile.serviceType, profile.httpConfig, profile.vitsConfig))
 
     private data class ServiceConfiguration(
         val profileId: String,

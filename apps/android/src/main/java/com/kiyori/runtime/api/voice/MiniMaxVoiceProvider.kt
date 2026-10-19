@@ -39,6 +39,10 @@ class MiniMaxVoiceProvider(
     }
 
     private val delegate = HttpVoiceProvider(context)
+    override suspend fun synthesizeToFile(text: String, output: java.io.File, rate: Float, pitch: Float) {
+        initialize()
+        delegate.synthesizeConfigured(text, output, rate, pitch, mapOf("voice_id" to selectedVoiceId))
+    }
     private var selectedVoiceId: String = config.voiceId.ifBlank { DEFAULT_VOICE_ID }
 
     override val isInitialized: Boolean

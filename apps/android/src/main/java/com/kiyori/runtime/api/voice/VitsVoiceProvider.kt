@@ -29,6 +29,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -338,6 +339,13 @@ class VitsVoiceProvider(
         )
         speakQueue.send(request)
         completion
+    }
+
+    override suspend fun synthesizeToFile(text: String, output: File, rate: Float, pitch: Float) = withContext(Dispatchers.IO) {
+        val request = SpeakRequest(text, rate, pitch, emptyMap(), stopGeneration.get(), CompletableDeferred())
+        val prepared = checkNotNull(prepareSpeech(request)) { "本地合成已取消或引擎不可用" }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        TtsAudioFiles.writeWav(output, prepared.pcm, prepared.sampleRate)
     }
 
     private suspend fun prepareSpeech(request: SpeakRequest): PreparedSpeech? {

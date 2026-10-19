@@ -215,7 +215,7 @@ status: in_progress
 | [SqlViewerScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/sqlviewer/SqlViewerScreen.kt) | `SqlViewerScreen` | 0 | 分页/状态首轮本地通过；表格无障碍等剩余反审 |
 | [SqlViewerToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/sqlviewer/SqlViewerToolScreen.kt) | `SqlViewerToolScreen` | 0 | 待查 |
 | [StreamMarkdownDemo.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/StreamMarkdownDemo.kt) | `StreamMarkdownDemoScreen`、`ControlPanel` | 0 | 待查 |
-| [TextToSpeechScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/texttospeech/TextToSpeechScreen.kt) | `TextToSpeechScreen` | 1 | 待查 |
+| [TtsWorkbenchScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/texttospeech/TtsWorkbenchScreen.kt) | `TtsWorkbenchScreen` | 0 | 2026-10-20 由 TTS 专项重做，现场 UI 待验 |
 | [TextToSpeechToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/texttospeech/TextToSpeechToolScreen.kt) | `TextToSpeechToolScreen` | 0 | 待查 |
 | [ToolboxScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ToolboxScreen.kt) | `ToolboxScreen`、`FileManagerToolScreen`、`TerminalToolScreen`、`TerminalAutoConfigToolScreen`、`AppPermissionsToolScreen`、`UIDebuggerToolScreen`、`FFmpegToolboxToolScreen`、`ShellExecutorToolScreen`、`LogcatToolScreen`、`ToolTesterToolScreen`、`DefaultAssistantGuideToolScreen` | 0 | 入口卡片已审并构建；包装子页继续 |
 | [ToolTesterScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt) | `ToolTesterScreen`、`ToolDetailsSheet` | 0 | 待查 |

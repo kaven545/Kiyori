@@ -30,6 +30,30 @@ class SimpleVoiceProvider(
     initialLocaleTag: String = "",
     initialVoiceId: String = ""
 ) : VoiceService {
+    private val exports = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<Boolean>>()
+
+    override suspend fun synthesizeToFile(text: String, output: java.io.File, rate: Float, pitch: Float) {
+        check(initialize()) { "系统 TTS 初始化失败，请安装或启用系统语音引擎" }
+        require(text.length <= TextToSpeech.getMaxSpeechInputLength()) { "文本超过系统 TTS 单段上限" }
+        val id = "export-${UUID.randomUUID()}"
+        val result = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        exports[id] = result
+        try {
+            kotlinx.coroutines.withTimeout(90_000) {
+                withContext(Dispatchers.Main.immediate) {
+                    val engine = checkNotNull(tts)
+                    ensureVoiceAndLocaleReady(engine)
+                    check(engine.setSpeechRate(rate) == TextToSpeech.SUCCESS && engine.setPitch(pitch) == TextToSpeech.SUCCESS) { "系统 TTS 不支持当前参数" }
+                    check(engine.synthesizeToFile(text, null, output, id) == TextToSpeech.SUCCESS) { "系统 TTS 拒绝生成音频文件" }
+                }
+                check(result.await()) { "系统 TTS 合成失败，请检查音色与语言数据" }
+                check(output.length() > 0) { "系统 TTS 没有生成音频" }
+            }
+        } catch (failure: Throwable) {
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) { tts?.stop() }
+            output.delete(); throw failure
+        } finally { exports.remove(id) }
+    }
     companion object {
         private const val TAG = "SimpleVoiceProvider"
     }
@@ -145,7 +169,7 @@ class SimpleVoiceProvider(
 
     /** 初始化TTS引擎 */
     override suspend fun initialize(): Boolean =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Main.immediate) {
             return@withContext suspendCancellableCoroutine { continuation ->
                 if (_isInitialized.value && tts != null) {
                     continuation.resume(true)
@@ -154,6 +178,7 @@ class SimpleVoiceProvider(
 
                 tts =
                     TextToSpeech(context) { status ->
+                        if (!continuation.isActive) return@TextToSpeech
                         if (status == TextToSpeech.SUCCESS) {
                             tts?.setSpeechRate(currentRate)
                             tts?.setPitch(currentPitch)
@@ -165,6 +190,7 @@ class SimpleVoiceProvider(
                             tts?.setOnUtteranceProgressListener(
                                 object : UtteranceProgressListener() {
                                     override fun onStart(utteranceId: String) {
+                                        if (exports.containsKey(utteranceId)) return
                                         synchronized(queueLock) {
                                             val entry =
                                                 queuedUtterances.firstOrNull {
@@ -189,6 +215,7 @@ class SimpleVoiceProvider(
                                     }
 
                                     override fun onDone(utteranceId: String) {
+                                        if (exports[utteranceId]?.complete(true) == true) return
                                         synchronized(queueLock) {
                                             val removed =
                                                 removeQueuedUtteranceLocked(utteranceId)
@@ -207,6 +234,7 @@ class SimpleVoiceProvider(
 
                                     @Deprecated("Deprecated in Java")
                                     override fun onError(utteranceId: String) {
+                                        if (exports[utteranceId]?.complete(false) == true) return
                                         synchronized(queueLock) {
                                             playbackFailures++
                                             removeQueuedUtteranceLocked(utteranceId)
@@ -227,6 +255,7 @@ class SimpleVoiceProvider(
                                         utteranceId: String,
                                         errorCode: Int
                                     ) {
+                                        if (exports[utteranceId]?.complete(false) == true) return
                                         super.onError(utteranceId, errorCode)
                                         synchronized(queueLock) {
                                             playbackFailures++
@@ -574,6 +603,8 @@ class SimpleVoiceProvider(
     /** 释放TTS引擎资源 */
     override fun shutdown() {
         AppLogger.d(TAG, "shutdown request initialized=$isInitialized speaking=$isSpeaking")
+        exports.values.forEach { it.complete(false) }
+        exports.clear()
         tts?.let {
             try {
                 it.stop()
@@ -684,6 +715,7 @@ class SimpleVoiceProvider(
                     return
                 }
             }
+            throw TtsException("所选系统音色不可用，请重新获取音色或清空音色 ID 使用系统默认值")
         }
 
         val requestedTag = currentLocaleTag.ifBlank { Locale.getDefault().toLanguageTag() }

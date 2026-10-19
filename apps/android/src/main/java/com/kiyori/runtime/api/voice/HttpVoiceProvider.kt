@@ -21,6 +21,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,6 +62,20 @@ internal fun formatHttpTtsRate(
 open class HttpVoiceProvider(
     private val context: Context
 ) : VoiceService, QueuedSpeechService {
+    override suspend fun synthesizeToFile(text: String, output: File, rate: Float, pitch: Float) {
+        synthesizeConfigured(text, output, rate, pitch, emptyMap())
+    }
+
+    internal suspend fun synthesizeConfigured(text: String, output: File, rate: Float, pitch: Float, extraParams: Map<String, String>) {
+        check(initialize()) { "语音引擎初始化失败" }
+        val audio = checkNotNull(fetchAudioFromServer(text, rate, pitch, currentVoiceId, extraParams)) {
+            "服务没有返回音频"
+        }
+        try {
+            check(audio.file.length() in 1..32L * 1024 * 1024) { "音频为空或超过单段 32 MiB 上限" }
+            withContext(Dispatchers.IO) { audio.file.copyTo(output, overwrite = true) }
+        } finally { audio.close(); audio.file.delete() }
+    }
 
     private var httpConfig: SpeechServicesPreferences.TtsHttpConfig = SpeechServicesPreferences.DEFAULT_HTTP_TTS_PRESET
 
@@ -71,6 +87,7 @@ open class HttpVoiceProvider(
     // OkHttpClient实例
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .retryOnConnectionFailure(false)
             .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_SERVICES)
             .connectTimeout(DEFAULT_TIMEOUT.toLong(), TimeUnit.SECONDS)
             .readTimeout(DEFAULT_TIMEOUT.toLong(), TimeUnit.SECONDS)
@@ -137,7 +154,7 @@ open class HttpVoiceProvider(
         this._isInitialized.value = false // 强制重新初始化
         AppLogger.d(
             TAG,
-            "setConfiguration method=${config.httpMethod} url=${config.urlTemplate} voice=${config.voiceId} model=${config.modelName} pipelineSteps=${config.responsePipeline.size}"
+            "setConfiguration method=${config.httpMethod} voiceChars=${config.voiceId.length} pipelineSteps=${config.responsePipeline.size}"
         )
     }
 
@@ -382,7 +399,7 @@ open class HttpVoiceProvider(
                 val baseUrl = httpConfig.urlTemplate
                 val httpUrl = baseUrl.toHttpUrlOrNull()
                 if (httpUrl == null) {
-                    AppLogger.e(TAG, "Base URL is invalid: $baseUrl")
+                    AppLogger.e(TAG, "HTTP TTS base URL is invalid")
                     return@withContext null
                 }
 
@@ -419,7 +436,7 @@ open class HttpVoiceProvider(
 
                 val httpUrl = finalUrl.toHttpUrlOrNull()
                 if (httpUrl == null) {
-                    AppLogger.e(TAG, "Constructed URL is invalid: $finalUrl")
+                    AppLogger.e(TAG, "HTTP TTS constructed URL is invalid")
                     return@withContext null
                 }
 
@@ -626,22 +643,39 @@ open class HttpVoiceProvider(
                 ?: throw TtsException("$requestLabel returned an empty response body")
 
             if (!safeResponse.isSuccessful) {
-                val errorBody = responseBody.string()
-                AppLogger.e(TAG, "$requestLabel failed. Code: ${safeResponse.code}, Body: $errorBody")
                 throw TtsException(
                     message = "$requestLabel failed with code ${safeResponse.code}",
                     httpStatusCode = safeResponse.code,
-                    errorBody = errorBody
                 )
             }
 
             val mediaType = responseBody.contentType()
             return@withContext BinaryPayload(
-                bytes = responseBody.bytes(),
+                bytes = readBoundedTtsBody(responseBody),
                 contentType = mediaType?.toString(),
                 charset = mediaType?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
             )
         }
+    }
+
+    private suspend fun readBoundedTtsBody(body: okhttp3.ResponseBody): ByteArray = kotlinx.coroutines.coroutineScope {
+        val output = java.io.ByteArrayOutputStream()
+        // 响应头返回后 continuation 已结束；另行关闭 body 才能中断阻塞中的读取。
+        val cancellation = launch(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try { kotlinx.coroutines.awaitCancellation() } finally { body.close() }
+        }
+        try { body.byteStream().use { input ->
+            val bytes = ByteArray(8192)
+            while (true) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val count = input.read(bytes)
+                if (count < 0) break
+                check(output.size() + count <= 32 * 1024 * 1024) { "单段语音响应超过 32 MiB 上限" }
+                output.write(bytes, 0, count)
+            }
+        }
+        output.toByteArray()
+        } finally { cancellation.cancel() }
     }
 
     private suspend fun resolvePipelineAudio(

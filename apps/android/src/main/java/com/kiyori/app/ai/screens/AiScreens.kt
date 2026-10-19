@@ -1693,7 +1693,8 @@ sealed class Screen(
 
     // 在MarkdownDemo对象后添加TextToSpeech对象
     data object TextToSpeech :
-            Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_text_to_speech) {
+            Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_text_to_speech,
+                usesEmbeddedSettingsTopBar = true, participatesInCrossfadeTransition = false) {
         @Composable
         override fun Content(
                 navController: NavController,
@@ -1704,7 +1705,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            TextToSpeechToolScreen(navController = navController)
+            TextToSpeechToolScreen(onSettings = { navigateTo(TextToSpeechSettings) }, onBack = onGoBack)
         }
     }
 

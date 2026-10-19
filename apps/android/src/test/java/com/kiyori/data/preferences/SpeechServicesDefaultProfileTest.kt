@@ -31,29 +31,19 @@ class SpeechServicesDefaultProfileTest {
         assertEquals(config, migrated.httpConfig)
     }
     @Test
-    fun `next preset carries the verified request contract`() {
-        val config = SpeechServicesPreferences.DEFAULT_NEXT_TTS_PRESET
-
-        assertEquals("GET", config.httpMethod)
-        assertEquals("audio/mpeg", config.contentType)
-        assertEquals("zh-CN-XiaoxiaoNeural", config.voiceId)
-        assertEquals(
-            SpeechServicesPreferences.HttpTtsRateParameterMode.OFFSET_PERCENT,
-            config.rateParameterMode,
-        )
-        assertTrue(config.urlTemplate.contains("t={text}"))
-        assertTrue(config.urlTemplate.contains("v={voice}"))
-        assertTrue(config.urlTemplate.contains("r={rate}"))
-        assertFalse(config.urlTemplate.contains("api_key={apiKey}"))
-    }
-
-    @Test
-    fun `new install chooses next while legacy settings choose migrated profile`() {
+    fun `new install chooses default system TTS while every legacy selection survives`() {
         val legacy = sampleProfile("legacy")
-        val next = sampleProfile(SpeechServicesPreferences.DEFAULT_NEXT_TTS_PROFILE_ID)
-
-        assertEquals(next, SpeechServiceProfilesPreferences.chooseInitialTtsProfile(false, legacy, next))
-        assertEquals(legacy, SpeechServiceProfilesPreferences.chooseInitialTtsProfile(true, legacy, next))
+        val fresh = sampleProfile("default-tts-profile").copy(
+            name = "默认配置", serviceType = VoiceServiceFactory.VoiceServiceType.SIMPLE_TTS,
+            httpConfig = SpeechServicesPreferences.DEFAULT_HTTP_TTS_PRESET,
+        )
+        assertEquals(fresh, SpeechServiceProfilesPreferences.chooseInitialTtsProfile(false, legacy, fresh))
+        assertEquals("默认配置", fresh.name)
+        assertEquals(VoiceServiceFactory.VoiceServiceType.SIMPLE_TTS, fresh.serviceType)
+        VoiceServiceFactory.VoiceServiceType.entries.forEach { type ->
+            val existing = legacy.copy(serviceType = type)
+            assertEquals(existing, SpeechServiceProfilesPreferences.chooseInitialTtsProfile(true, existing, fresh))
+        }
     }
 
     private fun sampleProfile(id: String): SpeechServiceProfilesPreferences.TtsProfile =
@@ -61,7 +51,7 @@ class SpeechServicesDefaultProfileTest {
             id = id,
             name = id,
             serviceType = VoiceServiceFactory.VoiceServiceType.HTTP_TTS,
-            httpConfig = SpeechServicesPreferences.DEFAULT_NEXT_TTS_PRESET,
+            httpConfig = SpeechServicesPreferences.DEFAULT_HTTP_TTS_PRESET,
             vitsConfig = SpeechServicesPreferences.DEFAULT_VITS_TTS_PACKAGE_CONFIG,
             cleanerRegexs = emptyList(),
             speechRate = 1.0f,

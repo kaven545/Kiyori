@@ -401,6 +401,9 @@ internal fun KiyoriAccountConnectionsSettingsPage(
         item(key = "bilibili_account") {
             KiyoriBilibiliAccountSection()
         }
+        item(key = "doubao_account") {
+            KiyoriDoubaoAccountSection()
+        }
         item(key = "bangumi_account") {
             KiyoriBangumiAccountSection()
         }

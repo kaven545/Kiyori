@@ -21,6 +21,20 @@ import org.mockito.kotlin.*
 
 /** 使用真实 DataStore edit/序列化逻辑和同一个内存存储；不把 Windows 文件重命名当 Android 存储证据。 */
 class SpeechProfilesIntegrationTest {
+    @Test fun ttsSnapshotAndCasProtectSharedProfileWithoutChangingStt() = runBlocking {
+        val (settings, workbench, _) = fixture()
+        val stt = settings.getCurrentSttProfile()
+        val original = settings.getCurrentTtsProfile()
+        val configured = original.copy(name = "讯飞", serviceType = VoiceServiceType.XFYUN_TTS,
+            httpConfig = original.httpConfig.copy(appId = "fixture-id", apiKey = "fixture-key", apiSecret = "fixture-secret", resourceId = "fixture-resource"))
+        val saved = settings.updateTtsProfile(configured, expectedProfile = original)
+        assertEquals(saved, workbench.ttsProfilesSnapshotFlow.first().current)
+        assertEquals(configured.httpConfig, workbench.getCurrentTtsProfile().httpConfig)
+        assertTrue(runCatching { workbench.updateTtsProfile(original.copy(name = "stale"), expectedProfile = original) }.isFailure)
+        assertEquals(saved, workbench.getCurrentTtsProfile())
+        assertEquals(stt, settings.getCurrentSttProfile())
+        assertTrue(runCatching { settings.deleteTtsProfile(saved.id) }.isFailure)
+    }
     private class MemoryStore(initial: Preferences) : DataStore<Preferences> {
         private val state = MutableStateFlow(initial)
         private val mutex = Mutex()

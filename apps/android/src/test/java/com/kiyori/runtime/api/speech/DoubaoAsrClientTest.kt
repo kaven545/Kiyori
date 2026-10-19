@@ -25,10 +25,11 @@ import org.junit.Test
 class DoubaoAsrClientTest {
     private val homepage = "window._ROUTER_DATA={\"loaderData\":{\"chat_layout\":{\"chat_layout\":{\"launchCore\":{\"web_id\":\"12345\"},\"pc_version\":\"1\",\"aid\":\"123\"}}}};"
 
-    private suspend fun fixture(mode: String, onAudio: () -> Unit = {}, block: suspend (DoubaoAsrClient, File, MockWebServer, CountDownLatch) -> Unit) {
+    private suspend fun fixture(mode: String, onAudio: () -> Unit = {}, cookie: String? = null, block: suspend (DoubaoAsrClient, File, MockWebServer, CountDownLatch) -> Unit) {
         MockWebServer().use { server ->
             val ended = CountDownLatch(1)
-            server.enqueue(MockResponse().setBody(homepage).addHeader("Set-Cookie", "private-fixture=discard"))
+            val page = if (cookie == null) homepage else homepage.replace("\"launchCore\"", "\"accountInfo\":{\"data\":{\"user_id\":\"123\",\"is_visitor_account\":false}},\"launchCore\"")
+            server.enqueue(MockResponse().setBody(page).addHeader("Set-Cookie", "private-fixture=discard"))
             server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
                 private fun reply(socket: WebSocket, event: String, payload: JSONObject? = null, code: Int = 20_000_000) {
                     val body = JSONObject().put("event", event).put("task_id", "fixture-task").put("status_code", code)
@@ -88,13 +89,26 @@ class DoubaoAsrClientTest {
             val pcm = File.createTempFile("speech-fixture", ".pcm")
             pcm.writeBytes(ByteArray(3200))
             try {
-                block(DoubaoAsrClient(client, server.url("/chat").toString(), server.url("/voice").toString(), 500), pcm, server, ended)
+                block(DoubaoAsrClient(client, server.url("/chat").toString(), server.url("/voice").toString(), 500, cookieProvider = { cookie }), pcm, server, ended)
             } finally {
                 pcm.delete()
                 client.dispatcher.executorService.shutdownNow()
                 client.connectionPool.evictAll()
             }
         }
+    }
+
+    @Test fun sharedAccountCookieIsFrozenForHomepageAndAudioSession() = runBlocking {
+        fixture("success", cookie = "sessionid=fixture-private") { client, file, server, _ ->
+            assertEquals("完整文字", client.transcribe(file) {})
+            assertEquals("sessionid=fixture-private", server.takeRequest().getHeader("Cookie"))
+            assertEquals("sessionid=fixture-private", server.takeRequest().getHeader("Cookie"))
+            assertEquals(2, server.requestCount)
+        }
+    }
+    @Test fun expiredAccountCannotSilentlyBecomeVisitor() {
+        assertTrue(runCatching { DoubaoAsrClient.guestParameters(homepage, requireAccount = true) }.isFailure)
+        assertEquals("12345", DoubaoAsrClient.guestParameters(homepage)["device_id"])
     }
 
     @Test fun binaryEnvelopeProducesFinalText() = runBlocking {

@@ -51,6 +51,9 @@ class SpeechServicesPreferences(private val context: Context) {
         val modelName: String = "", // TTS模型名称（用于SiliconFlow等）
         val responsePipeline: List<HttpTtsResponsePipelineStep> = emptyList(),
         val rateParameterMode: HttpTtsRateParameterMode = HttpTtsRateParameterMode.DIRECT,
+        val appId: String = "",
+        val apiSecret: String = "",
+        val resourceId: String = "",
     )
 
     @Serializable
@@ -103,26 +106,6 @@ class SpeechServicesPreferences(private val context: Context) {
             modelName = "",
             responsePipeline = emptyList()
         )
-
-        /**
-         * Built-in remote Chinese voice used only when the profile store is first created.
-         * The endpoint and response were verified against the fixed Next request contract.
-         */
-        val DEFAULT_NEXT_TTS_PRESET = TtsHttpConfig(
-            urlTemplate = "http://5.45.99.149:8075/tts?t={text}&v={voice}&r={rate}&p=0.0&s=&api_key=",
-            apiKey = "",
-            headers = emptyMap(),
-            httpMethod = "GET",
-            requestBody = "",
-            contentType = "audio/mpeg",
-            localeTag = "zh-CN",
-            voiceId = "zh-CN-XiaoxiaoNeural",
-            modelName = "",
-            responsePipeline = emptyList(),
-            rateParameterMode = HttpTtsRateParameterMode.OFFSET_PERCENT,
-        )
-
-        const val DEFAULT_NEXT_TTS_PROFILE_ID = "builtin-next-tts"
 
         val DEFAULT_VITS_TTS_PACKAGE_CONFIG = VitsTtsPackageConfig()
 
@@ -269,6 +252,14 @@ class SpeechServicesPreferences(private val context: Context) {
                     httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
                 }
                 VoiceServiceFactory.VoiceServiceType.OPENAI_TTS -> {
+                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
+                }
+                VoiceServiceFactory.VoiceServiceType.ZHIPU_TTS,
+                VoiceServiceFactory.VoiceServiceType.ALIYUN_TTS,
+                VoiceServiceFactory.VoiceServiceType.VOLCENGINE_TTS,
+                VoiceServiceFactory.VoiceServiceType.XFYUN_TTS,
+                VoiceServiceFactory.VoiceServiceType.XFYUN_WEB_TTS,
+                VoiceServiceFactory.VoiceServiceType.DOUBAO_WEB_TTS -> {
                     httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
                 }
                 VoiceServiceFactory.VoiceServiceType.VITS_TTS -> {

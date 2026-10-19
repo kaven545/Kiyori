@@ -169,6 +169,15 @@ class OpenAIRealtimeVoiceProvider(
         }
     }
 
+    override suspend fun synthesizeToFile(text: String, output: File, rate: Float, pitch: Float) = withContext(Dispatchers.IO) {
+        playbackMutex.withLock {
+            check(initialize()) { "Realtime 初始化失败" }
+            val pcm = requestAudio(text, model, voiceId, rate.coerceIn(0.25f, 1.5f))
+            check(pcm.isNotEmpty()) { "Realtime 没有返回音频" }
+            output.writeBytes(wrapPcm16AsWav(pcm))
+        }
+    }
+
     private suspend fun requestAudio(
         text: String,
         requestModel: String,
@@ -202,6 +211,10 @@ class OpenAIRealtimeVoiceProvider(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (deferred.isCompleted) return
+                if (text.length > 64 * 1024 * 1024) {
+                    failResponse(deferred, "Realtime 音频帧超过上限"); webSocket.cancel(); return
+                }
                 val json = runCatching { JSONObject(text) }.getOrNull() ?: return
                 val type = json.optString("type")
 
@@ -218,9 +231,9 @@ class OpenAIRealtimeVoiceProvider(
                         val delta = json.optString("delta")
                         if (delta.isNotBlank()) {
                             runCatching {
-                                Base64.decode(delta, Base64.DEFAULT)
-                            }.onSuccess { chunk ->
+                                val chunk = Base64.decode(delta, Base64.DEFAULT)
                                 synchronized(audioBuffer) {
+                                    check(audioBuffer.size() + chunk.size <= 32 * 1024 * 1024) { "Realtime 单段音频超过 32 MiB 上限" }
                                     audioBuffer.write(chunk)
                                 }
                             }.onFailure {
@@ -239,7 +252,7 @@ class OpenAIRealtimeVoiceProvider(
                     "response.done" -> {
                         val responseJson = json.optJSONObject("response")
                         val status = responseJson?.optString("status").orEmpty()
-                        if (status.equals("failed", ignoreCase = true)) {
+                        if (!status.equals("completed", ignoreCase = true)) {
                             val details = responseJson?.optJSONObject("status_details")
                             val errorMessage = details?.optString("error").orEmpty()
                                 .ifBlank { context.getString(R.string.openai_realtime_tts_error_request_failed) }
@@ -267,12 +280,7 @@ class OpenAIRealtimeVoiceProvider(
                     return
                 }
 
-                val errorMessage =
-                    runCatching {
-                        response?.body?.string()
-                    }.getOrNull().orEmpty().ifBlank {
-                        t.message ?: context.getString(R.string.openai_realtime_tts_error_request_failed)
-                    }
+                val errorMessage = context.getString(R.string.openai_realtime_tts_error_request_failed)
 
                 deferred.completeExceptionally(
                     TtsException(
@@ -294,8 +302,12 @@ class OpenAIRealtimeVoiceProvider(
                 }
 
                 if (!deferred.isCompleted) {
-                    completeAudioResponse(deferred, audioBuffer)
+                    failResponse(deferred, "Realtime 音频流提前关闭，未发布半成品")
                 }
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                if (!deferred.isCompleted) failResponse(deferred, "Realtime 音频流提前关闭，未发布半成品")
+                webSocket.close(code, null)
             }
         }
 
@@ -310,8 +322,9 @@ class OpenAIRealtimeVoiceProvider(
         }
 
         try {
-            deferred.await()
+            kotlinx.coroutines.withTimeout(90_000) { deferred.await() }
         } finally {
+            webSocket.cancel()
             synchronized(stateLock) {
                 if (currentWebSocket === webSocket) {
                     currentWebSocket = null

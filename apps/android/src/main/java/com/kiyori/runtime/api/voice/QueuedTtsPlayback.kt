@@ -30,8 +30,8 @@ internal class QueuedTtsPlayback(
         val generation: Long, val completion: CompletableDeferred<Boolean>,
         val skipSilence: Boolean = false, val streaming: Boolean = false, val onStarted: (() -> Unit)? = null,
     )
-    data class Audio(val file: File, val stream: TtsStreamingAudio? = null) {
-        fun close() { stream?.close() }
+    data class Audio(val file: File, val stream: TtsStreamingAudio? = null, val onClose: () -> Unit = {}) {
+        fun close() { try { stream?.close() } finally { onClose() } }
     }
     private data class Prepared(val request: Request, val audio: Audio)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

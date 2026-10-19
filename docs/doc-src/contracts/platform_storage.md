@@ -190,8 +190,9 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 
 - `SpeechServiceFactory` / `VoiceServiceFactory` 各自通过 `SpeechProfileServiceOwner` 持有唯一配置与实例缓存。读配置、替换和 reset 串行，key 包括 profile ID 与构造参数。
 - 替换先摘缓存再关闭旧实例，异常记录并传播，不返回已关闭实例、不切供应商；直接 create 的实例由调用方释放，本地 STT lease 和唤醒边界保持。
-- `SpeechServiceProfilesPreferences` 初次建立时，仅在旧 TTS DataStore 没有已保存 key 的情况下建立 `builtin-next-tts`；已有配置迁为 `legacy-tts-profile` 并保留端点、音色、规则、速率和音高，不覆盖 profile 列表。
-- Next 使用 `zh-CN-XiaoxiaoNeural`、`audio/mpeg` 和 `OFFSET_PERCENT`，`1.0x` 编码为 0；旧 HTTP `DIRECT` 模板语义保持，服务可用性和 Android 播放单独验收。
+- `SpeechServiceProfilesPreferences` 初次建立时，仅在旧 TTS DataStore 没有已保存 key 的情况下建立“默认配置”/系统 TTS；已有配置迁为 `legacy-tts-profile` 并保留端点、音色、规则、速率和音高，不覆盖 profile 列表。
+- Next 原公共服务无法连通，已删除新建预设；已有 HTTP profile 不重写。HTTP `DIRECT` / `OFFSET_PERCENT` 模板语义保持，`1.0x` 在后者编码为 0。
+- 豆包账号由 `DoubaoAccountRepository` 唯一持有，以 AndroidKeyStore AES-GCM 加密写入 no-backup 目录；浏览器导入需用户主动触发，不读取系统外部浏览器。STT 与网页 TTS 共用该 owner，详见[文字转语音](speech_synthesis.md)。
 
 ## 记忆图谱
 

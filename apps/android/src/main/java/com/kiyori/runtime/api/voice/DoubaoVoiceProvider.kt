@@ -37,6 +37,9 @@ class DoubaoVoiceProvider(
     }
 
     private var selectedVoiceId: String = config.voiceId.ifBlank { DEFAULT_VOICE_ID }
+    override suspend fun synthesizeToFile(text: String, output: java.io.File, rate: Float, pitch: Float) {
+        synthesizeConfigured(text, output, rate, pitch, mapOf("cluster" to DEFAULT_CLUSTER))
+    }
 
     override suspend fun initialize(): Boolean {
         setConfiguration(buildHttpConfig())

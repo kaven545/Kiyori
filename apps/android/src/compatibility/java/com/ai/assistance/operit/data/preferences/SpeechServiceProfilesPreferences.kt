@@ -64,6 +64,7 @@ class SpeechServiceProfilesPreferences internal constructor(
     )
 
     data class SttProfilesSnapshot(val profiles: List<SttProfile>, val current: SttProfile)
+    data class TtsProfilesSnapshot(val profiles: List<TtsProfile>, val current: TtsProfile)
 
     companion object {
         private const val LEGACY_TTS_PROFILE_ID = "legacy-tts-profile"
@@ -96,11 +97,11 @@ class SpeechServiceProfilesPreferences internal constructor(
                 createdAt = now,
                 updatedAt = now,
             )
-            val nextTts = TtsProfile(
-                id = SpeechServicesPreferences.DEFAULT_NEXT_TTS_PROFILE_ID,
-                name = context.getString(R.string.speech_services_profile_next_builtin),
-                serviceType = VoiceServiceFactory.VoiceServiceType.HTTP_TTS,
-                httpConfig = SpeechServicesPreferences.DEFAULT_NEXT_TTS_PRESET,
+            val defaultTts = TtsProfile(
+                id = "default-tts-profile",
+                name = context.getString(R.string.default_profile),
+                serviceType = VoiceServiceFactory.VoiceServiceType.SIMPLE_TTS,
+                httpConfig = SpeechServicesPreferences.DEFAULT_HTTP_TTS_PRESET,
                 vitsConfig = SpeechServicesPreferences.DEFAULT_VITS_TTS_PACKAGE_CONFIG,
                 cleanerRegexs = SpeechServicesPreferences.DEFAULT_TTS_CLEANER_REGEXS,
                 speechRate = SpeechServicesPreferences.DEFAULT_TTS_SPEECH_RATE,
@@ -108,7 +109,7 @@ class SpeechServiceProfilesPreferences internal constructor(
                 createdAt = now,
                 updatedAt = now,
             )
-            val tts = chooseInitialTtsProfile(hasLegacyTtsSettings, legacyTts, nextTts)
+            val tts = chooseInitialTtsProfile(hasLegacyTtsSettings, legacyTts, defaultTts)
             val stt = initialSttProfile(legacy, context.getString(R.string.default_profile),
                 context.getString(R.string.speech_services_profile_migrated_stt), now)
             val existingTtsProfiles = decodeTtsProfiles(preferences[TTS_PROFILES])
@@ -155,11 +156,16 @@ class SpeechServiceProfilesPreferences internal constructor(
         internal fun chooseInitialTtsProfile(
             hasLegacyTtsSettings: Boolean,
             legacyProfile: TtsProfile,
-            nextProfile: TtsProfile,
-        ): TtsProfile = if (hasLegacyTtsSettings) legacyProfile else nextProfile
+            defaultProfile: TtsProfile,
+        ): TtsProfile = if (hasLegacyTtsSettings) legacyProfile else defaultProfile
     }
 
     val ttsProfilesFlow: Flow<List<TtsProfile>> = dataStore.data.map { decodeTtsProfiles(it[TTS_PROFILES]) }
+    val ttsProfilesSnapshotFlow: Flow<TtsProfilesSnapshot> = dataStore.data.map { preferences ->
+        val profiles = decodeTtsProfiles(preferences[TTS_PROFILES])
+        TtsProfilesSnapshot(profiles, profiles.firstOrNull { it.id == preferences[CURRENT_TTS_PROFILE_ID] }
+            ?: error("Current TTS profile is missing"))
+    }
     val sttProfilesFlow: Flow<List<SttProfile>> = dataStore.data.map { decodeSttProfiles(it[STT_PROFILES]) }
     val sttProfilesSnapshotFlow: Flow<SttProfilesSnapshot> = dataStore.data.map { preferences ->
         val profiles = decodeSttProfiles(preferences[STT_PROFILES])
@@ -197,7 +203,7 @@ class SpeechServiceProfilesPreferences internal constructor(
         return profile
     }
 
-    suspend fun updateTtsProfile(profile: TtsProfile): TtsProfile {
+    suspend fun updateTtsProfile(profile: TtsProfile, expectedProfile: TtsProfile? = null): TtsProfile {
         val normalized = profile.copy(
             name = requireName(profile.name),
             cleanerRegexs = profile.cleanerRegexs.filter(String::isNotBlank),
@@ -209,6 +215,9 @@ class SpeechServiceProfilesPreferences internal constructor(
         dataStore.edit { preferences ->
             val existing = decodeTtsProfiles(preferences[TTS_PROFILES]).find { it.id == normalized.id }
                 ?: error("TTS profile does not exist: ${normalized.id}")
+            check(expectedProfile == null || existing == expectedProfile) {
+                "语音配置已在其他入口更新，请重新读取后编辑"
+            }
             preferences[TTS_PROFILES] = json.encodeToString(
                 decodeTtsProfiles(preferences[TTS_PROFILES]).map { if (it.id == normalized.id) normalized.copy(createdAt = existing.createdAt) else it }
             )

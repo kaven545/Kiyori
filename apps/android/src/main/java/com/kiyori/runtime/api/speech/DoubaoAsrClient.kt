@@ -17,23 +17,30 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 
-/** 每次用户请求独立游客和任务，不持久保存身份、Cookie、音频或识别内容。 */
+/** 每个任务固定账号 Cookie；未登录时保留显式游客入口，已有登录失效不能降为游客。 */
 internal class DoubaoAsrClient(
     private val client: OkHttpClient,
     private val homepage: String = "https://www.doubao.com/chat/",
     private val gateway: String = "https://frontier-audio-web-ws.doubao.com/api/v2/sami/voicegenie",
     private val stageTimeoutMillis: Long = 15_000,
+    private val cookieProvider: suspend () -> String? = { null },
 ) {
     companion object {
         // 公开网页应用标识，并非账号密钥；来源与 MIT 许可见专项。
         const val APP_KEY = "GOqQpfo1fO7slHv8"
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
 
-        internal fun guestParameters(html: String): Map<String, String> {
+        internal fun guestParameters(html: String, requireAccount: Boolean = false): Map<String, String> {
             val marker = Regex("window\\._ROUTER_DATA\\s*=\\s*").find(html)
                 ?: error("豆包首页结构已变化，无法初始化游客会话")
             val layout = JSONObject(html.substring(marker.range.last + 1)).getJSONObject("loaderData")
                 .getJSONObject("chat_layout").getJSONObject("chat_layout")
+            if (requireAccount) {
+                val account = layout.optJSONObject("accountInfo")?.optJSONObject("data")
+                check(account != null && !account.optBoolean("is_visitor_account", true) && account.optLong("user_id", 0) > 0) {
+                    "豆包账号已失效，请在设置 → 我的账号重新登录"
+                }
+            }
             val device = layout.getJSONObject("launchCore").get("web_id").toString()
             val version = layout.get("pc_version").toString()
             val aid = layout.get("aid").toString()
@@ -69,15 +76,18 @@ internal class DoubaoAsrClient(
     }
 
     suspend fun transcribeStream(audio: Flow<ByteArray>): String {
+        val cookie = cookieProvider()
         val html = withTimeout(stageTimeoutMillis) {
             SpeechHttpTranscription.readText(client, Request.Builder().url(homepage)
+                .apply { cookie?.let { header("Cookie", it) } }
                 .header("User-Agent", USER_AGENT).header("Accept-Language", "zh-CN,zh;q=0.9").build(), maxBytes = 10L * 1024 * 1024)
         }
         val url = gateway.toHttpUrl().newBuilder().apply {
-            guestParameters(html).forEach { (key, value) -> addQueryParameter(key, value) }
+            guestParameters(html, requireAccount = cookie != null).forEach { (key, value) -> addQueryParameter(key, value) }
         }.build()
         val incoming = Channel<JSONObject>(64)
         val socket = client.newWebSocket(Request.Builder().url(url).header("Origin", "https://www.doubao.com")
+            .apply { cookie?.let { header("Cookie", it) } }
             .header("User-Agent", USER_AGENT).build(), object : WebSocketListener() {
             private fun deliver(parse: () -> JSONObject) {
                 try {

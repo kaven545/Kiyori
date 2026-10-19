@@ -4,6 +4,10 @@ import kotlinx.coroutines.flow.Flow
 
 /** 语音服务接口，定义与不同语音引擎进行交互的标准方法 */
 interface VoiceService {
+    /** 只生成文件，不播放、不更改全局配置；不支持时明确失败，禁止录音冒充合成。 */
+    suspend fun synthesizeToFile(text: String, output: java.io.File, rate: Float, pitch: Float) {
+        error("当前引擎尚不支持生成音频文件")
+    }
     /** 当前语音引擎是否初始化完成 */
     val isInitialized: Boolean
 

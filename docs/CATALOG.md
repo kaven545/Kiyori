@@ -804,6 +804,12 @@
 | --- | --- |
 | [index.md](TODO/search_script_standardization/index.md) | Search 内置脚本规范化与四家官方 API 完善 |
 
+## docs/TODO/speech_synthesis_rework
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/speech_synthesis_rework/index.md) | 文字转语音双页与合成文件重做 |
+
 ## docs/TODO/speech_transcription_rework
 
 | 文档 | 用途或标题 |
@@ -924,6 +930,7 @@
 | [network_proxy.md](doc-src/contracts/network_proxy.md) | 应用网络路由契约 |
 | [platform_storage.md](doc-src/contracts/platform_storage.md) | 平台、存储与服务生命周期契约 |
 | [product_shell.md](doc-src/contracts/product_shell.md) | 应用壳、导航与设置契约 |
+| [speech_synthesis.md](doc-src/contracts/speech_synthesis.md) | 文字转语音 |
 | [speech_transcription.md](doc-src/contracts/speech_transcription.md) | 语音转文字 |
 
 ## docs/doc-src/decisions
@@ -1023,6 +1030,7 @@
 | [network_and_media.md](user-guide/network_and_media.md) | 网络、媒体与特权能力 |
 | [privacy_and_data.md](user-guide/privacy_and_data.md) | 隐私、数据与迁移 |
 | [project_overview.md](user-guide/project_overview.md) | Kiyori 项目导览与代表任务 |
+| [text_to_speech.md](user-guide/text_to_speech.md) | 文字转语音 |
 | [toolbox.md](user-guide/toolbox.md) | 工具箱 |
 | [video_player.md](user-guide/video_player.md) | 内置视频播放器 |
 
