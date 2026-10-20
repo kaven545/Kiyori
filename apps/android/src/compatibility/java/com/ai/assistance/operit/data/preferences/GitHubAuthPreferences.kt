@@ -2,24 +2,23 @@ package com.ai.assistance.operit.data.preferences
 
 import android.content.Context
 import android.net.Uri
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ai.assistance.operit.BuildConfig
+import com.kiyori.integration.ai.github.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private val Context.githubAuthDataStore: DataStore<Preferences> by
-    preferencesDataStore(name = "github_auth_preferences")
+private val Context.legacyGitHubAuthDataStore by preferencesDataStore(name = "github_auth_preferences")
 
 @Serializable
 data class GitHubUser(
@@ -31,271 +30,83 @@ data class GitHubUser(
     @SerialName("bio") val bio: String? = null,
     @SerialName("public_repos") val publicRepos: Int? = null,
     @SerialName("followers") val followers: Int? = null,
-    @SerialName("following") val following: Int? = null
+    @SerialName("following") val following: Int? = null,
 )
 
-/**
- * GitHub认证偏好设置管理器
- * 负责管理GitHub OAuth认证状态、用户信息和访问令牌
- */
-class GitHubAuthPreferences(private val context: Context) {
-
+/** 设置、市场和回调共同使用的唯一账号 owner；稳定包名保留给现有调用方。 */
+class GitHubAuthPreferences private constructor(private val context: Context) {
     companion object {
-        // GitHub OAuth相关配置
-        val GITHUB_CLIENT_ID = BuildConfig.GITHUB_CLIENT_ID
-        val GITHUB_CLIENT_SECRET = BuildConfig.GITHUB_CLIENT_SECRET
-        const val GITHUB_SCOPE = "notifications,public_repo,user:email,read:user"
-        private const val REQUIRED_AUTH_VERSION = 2
-        private const val GITHUB_REDIRECT_SCHEME = "kiyori"
-        private const val GITHUB_REDIRECT_HOST = "github-oauth-callback"
-        const val GITHUB_REDIRECT_URI = "$GITHUB_REDIRECT_SCHEME://$GITHUB_REDIRECT_HOST"
-        
-        // 认证相关键
-        private val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
-        private val ACCESS_TOKEN = stringPreferencesKey("access_token")
-        private val TOKEN_TYPE = stringPreferencesKey("token_type")
-        private val TOKEN_EXPIRES_AT = longPreferencesKey("token_expires_at")
-        private val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
-        private val USER_INFO = stringPreferencesKey("user_info")
-        private val LAST_LOGIN_TIME = longPreferencesKey("last_login_time")
-        private val AUTH_VERSION = longPreferencesKey("auth_version")
-        private val GRANTED_SCOPE = stringPreferencesKey("granted_scope")
-        private val PENDING_OAUTH_STATE = stringPreferencesKey("pending_oauth_state")
-        
-        @Volatile
-        private var INSTANCE: GitHubAuthPreferences? = null
-        
-        fun getInstance(context: Context): GitHubAuthPreferences {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: GitHubAuthPreferences(context.applicationContext).also { INSTANCE = it }
-            }
+        val GITHUB_CLIENT_ID: String = BuildConfig.GITHUB_CLIENT_ID
+        val GITHUB_CLIENT_SECRET: String = BuildConfig.GITHUB_CLIENT_SECRET
+        const val GITHUB_SCOPE = GitHubOAuthPolicy.REQUIRED_SCOPE
+        const val GITHUB_REDIRECT_URI = GitHubOAuthPolicy.REDIRECT_URI
+        val isOAuthConfigured: Boolean get() = listOf(GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET)
+            .all { it.isNotBlank() && it != "null" }
+        @Volatile private var instance: GitHubAuthPreferences? = null
+        fun getInstance(context: Context): GitHubAuthPreferences = instance ?: synchronized(this) {
+            instance ?: GitHubAuthPreferences(context.applicationContext).also { instance = it }
         }
-
-        fun createOAuthState(): String {
-            val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-            return (1..32)
-                .map { chars.random() }
-                .joinToString("")
-        }
-
-        fun isOAuthRedirectUri(uri: Uri?): Boolean {
-            return uri?.scheme == GITHUB_REDIRECT_SCHEME && uri.host == GITHUB_REDIRECT_HOST
-        }
+        fun isOAuthRedirectUri(uri: Uri?): Boolean = uri != null && GitHubOAuthPolicy.isRedirect(uri.toString())
     }
 
-    private val json = Json { 
-        ignoreUnknownKeys = true
-        isLenient = true
+    private val json = Json { ignoreUnknownKeys = true }
+    private val session = GitHubAccountSession(
+        GitHubAccountStore(context),
+        migrate = {
+            val legacy = context.legacyGitHubAuthDataStore.data.first()
+            val token = legacy[stringPreferencesKey("access_token")]
+            val user = legacy[stringPreferencesKey("user_info")]?.let { json.decodeFromString<GitHubUser>(it) }
+            GitHubAccountRecord(
+                token = token?.takeIf(String::isNotBlank), user = user,
+                tokenType = legacy[stringPreferencesKey("token_type")] ?: "bearer",
+                scope = legacy[stringPreferencesKey("granted_scope")].orEmpty(),
+                expiresAt = legacy[longPreferencesKey("token_expires_at")],
+                loginAt = legacy[longPreferencesKey("last_login_time")] ?: 0,
+            )
+        },
+        clearLegacy = { context.legacyGitHubAuthDataStore.edit { it.clear() } },
+    )
+
+    val accountState: Flow<GitHubAccountState> = session.state.onStart {
+        try { load() } catch (_: GitHubAccountException) { emit(session.state.value) }
     }
+    val isLoggedInFlow: Flow<Boolean> = accountState.map { it.connected }
+    val userInfoFlow: Flow<GitHubUser?> = accountState.map { if (it.connected) it.user else null }
+    val lastLoginTimeFlow: Flow<Long> = accountState.map { it.loginAt }
+    val accessTokenFlow: Flow<String?> = accountState.map { getCurrentAccessToken() }
 
-    private val requiredScopes: Set<String> =
-        GITHUB_SCOPE.split(",")
-            .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() }
-            .toSet()
+    suspend fun load() = withContext(Dispatchers.IO) { session.load() }
+    suspend fun getCurrentAccessToken(): String? = withContext(Dispatchers.IO) { session.credential()?.second }
+    suspend fun getCurrentUserInfo(): GitHubUser? { load(); return session.state.value.let { if (it.connected) it.user else null } }
+    suspend fun isLoggedIn(): Boolean = getCurrentAccessToken() != null
+    suspend fun isTokenExpired(): Boolean { load(); return session.state.value.expiresAt?.let { System.currentTimeMillis() >= it } == true }
+    suspend fun getAuthorizationHeader(): String? = getCurrentAccessToken()?.let { "Bearer $it" }
+    suspend fun logout() = withContext(Dispatchers.IO) { session.logout() }
 
-    private fun parseScopeSet(scope: String?): Set<String> {
-        return scope
-            ?.split(",")
-            ?.map { it.trim().lowercase() }
-            ?.filter { it.isNotEmpty() }
-            ?.toSet()
-            .orEmpty()
+    internal suspend fun beginOAuth(external: Boolean) = withContext(Dispatchers.IO) {
+        if (!isOAuthConfigured) throw GitHubAccountException(GitHubAccountProblem.CONFIGURATION)
+        session.begin(external)
     }
-
-    private fun isAuthSessionCurrent(preferences: Preferences): Boolean {
-        val grantedScopes = parseScopeSet(preferences[GRANTED_SCOPE])
-        val authVersion = preferences[AUTH_VERSION] ?: 0L
-        return authVersion >= REQUIRED_AUTH_VERSION && grantedScopes.containsAll(requiredScopes)
+    suspend fun cancelPendingOAuth(state: String? = null) = withContext(Dispatchers.IO) { session.cancel(state) }
+    internal suspend fun claimOAuth(state: String, external: Boolean) = withContext(Dispatchers.IO) { session.claim(state, external) }
+    internal suspend fun beginTokenLogin() = withContext(Dispatchers.IO) {
+        val attempt = session.begin(false)
+        session.claim(attempt.state, false)
     }
+    internal suspend fun commitOAuth(state: String, token: String, tokenType: String, scope: String, user: GitHubUser, expiresAt: Long?, kind: GitHubCredentialKind = GitHubCredentialKind.OAUTH) =
+        withContext(Dispatchers.IO) { session.commit(state, token, tokenType, scope, user, expiresAt, kind) }
+    internal suspend fun refreshCredential() = withContext(Dispatchers.IO) { session.refreshCredential() }
+    internal suspend fun finishRefresh(generation: String, user: GitHubUser?, unauthorized: Boolean = false) =
+        withContext(Dispatchers.IO) { session.refresh(generation, user, unauthorized) }
 
-    // 登录状态Flow
-    val isLoggedInFlow: Flow<Boolean> = context.githubAuthDataStore.data.map { preferences ->
-        (preferences[IS_LOGGED_IN] ?: false) && isAuthSessionCurrent(preferences)
-    }
-
-    // 访问令牌Flow
-    val accessTokenFlow: Flow<String?> = context.githubAuthDataStore.data.map { preferences ->
-        if (isAuthSessionCurrent(preferences)) preferences[ACCESS_TOKEN] else null
-    }
-
-    // 用户信息Flow
-    val userInfoFlow: Flow<GitHubUser?> = context.githubAuthDataStore.data.map { preferences ->
-        if (!isAuthSessionCurrent(preferences)) {
-            return@map null
-        }
-        val userInfoJson = preferences[USER_INFO]
-        if (userInfoJson != null) {
-            try {
-                json.decodeFromString<GitHubUser>(userInfoJson)
-            } catch (e: Exception) {
-                null
-            }
-        } else {
-            null
-        }
-    }
-
-    // 最后登录时间Flow
-    val lastLoginTimeFlow: Flow<Long> = context.githubAuthDataStore.data.map { preferences ->
-        preferences[LAST_LOGIN_TIME] ?: 0L
-    }
-
-    /**
-     * 保存认证信息
-     */
-    suspend fun saveAuthInfo(
-        accessToken: String,
-        tokenType: String = "bearer",
-        expiresIn: Long? = null,
-        refreshToken: String? = null,
-        userInfo: GitHubUser,
-        grantedScope: String? = null
-    ) {
-        context.githubAuthDataStore.edit { preferences ->
-            preferences[IS_LOGGED_IN] = true
-            preferences[ACCESS_TOKEN] = accessToken
-            preferences[TOKEN_TYPE] = tokenType
-            preferences[USER_INFO] = json.encodeToString(userInfo)
-            preferences[LAST_LOGIN_TIME] = System.currentTimeMillis()
-            preferences[AUTH_VERSION] = REQUIRED_AUTH_VERSION.toLong()
-            preferences[GRANTED_SCOPE] = grantedScope.orEmpty()
-            
-            expiresIn?.let {
-                preferences[TOKEN_EXPIRES_AT] = System.currentTimeMillis() + (it * 1000)
-            }
-            
-            refreshToken?.let {
-                preferences[REFRESH_TOKEN] = it
-            }
-        }
-    }
-
-    /**
-     * 更新用户信息
-     */
-    suspend fun updateUserInfo(userInfo: GitHubUser) {
-        context.githubAuthDataStore.edit { preferences ->
-            preferences[USER_INFO] = json.encodeToString(userInfo)
-        }
-    }
-
-    /**
-     * 更新访问令牌
-     */
-    suspend fun updateAccessToken(
-        accessToken: String,
-        tokenType: String = "bearer",
-        expiresIn: Long? = null,
-        grantedScope: String? = null
-    ) {
-        context.githubAuthDataStore.edit { preferences ->
-            preferences[ACCESS_TOKEN] = accessToken
-            preferences[TOKEN_TYPE] = tokenType
-            preferences[AUTH_VERSION] = REQUIRED_AUTH_VERSION.toLong()
-            preferences[GRANTED_SCOPE] = grantedScope.orEmpty()
-            
-            expiresIn?.let {
-                preferences[TOKEN_EXPIRES_AT] = System.currentTimeMillis() + (it * 1000)
-            }
-        }
-    }
-
-    /**
-     * 检查令牌是否已过期
-     */
-    suspend fun isTokenExpired(): Boolean {
-        val preferences = context.githubAuthDataStore.data.first()
-        val expiresAt = preferences[TOKEN_EXPIRES_AT] ?: return false
-        return System.currentTimeMillis() >= expiresAt
-    }
-
-    /**
-     * 获取当前访问令牌
-     */
-    suspend fun getCurrentAccessToken(): String? {
-        val preferences = context.githubAuthDataStore.data.first()
-        if (!isAuthSessionCurrent(preferences)) {
-            return null
-        }
-        return preferences[ACCESS_TOKEN]
-    }
-
-    /**
-     * 获取当前用户信息
-     */
-    suspend fun getCurrentUserInfo(): GitHubUser? {
-        val preferences = context.githubAuthDataStore.data.first()
-        if (!isAuthSessionCurrent(preferences)) {
-            return null
-        }
-        val userInfoJson = preferences[USER_INFO]
-        return if (userInfoJson != null) {
-            try {
-                json.decodeFromString<GitHubUser>(userInfoJson)
-            } catch (e: Exception) {
-                null
-            }
-        } else {
-            null
-        }
-    }
-
-    /**
-     * 检查是否已登录
-     */
-    suspend fun isLoggedIn(): Boolean {
-        val preferences = context.githubAuthDataStore.data.first()
-        return (preferences[IS_LOGGED_IN] ?: false) && isAuthSessionCurrent(preferences)
-    }
-
-    /**
-     * 登出
-     */
-    suspend fun logout() {
-        context.githubAuthDataStore.edit { preferences ->
-            preferences.clear()
-        }
-    }
-
-    suspend fun setPendingOAuthState(state: String) {
-        context.githubAuthDataStore.edit { preferences ->
-            preferences[PENDING_OAUTH_STATE] = state
-        }
-    }
-
-    suspend fun consumePendingOAuthState(): String? {
-        val preferences = context.githubAuthDataStore.data.first()
-        val state = preferences[PENDING_OAUTH_STATE]
-        context.githubAuthDataStore.edit { mutablePreferences ->
-            mutablePreferences.remove(PENDING_OAUTH_STATE)
-        }
-        return state
-    }
-
-    /**
-     * 生成GitHub OAuth授权URL
-     */
-    fun getAuthorizationUrl(state: String = createOAuthState()): String {
-        return Uri.parse("https://github.com/login/oauth/authorize")
-            .buildUpon()
+    internal fun getAuthorizationUrl(attempt: GitHubOAuthAttempt): String =
+        Uri.parse("https://github.com/login/oauth/authorize").buildUpon()
             .appendQueryParameter("client_id", GITHUB_CLIENT_ID)
             .appendQueryParameter("redirect_uri", GITHUB_REDIRECT_URI)
-            .appendQueryParameter("scope", GITHUB_SCOPE)
-            .appendQueryParameter("state", state)
-            .build()
-            .toString()
-    }
-
-    /**
-     * 获取访问令牌的授权头
-     */
-    suspend fun getAuthorizationHeader(): String? {
-        val token = getCurrentAccessToken()
-        return if (token != null) {
-            "Bearer $token"
-        } else {
-            null
-        }
-    }
-} 
+            .appendQueryParameter("scope", GITHUB_SCOPE.replace(',', ' '))
+            .appendQueryParameter("state", attempt.state)
+            .appendQueryParameter("code_challenge", GitHubOAuthPolicy.challenge(attempt.verifier))
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("prompt", "select_account")
+            .build().toString()
+}

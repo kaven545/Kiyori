@@ -2343,6 +2343,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
                 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsWorkspacePage.kt',
             },
             "LocalKiyoriSettingsColors": {
+                "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
                 "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",

@@ -1163,12 +1163,6 @@
     },
     {
       "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriApplicationSettingsPages.kt",
-      "import": "com.kiyori.feature.github.GitHubLoginWebViewDialog",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAssistantExperienceSettingsPages.kt",
       "import": "com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation",
       "count": 1
@@ -6772,12 +6766,6 @@
       "count": 1
     },
     {
-      "owner": "operit-ui--com-kiyori-feature-github",
-      "path": "apps/android/src/main/java/com/kiyori/feature/github/GitHubLoginWebViewDialog.kt",
-      "import": "com.kiyori.feature.token.webview.WebViewConfig",
-      "count": 1
-    },
-    {
       "owner": "operit-ui--com-kiyori-feature-help",
       "path": "apps/android/src/main/java/com/kiyori/feature/help/screens/HelpScreen.kt",
       "import": "com.kiyori.feature.token.webview.WebViewConfig",
@@ -7267,12 +7255,6 @@
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GitHubAccountScreen.kt",
       "import": "com.kiyori.app.ai.shell.KiyoriSettingsWorkspacePage",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GitHubAccountScreen.kt",
-      "import": "com.kiyori.feature.github.GitHubLoginWebViewDialog",
       "count": 1
     },
     {

@@ -41,6 +41,11 @@ internal fun isSupportedSnapshotPackageName(packageName: String): Boolean =
         packageName == OPERIT_SNAPSHOT_PACKAGE_NAME_PREFIX ||
         packageName.startsWith("$OPERIT_SNAPSHOT_PACKAGE_NAME_PREFIX.")
 
+/** 同时用于导出和旧快照恢复，凭据不能随快照迁移到另一安装。 */
+internal fun isGitHubCredentialSnapshotEntry(path: String): Boolean =
+    path.startsWith("payload/files/datastore/github_auth_preferences.preferences_pb") ||
+        path.startsWith("payload/datastore/github_auth_preferences.preferences_pb")
+
 object RawSnapshotBackupManager {
 
     private const val TAG = "RawSnapshotBackup"
@@ -393,6 +398,12 @@ object RawSnapshotBackupManager {
                         throw IllegalArgumentException("Invalid zip entry path: $name")
                     }
 
+                    val normalizedName = targetCanonical.relativeTo(workCanonical).invariantSeparatorsPath
+                    if (isGitHubCredentialSnapshotEntry(normalizedName)) {
+                        zis.closeEntry()
+                        continue
+                    }
+
                     target.parentFile?.mkdirs()
                     BufferedOutputStream(FileOutputStream(target)).use { output ->
                         while (true) {
@@ -519,6 +530,10 @@ object RawSnapshotBackupManager {
         val rel = canonical.path.substring(baseCanonical.path.length + 1)
         val relNormalized = rel.replace(File.separatorChar, '/')
         val top = relNormalized.substringBefore('/', missingDelimiterValue = relNormalized)
+        // 迁移可能尚未触发，旧的 GitHub 凭据文件及其临时文件也不能导出。
+        if (isGitHubCredentialSnapshotEntry(entryPrefix + relNormalized)) {
+            return true
+        }
         if (excludedTopLevelDirNames.isNotEmpty() && excludedTopLevelDirNames.contains(top)) {
             return true
         }

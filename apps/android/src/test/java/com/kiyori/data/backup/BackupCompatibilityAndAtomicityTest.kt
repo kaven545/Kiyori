@@ -1,6 +1,7 @@
 package com.kiyori.data.backup
 
 import com.ai.assistance.operit.data.backup.isSupportedSnapshotPackageName
+import com.ai.assistance.operit.data.backup.isGitHubCredentialSnapshotEntry
 import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -14,6 +15,18 @@ import org.junit.rules.TemporaryFolder
 class BackupCompatibilityAndAtomicityTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun `GitHub credentials and temporary files cannot be exported or restored`() {
+        for (prefix in listOf("payload/files/datastore/", "payload/datastore/")) {
+            for (suffix in listOf("", ".tmp", ".bak")) {
+                assertTrue(isGitHubCredentialSnapshotEntry("${prefix}github_auth_preferences.preferences_pb$suffix"))
+            }
+        }
+        assertFalse(isGitHubCredentialSnapshotEntry("payload/files/datastore/user_preferences.preferences_pb"))
+        assertFalse(isGitHubCredentialSnapshotEntry("payload/external_files/datastore/github_auth_preferences.preferences_pb"))
+        assertFalse(isGitHubCredentialSnapshotEntry("payload/datastore/github_auth_preferences_notes.txt"))
+    }
 
     @Test
     fun `snapshot package whitelist accepts Kiyori and explicit Operit variants`() {

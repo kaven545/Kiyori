@@ -5,78 +5,82 @@ import android.net.Uri
 import com.ai.assistance.operit.data.api.GitHubApiService
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.ai.assistance.operit.data.preferences.GitHubUser
+import com.kiyori.integration.ai.github.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-class GitHubOAuthCoordinator(context: Context) {
-    private val appContext = context.applicationContext
-    private val githubAuth = GitHubAuthPreferences.getInstance(appContext)
-    private val githubApiService = GitHubApiService(appContext)
+internal data class GitHubAuthorization(val url: String, val state: String) {
+    override fun toString() = "GitHubAuthorization([redacted])"
+}
 
-    suspend fun createExternalAuthorizationUrl(): String {
-        val state = GitHubAuthPreferences.createOAuthState()
-        githubAuth.setPendingOAuthState(state)
-        return githubAuth.getAuthorizationUrl(state = state)
+class GitHubOAuthCoordinator internal constructor(
+    private val githubAuth: GitHubAuthPreferences,
+    private val api: GitHubApiService,
+) {
+    constructor(context: Context) : this(GitHubAuthPreferences.getInstance(context.applicationContext), GitHubApiService(context.applicationContext))
+
+    internal suspend fun begin(external: Boolean): GitHubAuthorization {
+        val attempt = githubAuth.beginOAuth(external)
+        return GitHubAuthorization(githubAuth.getAuthorizationUrl(attempt), attempt.state)
     }
 
-    suspend fun completeExternalLogin(uri: Uri): Result<GitHubUser> {
-        val expectedState = githubAuth.consumePendingOAuthState()
-            ?: return Result.failure(IllegalStateException("Missing pending OAuth state"))
-        return completeLoginFromRedirect(uri, expectedState)
+    suspend fun cancel(state: String? = null) = githubAuth.cancelPendingOAuth(state)
+    suspend fun createExternalAuthorizationUrl(): String = begin(external = true).url
+    suspend fun loginWithPersonalToken(raw: String): Result<GitHubUser> = safely {
+        val token = GitHubOAuthPolicy.personalToken(raw)
+        val attempt = githubAuth.beginTokenLogin()
+        val (user, granted) = api.verifyPersonalToken(token).getOrThrow()
+        currentCoroutineContext().ensureActive()
+        githubAuth.commitOAuth(attempt.state, token, "bearer", granted, user, null, GitHubCredentialKind.PERSONAL_TOKEN)
+        user
     }
+    suspend fun completeExternalLogin(uri: Uri): Result<GitHubUser> = complete(uri, external = true)
+    internal suspend fun completeEmbeddedLogin(uri: Uri, expectedState: String): Result<GitHubUser> =
+        complete(uri, external = false, expectedState = expectedState)
 
-    suspend fun completeLoginFromRedirect(
-        uri: Uri,
-        expectedState: String
-    ): Result<GitHubUser> {
-        if (!GitHubAuthPreferences.isOAuthRedirectUri(uri)) {
-            return Result.failure(IllegalArgumentException("Unsupported OAuth redirect URI"))
-        }
-
-        val returnedState = uri.getQueryParameter("state")
-        if (returnedState.isNullOrBlank() || returnedState != expectedState) {
-            return Result.failure(IllegalStateException("OAuth state mismatch"))
-        }
-
-        val error = uri.getQueryParameter("error")
-        if (!error.isNullOrBlank()) {
-            val errorDescription = uri.getQueryParameter("error_description").orEmpty()
-            return Result.failure(
-                IllegalStateException(errorDescription.ifBlank { error })
-            )
-        }
-
-        val code = uri.getQueryParameter("code")
-            ?: return Result.failure(IllegalStateException("Missing authorization code"))
-
-        return completeLoginWithCode(code)
-    }
-
-    suspend fun completeLoginWithCode(code: String): Result<GitHubUser> {
-        return try {
-            val tokenResponse = githubApiService.getAccessToken(code).getOrElse { error ->
-                throw error
+    private suspend fun complete(uri: Uri, external: Boolean, expectedState: String? = null): Result<GitHubUser> = safely {
+        if (!GitHubAuthPreferences.isOAuthRedirectUri(uri)) throw GitHubAccountException(GitHubAccountProblem.CALLBACK)
+        // 拒绝重复参数和空值，不让不同解析器对同一回调产生不同解释。
+        val state = uri.getQueryParameters("state").singleOrNull()?.takeIf(String::isNotBlank)
+            ?: throw GitHubAccountException(GitHubAccountProblem.CALLBACK)
+        if (expectedState != null && state != expectedState) throw GitHubAccountException(GitHubAccountProblem.CALLBACK)
+        val attempt = githubAuth.claimOAuth(state, external)
+        val error = uri.getQueryParameters("error")
+        if (error.isNotEmpty()) throw GitHubAccountException(
+            if (error.singleOrNull() == "access_denied") GitHubAccountProblem.CANCELLED else GitHubAccountProblem.CALLBACK)
+        val code = uri.getQueryParameters("code").singleOrNull()?.takeIf(String::isNotBlank)
+            ?: throw GitHubAccountException(GitHubAccountProblem.CALLBACK)
+        val token = api.getAccessToken(code, attempt.verifier).getOrThrow()
+        // 新令牌仅作为本次验证参数，不提前发布给市场或覆盖旧账号。
+        val user = api.getCurrentUser(token.access_token).getOrThrow()
+        currentCoroutineContext().ensureActive()
+        val expiresAt = token.expires_in?.let {
+            if (it <= 0 || it > (Long.MAX_VALUE - System.currentTimeMillis()) / 1000) {
+                throw GitHubAccountException(GitHubAccountProblem.RESPONSE)
             }
-            githubAuth.updateAccessToken(
-                accessToken = tokenResponse.access_token,
-                tokenType = tokenResponse.token_type,
-                grantedScope = tokenResponse.scope
-            )
-
-            val user = githubApiService.getCurrentUser().getOrElse { error ->
-                throw error
-            }
-
-            githubAuth.saveAuthInfo(
-                accessToken = tokenResponse.access_token,
-                tokenType = tokenResponse.token_type,
-                userInfo = user,
-                grantedScope = tokenResponse.scope
-            )
-            Result.success(user)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            Result.failure(error)
+            System.currentTimeMillis() + it * 1000
         }
+        githubAuth.commitOAuth(state, token.access_token, token.token_type, token.scope.orEmpty(), user, expiresAt)
+        user
     }
+
+    suspend fun refreshAccount(): Result<GitHubUser> = safely {
+        val (generation, token, id) = githubAuth.refreshCredential()
+        val result = api.getCurrentUser(token)
+        val error = result.exceptionOrNull()
+        if (error is GitHubAccountException && error.problem == GitHubAccountProblem.UNAUTHORIZED) {
+            githubAuth.finishRefresh(generation, null, unauthorized = true)
+        }
+        val user = result.getOrThrow()
+        if (user.id != id) throw GitHubAccountException(GitHubAccountProblem.RESPONSE)
+        currentCoroutineContext().ensureActive()
+        githubAuth.finishRefresh(generation, user)
+        user
+    }
+
+    private suspend fun <T> safely(block: suspend () -> T): Result<T> = try { Result.success(block()) }
+    catch (cancelled: CancellationException) { throw cancelled }
+    catch (error: GitHubAccountException) { Result.failure(error) }
+    catch (_: Exception) { Result.failure(GitHubAccountException(GitHubAccountProblem.RESPONSE)) }
 }

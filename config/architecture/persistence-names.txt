@@ -29,7 +29,7 @@
 4	"objectbox"
 2	"objectbox_$profileId"
 1	"payload/"
-1	"payload/datastore/"
+2	"payload/datastore/"
 1	"payload/databases/"
 1	"payload/shared_prefs/"
 1	"persona_card_chat_history"

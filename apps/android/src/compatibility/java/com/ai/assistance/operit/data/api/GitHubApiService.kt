@@ -27,8 +27,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 data class GitHubAccessTokenResponse(
     val access_token: String,
     val token_type: String,
-    val scope: String? = null
-)
+    val scope: String? = null,
+    val expires_in: Long? = null,
+) {
+    override fun toString() = "GitHubAccessTokenResponse([redacted])"
+}
 
 @Serializable
 data class GitHubRepository(
@@ -156,79 +159,29 @@ class GitHubApiService(private val context: Context) {
     companion object {
         private const val TAG = "GitHubApiService"
         private const val GITHUB_API_BASE = "https://api.github.com"
-        private const val GITHUB_OAUTH_BASE = "https://github.com/login/oauth"
     }
     
     /**
      * 通过授权码获取访问令牌
      */
-    suspend fun getAccessToken(code: String): Result<GitHubAccessTokenResponse> = withContext(Dispatchers.IO) {
-        try {
-            // GitHub OAuth API 要求使用 application/x-www-form-urlencoded 格式
-            val formBody = FormBody.Builder()
-                .add("client_id", GitHubAuthPreferences.GITHUB_CLIENT_ID)
-                .add("client_secret", GitHubAuthPreferences.GITHUB_CLIENT_SECRET)
-                .add("code", code)
-                .build()
-            
-            val request = Request.Builder()
-                .url("$GITHUB_OAUTH_BASE/access_token")
-                .post(formBody)
-                .addHeader("Accept", "application/json")
-                .build()
-            
-            val response = client.newCall(request).execute()
-            val responseBody = response.body?.string()
-            
-            if (response.isSuccessful && responseBody != null) {
-                try {
-                    val tokenResponse = json.decodeFromString<GitHubAccessTokenResponse>(responseBody)
-                    Result.success(tokenResponse)
-                } catch (e: Exception) {
-                    com.kiyori.platform.util.AppLogger.e("GitHubApiService", "Failed to parse token response", e)
-                    Result.failure(Exception("Failed to parse token response: ${e.message}"))
-                }
-            } else {
-                val errorMsg = "HTTP ${response.code}: ${response.message}"
-                com.kiyori.platform.util.AppLogger.e("GitHubApiService", errorMsg)
-                Result.failure(Exception(errorMsg))
-            }
-        } catch (e: Exception) {
-            com.kiyori.platform.util.AppLogger.e("GitHubApiService", "Exception in getAccessToken", e)
-            Result.failure(e)
-        }
-    }
+    private val authenticationApi = com.kiyori.integration.ai.github.GitHubAuthenticationApi(client)
+
+    suspend fun getAccessToken(code: String, verifier: String): Result<GitHubAccessTokenResponse> =
+        authenticationApi.exchangeCode(code, verifier, GitHubAuthPreferences.GITHUB_CLIENT_ID,
+            GitHubAuthPreferences.GITHUB_CLIENT_SECRET, GitHubAuthPreferences.GITHUB_REDIRECT_URI)
     
     /**
      * 获取当前用户信息
      */
-    suspend fun getCurrentUser(): Result<GitHubUser> = withContext(Dispatchers.IO) {
-        try {
-            val authHeader = authPreferences.getAuthorizationHeader()
-                ?: return@withContext Result.failure(Exception("No access token available"))
-            
-            val request = Request.Builder()
-                .url("$GITHUB_API_BASE/user")
-                .addHeader("Authorization", authHeader)
-                .build()
-            
-            val response = client.newCall(request).execute()
-            
-            if (response.isSuccessful) {
-                val responseBody = response.body?.string()
-                if (responseBody != null) {
-                    val user = json.decodeFromString<GitHubUser>(responseBody)
-                    Result.success(user)
-                } else {
-                    Result.failure(Exception("Empty response body"))
-                }
-            } else {
-                Result.failure(Exception("HTTP ${response.code}: ${response.message}"))
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    suspend fun getCurrentUser(accessToken: String? = null): Result<GitHubUser> {
+        val token = accessToken ?: authPreferences.getCurrentAccessToken()
+            ?: return Result.failure(com.kiyori.integration.ai.github.GitHubAccountException(
+                com.kiyori.integration.ai.github.GitHubAccountProblem.UNAUTHORIZED))
+        return authenticationApi.currentUser(token)
     }
+
+    internal suspend fun verifyPersonalToken(token: String): Result<Pair<GitHubUser, String>> =
+        authenticationApi.verifyPersonalToken(token)
     
     /**
      * 根据用户名获取GitHub用户信息

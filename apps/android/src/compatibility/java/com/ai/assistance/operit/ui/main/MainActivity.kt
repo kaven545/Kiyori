@@ -380,8 +380,9 @@ class MainActivity : ComponentActivity() {
                     ).show()
                 },
                 onFailure = { error ->
-                    val message = error.message.orEmpty()
-                    if (authUri.getQueryParameter("error") == "access_denied") {
+                    val message = com.kiyori.integration.ai.github.githubAccountError(error)
+                    if ((error as? com.kiyori.integration.ai.github.GitHubAccountException)?.problem ==
+                        com.kiyori.integration.ai.github.GitHubAccountProblem.CANCELLED) {
                         Toast.makeText(
                             this@MainActivity,
                             getString(R.string.github_login_external_cancelled),
@@ -394,7 +395,7 @@ class MainActivity : ComponentActivity() {
                             Toast.LENGTH_LONG
                         ).show()
                     }
-                    AppLogger.e(TAG, "Failed to complete external GitHub login", error)
+                    AppLogger.e(TAG, "Failed to complete external GitHub login: $message")
                 }
             )
         }

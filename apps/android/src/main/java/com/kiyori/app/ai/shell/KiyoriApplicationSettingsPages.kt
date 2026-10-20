@@ -1,12 +1,12 @@
 package com.kiyori.app.ai.shell
 
 import com.kiyori.integration.ai.KiyoriBangumiAccountSection
+import com.kiyori.integration.ai.KiyoriGitHubAccountSection
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Cloud
@@ -37,10 +37,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.feature.github.GitHubLoginWebViewDialog
 import kotlinx.coroutines.launch
 
 internal enum class KiyoriAiAssistantSettingsAction {
@@ -350,21 +348,6 @@ internal fun KiyoriAccountConnectionsSettingsPage(
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
-    val context = LocalContext.current
-    val githubAuth = remember(context) { GitHubAuthPreferences.getInstance(context) }
-    val scope = rememberCoroutineScope()
-    val isLoggedIn by githubAuth.isLoggedInFlow.collectAsState(initial = false)
-    val userInfo by githubAuth.userInfoFlow.collectAsState(initial = null)
-    var showGitHubLogin by remember { mutableStateOf(false) }
-    var showLogoutConfirm by remember { mutableStateOf(false) }
-    val githubUser = userInfo
-    val githubAccountLabel =
-        when {
-            !isLoggedIn -> "未登录"
-            githubUser == null -> "读取中"
-            else -> "@${githubUser.login}"
-        }
-
     KiyoriCollapsingSettingsPage(
         title = KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE,
         onBack = navigation.onClick,
@@ -372,31 +355,7 @@ internal fun KiyoriAccountConnectionsSettingsPage(
         modifier = modifier,
     ) {
         item(key = "github_account") {
-            KiyoriSettingsGroupSection(
-                title = "GitHub 账号",
-                description = "",
-            ) {
-                KiyoriSettingsRow(
-                    title = if (isLoggedIn) "GitHub 已连接" else "登录 GitHub",
-                    description =
-                        if (isLoggedIn) {
-                            "点击退出当前账号"
-                        } else {
-                            "用于市场发布和管理"
-                        },
-                    kind = KiyoriSettingsRowKind.NAVIGATION,
-                    icon = Icons.Default.AccountCircle,
-                    iconTone = KiyoriSemanticTone.GREEN,
-                    value = githubAccountLabel,
-                    onClick = {
-                        if (isLoggedIn) {
-                            showLogoutConfirm = true
-                        } else {
-                            showGitHubLogin = true
-                        }
-                    },
-                )
-            }
+            KiyoriGitHubAccountSection()
         }
         item(key = "bilibili_account") {
             KiyoriBilibiliAccountSection()
@@ -409,32 +368,6 @@ internal fun KiyoriAccountConnectionsSettingsPage(
         }
     }
 
-    if (showGitHubLogin) {
-        GitHubLoginWebViewDialog(onDismissRequest = { showGitHubLogin = false })
-    }
-
-    if (showLogoutConfirm) {
-        AlertDialog(
-            onDismissRequest = { showLogoutConfirm = false },
-            title = { Text("退出 GitHub") },
-            text = { Text("确定要断开当前 GitHub 账号连接吗？") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLogoutConfirm = false
-                        scope.launch { githubAuth.logout() }
-                    },
-                ) {
-                    Text("退出")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) {
-                    Text("取消")
-                }
-            },
-        )
-    }
 }
 
 @Composable

@@ -116,9 +116,11 @@ class ArtifactMarketViewModel(
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                _errorMessage.value = e.message ?: "Failed to open GitHub login"
-                AppLogger.e(TAG, "Failed to initiate GitHub login", e)
+                _errorMessage.value = com.kiyori.integration.ai.github.githubAccountError(e)
+                AppLogger.e(TAG, "Failed to initiate GitHub login: ${com.kiyori.integration.ai.github.githubAccountError(e)}")
             }
         }
     }

@@ -162,9 +162,11 @@ class RepoMarketPublishViewModel(
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                _errorMessage.value = context.getString(R.string.skillmarket_login_failed, e.message ?: "")
-                AppLogger.e(TAG, "Failed to initiate GitHub login", e)
+                _errorMessage.value = context.getString(R.string.skillmarket_login_failed, com.kiyori.integration.ai.github.githubAccountError(e))
+                AppLogger.e(TAG, "Failed to initiate GitHub login: ${com.kiyori.integration.ai.github.githubAccountError(e)}")
             }
         }
     }

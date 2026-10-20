@@ -931,6 +931,7 @@
 | [browser.md](doc-src/contracts/browser.md) | 浏览器运行时契约 |
 | [cross_platform_runtime_boundary.md](doc-src/contracts/cross_platform_runtime_boundary.md) | 跨语言运行时与领域接管契约 |
 | [extensions_workspace.md](doc-src/contracts/extensions_workspace.md) | 扩展、工具与工作区契约 |
+| [github_account.md](doc-src/contracts/github_account.md) | GitHub 账号与 OAuth 登录契约 |
 | [kazumi_anime.md](doc-src/contracts/kazumi_anime.md) | Kazumi 番剧模块契约 |
 | [media_downloads.md](doc-src/contracts/media_downloads.md) | 媒体、资源目录与下载契约 |
 | [network_proxy.md](doc-src/contracts/network_proxy.md) | 应用网络路由契约 |

@@ -10,6 +10,7 @@ baseline: c036a03e
 <details>
 <summary>本页导航</summary>
 
+- [2026-10-20 GitHub 账号登录深度完善](#2026-10-20-github-账号登录深度完善)
 - [2026-10-10 第二轮 AI 与媒体设置深度整理](#2026-10-10-第二轮-ai-与媒体设置深度整理)
 - [2026-10-10 全设置页密度、分组与输入法修复](#2026-10-10-全设置页密度分组与输入法修复)
 - [2026-08-20 AI助手设置全面重构](#2026-08-20-ai助手设置全面重构)
@@ -24,6 +25,68 @@ baseline: c036a03e
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-10-20 GitHub 账号登录深度完善
+
+状态：`verification_pending`。本地实现与定向回归完成，真实授权、AndroidKeyStore 与页面现场待验收。
+基线 `main@39387d757ee119150c021bf5df67618396af167d`，起点工作区干净。
+本轮授权实现、验证、提交及推送 `main`；不操作设备，不变更外部 OAuth App、不发布附件。
+
+- 目标：参考同页哔哩哔哩与豆包账号，统一 GitHub 资料、重新验证、切换与本地移除；两种 OAuth 登录闭环。
+- 阶段：核查设置/市场/回调调用链；实现设备加密存储迁移与原子登录；统一账号表面与错误恢复；行为测试、文档检查、串行 Debug 构建和实包核验；精确提交推送及远端 ref 核对。
+- 影响：`GitHubAuthPreferences`、GitHub API/协调器/登录模态、我的账号与兼容详情入口；不创建第二凭据 owner。
+- 发现：本机无完整 OAuth 配置。增加显式 classic PAT 验证登录，独立于 OAuth 配置；同样核对身份和所需 scope 后提交，不读取或导入浏览器 Cookie。
+- 风险：旧凭据迁移、在途回调覆盖已退出账号、归一化 scope、网络错误与凭据错误混淆。验证成功后整体替换，退出和新登录使旧结果失效；失败保留原账号。
+- 回滚：本轮提交的 revert；新加密记录不自动退回明文，回滚后需重新登录，不降低凭据安全边界。
+- 验收：定向行为测试覆盖重放/过期/错 state、并发/取消/失败保存、切换及退出；标准 APK 身份/摘要/签名核验；真实授权、Keystore 与页面现场保留 `verification_pending`。
+
+### GitHub 实现与本地回归
+
+参考来源为同一基线的 `KiyoriBilibiliAccountSection.kt`、`KiyoriDoubaoAccountSection.kt`：复用设置分组、
+资料展开、操作互斥、错误保留和移除确认，OAuth 不导入浏览器 Cookie。设置与兼容详情页共用
+`integration.ai.KiyoriGitHubAccountSection`，内部适配归 `integration.ai.github`，继续由
+`GitHubAuthPreferences` 唯一持有凭据、状态和代际；不让 platform 依赖兼容层 DTO。
+
+- 登录前验证候选身份与权限，成功后一次提交；失败、取消、存储失败保留原账号。401 与网络/限流失败分开呈现。
+- 设备加密保存账号及外部 OAuth 会话；旧明文写入加密存储成功后才清除。空记录阻止重复迁移。
+- state 原子消费、10 分钟有效期、PKCE S256、入口校验与代际保护；旧回调、刷新及关闭清理不能覆盖新账号。
+- 提供资料、最近验证/登录时间、重新验证、切换/重新授权、本机移除与 GitHub 管理入口。
+- 云备份、设备迁移、快照导出排除旧凭据及临时文件；恢复旧快照也跳过这些文件。
+- 清理不再使用的 `GitHubAuthBus`，状态统一由原 owner 的 Flow 投影；更新实际已消失的继承依赖、
+  回调/备份源码摘要、设置颜色消费者及新增备份测试的精确持久化字面量计数，不放宽检查规则。
+
+2026-10-20 的本地验证：
+
+- `:app:testDebugUnitTest` 定向 8 套 `59/59`，零失败、零错误、零跳过：账号事务 18、认证 HTTP 10、
+  OAuth 协调器 9、启动意图 10、待处理请求 3、备份 4、市场发布操作 2、发布恢复 3。
+- `ci.test.test_architecture_boundaries.ArchitectureBoundaryTest` 的主题所有权/依赖漂移、根主题及关键源码摘要
+  5 项通过；正式开发准备检查通过；文档检查 584 份、零问题。
+- 全仓架构检查仍有历史问题：45 项源码错误均可在起点 HEAD 导出源码快照中复现，涉及语音/工具箱/豆包依赖、
+  旧继承依赖、根 Composable 摘要及语义主题快照；不能报告全仓架构通过。导出源码快照没有 Git 索引，
+  不用于判断其额外的持久化字面量/索引错误。本轮新增的依赖和字面量问题已修正，最终定向字面量与源码摘要检查通过。
+- 曾遇到成功回调未传参、JUnit 返回值/模拟异常配置错误，均已修复后重跑上述完整定向测试；首次完整构建遇到
+  Git Schannel TLS 握手错误。构建进程改用已验证可连通的 OpenSSL 后端，证书校验保持开启，未修改全局 Git 配置。
+
+### GitHub 构建与交付证据
+
+- 第二次构建在 MNN 等原生编译完成后，仍因主应用解析 `sherpa-ncnn` 的临时 TLS EOF 失败；同端点重新读取成功后，
+  第三次标准 `:app:assembleDebug --no-daemon --console=plain` 为 `BUILD SUCCESSFUL in 5m 49s`，
+  240 项任务、23 executed / 217 up-to-date。启动器、脚本代理和播放器实包任务通过，未跳过 native 任务。
+- 实际原生包为 `build/android/app/outputs/apk/debug/app-debug.apk`，603465069 bytes，SHA-256
+  `1fc9a25e48660005786f494a2ea7898ce63e6d1823c23c001bd7a95808846fbc`。
+- `audit_android.py` 在合同 JDK `27+35` 下按既有签名锚点核验通过：`com.kiyori / 0.1.0 / 1`、
+  min 26、target 36、arm64-only、唯一原生 launcher、Debug V2 单 signer、ZIP/ELF 16 KB 对齐、
+  C++ runtime 闭合及两个辅助 APK 身份/签名通过。终端继承的默认 Java 与合同不符时先明确失败，再选择合同 JDK 重验。
+- 额外核对 DEX 包含本轮账号事务、加密存储、认证 HTTP 与共享账号 UI 四个实现类；没有沿用旧包冒充新构建。
+- 本轮精确交付清单为 34 个路径，33 个现存文本文件及 1 个失效 AuthBus 删除；敏感模式、文件大小、UTF-8、
+  JSON/XML、链接及差异审查通过。固定终端 gitlink `3563bb08d35667b39f7cb04231f91d87f3e97bb7` 未改。
+  构建日志、APK 审计、基线源码快照和任务日记均保留在本机控制面，不纳入提交。
+
+候选提交检查及新鲜克隆只验证形成后的候选提交，提交后核对；远端 `main` 以推送后的实际 ref 为准。
+
+本机构建缺少完整 OAuth client 配置：网页授权入口明确禁用，classic PAT 登录是独立显式入口。
+真实 PAT `/user`、浏览器返回/进程恢复、两步验证/通行密钥、加密迁移及窄屏/大字体/读屏现场继续
+`verification_pending`；未安装 APK、未操作设备、未变更远端 OAuth App 或发布附件。
 
 ## 2026-10-10 第二轮 AI 与媒体设置深度整理
 
