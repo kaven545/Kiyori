@@ -49,7 +49,7 @@ private val pluginPresentations = mapOf(
     "message_insert" to ToolPresentation("对话上下文", ToolboxCategory.AI, "额外信息注入 时间 天气 通知 记忆", "选择在对话中提供的设备信息与记忆", Icons.Outlined.Tune),
     "qqbot" to ToolPresentation("QQ 机器人", ToolboxCategory.AI, "QQ Bot 自动回复", "管理机器人连接、监听与自动回复", Icons.Outlined.Forum),
     "worldbook" to ToolPresentation("世界书", ToolboxCategory.AI, "世界书管理 角色 关键词", "整理角色知识、触发词与注入规则", Icons.Outlined.Book),
-    "openai_web_search" to ToolPresentation("联网搜索", ToolboxCategory.AI, "OpenAI 搜索 网页 引用 来源", "搜索网页、阅读回答并核对来源", Icons.Outlined.Language),
+    "openai_web_search" to ToolPresentation("OpenAI 搜索", ToolboxCategory.AI, "联网搜索 Web Search 网页 引用 来源", "搜索网页、阅读回答并核对来源", Icons.Outlined.Language),
 )
 private val presentations = mapOf(
     "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge"),

@@ -63,9 +63,19 @@ fun ToolTesterScreen(navController: NavController) {
     var selectedCaseId by rememberSaveable { mutableStateOf<String?>(null) }
     var showBatchConfirm by rememberSaveable { mutableStateOf(false) }
     var testInputText by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("") }
     val testRoot = remember(state) { "${OperitPaths.testPathSdcard()}/${state.sessionId}" }
     val toolGroups = remember(context, testRoot) { getFinalToolTestGroups(context, testRoot) }
     val batchTests = remember(toolGroups) { toolGroups.filterNot { it.isManual }.flatMap { it.tests } }
+    val visibleGroups = remember(toolGroups, filter) {
+        val words = filter.trim().split(Regex("\\s+"))
+        toolGroups.mapNotNull { group ->
+            val visible = group.tests.filter { test -> words.all { word ->
+                "${group.name} ${test.id} ${test.name} ${test.description}".contains(word, ignoreCase = true)
+            } }
+            if (visible.isEmpty()) null else group.copy(tests = visible)
+        }
+    }
     val selectedTest = toolGroups.flatMap { it.tests }.find { it.caseId == selectedCaseId }
 
     LaunchedEffect(isCurrentScreen) { if (!isCurrentScreen) state.requestStop() }
@@ -75,7 +85,7 @@ fun ToolTesterScreen(navController: NavController) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(104.dp),
             state = gridState,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -89,7 +99,13 @@ fun ToolTesterScreen(navController: NavController) {
                         value = testInputText, onValueChange = { testInputText = it },
                         label = { Text(stringResource(R.string.test_input_field)) },
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("tool_tester_input"),
+                        minLines = 1, maxLines = 4,
                     )
+                    KiyoriCompactTextField(filter, { filter = it }, singleLine = true,
+                        placeholder = { Text("筛选工具名称、ID 或说明") },
+                        trailingIcon = { if (filter.isNotEmpty()) TextButton(onClick = { filter = "" }) { Text(stringResource(R.string.clear)) } })
+                    Text("${visibleGroups.sumOf { it.tests.size }} / ${toolGroups.sumOf { it.tests.size }} 项 · 批量测试范围不受筛选影响",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (state.isRunning) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(stringResource(if (state.stopRequested) R.string.tool_tester_stopping else R.string.batch_testing_in_progress))
@@ -102,7 +118,10 @@ fun ToolTesterScreen(navController: NavController) {
                     }
                 }
             }
-            toolGroups.forEach { group ->
+            if (visibleGroups.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("没有匹配的工具，请调整筛选条件。", style = MaterialTheme.typography.bodySmall)
+            }
+            visibleGroups.forEach { group ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
                         Text(group.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)

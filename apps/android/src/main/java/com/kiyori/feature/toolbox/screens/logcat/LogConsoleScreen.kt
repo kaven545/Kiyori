@@ -17,6 +17,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.ui.components.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -37,6 +40,7 @@ internal fun LogConsoleScreen() {
     var captureError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val active = LocalIsCurrentScreen.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val clipboard = LocalClipboardManager.current
     var query by rememberSaveable { mutableStateOf("") }
     var module by rememberSaveable(source) { mutableStateOf<String?>(null) }
@@ -48,9 +52,12 @@ internal fun LogConsoleScreen() {
     val modules = remember(records) { records.map { it.module }.distinct().sorted() }
     val filtered = remember(records, query, module, level) { filterLogConsoleRecords(records, query, module, level) }
     val list = rememberLazyListState()
-    LaunchedEffect(active, source, live) {
+    LaunchedEffect(active, source, live, lifecycle) {
         if (!active) return@LaunchedEffect
-        do { model.refreshPreview(); if (live) delay(2_000) } while (live)
+        // 导航可见不等于应用前台；退到后台后停止定时读盘，恢复时取一次新快照。
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            do { model.refreshPreview(); if (live) delay(2_000) } while (live)
+        }
     }
     CustomScaffold { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).imePadding(), state = list,
@@ -99,7 +106,7 @@ internal fun LogConsoleScreen() {
                 }
             }
             item {
-                KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索模块、消息或异常") }, singleLine = true)
+                KiyoriCompactTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索模块、消息或异常") }, singleLine = true)
             }
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

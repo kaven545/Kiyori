@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.ai.assistance.operit.ui.features.token.model.TabConfig
 import com.ai.assistance.operit.ui.features.token.model.UrlConfig
 import com.kiyori.feature.token.preferences.UrlConfigManager
+import com.kiyori.feature.token.preferences.serviceConsoleOptions
+import com.kiyori.feature.token.preferences.serviceConsolePresets
+import com.kiyori.feature.token.preferences.serviceConsoleIdentity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -15,6 +18,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ServiceConsolePersistenceTest {
+    @Test fun legacyDeepSeekAndPresetShareOneVisibleIdentityWithoutLosingSavedTabs() = runTest {
+        val preset = serviceConsolePresets.first()
+        val saved = preset.copy(signInUrl = "https://PLATFORM.deepseek.com:443/sign_in",
+            tabs = listOf(TabConfig("个人栏目", "https://platform.deepseek.com/profile")))
+        val manager = UrlConfigManager(SnapshotStore()) { saved }
+        val options = serviceConsoleOptions(manager.customConfigFlow.first(), manager.presets)
+        assertEquals(manager.presets.size, options.size)
+        assertEquals(1, options.count { it.name == "DeepSeek" })
+        assertEquals(saved.tabs, options.first().tabs)
+        assertEquals(serviceConsoleIdentity(preset), serviceConsoleIdentity(saved))
+        manager.selectPreset(preset)
+        assertEquals(saved, manager.customConfigFlow.first())
+        assertEquals(preset, manager.urlConfigFlow.first())
+        val separate = saved.copy(signInUrl = "https://platform.deepseek.com.example.org/")
+        assertEquals(manager.presets.size + 1, serviceConsoleOptions(separate, manager.presets).size)
+    }
     // 验证真实配置序列化、DataStore 事务和重建读取；Android 文件原子替换属于设备验收。
     private class SnapshotStore : DataStore<Preferences> {
         override val data = MutableStateFlow(emptyPreferences())

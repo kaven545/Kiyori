@@ -6977,4 +6977,5 @@
     <string name="compose_dsl_hide_diagnostic">Hide diagnostics</string>
     <string name="compose_dsl_copy_diagnostic">Copy diagnostics</string>
     <string name="toolbox_invalid_input">Invalid input</string>
+    <string name="toolbox_permissions_search_hint">Search app name or package</string>
 </resources>

@@ -53,7 +53,9 @@ fun MemorySearchSimulationDialog(
                     onValueChange = onQueryChange,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.memory_search_simulation_query)) },
-                    minLines = 3,
+                    minLines = 2,
+                    maxLines = 5,
+                    readOnly = isRunning,
                     shape = KiyoriUiShapes.field,
                 )
 
@@ -81,7 +83,7 @@ fun MemorySearchSimulationDialog(
         confirmButton = {
             Button(
                 onClick = onRun,
-                enabled = !isRunning,
+                enabled = !isRunning && query.isNotBlank(),
                 shape = KiyoriUiShapes.control,
             ) {
                 Text(stringResource(R.string.memory_search_simulation_run))

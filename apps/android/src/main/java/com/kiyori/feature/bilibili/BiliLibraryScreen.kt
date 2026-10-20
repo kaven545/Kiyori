@@ -99,7 +99,8 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
     val libraryGridState = rememberLazyGridState()
     val libraryNearEnd by remember { derivedStateOf {
         val layout = libraryGridState.layoutInfo
-        layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
+        (libraryGridState.firstVisibleItemIndex > 0 || libraryGridState.firstVisibleItemScrollOffset > 0) &&
+            layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
     } }
     LaunchedEffect(libraryNearEnd, state.next, state.loading, state.loaded, state.error, active, target, searching, listQuery) {
         // 筛选仅作用于已加载内容，不能因筛选后列表变短而遍历整个账号历史。
@@ -179,7 +180,8 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                 searching -> {
                     val nearEnd by remember { derivedStateOf {
                         val layout = searchGridState.layoutInfo
-                        layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 6
+                        (searchGridState.firstVisibleItemIndex > 0 || searchGridState.firstVisibleItemScrollOffset > 0) &&
+                            layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: 0) >= layout.totalItemsCount - 6
                     } }
                     LaunchedEffect(nearEnd, searchState.next, searchState.loaded, searchState.loading, searchState.error, active) {
                         if (active && nearEnd && searchState.loaded && !searchState.loading && searchState.error == null) searchController.load()

@@ -71,7 +71,9 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     }
     LaunchedEffect(currentScreen) { if (!currentScreen) model.cancel() }
     LaunchedEffect(state.busy, exitAfterCancel) { if (!state.busy && exitAfterCancel) { exitAfterCancel = false; onBack() } }
-    BackHandler(enabled = currentScreen && state.busy) { cancelDialog = true; exitAfterCancel = true }
+    BackHandler(enabled = currentScreen && (state.busy || exporting || profiles.saving)) {
+        if (state.busy) { cancelDialog = true; exitAfterCancel = true }
+    }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val requestedProfile = pendingPermissionProfile
@@ -114,14 +116,14 @@ internal fun SpeechToTextScreen(onSettings: () -> Unit, onBack: () -> Unit) {
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_speech_to_text),
-        onBack = { if (state.busy) { cancelDialog = true; exitAfterCancel = true } else onBack() },
+        onBack = { if (state.busy) { cancelDialog = true; exitAfterCancel = true } else if (!exporting && !profiles.saving) onBack() },
         headerAction = {
-            IconButton(onClick = onSettings, enabled = !state.busy && !profiles.saving) {
+            IconButton(onClick = onSettings, enabled = !state.busy && !profiles.saving && !exporting) {
                 Icon(Icons.Outlined.Settings, stringResource(R.string.speech_stt_manage))
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

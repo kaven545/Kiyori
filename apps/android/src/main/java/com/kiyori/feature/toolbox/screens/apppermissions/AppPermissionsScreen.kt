@@ -52,7 +52,11 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.components.CustomScaffold
-import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriCompactTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
@@ -85,6 +89,7 @@ data class PermissionInfo(
 @Composable
 fun AppPermissionsScreen(navController: NavController) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val packageManager = context.packageManager
     val coroutineScope = rememberCoroutineScope()
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -343,11 +348,13 @@ fun AppPermissionsScreen(navController: NavController) {
                                                         ),
                                         verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    KiyoriSearchField(
+                                    KiyoriCompactTextField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
                                             modifier = Modifier.weight(1f),
-                                            placeholder = { Text(context.getString(R.string.file_manager_search_hint)) },
+                                            placeholder = { Text(stringResource(R.string.toolbox_permissions_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                                             leadingIcon = {
                                                 Icon(
                                                         Icons.Outlined.Search,
@@ -368,13 +375,12 @@ fun AppPermissionsScreen(navController: NavController) {
                                             maxLines = 1,
                                     )
 
-                                    Spacer(modifier = Modifier.width(8.dp))
-
-                                    // 系统应用过滤开关，改进视觉样式
+                                }
+                                    // 筛选单独占行，避免窄屏和大字体挤压单行编辑区。
                                     Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier =
-                                                    Modifier.clip(RoundedCornerShape(20.dp))
+                                                    Modifier.padding(horizontal = 12.dp).clip(KiyoriUiShapes.field)
                                                             .clickable {
                                                                 showSystemApps = !showSystemApps
                                                             }
@@ -398,8 +404,6 @@ fun AppPermissionsScreen(navController: NavController) {
                                                 color = colorScheme.onSurface
                                         )
                                     }
-                                }
-
                                 AnimatedVisibility(
                                         visible = filteredApps.isNotEmpty() && !isLoading
                                 ) {

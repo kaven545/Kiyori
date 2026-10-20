@@ -3,6 +3,8 @@ package com.kiyori.feature.toolbox
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -91,16 +93,17 @@ internal fun MusicBackupSettings(workspace: MusicWorkspace) {
     preview?.let { backup ->
         val conflicts = backup.lists.count { imported -> imported.id == "love" || workspace.playlists.any { it.id == imported.id } }
         AlertDialog(onDismissRequest = { if (!busy) preview = null }, title = { Text("导入列表预览") }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("格式：${backup.format}\n${backup.lists.size} 个列表 · ${backup.trackCount} 首在线歌曲\n$conflicts 个列表 ID 与本机相同")
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("本地文件记录 ${backup.omittedLocalTracks} 首不导入。账户、设置、历史、下载状态、音源脚本、歌词附件、音质缓存、带参数地址和列表云关联均不导入；歌曲播放地址需重新解析。")
-                Text("合并按平台歌曲身份去重，保留本机顺序；替换只覆盖同 ID 列表内容。其他本机列表保留。确认后可在本次会话撤销，修改资料或新增历史后撤销失效。")
-                backup.lists.forEach { Text("${it.name} · ${it.tracks.size} 首", style = MaterialTheme.typography.bodySmall) }
-                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            // 整份备份仍保留；逐行测量，避免大量列表与系统大字体撑爆单个弹窗文本布局。
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text("格式：${backup.format}\n${backup.lists.size} 个列表 · ${backup.trackCount} 首在线歌曲\n$conflicts 个列表 ID 与本机相同") }
+                if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                item { Text("本地文件记录 ${backup.omittedLocalTracks} 首不导入。账户、设置、历史、下载状态、音源脚本、歌词附件、音质缓存、带参数地址和列表云关联均不导入；歌曲播放地址需重新解析。") }
+                item { Text("合并按平台歌曲身份去重，保留本机顺序；替换只覆盖同 ID 列表内容。其他本机列表保留。确认后可在本次会话撤销，修改资料或新增历史后撤销失效。") }
+                items(backup.lists) { Text("${it.name} · ${it.tracks.size} 首", style = MaterialTheme.typography.bodySmall) }
+                message?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
             }
         }, confirmButton = {
-            Row {
+            FlowRow {
                 listOf(false to "合并", true to "替换同 ID").forEach { (replace, label) ->
                     TextButton(enabled = enabled, onClick = { runBackup {
                         try { workspace.importLists(backup, replace); preview = null; message = "列表导入完成" }

@@ -2,6 +2,21 @@ package com.kiyori.feature.token.preferences
 
 import com.ai.assistance.operit.ui.features.token.model.TabConfig
 import com.ai.assistance.operit.ui.features.token.model.UrlConfig
+import java.net.URI
+import java.util.Locale
+
+/** 同一官网的旧登录页、不同栏目和翻译仍属于一个服务商；不删除或重写用户配置。 */
+internal fun serviceConsoleIdentity(config: UrlConfig): String =
+    URI(config.signInUrl.trim()).let { uri ->
+        val port = if (uri.port >= 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
+        "${uri.scheme.lowercase(Locale.ROOT)}://${uri.host.lowercase(Locale.ROOT)}:$port"
+    }
+
+internal fun serviceConsoleOptions(custom: UrlConfig?, presets: List<UrlConfig>): List<UrlConfig> {
+    val identity = custom?.let(::serviceConsoleIdentity)
+    // 自定义栏目优先投影，原预设仍由目录保存，不按易变的标题或完整对象判重。
+    return listOfNotNull(custom) + presets.filter { serviceConsoleIdentity(it) != identity }
+}
 
 /** 只定义公开入口，不读取 API Key，不接管模型配置或各站登录状态。 */
 internal val serviceConsolePresets: List<UrlConfig> = listOf(

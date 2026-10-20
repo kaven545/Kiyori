@@ -167,7 +167,8 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
             val scroll = when (route) { "search" -> searchScroll; "index" -> indexScroll; else -> homeScroll }
             val nearEnd by remember(scroll) { derivedStateOf {
                 val info = scroll.layoutInfo
-                info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
+                (scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0) &&
+                    info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
             } }
             LaunchedEffect(nearEnd, state.page, route, active) { if (active && nearEnd && state.started) pager.loadMore() }
             PullToRefreshBox(isRefreshing = state.loading && state.items.isNotEmpty(), onRefresh = {

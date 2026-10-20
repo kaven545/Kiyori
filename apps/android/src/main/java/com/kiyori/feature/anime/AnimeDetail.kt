@@ -60,7 +60,8 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
     }
     LaunchedEffect(tab,subject.id,comments.size,commentsLoading,commentsHasMore,commentsError,active) {
         if(tab != 1 || !active || commentsLoading || !commentsHasMore || commentsError != null) return@LaunchedEffect
-        snapshotFlow { comments.isEmpty() || scroll.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: -1) >= it.totalItemsCount - 2 } }
+        snapshotFlow { comments.isEmpty() || (scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0) &&
+            scroll.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: -1) >= it.totalItemsCount - 2 } }
             .distinctUntilChanged().collect { if(it) requestComments() }
     }
     Box(Modifier.fillMaxSize()) {
@@ -122,6 +123,7 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
                             commentsError != null -> { Text(commentsError); TextButton(onComments) { Text("重试评论") } }
                             commentsLoading -> CircularProgressIndicator(Modifier.size(24.dp),strokeWidth = 2.dp)
                             !commentsHasMore -> Text(if(comments.isEmpty()) "暂无评论" else "已显示全部评论",style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else -> TextButton(onComments) { Text("加载更多评论") }
                         }
                     } }
                 }

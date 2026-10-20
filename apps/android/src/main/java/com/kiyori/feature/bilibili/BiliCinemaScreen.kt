@@ -170,7 +170,8 @@ private fun BiliCinemaGrid(state: BiliBrowseState<BangumiCard>, scroll: LazyGrid
         val columns = if (maxWidth < 600.dp) 3 else (maxWidth.value / 150f).toInt().coerceAtLeast(4)
         val nearEnd by remember { derivedStateOf {
             val layout = scroll.layoutInfo
-            layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
+            (scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0) &&
+                layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
         } }
         LaunchedEffect(active, nearEnd, state.page, state.loading) { if (active && nearEnd && state.loaded) load(true) }
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = refresh) {

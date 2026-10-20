@@ -15,6 +15,36 @@ internal fun packageEnvironmentEdits(
         else key to EnvironmentValueEdit(value, desired)
     }.toMap()
 
+/** 只影响已知宿主搜索字段的显示，不改变环境变量身份、持久化或凭据消费者。 */
+internal data class SearchEnvironmentField(val section: Int, val zh: String, val en: String)
+
+internal fun searchEnvironmentField(owner: String?, name: String): SearchEnvironmentField? {
+    if (owner != "com.kiyori.openai_web_search") return null
+    return searchEnvironmentFields[name.removePrefix("OPENAI_WEB_SEARCH_")]
+}
+
+private val searchEnvironmentFields = mapOf(
+    "RESPONSES_ENDPOINT" to SearchEnvironmentField(0, "服务地址", "Service endpoint"),
+    "MODEL" to SearchEnvironmentField(0, "搜索模型", "Search model"),
+    "API_KEY" to SearchEnvironmentField(0, "API 密钥", "API key"),
+    "EXTERNAL_WEB_ACCESS" to SearchEnvironmentField(1, "实时联网", "Live web access"),
+    "CONTEXT_SIZE" to SearchEnvironmentField(1, "搜索上下文", "Search context"),
+    "REASONING_EFFORT" to SearchEnvironmentField(1, "推理强度", "Reasoning effort"),
+    "MAX_OUTPUT_TOKENS" to SearchEnvironmentField(1, "最大输出 token", "Maximum output tokens"),
+    "RETURN_TOKEN_BUDGET" to SearchEnvironmentField(1, "搜索返回预算", "Search return budget"),
+    "ADDITIONAL_INSTRUCTIONS" to SearchEnvironmentField(1, "补充搜索说明", "Additional instructions"),
+    "ALLOWED_DOMAINS_JSON" to SearchEnvironmentField(2, "限定域名", "Allowed domains"),
+    "BLOCKED_DOMAINS_JSON" to SearchEnvironmentField(2, "屏蔽域名", "Blocked domains"),
+    "LOCATION_JSON" to SearchEnvironmentField(2, "大致位置（按次启用）", "Approximate location (opt in per query)"),
+    "QUEUE_TIMEOUT_SECONDS" to SearchEnvironmentField(3, "排队超时（秒）", "Queue timeout (seconds)"),
+    "TIMEOUT_SECONDS" to SearchEnvironmentField(3, "请求超时（秒）", "Request timeout (seconds)"),
+    "MAX_CONCURRENT_REQUESTS" to SearchEnvironmentField(3, "最大并发请求", "Maximum concurrent requests"),
+    "REQUESTS_PER_MINUTE" to SearchEnvironmentField(3, "每分钟请求上限", "Requests per minute"),
+    "AUTH_HEADER_NAME" to SearchEnvironmentField(4, "认证请求头名称", "Authentication header name"),
+    "AUTH_SCHEME" to SearchEnvironmentField(4, "认证前缀", "Authentication scheme"),
+    "EXTRA_HEADERS_JSON" to SearchEnvironmentField(4, "附加请求头", "Additional headers"),
+)
+
 internal data class PackageEnvironmentVariableKey(
     val packageName: String,
     val variableName: String,

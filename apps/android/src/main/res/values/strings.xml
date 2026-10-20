@@ -7003,4 +7003,5 @@
     <string name="compose_dsl_hide_diagnostic">收起诊断</string>
     <string name="compose_dsl_copy_diagnostic">复制诊断</string>
     <string name="toolbox_invalid_input">输入无效</string>
+    <string name="toolbox_permissions_search_hint">搜索应用名称或包名</string>
 </resources>

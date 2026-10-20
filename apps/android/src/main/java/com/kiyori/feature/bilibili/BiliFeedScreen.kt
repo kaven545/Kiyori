@@ -100,7 +100,9 @@ internal fun BiliFeedScreen(feed: BiliFeed, onBack: () -> Unit, onRootChanged: (
             val columns = if (maxWidth < 600.dp) 2 else (maxWidth.value / 200f).toInt().coerceAtLeast(3)
             val nearEnd by remember(scroll) { derivedStateOf {
                 val layout = scroll.layoutInfo
-                layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
+                // 首屏不足一屏时只显示手动加载，避免页脚入视口自动连发多页请求。
+                (scroll.firstVisibleItemIndex > 0 || scroll.firstVisibleItemScrollOffset > 0) &&
+                    layout.totalItemsCount > 0 && (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 6
             } }
             LaunchedEffect(active, nearEnd, state.page, state.loading, searching) {
                 if (active && nearEnd && state.loaded) controller.load(automatic = true)

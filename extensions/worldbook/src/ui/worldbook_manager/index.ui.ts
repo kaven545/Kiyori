@@ -745,7 +745,9 @@ export default function Screen(ctx: ComposeDslContext): ComposeNode {
       {
         key: entry.id,
         containerColor: colors.surface,
-        elevation: 1,
+        elevation: 0,
+        shape: { cornerRadius: 12 },
+        border: { width: 1, color: colors.outlineVariant },
         modifier: ctx.Modifier.fillMaxWidth().clickable(() => {
           if (!isEntryBusy) {
             return doEdit(entry.id);

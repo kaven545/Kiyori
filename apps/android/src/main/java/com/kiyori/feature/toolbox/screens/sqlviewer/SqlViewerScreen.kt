@@ -87,7 +87,9 @@ fun SqlViewerScreen(navController: NavController? = null) {
     LaunchedEffect(Unit) { viewModel.loadTables() }
     var showControlsSheet by remember { mutableStateOf(false) }
 
-    var sqlText by rememberSaveable { mutableStateOf("SELECT * FROM chats") }
+    var sqlText by rememberSaveable { mutableStateOf("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name") }
+    var tableFilter by rememberSaveable { mutableStateOf("") }
+    val visibleTables = remember(tables, tableFilter) { tables.filter { it.contains(tableFilter.trim(), ignoreCase = true) } }
     var pageSizeText by rememberSaveable { mutableStateOf(state.pageSize.toString()) }
     var enablePaging by rememberSaveable { mutableStateOf(true) }
     var footerHeight by remember { mutableIntStateOf(0) }
@@ -261,11 +263,14 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     }
                 },
             ) {
+                KiyoriCompactTextField(tableFilter, { tableFilter = it }, singleLine = true,
+                    placeholder = { Text("筛选数据库表") })
+                Text("${visibleTables.size} / ${tables.size} 个表", style = MaterialTheme.typography.labelSmall)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    tables.forEach { tableName ->
+                    visibleTables.forEach { tableName ->
                         SuggestionChip(
                             onClick = { sqlText = "SELECT * FROM ${quoteSqlIdentifier(tableName)}" },
                             label = { Text(tableName) }
@@ -275,14 +280,13 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         onClick = { sqlText = "SELECT name FROM sqlite_master WHERE type='table'" },
                         label = { Text(stringResource(R.string.sql_viewer_tables_chip)) }
                     )
-                    SuggestionChip(
-                        onClick = { sqlText = "PRAGMA table_info(chats)" },
-                        label = { Text(stringResource(R.string.sql_viewer_schema_chip)) }
-                    )
                 }
-                tableError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                tableError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = viewModel::loadTables) { Text(stringResource(R.string.toolbox_retry)) }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    tables.forEach { table -> AssistChip(onClick = { sqlText = "PRAGMA table_info(${quoteSqlIdentifier(table)})" }, label = { Text("结构 · $table") }) }
+                    visibleTables.forEach { table -> AssistChip(onClick = { sqlText = "PRAGMA table_info(${quoteSqlIdentifier(table)})" }, label = { Text("结构 · $table") }) }
                 }
                 if (history.isNotEmpty()) {
                     Text("本次会话查询记录", style = MaterialTheme.typography.titleSmall)

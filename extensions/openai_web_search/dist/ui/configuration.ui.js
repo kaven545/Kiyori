@@ -3,42 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.initializeConfiguration = initializeConfiguration;
 exports.default = Screen;
 const shared_1 = require("../shared");
-const statusLabels = {
-    "Provider contract": "服务接口", "Endpoint host": "服务地址", Model: "模型",
-    "Web access": "联网模式", Reasoning: "推理强度", Context: "上下文范围",
-    "Return budget": "输出预算", "Queue timeout": "排队超时", "HTTP timeout": "请求超时",
-    "Header names": "附加请求头", "Auth scheme configured": "已配置认证方式",
-    "Auth scheme kind": "认证类型", "API key configured": "已配置 API 密钥",
-    "API key revision": "密钥修订标识", "Probe time": "上次探测时间", Endpoint: "服务地址",
-    Credential: "密钥", Authentication: "认证", "Additional headers": "附加请求头",
-    "Search options": "搜索选项", Admission: "请求限流", Compatibility: "兼容状态",
-};
-function stateValue(ctx, key, initialValue) {
-    const state = ctx.useState(key, initialValue);
-    return { value: state[0], set: state[1] };
-}
-function infoLine(ctx, label, value) {
-    return ctx.UI.Column({
-        fillMaxWidth: true,
-        spacing: 3,
-    }, [
-        ctx.UI.Text({
-            text: (getLang() ?? "").toLowerCase().startsWith("en") ? label : (statusLabels[label] ?? label),
-            style: "bodySmall",
-            color: "onSurfaceVariant",
-        }),
-        ctx.UI.Text({
-            text: value,
-            style: "bodyMedium",
-        }),
-    ]);
-}
-/** 宿主只派发根节点 onLoad；合页入口和独立配置页共用一次成功初始化。失败可重试。 */
-async function initializeConfiguration(ctx) {
+/** 根节点生命周期共用初始化：成功幂等，手动刷新绕过缓存，但仍受同一操作锁保护。 */
+async function initializeConfiguration(ctx, refresh = false) {
     const loaded = ctx.useRef("configurationStatusLoaded", false);
     const lock = ctx.useRef("configurationOperationLock", false);
     const searchLock = ctx.useRef("searchLock", false);
-    if (loaded.current || lock.current || searchLock.current)
+    if ((!refresh && loaded.current) || lock.current || searchLock.current)
         return;
     const [, setStatus] = ctx.useState("status", null);
     const [, setError] = ctx.useState("error", "");
@@ -51,383 +21,149 @@ async function initializeConfiguration(ctx) {
         loaded.current = true;
     }
     catch (error) {
-        console.error("[openai_web_search] initial status load failed", error instanceof Error ? error.name : typeof error);
+        console.error("[openai_web_search] status load failed", error instanceof Error ? error.name : typeof error);
         setError((0, shared_1.errorMessage)(error));
+        loaded.current = false;
     }
     finally {
         lock.current = false;
         setLoading(false);
     }
 }
-function statusLines(status) {
-    const compatibilityTime = status.compatibility.tested_at_epoch_millis === null
-        ? "—"
-        : new Date(status.compatibility.tested_at_epoch_millis).toISOString();
-    const providerContract = status.provider_contract === null ? "—" : status.provider_contract;
-    const endpointHost = status.endpoint_host === null ? "—" : status.endpoint_host;
-    const model = status.model === null ? "—" : status.model;
-    const mode = status.mode === null ? "—" : status.mode;
-    const reasoningEffort = status.reasoning_effort === null ? "—" : status.reasoning_effort;
-    const contextSize = status.context_size === null ? "—" : status.context_size;
-    const returnTokenBudget = status.return_token_budget === null ? "—" : status.return_token_budget;
-    const queueTimeout = status.queue_timeout_seconds === null
-        ? "—"
-        : `${status.queue_timeout_seconds}s`;
-    const httpTimeout = status.timeout_seconds === null ? "—" : `${status.timeout_seconds}s`;
-    const authSchemePresent = status.auth_scheme_present === null
-        ? "—"
-        : status.auth_scheme_present
-            ? "yes"
-            : "no";
-    const authSchemeKind = status.auth_scheme_kind === null ? "—" : status.auth_scheme_kind;
-    const apiKeyRevision = status.api_key_revision === null ? "—" : status.api_key_revision;
-    return [
-        ["Provider contract", providerContract],
-        ["Endpoint host", endpointHost],
-        ["Model", model],
-        ["Web access", mode],
-        ["Reasoning", reasoningEffort],
-        ["Context", contextSize],
-        ["Return budget", returnTokenBudget],
-        ["Queue timeout", queueTimeout],
-        ["HTTP timeout", httpTimeout],
-        ["Header names", status.header_names.join(", ") || "—"],
-        ["Auth scheme configured", authSchemePresent],
-        ["Auth scheme kind", authSchemeKind],
-        ["API key configured", status.api_key_configured ? "yes" : "no"],
-        ["API key revision", apiKeyRevision],
-        ["Probe time", compatibilityTime],
-    ];
-}
-function readinessLines(status) {
-    return [
-        ["Provider contract", status.readiness.provider_contract.state],
-        ["Endpoint", status.readiness.endpoint.state],
-        ["Model", status.readiness.model.state],
-        ["Credential", status.readiness.credential.state],
-        ["Authentication", status.readiness.auth.state],
-        ["Additional headers", status.readiness.extra_headers.state],
-        ["Search options", status.readiness.search_options.state],
-        ["Admission", status.readiness.admission.state],
-        ["Compatibility", status.readiness.compatibility.state],
-    ];
-}
-function compatibilityLabel(text, state) {
-    if (state === "not_required") {
-        return text.compatibilityNotRequired;
-    }
-    if (state === "missing") {
-        return text.compatibilityMissing;
-    }
-    if (state === "stale") {
-        return text.compatibilityStale;
-    }
-    if (state === "valid") {
-        return text.compatibilityValid;
-    }
-    return text.compatibilityFailed;
-}
-function compatibilityHint(text, state) {
-    if (state === "missing") {
-        return text.compatibilityMissingHint;
-    }
-    if (state === "stale") {
-        return text.compatibilityStaleHint;
-    }
-    if (state === "failed") {
-        return text.compatibilityFailedHint;
-    }
-    return "";
-}
-function evidenceModeLabel(text, mode) {
-    if (mode === "url_citations_and_action_sources") {
-        return text.evidenceModeCitationsAndSources;
-    }
-    if (mode === "url_citations") {
-        return text.evidenceModeCitations;
-    }
-    if (mode === "action_sources") {
-        return text.evidenceModeSources;
-    }
-    if (mode === "structured_feeds") {
-        return text.evidenceModeFeeds;
-    }
-    return text.evidenceModeNone;
-}
 function Screen(ctx) {
-    const text = (0, shared_1.strings)();
-    const operationLock = ctx.useRef("configurationOperationLock", false);
-    const statusState = stateValue(ctx, "status", null);
-    const messageState = stateValue(ctx, "message", "");
-    const errorState = stateValue(ctx, "error", "");
-    const loadingState = stateValue(ctx, "loading", false);
-    const statusLoadingState = stateValue(ctx, "statusLoading", false);
-    const probingState = stateValue(ctx, "probing", false);
-    const openingConfigurationState = stateValue(ctx, "openingConfiguration", false);
-    const loadStatus = async () => {
-        try {
-            const result = await ToolPkg.services.openAIWebSearch.getStatus();
-            statusState.set(result.status);
-            errorState.set("");
-            return true;
-        }
-        catch (error) {
-            console.error("[openai_web_search] status load failed", error);
-            statusState.set(null);
-            errorState.set((0, shared_1.errorMessage)(error));
-            return false;
-        }
+    const U = ctx.UI, text = (0, shared_1.strings)();
+    const en = (getLang() ?? "").toLowerCase().startsWith("en");
+    const t = (zh, english) => en ? english : zh;
+    const [status, setStatus] = ctx.useState("status", null);
+    const [message, setMessage] = ctx.useState("message", "");
+    const [error, setError] = ctx.useState("error", "");
+    const [loading, setLoading] = ctx.useState("loading", false);
+    const [reading] = ctx.useState("statusLoading", false);
+    const [probing, setProbing] = ctx.useState("probing", false);
+    const [opening, setOpening] = ctx.useState("openingConfiguration", false);
+    const [details, setDetails] = ctx.useState("configurationDetails", false);
+    const [probeExpanded, setProbeExpanded] = ctx.useState("configurationProbeExpanded", false);
+    const operation = ctx.useRef("configurationOperationLock", false);
+    const search = ctx.useRef("searchLock", false);
+    const loaded = ctx.useRef("configurationStatusLoaded", false);
+    const busy = reading || loading || probing || opening;
+    const section = (title, content, tone = "surfaceContainerLow") => U.Card({ fillMaxWidth: true, elevation: 0, containerColor: tone, shape: { cornerRadius: 12 }, border: { width: 1, color: "outlineVariant" } }, [U.Column({ fillMaxWidth: true, padding: 12, spacing: 10 }, [U.Text({ text: title, style: "titleSmall" }), ...content])]);
+    const line = (label, value) => U.Column({ fillMaxWidth: true, spacing: 3 }, [
+        U.Text({ text: label, style: "labelSmall", color: "onSurfaceVariant" }),
+        U.SelectionContainer({}, [U.Text({ text: value === null || value === undefined || value === "" ? "—" : `${value}`, style: "bodySmall" })]),
+    ]);
+    const stateLabel = (state) => {
+        const labels = { ready: "已就绪", missing: "未配置", invalid: "无效", configured: "已配置",
+            valid: "有效", not_required: "无需探测", stale: "已变更", failed: "失败", not_configured: "未配置", optional: "可选" };
+        return en ? state.replace(/_/g, " ") : labels[state] ?? state;
     };
-    const validate = async () => {
-        if (operationLock.current)
+    async function run(kind) {
+        if (operation.current || search.current)
             return;
-        operationLock.current = true;
-        loadingState.set(true);
-        messageState.set("");
+        operation.current = true;
+        setMessage("");
+        setError("");
+        const setBusy = kind === "probe" ? setProbing : kind === "open" ? setOpening : setLoading;
+        setBusy(true);
         try {
-            const result = await ToolPkg.services.openAIWebSearch.validateLocalConfiguration();
-            statusState.set(result.status);
-            errorState.set("");
-            messageState.set(result.valid ? text.validationPassed : text.configurationIncomplete);
+            if (kind === "validate") {
+                const result = await ToolPkg.services.openAIWebSearch.validateLocalConfiguration();
+                setStatus(result.status);
+                loaded.current = true;
+                setMessage(result.valid ? text.validationPassed : text.configurationIncomplete);
+            }
+            else if (kind === "open") {
+                await ToolPkg.services.openAIWebSearch.openConfiguration();
+                // 原生配置是另一个页面，返回后应重新读取，不能把导航受理当作保存成功。
+                loaded.current = false;
+            }
+            else {
+                await ToolPkg.services.openAIWebSearch.runCompatibilityProbe();
+                setStatus((await ToolPkg.services.openAIWebSearch.getStatus()).status);
+                loaded.current = true;
+                setMessage(text.probePassed);
+            }
         }
-        catch (error) {
-            console.error("[openai_web_search] local validation failed", error);
-            errorState.set((0, shared_1.errorMessage)(error));
+        catch (failure) {
+            console.error(`[openai_web_search] ${kind} failed`, failure instanceof Error ? failure.name : typeof failure);
+            // 探测失败后刷新指纹/诊断；刷新失败不能把探测或旧绑定伪装为有效。
+            if (kind === "probe") {
+                try {
+                    setStatus((await ToolPkg.services.openAIWebSearch.getStatus()).status);
+                }
+                catch (refreshFailure) {
+                    console.error("[openai_web_search] probe status refresh failed", refreshFailure instanceof Error ? refreshFailure.name : typeof refreshFailure);
+                    loaded.current = false;
+                }
+            }
+            setError((0, shared_1.errorMessage)(failure));
         }
         finally {
-            operationLock.current = false;
-            loadingState.set(false);
+            operation.current = false;
+            setBusy(false);
         }
-    };
-    const runProbe = async () => {
-        if (operationLock.current)
-            return;
-        operationLock.current = true;
-        probingState.set(true);
-        messageState.set("");
-        try {
-            await ToolPkg.services.openAIWebSearch.runCompatibilityProbe();
-            if (await loadStatus())
-                messageState.set(text.probePassed);
-        }
-        catch (error) {
-            console.error("[openai_web_search] compatibility probe failed", error);
-            await loadStatus();
-            errorState.set((0, shared_1.errorMessage)(error));
-        }
-        finally {
-            operationLock.current = false;
-            probingState.set(false);
-        }
-    };
-    const openConfiguration = async () => {
-        if (operationLock.current)
-            return;
-        operationLock.current = true;
-        openingConfigurationState.set(true);
-        try {
-            await ToolPkg.services.openAIWebSearch.openConfiguration();
-            errorState.set("");
-        }
-        catch (error) {
-            console.error("[openai_web_search] native configuration open failed", error);
-            errorState.set((0, shared_1.errorMessage)(error));
-        }
-        finally {
-            operationLock.current = false;
-            openingConfigurationState.set(false);
-        }
-    };
-    const children = [
-        ctx.UI.Row({ verticalAlignment: "center" }, [
-            ctx.UI.Icon({ name: "search", tint: "primary", size: 24 }),
-            ctx.UI.Spacer({ width: 8 }),
-            ctx.UI.Text({
-                text: text.title,
-                style: "titleSmall",
-                fontWeight: "bold",
-            }),
-        ]),
-        ctx.UI.Text({
-            text: text.subtitle,
-            style: "bodyMedium",
-            color: "onSurfaceVariant",
-        }),
-        ctx.UI.Card({
-            fillMaxWidth: true,
-            containerColor: "secondaryContainer",
-        }, [
-            ctx.UI.Text({
-                text: text.independenceNotice,
-                style: "bodySmall",
-                color: "onSecondaryContainer",
-                padding: 14,
-            }),
-        ]),
-        ctx.UI.Text({
-            text: text.currentBinding,
-            style: "titleSmall",
-            fontWeight: "bold",
-        }),
-        ctx.UI.Button({
-            text: openingConfigurationState.value
-                ? text.openingConfiguration
-                : text.openConfiguration,
-            enabled: !statusLoadingState.value &&
-                !openingConfigurationState.value &&
-                !loadingState.value &&
-                !probingState.value,
-            fillMaxWidth: true,
-            onClick: openConfiguration,
-        }),
-    ];
-    if (statusLoadingState.value)
-        children.push(ctx.UI.LinearProgressIndicator({ fillMaxWidth: true }));
-    if (statusState.value === null) {
-        children.push(ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
-            ctx.UI.Text({
-                text: errorState.value.trim()
-                    ? text.configurationIncomplete
-                    : text.noStatus,
-                style: "bodyMedium",
-                padding: 14,
-            }),
-        ]));
     }
-    else {
-        const compatibility = statusState.value.compatibility;
-        const hint = compatibilityHint(text, compatibility.state);
-        children.push(ctx.UI.Text({
-            text: text.readiness,
-            style: "titleSmall",
-            fontWeight: "bold",
-        }));
-        children.push(ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
-            ctx.UI.Column({ fillMaxWidth: true, padding: 14, spacing: 10 }, readinessLines(statusState.value).map((entry) => infoLine(ctx, entry[0], entry[1]))),
+    const children = [section(t("服务连接", "Search service"), [
+            U.Text({ text: t("设置搜索专用的地址、模型和密钥。使用 Responses API 与 web_search，配置由安全宿主持有。", "Configure a dedicated endpoint, model and key for Responses web_search. Settings remain with the secure host."), style: "bodySmall", color: "onSurfaceVariant" }),
+            U.Button({ text: opening ? text.openingConfiguration : text.openConfiguration, enabled: !busy, fillMaxWidth: true, onClick: () => run("open") }),
+            U.TextButton({ enabled: !busy, onClick: () => initializeConfiguration(ctx, true) }, [U.Text({ text: t("刷新服务状态", "Refresh service status") })]),
+            U.Text({ text: t("修改并保存后点击刷新；主聊天模型的设置不会覆盖这里的连接。", "Refresh after saving. Main chat settings do not overwrite this connection."), style: "bodySmall", color: "onSurfaceVariant" }),
+        ])];
+    if (busy)
+        children.push(U.LinearProgressIndicator({ fillMaxWidth: true }));
+    if (status) {
+        children.push(section(t("当前连接", "Current connection"), [
+            line(t("服务地址", "Endpoint"), status.endpoint_host), line(t("模型", "Model"), status.model),
+            line(t("密钥", "API key"), status.api_key_configured ? t("已配置 · 仅宿主可读", "Configured · host only") : t("未配置", "Missing")),
+            line(t("配置检查", "Local readiness"), status.local_valid ? t("有效", "Valid") : t("需要完善配置", "Needs configuration")),
         ]));
-        children.push(ctx.UI.Card({ fillMaxWidth: true, elevation: 0, containerColor: "surfaceContainerLow", border: { width: 1, color: "outlineVariant" } }, [
-            ctx.UI.Column({ fillMaxWidth: true, padding: 14, spacing: 10 }, statusLines(statusState.value).map((entry, index) => infoLine(ctx, entry[0], entry[1]))),
+        const labels = { provider_contract: t("服务接口", "Provider contract"), endpoint: t("地址", "Endpoint"), model: t("模型", "Model"),
+            credential: t("密钥", "Credential"), auth: t("认证", "Authentication"), extra_headers: t("附加请求头", "Additional headers"),
+            search_options: t("搜索参数", "Search options"), admission: t("请求限流", "Admission"), compatibility: t("兼容状态", "Compatibility") };
+        const issues = Object.entries(status.readiness).filter(([key, value]) => key !== "compatibility" && value.state !== "ready");
+        if (issues.length)
+            children.push(section(t("需要检查", "Review these settings"), issues.map(([key, value]) => line(labels[key] ?? key, `${stateLabel(value.state)}${value.message ? ` · ${value.message}` : ""}`))));
+        children.push(section(t("默认搜索参数", "Default search options"), [
+            line(t("联网模式", "Web access"), status.mode === "live" ? t("实时网页", "Live web") : status.mode === "indexed" ? t("索引 / 缓存", "Indexed / cached") : null),
+            line(t("搜索上下文", "Search context"), status.context_size), line(t("推理强度", "Reasoning effort"), status.reasoning_effort),
+            line(t("最大输出 token", "Maximum output tokens"), status.max_output_tokens ?? t("由服务决定", "Service default")),
+            U.Text({ text: t("限定/屏蔽域名、上下文和位置可在查询页按次调整。密钥、模型、超时与默认策略在原生配置内保存。", "Adjust domain filters, context and location per query. Save keys, models, timeouts and defaults in native settings."), style: "bodySmall", color: "onSurfaceVariant" }),
         ]));
-        children.push(ctx.UI.Card({
-            fillMaxWidth: true,
-            containerColor: compatibility.state === "failed" ? "errorContainer" : "secondaryContainer",
-        }, [
-            ctx.UI.Column({ fillMaxWidth: true, padding: 14, spacing: 8 }, [
-                infoLine(ctx, "Compatibility", compatibilityLabel(text, compatibility.state)),
-                ...(compatibility.state === "failed" && compatibility.error_code !== null
-                    ? [infoLine(ctx, text.probeErrorCode, compatibility.error_code)]
-                    : []),
-                ...(compatibility.state === "valid" &&
-                    compatibility.evidence_mode !== null
-                    ? [
-                        infoLine(ctx, text.evidenceMode, evidenceModeLabel(text, compatibility.evidence_mode)),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" && compatibility.http_status !== null
-                    ? [
-                        infoLine(ctx, text.probeHttpStatus, `${compatibility.http_status}`),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" && compatibility.message !== null
-                    ? [
-                        ctx.UI.Text({
-                            text: `${text.probeFailureMessage}: ${compatibility.message}`,
-                            style: "bodySmall",
-                            color: "onErrorContainer",
-                        }),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" &&
-                    compatibility.provider_error_type !== null
-                    ? [
-                        infoLine(ctx, text.providerErrorType, compatibility.provider_error_type),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" &&
-                    compatibility.provider_error_code !== null
-                    ? [
-                        infoLine(ctx, text.providerErrorCode, compatibility.provider_error_code),
-                    ]
-                    : []),
-                ...(compatibility.state === "failed" &&
-                    compatibility.provider_request_id !== null
-                    ? [
-                        infoLine(ctx, text.providerRequestId, compatibility.provider_request_id),
-                    ]
-                    : []),
-                ...(hint
-                    ? [
-                        ctx.UI.Text({
-                            text: hint,
-                            style: "bodySmall",
-                            color: compatibility.state === "failed"
-                                ? "onErrorContainer"
-                                : "onSecondaryContainer",
-                        }),
-                    ]
-                    : []),
-            ]),
-        ]));
+        children.push(U.TextButton({ enabled: !busy, onClick: () => setDetails(!details) }, [U.Text({ text: details ? t("收起连接详情", "Hide connection details") : t("连接与限流详情", "Connection and limits") })]));
+        if (details)
+            children.push(section(t("连接与限流详情", "Connection and limits"), [
+                line(t("服务接口", "Provider contract"), status.provider_contract), line(t("搜索返回预算", "Search return budget"), status.return_token_budget),
+                line(t("排队 / 请求超时（秒）", "Queue / HTTP timeout (seconds)"), `${status.queue_timeout_seconds ?? "—"} / ${status.timeout_seconds ?? "—"}`),
+                line(t("最大并发", "Maximum concurrent requests"), status.max_concurrent_requests),
+                line(t("每分钟请求上限", "Requests per minute"), status.requests_per_minute === 0 ? t("未设置插件级限制", "No plugin limit") : status.requests_per_minute),
+                line(t("附加请求头名称", "Additional header names"), status.header_names.join(", ")), line(t("认证方式", "Authentication"), status.auth_scheme_kind),
+            ]));
     }
-    children.push(ctx.UI.Text({
-        text: text.localValidation,
-        style: "titleSmall",
-        fontWeight: "bold",
-    }), ctx.UI.Button({
-        text: loadingState.value ? text.validating : text.validateButton,
-        enabled: !statusLoadingState.value &&
-            !loadingState.value &&
-            !probingState.value &&
-            !openingConfigurationState.value,
-        fillMaxWidth: true,
-        onClick: validate,
-    }), ctx.UI.Text({
-        text: text.probeTitle,
-        style: "titleSmall",
-        fontWeight: "bold",
-    }), ctx.UI.Card({
-        fillMaxWidth: true,
-        containerColor: "errorContainer",
-    }, [
-        ctx.UI.Text({
-            text: text.probeWarning,
-            style: "bodySmall",
-            color: "onErrorContainer",
-            padding: 14,
-        }),
-    ]), ctx.UI.Button({
-        text: probingState.value ? text.probing : text.probeButton,
-        enabled: !statusLoadingState.value &&
-            !probingState.value &&
-            !loadingState.value &&
-            !openingConfigurationState.value,
-        fillMaxWidth: true,
-        onClick: runProbe,
-    }));
-    if (messageState.value.trim()) {
-        children.push(ctx.UI.Card({ fillMaxWidth: true, containerColor: "primaryContainer" }, [
-            ctx.UI.Text({
-                text: messageState.value,
-                style: "bodyMedium",
-                color: "onPrimaryContainer",
-                padding: 14,
-            }),
+    else
+        children.push(section(t("连接状态", "Connection status"), [U.Text({ text: text.noStatus, style: "bodySmall" })]));
+    children.push(section(text.localValidation, [
+        U.Text({ text: t("检查地址、认证、参数格式与限流，不发出搜索请求。", "Check endpoint, authentication, parameters and limits without a search request."), style: "bodySmall", color: "onSurfaceVariant" }),
+        U.Button({ text: loading ? text.validating : text.validateButton, enabled: !busy, fillMaxWidth: true, onClick: () => run("validate") }),
+    ]));
+    children.push(U.TextButton({ enabled: !busy, onClick: () => setProbeExpanded(!probeExpanded) }, [U.Text({ text: t("兼容性诊断（可选）", "Compatibility diagnostics (optional)") })]));
+    // 保留明确计费说明和原探测动作；折叠诊断只减少首屏负担，不替代显式操作。
+    if (probeExpanded)
+        children.push(section(text.probeTitle, [
+            U.Text({ text: text.probeWarning, style: "bodySmall", color: "onSurfaceVariant" }),
+            ...(status ? [line(t("上次探测", "Last probe"), stateLabel(status.compatibility.state)),
+                line(t("探测时间", "Probe time"), status.compatibility.tested_at_epoch_millis === null ? null : new Date(status.compatibility.tested_at_epoch_millis).toISOString()),
+                line(t("来源证据类型", "Evidence mode"), status.compatibility.evidence_mode),
+                ...(status.compatibility.error_code ? [line(t("错误码", "Error code"), status.compatibility.error_code)] : []),
+                ...(status.compatibility.http_status ? [line(t("HTTP 状态", "HTTP status"), status.compatibility.http_status)] : []),
+                ...(status.compatibility.provider_error_type ? [line(t("上游错误类型", "Provider error type"), status.compatibility.provider_error_type)] : []),
+                ...(status.compatibility.provider_error_code ? [line(t("上游错误码", "Provider error code"), status.compatibility.provider_error_code)] : []),
+                ...(status.compatibility.provider_request_id ? [line(t("上游请求 ID", "Provider request ID"), status.compatibility.provider_request_id)] : []),
+                ...(status.compatibility.message ? [line(t("诊断说明", "Diagnostic message"), status.compatibility.message)] : [])] : []),
+            U.Button({ text: probing ? text.probing : text.probeButton, enabled: !busy, fillMaxWidth: true, onClick: () => run("probe") }),
         ]));
-    }
-    if (errorState.value.trim()) {
-        children.push(ctx.UI.Card({ fillMaxWidth: true, containerColor: "errorContainer" }, [
-            ctx.UI.Text({
-                text: errorState.value,
-                style: "bodyMedium",
-                color: "onErrorContainer",
-                padding: 14,
-            }),
-        ]));
-    }
-    return ctx.UI.LazyColumn({
-        fillMaxSize: true,
-        padding: 12,
-        spacing: 12,
-        onLoad: () => initializeConfiguration(ctx),
-    }, children);
+    if (message)
+        children.push(section(t("操作结果", "Result"), [U.Text({ text: message, style: "bodySmall" })]));
+    if (error)
+        children.push(section(t("操作失败", "Operation failed"), [U.Text({ text: error, style: "bodySmall", color: "onErrorContainer" })], "errorContainer"));
+    return U.LazyColumn({ fillMaxSize: true, padding: 12, spacing: 12, onLoad: () => initializeConfiguration(ctx) }, children);
 }

@@ -27,10 +27,10 @@ function useStateValue(ctx, key, initialValue) {
 }
 function parseOptionalPositiveInt(raw) {
     const value = Number(raw.trim());
-    if (!Number.isFinite(value) || value <= 0) {
+    if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(value) || value <= 0) {
         return undefined;
     }
-    return Math.floor(value);
+    return value;
 }
 function formatResult(result) {
     if (typeof result === "string") {
@@ -290,15 +290,22 @@ function Screen(ctx) {
             return result;
         });
     };
+    const captureLineCount = () => {
+        const lines = parseOptionalPositiveInt(tmuxLinesState.value);
+        if (lines === undefined || lines > 5000)
+            throw new Error(text.invalidCaptureLines);
+        return lines;
+    };
     const captureTmuxWindow = async (windowName) => {
         return await callLinuxTool("linux_ssh_tmux_capture", {
             ...getConnectionParams(),
             window_name: windowName,
-            max_lines: parseOptionalPositiveInt(tmuxLinesState.value) || 300
+            max_lines: captureLineCount()
         });
     };
     const refreshTmuxTabsAction = async () => {
         await runAction(text.actionSyncTmuxSession, async () => {
+            captureLineCount();
             await saveCurrentConfigToEnv();
             const listResult = await callLinuxTool("linux_ssh_tmux_list_windows", getConnectionParams());
             const tabs = parseTmuxTabsFromListResult(listResult);
@@ -324,6 +331,7 @@ function Screen(ctx) {
     };
     const createTmuxTabAction = async () => {
         await runAction(text.actionCreateTmuxTab, async () => {
+            captureLineCount();
             await saveCurrentConfigToEnv();
             const listResult = await callLinuxTool("linux_ssh_tmux_list_windows", getConnectionParams());
             const tabs = parseTmuxTabsFromListResult(listResult);
@@ -353,6 +361,7 @@ function Screen(ctx) {
         }
         deleteConfirmation.set("");
         await runAction(text.actionDeleteCurrentTab, async () => {
+            captureLineCount();
             const windowName = selectedTmuxTabState.value.trim();
             if (!windowName) {
                 throw new Error(text.errorDeleteTabRequired);
@@ -388,6 +397,7 @@ function Screen(ctx) {
             return;
         }
         await runAction(text.actionLoadTmuxWindow, async () => {
+            captureLineCount();
             selectedTmuxTabState.set(windowName);
             deleteConfirmation.set("");
             await saveCurrentConfigToEnv();
@@ -415,6 +425,8 @@ function Screen(ctx) {
     };
     const runTmuxCommandAction = async () => {
         await runAction(text.actionRunTmuxCommand, async () => {
+            // 先校验预览参数，再执行真实命令；不能在命令完成后才因非法行数报告失败。
+            captureLineCount();
             const selectedWindow = selectedTmuxTabState.value.trim();
             const windowName = selectedWindow || tmuxTabsState.value[0]?.windowName || getNextTaskWindowName(tmuxTabsState.value);
             const command = tmuxCommandState.value.trim();

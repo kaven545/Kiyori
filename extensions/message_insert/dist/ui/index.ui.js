@@ -23,8 +23,9 @@ function createSectionTitle(ctx, icon, title) {
 }
 const toggleCardStyle = {
     fillMaxWidth: true,
-    shape: { cornerRadius: 8 },
-    containerColor: "surfaceVariant",
+    shape: { cornerRadius: 12 },
+    containerColor: "surfaceContainerLow",
+    border: { width: 1, color: "outlineVariant" },
 };
 function createDivider(ctx) {
     return ctx.UI.HorizontalDivider({
@@ -41,7 +42,7 @@ function createToggleCard(ctx, title, subtitle, checked, onCheckedChange, enable
 function createToggleRow(ctx, title, subtitle, checked, onCheckedChange, enabled = true) {
     return ctx.UI.Row({
         fillMaxWidth: true,
-        padding: { horizontal: 14, vertical: 12 },
+        padding: 12,
         verticalAlignment: "center",
         horizontalArrangement: "spaceBetween",
     }, [

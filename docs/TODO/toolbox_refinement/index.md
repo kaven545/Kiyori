@@ -4,6 +4,102 @@ status: verification_pending
 
 # 工具箱 UI 与功能完善
 
+## 第三轮：逐项深度完善与 OpenAI 搜索
+
+2026-10-20，基线 `main@61006764398c68499ba4d44c36d3c05a9f24d353`，工作区干净。
+本轮授权包含代码与文档完善、指定搜索服务实测、全部完成后提交推送；不发布或安装。
+
+计划与验收：
+
+1. 沿原目录逐项检查 26 个随仓入口及其子页面，重点检查操作可达性、窄屏、大字体、
+   加载/失败/空状态、取消与异步覆盖。共享组件保持 Material 语义、原 owner 和稳定 ID。
+2. 将联网搜索统一命名为 OpenAI 搜索，重做查询、参数、结果、来源、历史和配置说明；
+   保持搜索密钥由宿主持有，单次参数不得扩大已保存的域名或位置授权。
+3. 服务商按身份消除旧默认与新预设的重复；权限页使用统一单行紧凑输入。
+4. 按检查到的根因完善各工具与子页，不升级依赖、不重建领域状态，不加入静默回退。
+5. 定向行为测试、文档检查、真实搜索请求、串行 Debug APK 构建和实际产物检查；
+   审计精确清单后提交推送 main，核对远端 ref。基线是可恢复回滚点。
+
+验收边界：离线与网络证据分别记录；未执行的设备视觉、账号、权限、音视频和自动化现场
+保留 `verification_pending`。测试凭据只用于授权请求，不进入代码、日志、日记或提交。
+
+### 26 个入口逐项复核与本轮结果
+
+下表只记录本轮实际检查和改动，不表示所有真实账号、设备或远端路径已经验收。
+未发现需重建的问题沿用前两轮实现；不为了产生差异改写成熟业务或删除仍有用途的工具。
+共享 `ToolboxSection` 增加读屏标题语义，语音配置卡、选择器及插件卡片向同一 Material 分区收敛。
+
+| 工具 | 本轮检查与结果 |
+| --- | --- |
+| 文档 | 复核库、搜索、窗口恢复入口，沿用原文档 owner 和现有工作台；不建立第二套文档 UI |
+| 音乐 | 备份导入预览改为有界懒加载，长列表仍可完整访问；导入操作换行适配窄屏 |
+| 哔哩哔哩 | 首页、影视、媒体库、搜索及番剧页分页先要求用户滚动，防止首屏页脚触发连续请求；保留手动加载 |
+| 番剧 | 列表与评论续页加入滚动门槛、显式加载按钮；空/去重后的短页仍可继续；大字体页脚自然增高 |
+| 音视频处理 | 复核 FFmpeg 执行、模板、输出与原取消 owner，沿用现有实现；编码器现场待验证 |
+| 文本转语音 | 统一显示名，取消等待实际任务退出再导航；导出/配置保存期间保护返回，输入页适配键盘 |
+| 语音转文字 | 共享工具箱配置分区和统一选择器；导出/保存期间保护设置入口及系统返回，适配键盘 |
+| 记忆库 | 搜索模拟支持多行问题，空内容不能执行，运行中冻结问题，避免结果与输入错配 |
+| 模型服务商 | 选择器按官网源身份去重；旧默认与新预设只显示一个 DeepSeek，保留自定义栏目与持久化选择 |
+| 手机自动化 | 复核任务、取消、配置互斥与返回链，保留已验证的原任务 owner；设备执行待验证 |
+| 工具测试 | 多词筛选名称/ID/说明、结果计数和清空；明确批量测试仍使用原完整范围，多行参数和键盘适配 |
+| 命令终端 | 复核工具箱路由与原终端会话入口，不修改子模块或创建平行会话 |
+| 界面调试 | 复核原服务/悬浮窗状态和返回恢复，未改变设备权限与服务 owner |
+| 日志控制台 | 紧凑搜索；Android 生命周期低于 STARTED 停止刷新，避免留在后台继续读取日志 |
+| 性能诊断 | 新增发送流量趋势，与其他指标共用有界采样、暂停断点及清空；指标选择可换行 |
+| 数据库工具 | 初始查询读取实际 sqlite_master，移除假设 chats 表的快捷项；增加表名筛选和加载失败重试 |
+| 网页打包 | 复核入口、目录扫描、导出取消和原页面 owner，保留前两轮的非破坏性导出实现 |
+| 应用权限管理 | 顶部改为统一单行紧凑字段，搜索 IME 释放焦点；系统应用选项独立成行，避免挤压 |
+| 幻象进程限制 | 复核原串行读取、确认和部分失败反馈，不改变实际系统操作边界 |
+| OpenAI 搜索 | 查询/高级参数、回答/来源、会话历史、执行详情与服务配置重做；原宿主设置按五类分组 |
+| 对话上下文 | 配置卡统一 12dp 形状、描边、低层级容器与内边距，保留原插入规则 |
+| QQ 机器人 | 复核数值校验、保存/刷新失败和互斥，现有行为回归通过；不连接账号 |
+| 世界书 | 条目卡统一形状、描边和零阴影；复核优先级 0、深度校验、导入/删除及保存锁 |
+| SSH 连接 | tmux 预览行数必须为 1–5000 整数，在远程命令前验证，避免静默取整和先改后错 |
+| 连接电脑 | 复核配置、导入、显式连接测试与错误提示，保留现有连接 owner；未连接电脑 |
+| 连接 Kiyori | 复核初始检查、保存/连接互斥及原配置，现有回归通过；未连接远端实例 |
+
+### 指定搜索服务 HTTP 实测
+
+2026-10-20 使用用户指定地址和精确模型 `gpt-6.1-sol`，对 `/v1/responses` 发出一次公开问题请求，
+设置 `store=false`、`stream=false`、`web_search`、中等上下文、required tool choice，
+只允许 `developers.openai.com`，请求 action sources。临时进程内使用凭据，无磁盘保存。
+
+结果为 HTTP 200、`completed`、返回模型一致；耗时 41.78 秒，1 个搜索动作、12 个 action sources、
+1 个 URL citation，来源 host 均属于指定官方域名。用量 input 8604、output 123、total 8727 token。
+这是外部 HTTP/搜索证据，不代表 APK 内宿主、配置持久化或设备 UI 链路通过。
+参数参照 [OpenAI 官方 web search 文档](https://developers.openai.com/api/docs/guides/tools-web-search)。
+
+### 本轮验收记录
+
+插件 TypeScript 已编译，随仓 `dist` 与源码一起交付；Node 生产桥/表单/工作台测试 23 项全部通过。
+新增大字体回归首次发现番剧加载页脚固定 48dp 裁切，已改为最小高度，保留回归并重跑。
+最终定向 JVM 报告为 37 个 suite、174 个测试、170 通过、4 跳过、0 失败/错误。
+四项跳过为 B站 browse/comments/library 真实服务测试，未提供对应现场授权配置，不能计为通过。
+包含真实 Compose 番剧窄屏/两倍字体/浅深色渲染、大字体手动分页、服务商持久化、
+工具箱状态、环境变量及紧凑字段行为测试；离线渲染不能替代设备验收。
+
+执行入口：
+
+```powershell
+node --test tools/compose_dsl/module_resolution.test.mjs tools/compose_dsl/toolbox_plugin_forms.test.mjs tools/compose_dsl/toolbox_workbenches.test.mjs
+.\gradlew.bat :app:testDebugUnitTest --tests 'com.kiyori.feature.toolbox.*' --tests 'com.kiyori.feature.token.*' --tests 'com.kiyori.feature.extensions.PackageEnvironmentVariablesPolicyTest' --tests 'com.kiyori.ui.components.KiyoriCompactTextFieldTest' --tests 'com.kiyori.platform.bilibili.*' --tests 'com.kiyori.feature.anime.AnimeScreenTest.shortSubjectListsDoNotAutoDrainPagesAndOfferManualPaginationAtLargeFont' --tests 'com.kiyori.feature.anime.AnimeScreenTest.renderRealPagesAtNarrowLargeTextAndLightDark' --no-daemon --console=plain
+.\.venv\Scripts\python.exe -B ci/script/check_documentation.py --repository . --write-catalogs --base 61006764398c68499ba4d44c36d3c05a9f24d353
+.\.venv\Scripts\python.exe -B ci/script/check_formal_readiness.py --repository . --require-main
+.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
+.\.venv\Scripts\python.exe -B tools/cross_platform/audit_android.py build/android/app/outputs/apk/debug/app-debug.apk --expected-certificate-sha256 d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e --report work/toolbox-third-apk-audit.json
+```
+
+JVM 与 Debug 构建串行完成，均为 BUILD SUCCESSFUL；正式准备检查通过，文档 583 文件零问题。
+Debug APK 601109241 bytes，`com.kiyori`、`0.1.0 (1)`、`arm64-v8a`、native mode。
+SHA-256：`ec17b9b189e1cb29efede7fe54a12c2de018d31cfa2002a421b4dfc327c2aa34`。
+实际 APK 的签名、16 KB 对齐、71 个原生库、JNI、DEX mode、两个辅助 APK 均通过审计；
+四个修改插件的包内编译文件逐字节比对源码树 dist 一致，排除只改源码却交付旧插件。
+详细日志和产物留在忽略的 `work/` 与 `build/`，不提交。终端子模块 gitlink 保持不变。
+
+用户指南、搜索架构、工具箱工作台合同与 CONTEXT 名称同步，README 无需修改。
+交付范围为本轮精确变更清单；候选提交形成后执行 fresh-clone 检查并核对远端 main，
+实际提交及 ref 记录在 Git 和收尾日记。未安装 APK、未操作设备、未发布；设备现场保持 `verification_pending`。
+
 ## 现场修复：联网搜索模块加载与失败恢复
 
 2026-10-20，基线 `main@7557bf45f245e516e7f828365defcaaf97695e4a`，本轮起点工作区干净。

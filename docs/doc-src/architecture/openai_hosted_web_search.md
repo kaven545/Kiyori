@@ -436,10 +436,10 @@ error type、code、message 与 request/trace ID。状态页仅显示短 credent
 
 ## 11. UI 证据
 
-工具箱入口现显示“联网搜索”。查询页提供主动搜索、域名限定、本次会话历史、取消、
+工具箱入口显示“OpenAI 搜索”。查询页提供主动搜索、单次域名/上下文/位置参数、本次会话历史、取消、
 完整分块回答及来源链接；不再只展示绑定状态。原设置页面移入“服务配置”子页，
 绑定、认证、服务调用、请求身份、取消与证据格式继续复用本章既有 owner，
-进入页只读取本地状态，不自动搜索或运行可计费探测。用户操作见[工具箱](../../user-guide/toolbox.md#联网搜索)。
+进入页只读取本地状态，不自动搜索或运行可计费探测。用户操作见[工具箱](../../user-guide/toolbox.md#openai-搜索)。
 
 精确工具名 `openai_web_search:openai_search` 在 `READ_ONLY`、`ALL` 和 `FULL` 模式下，即使单工具也建立
 消息级 L0 工具组。它复用现有 `rendererId + stableKey + expanded + userOverride +

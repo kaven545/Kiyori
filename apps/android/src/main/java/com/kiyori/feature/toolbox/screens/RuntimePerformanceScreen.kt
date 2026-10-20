@@ -70,6 +70,7 @@ fun RuntimePerformanceScreen() {
     var history by remember { mutableStateOf<List<Double?>>(emptyList()) }
     var memoryHistory by remember { mutableStateOf<List<Double?>>(emptyList()) }
     var networkHistory by remember { mutableStateOf<List<Double?>>(emptyList()) }
+    var uploadHistory by remember { mutableStateOf<List<Double?>>(emptyList()) }
     var csv by remember { mutableStateOf<List<String>>(emptyList()) }
     var metric by rememberSaveable { mutableIntStateOf(0) }
     val clipboard = LocalClipboardManager.current
@@ -81,6 +82,7 @@ fun RuntimePerformanceScreen() {
             history = (history + null).takeLast(120)
             memoryHistory = (memoryHistory + null).takeLast(120)
             networkHistory = (networkHistory + null).takeLast(120)
+            uploadHistory = (uploadHistory + null).takeLast(120)
             while (currentCoroutineContext().isActive) {
                 try {
                     val sampled = withContext(Dispatchers.IO) { sampleRuntime(context) }
@@ -91,6 +93,7 @@ fun RuntimePerformanceScreen() {
                     history = (history + rates.cpuPercent).takeLast(120)
                     memoryHistory = (memoryHistory + sampled.pssKb / 1024.0).takeLast(120)
                     networkHistory = (networkHistory + rates.receivedPerSecond?.div(1024)).takeLast(120)
+                    uploadHistory = (uploadHistory + rates.sentPerSecond?.div(1024)).takeLast(120)
                     csv = (csv + listOf(sampled.counters.elapsedMs, rates.cpuPercent, sampled.pssKb,
                         sampled.javaBytes, sampled.nativeBytes, rates.receivedPerSecond, rates.sentPerSecond).joinToString(",") { it?.toString().orEmpty() }).takeLast(120)
                     failed = false
@@ -126,7 +129,7 @@ fun RuntimePerformanceScreen() {
                     OutlinedButton(onClick = {
                         clipboard.setText(AnnotatedString("elapsed_ms,cpu_percent,pss_kib,java_bytes,native_bytes,rx_bytes_s,tx_bytes_s\n" + csv.joinToString("\n")))
                     }, enabled = csv.isNotEmpty()) { Text("复制采样 CSV") }
-                    TextButton(onClick = { history = emptyList(); memoryHistory = emptyList(); networkHistory = emptyList(); csv = emptyList() }) { Text("清空趋势") }
+                    TextButton(onClick = { history = emptyList(); memoryHistory = emptyList(); networkHistory = emptyList(); uploadHistory = emptyList(); csv = emptyList() }) { Text("清空趋势") }
                 }
             }
             if (failed) {
@@ -134,13 +137,13 @@ fun RuntimePerformanceScreen() {
                 TextButton(onClick = { paused = false; retryGeneration++ }) { Text(stringResource(R.string.toolbox_retry)) }
             }
             ToolboxSection("最近 120 个样本") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf("CPU", "内存", "接收流量").forEachIndexed { index, title ->
-                        SegmentedButton(selected = metric == index, onClick = { metric = index }, shape = SegmentedButtonDefaults.itemShape(index, 3)) { Text(title) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("CPU", "内存", "接收流量", "发送流量").forEachIndexed { index, title ->
+                        FilterChip(selected = metric == index, onClick = { metric = index }, label = { Text(title) })
                     }
                 }
-                ToolboxTrendChart(when (metric) { 1 -> memoryHistory; 2 -> networkHistory; else -> history },
-                    when (metric) { 1 -> "MiB"; 2 -> "KiB/s"; else -> "%" }, if (metric == 0) 100.0 else 1.0)
+                ToolboxTrendChart(when (metric) { 1 -> memoryHistory; 2 -> networkHistory; 3 -> uploadHistory; else -> history },
+                    when (metric) { 1 -> "MiB"; 2, 3 -> "KiB/s"; else -> "%" }, if (metric == 0) 100.0 else 1.0)
             }
             MetricRow(stringResource(R.string.runtime_performance_cpu), "${decimal(rates.cpuPercent)} %", "100% 表示占满一个逻辑核心，多核心可超过 100%。")
             MetricRow("PSS", memory(latest?.pssKb?.toLong()?.times(1024)))

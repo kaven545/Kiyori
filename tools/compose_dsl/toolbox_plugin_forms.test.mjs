@@ -23,7 +23,7 @@ function host(path, dependencies) {
   const nodes = root => !root || typeof root !== 'object' ? [] : [root, ...(root.children ?? []).flatMap(nodes)];
   const button = label => nodes(render()).find(node => ['Button', 'OutlinedButton', 'TextButton'].includes(node.type) &&
     (node.props.text === label || nodes(node).some(child => child.type === 'Text' && child.props.text === label)));
-  return { state, render, button, nodes, toasts, logs };
+  return { state, render, button, nodes, toasts, logs, ctx };
 }
 
 function qqHost(ipc) {
@@ -101,4 +101,23 @@ test('worldbook deletion waits for confirmation and cannot dismiss or duplicate 
   assert.equal(dialog().props.confirmButton.props.enabled, false);
   finish({}); await deleting;
   assert.equal(page.state.get('pendingDelete'), null);
+});
+
+test('SSH invalid preview line counts cannot execute a command or create a remote window', async () => {
+  const labels = new Proxy({}, { get: (_, key) => key });
+  const page = host('linux_ssh/dist/linux_ssh_setup/index.ui.js', () => ({ resolveLinuxSshSetupI18n: () => labels }));
+  const calls = [];
+  const env = { LINUX_SSH_HOST: 'example.org', LINUX_SSH_PORT: '22', LINUX_SSH_USERNAME: 'user',
+    LINUX_SSH_PASSWORD: 'fixture', LINUX_SSH_TIMEOUT_MS: '20000' };
+  page.ctx.getEnv = key => env[key] ?? '';
+  page.ctx.callTool = async (...args) => { calls.push(args); return { success: true }; };
+  page.state.set('tmuxPanelExpanded', true); page.state.set('tmuxCommand', 'pwd');
+  for (const invalid of ['1.5', '0', '-1', '5001', 'abc', '']) {
+    page.state.set('tmuxLines', invalid);
+    await page.button('tmuxSendCurrentTabButton').props.onClick();
+    assert.equal(page.state.get('failed'), true);
+    assert.match(page.state.get('output'), /invalidCaptureLines/);
+    assert.equal(page.state.get('busy'), false);
+  }
+  assert.equal(calls.length, 0);
 });

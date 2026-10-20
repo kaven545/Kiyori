@@ -4,6 +4,7 @@ export const LINUX_SSH_SETUP_ZH_CN: LinuxSshSetupI18n = {
   confirmDelete: "再次点击删除将终止此窗口的运行任务；确认目标后继续：",
   invalidPort: "端口必须为 1–65535 的整数",
   invalidTimeout: "超时必须为 1000–600000 毫秒的整数",
+  invalidCaptureLines: "抓取行数必须为 1–5000 的整数，不会自动取整或替换为默认值",
   authRequired: "请输入密码或私钥路径",
   saveBeforeAction: "配置已修改，请先保存，再执行远程操作",
   testConnection: "测试已保存的连接",

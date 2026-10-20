@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.kiyori.design.theme.KiyoriUiShapes
 
 /** 工具与语音表单共用轻描边卡片，颜色始终来自当前 Material 主题。 */
@@ -25,7 +27,7 @@ internal fun ToolboxSection(title: String? = null, icon: ImageVector? = null, co
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (title != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 icon?.let { Icon(it, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             }
             content()
         }

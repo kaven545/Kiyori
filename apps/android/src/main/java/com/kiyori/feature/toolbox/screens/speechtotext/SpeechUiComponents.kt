@@ -3,7 +3,6 @@ package com.kiyori.feature.toolbox.screens.speechtotext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
@@ -12,19 +11,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.ToolboxSection
 
-/** 与模型与 API 的配置卡片、选择器共用几何和色彩，避免语音页另立表单风格。 */
+/** 语音配置使用工具箱共享分区，选择器沿用统一表单形状与色彩。 */
 @Composable
 internal fun SpeechConfigCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = LocalKiyoriSettingsColors.current.cardBackground),
-        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
-    }
+    ToolboxSection(content = content)
 }
 
 @Composable
@@ -39,10 +32,11 @@ internal fun SpeechProfileDropdown(
     Box {
         Surface(
             modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) { expanded = true },
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), tonalElevation = 0.5.dp,
+            shape = KiyoriUiShapes.field,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp,
         ) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)

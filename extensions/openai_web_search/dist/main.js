@@ -12,8 +12,8 @@ function registerToolPkg() {
         screen: index_ui_js_1.default,
         params: {},
         title: {
-            zh: "联网搜索",
-            en: "Web search",
+            zh: "OpenAI 搜索",
+            en: "OpenAI Search",
         },
     });
     console.log("[openai_web_search] plugin registered");

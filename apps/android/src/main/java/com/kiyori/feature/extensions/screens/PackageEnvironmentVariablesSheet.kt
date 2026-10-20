@@ -662,7 +662,20 @@ private fun PackageEnvironmentVariableGroupCard(
             if (expanded) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (group.packageName == "com.kiyori.bilibili_toolkit") BilibiliEnvironmentAccountStatus()
-                group.variables.forEachIndexed { index, variable ->
+                val orderedVariables = group.variables.sortedBy { searchEnvironmentField(group.packageName, it.name)?.section ?: 0 }
+                val english = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en"
+                orderedVariables.forEachIndexed { index, variable ->
+                    val section = searchEnvironmentField(group.packageName, variable.name)?.section
+                    val previousSection = orderedVariables.getOrNull(index - 1)?.let { searchEnvironmentField(group.packageName, it.name)?.section }
+                    if (section != null && section != previousSection) {
+                        Text(
+                            text = if (english) listOf("Connection", "Search defaults", "Domains and location", "Timeouts and limits", "Advanced authentication")[section]
+                                else listOf("连接服务", "默认搜索参数", "域名与位置", "超时与限流", "高级认证")[section],
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     PackageEnvironmentVariableEditor(
                         variable = variable,
                         value = values[variable.key].orEmpty(),
@@ -670,7 +683,7 @@ private fun PackageEnvironmentVariableGroupCard(
                         enabled = editingEnabled,
                         onValueChange = { value -> onValueChange(variable.key, value) },
                     )
-                    if (index < group.variables.lastIndex) {
+                    if (index < orderedVariables.lastIndex) {
                         HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 11.dp),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
@@ -717,6 +730,9 @@ private fun PackageEnvironmentVariableEditor(
     onValueChange: (String) -> Unit,
 ) {
     val categoryColors = visual.resolveColors()
+    val english = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en"
+    val searchField = searchEnvironmentField(variable.key.ownerPackageName, variable.name)
+    val displayName = searchField?.let { if (english) it.en else it.zh } ?: variable.name
     val biliSource = variable.key.ownerPackageName == "com.kiyori.bilibili_toolkit" && variable.name == "BILIBILI_ACCOUNT_SOURCE"
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 7.dp),
@@ -728,7 +744,7 @@ private fun PackageEnvironmentVariableEditor(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
-                text = if (biliSource) "哔哩哔哩账号来源" else variable.name,
+                text = if (biliSource) "哔哩哔哩账号来源" else displayName,
                 modifier = Modifier.weight(1f),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.5.sp,
@@ -800,6 +816,7 @@ private fun PackageEnvironmentVariableEditor(
             allowedValues = variable.allowedValues,
             enabled = enabled,
             label = variable.name,
+            multiline = variable.inputType == EnvVarInputType.JSON || variable.name == "OPENAI_WEB_SEARCH_ADDITIONAL_INSTRUCTIONS",
             choiceLabel = if (biliSource) { choice -> when (choice) { "settings" -> "设置账号（默认）"; "cookie" -> "独立 Cookie"; "guest" -> "游客"; else -> choice } } else { choice -> choice },
         )
     }
@@ -818,6 +835,7 @@ private fun PackageEnvironmentValueField(
     allowedValues: List<String>,
     enabled: Boolean,
     label: String,
+    multiline: Boolean = false,
     choiceLabel: (String) -> String = { it },
 ) {
     val choices =
@@ -867,7 +885,9 @@ private fun PackageEnvironmentValueField(
                 value = value,
                 onValueChange = onValueChange,
                 modifier = Modifier.weight(1f).semantics { contentDescription = label },
-                singleLine = true,
+                singleLine = !multiline,
+                minLines = if (multiline) 2 else 1,
+                maxLines = if (multiline) 6 else 1,
                 readOnly = !enabled,
                 keyboardOptions =
                     KeyboardOptions(

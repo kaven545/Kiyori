@@ -872,6 +872,24 @@ class AnimeScreenTest {
         }
     }
 
+    @Test fun shortSubjectListsDoNotAutoDrainPagesAndOfferManualPaginationAtLargeFont() {
+        host(width = 320, font = 2f).use { ui ->
+            var requests = 0
+            ui.view.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                    KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
+                        AnimeSubjectList(emptyList(), {}, false, null, "没有结果", true, { requests++ })
+                    }
+                }
+            }
+            ui.settle()
+            assertEquals("页脚可见不能自动遍历全部分页", 0, requests)
+            ui.click("加载更多")
+            assertEquals(1, requests)
+            ui.assertNoVerticalTextOverflow()
+        }
+    }
+
     private fun host(width: Int = 390,font: Float = 1f,dark: Boolean = false,active: Boolean = true,height: Int = 844,
         offline: Boolean = true,network: AnimeNetwork? = null): Host {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

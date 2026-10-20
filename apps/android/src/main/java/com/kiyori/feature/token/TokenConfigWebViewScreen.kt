@@ -65,6 +65,8 @@ import com.kiyori.design.theme.kiyoriSemanticToneForStableId
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.token.components.UrlConfigDialog
 import com.kiyori.feature.token.preferences.UrlConfigManager
+import com.kiyori.feature.token.preferences.serviceConsoleIdentity
+import com.kiyori.feature.token.preferences.serviceConsoleOptions
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
@@ -359,12 +361,11 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val options = remember(customConfig) {
-                    val custom = customConfig?.takeIf { saved -> urlConfigManager.presets.none { it == saved } }
-                    listOfNotNull(custom) + urlConfigManager.presets
+                    serviceConsoleOptions(customConfig, urlConfigManager.presets)
                 }
                 options.forEach { provider ->
-                    FilterChip(selected = urlConfig == provider, enabled = !saving,
-                        onClick = { selectProvider(provider) }, label = { Text(if (provider in urlConfigManager.presets) provider.name else "已保存 · ${provider.name}") })
+                    FilterChip(selected = urlConfig?.let(::serviceConsoleIdentity) == serviceConsoleIdentity(provider), enabled = !saving,
+                        onClick = { selectProvider(provider) }, label = { Text(provider.name) })
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

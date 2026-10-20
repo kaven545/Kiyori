@@ -166,10 +166,33 @@ test('probe completion does not hide a failed status refresh behind a success me
   });
   const initial = await host.start({ workbenchTab: 1 });
   const loaded = await host.action(initial.result.tree.props.onLoad);
-  const probed = await host.action(button(loaded, '运行可能计费的兼容探测'));
+  const expanded = await host.action(button(loaded, '兼容性诊断（可选）'));
+  const probed = await host.action(button(expanded, '运行可能计费的兼容探测'));
   assert.equal(probed.success, true, JSON.stringify(probed));
   assert.equal(probes, 1);
   assert.equal(probed.result.state.message, '');
   assert.match(probed.result.state.error, /STATUS_REFRESH_FAILED.*refresh failed/);
   assert.equal(probed.result.state.probing, false);
+});
+
+test('manual status refresh replaces the cached connection and stale refresh handlers respect the search lock', async () => {
+  let reads = 0, finish;
+  const request = new Promise(resolve => { finish = resolve; }); request.requestId = 'busy';
+  const host = searchHost({
+    getStatus: async () => ({ success: true, status: { ...status, model: `model-${++reads}` } }),
+    search: () => request,
+  });
+  const initial = await host.start({ workbenchTab: 1 });
+  const loaded = await host.action(initial.result.tree.props.onLoad);
+  const refresh = button(loaded, '刷新服务状态');
+  const updated = await host.action(refresh);
+  assert.equal(updated.result.state.status.model, 'model-2');
+  const query = await host.action(button(updated, 'OpenAI 搜索'));
+  const typed = nodes(query.result.tree).find(node => node.type === 'TextField' && node.props.key === 'query');
+  const ready = await host.action(typed.props.onValueChange, 'a query');
+  const running = host.action(button(ready, '搜索'));
+  await host.action(refresh);
+  assert.equal(reads, 2);
+  finish({ query: 'a query', answer: 'ok', all_sources: [], warnings: [], mode: 'live', execution_diagnostics: { total_elapsed_ms: 1 } });
+  assert.equal((await running).success, true);
 });

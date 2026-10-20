@@ -43,9 +43,13 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     var exported by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     var exit by remember { mutableStateOf(false) }
+    var exitAfterCancel by remember { mutableStateOf(false) }
     val busy = state.busy || profiles.saving || exporting
     val profile = profiles.snapshot?.current
-    BackHandler(enabled = current && state.busy) { exit = true }
+    BackHandler(enabled = current && busy) { if (state.busy && !exitAfterCancel) exit = true }
+    LaunchedEffect(state.busy, exitAfterCancel) {
+        if (!state.busy && exitAfterCancel) { exitAfterCancel = false; onBack() }
+    }
     LaunchedEffect(current) { if (!current) model.cancel() }
     DisposableEffect(model, lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP && !exporting) model.cancel() }
@@ -69,9 +73,9 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
             finally { exporting = false }
         }
     }
-    KiyoriSettingsWorkspacePage(title = "文字转语音", onBack = { if (state.busy) exit = true else if (!exporting) onBack() },
+    KiyoriSettingsWorkspacePage(title = "文本转语音", onBack = { if (state.busy && !exitAfterCancel) exit = true else if (!busy) onBack() },
         headerAction = { IconButton(onClick = onSettings, enabled = !busy) { Icon(Icons.Outlined.Settings, "语音设置") } }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("输入文字或导入文件，生成可试听、可导出的语音。", style = MaterialTheme.typography.bodyMedium)
@@ -133,5 +137,5 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("清空文字和生成结果？") }, text = { Text("已导出的文件保留，原始文档不会被修改。") },
         confirmButton = { TextButton(onClick = { model.clear(); exported = false; clear = false }) { Text("清空") } }, dismissButton = { TextButton(onClick = { clear = false }) { Text("取消") } })
     if (exit) AlertDialog(onDismissRequest = { exit = false }, title = { Text("取消当前任务并返回？") }, text = { Text("已发送的云端请求可能已经消耗额度。") },
-        confirmButton = { TextButton(onClick = { model.cancel(); exit = false; onBack() }) { Text("取消任务并返回") } }, dismissButton = { TextButton(onClick = { exit = false }) { Text("继续合成") } })
+        confirmButton = { TextButton(onClick = { exitAfterCancel = true; model.cancel(); exit = false }) { Text("取消任务并返回") } }, dismissButton = { TextButton(onClick = { exit = false }) { Text("继续合成") } })
 }

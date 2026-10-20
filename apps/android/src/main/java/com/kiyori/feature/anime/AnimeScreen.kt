@@ -627,8 +627,9 @@ internal const val ANIME_COVER_COLUMNS = 3
     val request by rememberUpdatedState(more)
     LaunchedEffect(grid,hasMore,loading,loadingMore,error,paginationToken) {
         if(!hasMore || loading || loadingMore || error != null) return@LaunchedEffect
-        // 使用原始偏移作为分页标识，筛选为空或全是重复条目时也能继续推进。
-        snapshotFlow { grid.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: -1) >= it.totalItemsCount - 2 } }
+        // 原始偏移仍是分页身份；首屏和筛选后短列表由可见按钮加载，避免持续扫过所有页。
+        snapshotFlow { (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) &&
+            grid.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: -1) >= it.totalItemsCount - 2 } }
             .distinctUntilChanged().collect { atEnd -> if(atEnd) request() }
     }
     LazyVerticalGrid(columns = GridCells.Fixed(ANIME_COVER_COLUMNS),state = grid,modifier = Modifier.fillMaxSize(),contentPadding = PaddingValues(12.dp),
@@ -638,8 +639,10 @@ internal const val ANIME_COVER_COLUMNS = 3
         items(subjects,key = { it.id }) { subject -> AnimeSubjectCard(subject,{ open(subject) }) }
         if(hasMore) item(span = { GridItemSpan(maxLineSpan) }) {
             if(error != null) TextButton(more,Modifier.fillMaxWidth(),enabled = !loadingMore) { Text("重试下一页") }
-            else Box(Modifier.fillMaxWidth().height(48.dp),contentAlignment = Alignment.Center) {
+            // 加载按钮必须随系统字体增高，固定页脚会裁掉大字体下的文字。
+            else Box(Modifier.fillMaxWidth().heightIn(min = 48.dp),contentAlignment = Alignment.Center) {
                 if(loadingMore) CircularProgressIndicator(Modifier.size(24.dp),strokeWidth = 2.dp)
+                else TextButton(onClick = more) { Text("加载更多") }
             }
         }
     }

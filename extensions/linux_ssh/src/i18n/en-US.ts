@@ -4,6 +4,7 @@ export const LINUX_SSH_SETUP_EN_US: LinuxSshSetupI18n = {
   confirmDelete: "Click Delete again to terminate this window and its running job. Confirm target:",
   invalidPort: "Port must be an integer from 1 to 65535",
   invalidTimeout: "Timeout must be an integer from 1000 to 600000 ms",
+  invalidCaptureLines: "Capture lines must be an integer from 1 to 5000; values are never rounded or silently defaulted",
   authRequired: "Enter a password or private key path",
   saveBeforeAction: "Save the changed configuration before running remote actions",
   testConnection: "Test saved connection",

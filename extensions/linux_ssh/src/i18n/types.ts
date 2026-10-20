@@ -2,6 +2,7 @@ export interface LinuxSshSetupI18n {
   confirmDelete: string;
   invalidPort: string;
   invalidTimeout: string;
+  invalidCaptureLines: string;
   authRequired: string;
   saveBeforeAction: string;
   testConnection: string;

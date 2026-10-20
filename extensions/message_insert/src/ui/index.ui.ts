@@ -36,8 +36,9 @@ function createSectionTitle(ctx: ComposeDslContext, icon: string, title: string)
 
 const toggleCardStyle = {
   fillMaxWidth: true,
-  shape: { cornerRadius: 8 },
-  containerColor: "surfaceVariant",
+  shape: { cornerRadius: 12 },
+  containerColor: "surfaceContainerLow",
+  border: { width: 1, color: "outlineVariant" },
 } as const;
 
 function createDivider(ctx: ComposeDslContext): ComposeNode {
@@ -72,7 +73,7 @@ function createToggleRow(
   return ctx.UI.Row(
     {
       fillMaxWidth: true,
-      padding: { horizontal: 14, vertical: 12 },
+      padding: 12,
       verticalAlignment: "center",
       horizontalArrangement: "spaceBetween",
     },
